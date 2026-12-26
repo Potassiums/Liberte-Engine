@@ -1,5 +1,7 @@
 #include "Editor/Window/ShaderEditor/ShaderPanel.h"
 
+#include "Editor/Window/AssetPictures.h"
+
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
@@ -381,7 +383,8 @@ void ShaderPanel::DrawImageMenu()
 		{
 			const AssetEntry& entry = *found[static_cast<size_t>(i)];
 			if (ChoiceRow(std::format("{}###{}", entry.Name, entry.Id.ToText()).c_str(), Icon::Texture, entry.Id == now,
-					entry.Path.empty() ? "The engine brings it" : entry.Path))
+					entry.Path.empty() ? "The engine brings it" : entry.Path, 0, nullptr,
+					m_Workspace.Pictures().Find(entry.Id)))
 				chosen = entry.Id;
 		}
 	ImGui::PopStyleVar();

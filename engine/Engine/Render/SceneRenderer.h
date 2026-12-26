@@ -112,6 +112,8 @@ public:
 		const RenderView& view, ViewBuffers& buffers);
 	// Shaders made of nodes are taken from there, and not only from what was compiled before.
 	void TakeShadersFrom(CompiledShaders& compiled);
+	// Meshes, materials and textures are asked for there: by one that must not wait until a file is read, say.
+	void TakeAssetsFrom(AssetView& source);
 	// Nothing is written to the log about assets that cannot be drawn: another renderer draws the same ones.
 	void LeaveRemarksToOthers();
 	const RenderStatistics& Statistics() const { return m_Statistics; } // Of the last picture.

@@ -1,0 +1,484 @@
+// Small pictures of assets, and where the editor's window shows them.
+#include "Engine/Assets/BuiltIn.h"
+#include "Engine/Assets/Texture.h"
+#include "Engine/Core/File.h"
+#include "Engine/World/PrefabAsset.h"
+#include "Render/ReferenceImage.h"
+#include "Render/WindowStage.h"
+#include "TemporaryFolder.h"
+#include "Unit/GltfMaker.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <thread>
+
+using namespace Engine;
+using namespace Engine::Editor;
+
+namespace
+{
+
+struct PictureStage : WindowStage
+{
+	explicit PictureStage(std::vector<System> systems = {MakeMover()}, PluginFolders plugins = {})
+		: WindowStage({1600, 900}, 1, std::move(systems), std::move(plugins))
+	{
+		MakeProject();
+	}
+
+	std::filesystem::path At(const char* path) const { return Editor->ProjectFolder() / PathFromUtf8(path); }
+	AssetId IdOf(const char* path) const
+	{
+		const AssetEntry* entry = Editor->Assets().FindFile(path);
+		REQUIRE_MESSAGE(entry, path);
+		return entry->Id;
+	}
+	AssetId Make(std::string_view command, std::string_view arguments, const char* answer = "Asset")
+	{
+		return *AssetId::Parse(Run(command, arguments).Find(answer)->AsString());
+	}
+	// `isSeenThrough`: from its middle on.
+	void Paint(const char* path, uvec2 size, vec3 color, bool isSeenThrough = false)
+	{
+		Image image(size.x, size.y);
+		for (uint32_t y = 0; y < size.y; y++)
+			for (uint32_t x = 0; x < size.x; x++)
+			{
+				for (int i = 0; i < 3; i++)
+					image.At(x, y)[i] = uint8_t(color[i]);
+				image.At(x, y)[3] = isSeenThrough && x >= size.x / 2 ? 0 : 255;
+			}
+		REQUIRE(SavePng(At(path), image).IsOk());
+		Editor->Assets().Refresh(); // Not the command, which a game that is played would refuse.
+	}
+	// A model with one mesh: a sail with its top there.
+	void Sail(const char* path, vec3 top)
+	{
+		Tests::GltfMaker maker;
+		maker.Add(std::vector<vec3>{{0, 0, 0}, {1, 0, 0}, top}, "VEC3", 5126);
+		maker.Set("meshes", R"([{"name": "Sail", "primitives": [{"attributes": {"POSITION": 0}}]}])");
+		maker.Set("nodes", R"([{"name": "Boat", "mesh": 0}])");
+		maker.Set("scenes", R"([{"nodes": [0]}])");
+		REQUIRE(WriteFile(At(path), maker.AsBinary()).IsOk());
+		Editor->Assets().Refresh();
+	}
+	// A post with a ball on it, both of one material. Returns the prefab.
+	AssetId Lamp(AssetId material)
+	{
+		const auto put = [&](const char* name, const std::string& parent, const std::string& components)
+		{
+			return Run("Entity.Create", std::format(R"({{"Name": "{}", "Parent": {}, "Components": {}}})", name,
+											parent.empty() ? "null" : "\"" + parent + "\"", components))
+				.Find("Entity")
+				->AsString();
+		};
+		const auto shape = [&](const char* mesh, const char* place)
+		{
+			return std::format(R"({{"Transform": {}, "MeshRenderer": {{"Mesh": "{}", "Materials": ["{}"]}}}})", place,
+				BuiltInMesh(mesh).ToText(), material.ToText());
+		};
+		const std::string lamp = put("Lamp", "", R"({"Transform": {"Position": [40, 0, 7]}})");
+		put("Post", lamp, shape("Cylinder", R"({"Position": [0, 0.5, 0], "Scale": [0.1, 1, 0.1]})"));
+		Bulb = put("Bulb", lamp, shape("Sphere", R"({"Position": [0, 1.2, 0], "Scale": [0.5, 0.5, 0.5]})"));
+		return Make("Prefab.Create", std::format(R"({{"Entity": "{}", "Path": "Lamp.prefab"}})", lamp), "Prefab");
+	}
+
+	// Something in the scene, of which there is a prefab afterwards and nothing else.
+	AssetId MakePrefab(const char* path, const std::string& components)
+	{
+		const std::string thing =
+			Run("Entity.Create", std::format(R"({{"Name": "Thing", "Components": {}}})", components))
+				.Find("Entity")
+				->AsString();
+		return MakePrefabOf(path, thing);
+	}
+	AssetId MakePrefabOf(const char* path, const std::string& thing)
+	{
+		const AssetId prefab =
+			Make("Prefab.Create", std::format(R"({{"Entity": "{}", "Path": "{}"}})", thing, path), "Prefab");
+		Run("Entity.Delete", R"({"Entities": [")" + thing + "\"]}");
+		return prefab;
+	}
+	void Enlarge(const char* path, uintmax_t size) // With what nobody reads.
+	{
+		std::filesystem::resize_file(At(path), size);
+		Editor->Assets().Refresh();
+	}
+
+	// How it is shown when nothing more is to be done about it. Nothing: by its icon.
+	Image PictureOf(AssetId asset)
+	{
+		Ui::AssetPictures& pictures = Shared().Pictures();
+		for (int i = 0; i < 2000 && (i == 0 || pictures.IsBusy()); i++)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(i == 0 ? 0 : 5));
+			pictures.Find(asset);
+			Step();
+		}
+		CHECK_FALSE(pictures.IsBusy());
+		const Ui::AssetPicture picture = pictures.Find(asset);
+		if (!picture)
+			return {};
+		Result<Image> image =
+			Card->ReadBack(reinterpret_cast<nvrhi::ITexture*>(static_cast<uintptr_t>(picture.Texture)));
+		REQUIRE_MESSAGE(image.IsOk(), image.GetError().Describe());
+		return image.Take();
+	}
+
+	std::string Bulb;
+};
+
+vec3 ColorAt(const Image& image, float x, float y) // From 0 to 1.
+{
+	const uint8_t* pixel = image.At(uint32_t(x * float(image.Width - 1)), uint32_t(y * float(image.Height - 1)));
+	return {pixel[0], pixel[1], pixel[2]};
+}
+
+// How many pixels are clearly not the same.
+int Differences(const Image& one, const Image& other)
+{
+	if (one.Width != other.Width || one.Height != other.Height)
+		return int(std::max(one.Width * one.Height, other.Width * other.Height));
+	int count = 0;
+	for (size_t i = 0; i < one.Pixels.size(); i += 4)
+	{
+		int most = 0;
+		for (size_t k = i; k < i + 3; k++)
+			most = std::max(most, std::abs(int(one.Pixels[k]) - int(other.Pixels[k])));
+		count += most > 24 ? 1 : 0;
+	}
+	return count;
+}
+
+} // namespace
+
+TEST_SUITE_BEGIN("AssetPictures");
+
+TEST_CASE("Every asset that can be seen has a picture of its own")
+{
+	PictureStage stage;
+	stage.Paint("Wall.png", {64, 32}, {200, 100, 50});
+	const Image wall = stage.PictureOf(stage.IdOf("Wall.png"));
+	REQUIRE_EQ(uvec2(wall.Width, wall.Height), uvec2(256, 128));
+	CHECK(glm::distance(ColorAt(wall, 0.5f, 0.5f), vec3(200, 100, 50)) < 3);
+
+	const AssetId red =
+		stage.Make("Asset.Create", R"({"Path": "Red.material", "Values": {"Color": [0.8, 0.02, 0.02, 1]}})");
+	stage.Sail("Sail.glb", {0, 1, 0});
+	const AssetId model = stage.IdOf("Sail.glb");
+	const Image things[] = {stage.PictureOf(red), stage.PictureOf(BuiltInMesh("Cube")),
+		stage.PictureOf(BuiltInMesh("Cylinder")), stage.PictureOf(model), stage.PictureOf(stage.Lamp(red))};
+	for (size_t i = 0; i < std::size(things); i++)
+	{
+		CAPTURE(i);
+		REQUIRE_EQ(uvec2(things[i].Width, things[i].Height), uvec2(Ui::AssetShelf::PictureSide));
+		// It is in the middle and has the dark of the tiles around it.
+		const vec3 corner = ColorAt(things[i], 0.01f, 0.01f);
+		CHECK(std::max({corner.x, corner.y, corner.z}) < 40);
+		for (size_t k = 0; k < i; k++)
+			CHECK(Differences(things[i], things[k]) > 1500);
+	}
+	const vec3 ball = ColorAt(things[0], 0.5f, 0.5f), cube = ColorAt(things[1], 0.5f, 0.5f);
+	CHECK(ball.x > ball.y + 60);
+	// A ball is seen whole, with as much room above it as below.
+	const auto isRed = [&](uint32_t y) { return things[0].At(128, y)[0] > 40; };
+	uint32_t above = 0, below = 0;
+	while (above < 128 && !isRed(above))
+		above++;
+	while (below < 128 && !isRed(255 - below))
+		below++;
+	CHECK(std::min(above, below) > 8);
+	CHECK(std::abs(int(above) - int(below)) < 8);
+	CHECK(std::max({cube.x, cube.y, cube.z}) > 80);
+	// The mesh of a model looks as the model does that has nothing else.
+	CHECK(Differences(stage.PictureOf(PartId(model, "Mesh", "Sail")), things[3]) < 100);
+
+	// These keep their icon: what is only heard, read or run, and a prefab with nothing in it to be seen.
+	const AssetId script = stage.Make("Script.Create", R"({"Path": "Walk.lua", "Text": "return {}"})");
+	CHECK(stage.PictureOf(script).Pixels.empty());
+	const std::string empty = stage.Create("Nothing");
+	const AssetId nothing =
+		stage.Make("Prefab.Create", R"({"Entity": ")" + empty + R"(", "Path": "Nothing.prefab"})", "Prefab");
+	CHECK(stage.PictureOf(nothing).Pixels.empty());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A picture is made again when its asset changes, or one that it is made of")
+{
+	PictureStage stage;
+	Ui::AssetPictures& pictures = stage.Shared().Pictures();
+	stage.Paint("Wall.png", {64, 64}, {200, 30, 30});
+	const AssetId wall = stage.IdOf("Wall.png");
+	const AssetId material = stage.Make(
+		"Asset.Create", R"({"Path": "Wall.material", "Values": {"ColorTexture": ")" + wall.ToText() + "\"}}");
+	const AssetId lamp = stage.Lamp(material);
+	const Image wallBefore = stage.PictureOf(wall), ballBefore = stage.PictureOf(material),
+				lampBefore = stage.PictureOf(lamp);
+	CHECK(ColorAt(ballBefore, 0.5f, 0.5f).x > ColorAt(ballBefore, 0.5f, 0.5f).y + 40);
+
+	stage.Paint("Wall.png", {64, 64}, {30, 200, 30});
+	CHECK(pictures.Find(material)); // The old one stays until the new one is there.
+	const Image wallAfter = stage.PictureOf(wall), ballAfter = stage.PictureOf(material),
+				lampAfter = stage.PictureOf(lamp);
+	CHECK(ColorAt(wallAfter, 0.5f, 0.5f).y > 190);
+	CHECK(ColorAt(ballAfter, 0.5f, 0.5f).y > ColorAt(ballAfter, 0.5f, 0.5f).x + 40);
+	CHECK(Differences(wallBefore, wallAfter) > 60000);
+	CHECK(Differences(ballBefore, ballAfter) > 5000);
+	CHECK(Differences(lampBefore, lampAfter) > 2000);
+
+	// The prefab itself: its ball becomes a cube in all that is made of it.
+	stage.Run("Component.Set",
+		std::format(R"({{"Entities": ["{}"], "Component": "MeshRenderer", "Values": {{"Mesh": "{}"}}}})", stage.Bulb,
+			BuiltInMesh("Cube").ToText()));
+	stage.Run("Prefab.Apply", R"({"Entity": ")" + stage.Bulb + "\"}");
+	CHECK(Differences(stage.PictureOf(lamp), lampAfter) > 1000);
+
+	// A mesh, whose file was exported anew.
+	stage.Sail("Sail.glb", {0, 1, 0});
+	const AssetId sail = PartId(stage.IdOf("Sail.glb"), "Mesh", "Sail");
+	const Image high = stage.PictureOf(sail);
+	REQUIRE_FALSE(high.Pixels.empty());
+	stage.Sail("Sail.glb", {0, 0.2f, 0});
+	CHECK(Differences(stage.PictureOf(sail), high) > 2000);
+
+	// What is deleted has none, and what has not changed is not made again.
+	std::filesystem::remove(stage.At("Sail.glb"));
+	stage.Run("Asset.Refresh");
+	CHECK_FALSE(pictures.Find(sail));
+	const ImTextureID same = pictures.Find(lamp).Texture;
+	stage.Rest();
+	CHECK_EQ(pictures.Find(lamp).Texture, same);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("An asset that cannot be read keeps its icon, and nobody hears of it")
+{
+	PictureStage stage;
+	REQUIRE(WriteTextFile(stage.At("Broken.png"), "no picture at all").IsOk());
+	stage.Run("Asset.Refresh");
+	const uint64_t before = Log::LastNumber();
+	const AssetId broken = stage.IdOf("Broken.png");
+	CHECK(stage.PictureOf(broken).Pixels.empty());
+	stage.Rest();
+	CHECK_FALSE(stage.Shared().Pictures().IsBusy()); // Nor is it tried again and again.
+	for (const LogEntry& entry : Log::ReadAfter(before))
+		CHECK_EQ(entry.Message.find("Broken"), std::string::npos);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A picture of what is made with a plugin does not keep hold of the plugin")
+{
+	const Tests::TemporaryFolder user;
+	PictureStage stage(MakeEngineSystems(), {.Places = {PathFromUtf8(TEST_PLUGINS)}, .User = user / "User"});
+	stage.Run("Plugin.Use", R"({"Plugin": "example.buoys"})");
+	const AssetId buoy = stage.MakePrefab("Buoy.prefab",
+		std::format(R"({{"Transform": {{}}, "MeshRenderer": {{"Mesh": "{}"}}, "example.buoys/Buoy": {{}}}})",
+			BuiltInMesh("Cube").ToText()));
+	AssetId ring;
+	for (const AssetEntry* entry : stage.Editor->Assets().All())
+		if (entry->Kind == Prefab::s_AssetKind && entry->Name == "Ring")
+			ring = entry->Id;
+	const Image before = stage.PictureOf(buoy), ringBefore = stage.PictureOf(ring);
+	CHECK_FALSE(before.Pixels.empty());
+	CHECK_FALSE(ringBefore.Pixels.empty());
+
+	CHECK(stage.Run("Plugin.Reload", R"({"Plugin": "example.buoys"})").Find("Problems")->AsArray().empty());
+	stage.Rest();
+	CHECK(Differences(stage.PictureOf(buoy), before) < 100);
+	CHECK(Differences(stage.PictureOf(ring), ringBefore) < 100);
+	stage.Run("Plugin.Use", R"({"Plugin": "example.buoys", "IsUsed": false})");
+	stage.Rest();
+	CHECK(Differences(stage.PictureOf(buoy), before) < 100);
+	CHECK(stage.PictureOf(ring).Pixels.empty()); // It is gone.
+	stage.Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(stage.Folder / "Other")},
+									{"Name", "Other"}, {"DiscardChanges", true}})));
+	stage.Rest();
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("What needs a file that is too large for a picture keeps its icon, until somebody has read it")
+{
+	PictureStage stage;
+	stage.Paint("Wall.png", {64, 64}, {200, 30, 30});
+	stage.Enlarge("Wall.png", 130 << 20);
+	const AssetId wall = stage.IdOf("Wall.png"),
+				  material = stage.Make("Asset.Create",
+					  R"({"Path": "Wall.material", "Values": {"ColorTexture": ")" + wall.ToText() + "\"}}"),
+				  box = stage.MakePrefab("Box.prefab",
+					  std::format(R"({{"Transform": {{}}, "MeshRenderer": {{"Mesh": "{}", "Materials": ["{}"]}}}})",
+						  BuiltInMesh("Cube").ToText(), material.ToText()));
+	CHECK(stage.PictureOf(wall).Pixels.empty());
+	CHECK(stage.PictureOf(material).Pixels.empty()); // And none with a colour that says that something is missing.
+	CHECK(stage.PictureOf(box).Pixels.empty());
+
+	const Result<std::shared_ptr<const Texture>> read = stage.Editor->Assets().Load<Texture>(wall);
+	REQUIRE(read);
+	const Image wallAfter = stage.PictureOf(wall), ballAfter = stage.PictureOf(material);
+	REQUIRE_FALSE(wallAfter.Pixels.empty());
+	REQUIRE_FALSE(ballAfter.Pixels.empty());
+	CHECK(ColorAt(wallAfter, 0.5f, 0.5f).x > 190);
+	const vec3 ball = ColorAt(ballAfter, 0.5f, 0.5f);
+	CHECK(ball.x > ball.y + 40);
+	CHECK(ball.x > ball.z + 40);
+	CHECK_FALSE(stage.PictureOf(box).Pixels.empty());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The window does not wait long for prefabs that have to be read for their pictures")
+{
+	PictureStage stage;
+	// Together with what is in it a prefab may be too large.
+	const std::string cube =
+		std::format(R"({{"Transform": {{}}, "MeshRenderer": {{"Mesh": "{}"}}}})", BuiltInMesh("Cube").ToText());
+	const AssetId inner = stage.MakePrefab("Inner.prefab", cube);
+	const auto put = [&](const AssetId prefab)
+	{ return stage.Run("Prefab.Place", R"({"Prefab": ")" + prefab.ToText() + "\"}").Find("Entity")->AsString(); };
+	const std::string holder = stage.Create("Holder");
+	stage.Run("Entity.Reparent", std::format(R"({{"Entities": ["{}"], "Parent": "{}"}})", put(inner), holder));
+	const AssetId outer = stage.MakePrefabOf("Outer.prefab", holder);
+	CHECK_FALSE(stage.PictureOf(outer).Pixels.empty());
+	for (const char* path : {"Inner.prefab", "Outer.prefab"})
+	{
+		std::string text = *ReadTextFile(stage.At(path));
+		text.append(1200000, ' ');
+		REQUIRE(WriteTextFile(stage.At(path), text).IsOk());
+	}
+	stage.Editor->Assets().Refresh();
+	CHECK_FALSE(stage.PictureOf(inner).Pixels.empty());
+	CHECK(stage.PictureOf(outer).Pixels.empty());
+
+	// Of those that were not read before there is one at a time, also if there is nothing in them to be seen.
+	std::vector<AssetId> empty;
+	for (int i = 0; i < 6; i++)
+		empty.push_back(stage.MakePrefab(std::format("Empty{}.prefab", i).c_str(), "{}"));
+	stage.Editor->Prefabs().Forget();
+	Ui::AssetPictures& pictures = stage.Shared().Pictures();
+	int steps = 0;
+	do
+	{
+		for (const AssetId id : empty)
+			CHECK_FALSE(pictures.Find(id));
+		stage.Step();
+	} while (++steps < 100 && pictures.IsBusy());
+	CHECK(steps >= int(empty.size()));
+	CHECK(steps < 40);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Only what can be seen gets a picture")
+{
+	PictureStage stage;
+	const auto make = [&](const char* path)
+	{ return stage.Make("Asset.Create", std::format(R"({{"Path": "Paints/{}.material"}})", path)); };
+	const AssetId first = make("First"), last = make("Last");
+	std::string slots = "\"" + first.ToText() + "\"";
+	for (int i = 0; i < 60; i++)
+		slots += ", null";
+	const std::string box =
+		stage
+			.Run("Entity.Create",
+				std::format(
+					R"({{"Name": "Box", "Components": {{"MeshRenderer": {{"Mesh": "{}", "Materials": [{}, "{}"]}}}}}})",
+					BuiltInMesh("Cube").ToText(), slots, last.ToText()))
+			.Find("Entity")
+			->AsString();
+	stage.Run("Selection.Set", R"({"Entities": [")" + box + "\"]}");
+	stage.Rest();
+	stage.Click("Details/Materials");
+	stage.MoveTo(stage.PlaceOf("Details/First###asset"));
+	stage.Button(true); // As long as anything is held, Details draws all its rows.
+	stage.Rest();
+	stage.FinishPictures();
+	REQUIRE(ImGui::IsAnyItemActive());
+	CHECK(stage.Shared().Pictures().Find(first));
+	CHECK_FALSE(stage.Shared().Pictures().Find(last));
+	stage.Button(false);
+}
+
+TEST_CASE("What is wrong with an asset is not said again because of its picture")
+{
+	PictureStage stage;
+	Tests::GltfMaker arm = Tests::Arm();
+	REQUIRE(WriteFile(stage.At("Arm.glb"), arm.AsBinary()).IsOk());
+	std::string nodes = WriteJson(*arm.Document.Find("nodes"));
+	for (const auto& [name, other] : {std::pair("Lower", "Left"), std::pair("Upper", "Right")})
+		nodes.replace(nodes.find(name), 5, other);
+	arm.Set("nodes", nodes.c_str());
+	REQUIRE(WriteFile(stage.At("Other.glb"), arm.AsBinary()).IsOk());
+	stage.Editor->Assets().Refresh();
+	const auto partOf = [&](const char* path, const char* kind)
+	{
+		const AssetId whole = stage.IdOf(path);
+		for (const AssetEntry* entry : stage.Editor->Assets().All())
+			if (entry->Whole == whole && entry->Kind == kind)
+				return entry->Id.ToText();
+		FAIL(path, " has no ", kind);
+		return std::string();
+	};
+	const uint64_t before = Log::LastNumber();
+	const AssetId prefab = stage.MakePrefab("Sleeve.prefab",
+		std::format(R"({{"Transform": {{}}, "Animator": {{"Skeleton": "{}"}}, "MeshRenderer": {{"Mesh": "{}"}}}})",
+			partOf("Other.glb", "Skeleton"), partOf("Arm.glb", "Mesh")));
+	CHECK_FALSE(stage.PictureOf(prefab).Pixels.empty());
+	for (const LogEntry& entry : Log::ReadAfter(before))
+		CHECK_EQ(entry.Message.find("bound to the joint"), std::string::npos);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("No picture is made while a game is running, and as soon as it rests they are")
+{
+	PictureStage stage;
+	stage.Paint("Wall.png", {64, 64}, {200, 30, 30});
+	const AssetId wall = stage.IdOf("Wall.png");
+	stage.PictureOf(wall);
+	stage.Run("Play.Start");
+	stage.Paint("Floor.png", {64, 64}, {30, 30, 200});
+	const AssetId floor = stage.IdOf("Floor.png");
+	CHECK(stage.PictureOf(floor).Pixels.empty());
+	CHECK_FALSE(stage.PictureOf(wall).Pixels.empty()); // It was there before.
+	stage.Run("Play.Pause");
+	CHECK_FALSE(stage.PictureOf(floor).Pixels.empty());
+	stage.Run("Play.Stop");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The Content Browser with pictures of what is in it, and the fields where an asset is chosen")
+{
+	PictureStage stage;
+	stage.HalveBelowViewport();
+	const std::string figure = PathToUtf8(PathFromUtf8(TESTS_FOLDER) / "Assets/Mannequin/Mannequin.glb"),
+					  signs = PathToUtf8(PathFromUtf8(TESTS_FOLDER) / "Assets/Showcase/SignColor.png"),
+					  leaf = PathToUtf8(PathFromUtf8(TESTS_FOLDER) / "Assets/Showcase/Leaf.png"),
+					  font = PathToUtf8(PathFromUtf8(TESTS_FOLDER) / "../engine/Fonts/Inter-Regular.ttf");
+	stage.Run("Asset.Import", WriteJson(Json::MakeObject({{"Files", Json::MakeArray({figure, signs, leaf, font})}})));
+	stage.Paint("Half.png", {48, 32}, {220, 150, 40}, true);
+	const AssetId red = stage.Make(
+		"Asset.Create", R"({"Path": "Red.material", "Values": {"Color": [0.75, 0.05, 0.04, 1], "Roughness": 0.35}})");
+	stage.Make("Asset.Create",
+		R"({"Path": "Gold.material", "Values": {"Color": [1, 0.7, 0.25, 1], "Metalness": 1, "Roughness": 0.25}})");
+	const AssetId shader = stage.Make("Shader.Create", R"({"Path": "Checks.shader"})");
+	stage.Run("Shader.Add", std::format(R"({{"Shader": "{}", "Nodes": [{{"Id": 2, "Kind": "CheckerTexture",
+		"Values": {{"Color1": [0.05, 0.3, 0.6], "Color2": [0.8, 0.8, 0.75]}}}}],
+		"Wires": [[2, "Color", 1, "BaseColor"]]}})",
+								shader.ToText()));
+	stage.Make("Script.Create", R"({"Path": "Walk.lua", "Text": "return {}"})");
+	stage.Lamp(red);
+	stage.Run("View.Set", R"({"From": [42, 2, 10], "At": [40, 0.7, 7]})");
+	stage.Run("Selection.Set", R"({"Entities": [")" + stage.Bulb + "\"]}");
+	stage.FinishShaders();
+	stage.Shared().LastRemark = {};
+	CHECK_EQ(Tests::CheckAgainstReference("BrowserPictures", stage.Picture()), "");
+
+	// As a list, and with the choice of the mesh open.
+	stage.Shared().Settings().HasTiles = false;
+	stage.Rest();
+	stage.Click("Details/Sphere###asset");
+	stage.Rest();
+	CHECK_EQ(Tests::CheckAgainstReference("BrowserPicturesList", stage.Picture()), "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_SUITE_END();

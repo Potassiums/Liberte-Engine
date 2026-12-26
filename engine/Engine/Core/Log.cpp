@@ -25,6 +25,8 @@ struct LogState
 	std::chrono::steady_clock::time_point Start = std::chrono::steady_clock::now();
 };
 
+thread_local int s_Silences = 0;
+
 LogState& State()
 {
 	// Never destroyed: threads and other static objects may still log while the program ends.
@@ -71,6 +73,8 @@ namespace Log
 
 void Write(LogLevel level, std::string_view source, std::string_view message)
 {
+	if (s_Silences > 0)
+		return;
 	LogState& state = State();
 	const std::lock_guard lock(state.Gate);
 	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - state.Start).count();
@@ -82,6 +86,16 @@ void Write(LogLevel level, std::string_view source, std::string_view message)
 	if (state.Echo)
 		std::fwrite(line.data(), 1, line.size(), stderr);
 	WriteToFile(state, line);
+}
+
+Silence::Silence()
+{
+	s_Silences++;
+}
+
+Silence::~Silence()
+{
+	s_Silences--;
 }
 
 std::vector<LogEntry> ReadAfter(uint64_t after)

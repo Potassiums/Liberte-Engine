@@ -40,6 +40,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `GameInterface/` | The page Interface (`INTERFACE.md`), on a `Canvas`: the Canvases of a game. Not to be mixed up with `Interface`, which is Dear ImGui |
 | `Effects/` | The page VFX (`PARTICLES.md`): an effect made of particles, how it plays, its time, its emitters as cards, and their values |
 | `OwnPicture` | A picture a panel draws for itself with a renderer of its own, and the room that lights it |
+| `AssetPictures`, `AssetPicture` | Small pictures of assets: when they are made, and how one is shown in place of an icon. `AssetShelf` has other threads read what they are made of, `SmallPicture` is how a texture or a font looks |
 | `Widgets`, `Icons`, `Theme` | Buttons, fields, pills and speech bubbles; icons as outlines; colours and fonts |
 | `Interface`, `InterfaceRenderer` | Dear ImGui with these settings, and its picture through NVRHI |
 | `WindowPainter` | Puts an interface into a window of the desktop, for `EditorWindow` and `ProjectsWindow` |
@@ -128,6 +129,30 @@ Both windows are drawn in one round, with one card and one `SceneRenderer`, so s
 **Only one of the two waits for the screen** (`EditorWindow::ChooseWhoWaits`), the one that the user works in, or both would show
 half as many pictures. That is why the project's `VerticalSync` does not count here.
 
+## Small pictures of assets
+
+`Workspace::Pictures` gives them to whoever shows an asset: `Find` while the interface is made, for what can be seen only, and
+`DrawAssetPicture` or `DrawAssetSign` in place of the icon. A `Button`, a `ChoiceRow` and a `ListField` take one too. The
+place is as large without one, so nothing moves when it comes. Textures, fonts, materials, shaders, meshes, models and prefabs
+have them, all others their icon.
+
+The window never waits for one. `AssetDatabase::Load` reads a file while its caller waits, so the pictures do not call it: the
+`AssetShelf` lets other threads read (`AssetDatabase::FileForThread`), three files at a time. Its renderer sees only what lies
+there, and a picture is drawn when all that it shows does. Between two pictures of the window it makes two of textures or one
+that has to be drawn, and none while a game runs. Until then the icon is shown, or how the asset was before.
+
+- What somebody uses anyway is taken as it is (`AssetDatabase::Held`). Otherwise a file of more than 128 MB, counted with
+  those that it needs, is not read for its picture. What needs such a file keeps its icon too, until somebody has read it.
+- A prefab is read by the window's thread, because its components may be a plugin's. So it is one between two pictures of the
+  window, and none of more than 2 MB, counted with the prefabs in it.
+- What a plugin reads can only be read by the window's thread. That takes one asset at a time and then rests four times as
+  long.
+- A picture remembers the versions of all that it is made of, and is made again when one of them is another. So a texture that
+  changes also changes its materials, and the prefabs in which these are.
+- 256 of them are kept, and 64 MB of what they are made of. What was not seen for the longest time goes first. Nothing is
+  written to the disk.
+- One that cannot be read keeps its icon and says nothing: whoever uses it is told (`Log::Silence`).
+
 ## Sizes and colours
 
 All sizes are written in points and go through `Pixels()`: 1 on a screen with 96 dots an inch, larger by the system's scale and by
@@ -180,9 +205,10 @@ keeps the window awake, because nothing says when a gamepad is touched.
   `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, for the other one
   belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `SheetCutter`,
   `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`, `PrefabWindow`,
-  `InterfacePage`, `InterfaceSheets`, `InterfaceLooks` and `PluginPanels`.
-- `RenderTests`, suite `Interface`, draws it into a texture and compares; suite `EditorWindow` makes the real window, which is
-  never shown, and starts the whole program with `--hidden`.
+  `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels` and `AssetPictures`.
+- `RenderTests`, suites `Interface`, `Workspaces` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
+  `Picture` waits until all assets that are seen have theirs); suite `EditorWindow` makes the real window, which is never shown,
+  and starts the whole program with `--hidden`.
 - `RenderTests`, suite `PlayWindow`, plays games in the window of their own, with keys and clicks that are put into its queue of
   messages. It is not shown either, and then never holds the mouse: that would move the real one.
 - The start: `UnitTests`, suite `Start`, for the splash screen and for the menu with a made-up mouse; `RenderTests`, suite
@@ -192,7 +218,7 @@ keeps the window awake, because nothing says when a gamepad is touched.
 ## Limits
 
 - The user has one viewport. Panels can be moved, put beside others and closed, but not dragged out of the window.
-- Assets have an icon of their kind, not yet a small picture of themselves.
+- Sounds, clips and effects have an icon of their kind and no small picture of themselves.
 - The questions for files and folders are the system's on Windows. Elsewhere paths are typed or files dropped onto the window,
   and the title is the system's. **Neither Linux nor macOS has been built with the window.**
 - Hidden windows and one on a desktop that is not shown were tried by programs. Moving, snapping and flying with a real mouse is

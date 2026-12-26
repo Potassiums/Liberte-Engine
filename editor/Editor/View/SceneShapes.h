@@ -34,12 +34,12 @@ struct SheetShape
 class SceneShapes
 {
 public:
-	explicit SceneShapes(AssetDatabase& assets)
+	explicit SceneShapes(AssetView& assets)
 		: m_Assets(assets)
 	{
 	}
 
-	AssetDatabase& Assets() { return m_Assets; }
+	AssetView& Assets() { return m_Assets; }
 
 	// The box around it in the world. Empty: its mesh cannot be read or has nothing in it.
 	// The box is along the axes of the world, or of whatever `toSpace` leads to from there.
@@ -81,7 +81,7 @@ private:
 		const Mesh& mesh, const std::vector<int>& joints, const std::vector<mat4>& places);
 	void DropWhatChanged();
 
-	AssetDatabase& m_Assets;
+	AssetView& m_Assets;
 	uint64_t m_Revision = 0;
 	std::unordered_map<AssetId, Shape> m_Shapes;
 	struct EditedShape

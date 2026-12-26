@@ -1,5 +1,6 @@
 #include "Editor/Window/AssetField.h"
 
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/Widgets.h"
 
 #include <algorithm>
@@ -18,13 +19,18 @@ bool AssetField::Draw(
 	{ return kind.empty() || kind == AnyAssetKind || entry.Kind == kind; };
 	bool isChanged = false;
 	const float show = now && !look.IsMixed ? Pixels(26) : 0;
+	const bool isSeen = ImGui::IsRectVisible({width, FieldHeight()});
 	const bool isPressed = Button(std::format("{}###asset", look.IsMixed ? "several"
 															: !id        ? look.None
 															: now        ? now->Name
 																		 : "Missing")
 									  .c_str(),
 		now && !look.IsMixed ? IconOfAsset(now->Kind) : Icon::None,
-		{.IsFlat = false, .Opens = true, .Width = width - show, .IconColor = id && !now ? s_Colors.Bad : 0},
+		{.IsFlat = false,
+			.Opens = true,
+			.Width = width - show,
+			.IconColor = id && !now ? s_Colors.Bad : 0,
+			.Picture = look.IsMixed || !isSeen ? AssetPicture() : workspace.Pictures().Find(id)},
 		now ? now->Path.empty() ? "The engine brings it" : now->Path : std::string());
 	if (ImGui::BeginDragDropTarget())
 	{
@@ -61,7 +67,8 @@ bool AssetField::Draw(
 			{
 				const AssetEntry& entry = *found[static_cast<size_t>(i)];
 				if (ChoiceRow(std::format("{}###{}", entry.Name, entry.Id.ToText()).c_str(), IconOfAsset(entry.Kind),
-						entry.Id == id && !look.IsMixed, entry.Path.empty() ? "The engine brings it" : entry.Path))
+						entry.Id == id && !look.IsMixed, entry.Path.empty() ? "The engine brings it" : entry.Path, 0,
+						nullptr, workspace.Pictures().Find(entry.Id)))
 				{
 					asset = entry.Id;
 					isChanged = true;

@@ -80,8 +80,16 @@ public:
 
 	using AssetView::Load;
 	Result<std::shared_ptr<const void>> Load(AssetId id, std::string_view kind) override;
-	// Files are kept open so that their parts are read quickly one after the other. To be called when that is over.
-	void CloseFiles() { m_OpenFiles.clear(); }
+	void CloseFiles() override { m_OpenFiles.clear(); }
+
+	// --- for whoever may not wait until a file is read ---
+	// Of the kind that its entry names, if somebody holds it as it is now. Null: it would have to be read.
+	std::shared_ptr<const void> Held(AssetId id) const;
+	// A whole file and all that it does not work without, in bytes.
+	uintmax_t SizeOf(AssetId file) const;
+	// A whole file for one other thread, which opens it when it first asks it for something and needs nothing of this
+	// any more, whatever becomes of the asset meanwhile. Null: only this can read it, as all that a plugin reads.
+	std::unique_ptr<AssetFile> FileForThread(AssetId file) const;
 
 	// What can be set of a file: what is in it, for the kinds that are made in the editor, or else how it is imported.
 	// Null: nothing, as of all that is only a part of a file.

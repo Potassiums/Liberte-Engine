@@ -1,5 +1,6 @@
 #include "Editor/Window/Workspace.h"
 
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/Modelling/Modeller.h"
 #include "Editor/Window/Tiles/SheetPictures.h"
 #include "Editor/Window/Tiles/TileTools.h"
@@ -19,7 +20,8 @@ Workspace::Workspace(Session& session)
 	: Edited(session),
 	  m_Modeller(std::make_unique<Modeller>(*this)),
 	  m_TileTools(std::make_unique<TileTools>(*this)),
-	  m_Sheets(std::make_unique<SheetPictures>(session))
+	  m_Sheets(std::make_unique<SheetPictures>(session)),
+	  m_Pictures(std::make_unique<AssetPictures>(*this))
 {
 }
 

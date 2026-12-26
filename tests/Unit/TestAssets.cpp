@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <set>
+#include <thread>
 
 using namespace Engine;
 
@@ -225,6 +226,69 @@ TEST_CASE("A model is read again when a file changes that it needs, and otherwis
 	REQUIRE(WriteTextFile(project.At("Missing.leg"), "found").IsOk());
 	project.Assets.Refresh();
 	CHECK_NE(project.Assets.Find(leg)->Version, steel);
+}
+
+TEST_CASE("A file can be read by another thread, whatever becomes of it here")
+{
+	ProjectFolder project;
+	project.Picture("Wall.png", 10);
+	project.Assets.Open(project.Folder.Path());
+	const AssetId wall = project.IdOf("Wall.png");
+	CHECK_EQ(project.Assets.SizeOf(wall), std::filesystem::file_size(project.At("Wall.png")));
+	CHECK_FALSE(project.Assets.Held(wall));
+	const std::unique_ptr<AssetFile> file = project.Assets.FileForThread(wall);
+	REQUIRE(file);
+	Result<std::shared_ptr<const void>> read = Error{"nothing"};
+	std::thread([&] { read = file->Read(nullptr); }).join();
+	REQUIRE_MESSAGE(read.IsOk(), read.GetError().Describe());
+	CHECK_EQ(static_cast<const Texture*>(read->get())->Picture.Pixels[0], 10);
+	CHECK_FALSE(project.Assets.Held(wall)); // The database knows nothing of it.
+
+	// What somebody has is found without the file, for as long as it is the same.
+	std::shared_ptr<const Texture> held = *project.Assets.Load<Texture>(wall);
+	CHECK_EQ(project.Assets.Held(wall), held);
+	project.Picture("Wall.png", 11);
+	project.Assets.Refresh();
+	CHECK_FALSE(project.Assets.Held(wall));
+	held = *project.Assets.Load<Texture>(wall);
+	CHECK_EQ(project.Assets.Held(wall), held);
+	held.reset();
+	CHECK_FALSE(project.Assets.Held(wall));
+
+	// One that is gone is only missed when it is asked for.
+	const std::unique_ptr<AssetFile> gone = project.Assets.FileForThread(wall);
+	std::filesystem::remove(project.At("Wall.png"));
+	project.Assets.Refresh();
+	REQUIRE(gone);
+	CHECK_FALSE(gone->Read(nullptr).IsOk());
+	CHECK_FALSE(project.Assets.FileForThread(wall));
+	CHECK_EQ(project.Assets.SizeOf(wall), 0);
+	// What the engine makes lies in no file.
+	CHECK_FALSE(project.Assets.FileForThread(BuiltInMesh("Cube")));
+}
+
+TEST_CASE("The size of a file is that of all it needs, and what a plugin reads it reads here")
+{
+	struct Thing : AssetFile
+	{
+		std::vector<AssetPart> Parts() const override { return {{"Leg", "Left"}}; }
+		Result<std::shared_ptr<const void>> Read(const AssetPart*) override { return Error{"not here"}; }
+	};
+	ProjectFolder project;
+	project.Assets.AddImporter({.Kind = "Thing",
+		.Extensions = {".thing"},
+		.Open = [](const AssetSource&) -> Result<std::unique_ptr<AssetFile>>
+		{ return std::unique_ptr<AssetFile>(std::make_unique<Thing>()); },
+		.ListCompanions = [](const std::filesystem::path&) -> Result<std::vector<std::string>>
+		{ return std::vector<std::string>{"Legs/Left.leg", "Missing.leg"}; },
+		.Owner = "Carpenter"});
+	REQUIRE(WriteTextFile(project.At("Chair.thing"), "chair").IsOk());
+	REQUIRE(WriteTextFile(project.At("Legs/Left.leg"), "wood").IsOk());
+	project.Assets.Open(project.Folder.Path());
+	const AssetId chair = project.IdOf("Chair.thing");
+	CHECK_EQ(project.Assets.SizeOf(chair), 9);
+	CHECK_EQ(project.Assets.SizeOf(PartId(chair, "Leg", "Left")), 0); // It is no file.
+	CHECK_FALSE(project.Assets.FileForThread(chair));
 }
 
 TEST_CASE("Nothing is put where it would not be looked for")

@@ -20,7 +20,7 @@ class World;
 class AnimationPlayer
 {
 public:
-	explicit AnimationPlayer(AssetDatabase& assets)
+	explicit AnimationPlayer(AssetView& assets)
 		: m_Assets(assets)
 	{
 	}
@@ -106,7 +106,7 @@ private:
 	Placement PlaceOfJoint(const SkeletonJoint& joint, size_t number) const; // Relative to its parent.
 	mat4 PlaceInModel(const Skeleton& skeleton, int joint) const;            // Only moves those that lead there.
 
-	AssetDatabase& m_Assets;
+	AssetView& m_Assets;
 	uint64_t m_Revision = 0;
 	std::unordered_map<AssetId, std::shared_ptr<const Skeleton>> m_Skeletons;
 	std::unordered_map<ClipKey, BoundClip, HashKey> m_Clips;

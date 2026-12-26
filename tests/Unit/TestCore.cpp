@@ -55,6 +55,28 @@ TEST_CASE("The log gives back what came after a line")
 	Log::SetEcho(true);
 }
 
+TEST_CASE("What a thread does in silence is not in the log, and what others do is")
+{
+	Log::SetEcho(false);
+	const uint64_t before = Log::LastNumber();
+	{
+		const Log::Silence silence;
+		Log::Warning("Test", "nobody asked");
+		{
+			const Log::Silence within;
+			Log::Warning("Test", "nor here");
+		}
+		Log::Warning("Test", "still not");
+		std::thread([] { Log::Info("Test", "from elsewhere"); }).join();
+	}
+	Log::Info("Test", "again");
+	const std::vector<LogEntry> lines = Log::ReadAfter(before);
+	REQUIRE_EQ(lines.size(), 2);
+	CHECK_EQ(lines[0].Message, "from elsewhere");
+	CHECK_EQ(lines[1].Message, "again");
+	Log::SetEcho(true);
+}
+
 TEST_CASE("What a plugin or a driver says in another encoding does not spoil the log")
 {
 	Log::SetEcho(false);

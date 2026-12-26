@@ -90,6 +90,8 @@ public:
 	}
 	// For a kind that is only known while running: the data is of the type that belongs to it.
 	virtual Result<std::shared_ptr<const void>> Load(AssetId id, std::string_view kind) = 0;
+	// Files are kept open so that their parts are read quickly one after the other. To be called when that is over.
+	virtual void CloseFiles() {}
 
 	// What somebody has worked out from assets and wants to find again for as long as this is there, such as the hulls
 	// around meshes. There is one of each type, T::s_KeptName, which is made from this when it is first asked for and

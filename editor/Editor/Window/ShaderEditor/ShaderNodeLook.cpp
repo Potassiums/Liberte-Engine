@@ -1,5 +1,6 @@
 // A node on the canvas of the Shader Editor, with the fields in it. All of this is drawn as large as the canvas is
 // zoomed.
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/ShaderEditor/ShaderPanel.h"
 #include "Engine/Math/Color.h"
@@ -362,11 +363,16 @@ void ShaderPanel::DrawImageButton(ShaderNode& node, float width)
 	const ImVec2 low = ImGui::GetCursorScreenPos();
 	const AssetDatabase& assets = m_Workspace.Edited.Assets();
 	const AssetEntry* now = assets.Find(node.Image);
+	const bool isSeen = ImGui::IsRectVisible({width, FieldHeight()});
 	const bool isPressed = ListField("image",
 		!node.Image ? "None"
 		: now       ? now->Name
 					: "Missing",
-		{.Look = Icon::Texture, .IconColor = node.Image && !now ? s_Colors.Bad : 0, .IsFaint = !node.Image}, width);
+		{.Look = Icon::Texture,
+			.IconColor = node.Image && !now ? s_Colors.Bad : 0,
+			.Picture = isSeen ? m_Workspace.Pictures().Find(node.Image) : AssetPicture(),
+			.IsFaint = !node.Image},
+		width);
 	NameItem(ImGui::GetItemID(), std::format("{}.Image", TitleOf(node)).c_str());
 	Hint(!node.Image         ? "Choose a texture"
 		 : !now              ? "It is missing"

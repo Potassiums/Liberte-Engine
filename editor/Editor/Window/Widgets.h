@@ -1,5 +1,6 @@
 #pragma once
 // What the panels are made of. A label is one as Dear ImGui has it: "Undo", or "##undo" for one that shows no words.
+#include "Editor/Window/AssetPicture.h"
 #include "Editor/Window/Icons.h"
 #include "Editor/Window/Theme.h"
 #include "Engine/Math/Math.h"
@@ -56,8 +57,9 @@ struct ButtonLook
 	bool Opens = false;   // A small arrow says that it opens something.
 	float Width = 0;      // Pixels; 0: as wide as it needs.
 	float Height = 0;
-	float IconSize = 16; // Points.
-	ImU32 IconColor = 0; // 0: the text's.
+	float IconSize = 16;       // Points.
+	ImU32 IconColor = 0;       // 0: the text's.
+	AssetPicture Picture = {}; // In place of the icon, if there is one.
 	const char* Count = nullptr;
 	ImU32 CountColor = 0;
 	ImDrawFlags Corners = ImDrawFlags_RoundAll;
@@ -108,9 +110,10 @@ bool ChoiceField(const char* id, int& index, std::span<const std::string> choice
 struct ListLook
 {
 	Icon Look = Icon::None;
-	ImU32 IconColor = 0;    // 0: that of a quiet one.
-	std::string_view Title; // What it is that is chosen, at the left.
-	bool IsFaint = false;   // Nothing is chosen.
+	ImU32 IconColor = 0;       // 0: that of a quiet one.
+	AssetPicture Picture = {}; // In place of the icon, if there is one.
+	std::string_view Title;    // What it is that is chosen, at the left.
+	bool IsFaint = false;      // Nothing is chosen.
 };
 // Says what is chosen; whoever draws it opens the list to choose from.
 bool ListField(const char* id, std::string_view text, const ListLook& look, float width);
@@ -148,9 +151,9 @@ bool MenuItem(
 bool BeginMenu(const char* label, Icon icon = Icon::None, bool isEnabled = true, const char* keys = nullptr);
 void EndMenu();
 void MenuHeading(const char* text);
-// One of several to choose from in a menu. `width`: 0 for all there is.
-bool ChoiceRow(
-	const char* label, Icon icon, bool isOn, std::string_view hint = {}, float width = 0, const char* keys = nullptr);
+// One of several to choose from in a menu. `width`: 0 for all there is. `picture`: in place of the icon, if it is one.
+bool ChoiceRow(const char* label, Icon icon, bool isOn, std::string_view hint = {}, float width = 0,
+	const char* keys = nullptr, const AssetPicture& picture = {});
 
 // A menu that opens with ImGui::OpenPopup, below the last item or wherever there is room.
 bool BeginPopupMenu(const char* id, ImVec2 at);

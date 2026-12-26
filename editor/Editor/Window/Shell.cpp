@@ -1,6 +1,7 @@
 #include "Editor/Window/Shell.h"
 
 #include "Editor/GameInterface/CanvasPaper.h"
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/BrowserPanel.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/DetailsPanel.h"
@@ -157,6 +158,7 @@ void Shell::DrawPictures(nvrhi::ICommandList* commands)
 	m_Effects->DrawPictures(commands);
 	m_Workspace.Sheets().Draw(commands);
 	m_PluginPanels.DrawPictures(commands);
+	m_Workspace.Pictures().Draw(commands);
 	if (!m_Pictures)
 	{
 		m_Pictures = std::make_unique<CardShelf>(commands->getDevice());

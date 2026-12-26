@@ -1,5 +1,6 @@
 #include "Editor/Window/DetailsPanel.h"
 
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Audio/Sound.h"
@@ -225,8 +226,8 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	const float left = window->InnerRect.Min.x + Pixels(8), right = window->InnerRect.Max.x - Pixels(8),
 				glyph = Pixels(18);
 	ImVec2 at(left, ImGui::GetCursorScreenPos().y + Pixels(7));
-	DrawIcon(
-		list, IconOfAsset(entry.Kind), {at.x, at.y + std::floor((FieldHeight() - glyph) / 2)}, glyph, s_Colors.Bright);
+	DrawAssetSign(list, workspace.Pictures().Find(entry.Id), IconOfAsset(entry.Kind),
+		{at.x, at.y + std::floor((FieldHeight() - glyph) / 2)}, glyph, s_Colors.Bright);
 	const std::string kind = WordsOf(entry.Kind);
 	const float beside = TextWidth(kind) + Pixels(10);
 	PushFace(Face::Strong);

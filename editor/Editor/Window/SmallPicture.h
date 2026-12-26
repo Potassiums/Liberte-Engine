@@ -1,0 +1,20 @@
+#pragma once
+// How a texture or a font looks as a small picture, in the screen's numbers. Any thread may make one.
+#include "Engine/Assets/Texture.h"
+#include "Engine/Interface/Font.h"
+
+#include <memory>
+
+namespace Engine::Editor::Ui
+{
+
+// The same texture with no side longer than `most` pixels, light as a screen would show it. A sprite of it is as large
+// as before. One that is cut into frames keeps its size, since those are counted in its pixels.
+std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, uint32_t most);
+// As it lies in the Content Browser: `side` pixels long, on a chequered ground where one sees through it. If it is
+// pixelated, each of its pixels is a square of whole ones. Not of light: Shrunk comes first.
+Image PictureOfTexture(const Texture& texture, uint32_t side);
+// "Aa" in its letters. Nothing if it has none for that.
+Image PictureOfFont(const Font& font, uint32_t side);
+
+} // namespace Engine::Editor::Ui

@@ -1097,3 +1097,10 @@ program beside the editor. That would be closest to what a player gets, but the 
 it, and the project would have to be packed first. Only the window that the user works in waits for the screen; the other one
 shows what is ready. Changing over makes the pictures of both windows anew, which takes a moment and happens only when the user
 goes from one to the other. A game that an agent begins opens no window: somebody is working on that computer.
+
+**219. The window never waits for a small picture of an asset** (`WINDOW.md`). A folder of large textures would hold it up for
+seconds if they were read where they are shown. So other threads read them, and the renderer of these pictures sees only what
+has arrived. Its textures are shrunk before that, because whole ones of all that a folder shows would fill the card. A picture
+is a texture of its own and not a part of a large one: 256 of them are few enough, and each can go when it likes. Rejected:
+keeping them on the disk, where they would have to be watched for being old, for a second saved at the start; and making all
+other loading work beside the window as well, which would touch every part that uses an asset.

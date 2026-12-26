@@ -800,7 +800,7 @@ const std::vector<int>& SceneRenderer::Parts::JointsOf(
 	if (binding.Joints.lock() == skeleton) // Another one may have come to lie where an old one was.
 		return binding.Numbers;
 	binding = {skeleton, BindSkin(mesh.SkinJoints, *skeleton)};
-	for (size_t i = 0; i < binding.Numbers.size(); i++)
+	for (size_t i = 0; i < binding.Numbers.size() && !Assets.IsQuiet; i++)
 		if (binding.Numbers[i] < 0)
 		{
 			Log::Warning("Render", "A mesh is bound to the joint '{}', which the skeleton of its Animator has not",
@@ -905,6 +905,11 @@ Result<std::unique_ptr<SceneRenderer>> SceneRenderer::Create(GraphicsDevice& dev
 void SceneRenderer::TakeShadersFrom(CompiledShaders& compiled)
 {
 	m_Parts->Assets.Shaders().TakeFrom(compiled);
+}
+
+void SceneRenderer::TakeAssetsFrom(AssetView& source)
+{
+	m_Parts->Assets.TakeFrom(source);
 }
 
 void SceneRenderer::LeaveRemarksToOthers()

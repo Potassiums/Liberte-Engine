@@ -1,0 +1,143 @@
+#include "Editor/Window/SmallPicture.h"
+
+#include "Editor/Window/Theme.h"
+#include "Engine/Interface/GlyphPicture.h"
+#include "Engine/Math/Color.h"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+
+namespace Engine::Editor::Ui
+{
+
+namespace
+{
+
+constexpr uint32_t s_SquaresAcross = 16; // Of the ground, along the longer side.
+constexpr ImU32 s_Ground = IM_COL32(44, 45, 47, 255), s_GroundSquare = IM_COL32(64, 66, 69, 255);
+
+vec3 ColorOf(ImU32 color)
+{
+	return {float(color >> IM_COL32_R_SHIFT & 0xff), float(color >> IM_COL32_G_SHIFT & 0xff),
+		float(color >> IM_COL32_B_SHIFT & 0xff)};
+}
+
+void Put(uint8_t* pixel, vec3 color)
+{
+	for (int i = 0; i < 3; i++)
+		pixel[i] = static_cast<uint8_t>(std::clamp(std::lround(color[i]), 0l, 255l));
+	pixel[3] = 255;
+}
+
+uvec2 Fitted(uvec2 size, uint32_t longest)
+{
+	const float share = float(longest) / float(std::max({size.x, size.y, 1u}));
+	return glm::max(uvec2(glm::round(vec2(size) * share)), uvec2(1));
+}
+
+// Light has no upper end: the brighter it is, the closer it comes to white.
+Image OnScreen(const HdrImage& light, uvec2 size)
+{
+	Image picture(size.x, size.y);
+	const vec2 step = vec2(light.Width, light.Height) / vec2(size);
+	for (uint32_t y = 0; y < size.y; y++)
+		for (uint32_t x = 0; x < size.x; x++)
+		{
+			const uvec2 begin(vec2(x, y) * step),
+				end = glm::clamp(uvec2(vec2(x + 1, y + 1) * step), begin + 1u, uvec2(light.Width, light.Height));
+			vec3 sum(0);
+			for (uint32_t row = begin.y; row < end.y; row++)
+				for (uint32_t column = begin.x; column < end.x; column++)
+				{
+					const float* pixel = light.At(column, row);
+					sum += vec3(pixel[0], pixel[1], pixel[2]);
+				}
+			const vec3 average = sum / float((end.x - begin.x) * (end.y - begin.y));
+			Put(picture.At(x, y), ToSrgb(1.0f - glm::exp(-glm::max(average, vec3(0)))) * 255.0f);
+		}
+	return picture;
+}
+
+// Every pixel becomes a square of so many.
+Image Enlarged(const Image& image, uint32_t times)
+{
+	Image large(image.Width * times, image.Height * times);
+	for (uint32_t y = 0; y < large.Height; y++)
+		for (uint32_t x = 0; x < large.Width; x++)
+			std::copy_n(image.At(x / times, y / times), 4, large.At(x, y));
+	return large;
+}
+
+} // namespace
+
+std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, uint32_t most)
+{
+	const uvec2 before = texture->Size();
+	const SpriteSheet& cut = texture->Settings.Sheet;
+	const bool keepsSize = std::max(before.x, before.y) <= most || cut.CellSize != vec2(0) || !cut.Frames.empty();
+	if (keepsSize && !texture->IsHdr())
+		return texture;
+	const uvec2 size = keepsSize ? before : Fitted(before, most);
+	const auto small = std::make_shared<Texture>();
+	small->Picture = texture->IsHdr() ? OnScreen(texture->Light, size) : Scaled(texture->Picture, size.x, size.y);
+	small->Settings = texture->Settings;
+	const float share = float(size.x) / float(before.x);
+	small->Settings.Sheet.PixelsPerMetre *= share;
+	small->Settings.Sheet.Border *= share;
+	return small;
+}
+
+Image PictureOfTexture(const Texture& texture, uint32_t side)
+{
+	assert(!texture.IsHdr());
+	const uint32_t longest = std::max(texture.Picture.Width, texture.Picture.Height);
+	if (longest == 0)
+		return {};
+	const bool hasSquares = texture.Settings.Filter == TextureFilter::Pixelated && longest <= side;
+	const uvec2 size = Fitted(texture.Size(), side);
+	Image picture = hasSquares ? Enlarged(texture.Picture, side / longest) : Scaled(texture.Picture, size.x, size.y);
+	const uint32_t square = std::max(std::max(picture.Width, picture.Height) / s_SquaresAcross, 1u);
+	for (uint32_t y = 0; y < picture.Height; y++)
+		for (uint32_t x = 0; x < picture.Width; x++)
+		{
+			uint8_t* pixel = picture.At(x, y);
+			if (pixel[3] == 255)
+				continue;
+			const vec3 ground = ColorOf((x / square + y / square) % 2 == 0 ? s_Ground : s_GroundSquare);
+			Put(pixel, mix(ground, vec3(pixel[0], pixel[1], pixel[2]), float(pixel[3]) / 255));
+		}
+	return picture;
+}
+
+Image PictureOfFont(const Font& font, uint32_t side)
+{
+	const uint32_t large = font.GlyphOf(U'A'), small = font.GlyphOf(U'a');
+	if (large == 0 || small == 0)
+		return {};
+	const float step = font.AdvanceOf(large) + font.KerningOf(large, small), width = step + font.AdvanceOf(small),
+				room = float(side), size = std::min(room * 0.7f / std::max(width, 0.1f), room * 0.75f);
+	vec2 at((room - width * size) / 2, (room + font.CapHeight() * size) / 2); // Where a letter begins on its line.
+
+	Image picture(side, side);
+	const vec3 ground = ColorOf(s_Colors.Well), ink = ColorOf(s_Colors.Text);
+	for (uint32_t y = 0; y < side; y++)
+		for (uint32_t x = 0; x < side; x++)
+			Put(picture.At(x, y), ground);
+	for (const uint32_t letter : {large, small})
+	{
+		const GlyphPicture glyph = DrawGlyph(font.OutlineOf(letter), size, at - glm::floor(at));
+		const ivec2 corner = ivec2(glm::floor(at)) + glyph.Corner;
+		for (int y = std::max(0, -corner.y); y < int(glyph.Size.y) && corner.y + y < int(side); y++)
+			for (int x = std::max(0, -corner.x); x < int(glyph.Size.x) && corner.x + x < int(side); x++)
+			{
+				const uint8_t inside = glyph.Pixels[size_t(y) * glyph.Size.x + size_t(x)];
+				uint8_t* pixel = picture.At(uint32_t(corner.x + x), uint32_t(corner.y + y));
+				Put(pixel, mix(vec3(pixel[0], pixel[1], pixel[2]), ink, float(inside) / 255));
+			}
+		at.x += step * size;
+	}
+	return picture;
+}
+
+} // namespace Engine::Editor::Ui

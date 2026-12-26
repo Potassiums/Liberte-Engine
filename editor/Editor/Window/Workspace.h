@@ -70,6 +70,7 @@ struct FileDialogs
 	std::function<void(const std::filesystem::path& file)> OpenWith; // The system asks in which program.
 };
 
+class AssetPictures;
 class Modeller;
 class SheetPictures;
 class TileTools;
@@ -105,6 +106,7 @@ public:
 	TileTools& TilePainter() { return *m_TileTools; }
 	const TileTools& TilePainter() const { return *m_TileTools; }
 	SheetPictures& Sheets() { return *m_Sheets; }
+	AssetPictures& Pictures() { return *m_Pictures; }
 	bool IsPlaying() const { return Edited.Game() != nullptr; }
 	bool IsEditing() const { return !IsPlaying(); }
 
@@ -164,6 +166,7 @@ private:
 	std::unique_ptr<Modeller> m_Modeller;
 	std::unique_ptr<TileTools> m_TileTools;
 	std::unique_ptr<SheetPictures> m_Sheets;
+	std::unique_ptr<AssetPictures> m_Pictures;
 };
 
 // "CastsShadows" as people read it: "Casts Shadows". What only says that it is a switch is left out, and it is written

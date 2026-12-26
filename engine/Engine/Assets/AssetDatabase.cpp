@@ -33,6 +33,41 @@ static std::string NoImporterFor(const std::string& path)
 	return path + ", which nothing here can read. The plugin that does may not be loaded";
 }
 
+namespace
+{
+
+// One that is opened by whoever first reads it.
+class LateFile final : public AssetFile
+{
+public:
+	LateFile(const AssetImporter& importer, AssetSource source, const std::optional<AnyValue>& settings)
+		: m_Open(importer.Open),
+		  m_Source(std::move(source))
+	{
+		if (settings)
+			m_Source.Settings = m_Settings.emplace(settings->GetType(), settings->Data()).Data();
+	}
+	Result<std::shared_ptr<const void>> Read(const AssetPart* part) override
+	{
+		if (!m_File)
+		{
+			Result<std::unique_ptr<AssetFile>> opened = m_Open(m_Source);
+			if (!opened)
+				return opened.GetError();
+			m_File = opened.Take();
+		}
+		return m_File->Read(part);
+	}
+
+private:
+	decltype(AssetImporter::Open) m_Open;
+	std::optional<AnyValue> m_Settings; // Its own, since those of the asset can be changed at any time.
+	AssetSource m_Source;
+	std::unique_ptr<AssetFile> m_File;
+};
+
+} // namespace
+
 struct AssetDatabase::Label
 {
 	AssetId Id;
@@ -743,6 +778,37 @@ Result<std::shared_ptr<const void>> AssetDatabase::Load(AssetId id, std::string_
 	if (data)
 		loaded = {*data, entry.Version};
 	return data;
+}
+
+std::shared_ptr<const void> AssetDatabase::Held(AssetId id) const
+{
+	const AssetEntry* entry = Find(id);
+	const auto loaded = m_Loaded.find(id);
+	return entry && loaded != m_Loaded.end() && loaded->second.Version == entry->Version ? loaded->second.Data.lock()
+																						 : nullptr;
+}
+
+uintmax_t AssetDatabase::SizeOf(AssetId id) const
+{
+	const File* file = FindWhole(id);
+	if (!file)
+		return 0;
+	uintmax_t size = file->Size;
+	for (const std::string& companion : file->Companions)
+	{
+		std::error_code code;
+		const uintmax_t more = std::filesystem::file_size(file->Path.parent_path() / PathFromUtf8(companion), code);
+		size += code ? 0 : more;
+	}
+	return size;
+}
+
+std::unique_ptr<AssetFile> AssetDatabase::FileForThread(AssetId id) const
+{
+	const File* file = FindWhole(id);
+	if (!file || m_Pack || !file->Importer->Owner.empty())
+		return nullptr;
+	return std::make_unique<LateFile>(*file->Importer, AssetSource{file->Path, file->Id}, file->Settings);
 }
 
 const AssetDatabase::File* AssetDatabase::FindWhole(AssetId id) const

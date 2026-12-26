@@ -131,7 +131,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   type, several entities at once, and materials. Lighting for the sun and the sky, *Simple* with what one mostly turns, among
   it the moon's shadow from new to full, and *Advanced* with everything.
 - The Content Browser makes, renames, moves, copies and deletes files and folders, which go to the Recycle Bin; folders can have
-  an icon and a colour. Output Log with counts and a search. History, where a click goes back to a step.
+  an icon and a colour. Textures, fonts, materials, shaders, meshes, models and prefabs show small pictures of themselves, there
+  and wherever one is chosen; other threads read what those need, so the window goes on (`WINDOW.md`). Output Log with counts and
+  a search. History, where a click goes back to a step.
 - Playing in the viewport, simulating, pause, single steps. Esc gives back the keys and the mouse, and a second time stops.
 - Playing in a new window, as large as the project's settings say, while one flies around in the viewport. 13 tests play in one
   that is never shown. Not tried yet: one that is shown, with a real mouse, on two screens, and how many pictures both windows
@@ -338,9 +340,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: small pictures of assets, and what plugins can add to it besides panels: pages, parts of the viewport and of
-  Details, pictures of assets. None of these has a button until it works. A game cannot say itself yet whether it wants the
-  pointer: it is held when the game asks how far the mouse moves.
+- **Of the window**: what plugins can add to it besides panels: pages, parts of the viewport and of Details, pictures of assets.
+  None of these has a button until it works. A game cannot say itself yet whether it wants the pointer: it is held when the game
+  asks how far the mouse moves.
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's

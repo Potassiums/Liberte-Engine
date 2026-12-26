@@ -44,7 +44,7 @@ int16_t PackUnit(float value)
 
 RenderAssets::RenderAssets(nvrhi::IDevice* device, AssetDatabase& assets)
 	: m_Device(device),
-	  m_Assets(assets),
+	  m_Source(&assets),
 	  m_Shaders(device, assets)
 {
 	m_TextureLayout = device->createBindlessLayout(nvrhi::BindlessLayoutDesc()
@@ -78,10 +78,10 @@ bool RenderAssets::Begin(nvrhi::ICommandList* commands)
 {
 	m_Commands = commands;
 	std::erase_if(m_EditedMeshes, [](const auto& mesh) { return mesh.second.Source.expired(); });
-	if (m_Revision == m_Assets.Revision() && !m_Shaders.HasNews())
+	if (m_Revision == m_Source->Revision() && !m_Shaders.HasNews())
 		return false;
 	DropWhatChanged();
-	m_Revision = m_Assets.Revision();
+	m_Revision = m_Source->Revision();
 	return true;
 }
 
@@ -89,7 +89,7 @@ void RenderAssets::DropWhatChanged()
 {
 	const auto isStale = [&](AssetId id, uint32_t version)
 	{
-		const AssetEntry* entry = m_Assets.Find(id);
+		const AssetEntry* entry = m_Source->Find(id);
 		return !entry || entry->Version != version;
 	};
 	m_Complained.clear();
@@ -131,7 +131,7 @@ void RenderAssets::End()
 		m_Materials.Write(m_Device, m_Commands, m_MaterialData.data(), m_MaterialData.size());
 	m_MaterialsChanged = false;
 	m_Shaders.Write(m_Commands);
-	m_Assets.CloseFiles();
+	m_Source->CloseFiles();
 	m_Commands = nullptr;
 }
 
@@ -205,17 +205,17 @@ const MeshOnCard& RenderAssets::GetMesh(AssetId id)
 {
 	if (const auto found = m_Meshes.find(id); found != m_Meshes.end())
 		return found->second;
-	Result<std::shared_ptr<const Mesh>> mesh = m_Assets.Load<Mesh>(id);
+	Result<std::shared_ptr<const Mesh>> mesh = m_Source->Load<Mesh>(id);
 	MeshOnCard out;
 	if (mesh)
 		out = Upload(**mesh);
 	else
 	{
 		Complain(id, mesh.GetError());
-		out = Upload(**m_Assets.Load<Mesh>(BuiltInMesh("Cube")));
+		out = Upload(**m_Source->Load<Mesh>(BuiltInMesh("Cube")));
 		out.Parts[0].Material = id; // Which is no material: so it gets the one that nobody overlooks.
 	}
-	const AssetEntry* entry = m_Assets.Find(id);
+	const AssetEntry* entry = m_Source->Find(id);
 	out.Version = entry ? entry->Version : 0;
 	return m_Meshes[id] = std::move(out);
 }
@@ -273,8 +273,8 @@ uint32_t RenderAssets::GetTexture(AssetId id, TextureUse use, bool& hasFailed)
 	if (found == m_TexturesOnCard.end())
 	{
 		TextureOnCard out;
-		const Result<std::shared_ptr<const Texture>> texture = m_Assets.Load<Texture>(id);
-		const AssetEntry* entry = m_Assets.Find(id);
+		const Result<std::shared_ptr<const Texture>> texture = m_Source->Load<Texture>(id);
+		const AssetEntry* entry = m_Source->Find(id);
 		out.Version = entry ? entry->Version : 0;
 		if (!texture)
 			Complain(id, texture.GetError());
@@ -358,14 +358,14 @@ MaterialOnCard RenderAssets::GetMaterial(AssetId id)
 		id = defaultId;
 	if (const auto found = m_MaterialsOnCard.find(id); found != m_MaterialsOnCard.end())
 		return found->second;
-	const AssetEntry* entry = m_Assets.Find(id);
+	const AssetEntry* entry = m_Source->Find(id);
 	if (entry && entry->Kind == ShaderGraph::s_AssetKind)
 	{
 		Material plain;
 		plain.Shader = id;
 		return m_MaterialsOnCard[id] = AddWithShader(plain);
 	}
-	const Result<std::shared_ptr<const Material>> material = m_Assets.Load<Material>(id);
+	const Result<std::shared_ptr<const Material>> material = m_Source->Load<Material>(id);
 	MaterialOnCard out;
 	if (material && (*material)->Shader)
 		out = AddWithShader(**material);
@@ -387,7 +387,7 @@ const SheetOnCard& RenderAssets::GetSheet(AssetId id)
 		return found->second;
 	SheetOnCard& out = m_Sheets[id];
 	// Held on to while GetTexture asks for it as well, so that the file is read only once.
-	const Result<std::shared_ptr<const Texture>> loaded = id ? m_Assets.Load<Texture>(id) : Error{};
+	const Result<std::shared_ptr<const Texture>> loaded = id ? m_Source->Load<Texture>(id) : Error{};
 	bool hasFailed = false;
 	const uint32_t place = GetTexture(id, TextureUse::Sprite, hasFailed);
 	if (!id || hasFailed || !loaded)
@@ -428,7 +428,7 @@ RenderAssets::FrameOnCard RenderAssets::GetFrame(AssetId id, const SheetOnCard& 
 {
 	if (sheet.IsPlain)
 		return {sheet.FirstFrame, sheet.Frames[0]};
-	const Result<void> good = CheckFrame(sheet.Frames, number, m_Assets.Find(id)->Name);
+	const Result<void> good = CheckFrame(sheet.Frames, number, m_Source->Find(id)->Name);
 	if (!good)
 		Complain(id, good.GetError());
 	return {good ? sheet.FirstFrame + static_cast<uint32_t>(number) : s_MissingFrame, ShownShape(sheet.Frames, number)};
@@ -441,8 +441,8 @@ SkyPicture RenderAssets::GetSkyPicture(AssetId id)
 	if (const auto found = m_SkyPictures.find(id); found != m_SkyPictures.end())
 		return found->second.first;
 	SkyPicture out;
-	const Result<std::shared_ptr<const Texture>> texture = m_Assets.Load<Texture>(id);
-	const AssetEntry* entry = m_Assets.Find(id);
+	const Result<std::shared_ptr<const Texture>> texture = m_Source->Load<Texture>(id);
+	const AssetEntry* entry = m_Source->Find(id);
 	if (texture)
 		out.Picture = Upload(**texture, TextureUse::Color, entry->Name);
 	else

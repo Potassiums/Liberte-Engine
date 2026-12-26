@@ -1,0 +1,87 @@
+#pragma once
+// Small pictures of assets, for the Content Browser and wherever one is chosen: a texture as it is, a material on a
+// ball, the whole of a mesh, a model or a prefab, a font in its own letters. They are made between two pictures of the
+// window, one after the other and only of what can be seen, and made anew when anything of it changes. Until then the
+// icon is shown, or how it was before.
+#include "Editor/Window/AssetPicture.h"
+#include "Editor/Window/AssetShelf.h"
+#include "Editor/Window/Workspace.h"
+#include "Engine/Render/Passes.h"
+#include "Engine/Render/SceneRenderer.h"
+
+namespace Engine::Editor::Ui
+{
+
+class AssetPictures
+{
+public:
+	explicit AssetPictures(Workspace& workspace);
+
+	// While the interface is made, for one that can be seen. Good for this picture of the window.
+	AssetPicture Find(AssetId asset);
+	// Between two pictures of it: makes one or two of those that are not there yet or have changed.
+	void Draw(nvrhi::ICommandList* commands);
+	bool IsBusy() const { return m_HasMore || !m_Wishes.empty(); } // Something that is seen is not as it should be yet.
+
+private:
+	struct Use
+	{
+		AssetId Asset;
+		uint32_t Version = 0; // 0: it is missing.
+	};
+	struct Entry
+	{
+		nvrhi::TextureHandle Texture; // Null: there is none, or not yet.
+		vec2 Shape{1.0f};
+		bool HasGround = false;
+		bool IsDone = false; // It is what comes of these:
+		std::vector<Use> Uses;
+		std::vector<Use> Prefabs;      // If it is one: itself and all that are in it, as they were read.
+		bool IsLargePrefab = false;    // Together they are too much to be read.
+		std::vector<AssetId> TooLarge; // Of what it needs. So there is no picture until somebody has read them.
+		uint64_t SeenAssets = 0;       // Their revision when that was last known.
+		uint64_t LastSeen = 0;
+		uint64_t LastWish = 0;
+	};
+	enum class Outcome : uint8_t
+	{
+		Waits, // Until something is read or compiled.
+		Read,  // A prefab was, which is enough for now.
+		Copied,
+		Drawn,
+		Nothing,
+	};
+
+	bool IsGameRunning() const;
+	bool AreSame(const std::vector<Use>& uses) const;
+	bool IsFresh(Entry& entry);
+	void ReadPrefab(AssetId id, Entry& entry);
+	bool HasAll(Entry& entry, std::vector<AssetId> assets);
+	Outcome Make(AssetId id, Entry& entry, nvrhi::ICommandList* commands);
+	std::unique_ptr<World> Arrange(const AssetEntry& asset, const PrefabContent* prefab);
+	bool Prepare();
+	bool Show(const World& world, bool isBall, nvrhi::ICommandList* commands);
+	nvrhi::TextureHandle Shrink(nvrhi::ICommandList* commands);
+	void LetGo();
+
+	Workspace& m_Workspace;
+	AssetShelf m_Shelf;
+	std::unordered_map<AssetId, Entry> m_Entries;
+	std::vector<AssetId> m_Wishes; // Of this picture of the window, in the order in which they are seen.
+	bool m_HasMore = false;
+	std::vector<nvrhi::TextureHandle> m_Before; // What it may still show, although nothing else needs it any more.
+	uint64_t m_Now = 1;                         // Which picture of the window it is.
+	uint64_t m_SeenAssets = 0;
+
+	std::unique_ptr<SceneRenderer> m_Renderer;
+	bool m_IsImpossible = false; // There is not enough of the card.
+	std::shared_ptr<ViewBuffers> m_Buffers;
+	nvrhi::TextureHandle m_Large; // What is drawn, before it is shrunk.
+	nvrhi::FramebufferHandle m_Target;
+	ScreenPass m_Shrink;
+	nvrhi::SamplerHandle m_Smooth;
+	std::shared_ptr<const Texture> m_Room;
+	SpriteRenderer m_Wall;
+};
+
+} // namespace Engine::Editor::Ui

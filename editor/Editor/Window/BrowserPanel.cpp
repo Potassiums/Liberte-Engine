@@ -1,5 +1,6 @@
 #include "Editor/Window/BrowserPanel.h"
 
+#include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/Widgets.h"
@@ -818,18 +819,38 @@ void BrowserPanel::DrawTile(Workspace& workspace, size_t index, ImVec2 at, float
 		const ImU32 color = ColorOfAsset(file.Kind);
 		list->AddRectFilled({at.x, middle.y}, end, body, radius, ImDrawFlags_RoundBottom);
 		list->AddRectFilled(at, middle, s_Colors.Well, radius, ImDrawFlags_RoundTop);
-		const float size = std::floor(high * 0.46f);
-		DrawIcon(list, file.HasProblem ? Icon::Warning : IconOfAsset(file.Kind),
-			{std::floor(at.x + (side - size) / 2), std::floor(at.y + (high - size) / 2)}, size,
-			file.HasProblem ? Fade(s_Colors.Warning, 0.7f) : Mixed(color, s_Colors.Text, 0.25f));
+		const AssetPicture picture = workspace.Pictures().Find(file.Asset);
+		// A small icon in a corner. On a picture it needs something behind it to be seen.
+		const auto mark = [&](Icon icon, ImVec2 corner, float size, ImU32 ink)
+		{
+			const float around = Pixels(3);
+			if (picture)
+				list->AddRectFilled({corner.x - around, corner.y - around},
+					{corner.x + size + around, corner.y + size + around}, s_Colors.Glass, Pixels(3));
+			DrawIcon(list, icon, corner, size, ink);
+		};
+		if (picture)
+		{
+			DrawAssetPicture(list, picture, at, middle, radius, ImDrawFlags_RoundTop);
+			if (high >= Pixels(56))
+				mark(IconOfAsset(file.Kind), {at.x + Pixels(6), at.y + Pixels(6)}, Pixels(13), color);
+		}
+		else
+		{
+			const float size = std::floor(high * 0.46f);
+			DrawIcon(list, file.HasProblem ? Icon::Warning : IconOfAsset(file.Kind),
+				{std::floor(at.x + (side - size) / 2), std::floor(at.y + (high - size) / 2)}, size,
+				file.HasProblem ? Fade(s_Colors.Warning, 0.7f) : Mixed(color, s_Colors.Text, 0.25f));
+		}
 		list->AddRectFilled({at.x, middle.y - Pixels(2)}, middle, Mixed(color, s_Colors.Well, 0.35f));
 		if (!isSelected)
 			list->AddRect(at, end, isHovered ? s_Colors.EdgeHot : s_Colors.Edge, radius);
 		const KnownProject* known = workspace.Known();
 		if (known && file.Asset && std::ranges::find(known->Favorites, file.Asset) != known->Favorites.end())
-			DrawIcon(list, Icon::Star, {middle.x - Pixels(18), at.y + Pixels(4)}, Pixels(14), s_Colors.Warning);
+			mark(Icon::Star, {middle.x - Pixels(18), at.y + Pixels(4)}, Pixels(14), s_Colors.Warning);
 		if (file.Inside >= 0) // There is more in it.
-			DrawIcon(list, Icon::Layers, {at.x + Pixels(4), middle.y - Pixels(20)}, Pixels(13), s_Colors.Faint);
+			mark(Icon::Layers, {at.x + Pixels(4), middle.y - Pixels(20)}, Pixels(13),
+				picture ? s_Colors.Text : s_Colors.Faint);
 	}
 	if (m_IsCut && std::ranges::find(m_Cut, key) != m_Cut.end())
 		list->AddRectFilled(at, end, Fade(s_Colors.Panel, 0.55f), radius);
@@ -926,7 +947,8 @@ void BrowserPanel::DrawList(Workspace& workspace)
 			else
 			{
 				const File& file = m_Files[static_cast<size_t>(entry.Index)];
-				DrawIcon(list, IconOfAsset(file.Kind), icon, glyph, ColorOfAsset(file.Kind));
+				DrawAssetSign(list, workspace.Pictures().Find(file.Asset), IconOfAsset(file.Kind), icon, glyph,
+					ColorOfAsset(file.Kind));
 				TextIn(list, {kindAt, at.y}, {pathAt - Pixels(8), end.y}, WordsOf(file.Kind), quiet);
 				TextIn(list, {pathAt, at.y}, {right - Pixels(8), end.y}, file.Path, quiet);
 			}

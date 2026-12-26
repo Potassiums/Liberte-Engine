@@ -4,11 +4,10 @@
 #include "Editor/Window/InterfaceRenderer.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Widgets.h"
-#include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
-#include "Engine/Core/Log.h"
 #include "Render/Stage.h"
+#include "Render/WindowStage.h"
 #include "Unit/SoundMaker.h"
 
 #include <doctest/doctest.h>
@@ -19,7 +18,6 @@
 #include <functional>
 #include <iostream>
 #include <map>
-#include <thread>
 
 namespace
 {
@@ -138,73 +136,6 @@ void ShowWidgets()
 	}
 	ImGui::End();
 }
-
-// The whole window, drawn as the program does it.
-struct WindowStage : WindowFixture
-{
-	explicit WindowStage(ImVec2 size = {1600, 900}, float scale = 1)
-		: WindowFixture(true, size, scale)
-	{
-		Card = Editor->Card().Take();
-		nvrhi::IDevice* device = Card->Nvrhi();
-		Texture = device->createTexture(nvrhi::TextureDesc()
-				.setWidth(uint32_t(size.x))
-				.setHeight(uint32_t(size.y))
-				.setFormat(nvrhi::Format::RGBA8_UNORM)
-				.setIsRenderTarget(true)
-				.enableAutomaticStateTracking(nvrhi::ResourceStates::RenderTarget));
-		Target = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Texture));
-		Renderer = Ui::InterfaceRenderer::Create(device).Take();
-		Commands = device->createCommandList();
-		AfterPicture = [this]
-		{
-			Commands->open();
-			Commands->clearTextureFloat(Texture, nvrhi::AllSubresources, nvrhi::Color(0, 0, 0, 1));
-			Window->DrawPictures(Commands);
-			Renderer->Draw(Commands, Target, Interface.Picture());
-			Commands->close();
-			Card->Nvrhi()->executeCommandList(Commands);
-			// There is no screen that makes it wait, and a picture has only so many buffers to write to.
-			Card->Nvrhi()->waitForIdle();
-			Card->Nvrhi()->runGarbageCollection();
-		};
-	}
-	void FinishShaders() // Also of the small pictures of nodes: as long as they are being made, the window stays awake.
-	{
-		Editor->Shaders().Finish();
-		for (int i = 0; i < 1000 && (i < 8 || Shared().IsAwake); i++)
-		{
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			Step();
-		}
-	}
-	Image Picture()
-	{
-		Rest();
-		Result<Image> image = Card->ReadBack(Texture);
-		REQUIRE(image);
-		return image.Take();
-	}
-
-	// What the graphics card's checks have said since this began.
-	std::string Complaints() const
-	{
-		if (Card->ErrorCount() == 0)
-			return {};
-		std::string all = std::format("{} errors", Card->ErrorCount());
-		for (const LogEntry& entry : Log::ReadAfter(LogBefore))
-			if (entry.Level == LogLevel::Error && (entry.Source == "Vulkan" || entry.Source == "NVRHI"))
-				all += "\n" + entry.Message;
-		return all;
-	}
-
-	uint64_t LogBefore = Log::LastNumber();
-	GraphicsDevice* Card = nullptr;
-	nvrhi::TextureHandle Texture;
-	nvrhi::FramebufferHandle Target;
-	std::unique_ptr<Ui::InterfaceRenderer> Renderer;
-	nvrhi::CommandListHandle Commands;
-};
 
 // Something to look at: a few shapes on a floor, a lamp, a camera and the sky.
 void FillScene(WindowStage& stage)
@@ -1300,6 +1231,7 @@ TEST_CASE("A mesh is not read again for every picture of its preview")
 	stage.Rest();
 	stage.Click("##on model");
 	stage.FinishShaders();
+	stage.FinishPictures();
 	const int before = counted->Reads;
 	stage.Drag(stage.PlaceOf("shader preview"), stage.PlaceOf("shader preview") + ImVec2(60, 40));
 	stage.Rest();

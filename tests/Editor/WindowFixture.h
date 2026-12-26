@@ -50,7 +50,7 @@ struct WindowFixture : SessionFixture
 		Interface.MakeCurrent();
 		ImGuiIO& io = ImGui::GetIO();
 		io.DisplaySize = Size;
-		io.DeltaTime = 1.0f / 60;
+		io.DeltaTime = Seconds;
 		Interface.Begin(Scale);
 		Window->Draw();
 		Interface.End();
@@ -167,6 +167,7 @@ struct WindowFixture : SessionFixture
 	std::string Clipboard;
 	ImVec2 Size;
 	float Scale;
+	float Seconds = 1.0f / 60; // From one picture to the next.
 	std::function<void()> AfterPicture;
 	size_t KnownMistakes = 0; // In how the window is put together: each fails its test once.
 	Ui::Interface Interface;

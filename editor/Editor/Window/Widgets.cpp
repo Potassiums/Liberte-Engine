@@ -259,7 +259,7 @@ bool Button(const char* label, Icon icon, const ButtonLook& look, std::string_vi
 		if (look.Width > natural && !look.Opens)
 			x += std::floor((look.Width - natural) / 2);
 		if (icon != Icon::None)
-			DrawIcon(list, icon, {x, Middle(box.Min.y, box.Max.y, glyph)}, glyph,
+			DrawAssetSign(list, look.Picture, icon, {x, Middle(box.Min.y, box.Max.y, glyph)}, glyph,
 				look.IconColor ? Fade(isLit ? Mixed(look.IconColor, IM_COL32_WHITE, 0.45f) : look.IconColor, opacity)
 							   : ink);
 		x += glyph + gap;
@@ -706,8 +706,8 @@ bool ListField(const char* id, std::string_view text, const ListLook& look, floa
 	if (look.Title.empty())
 	{
 		if (look.Look != Icon::None)
-			DrawIcon(list, look.Look, {low.x + Pixels(5), std::floor((low.y + high.y - glyph) / 2)}, glyph,
-				look.IconColor ? look.IconColor : s_Colors.Dim);
+			DrawAssetSign(list, look.Picture, look.Look, {low.x + Pixels(5), std::floor((low.y + high.y - glyph) / 2)},
+				glyph, look.IconColor ? look.IconColor : s_Colors.Dim);
 		TextIn(list, {low.x + Pixels(look.Look == Icon::None ? 8.0f : 24.0f), low.y}, {high.x - Pixels(20), high.y},
 			text, ink);
 		DrawIcon(
@@ -1134,7 +1134,8 @@ void MenuHeading(const char* text)
 	PopFace();
 }
 
-bool ChoiceRow(const char* label, Icon icon, bool isOn, std::string_view hint, float width, const char* keys)
+bool ChoiceRow(const char* label, Icon icon, bool isOn, std::string_view hint, float width, const char* keys,
+	const AssetPicture& picture)
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
@@ -1156,7 +1157,7 @@ bool ChoiceRow(const char* label, Icon icon, bool isOn, std::string_view hint, f
 		list->AddRectFilled(at, end, s_IsInBubble ? s_BubbleRow : s_Colors.ButtonHot, radius);
 	ImGui::RenderNavCursor({at, end}, ImGui::GetItemID());
 	const ImU32 ink = Fade(isOn || isHovered ? s_Colors.Bright : s_Colors.Text, isDisabled ? 0.4f : 1.0f);
-	DrawIcon(list, icon, {at.x + padding, Middle(at.y, end.y, glyph)}, glyph, ink);
+	DrawAssetSign(list, picture, icon, {at.x + padding, Middle(at.y, end.y, glyph)}, glyph, ink);
 	TextIn(list, {at.x + padding + glyph + gap, at.y}, {end.x - Pixels(4) - beside, end.y}, shown, ink);
 	if (beside > 0)
 		TextIn(list, {end.x - beside, at.y}, {end.x - padding, end.y}, keys, isOn ? s_Colors.Text : s_Colors.Dim, 1);

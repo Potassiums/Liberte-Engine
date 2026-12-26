@@ -40,6 +40,17 @@ inline constexpr size_t MostEntries = 10000;
 
 void Write(LogLevel level, std::string_view source, std::string_view message);
 
+// While there is one, what this thread writes goes nowhere: it does something whose problems nobody asked about, or
+// that are said elsewhere.
+class Silence
+{
+public:
+	Silence();
+	~Silence();
+	Silence(const Silence&) = delete;
+	Silence& operator=(const Silence&) = delete;
+};
+
 // Lines numbered above `after`, the oldest first.
 std::vector<LogEntry> ReadAfter(uint64_t after);
 uint64_t LastNumber();
