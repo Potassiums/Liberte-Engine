@@ -4,8 +4,6 @@
 using namespace Engine;
 using namespace Engine::Editor;
 
-TEST_SUITE_BEGIN("ProofGames");
-
 namespace
 {
 
@@ -20,19 +18,18 @@ void Check(const std::string& name)
 
 } // namespace
 
-TEST_CASE("Falling blocks are stacked, cleared and lost, and begin again")
+// Each is a suite of its own, so that they are played side by side: with a sanitizer one alone takes minutes.
+TEST_CASE("Falling blocks are stacked, cleared and lost, and begin again" * doctest::test_suite("ProofBlocks"))
 {
 	Check("Blocks");
 }
 
-TEST_CASE("A figure pushes, climbs and jumps its way to the light")
+TEST_CASE("A figure pushes, climbs and jumps its way to the light" * doctest::test_suite("ProofIslands"))
 {
 	Check("Islands");
 }
 
-TEST_CASE("A fox gathers all acorns on its way home")
+TEST_CASE("A fox gathers all acorns on its way home" * doctest::test_suite("ProofAcorns"))
 {
 	Check("Acorns");
 }
-
-TEST_SUITE_END();

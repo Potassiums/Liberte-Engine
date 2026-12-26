@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <thread>
 
@@ -131,6 +132,47 @@ struct PictureStage : WindowStage
 	std::string Bulb;
 };
 
+// Balls full of bumps, as they come out of a scanner: the same one with as many corners as it says, times itself.
+struct Bumps : AssetProvider
+{
+	static AssetId Id(int across) { return ProvidedId("Tests", "Bumps", Mesh::s_AssetKind, std::to_string(across)); }
+
+	std::string Name() const override { return "Bumps"; }
+	Result<std::vector<ProvidedAsset>> List() override
+	{
+		std::vector<ProvidedAsset> all;
+		for (const char* across : {"200", "700"})
+			all.push_back({across, Mesh::s_AssetKind, across});
+		return all;
+	}
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) override
+	{
+		const auto at = [](vec2 uv)
+		{
+			const vec2 turn = uv * vec2(2, 1) * glm::pi<float>();
+			const float far = 1 + 0.08f * std::sin(9 * turn.x) * std::sin(11 * turn.y);
+			return far *
+				   vec3(std::sin(turn.y) * std::cos(turn.x), std::cos(turn.y), -std::sin(turn.y) * std::sin(turn.x));
+		};
+		const auto mesh = std::make_shared<Mesh>();
+		const auto across = uint32_t(std::stoi(asset.Key));
+		for (uint32_t y = 0; y < across; y++)
+			for (uint32_t x = 0; x < across; x++)
+			{
+				const vec2 uv = vec2(x, y) / float(across - 1), inside = glm::clamp(uv, 0.001f, 0.999f);
+				mesh->Positions.push_back(at(uv));
+				mesh->Uvs.push_back(uv);
+				mesh->Normals.push_back(glm::normalize(
+					glm::cross(at(inside + vec2(0, 0.001f)) - at(inside), at(inside + vec2(0.001f, 0)) - at(inside))));
+				if (const uint32_t a = y * across + x, b = a + across; x + 1 < across && y + 1 < across)
+					mesh->Indices.insert(mesh->Indices.end(), {a, b, a + 1, a + 1, b, b + 1});
+			}
+		mesh->Parts = {{0, uint32_t(mesh->Indices.size())}};
+		mesh->Complete();
+		return std::shared_ptr<const void>(mesh);
+	}
+};
+
 vec3 ColorAt(const Image& image, float x, float y) // From 0 to 1.
 {
 	const uint8_t* pixel = image.At(uint32_t(x * float(image.Width - 1)), uint32_t(y * float(image.Height - 1)));
@@ -203,6 +245,21 @@ TEST_CASE("Every asset that can be seen has a picture of its own")
 	const AssetId nothing =
 		stage.Make("Prefab.Create", R"({"Entity": ")" + empty + R"(", "Path": "Nothing.prefab"})", "Prefab");
 	CHECK(stage.PictureOf(nothing).Pixels.empty());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A mesh with very many corners has the picture of one with fewer")
+{
+	PictureStage stage;
+	AssetDatabase& assets = stage.Editor->Assets();
+	assets.AddProvider(std::make_shared<Bumps>(), "Tests");
+	REQUIRE(assets.RenewProviders("Tests").IsOk());
+	const Image few = stage.PictureOf(Bumps::Id(200)), many = stage.PictureOf(Bumps::Id(700));
+	REQUIRE_FALSE(few.Pixels.empty());
+	REQUIRE_FALSE(many.Pixels.empty());
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "BumpsFew.png", few).IsOk());
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "BumpsMany.png", many).IsOk());
+	CHECK(Differences(few, many) < 200);
 	CHECK_EQ(stage.Complaints(), "");
 }
 
@@ -314,8 +371,7 @@ TEST_CASE("What needs a file that is too large for a picture keeps its icon, unt
 	CHECK(stage.PictureOf(material).Pixels.empty()); // And none with a colour that says that something is missing.
 	CHECK(stage.PictureOf(box).Pixels.empty());
 
-	const Result<std::shared_ptr<const Texture>> read = stage.Editor->Assets().Load<Texture>(wall);
-	REQUIRE(read);
+	REQUIRE(stage.Editor->Assets().Load<Texture>(wall).IsOk()); // Nobody holds it, as with what is on the card.
 	const Image wallAfter = stage.PictureOf(wall), ballAfter = stage.PictureOf(material);
 	REQUIRE_FALSE(wallAfter.Pixels.empty());
 	REQUIRE_FALSE(ballAfter.Pixels.empty());
@@ -365,6 +421,10 @@ TEST_CASE("The window does not wait long for prefabs that have to be read for th
 	} while (++steps < 100 && pictures.IsBusy());
 	CHECK(steps >= int(empty.size()));
 	CHECK(steps < 40);
+	CHECK(stage.Editor->Prefabs().Count() >= empty.size());
+	for (int i = 0; i < 110; i++) // They are not kept for long once their pictures are done.
+		stage.Step();
+	CHECK_EQ(stage.Editor->Prefabs().Count(), 0);
 	CHECK_EQ(stage.Complaints(), "");
 }
 

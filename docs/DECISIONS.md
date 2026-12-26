@@ -1100,7 +1100,8 @@ goes from one to the other. A game that an agent begins opens no window: somebod
 
 **219. The window never waits for a small picture of an asset** (`WINDOW.md`). A folder of large textures would hold it up for
 seconds if they were read where they are shown. So other threads read them, and the renderer of these pictures sees only what
-has arrived. Its textures are shrunk before that, because whole ones of all that a folder shows would fill the card. A picture
-is a texture of its own and not a part of a large one: 256 of them are few enough, and each can go when it likes. Rejected:
-keeping them on the disk, where they would have to be watched for being old, for a second saved at the start; and making all
-other loading work beside the window as well, which would touch every part that uses an asset.
+has arrived. Its textures are shrunk before that, and its meshes thinned, because whole ones of all that a folder shows would
+fill the card, and sending a large one there takes the window's time. A picture is a texture of its own and not a part of a
+large one: 256 of them are few enough, and each can go when it likes. Rejected: keeping them on the disk, where they would
+have to be watched for being old, for a second saved at the start; and making all other loading work beside the window as
+well, which would touch every part that uses an asset.

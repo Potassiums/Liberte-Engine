@@ -1,8 +1,10 @@
 #include "Engine/Core/File.h"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <fstream>
+#include <thread>
 
 namespace Engine
 {
@@ -102,6 +104,25 @@ Result<FilePart> PlaceOfFile(const std::filesystem::path& path, const FileSource
 	return FilePart{path, 0, size, PathToUtf8(path)};
 }
 
+std::error_code RenameFile(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+	std::error_code code, ignored;
+	for (int i = 0; i < 40; i++)
+	{
+		std::filesystem::rename(from, to, code);
+		if (code != std::errc::permission_denied)
+			break;
+		// These do not go away: a folder where a file should go, and a file that nobody may write.
+		if (std::filesystem::is_directory(to, ignored) && !std::filesystem::equivalent(from, to, ignored))
+			break;
+		using std::filesystem::perms;
+		if ((std::filesystem::status(to, ignored).permissions() & perms::owner_write) == perms::none)
+			break;
+		std::this_thread::sleep_for(std::chrono::milliseconds(25));
+	}
+	return code;
+}
+
 Result<void> WriteFile(const std::filesystem::path& path, std::span<const std::byte> bytes)
 {
 	std::error_code code;
@@ -120,10 +141,9 @@ Result<void> WriteFile(const std::filesystem::path& path, std::span<const std::b
 			return Error{"cannot be written", PathToUtf8(path)};
 		}
 	}
-	std::filesystem::rename(beside, path, code);
-	if (code)
+	if (const std::error_code problem = RenameFile(beside, path))
 	{
-		const std::string reason = code.message();
+		const std::string reason = problem.message();
 		std::filesystem::remove(beside, code);
 		return Error{"cannot be replaced: " + reason, PathToUtf8(path)};
 	}

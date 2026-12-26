@@ -319,8 +319,10 @@ TEST_CASE("It does not matter how the path of the folder is spelled")
 	const Result<AssetId> made = project.Assets.Create("Paint/New.material", AnyValue(TypeOf<Material>()));
 	REQUIRE_MESSAGE(made.IsOk(), made.GetError().Describe());
 	CHECK_EQ(project.IdOf("Paint/New.material"), *made);
+	const uint32_t version = project.Assets.Find(*made)->Version;
 	CHECK(project.Assets.Move(*made, "Sub/Old.material").IsOk());
 	CHECK_EQ(project.IdOf("Sub/Old.material"), *made);
+	CHECK_EQ(project.Assets.Find(*made)->Version, version); // Nobody has to read it again.
 }
 
 TEST_CASE("What is wrong with an asset is said, and nothing of it is thrown away")

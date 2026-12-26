@@ -103,13 +103,14 @@ editor with that seed: `tests/Editor/TestExport.cpp` relies on it.
 
 ## Three games to prove it
 
-`tests/Proof` has three games that were made with nothing but the tools of the automation interface: falling blocks (`Blocks`), a
-figure in 3D that pushes, climbs and jumps its way over islands (`Islands`), and a flat game with a fox (`Acorns`). Of each there
-are the calls that make it (`Build.json`, `Scripts`), what was pressed to play it from its title to its end and out of it
-(`Play.json`), and what its scripts said meanwhile (`Said.txt`). `UnitTests.ProofGames` makes them, exports them, plays them and
-compares every line. A project gets other ids each time it is made, so these recordings name buttons as `Build.json` does:
-`$TitlePlay` is what the step that keeps `TitlePlay` has made. `RenderTests.ExportedGame` compares a picture of each, and leaves
-the games in `tests/Output/<build>/Games`, where one can play them. Those of a Release build are the fast ones.
+`tests/Proof` has three games that were made with nothing but the tools of the automation interface: falling blocks (`Blocks`),
+a figure in 3D that pushes, climbs and jumps its way over islands (`Islands`), and a flat game with a fox (`Acorns`). Of each
+there are the calls that make it (`Build.json`, `Scripts`), what was pressed to play it from its title to its end and out of it
+(`Play.json`), and what its scripts said meanwhile (`Said.txt`). `UnitTests.ProofBlocks`, `ProofIslands` and `ProofAcorns` make
+them, export them, play them and compare every line. A project gets other ids each time it is made, so these recordings name
+buttons as `Build.json` does: `$TitlePlay` is what the step that keeps `TitlePlay` has made. The suites of the same names in
+`RenderTests` compare a picture of each, and leave the games in `tests/Output/<build>/Games`, where one can play them. Those of
+a Release build are the fast ones.
 
 What made them is in `tools/ProofGames`: for each game one script that writes down its calls, and one that plays it by looking
 where things are. **After a change to physics, to the order in which things happen or to random numbers they have to be played

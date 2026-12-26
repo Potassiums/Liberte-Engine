@@ -95,17 +95,21 @@ void RenderAssets::DropWhatChanged()
 	m_Complained.clear();
 	std::erase_if(m_Meshes, [&](const auto& mesh) { return isStale(mesh.first, mesh.second.Version); });
 	std::erase_if(m_SkyPictures, [&](const auto& sky) { return isStale(sky.first, sky.second.second); });
+	// No picture that is still being drawn may lose a texture, or see another one in its place in the table.
 	std::vector<uint32_t> places;
+	std::vector<nvrhi::TextureHandle> textures;
 	std::erase_if(m_TexturesOnCard,
 		[&](const auto& texture)
 		{
 			if (!isStale(texture.first.Id, texture.second.Version))
 				return false;
 			if (texture.second.Texture)
+			{
 				places.push_back(texture.second.Place);
+				textures.push_back(texture.second.Texture);
+			}
 			return true;
 		});
-	// A place in the table may only be given to another texture when no picture that is still being drawn uses it.
 	if (!places.empty())
 		m_Device->waitForIdle();
 	m_FreePlaces.insert(m_FreePlaces.end(), places.begin(), places.end());

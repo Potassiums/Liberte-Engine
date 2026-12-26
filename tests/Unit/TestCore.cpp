@@ -8,6 +8,8 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
+#include <fstream>
 #include <thread>
 
 using namespace Engine;
@@ -127,6 +129,43 @@ TEST_CASE("Files are written whole, read back, and missing ones named")
 	CHECK(missing.GetError().File.find("none.txt") != std::string::npos);
 	CHECK_FALSE(ReadFile(folder).IsOk());
 	CHECK_FALSE(WriteTextFile(folder, "a folder is there").IsOk());
+}
+
+TEST_CASE("What somebody has open for a moment is replaced a little later")
+{
+	const Tests::TemporaryFolder temporary;
+	const std::filesystem::path file = temporary / "a.txt";
+	REQUIRE(WriteTextFile(file, "first").IsOk());
+	std::ifstream open(file); // On Windows nobody can replace it now.
+	REQUIRE(open);
+	std::thread reader(
+		[&open]
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			open.close();
+		});
+	const Result<void> good = WriteTextFile(file, "second");
+	reader.join();
+	CHECK_MESSAGE(good.IsOk(), (good ? "" : good.GetError().Describe()));
+	CHECK_EQ(*ReadTextFile(file), "second");
+}
+
+TEST_CASE("Nobody waits for a file that may only be read")
+{
+	using std::filesystem::perms;
+	constexpr perms s_Write = perms::owner_write | perms::group_write | perms::others_write; // Windows knows only all.
+	const Tests::TemporaryFolder temporary;
+	const std::filesystem::path file = temporary / "a.txt";
+	REQUIRE(WriteTextFile(file, "first").IsOk());
+	std::filesystem::permissions(file, s_Write, std::filesystem::perm_options::remove);
+	const auto begin = std::chrono::steady_clock::now();
+	const Result<void> result = WriteTextFile(file, "second");
+	CHECK(std::chrono::steady_clock::now() - begin < std::chrono::milliseconds(500));
+	std::filesystem::permissions(file, s_Write, std::filesystem::perm_options::add);
+#ifdef _WIN32 // Elsewhere that is a matter of the folder.
+	CHECK_FALSE(result.IsOk());
+	CHECK_EQ(*ReadTextFile(file), "first");
+#endif
 }
 
 TEST_CASE("A star in a pattern stands for any text")

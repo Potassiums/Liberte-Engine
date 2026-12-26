@@ -7,10 +7,12 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
+#include <thread>
 #ifdef _WIN32
 #include <windows.h>
 
 #include <shellapi.h>
+#include <sherrors.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
@@ -228,9 +230,7 @@ std::vector<std::filesystem::path> Ask(void* window, const std::string& title, F
 	return chosen;
 }
 
-} // namespace
-
-Result<void> MoveToTrash(const std::filesystem::path& path)
+Result<void> TryToTrash(const std::filesystem::path& path, bool& isInUse)
 {
 	const ComScope com;
 	ComPtr<IFileOperation> operation;
@@ -250,11 +250,30 @@ Result<void> MoveToTrash(const std::filesystem::path& path)
 	BOOL wasStopped = FALSE;
 	if (SUCCEEDED(result))
 		operation->GetAnyOperationsAborted(&wasStopped);
-	if (FAILED(result))
+	// The second is what it says of a folder with something in it that is open.
+	isInUse =
+		wasStopped || result == COPYENGINE_E_SHARING_VIOLATION_SRC || result == COPYENGINE_E_SHARING_VIOLATION_DEST;
+	if (FAILED(result) && !isInUse)
 		return Error{"cannot go to the Recycle Bin: " + DescribeResult(result), PathToUtf8(path)};
-	if (wasStopped)
+	if (isInUse)
 		return Error{"cannot go to the Recycle Bin. Another program may be using it", PathToUtf8(path)};
 	return {};
+}
+
+} // namespace
+
+Result<void> MoveToTrash(const std::filesystem::path& path)
+{
+	// What is in use may not be for long, as RenameFile has it. For a file Windows waits by itself.
+	const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+	while (true)
+	{
+		bool isInUse = false;
+		Result<void> result = TryToTrash(path, isInUse);
+		if (!isInUse || std::chrono::steady_clock::now() > end)
+			return result;
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	}
 }
 
 std::filesystem::path DownloadsFolder()

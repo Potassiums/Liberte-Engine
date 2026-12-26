@@ -23,6 +23,22 @@ std::shared_ptr<const PrefabContent> PrefabBook::GetLatest(AssetId prefab)
 	return last == m_Pages.end() ? nullptr : last->second.Content;
 }
 
+Result<std::shared_ptr<const PrefabContent>> PrefabBook::Look(AssetId prefab)
+{
+	m_IsLook = true;
+	auto content = Get(prefab);
+	m_IsLook = false;
+	return content;
+}
+
+void PrefabBook::ForgetLooks()
+{
+	// One that is in another is held by that, until that is gone.
+	while (std::erase_if(m_Pages,
+			   [](const auto& page) { return !page.second.IsKept && page.second.Content.use_count() == 1; }) > 0)
+		;
+}
+
 bool PrefabBook::IsRight(const Page& page)
 {
 	if (page.SeenRevision == m_Assets.Revision())
@@ -63,6 +79,7 @@ Result<std::shared_ptr<const PrefabContent>> PrefabBook::Get(AssetId id)
 	{
 		Page& page = m_Pages.at(id); // Others may have come while it was looked through.
 		page.SeenRevision = m_Assets.Revision();
+		page.IsKept |= !m_IsLook;
 		return close(Answer(page.Content));
 	}
 	const Result<std::shared_ptr<const Prefab>> prefab = m_Assets.Load<Prefab>(id);
@@ -78,7 +95,8 @@ Result<std::shared_ptr<const PrefabContent>> PrefabBook::Get(AssetId id)
 	content->Root = scene->Content->ChildrenOf(Entity::None).front();
 	content->Entities = std::move(scene->Content);
 	content->Problems = std::move(scene->Problems);
-	m_Pages[id] = {content, entry.Version, m_Assets.Revision()};
+	Page& page = m_Pages[id];
+	page = {content, entry.Version, m_Assets.Revision(), page.IsKept || !m_IsLook};
 	return close(Answer(std::move(content)));
 }
 

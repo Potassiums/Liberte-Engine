@@ -115,25 +115,37 @@ TEST_CASE("A picture between two steps of a game shows everything halfway")
 	CHECK_EQ(Compare(play(0, 1, 1), play(1, 1, 1), 0).Share, 0);
 }
 
-// They stay in the output's folder, where one can play them.
-TEST_CASE("The games of an agent look as they did")
+TEST_SUITE_END();
+
+namespace
 {
-	struct Moment
-	{
-		const char* Game;
-		int64_t Step;
-	};
-	for (const auto& [name, step] : {Moment{"Blocks", 299}, Moment{"Islands", 1413}, Moment{"Acorns", 1043}})
-	{
-		CAPTURE(name);
-		ProofGame game(name);
-		const std::string program = game.Export(PathFromUtf8(OUTPUT_FOLDER) / "Games" / name);
-		const Json moment = Json::MakeArray({Json::MakeObject({{"Step", step}, {"File", "Moment.png"}})});
-		CHECK_EQ(game.Play(program, moment), game.Expected());
-		const Result<Image> picture = LoadPng(game.Temporary / "Moment.png");
-		REQUIRE_MESSAGE(picture.IsOk(), picture.GetError().Describe());
-		CHECK_EQ(Tests::CheckAgainstReference(std::string("Game") + name, *picture), "");
-	}
+
+// The game stays in the output's folder, where one can play it.
+void CheckPicture(const std::string& name, int64_t step)
+{
+	ProofGame game(name);
+	const std::string program = game.Export(PathFromUtf8(OUTPUT_FOLDER) / "Games" / name);
+	const Json moment = Json::MakeArray({Json::MakeObject({{"Step", step}, {"File", "Moment.png"}})});
+	CHECK_EQ(game.Play(program, moment), game.Expected());
+	const Result<Image> picture = LoadPng(game.Temporary / "Moment.png");
+	REQUIRE_MESSAGE(picture.IsOk(), picture.GetError().Describe());
+	CHECK_EQ(Tests::CheckAgainstReference("Game" + name, *picture), "");
 }
 
-TEST_SUITE_END();
+} // namespace
+
+// Each a suite of its own, as in tests/Editor/TestProofGames.cpp.
+TEST_CASE("The falling blocks of an agent look as they did" * doctest::test_suite("ProofBlocks"))
+{
+	CheckPicture("Blocks", 299);
+}
+
+TEST_CASE("The islands of an agent look as they did" * doctest::test_suite("ProofIslands"))
+{
+	CheckPicture("Islands", 1413);
+}
+
+TEST_CASE("The fox of an agent looks as it did" * doctest::test_suite("ProofAcorns"))
+{
+	CheckPicture("Acorns", 1043);
+}

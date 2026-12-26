@@ -278,7 +278,15 @@ void AssetDatabase::Close()
 	ListBuiltIn();
 }
 
-std::vector<Error> AssetDatabase::Refresh()
+static std::string PathAfter(const AssetDatabase::Moved& moved, const std::string& path)
+{
+	if (path == moved.From)
+		return moved.To;
+	const bool isInside = !moved.From.empty() && path.starts_with(moved.From + "/");
+	return isInside ? moved.To + path.substr(moved.From.size()) : path;
+}
+
+std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 {
 	std::vector<Error> problems;
 	m_Revision++;
@@ -460,7 +468,17 @@ std::vector<Error> AssetDatabase::Refresh()
 		}
 		if (!isSame || old->second.Path != relative || !old->second.Problem.empty())
 		{
-			List(file, isSame ? old->second.Version : static_cast<uint32_t>(m_Revision), problems);
+			if (old != before.end() && old->second.Path != relative)
+			{
+				// Some of what was read from it goes on reading there, as a long sound does while it plays.
+				std::vector<AssetId> all = partsBefore[file.Id];
+				all.push_back(file.Id);
+				for (const AssetId id : all)
+					if (const auto loaded = m_Loaded.find(id); loaded != m_Loaded.end())
+						loaded->second.Data.reset();
+			}
+			const bool isKnown = isSame && PathAfter(moved, old->second.Path) == relative;
+			List(file, isKnown ? old->second.Version : static_cast<uint32_t>(m_Revision), problems);
 			continue;
 		}
 		// Most files are as they were. A large project would take long to open them all again each time.
@@ -788,6 +806,13 @@ std::shared_ptr<const void> AssetDatabase::Held(AssetId id) const
 																						 : nullptr;
 }
 
+bool AssetDatabase::WasRead(AssetId id) const
+{
+	const AssetEntry* entry = Find(id);
+	const auto loaded = m_Loaded.find(id);
+	return entry && loaded != m_Loaded.end() && loaded->second.Version == entry->Version;
+}
+
 uintmax_t AssetDatabase::SizeOf(AssetId id) const
 {
 	const File* file = FindWhole(id);
@@ -986,12 +1011,12 @@ Result<void> AssetDatabase::Move(AssetId id, const std::string& path)
 
 	std::error_code code;
 	std::filesystem::create_directories(whole->parent_path(), code);
-	std::filesystem::rename(from, *whole, code);
-	if (code)
-		return Error{std::format("cannot be moved to {}: {}", path, code.message()), file->Relative};
+	if (const std::error_code problem = RenameFile(from, *whole))
+		return Error{std::format("cannot be moved to {}: {}", path, problem.message()), file->Relative};
 	// Should this fail, Refresh still finds it by its content.
-	std::filesystem::rename(LabelOf(from), LabelOf(*whole), code);
-	Refresh();
+	static_cast<void>(RenameFile(LabelOf(from), LabelOf(*whole)));
+	Refresh(
+		{.From = PathToUtf8(from.lexically_relative(m_Folder)), .To = PathToUtf8(whole->lexically_relative(m_Folder))});
 	return {};
 }
 

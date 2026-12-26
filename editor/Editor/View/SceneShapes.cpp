@@ -19,6 +19,7 @@ void SceneShapes::DropWhatChanged()
 	m_Shapes.clear();
 	m_Looks.clear();
 	m_Sheets.clear();
+	m_Opacities.clear();
 }
 
 SceneShapes::Shape& SceneShapes::ShapeOf(const RenderThing& thing)
@@ -75,11 +76,26 @@ const SheetShape& SceneShapes::SheetOf(AssetId texture)
 	out.Sheet = (*loaded)->Settings.Sheet;
 	out.Picture = (*loaded)->Size();
 	out.Frames = ShapesOf(**loaded);
+	return out;
+}
+
+const std::vector<uint8_t>& SceneShapes::OpacityOf(AssetId texture, uvec2 picture)
+{
+	const auto [found, isNew] = m_Opacities.try_emplace(texture);
+	std::vector<uint8_t>& out = found->second;
+	const Result<std::shared_ptr<const Texture>> loaded = isNew && texture ? m_Assets.Load<Texture>(texture) : Error{};
+	// Its file may be another one by now than when the sheet was read. That counts once somebody refreshes the assets.
+	if (!loaded || (*loaded)->Size() != picture)
+		return out;
 	const std::vector<uint8_t>& pixels = (*loaded)->Picture.Pixels;
+	bool isOpaque = true;
 	for (size_t i = 3; i < pixels.size(); i += 4)
-		out.Opacity.push_back(pixels[i]);
-	if (std::ranges::all_of(out.Opacity, [](uint8_t opacity) { return opacity == 255; }))
-		out.Opacity = {};
+		isOpaque &= pixels[i] == 255;
+	if (isOpaque)
+		return out;
+	out.reserve(pixels.size() / 4);
+	for (size_t i = 3; i < pixels.size(); i += 4)
+		out.push_back(pixels[i]);
 	return out;
 }
 
@@ -255,13 +271,15 @@ bool SceneShapes::IsSolidAt(const RenderFlat& flat, vec2 at)
 	}
 	const std::optional<SpriteFrame> frame =
 		sheet.IsPlain() ? std::nullopt : sheet.Sheet.FrameAt(number, sheet.Picture);
-	if (frame && !sheet.Opacity.empty()) // What has no frame is checkered all over.
+	const std::vector<uint8_t>& opacities =
+		OpacityOf(flat.Sprite ? flat.Sprite->Texture : flat.Map->Texture, sheet.Picture);
+	if (frame && !opacities.empty()) // What has no frame is checkered all over.
 	{
 		vec2 pixel = vec2(place.x, 1 - place.y) * frame->Size;
 		if (flat.Sprite)
 			pixel = PlaceInFrame(*flat.Sprite, *frame, sheet.Sheet.PixelsPerMetre, vec2(place.x, 1 - place.y));
 		const uvec2 whole(frame->At + glm::clamp(glm::floor(pixel), vec2(0), frame->Size - 1.0f));
-		opacity *= static_cast<float>(sheet.Opacity[size_t(whole.y) * sheet.Picture.x + whole.x]) / 255;
+		opacity *= static_cast<float>(opacities[size_t(whole.y) * sheet.Picture.x + whole.x]) / 255;
 	}
 	return opacity >= Shaders::LeastSolid;
 }
@@ -277,15 +295,16 @@ std::vector<vec3> SceneShapes::EdgesOf(const RenderFlat& flat)
 		for (const float along : {left, right})
 			out.push_back(quad.Corner + quad.Right * along + quad.Up * up);
 	};
+	const std::vector<uint8_t>& opacities = OpacityOf(sprite.Texture, sheet.Picture);
 	const std::optional<SpriteFrame> frame =
-		sheet.Opacity.empty() ? std::nullopt : sheet.Sheet.FrameAt(sprite.Frame, sheet.Picture);
+		opacities.empty() ? std::nullopt : sheet.Sheet.FrameAt(sprite.Frame, sheet.Picture);
 	if (frame && sprite.Fill == SpriteFill::Stretched)
 	{
 		const uvec2 at(frame->At), size(frame->Size);
 		const float least = Shaders::LeastSolid * 255 / std::max(sprite.Color.a, 1e-3f);
 		for (uint32_t y = 0; y < size.y; y++)
 		{
-			const auto row = std::span(sheet.Opacity).subspan(size_t(at.y + y) * sheet.Picture.x + at.x, size.x);
+			const auto row = std::span(opacities).subspan(size_t(at.y + y) * sheet.Picture.x + at.x, size.x);
 			const auto isSolid = [&](uint8_t opacity) { return static_cast<float>(opacity) >= least; };
 			const auto first = std::ranges::find_if(row, isSolid);
 			if (first == row.end())

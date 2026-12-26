@@ -26,7 +26,6 @@ struct SheetShape
 	SpriteSheet Sheet;
 	uvec2 Picture{0};               // 0, 0: there is none, or it cannot be read. Then there is one plain frame.
 	std::vector<FrameShape> Frames; // By their numbers.
-	std::vector<uint8_t> Opacity;   // Of each pixel of the picture. Empty: all are opaque.
 
 	bool IsPlain() const { return Picture.x == 0; }
 };
@@ -69,6 +68,8 @@ private:
 		bool IsTransparent = false;
 	};
 	Shape& ShapeOf(const RenderThing& thing);
+	// Of each pixel of a sheet with this picture. Empty: all are opaque.
+	const std::vector<uint8_t>& OpacityOf(AssetId texture, uvec2 picture);
 	const Mesh* WholeOf(const RenderThing& thing, Shape& shape); // Null: it cannot be read.
 	Look LookOf(AssetId material);
 	bool IsTransparent(const RenderThing& thing);
@@ -92,6 +93,7 @@ private:
 	std::unordered_map<const EditMesh*, EditedShape> m_EditedShapes;
 	std::unordered_map<AssetId, Look> m_Looks;
 	std::unordered_map<AssetId, SheetShape> m_Sheets;
+	std::unordered_map<AssetId, std::vector<uint8_t>> m_Opacities; // Only of those that somebody pointed at.
 };
 
 } // namespace Engine::Editor

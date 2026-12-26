@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace Engine
@@ -30,6 +31,10 @@ Result<std::vector<std::byte>> ReadFile(const std::filesystem::path& path, const
 Result<std::string> ReadTextFile(const std::filesystem::path& path, const FileSource* from = nullptr);
 // For what is read little by little.
 Result<FilePart> PlaceOfFile(const std::filesystem::path& path, const FileSource* from = nullptr);
+
+// Renames a file or a folder. A file that is there already is replaced. On Windows neither goes while somebody has the
+// file open, or one in the folder, be it to look for viruses or for a small picture. So it tries for up to a second.
+std::error_code RenameFile(const std::filesystem::path& from, const std::filesystem::path& to);
 
 // Writes beside the target first and then puts it in its place, so that a crash or a full disk never leaves half a
 // file where a good one was. Makes the folders on the way.

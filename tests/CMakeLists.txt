@@ -41,11 +41,15 @@ if(WIN32)
 	set(testStarter TestStarter)
 endif()
 
-# AddProgramTest(name program [arguments]). One that hangs is stopped after five minutes: with AddressSanitizer, on a computer
-# that has other work too, the slowest take more than two.
+# AddProgramTest(name program [arguments]). One that hangs is stopped after five minutes, with a sanitizer after ten: on a
+# computer that has other work too, the slowest take more than four then.
+set(longestTest 300)
+if(ENGINE_ASAN)
+	set(longestTest 600)
+endif()
 function(AddProgramTest name program)
 	add_test(NAME ${name} COMMAND ${testStarter} $<TARGET_FILE:${program}> ${ARGN})
-	set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+	set_tests_properties(${name} PROPERTIES TIMEOUT ${longestTest})
 endfunction()
 
 # Each suite is a test of its own, so that ctest runs them side by side and names the one that fails.
@@ -146,7 +150,9 @@ AddSuite(UnitTests ProjectSettings)
 AddSuite(UnitTests Games)
 AddSuite(UnitTests Export)
 AddSuite(UnitTests BetweenSteps)
-AddSuite(UnitTests ProofGames)
+AddSuite(UnitTests ProofAcorns)
+AddSuite(UnitTests ProofBlocks)
+AddSuite(UnitTests ProofIslands)
 AddSuite(UnitTests Automation)
 AddSuite(UnitTests Window)
 AddSuite(UnitTests PrefabWindow)
@@ -181,6 +187,9 @@ AddSuite(RenderTests Characters LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Screenshots LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Overlay LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests ExportedGame LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests ProofAcorns LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests ProofBlocks LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests ProofIslands LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Projects LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Sprites LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Particles LABELS gpu ${renderEnvironment})
@@ -203,4 +212,4 @@ AddProgramTest(Programs.Editor editor --version)
 add_test(NAME Build.NeedsNoNetworkAgain COMMAND ${CMAKE_COMMAND} -DENGINE=${CMAKE_SOURCE_DIR}
 	-DFOLDER=${CMAKE_BINARY_DIR}/Offline-$<CONFIG> -DGENERATOR=${CMAKE_GENERATOR} -DPLATFORM=${CMAKE_GENERATOR_PLATFORM}
 	-DDXC=${ENGINE_DXC} -P ${CMAKE_CURRENT_SOURCE_DIR}/ConfigureOffline.cmake)
-set_tests_properties(Build.NeedsNoNetworkAgain PROPERTIES TIMEOUT 300)
+set_tests_properties(Build.NeedsNoNetworkAgain PROPERTIES TIMEOUT ${longestTest})

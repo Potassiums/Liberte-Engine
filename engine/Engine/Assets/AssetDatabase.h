@@ -39,7 +39,14 @@ public:
 	std::vector<Error> Open(const std::filesystem::path& folder);
 	// Told while Open looks at files, of which a large project has many: how many it has seen, and how many there are.
 	void FollowOpening(std::function<void(size_t done, size_t all)> follower) { m_Follower = std::move(follower); }
-	std::vector<Error> Refresh(); // The same again: finds what was added, changed, moved and deleted.
+	struct Moved // A file or a folder, by its paths in the folder of the project.
+	{
+		std::string From, To;
+	};
+	// The same again: finds what was added, changed, moved and deleted. `moved` is what the caller has just moved: it
+	// keeps its version. What others have moved gets a new one, because until now somebody may have looked for it in
+	// vain.
+	std::vector<Error> Refresh(const Moved& moved = {});
 	// Files that are no assets though they should be, as of the last time: their labels are damaged, or not all of the
 	// folder could be looked through.
 	const std::vector<Error>& LeftOut() const { return m_LeftOut; }
@@ -85,6 +92,8 @@ public:
 	// --- for whoever may not wait until a file is read ---
 	// Of the kind that its entry names, if somebody holds it as it is now. Null: it would have to be read.
 	std::shared_ptr<const void> Held(AssetId id) const;
+	// Whether somebody has loaded it as it is now, also if nobody holds it any more.
+	bool WasRead(AssetId id) const;
 	// A whole file and all that it does not work without, in bytes.
 	uintmax_t SizeOf(AssetId file) const;
 	// A whole file for one other thread, which opens it when it first asks it for something and needs nothing of this

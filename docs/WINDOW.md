@@ -40,7 +40,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `GameInterface/` | The page Interface (`INTERFACE.md`), on a `Canvas`: the Canvases of a game. Not to be mixed up with `Interface`, which is Dear ImGui |
 | `Effects/` | The page VFX (`PARTICLES.md`): an effect made of particles, how it plays, its time, its emitters as cards, and their values |
 | `OwnPicture` | A picture a panel draws for itself with a renderer of its own, and the room that lights it |
-| `AssetPictures`, `AssetPicture` | Small pictures of assets: when they are made, and how one is shown in place of an icon. `AssetShelf` has other threads read what they are made of, `SmallPicture` is how a texture or a font looks |
+| `AssetPictures`, `AssetPicture` | Small pictures of assets: when they are made, and how one is shown in place of an icon. `AssetShelf` has other threads read what they are made of, `SmallPicture` is how a texture or a font looks, `ThinMesh` leaves out corners that nobody would see |
 | `Widgets`, `Icons`, `Theme` | Buttons, fields, pills and speech bubbles; icons as outlines; colours and fonts |
 | `Interface`, `InterfaceRenderer` | Dear ImGui with these settings, and its picture through NVRHI |
 | `WindowPainter` | Puts an interface into a window of the desktop, for `EditorWindow` and `ProjectsWindow` |
@@ -141,16 +141,23 @@ The window never waits for one. `AssetDatabase::Load` reads a file while its cal
 there, and a picture is drawn when all that it shows does. Between two pictures of the window it makes two of textures or one
 that has to be drawn, and none while a game runs. Until then the icon is shown, or how the asset was before.
 
-- What somebody uses anyway is taken as it is (`AssetDatabase::Held`). Otherwise a file of more than 128 MB, counted with
-  those that it needs, is not read for its picture. What needs such a file keeps its icon too, until somebody has read it.
+- A file of more than 128 MB, counted with those that it needs, is not read for a picture alone. What needs such a file keeps its
+  icon too, until something uses it, in a scene for instance (`AssetDatabase::WasRead`).
+- What is sent to the graphics card is made smaller before that by the thread that read it, because sending it holds the
+  window up: a texture to 256 pixels, a mesh to 60,000 corners unless that would show, as with foliage. A sheet is halved as
+  long as its frames keep 256 whole pixels, so a large one with small frames is sent as it is. The first prefab with a sprite
+  of it then costs one picture of the window up to 0.15 s, for 4096 x 4096 pixels.
 - A prefab is read by the window's thread, because its components may be a plugin's. So it is one between two pictures of the
   window, and none of more than 2 MB, counted with the prefabs in it.
-- What a plugin reads can only be read by the window's thread. That takes one asset at a time and then rests four times as
-  long.
+- What a plugin reads can only be read by the window's thread. That opens one file at a time, reads as many of its parts as take
+  no longer than opening it, and then rests four times as long.
 - A picture remembers the versions of all that it is made of, and is made again when one of them is another. So a texture that
   changes also changes its materials, and the prefabs in which these are.
-- 256 of them are kept, and 64 MB of what they are made of. What was not seen for the longest time goes first. Nothing is
+- 256 of them are kept, and 64 MB of what they are made of, or as much as those need that are being made. What was not seen for
+  the longest time goes first. Prefabs that nothing else uses are let go a while after the last picture was made. Nothing is
   written to the disk.
+- A file that is being read cannot be renamed or deleted on Windows, nor can its folder. So `RenameFile` and `MoveToTrash` try
+  again for up to a second.
 - One that cannot be read keeps its icon and says nothing: whoever uses it is told (`Log::Silence`).
 
 ## Sizes and colours

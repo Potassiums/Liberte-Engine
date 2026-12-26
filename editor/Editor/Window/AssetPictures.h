@@ -71,6 +71,7 @@ private:
 	bool m_HasMore = false;
 	std::vector<nvrhi::TextureHandle> m_Before; // What it may still show, although nothing else needs it any more.
 	uint64_t m_Now = 1;                         // Which picture of the window it is.
+	uint64_t m_LastLook = 0;                    // At a prefab, for which the session keeps it a while. 0: it does not.
 	uint64_t m_SeenAssets = 0;
 
 	std::unique_ptr<SceneRenderer> m_Renderer;

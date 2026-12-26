@@ -39,7 +39,9 @@ void DrawAssetSign(ImDrawList* list, const AssetPicture& picture, Icon icon, ImV
 		return;
 	}
 	const float more = Pixels(1), opacity = float(color >> IM_COL32_A_SHIFT & 0xff) / 255;
-	DrawAssetPicture(list, picture, {at.x - more, at.y - more}, {at.x + size + more, at.y + size + more}, Pixels(2),
+	AssetPicture shown = picture;
+	shown.Shape = glm::max(shown.Shape, vec2(0.25f)); // A row of many tiles would be nothing but a line.
+	DrawAssetPicture(list, shown, {at.x - more, at.y - more}, {at.x + size + more, at.y + size + more}, Pixels(2),
 		ImDrawFlags_RoundAll, opacity);
 }
 

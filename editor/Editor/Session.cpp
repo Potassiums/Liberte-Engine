@@ -481,10 +481,9 @@ Result<void> Session::MoveFile(const std::string& from, const std::string& to)
 		if (!isFolder && old->extension() != now->extension())
 			return Error{std::format("'{}' has to go on ending in {}", to, PathToUtf8(old->extension()))};
 		std::filesystem::create_directories(now->parent_path(), code);
-		std::filesystem::rename(*old, *now, code);
-		if (code)
-			return Error{std::format("cannot be moved to {}: {}", to, code.message()), from};
-		m_Assets.Refresh();
+		if (const std::error_code problem = RenameFile(*old, *now))
+			return Error{std::format("cannot be moved to {}: {}", to, problem.message()), from};
+		m_Assets.Refresh({.From = NameFile(*old), .To = NameFile(*now)});
 	}
 	// What the editor knows by its path goes along.
 	const auto follow = [&](const std::filesystem::path& path) -> std::optional<std::filesystem::path>

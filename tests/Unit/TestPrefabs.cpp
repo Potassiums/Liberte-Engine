@@ -676,6 +676,37 @@ TEST_CASE_FIXTURE(Stage, "A damaged prefab says what is wrong with it")
 		"a prefab has one entity above all others, and here are several");
 }
 
+TEST_CASE_FIXTURE(Stage, "A prefab that somebody only looked at is not kept")
+{
+	World content(Registry);
+	content.Create("Lamp");
+	const AssetId lamp = Save("Lamp", content);
+	World street(Registry);
+	Place(street, lamp, "Street", {7});
+	const AssetId inner = Save("Street", street);
+	Prefabs.Forget();
+
+	// With all that are in it, which are held by the one that they are in.
+	std::shared_ptr<const PrefabContent> held = *Prefabs.Look(inner);
+	CHECK_EQ(Prefabs.Count(), 2);
+	Prefabs.ForgetLooks();
+	CHECK_EQ(Prefabs.Count(), 2);
+	CHECK_EQ(*Prefabs.Look(inner), held);
+	held.reset();
+	Prefabs.ForgetLooks();
+	CHECK_EQ(Prefabs.Count(), 0);
+
+	// Unless somebody has asked for it to use it, before or after.
+	Get(lamp);
+	CHECK(Prefabs.Look(inner).IsOk());
+	Prefabs.ForgetLooks();
+	CHECK_EQ(Prefabs.Count(), 1);
+	CHECK(Prefabs.Look(inner).IsOk());
+	Get(inner);
+	Prefabs.ForgetLooks();
+	CHECK_EQ(Prefabs.Count(), 2);
+}
+
 // Whatever is done to a copy and to its prefab: a scene can be saved and read again, and once the prefab is as it was,
 // so is the copy.
 TEST_CASE_FIXTURE(Stage, "Copies survive anything that is done to them and their prefabs")

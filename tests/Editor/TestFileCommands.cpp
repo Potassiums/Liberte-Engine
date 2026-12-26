@@ -1,9 +1,13 @@
+#include "Editor/Desktop.h"
 #include "Editor/Preferences.h"
 #include "Editor/SessionFixture.h"
 #include "Engine/Core/File.h"
 #include "TemporaryFolder.h"
 
 #include <doctest/doctest.h>
+
+#include <chrono>
+#include <fstream>
 
 using namespace Engine;
 using namespace Engine::Editor;
@@ -45,6 +49,25 @@ struct FileFixture : SessionFixture
 
 TEST_SUITE_BEGIN("FileCommands");
 
+#ifdef _WIN32
+TEST_CASE("What somebody has open does not go to the Recycle Bin")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Things" / "a.txt";
+	REQUIRE(WriteTextFile(file, "in use").IsOk());
+	const std::ifstream open(file);
+	for (const std::filesystem::path& path : {file, file.parent_path()})
+	{
+		const auto begin = std::chrono::steady_clock::now();
+		const Result<void> result = MoveToTrash(path);
+		CHECK(std::filesystem::exists(file));
+		REQUIRE_FALSE(result.IsOk());
+		CHECK_NE(result.GetError().Message.find("Another program may be using it"), std::string::npos);
+		CHECK(std::chrono::steady_clock::now() - begin > std::chrono::milliseconds(900)); // It might be over soon.
+	}
+}
+#endif
+
 TEST_CASE_FIXTURE(FileFixture, "Folders are made and moved, and what is in them keeps its name for the scene")
 {
 	Run("File.MakeFolder", R"({"Path": "Things/Red"})");
@@ -54,8 +77,10 @@ TEST_CASE_FIXTURE(FileFixture, "Folders are made and moved, and what is in them 
 	const std::string red = Make("Things/Red/Paint.material");
 	Run("File.Move", R"({"Path": "Things/Red/Paint.material", "To": "Things/Red/Rust.material"})");
 	CHECK(PathOf(red) == "Things/Red/Rust.material");
+	const uint32_t version = Editor->Assets().Find(*AssetId::Parse(red))->Version;
 	Run("File.Move", R"({"Path": "Things", "To": "Old/Things"})");
 	CHECK(PathOf(red) == "Old/Things/Red/Rust.material");
+	CHECK_EQ(Editor->Assets().Find(*AssetId::Parse(red))->Version, version); // Nothing made of it is made anew.
 	CHECK_FALSE(IsThere("Things"));
 
 	const std::string blue = Make("Blue.material");

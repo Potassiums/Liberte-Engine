@@ -35,6 +35,7 @@ constexpr int s_MostWaiting = 8;   // Whose assets are being read, so that those
 constexpr size_t s_MostKept = 256; // Pictures, or as many as can be seen at a time: 350 kB each.
 constexpr double s_Between = 0.02; // Seconds until the window looks for the next ones, if nothing else moves in it.
 constexpr uintmax_t s_LargestPrefab = 2 << 20; // With all that are in it. The window waits while one is read.
+constexpr uint64_t s_LooksKept = 100;          // Pictures of the window: whoever changes a colour changes it further.
 constexpr uint32_t s_Mips = 6;                 // Down to 8 pixels: in lists they are that small.
 
 constexpr float s_FieldOfView = 26;
@@ -175,7 +176,7 @@ bool AssetPictures::IsFresh(Entry& entry)
 		entry.SeenAssets = assets.Revision();
 		entry.IsDone = AreSame(entry.Uses) && AreSame(entry.Prefabs);
 	}
-	if (std::ranges::any_of(entry.TooLarge, [&](AssetId id) { return assets.Held(id) != nullptr; }))
+	if (std::ranges::any_of(entry.TooLarge, [&](AssetId id) { return assets.WasRead(id); }))
 		entry.IsDone = false;
 	return entry.IsDone;
 }
@@ -220,8 +221,13 @@ void AssetPictures::Draw(nvrhi::ICommandList* commands)
 			room -= outcome == Outcome::Copied ? 1 : outcome == Outcome::Drawn || outcome == Outcome::Read ? 2 : 0;
 		}
 	m_Shelf.Read();
-	if (hasFinished) // Not sooner: what was read for a large one would be gone again before it is drawn.
+	if (hasFinished || !m_HasMore) // Not sooner: what was read for one that still waits would be gone again.
 		m_Shelf.Tidy();
+	if (!m_HasMore && m_LastLook != 0 && m_Now > m_LastLook + s_LooksKept)
+	{
+		m_Workspace.Edited.Prefabs().ForgetLooks();
+		m_LastLook = 0;
+	}
 	LetGo();
 }
 
@@ -255,7 +261,8 @@ void AssetPictures::ReadPrefab(AssetId id, Entry& entry)
 				if (const Json* inner = entity.IsObject() ? entity.Find("prefab") : nullptr; inner && inner->IsString())
 					open.push_back(AssetId::Parse(inner->AsString()).value_or(AssetId()));
 	}
-	static_cast<void>(m_Workspace.Edited.Prefabs().Get(id));
+	m_LastLook = m_Now;
+	static_cast<void>(m_Workspace.Edited.Prefabs().Look(id));
 }
 
 // Whether all that these need is there or known to be missing, and what they are made of too. If not it is asked for.
@@ -331,11 +338,19 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	{
 		needed.clear();
 		if (!entry.IsLargePrefab)
-			if (const auto content = m_Workspace.Edited.Prefabs().Get(id))
+		{
+			PrefabBook& prefabs = m_Workspace.Edited.Prefabs();
+			const size_t before = prefabs.Count();
+			const auto content = prefabs.Look(id);
+			m_LastLook = m_Now;
+			if (prefabs.Count() > before) // The session had let go of it, and had to read it again.
+				return Outcome::Read;
+			if (content)
 			{
 				prefab = *content;
 				needed = NamedIn(*prefab->Entities);
 			}
+		}
 	}
 	if (!HasAll(entry, std::move(needed)) && entry.TooLarge.empty())
 		return Outcome::Waits;

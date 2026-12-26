@@ -88,6 +88,25 @@ TEST_CASE_FIXTURE(SoundFixture, "What a sound file has in it is told without lis
 	CHECK_NE(FailureOf("Sound.Play", With(R"({"Sound": $1})", {id})), "no error");
 }
 
+TEST_CASE_FIXTURE(SoundFixture, "A sound that is read while it plays is found where it was moved")
+{
+	AssetDatabase& assets = Editor->Assets();
+	const AssetId music = *AssetId::Parse(IdOf("Music"));
+	const std::shared_ptr<const Sound> before = *assets.Load<Sound>(music); // The window holds what it shows.
+	REQUIRE(before->IsStreamed());
+	for (const std::string to : {"Theme.wav", "Songs/Theme.wav"})
+	{
+		CAPTURE(to);
+		Run("File.Move", WriteJson(Json::MakeObject({{"Path", assets.Find(music)->Path}, {"To", to}})));
+		CHECK_FALSE(std::filesystem::exists(before->Place.Path));
+		CHECK(std::filesystem::exists((*assets.Load<Sound>(music))->Place.Path));
+	}
+	const std::shared_ptr<const Sound> between = *assets.Load<Sound>(music);
+	Run("File.Move", R"({"Path": "Songs", "To": "Old/Songs"})");
+	CHECK_FALSE(std::filesystem::exists(between->Place.Path));
+	CHECK(std::filesystem::exists((*assets.Load<Sound>(music))->Place.Path));
+}
+
 TEST_CASE_FIXTURE(SoundFixture, "A scene is checked for what it would sound like, and nothing of it changes")
 {
 	Put("Camera", R"({"Transform": {}, "Camera": {}})");

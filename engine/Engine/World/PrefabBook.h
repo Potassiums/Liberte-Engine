@@ -15,6 +15,10 @@ public:
 	Result<std::shared_ptr<const PrefabContent>> Get(AssetId prefab);
 	// The same, or if it cannot be read any more, as it was the last time. Null: that is not known.
 	std::shared_ptr<const PrefabContent> GetLatest(AssetId prefab);
+	// The same as Get for one look only: ForgetLooks lets go of it again, unless somebody holds it or has called Get.
+	Result<std::shared_ptr<const PrefabContent>> Look(AssetId prefab);
+	void ForgetLooks();
+	size_t Count() const { return m_Pages.size(); } // How many are kept.
 	// Lets go of all, because there are other components now.
 	void Forget() { m_Pages.clear(); }
 
@@ -24,6 +28,7 @@ private:
 		std::shared_ptr<const PrefabContent> Content;
 		uint32_t Version = 0;      // Of its file.
 		uint64_t SeenRevision = 0; // Of the assets, when it was last known to be right.
+		bool IsKept = false;       // It was asked for for more than a look.
 	};
 	bool IsRight(const Page& page);
 	std::string NameOf(AssetId prefab) const;
@@ -31,6 +36,7 @@ private:
 	const ComponentRegistry& m_Registry;
 	AssetView& m_Assets;
 	std::unordered_map<AssetId, Page> m_Pages;
+	bool m_IsLook = false;
 	std::vector<AssetId> m_Open; // Those that are being read or looked through, each inside the one before.
 };
 

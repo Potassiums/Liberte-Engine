@@ -36,6 +36,33 @@ uvec2 Fitted(uvec2 size, uint32_t longest)
 	return glm::max(uvec2(glm::round(vec2(size) * share)), uvec2(1));
 }
 
+// Frames are counted in pixels. So a sheet becomes half as large only if all of its numbers stay whole, and none of its
+// frames less than so many pixels long.
+bool Halve(SpriteSheet& sheet, uvec2& picture, float least)
+{
+	const auto canHalve = [](const auto& numbers) { return glm::fract(numbers / 2.0f) == numbers * 0.0f; };
+	const auto isLong = [&](vec2 frame) { return std::max(frame.x, frame.y) >= 2 * least; };
+	if (picture.x % 2 != 0 || picture.y % 2 != 0 || !canHalve(sheet.CellSize) || !canHalve(sheet.Margin) ||
+		!canHalve(sheet.Spacing) || !canHalve(sheet.Border) || (sheet.Frames.empty() && !isLong(sheet.CellSize)))
+		return false;
+	for (const SpriteFrame& frame : sheet.Frames)
+		if (!canHalve(frame.At) || !canHalve(frame.Size) || !canHalve(frame.Border) || !isLong(frame.Size))
+			return false;
+	picture /= 2u;
+	sheet.PixelsPerMetre /= 2;
+	sheet.CellSize /= 2.0f;
+	sheet.Margin /= 2.0f;
+	sheet.Spacing /= 2.0f;
+	sheet.Border /= 2.0f;
+	for (SpriteFrame& frame : sheet.Frames)
+	{
+		frame.At /= 2.0f;
+		frame.Size /= 2.0f;
+		frame.Border /= 2.0f;
+	}
+	return true;
+}
+
 // Light has no upper end: the brighter it is, the closer it comes to white.
 Image OnScreen(const HdrImage& light, uvec2 size)
 {
@@ -74,17 +101,25 @@ Image Enlarged(const Image& image, uint32_t times)
 std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, uint32_t most)
 {
 	const uvec2 before = texture->Size();
-	const SpriteSheet& cut = texture->Settings.Sheet;
-	const bool keepsSize = std::max(before.x, before.y) <= most || cut.CellSize != vec2(0) || !cut.Frames.empty();
-	if (keepsSize && !texture->IsHdr())
+	SpriteSheet cut = texture->Settings.Sheet;
+	uvec2 size = before;
+	if (cut.CellSize != vec2(0) || !cut.Frames.empty())
+		while (Halve(cut, size, float(most)))
+			;
+	else if (std::max(before.x, before.y) > most)
+	{
+		size = Fitted(before, most);
+		// The longer side, because that of a thin one is rounded.
+		const float share = float(std::max(size.x, size.y)) / float(std::max(before.x, before.y));
+		cut.PixelsPerMetre *= share;
+		cut.Border *= share;
+	}
+	if (size == before && !texture->IsHdr())
 		return texture;
-	const uvec2 size = keepsSize ? before : Fitted(before, most);
 	const auto small = std::make_shared<Texture>();
 	small->Picture = texture->IsHdr() ? OnScreen(texture->Light, size) : Scaled(texture->Picture, size.x, size.y);
 	small->Settings = texture->Settings;
-	const float share = float(size.x) / float(before.x);
-	small->Settings.Sheet.PixelsPerMetre *= share;
-	small->Settings.Sheet.Border *= share;
+	small->Settings.Sheet = std::move(cut);
 	return small;
 }
 

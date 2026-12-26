@@ -1,5 +1,6 @@
 #include "Editor/SessionFixture.h"
 #include "Editor/View/ColliderLines.h"
+#include "Editor/View/SceneShapes.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Image.h"
@@ -62,6 +63,26 @@ void CheckNear(vec3 a, vec3 b)
 } // namespace
 
 TEST_SUITE_BEGIN("PhysicsCommands");
+
+TEST_CASE_FIXTURE(PhysicsFixture, "A sprite's picture may have become smaller since somebody looked at it")
+{
+	const auto paint = [&](uint32_t side)
+	{
+		Image image(side, side); // Empty but for its upper left corner.
+		std::fill_n(image.At(0, 0), 4, uint8_t(255));
+		REQUIRE(SavePng(Folder / "Game/Large.png", image).IsOk());
+	};
+	paint(64);
+	Run("Asset.Refresh");
+	const SpriteRenderer sprite{.Texture = Editor->Assets().FindFile("Large.png")->Id};
+	SceneShapes shapes(Editor->Assets());
+	CHECK_EQ(shapes.SheetOf(sprite.Texture).Picture, uvec2(64));
+	paint(4); // Another program does that, and nobody has told the editor to look.
+	CHECK_EQ(shapes.EdgesOf({.Sprite = &sprite}).size(), 4); // All of it counts until then.
+	Run("Asset.Refresh");
+	CHECK_EQ(shapes.SheetOf(sprite.Texture).Picture, uvec2(4));
+	CHECK_EQ(shapes.EdgesOf({.Sprite = &sprite}).size(), 4); // Of the one pixel.
+}
 
 TEST_CASE_FIXTURE(PhysicsFixture, "A collider is fitted to what is not empty in a sprite")
 {

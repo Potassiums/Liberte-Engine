@@ -9,7 +9,7 @@ namespace Engine::Editor::Ui
 {
 
 // The same texture with no side longer than `most` pixels, light as a screen would show it. A sprite of it is as large
-// as before. One that is cut into frames keeps its size, since those are counted in its pixels.
+// as before. One that is cut into frames is only halved, for as long as each frame has as many pixels and whole ones.
 std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, uint32_t most);
 // As it lies in the Content Browser: `side` pixels long, on a chequered ground where one sees through it. If it is
 // pixelated, each of its pixels is a square of whole ones. Not of light: Shrunk comes first.
