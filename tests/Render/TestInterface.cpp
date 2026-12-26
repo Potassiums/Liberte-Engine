@@ -2,6 +2,7 @@
 #include "Editor/CountedAssets.h"
 #include "Editor/WalkingGraph.h"
 #include "Editor/Window/InterfaceRenderer.h"
+#include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Widgets.h"
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
@@ -1211,6 +1212,88 @@ TEST_CASE("The Modelling Mode with a house in the making")
 	stage.Press(ImGuiKey_E);
 	stage.MoveTo(at({-1, 0, 3}));
 	CHECK(Tests::CheckAgainstReference("WindowModelling", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by hand")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	const std::string tiles = stage
+								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMetre": 8, "Colors": {
+		"g": "#5aa83c", "G": "#7cc850", "d": "#7a5230", "D": "#5f3e24", "s": "#8a8f98", "S": "#a9afb8", "k": "#5b6068",
+		"w": "#3f86c8", "W": "#8fc4ea", "y": "#f2c84b", "Y": "#c9962a", "r": "#c8483c"}, "Frames": [
+		{"Rows": ["GGGGGGGG", "gGggGGgg", "dgddgddg", "dddddddd", "ddDddddd", "dddddDdd", "dDdddddd", "dddddddd"]},
+		{"Rows": ["..GGGGGG", ".GGggGGg", "Ggddgddg", "Gddddddd", "gdDddddd", "gddddDdd", "gDdddddd", "gddddddd"]},
+		{"Rows": ["dddddddd", "ddDddddd", "dddddddd", "dddddDdd", "dddddddd", "dDdddddd", "dddddddd", "ddddddDd"]},
+		{"Rows": ["SSSSSSSk", "Sssssssk", "Sssssssk", "kkkkkkkk", "SSSkSSSS", "ssskSsss", "ssskSsss", "kkkkkkkk"]},
+		{"Rows": ["........", "W..WW..W", "wWWwwWWw", "wwwwwwww", "wwwwwwww", "wwwwwwww", "wwwwwwww", "wwwwwwww"]},
+		{"Rows": ["..yyyy..", ".yYYYYy.", "yYyyyyYy", "yYyYYyYy", "yYyYYyYy", "yYyyyyYy", ".yYYYYy.", "..yyyy.."]},
+		{"Rows": [".......r", "......rr", ".....rrr", "....rrrr", "...rrrrr", "..rrrrrr", ".rrrrrrr", "rrrrrrrr"]},
+		{"Rows": ["YYYYYYYY", "YyyyyyyY", "YyYyyYyY", "YyyYYyyY", "YyyYYyyY", "YyYyyYyY", "YyyyyyyY", "YYYYYYYY"]}]})")
+								  .Find("Asset")
+								  ->AsString();
+	stage.Press(ImGuiMod_Shift | ImGuiKey_4);
+	stage.Rest();
+	const auto at = [&](float x, float y)
+	{
+		const ImRect picture = stage.Item("Viewport/picture").Place;
+		const ViewPicture seen{stage.Editor->View().Eye({}), {picture.GetWidth(), picture.GetHeight()}};
+		const std::optional<vec2> point = seen.PointOf({x + 0.5f, y + 0.5f, 0});
+		REQUIRE(point);
+		return ImVec2(picture.Min.x + point->x, picture.Min.y + point->y);
+	};
+	const auto take = [&](int frame)
+	{
+		Tile tile;
+		tile.Frame = frame;
+		stage.Shared().TilePainter().Take({.Size = {1, 1}, .Tiles = {tile.Pack()}});
+	};
+	const auto fill = [&](int frame, float left, float low, float right, float high)
+	{
+		take(frame);
+		stage.Press(ImGuiKey_R);
+		stage.Drag(at(left, low), at(right, high));
+	};
+	stage.Shared().TilePainter().SetSheet(*AssetId::Parse(tiles));
+	fill(2, -7, -4, 5, -3);
+	fill(0, -7, -2, -2, -2);
+	fill(0, 1, -2, 5, -2);
+	fill(4, -1, -2, 0, -2);
+	fill(3, 3, -1, 5, 0);
+	fill(7, -5, -1, -4, 0);
+	take(5);
+	stage.Press(ImGuiKey_B);
+	stage.Drag(at(-1, 1), at(1, 1));
+	take(6);
+	stage.MoveTo(at(2, -1)); // It is not painted yet.
+	CHECK(Tests::CheckAgainstReference("WindowTiles", stage.Picture()) == "");
+
+	const std::string figures =
+		stage
+			.Run("Sheet.Draw", R"({"Path": "Pictures/Figures.png", "PixelsPerMetre": 8, "Colors": {
+		"k": "#2b2140", "r": "#c8483c", "R": "#ee8a74", "y": "#f2c84b", "Y": "#c9962a", "g": "#5aa83c", "b": "#7a5230"},
+		"Frames": [
+		{"Rows": ["..............", "..kk...kk.....", ".krrk.krrk....", "krRrrkrrrrk...", "krrrrrrrrrk...", ".krrrrrrrk....",
+			"..krrrrrk.....", "...krrrk......", "....krk.......", ".....k........"]},
+		{"Rows": ["......ggg.....", "...g.ggggg....", "..ggggggggg...", "..ggggggggg...", "...ggggggg....", ".....bbb......",
+			".....bbb......", ".....bbb......", "....bbbbb.....", ".............."]},
+		{"Rows": ["..............", "..............", "..............", "....yyyy......", "...yYYYYy.....", "...yYyyYy.....",
+			"...yYyyYy.....", "...yYYYYy.....", "....yyyy......", ".............."]}]})")
+			.Find("Asset")
+			->AsString();
+	stage.Press(ImGuiMod_Shift | ImGuiKey_1);
+	stage.Shared().SelectedAssets = {*AssetId::Parse(figures)};
+	stage.Shared().IsAssetInDetails = true;
+	stage.Rest();
+	stage.Click("Details/Free");
+	stage.Click("Details/##by gaps");
+	stage.Rest();
+	const ImRect sheet = stage.Item("Details/sheet").Place;
+	stage.ClickAt({sheet.GetCenter().x, sheet.Min.y + 25});
+	stage.MoveTo({sheet.GetCenter().x, sheet.Max.y - 40});
+	CHECK(Tests::CheckAgainstReference("WindowSheet", stage.Picture()) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }
 

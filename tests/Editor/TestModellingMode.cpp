@@ -120,11 +120,14 @@ TEST_CASE_FIXTURE(SessionFixture, "A layout from before there was such a panel g
 		draw(interface, shell, 10);
 		shell.KeepLayout();
 	}
-	// As such a file is: nothing in it has the panel's name.
+	// As such a file is: nothing in it has the name of such a panel.
 	std::string& layout = Editor->UserPreferences().Layout;
-	const size_t at = layout.find("[Window][" + Ui::PanelName("Modelling"));
-	if (at != std::string::npos)
+	for (const char* name : {"[Window][Modelling]", "[Window][Tiles]"}) // They share a place.
+	{
+		const size_t at = layout.find(name);
+		REQUIRE(at != std::string::npos);
 		layout.erase(at, layout.find("\n\n", at) + 2 - at);
+	}
 	Editor->UserPreferences().Mode = EditMode::Modelling;
 	Ui::Interface interface;
 	const Ui::ItemBook& book = interface.NameItems();

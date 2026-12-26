@@ -13,6 +13,9 @@
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/ShaderEditor/ShaderPanel.h"
 #include "Editor/Window/Start/Fulfil.h"
+#include "Editor/Window/Tiles/SheetPictures.h"
+#include "Editor/Window/Tiles/TileTools.h"
+#include "Editor/Window/Tiles/TilesPanel.h"
 #include "Editor/Window/ViewportPanel.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Core/File.h"
@@ -37,6 +40,7 @@ constexpr float TitleHeight = 34, StatusHeight = 28;
 constexpr PanelText s_PanelTexts[s_PanelCount] = {
 	{"Viewport", Icon::Perspective, ActionId::Viewport},
 	{"Modelling", Icon::ModellingMode, ActionId::Modelling},
+	{"Tiles", Icon::Tiles, ActionId::Tiles},
 	{"Outliner", Icon::Outliner, ActionId::Outliner},
 	{"Details", Icon::Details, ActionId::Details},
 	{"Lighting", Icon::Sun, ActionId::Lighting},
@@ -64,7 +68,7 @@ ImGuiWindow* WindowOf(PanelId panel)
 }
 
 // What it takes of a room that is that wide.
-float ShareOfModelling(float width)
+float ShareOfModePanels(float width)
 {
 	return std::clamp(Pixels(326) / std::max(1.0f, width), 0.1f, 0.45f);
 }
@@ -107,6 +111,7 @@ Shell::Shell(Session& session)
 	m_Viewport = viewport.get();
 	put(PanelId::Viewport, std::move(viewport));
 	put(PanelId::Modelling, std::make_unique<ModellingPanel>());
+	put(PanelId::Tiles, std::make_unique<TilesPanel>());
 	put(PanelId::Outliner, std::make_unique<OutlinerPanel>());
 	put(PanelId::Details, std::make_unique<DetailsPanel>(m_Workspace));
 	put(PanelId::Lighting, std::make_unique<LightingPanel>());
@@ -141,6 +146,7 @@ void Shell::DrawPictures(nvrhi::ICommandList* commands)
 	m_Animation.DrawPictures(commands);
 	m_Interface->DrawPictures(commands);
 	m_Effects->DrawPictures(commands);
+	m_Workspace.Sheets().Draw(commands);
 	if (!m_Pictures)
 	{
 		m_Pictures = std::make_unique<CardShelf>(commands->getDevice());
@@ -380,6 +386,8 @@ void Shell::AddActions()
 		"A click selects what is there, to be moved and changed");
 	mode(ActionId::ModellingMode, "Modelling Mode", Icon::ModellingMode, ImGuiKey_5, EditMode::Modelling,
 		"With the tools that make shapes");
+	mode(ActionId::TilesMode, "Tile Mode", Icon::Tiles, ImGuiKey_4, EditMode::Tiles,
+		"Levels of a flat game are painted with tiles");
 
 	const auto tool = [&](ActionId id, const char* name, Icon look, ImGuiKey key, GizmoTool which, const char* note)
 	{
@@ -389,6 +397,7 @@ void Shell::AddActions()
 			.Note = note,
 			.IsForScene = true,
 			.Run = select(which),
+			.Can = [&shared] { return shared.ModeNow() != EditMode::Tiles; }, // Their keys and their place are taken.
 			.IsOn = isSelected(which)};
 	};
 	tool(
@@ -526,7 +535,9 @@ void Shell::AddPanelActions()
 	};
 	panel(PanelId::Viewport, 0, "The scene");
 	panel(PanelId::Modelling, 0, "The tools that make shapes, in the Modelling Mode");
-	all[ActionId::Modelling].Can = [this] { return m_Workspace.Settings().Mode == EditMode::Modelling; };
+	all[ActionId::Modelling].Can = [this] { return m_Workspace.ModeNow() == EditMode::Modelling; };
+	panel(PanelId::Tiles, 0, "What is painted in the Tile Mode, and on which map");
+	all[ActionId::Tiles].Can = [this] { return m_Workspace.ModeNow() == EditMode::Tiles; };
 	panel(PanelId::Outliner, 0, "Everything in the scene, as a tree");
 	panel(PanelId::Details, ImGuiKey_F4, "What is selected, with all its values");
 	panel(PanelId::Lighting, ImGuiMod_Ctrl | ImGuiKey_L, "Sun, sky, weather and how the picture is made");
@@ -601,7 +612,8 @@ void Shell::UpdateActions()
 	// While something is dragged Esc ends that, and nothing else.
 	if (io.WantTextInput || shared.IsFlying || isPopupOpen || ImGui::GetDragDropPayload())
 		return;
-	if (shared.ModelTools().UseKeys() || ImGui::IsMouseDown(0) || ImGui::IsMouseReleased(0))
+	if (shared.ModelTools().UseKeys() || ImGui::IsMouseDown(0) || ImGui::IsMouseReleased(0) ||
+		shared.TilePainter().UseKeys())
 		return;
 	shared.Actions.ReadKeys(m_KeysAreForScene);
 }
@@ -613,6 +625,8 @@ void Shell::SetMode(EditMode mode)
 	shared.Settings().Mode = mode;
 	if (mode == EditMode::Modelling)
 		shared.IsOpen[static_cast<size_t>(PanelId::Modelling)] = true;
+	if (mode == EditMode::Tiles)
+		shared.IsOpen[static_cast<size_t>(PanelId::Tiles)] = true;
 }
 
 // --- the frame ---
@@ -633,6 +647,7 @@ void Shell::Draw()
 	if (std::exchange(shared.Frame.WasAskedToClose, false))
 		shared.Actions.Run(ActionId::Exit);
 	shared.ModelTools().Update();
+	shared.TilePainter().Update();
 	UpdateActions();
 	if (shared.HasGameInput && shared.IsPlaying() && !shared.Edited.IsPaused() && shared.Edited.Game()->HoldsPointer())
 		shared.Frame.WantsPointer = true;
@@ -668,7 +683,7 @@ void Shell::Draw()
 	const ImGuiID space = ImGui::GetID("panels");
 	if (std::exchange(m_WantsDefaultLayout, false) || !ImGui::DockBuilderGetNode(space))
 		DefaultLayout(space, room);
-	PlaceModelling();
+	PlaceModePanels();
 	ImGui::DockSpace(space, room, ImGuiDockNodeFlags_NoCloseButton | ImGuiDockNodeFlags_NoWindowMenuButton);
 	ImGui::End();
 
@@ -700,7 +715,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	ImGui::DockBuilderSplitNode(middle, ImGuiDir_Down, below, &bottom, &middle);
 	ImGui::DockBuilderSplitNode(side, ImGuiDir_Down, 0.66f, &lowerSide, &side);
 	// As long as it is not seen, the viewport has its room.
-	ImGui::DockBuilderSplitNode(middle, ImGuiDir_Left, ShareOfModelling(size.x * (1 - right)), &left, &middle);
+	ImGui::DockBuilderSplitNode(middle, ImGuiDir_Left, ShareOfModePanels(size.x * (1 - right)), &left, &middle);
 	const auto dock = [&](PanelId panel, ImGuiID node)
 	{
 		ImGui::DockBuilderDockWindow(PanelName(TextOf(panel).Name).c_str(), node);
@@ -708,6 +723,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	};
 	dock(PanelId::Viewport, middle);
 	dock(PanelId::Modelling, left);
+	dock(PanelId::Tiles, left);
 	dock(PanelId::Outliner, side);
 	dock(PanelId::Details, lowerSide);
 	dock(PanelId::Lighting, lowerSide);
@@ -727,27 +743,42 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	m_Settling = 2;
 }
 
-// Layouts from before there was such a panel have no place for it: then it gets one at the left of the viewport.
-void Shell::PlaceModelling()
+// Layouts from before there was such a panel have no place for it: then it gets that of another mode, whose panel is
+// never seen at the same time, or one at the left of the viewport.
+void Shell::PlaceModePanels()
 {
-	if (!IsPanelThere(PanelId::Modelling) || WindowOf(PanelId::Modelling))
-		return;
-	const std::string name = PanelName(TextOf(PanelId::Modelling).Name);
-	if (ImGui::FindWindowSettingsByID(ImHashStr(name.c_str())))
-		return;
-	const ImGuiWindow* view = WindowOf(PanelId::Viewport);
-	if (!view || !view->DockNode)
-		return;
-	ImGuiID left = 0;
-	ImGui::DockBuilderSplitNode(
-		view->DockNode->ID, ImGuiDir_Left, ShareOfModelling(view->DockNode->Size.x), &left, nullptr);
-	ImGui::DockBuilderDockWindow(name.c_str(), left);
+	constexpr PanelId panels[] = {PanelId::Modelling, PanelId::Tiles};
+	const auto nameOf = [](PanelId panel) { return PanelName(TextOf(panel).Name); };
+	const auto settingsOf = [&](PanelId panel)
+	{ return ImGui::FindWindowSettingsByID(ImHashStr(nameOf(panel).c_str())); };
+	const auto nodeOf = [&](PanelId panel) // At the start there are no windows yet, only what the layout says of them.
+	{
+		const ImGuiWindow* window = WindowOf(panel);
+		const ImGuiWindowSettings* settings = window ? nullptr : settingsOf(panel);
+		const ImGuiID id = window ? window->DockId : settings ? settings->DockId : 0;
+		return id ? ImGui::DockBuilderGetNode(id) : nullptr;
+	};
+	for (const PanelId panel : panels)
+	{
+		if (!IsPanelThere(panel) || WindowOf(panel) || settingsOf(panel))
+			continue;
+		ImGuiID place = 0;
+		for (const PanelId other : panels)
+			if (const ImGuiDockNode* node = nodeOf(other))
+				place = node->ID;
+		if (const ImGuiDockNode* view = place ? nullptr : nodeOf(PanelId::Viewport))
+			ImGui::DockBuilderSplitNode(view->ID, ImGuiDir_Left, ShareOfModePanels(view->Size.x), &place, nullptr);
+		if (place)
+			ImGui::DockBuilderDockWindow(nameOf(panel).c_str(), place);
+	}
 }
 
 bool Shell::IsPanelThere(PanelId panel) const
 {
+	const EditMode mode = m_Workspace.ModeNow();
 	return m_Workspace.IsOpen[static_cast<size_t>(panel)] &&
-		   (panel != PanelId::Modelling || m_Workspace.ModeNow() == EditMode::Modelling);
+		   (panel != PanelId::Modelling || mode == EditMode::Modelling) &&
+		   (panel != PanelId::Tiles || mode == EditMode::Tiles);
 }
 
 void Shell::KeepLayout()
@@ -821,7 +852,9 @@ void Shell::FollowUse()
 			m_Workspace.InUse = static_cast<PanelId>(i);
 	if (window == ImGui::FindWindowByName(ProjectSettingsWindow::Name().c_str()))
 		m_Workspace.InUse = PanelId::Count; // Del in there must not reach what is selected in a panel.
-	m_KeysAreForScene = m_Workspace.InUse < PanelId::Browser;
+	// Neither is that what Del is about while Details shows a file.
+	m_KeysAreForScene = m_Workspace.InUse < PanelId::Browser &&
+						!(m_Workspace.InUse == PanelId::Details && m_Workspace.IsAssetInDetails);
 }
 
 // --- the title row ---
@@ -1066,8 +1099,8 @@ void Shell::DrawModeMenu(float y, bool hasName)
 {
 	Workspace& shared = m_Workspace;
 	const ActionTable& actions = shared.Actions;
-	const Action& now =
-		actions[shared.Settings().Mode == EditMode::Modelling ? ActionId::ModellingMode : ActionId::SelectionMode];
+	constexpr ActionId modes[] = {ActionId::SelectionMode, ActionId::ModellingMode, ActionId::TilesMode};
+	const Action& now = actions[*std::ranges::find_if(modes, [&](ActionId id) { return actions.IsOn(id); })];
 	if (Button(std::format("{}###mode", hasName ? now.Name : "").c_str(), now.Look,
 			{.IsEnabled = shared.IsEditing(),
 				.IsFlat = false,
@@ -1079,7 +1112,7 @@ void Shell::DrawModeMenu(float y, bool hasName)
 	if (BeginPopupMenu("modes", {low.x, y + FieldHeight() + Pixels(4)}))
 	{
 		MenuHeading("What the Window Is Set Up For");
-		for (const ActionId id : {ActionId::SelectionMode, ActionId::ModellingMode})
+		for (const ActionId id : modes)
 			if (ChoiceRow(actions[id].Name, actions[id].Look, actions.IsOn(id), actions[id].Note, Pixels(230),
 					actions.KeysOf(id).c_str()))
 			{
@@ -1273,7 +1306,8 @@ void Shell::DrawStatusBar()
 	if (since > Stay)
 	{
 		// Without one, what the mouse and the keys do for the tool that is in use.
-		if (const char* help = shared.ModelTools().Help(); *help && shared.IsEditing())
+		const char* help = shared.TilePainter().IsInUse() ? shared.TilePainter().Help() : shared.ModelTools().Help();
+		if (*help && shared.IsEditing())
 			TextIn(list, {left, top}, {right, bottom}, help, s_Colors.Dim);
 		return;
 	}

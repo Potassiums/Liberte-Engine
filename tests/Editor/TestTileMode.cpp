@@ -1,0 +1,457 @@
+#include "Editor/Window/Tiles/TileTools.h"
+#include "Editor/WindowFixture.h"
+#include "Engine/Assets/Texture.h"
+#include "Engine/Core/Image.h"
+#include "Engine/Render/SpriteComponents.h"
+
+using namespace Engine;
+using namespace Engine::Editor;
+
+namespace
+{
+
+constexpr int N = Tile::Nothing;
+constexpr ImGuiKeyChord TilesMode = ImGuiMod_Shift | ImGuiKey_4;
+
+// A project with a sheet of 4 x 2 tiles, seen straight from the front with a metre of 40 points, and the mode begun.
+struct TileFixture : WindowFixture
+{
+	explicit TileFixture(bool isCut = true)
+	{
+		MakeProject();
+		Image image(64, 32);
+		for (uint32_t y = 0; y < image.Height; y++)
+			for (uint32_t x = 0; x < image.Width; x++)
+			{
+				const uint8_t color[4] = {uint8_t(x * 4), uint8_t(y * 8), 90, 255};
+				std::copy_n(color, 4, image.At(x, y));
+			}
+		REQUIRE(SavePng(Folder / "Courtyard/Ground.png", image).IsOk());
+		Run("Asset.Refresh");
+		if (isCut)
+			Run("Asset.Set",
+				With(
+					R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16}})", {Sheet()}));
+		LookFromTheFront();
+		Press(TilesMode);
+		Rest();
+	}
+	std::string Sheet() const { return Editor->Assets().FindFile("Ground.png")->Id.ToText(); }
+	void LookFromTheFront()
+	{
+		ViewCamera& view = Editor->View();
+		view.IsOrthographic = true;
+		view.FieldOfView = 60;
+		view.LookAt({0, 0, 10}, {0, 0, 0});
+		Rest();
+		view.Distance = Item("Viewport/picture").Place.GetHeight() / 40 / 2 / std::tan(glm::radians(30.0f));
+		view.Position = {0, 0, view.Distance};
+		Rest();
+	}
+	ViewPicture Seen() const
+	{
+		const ImRect place = Item("Viewport/picture").Place;
+		return {Editor->View().Eye(Bounds()), {place.GetWidth(), place.GetHeight()}};
+	}
+	ImVec2 OnScreen(vec3 place) const
+	{
+		const std::optional<vec2> at = Seen().PointOf(place);
+		REQUIRE(at);
+		const ImRect picture = Item("Viewport/picture").Place;
+		return {picture.Min.x + at->x, picture.Min.y + at->y};
+	}
+	ImVec2 CellAt(int x, int y) const { return OnScreen({float(x) + 0.5f, float(y) + 0.5f, 0}); }
+	void ClickCell(int x, int y) { ClickAt(CellAt(x, y)); }
+
+	Ui::TileTools& Tools() { return Shared().TilePainter(); }
+	std::string AddMap(const char* name, const char* transform = "{}")
+	{
+		const std::string id =
+			Run("Entity.Create", With(std::string(R"({"Name": ")") + name + R"(", "Components": {"Transform": )" +
+										  transform + R"(, "TileMap": {"Texture": $1}}})",
+									 {Sheet()}))
+				.Find("Entity")
+				->AsString();
+		Shared().Select({});
+		Rest();
+		return id;
+	}
+	const TileMap& Map() { return *Editor->Scene().TryGet<TileMap>(Editor->Scene().Find(Tools().Map())); }
+	int At(int x, int y) { return Map().At({x, y}); }
+	int CountTiles()
+	{
+		int count = 0;
+		if (Map().IsEmpty())
+			return 0;
+		const auto [first, last] = Map().Extent();
+		for (int y = first.y; y <= last.y; y++)
+			for (int x = first.x; x <= last.x; x++)
+				count += At(x, y) != N;
+		return count;
+	}
+	size_t StepsDone() const { return Editor->GetHistory().Position(); }
+	void HoldChord(ImGuiKey mod, bool isDown)
+	{
+		Interface.MakeCurrent();
+		ImGui::GetIO().AddKeyEvent(mod, isDown);
+		Step();
+	}
+	// Chooses tiles in the panel, as cells of the sheet from its upper left corner.
+	void Choose(ivec2 from, ivec2 to)
+	{
+		const ImRect sheet = Item("Tiles/sheet").Place;
+		// It is as large as it fits in whole steps, in the middle and at the top.
+		const float unit = SheetZoom, left = sheet.GetCenter().x - 32 * unit;
+		const auto at = [&](ivec2 cell)
+		{ return ImVec2(left + (float(cell.x) + 0.5f) * 16 * unit, sheet.Min.y + (float(cell.y) + 0.5f) * 16 * unit); };
+		Drag(at(from), at(to));
+	}
+	float SheetZoom = 4;
+};
+struct UncutFixture : TileFixture
+{
+	UncutFixture()
+		: TileFixture(false)
+	{
+	}
+};
+
+} // namespace
+
+TEST_SUITE_BEGIN("TileMode");
+
+TEST_CASE_FIXTURE(TileFixture, "The mode is ready to paint at once: the first stroke makes the map")
+{
+	CHECK(Shared().ModeNow() == EditMode::Tiles);
+	CHECK(Has("Tiles/sheet"));
+	CHECK(Has("Viewport/Brush"));
+	CHECK(Has("Viewport/Eraser"));
+	CHECK_FALSE(Has("Viewport/Move"));
+	CHECK_EQ(Tree(), "");
+	CHECK_EQ(Tools().Sheet().ToText(), Sheet()); // The project has one, and nobody has to look for it.
+	const size_t before = StepsDone();
+
+	ClickCell(2, 1);
+	CHECK_EQ(Tree(), "Tile Map");
+	CHECK_EQ(Map().Texture.ToText(), Sheet());
+	CHECK_EQ(At(2, 1), 0);
+	CHECK_EQ(CountTiles(), 1);
+	CHECK_EQ(StepsDone(), before + 1); // The map with its first tile.
+	CHECK_EQ(Shared().Selected().size(), 1);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(Tree(), "");
+
+	// The other modes are as they were.
+	Press(ImGuiMod_Shift | ImGuiKey_1);
+	Rest();
+	CHECK_FALSE(Has("Tiles/sheet"));
+	CHECK(Has("Viewport/Move"));
+}
+
+TEST_CASE_FIXTURE(TileFixture, "A stroke has no gaps and is one step, and Esc takes it back while it is painted")
+{
+	AddMap("Ground");
+	const size_t before = StepsDone();
+	Drag(CellAt(-4, 0), CellAt(5, 3));
+	CHECK_EQ(CountTiles(), 10);
+	for (int x = -4; x <= 5; x++)
+	{
+		bool isThere = false;
+		for (int y = 0; y <= 3; y++)
+			isThere |= At(x, y) == 0;
+		CHECK(isThere);
+	}
+	CHECK_EQ(StepsDone(), before + 1);
+	Drag(CellAt(-4, -2), CellAt(-1, -2));
+	CHECK_EQ(CountTiles(), 14);
+	CHECK_EQ(StepsDone(), before + 2); // Another stroke is another step.
+
+	MoveTo(CellAt(0, -4));
+	Button(true);
+	MoveTo(CellAt(3, -4));
+	CHECK_EQ(CountTiles(), 18);
+	Press(ImGuiKey_Escape);
+	CHECK_EQ(CountTiles(), 14);
+	MoveTo(CellAt(5, -4));
+	CHECK_EQ(CountTiles(), 14); // It is over, also while the button is still held.
+	Button(false);
+	CHECK_EQ(StepsDone(), before + 2);
+	CHECK_EQ(Shared().Selected().size(), 0);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "What is painted is taken away by the eraser, with Shift, or by Del")
+{
+	AddMap("Ground");
+	Press(ImGuiKey_R);
+	CHECK(Tools().Tool() == Ui::TileToolId::Rectangle);
+	Drag(CellAt(-3, -3), CellAt(3, 2));
+	CHECK_EQ(CountTiles(), 7 * 6);
+	Press(ImGuiKey_E);
+	CHECK(Tools().Tool() == Ui::TileToolId::Eraser);
+	Drag(CellAt(-3, 0), CellAt(3, 0));
+	CHECK_EQ(CountTiles(), 7 * 5);
+
+	Press(ImGuiKey_B);
+	HoldChord(ImGuiMod_Shift, true);
+	ClickCell(0, 1);
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK_EQ(At(0, 1), N);
+	CHECK_EQ(CountTiles(), 7 * 5 - 1);
+
+	// The map is what is selected, but Del is about the tile under the pointer.
+	Shared().Select({Tools().Map()});
+	MoveTo(CellAt(1, 1));
+	Press(ImGuiKey_Delete);
+	CHECK_EQ(Tree(), "Ground");
+	CHECK_EQ(At(1, 1), N);
+	CHECK_EQ(CountTiles(), 7 * 5 - 2);
+
+	Press(ImGuiKey_R);
+	HoldChord(ImGuiMod_Shift, true);
+	Drag(CellAt(-5, -5), CellAt(5, 5));
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK(Map().IsEmpty());
+	// Where nothing is there is nothing to erase, and no map is made for it.
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {Tools().Map().ToText()}));
+	const size_t steps = StepsDone();
+	Press(ImGuiKey_E);
+	ClickCell(0, 0);
+	CHECK_EQ(Tree(), "");
+	CHECK_EQ(StepsDone(), steps);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Several tiles are chosen in the sheet and painted as they lie there")
+{
+	AddMap("Ground");
+	Choose({1, 0}, {2, 1});
+	CHECK(Tools().Brush().Size == ivec2(2, 2));
+	CHECK(Tools().Brush().Tiles == std::vector<int>{5, 6, 1, 2}); // The lower row first.
+	ClickCell(0, 0);
+	CHECK_EQ(At(0, 0), 5);
+	CHECK_EQ(At(1, 0), 6);
+	CHECK_EQ(At(0, 1), 1);
+	CHECK_EQ(At(1, 1), 2);
+	CHECK_EQ(CountTiles(), 4);
+
+	// A rectangle is filled with the pattern, from its corner on.
+	Press(ImGuiKey_R);
+	Drag(CellAt(6, 3), CellAt(4, 1));
+	CHECK_EQ(At(4, 1), 5);
+	CHECK_EQ(At(5, 1), 6);
+	CHECK_EQ(At(6, 1), 5);
+	CHECK_EQ(At(6, 2), 1);
+	CHECK_EQ(At(6, 3), 5);
+	CHECK_EQ(CountTiles(), 4 + 9);
+
+	// One tile again, which leaves the eraser as well.
+	Press(ImGuiKey_E);
+	Choose({3, 1}, {3, 1});
+	CHECK(Tools().Tool() == Ui::TileToolId::Brush);
+	CHECK(Tools().Brush() == TileBrush{.Size = ivec2(1), .Tiles = {7}});
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Tiles are flipped and turned by keys and by the buttons of the panel")
+{
+	AddMap("Ground");
+	MoveTo(CellAt(0, 0));
+	Press(ImGuiKey_X);
+	CHECK(Tools().Brush().Tiles == std::vector<int>{Tile{0, true, false, false}.Pack()});
+	ClickCell(0, 0);
+	CHECK_EQ(At(0, 0), (Tile{0, true, false, false}.Pack()));
+	Press(ImGuiKey_X);
+	Click("Tiles/##flip y");
+	ClickCell(1, 0);
+	CHECK_EQ(At(1, 0), (Tile{0, false, true, false}.Pack()));
+	Click("Tiles/##flip y");
+	Press(ImGuiKey_Z);
+	ClickCell(2, 0);
+	CHECK_EQ(At(2, 0), (Tile{0, false, false, true}.Pack()));
+	Press(ImGuiMod_Shift | ImGuiKey_Z);
+	CHECK(Tools().Brush() == TileBrush());
+	CHECK_EQ(CountTiles(), 3);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Tiles are taken from the map with Ctrl, and painted elsewhere")
+{
+	const std::string map = AddMap("Ground");
+	Run("TileMap.Write",
+		With(R"({"Entity": $1, "At": [0, 1], "Rows": ["ab.", ".c."], "Legend": {"a": 1, "b": 2, "c": 3}})", {map}));
+	Press(ImGuiKey_R);
+	HoldChord(ImGuiMod_Ctrl, true);
+	Drag(CellAt(-2, -2), CellAt(4, 3));
+	HoldChord(ImGuiMod_Ctrl, false);
+	CHECK(Tools().Brush() == TileBrush{.Size = {2, 2}, .Tiles = {N, 3, 1, 2}});
+	CHECK(Tools().Tool() == Ui::TileToolId::Rectangle); // It was only taken in between.
+	Press(ImGuiKey_B);
+	ClickCell(1, 1); // What is empty in the brush leaves what is there.
+	CHECK_EQ(At(1, 1), 2);
+	CHECK_EQ(At(2, 1), 3);
+	CHECK_EQ(At(1, 2), 1);
+	CHECK_EQ(At(2, 2), 2);
+
+	Press(ImGuiKey_I);
+	ClickCell(1, 0);
+	CHECK(Tools().Brush() == TileBrush{.Size = {1, 1}, .Tiles = {3}});
+	CHECK(Tools().Tool() == Ui::TileToolId::Brush);
+	Press(ImGuiKey_I);
+	ClickCell(-4, -4);
+	CHECK(Tools().Tool() == Ui::TileToolId::Eraser); // To paint with nothing.
+	CHECK(Tools().Brush() == TileBrush{.Size = {1, 1}, .Tiles = {3}});
+}
+
+TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and an open one is not")
+{
+	const std::string map = AddMap("Ground");
+	Run("TileMap.Fill", With(R"({"Entity": $1, "From": [-3, -2], "To": [3, 2], "Frame": 1})", {map}));
+	Run("TileMap.Fill", With(R"({"Entity": $1, "From": [-2, -1], "To": [2, 1], "Frame": -1})", {map}));
+	Press(ImGuiKey_G);
+	CHECK(Tools().Tool() == Ui::TileToolId::Fill);
+	CHECK(Shared().Settings().Overlays.Handles); // The key is not what it is in another mode.
+	const size_t before = StepsDone();
+	ClickCell(0, 0);
+	CHECK_EQ(CountTiles(), 7 * 5);
+	CHECK_EQ(At(2, 1), 0);
+	CHECK_EQ(At(3, 1), 1);
+	CHECK_EQ(StepsDone(), before + 1);
+	ClickCell(6, 0);
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(Shared().LastRemark.Text,
+		"The empty cells around 6, 0 are not enclosed by tiles: they go on past the map's edge");
+
+	Choose({2, 0}, {3, 0});
+	Press(ImGuiKey_G);
+	ClickCell(-1, 0);
+	CHECK_EQ(At(-1, 0), 2);
+	CHECK_EQ(At(0, 0), 3);
+	CHECK_EQ(At(1, 1), 2);
+	CHECK_EQ(CountTiles(), 7 * 5);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one, the last one or a new one")
+{
+	const std::string ground = AddMap("Ground"), front = AddMap("Front");
+	CHECK_EQ(Tools().Map().ToText(), ground); // The first, before any was used.
+	Shared().Select({*EntityId::Parse(front)});
+	Step();
+	ClickCell(0, 0);
+	CHECK_EQ(Get<TileMap>(front).At({0, 0}), 0);
+	CHECK(Get<TileMap>(ground).IsEmpty());
+	Shared().Select({});
+	Step();
+	ClickCell(1, 0);
+	CHECK_EQ(Get<TileMap>(front).At({1, 0}), 0);
+
+	Click("Tiles/New Map");
+	CHECK_FALSE(Tools().Map());
+	ClickCell(3, 0);
+	CHECK_EQ(Tree(), "Ground Front Tile Map");
+	CHECK_EQ(CountTiles(), 1);
+	CHECK_FALSE(Get<TileMap>(front).At({3, 0}) == 0);
+	Shared().Select({*EntityId::Parse(ground)});
+	Step();
+	CHECK_EQ(Tools().Map().ToText(), ground);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "A map is painted where it stands, whichever way it lies and however it is looked at")
+{
+	AddMap("Slope", R"({"Position": [1, 2, -3], "Rotation": [0.13, 0.26, 0.04, 0.95], "Scale": [2, 0.5, 1]})");
+	const mat4 place = WorldMatrix(Editor->Scene(), Editor->Scene().Find(Tools().Map()));
+	const auto middleOf = [&](int x, int y) { return vec3(place * vec4(float(x) + 0.5f, float(y) + 0.5f, 0, 1)); };
+	ViewCamera& view = Editor->View();
+	view.IsOrthographic = false;
+	view.LookAt({2, 5, 9}, {2, 2, -3});
+	Rest();
+	ClickAt(OnScreen(middleOf(1, -2)));
+	ClickAt(OnScreen(middleOf(-2, 3)));
+	CHECK_EQ(At(1, -2), 0);
+	CHECK_EQ(At(-2, 3), 0);
+	CHECK_EQ(CountTiles(), 2);
+	// Away from it there is nothing to be painted.
+	view.LookAt({2, 2, 20}, {2, 4, 60});
+	Rest();
+	const size_t before = StepsDone();
+	const ImRect picture = Item("Viewport/picture").Place;
+	ClickAt(picture.GetCenter());
+	CHECK_EQ(StepsDone(), before);
+}
+
+TEST_CASE_FIXTURE(UncutFixture, "A picture is cut into tiles in the panel, each a metre wide")
+{
+	const auto settings = [&]() -> const SpriteSheet&
+	{ return (*Editor->Assets().Load<Texture>(*AssetId::Parse(Sheet())))->Settings.Sheet; };
+	CHECK_FALSE(Tools().Sheet()); // It may be anything.
+	Tools().SetSheet(*AssetId::Parse(Sheet()));
+	Rest();
+	const auto type = [&](const char* row, const char* value)
+	{
+		DoubleClick(row);
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Type(value);
+		Press(ImGuiKey_Enter);
+		Rest();
+	};
+	type("Tiles/Tile Width", "16");
+	CHECK(settings().CellSize == vec2(16, 16)); // Most are square.
+	CHECK_EQ(settings().PixelsPerMetre, 16);
+	type("Tiles/Tile Height", "8");
+	CHECK(settings().CellSize == vec2(16, 8));
+	CHECK_EQ(settings().PixelsPerMetre, 16);
+	type("Tiles/Tile Width", "32");
+	CHECK_EQ(settings().PixelsPerMetre, 16); // Who has cut it knows how large it is to be.
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK(settings().CellSize == vec2(16, 8));
+	ClickAt(OnScreen({0.5f, 0.25f, 0}));
+	CHECK_EQ(At(0, 0), 0);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "The panel stands where that of the Modelling Mode does, also in a layout without it")
+{
+	const ImRect tiles = Item("Tiles/sheet").Place, picture = Item("Viewport/picture").Place;
+	CHECK_LT(tiles.Max.x, picture.Min.x);
+	Press(ImGuiMod_Shift | ImGuiKey_5);
+	Rest();
+	CHECK_FALSE(Has("Tiles/sheet"));
+	CHECK_EQ(Item("Viewport/picture").Place.Min.x, picture.Min.x);
+
+	// As the file of a layout is from before there was such a panel.
+	Window->KeepLayout();
+	std::string layout = Editor->UserPreferences().Layout;
+	const size_t at = layout.find("[Window][Tiles]");
+	REQUIRE(at != std::string::npos);
+	layout.erase(at, layout.find("\n\n", at) + 2 - at);
+	Editor->UserPreferences().Layout = layout;
+	Editor->UserPreferences().Mode = EditMode::Tiles;
+	Ui::Interface interface;
+	const Ui::ItemBook& book = interface.NameItems();
+	Ui::Shell shell(*Editor);
+	shell.Shared().Frame.HasCard = false;
+	for (int i = 0; i < 10; i++)
+	{
+		ImGui::GetIO().DisplaySize = Size;
+		ImGui::GetIO().DeltaTime = 1.0f / 60;
+		interface.Begin(1);
+		shell.Draw();
+		interface.End();
+		interface.SkipDrawing();
+	}
+	REQUIRE(book.Find("Tiles/sheet"));
+	CHECK_EQ(book.Find("Viewport/picture")->Place.Min.x, picture.Min.x);
+	CHECK_EQ(book.Find("Tiles/sheet")->Place.Min.x, tiles.Min.x);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "While a game is played nothing is painted")
+{
+	AddMap("Ground");
+	Run("Play.Start");
+	Rest();
+	CHECK_FALSE(Tools().IsInUse());
+	CHECK_FALSE(Has("Viewport/Brush"));
+	ClickCell(0, 0);
+	Run("Play.Stop");
+	Rest();
+	CHECK(Map().IsEmpty());
+	ClickCell(0, 0);
+	CHECK_EQ(CountTiles(), 1);
+}
+
+TEST_SUITE_END();

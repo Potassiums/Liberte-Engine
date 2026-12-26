@@ -1,6 +1,8 @@
 #include "Editor/Window/Workspace.h"
 
 #include "Editor/Window/Modelling/Modeller.h"
+#include "Editor/Window/Tiles/SheetPictures.h"
+#include "Editor/Window/Tiles/TileTools.h"
 #include "Engine/Core/File.h"
 #include "Engine/Script/Script.h"
 #include "Engine/World/Prefab.h"
@@ -15,7 +17,9 @@ namespace Engine::Editor::Ui
 
 Workspace::Workspace(Session& session)
 	: Edited(session),
-	  m_Modeller(std::make_unique<Modeller>(*this))
+	  m_Modeller(std::make_unique<Modeller>(*this)),
+	  m_TileTools(std::make_unique<TileTools>(*this)),
+	  m_Sheets(std::make_unique<SheetPictures>(session))
 {
 }
 

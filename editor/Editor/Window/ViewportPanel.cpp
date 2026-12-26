@@ -5,6 +5,7 @@
 #include "Editor/View/SplineLines.h"
 #include "Editor/View/SunHandle.h"
 #include "Editor/Window/ItemBook.h"
+#include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Math/Color.h"
@@ -180,6 +181,8 @@ RenderOverlay ViewportPanel::OverlayOf(Workspace& workspace)
 		if (preview && preview->Hidden == selected[i])
 			continue; // The tool shows what is done to it.
 		const Entity entity = world.Find(selected[i]);
+		if (world.Has<TileMap>(entity) && workspace.TilePainter().IsInUse())
+			continue; // One paints on it, and it is known which one it is.
 		std::vector<Entity>& outlined = i + 1 == selected.size() ? overlay.MainOutlined : overlay.Outlined;
 		const std::vector<Entity> below = world.InOrder(entity);
 		outlined.insert(outlined.end(), below.begin(), below.end());
@@ -478,7 +481,7 @@ bool ViewportPanel::UseGizmo(Workspace& workspace, bool isHovered)
 std::optional<GizmoStand> ViewportPanel::FindGizmo(Workspace& workspace, std::vector<GizmoThing>& things)
 {
 	const Preferences& settings = workspace.Settings();
-	if (!workspace.IsEditing() || !settings.Overlays.Handles)
+	if (!workspace.IsEditing() || !settings.Overlays.Handles || workspace.TilePainter().IsInUse())
 		return {};
 	if (workspace.ModelTools().InUse() != ToolId::None)
 	{
@@ -786,8 +789,23 @@ void ViewportPanel::Draw(Workspace& workspace)
 	else
 	{
 		tools.Use(look); // It knows then what one looks at when a tool begins.
-		if (!seesGame)
+		if (!seesGame && !workspace.TilePainter().IsInUse())
 			Click(workspace, isHovered, !isOnGizmo);
+	}
+	TileTools& tiles = workspace.TilePainter();
+	const auto lookForTiles = [&]
+	{
+		return TileTools::Look{.Seen = m_Seen,
+			.Low = m_Low,
+			.High = m_High,
+			.IsOver = isHovered,
+			.IsFree = !ImGui::GetIO().KeyAlt && !m_IsLooking && !m_IsSliding && !m_IsOrbiting};
+	};
+	if (tiles.IsInUse())
+	{
+		tiles.Use(lookForTiles());
+		m_IsSceneOld = true;
+		m_IsPressed = false;
 	}
 	MoveView(workspace, isHovered);
 	m_Navigation.Update(workspace, seesGame || m_IsLooking || m_IsOrbiting || m_IsSliding || m_Drag.has_value());
@@ -836,6 +854,8 @@ void ViewportPanel::Draw(Workspace& workspace)
 		DrawGizmo(
 			list, *m_Stand, m_Seen, {m_Low, m_IsOnRings ? GizmoPart::None : m_Hot, m_Drag ? &*m_Drag : nullptr, step});
 
+	tiles.DrawOver(lookForTiles());
+	m_ToolCount = tiles.IsInUse() ? static_cast<int>(s_TileToolCount) : 4;
 	DrawBars(workspace);
 	if (m_NavigationAt)
 		m_Navigation.Draw(workspace, m_Seen.Eye.Rotation, {m_Low.x + m_NavigationAt->x, m_Low.y + m_NavigationAt->y});
@@ -843,7 +863,9 @@ void ViewportPanel::Draw(Workspace& workspace)
 		DrawCompass(workspace);
 	if (m_PreviewedCamera != Entity::None)
 		DrawCameraPreview(workspace);
-	if (workspace.IsEditing())
+	if (tiles.IsInUse())
+		DrawTileTools(workspace);
+	else if (workspace.IsEditing())
 		DrawTools(workspace);
 	look.Seen = m_Seen;
 	const float compass = Pixels(32); // From its middle to its edge.

@@ -63,7 +63,7 @@ private:
 	void DrawStatusBar();
 	void DrawPanels();
 	void DefaultLayout(ImGuiID space, ImVec2 size);
-	void PlaceModelling();
+	void PlaceModePanels();
 	bool IsPanelThere(PanelId panel) const;
 	bool IsSettling() const { return m_Settling > 0 || !m_ToFrontLater.empty(); }
 	void FollowUse();

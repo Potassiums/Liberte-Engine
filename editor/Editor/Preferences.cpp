@@ -43,7 +43,8 @@ void Describe(EnumBuilder<EditMode>& type)
 {
 	type.Name("EditMode")
 		.Value("Selection", EditMode::Selection, "One clicks on what is there and changes it")
-		.Value("Modelling", EditMode::Modelling, "With the tools that make shapes");
+		.Value("Modelling", EditMode::Modelling, "With the tools that make shapes")
+		.Value("Tiles", EditMode::Tiles, "Maps of tiles are painted");
 }
 
 void Describe(EnumBuilder<PlayMode>& type)

@@ -2,6 +2,7 @@
 
 #include "Editor/Commands/Answers.h"
 #include "Editor/Session.h"
+#include "Editor/Tiles/TileBrush.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Text.h"
 
@@ -10,7 +11,6 @@
 #include <charconv>
 #include <format>
 #include <map>
-#include <unordered_set>
 
 namespace Engine::Editor
 {
@@ -18,7 +18,6 @@ namespace Engine::Editor
 namespace
 {
 
-constexpr int s_MostCells = 1 << 18; // At once. More would be a slip, and the answer would take seconds.
 constexpr int s_MostCellsRead = 1 << 16;
 constexpr uint32_t s_MostPixels = 4096; // To each side of a picture that is drawn here.
 
@@ -236,7 +235,7 @@ void Describe(StructBuilder<SheetArguments>& type)
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-using Tiles = std::vector<std::pair<ivec2, int>>;
+using Tiles = CellTiles;
 
 ivec2 PlaceOf(const Cell& cell)
 {
@@ -293,9 +292,9 @@ Result<Json> Fill(Session& session, EditContext& edit, const FillArguments& argu
 	const ivec2 first = glm::min(PlaceOf(arguments.From), PlaceOf(arguments.To));
 	const ivec2 last = glm::max(PlaceOf(arguments.From), PlaceOf(arguments.To));
 	const int64_t width = last.x - first.x + 1, height = last.y - first.y + 1;
-	if (width * height > s_MostCells)
-		return Error{
-			std::format("{} x {} cells are more than the {} that can be filled at once", width, height, s_MostCells)};
+	if (width * height > s_MostCellsAtOnce)
+		return Error{std::format(
+			"{} x {} cells are more than the {} that can be filled at once", width, height, s_MostCellsAtOnce)};
 	Tiles tiles;
 	for (int y = first.y; y <= last.y; y++)
 		for (int x = first.x; x <= last.x; x++)
@@ -312,26 +311,12 @@ Result<Json> Flood(Session& session, EditContext& edit, const FloodArguments& ar
 	if (const Result<void> good = CheckTile(session, map, arguments.Pack()); !good)
 		return good.GetError();
 	const ivec2 start = PlaceOf(arguments.At);
-	const int before = map.At(start);
-	const auto [first, last] = map.Extent();
-	const auto numberOf = [](ivec2 cell) { return uint64_t(uint32_t(cell.y)) << 32 | uint32_t(cell.x); };
-	Tiles tiles{{start, arguments.Pack()}};
-	std::unordered_set<uint64_t> seen{numberOf(start)};
-	for (size_t i = 0; i < tiles.size(); i++)
-	{
-		const ivec2 cell = tiles[i].first;
-		if (before == Tile::Nothing && (cell.x <= first.x || cell.y <= first.y || cell.x >= last.x || cell.y >= last.y))
-			return Error{
-				std::format("the empty cells around {}, {} are not enclosed by tiles: they go on past the map's "
-							"edge. TileMap.Fill fills a rectangle",
-					start.x, start.y)};
-		if (tiles.size() > static_cast<size_t>(s_MostCells))
-			return Error{std::format("the area around {}, {} has more than the {} cells that can be filled at once",
-				start.x, start.y, s_MostCells)};
-		for (const ivec2 way : {ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1)})
-			if (map.At(cell + way) == before && seen.insert(numberOf(cell + way)).second)
-				tiles.push_back({cell + way, arguments.Pack()});
-	}
+	const Result<std::vector<ivec2>> area = AreaAround(map, start);
+	if (!area)
+		return Error{area.GetError().Message + ". TileMap.Fill fills a rectangle"};
+	Tiles tiles;
+	for (const ivec2 cell : *area)
+		tiles.push_back({cell, arguments.Pack()});
 	return Put(edit, arguments.Entity, tiles);
 }
 

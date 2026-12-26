@@ -31,6 +31,7 @@ enum class EditMode : uint8_t
 {
 	Selection, // One clicks on what is there and changes it.
 	Modelling, // With the tools that make shapes.
+	Tiles,     // Maps of tiles are painted.
 };
 void Describe(EnumBuilder<EditMode>& type);
 

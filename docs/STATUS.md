@@ -3,8 +3,7 @@
 **Milestones 0, Foundations, 1, Core, 2, Automation, 3, Renderer, 3A, skeletal animation, and 3B, the atmosphere: done on
 Windows.** Linux and macOS are postponed. Of milestone 4, the editor, the interface for plugins is done, and of the window
 viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modelling Mode, the Shader Editor, the
-Animation page, the Interface page, the VFX page and the project's settings. Of milestone 4A, 2D, everything is done that needs
-no brushes.
+Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D.
 
@@ -197,6 +196,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Clips of a sheet are played in a game, loop and follow each other. Water and torches move in a map by themselves.
 - Tile maps without edges, written and read by an agent as rows of letters, painted, filled and flooded. A stroke is one step of
   the history.
+- The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the picture,
+  flipped and turned. The first stroke makes the map. Pictures are cut into frames by hand in Details, over the picture.
 - One rule says what covers what, for sprites, tiles and transparent meshes. A click finds what is seen there.
 - Pixel art stays sharp, without seams or colours of neighbours; a camera can keep to whole pixels.
 - A new project or scene can begin flat. Tried through MCP with the real editor: a board of blocks, from the picture file to the
@@ -331,8 +332,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: wireframe, a game in a window of its own, small pictures of assets, brushes for tile maps, and what
-  plugins can add to it. None of these has a button until it works. A game cannot say itself yet whether it wants the
+- **Of the window**: wireframe, a game in a window of its own, small pictures of assets, and what plugins can add to it. None of these has a button until it works. A game cannot say itself yet whether it wants the
   pointer: it is held when the game asks how far the mouse moves.
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
@@ -348,7 +348,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
 - **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
   them as limits.
-- **Of 2D**: brushes and the cutting of sheets by hand in the window (4).
+- **Of 2D**: brushes that choose the tiles at edges and corners by themselves, clips that are put together over the picture.
   Normal maps on sprites and shadows from them are limits, not plans.
 - **Of a game's interface**: lists that scroll, fields to type into, sliders ready made, words of another colour in a text,
   writing from right to left (`INTERFACE.md`). The brief asks for none of them.
@@ -366,8 +366,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 ## Next
 
 1. The rest of milestone 4: what plugins can add to the window, and what is listed above.
-2. The rest of 4A: painting tiles and cutting sheets in that window.
-3. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
+2. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
 
 ## Questions for the user
 

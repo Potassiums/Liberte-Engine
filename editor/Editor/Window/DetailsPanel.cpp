@@ -292,6 +292,13 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 				entry.Whole ? "It is a part of a file; what belongs to the file is set there" : nullptr);
 		return;
 	}
+	if (entry.Kind == Texture::s_AssetKind && SheetCutter::Fits(workspace, entry.Id))
+	{
+		const float height = std::floor(std::clamp((window->InnerRect.Max.y - at.y) * 0.45f, Pixels(110), Pixels(300)));
+		m_Cutter.Draw(workspace, entry.Id, height);
+		at.y += height + Pixels(6);
+		ImGui::SetCursorScreenPos(at);
+	}
 	DrawFilter(0);
 	ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y + FieldHeight() + Pixels(6)});
 

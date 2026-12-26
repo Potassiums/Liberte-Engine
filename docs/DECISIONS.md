@@ -398,8 +398,8 @@ triangles. So nearly all of it is tested by clicking, on machines without a card
 `ItemBook` finds things by the name that is on them, through the hooks that the library has for its own test engine. Rejected:
 that engine itself, whose licence asks larger companies for money.
 
-**72. Only what works is shown.** There is no button for the Animation page, wireframe or a game in a window of its own until
-there is something behind it. A button that does nothing teaches people not to trust the others.
+**72. Only what works is shown.** There was no button for the Animation page, wireframe or a game in a window of its own until
+there was something behind it. A button that does nothing teaches people not to trust the others.
 
 **73. It draws when there may be something new**, not as often as the screen can (`WINDOW.md`). An editor stands open all day beside
 other programs, on laptops too.
@@ -1086,3 +1086,8 @@ graphics card.
 often as it is computed, or being computed as often as it is drawn. The first jerks on every fast screen, and the second gives another
 game on each computer. What it costs is a step of delay, 17 thousandths of a second. A thing that jumps farther than it can have moved
 is not drawn on the way.
+
+**217. Tiles are painted in a mode of the viewport**, beside the Modelling Mode, and not on a page of their own. A level is painted
+among the figures and lamps that stand in it, and everything the viewport can do is needed for it. A map is not asked for first: the
+first stroke makes one. How a picture is cut belongs to the picture, so it is in its Details and not in the mode; a sprite that never
+becomes a tile needs it as well.

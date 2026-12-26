@@ -40,7 +40,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to
   clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Audio` (what is
   heard of the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and
-  what a drag makes of that), `Editor/Script` (what scripts can call, in words), `Editor/Export` (makes a game's folder),
+  what a drag makes of that), `Editor/Tiles` (brushes and strokes on a map of tiles), `Editor/Script` (what scripts can call, in
+  words), `Editor/Export` (makes a game's folder),
   `Editor/Window` (all that the user sees: read `docs/WINDOW.md`), `Editor/Automation`, `Editor/PluginApi`, `Editor/Plugin`),
   `editor`, the program, and `Resources`: the pictures and starters that lie beside it
 - `runtime/`: the program of an exported game: links `engine`, contains no editor code, and lies with all that goes along with a

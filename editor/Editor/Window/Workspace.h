@@ -15,7 +15,8 @@ namespace Engine::Editor::Ui
 enum class PanelId : uint8_t
 {
 	Viewport,
-	Modelling, // Only seen in its mode.
+	Modelling, // Only seen in its mode, as the next.
+	Tiles,
 	Outliner,
 	Details,
 	Lighting,
@@ -69,6 +70,8 @@ struct FileDialogs
 };
 
 class Modeller;
+class SheetPictures;
+class TileTools;
 
 class Workspace
 {
@@ -98,6 +101,9 @@ public:
 	// The tools of the Modelling Mode, whether they can be seen or not.
 	Modeller& ModelTools() { return *m_Modeller; }
 	const Modeller& ModelTools() const { return *m_Modeller; }
+	TileTools& TilePainter() { return *m_TileTools; }
+	const TileTools& TilePainter() const { return *m_TileTools; }
+	SheetPictures& Sheets() { return *m_Sheets; }
 	bool IsPlaying() const { return Edited.Game() != nullptr; }
 	bool IsEditing() const { return !IsPlaying(); }
 
@@ -129,7 +135,7 @@ public:
 	};
 	Remark LastRemark;
 
-	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true};
+	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true, true};
 	std::optional<PanelId> ToFront;
 	PanelId InUse = PanelId::Viewport; // Where was clicked last.
 	bool WantsToRename = false;        // What is selected, in the Outliner or on the Interface page.
@@ -155,6 +161,8 @@ public:
 private:
 	uint64_t m_Drag = 0;
 	std::unique_ptr<Modeller> m_Modeller;
+	std::unique_ptr<TileTools> m_TileTools;
+	std::unique_ptr<SheetPictures> m_Sheets;
 };
 
 // "CastsShadows" as people read it: "Casts Shadows". What only says that it is a switch is left out, and it is written

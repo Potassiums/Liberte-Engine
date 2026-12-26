@@ -88,6 +88,16 @@ private:
 	void DrawCameraPreview(Workspace& workspace);
 	void DrawSpeed(Workspace& workspace);
 	void DrawPlaying(Workspace& workspace);
+	void DrawTileTools(Workspace& workspace);
+	struct ToolButton
+	{
+		const char* Name;
+		Icon Look;
+		const char* Note;
+		std::string Keys;
+		bool IsOn;
+	};
+	int ToolColumn(std::span<const ToolButton> tools); // Returns which was pressed, -1 for none.
 	ImVec2 SizeOfTools() const;
 
 	ViewportPicture m_Picture, m_CameraPicture;
@@ -116,6 +126,7 @@ private:
 	ImVec2 m_PressedAt;
 
 	RenderShow m_Show = RenderShow::Picture;
+	int m_ToolCount = 4; // At the left edge.
 	float m_MiddleOfBar = 0;
 	float m_BarsEnd = 0;                                 // From the upper edge.
 	ImVec4 m_LeftBar, m_GizmoBar, m_RightBar, m_BackBar; // Of the picture's corner: low x and y, high x and y.

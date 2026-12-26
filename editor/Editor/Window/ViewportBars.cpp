@@ -1,4 +1,5 @@
 // The buttons that lie on the viewport's picture, and what they open.
+#include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/ViewportPanel.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Core/File.h"
@@ -60,11 +61,12 @@ const char* NameOfBearing(float degrees)
 
 ImVec2 ViewportPanel::SizeOfTools() const
 {
-	const float width = m_High.x - m_Low.x, height = m_High.y - m_Low.y, side = Pixels(ToolSide);
-	if (height >= Pixels(BarTop + 4 * ToolSide + 40))
-		return {side, 4 * side};
-	if (height >= Pixels(BarTop + ToolRow + 42) && width >= 4 * side + Pixels(16)) // Too low for a column.
-		return {4 * side, Pixels(ToolRow)};
+	const float width = m_High.x - m_Low.x, height = m_High.y - m_Low.y, side = Pixels(ToolSide),
+				all = static_cast<float>(m_ToolCount) * side;
+	if (height >= Pixels(BarTop + 40) + all)
+		return {side, all};
+	if (height >= Pixels(BarTop + ToolRow + 42) && width >= all + Pixels(16)) // Too low for a column.
+		return {all, Pixels(ToolRow)};
 	return {0, 0};
 }
 
@@ -385,37 +387,66 @@ void ViewportPanel::DrawSnapMenu(Workspace& workspace)
 // The four tools, one body.
 void ViewportPanel::DrawTools(Workspace& workspace)
 {
+	constexpr ActionId ids[] = {ActionId::SelectTool, ActionId::MoveTool, ActionId::RotateTool, ActionId::ScaleTool};
+	std::vector<ToolButton> tools;
+	for (const ActionId id : ids)
+	{
+		const Action& action = workspace.Actions[id];
+		tools.push_back(
+			{action.Name, action.Look, action.Note, workspace.Actions.KeysOf(id), workspace.Actions.IsOn(id)});
+	}
+	if (const int pressed = ToolColumn(tools); pressed >= 0)
+		workspace.Actions.Run(ids[pressed]);
+}
+
+void ViewportPanel::DrawTileTools(Workspace& workspace)
+{
+	TileTools& painter = workspace.TilePainter();
+	std::vector<ToolButton> tools;
+	for (size_t i = 0; i < s_TileToolCount; i++)
+	{
+		const TileToolId id = static_cast<TileToolId>(i);
+		const TileToolText& text = TextOf(id);
+		tools.push_back({text.Name, text.Look, text.Note, NameOfKeys(text.Key), painter.Tool() == id});
+	}
+	if (const int pressed = ToolColumn(tools); pressed >= 0)
+		painter.Choose(static_cast<TileToolId>(pressed));
+}
+
+int ViewportPanel::ToolColumn(std::span<const ToolButton> tools)
+{
 	const ImVec2 size = SizeOfTools();
 	if (size.x == 0)
-		return;
-	constexpr ActionId ids[] = {ActionId::SelectTool, ActionId::MoveTool, ActionId::RotateTool, ActionId::ScaleTool};
+		return -1;
 	const bool isColumn = size.y > size.x;
 	const float side = Pixels(ToolSide), glyph = Pixels(17), left = m_Low.x + Pixels(Edge),
 				top = m_Low.y + Pixels(BarTop);
 	ImDrawList* list = ImGui::GetWindowDrawList();
-	for (int i = 0; i < 4; i++)
+	const int count = static_cast<int>(tools.size());
+	int pressed = -1;
+	for (int i = 0; i < count; i++)
 	{
+		const ToolButton& tool = tools[static_cast<size_t>(i)];
 		const ImVec2 low(isColumn ? left : left + float(i) * side, isColumn ? top + float(i) * side : top);
 		const ImVec2 high(low.x + side, low.y + (isColumn ? side : size.y));
-		const ImDrawFlags corners = i == 0   ? isColumn ? ImDrawFlags_RoundTop : ImDrawFlags_RoundLeft
-									: i == 3 ? isColumn ? ImDrawFlags_RoundBottom : ImDrawFlags_RoundRight
-											 : ImDrawFlags_RoundNone;
-		const Action& action = workspace.Actions[ids[i]];
+		const ImDrawFlags corners = i == 0           ? isColumn ? ImDrawFlags_RoundTop : ImDrawFlags_RoundLeft
+									: i == count - 1 ? isColumn ? ImDrawFlags_RoundBottom : ImDrawFlags_RoundRight
+													 : ImDrawFlags_RoundNone;
 		ImGui::SetCursorScreenPos(low);
-		if (ImGui::InvisibleButton(action.Name, {high.x - low.x, high.y - low.y}))
-			workspace.Actions.Run(ids[i]);
-		const bool isHovered = ImGui::IsItemHovered(), isOn = workspace.Actions.IsOn(ids[i]);
+		if (ImGui::InvisibleButton(tool.Name, {high.x - low.x, high.y - low.y}))
+			pressed = i;
+		const bool isHovered = ImGui::IsItemHovered();
 		list->AddRectFilled(low, high,
-			isOn        ? Fade(s_Colors.Selected, 0.92f)
+			tool.IsOn   ? Fade(s_Colors.Selected, 0.92f)
 			: isHovered ? s_Colors.GlassHot
 						: s_Colors.Glass,
 			Pixels(14), corners);
 		list->AddRect(low, high, IM_COL32(255, 255, 255, isHovered ? 60 : 24), Pixels(14), 1.0f, corners);
-		DrawIcon(list, action.Look,
-			{std::floor((low.x + high.x - glyph) / 2), std::floor((low.y + high.y - glyph) / 2)}, glyph,
-			s_Colors.Bright);
-		Hint(std::format("{}\n{}", action.Name, action.Note), workspace.Actions.KeysOf(ids[i]).c_str());
+		DrawIcon(list, tool.Look, {std::floor((low.x + high.x - glyph) / 2), std::floor((low.y + high.y - glyph) / 2)},
+			glyph, s_Colors.Bright);
+		Hint(std::format("{}\n{}", tool.Name, tool.Note), tool.Keys.c_str());
 	}
+	return pressed;
 }
 
 // Which way one looks, where north is and where the sun stands.

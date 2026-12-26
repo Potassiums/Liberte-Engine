@@ -3,6 +3,7 @@
 #include "Editor/Window/ComponentSections.h"
 #include "Editor/Window/GameInterface/InterfaceDetails.h"
 #include "Editor/Window/Panel.h"
+#include "Editor/Window/Tiles/SheetCutter.h"
 
 namespace Engine::Editor::Ui
 {
@@ -32,6 +33,7 @@ private:
 	ComponentMenu m_Adding;
 	PrefabRow m_Prefab;
 	SoundPlayer m_SoundPlayer;
+	SheetCutter m_Cutter;
 	ScriptPanel m_Script;
 	PropertyRows::Filter m_Filter;
 	std::vector<EntityId> m_Selected; // The last time.
