@@ -120,12 +120,13 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 | **Settings** | both | A described struct for each user, one for each project. What a project has set is undone like everything in it |
 | **Commands** | editor | See below |
 | **Queries** | editor | Commands that only tell something. They have no menu entry and no undo step |
+| **Panels** | editor | In the editor's window. See below |
 
 To come, each with what it is about:
 
 | What | With |
 |---|---|
-| Panels, pages of the bottom bar, asset views and thumbnails, inspector parts, viewport parts (icons, lines, handles, overlays), shader nodes, project types | the editor window (milestone 4) |
+| Pages of the bottom bar, asset views and thumbnails, inspector parts, viewport parts (icons, lines, handles, overlays), shader nodes, project types | the editor window (milestone 4) |
 | Material kinds: parameters, and an HLSL function that fills the engine's surface structure. The structure is there (`Surface.hlsli`), and so is what compiles such a function, keeps it for games and gives it its numbers (`SHADERS.md`); what a plugin registers is not | plugins in the window (4) |
 
 Not offered: Vulkan, NVRHI, EnTT, ImGui or files of the editor. What proves missing is added to the interface, not worked
@@ -143,6 +144,49 @@ around.
 - What is written outside of the project (a mod's files, for example) is an action, not an edit: it cannot be undone, and its
   note has to say so.
 
+## Panels
+
+```cpp
+class RocksPanel final : public EditorPanel
+{
+	void Draw(PanelView& view) override
+	{
+		if (view.Button("Raise", "Raise", {.Icon = ViewIcon::Up, .IsEnabled = !view.IsPlaying()}))
+			view.Run("example.terrain-tools/Raise", Json::MakeObject({{"Height", m_Height}}));
+		view.Number("Height", "Height", m_Height, {.Low = 0, .High = 100, .Unit = "m"});
+	}
+	float m_Height = 1;
+};
+// In Register:
+registrar.AddPanel({"Rocks", "Rocks", "The rocks of the scene", ViewIcon::Layers}, std::make_unique<RocksPanel>());
+```
+
+- `Draw` is called in every picture in which the panel can be seen, and says anew what is there. A panel keeps its own data
+  and nothing of the window. Each part tells what the user did to it in this picture. The window draws all of them with its
+  own widgets, so such a panel looks like every other one and gets their colours, their size and their keys for nothing.
+- There are sections that fold, texts, values, progress, buttons, check boxes, numbers, texts to type, choices, colours, a
+  search, lists and trees that stay quick with ten thousand entries, pictures made of pixels, several of these side by side,
+  and `Fields`: a row for each field of a described struct, as Details has them. That alone covers most needs
+  (`Editor/PluginApi/PanelView.h`).
+- What the user can use has an id. Two parts with one label are two, and so are parts with one id in two panels. A second use
+  of an id in one panel becomes another part too, but which of them is which then hangs on their order.
+- **A panel changes nothing but through commands**, like everybody. `PanelView::Run` has one run as soon as all panels are
+  drawn, because it may change what is being drawn, or take out the very plugin that asks. Whatever is run while the mouse
+  button is down is one step for Undo, and so is all that one press leads to. The user is told what goes wrong.
+- `PanelView::Host` is the plugin's `EditorHost`, for what has to be read. Its `Run` does a command at once and gives the
+  answer back; what was taken from `Scene()` before that is out of date then. No plugin is loaded or taken out before `Draw`
+  is over.
+- **A panel must not be the only way to anything.** Agents do not see it. `Plugin.Read` names it as something for people, and
+  a plugin's commands are where they find the same. A panel that only calls commands keeps this rule by itself.
+- The window is drawn only when something happens. A panel that shows how far a task is asks with `DrawAgainIn` for the next
+  picture.
+- It opens as one more tab beside Details, behind the one that is being looked at, and the menu Window lists it below the
+  engine's. Where the user puts it is remembered by `<plugin>/<Panel>`, also while its plugin is away. After a reload it is
+  where it was, but it is a new object: what has to outlive that belongs into the settings.
+
+Not offered: menus, questions and windows of a panel's own, dragging things in or out, and drawing freely; a `Picture` is as
+near as it gets. Its pixels are given in every picture of the window and go to the graphics card only when they are others.
+
 ## Life
 
 ```
@@ -157,7 +201,7 @@ found -> checked -> loaded -> registered -> started -> stopped -> taken out -> u
 | registered | `Register` is called. If it fails halfway, all of it is taken out again: a plugin is there whole or not at all |
 | started | `Start(host)`: may begin work on other threads, through `RunTask` only |
 | stopped | `Stop()`. Tasks still running are asked to end and waited for, and named in the log if that takes longer than a second |
-| taken out | Its commands, systems, importers and providers go. Its components on entities become *kept* components (below) |
+| taken out | Its commands, panels, systems, importers and providers go. Its components on entities become *kept* components (below) |
 | unloaded | The object is destroyed, then the module closed. If somebody still holds one of its assets, the module stays in memory until that is let go: whatever a plugin gave out holds the module that made it |
 
 The editor's module comes after the one for games and goes before it. A plugin is not loaded or taken out while a game is
@@ -170,8 +214,9 @@ played or while a plugin's own code is running; it happens right after.
   settings that cannot be read.
 - **It throws**: every call into a plugin goes through one guard (`PluginGuard.h`) that catches exceptions and logs plugin,
   part and message. An edit is rolled back as a whole; a function that a script called stops that script; a system stops for
-  that game, because nobody knows what it would do without the step that failed; a file is an asset with a problem; a check or
-  an upgrade that throws is data that cannot be read. `Plugin.List` shows the last message of each part.
+  that game, because nobody knows what it would do without the step that failed; a panel shows the message in its place until
+  somebody presses **Try Again** there or the plugin is loaded anew; a file is an asset with a problem; a check or an upgrade
+  that throws is data that cannot be read. `Plugin.List` shows the last message of each part.
 - **It uses an entity that is gone**: an exception too, not a crash.
 - **It crashes or hangs**: native code in the same process takes the editor with it, and only a second process would change
   that. While a plugin is loaded, a file says so (`PluginsBeingLoaded/`). One that ended the program is left out the next time,
@@ -184,3 +229,6 @@ played or while a plugin's own code is running; it happens right after.
 turn, one from "another compiler". Among them: loading and taking out in a loop, also under AddressSanitizer and with assets
 still held; a scene saved without its plugin, compared byte for byte; the history across the coming and going of a plugin. A
 fourth builds the example outside of the engine's build, as somebody else would.
+
+`tests/Editor/TestPluginPanels.cpp` clicks through the panels of the first two in the window, and through others that it makes
+itself, one for each kind of part.

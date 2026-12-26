@@ -6,6 +6,7 @@
 #include "Editor/Window/ExportQuestion.h"
 #include "Editor/Window/Pages.h"
 #include "Editor/Window/Panel.h"
+#include "Editor/Window/PluginPanels.h"
 #include "Editor/Window/Settings/ProjectSettingsWindow.h"
 #include "Editor/Window/Start/CardShelf.h"
 #include "Editor/Window/Start/ProjectsMenu.h"
@@ -93,6 +94,7 @@ private:
 	ShaderPanel* m_Shaders = nullptr;
 	InterfacePanel* m_Interface = nullptr;
 	EffectsPanel* m_Effects = nullptr;
+	PluginPanels m_PluginPanels{m_Workspace};
 	Pages m_Pages{m_Workspace};
 	ProjectSettingsWindow m_ProjectSettings;
 

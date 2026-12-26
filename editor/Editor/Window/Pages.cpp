@@ -58,16 +58,6 @@ bool IsOn(PanelId panel, WindowPage page)
 	return PageOf(panel) == page;
 }
 
-// Also of a panel that is not drawn just now, or was not drawn yet.
-const ImGuiDockNode* PlaceOf(PanelId panel)
-{
-	if (const ImGuiWindow* window = WindowOf(panel))
-		return window->DockId ? ImGui::DockBuilderGetNode(window->DockId) : nullptr;
-	const std::string name = PanelName(TextOf(panel).Name);
-	const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()));
-	return settings && settings->DockId ? ImGui::DockBuilderGetNode(settings->DockId) : nullptr;
-}
-
 // What lies below the viewport and has this in it. Null: it is somewhere else. Where the ways of the two from the top
 // of the tree part, it is one above the other.
 const ImGuiDockNode* RowBelowViewport(const ImGuiDockNode* own)

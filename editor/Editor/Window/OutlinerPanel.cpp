@@ -179,30 +179,16 @@ void OutlinerPanel::Pick(Workspace& workspace, size_t line)
 	workspace.Select(std::move(now));
 }
 
-void OutlinerPanel::ReadKeys(Workspace& workspace, float rowHeight, float roomHeight)
+void OutlinerPanel::ReadKeys(Workspace& workspace)
 {
 	const auto found = std::ranges::find(m_Lines, m_Cursor, &Line::Id);
 	const int count = static_cast<int>(m_Lines.size()),
 			  cursor = found == m_Lines.end() ? -1 : static_cast<int>(found - m_Lines.begin());
 	if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && count > 0 && !m_Renamed)
 	{
-		const int page = std::max(1, static_cast<int>(roomHeight / rowHeight));
-		int to = cursor;
-		if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-			to = cursor + 1;
-		if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-			to = cursor - 1;
-		if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
-			to = cursor + page;
-		if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
-			to = cursor - page;
-		if (ImGui::IsKeyPressed(ImGuiKey_Home))
-			to = 0;
-		if (ImGui::IsKeyPressed(ImGuiKey_End))
-			to = count - 1;
-		if (to != cursor)
+		if (const std::optional<int> to = RowByKeys(cursor, count))
 		{
-			Pick(workspace, static_cast<size_t>(std::clamp(to, 0, count - 1)));
+			Pick(workspace, static_cast<size_t>(*to));
 			m_WantsToReveal = true;
 		}
 		else if (cursor >= 0)
@@ -221,11 +207,7 @@ void OutlinerPanel::ReadKeys(Workspace& workspace, float rowHeight, float roomHe
 	if (now == m_Lines.end())
 		return;
 	m_WantsToReveal = false;
-	const float y = float(now - m_Lines.begin()) * rowHeight, scroll = ImGui::GetScrollY();
-	if (y < scroll)
-		ImGui::SetScrollY(std::max(0.0f, y - rowHeight));
-	else if (y + rowHeight > scroll + roomHeight)
-		ImGui::SetScrollY(y + 2 * rowHeight - roomHeight);
+	RevealRow(static_cast<int>(now - m_Lines.begin()));
 }
 
 void OutlinerPanel::DrawHeads(Workspace& workspace, float left, float right, float split)
@@ -680,7 +662,7 @@ void OutlinerPanel::Draw(Workspace& workspace)
 	ImGui::BeginChild("rows", {right - left, std::max(Pixels(20), bottom - y - foot)}, 0, ImGuiWindowFlags_NoNavInputs);
 	const ImGuiWindow* body = ImGui::GetCurrentWindow();
 	m_IsInUse = ImGui::IsWindowFocused();
-	ReadKeys(workspace, RowHeight(), body->InnerRect.GetHeight());
+	ReadKeys(workspace);
 	if (workspace.WantsToRename)
 	{
 		const std::vector<EntityId> selected = workspace.Selected();

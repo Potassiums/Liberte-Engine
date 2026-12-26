@@ -161,6 +161,14 @@ Result<Json> Session::RunForPlugin(std::string_view command, const Json& argumen
 	return result;
 }
 
+Result<void> Session::CallPlugin(const std::function<Result<void>()>& call)
+{
+	m_PluginDepth++;
+	Result<void> result = call();
+	m_PluginDepth--;
+	return result;
+}
+
 Result<Json> Session::RunEdit(const Command& command, const AnyValue& arguments, const RunOptions& options)
 {
 	if (!command.WorksWhilePlaying)

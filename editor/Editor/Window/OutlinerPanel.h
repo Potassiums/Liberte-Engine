@@ -63,7 +63,7 @@ private:
 	bool IsOpen(const World& world, Entity entity, EntityId id) const;
 	void SetOpen(const World& world, Entity entity, bool isOpen);
 	void Pick(Workspace& workspace, size_t line); // By a click or a key.
-	void ReadKeys(Workspace& workspace, float rowHeight, float roomHeight);
+	void ReadKeys(Workspace& workspace);
 	void DrawHeads(Workspace& workspace, float left, float right, float split);
 	void DrawLine(Workspace& workspace, size_t index, float left, float right, float split);
 	void DrawEye(Workspace& workspace, const Line& line, ImVec2 at, float height, bool isSelected);

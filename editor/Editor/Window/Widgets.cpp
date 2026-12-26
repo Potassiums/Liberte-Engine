@@ -931,9 +931,9 @@ bool Section(const char* label, bool& isOpen, Icon icon, std::string_view remark
 
 // --- tabs and menus ---
 
-std::string PanelName(const char* shown)
+std::string PanelName(std::string_view shown, std::string_view id)
 {
-	return std::format("       {}###{}", shown, shown);
+	return std::format("       {}###{}", shown, id);
 }
 
 void PanelIcon(Icon icon)
@@ -971,6 +971,37 @@ void DrawSelectedRow(ImDrawList* list, ImVec2 low, ImVec2 high, bool isPanelInUs
 	list->AddRectFilled(low, high, isMain ? body : Mixed(body, s_Colors.Panel, 0.38f));
 	list->AddRectFilled(
 		low, {low.x + Pixels(2), high.y}, isPanelInUse && isMain ? s_Colors.AccentHot : s_Colors.Accent);
+}
+
+std::optional<int> RowByKeys(int row, int count)
+{
+	if (count <= 0 || !ImGui::IsWindowFocused() || ImGui::GetIO().WantTextInput)
+		return {};
+	const int page = std::max(1, static_cast<int>(ImGui::GetCurrentWindow()->InnerRect.GetHeight() / RowHeight()));
+	int to = row;
+	if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+		to = row + 1;
+	if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+		to = row - 1;
+	if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+		to = row + page;
+	if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+		to = row - page;
+	if (ImGui::IsKeyPressed(ImGuiKey_Home))
+		to = 0;
+	if (ImGui::IsKeyPressed(ImGuiKey_End))
+		to = count - 1;
+	return to == row ? std::optional<int>() : std::clamp(to, 0, count - 1);
+}
+
+void RevealRow(int row)
+{
+	const float height = RowHeight(), room = ImGui::GetCurrentWindow()->InnerRect.GetHeight(),
+				y = static_cast<float>(row) * height, scroll = ImGui::GetScrollY();
+	if (y < scroll)
+		ImGui::SetScrollY(std::max(0.0f, y - height));
+	else if (y + height > scroll + room)
+		ImGui::SetScrollY(y + 2 * height - room);
 }
 
 namespace

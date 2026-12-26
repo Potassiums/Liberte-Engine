@@ -2,11 +2,43 @@
 #include "Engine/PluginApi/PluginExport.h"
 #include "Fault.h"
 
+#include <format>
+
 namespace Faulty
 {
 
 using namespace Engine;
 using namespace Engine::Editor;
+
+// Its parts are called the same as those of the example's panel.
+class FaultyPanel final : public EditorPanel
+{
+public:
+	void Draw(PanelView& view) override
+	{
+		if (view.Button("Raise", "Raise"))
+			m_Pressed++;
+		view.Value("Pressed", std::format("{} times", m_Pressed));
+		ThrowIn("Panel");
+		if (view.Button("Leave", "Leave"))
+			view.Run("example.faulty/Leave");
+		if (view.Button("LeaveNow", "Leave Now"))
+			static_cast<void>(view.Host().Run("example.faulty/Leave", Json::MakeObject()));
+		view.SideBySide(2);
+		view.List(
+			"Buoys", 3,
+			[](size_t) -> ViewEntry
+			{
+				ThrowIn("PanelEntry");
+				return {.Label = "Buoy 1"};
+			},
+			m_Chosen, 4);
+	}
+
+private:
+	int m_Pressed = 0;
+	std::optional<size_t> m_Chosen;
+};
 
 class FaultyEditor final : public EditorPlugin
 {
@@ -44,6 +76,9 @@ public:
 				if (const Result<Json> stopped = m_Host->Run("Play.Stop", Json::MakeObject()); !stopped)
 					throw std::runtime_error(stopped.GetError().Message);
 			}});
+		if (!good)
+			return good;
+		good = registrar.AddPanel({"Buoys", "Faults", "Has parts of the same names"}, std::make_unique<FaultyPanel>());
 		if (!good)
 			return good;
 		ThrowIn("EditorRegister");

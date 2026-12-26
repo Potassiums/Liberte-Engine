@@ -181,8 +181,9 @@ struct Preferences
 	TimelineSettings Timeline;
 	GraphSettings Graph;
 	WindowPlace Window;
-	std::string Layout;                 // Where the panels are, as Dear ImGui writes it. Empty: as they come.
-	std::vector<KnownProject> Projects; // The one that was open last first.
+	std::string Layout;                    // Where the panels are, as Dear ImGui writes it. Empty: as they come.
+	std::vector<std::string> ClosedPanels; // Of those that plugins have: "<plugin>/<Panel>". All others are open.
+	std::vector<KnownProject> Projects;    // The one that was open last first.
 	std::vector<LockedClip> LockedClips;
 
 	// The one in this folder, which is opened now and becomes the first. It is added if it is not there.

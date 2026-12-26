@@ -244,6 +244,19 @@ void FillScene(WindowStage& stage)
 	stage.Shared().Settings().Tool = GizmoTool::Move;
 }
 
+struct Edge // For a panel of a plugin.
+{
+	float Width = 0.3f;
+	bool IsRaised = true;
+	vec3 Color{0.55f, 0.5f, 0.42f};
+};
+void Describe(StructBuilder<Edge>& type)
+{
+	type.Name("Edge").Field("Width", &Edge::Width, {.Unit = "m", .Min = 0, .Max = 2});
+	type.Field("IsRaised", &Edge::IsRaised);
+	type.Field("Color", &Edge::Color, {.IsColor = true});
+}
+
 } // namespace
 
 TEST_SUITE_BEGIN("Interface");
@@ -706,6 +719,126 @@ TEST_CASE("What the Details show of a button, a text, a Canvas and a folder")
 				image.At(uint32_t(panel.Min.x), uint32_t(panel.Min.y) + y), size_t(width) * 4, sheet.At(i * width, y));
 	}
 	CHECK(Tests::CheckAgainstReference("InterfaceDetails", sheet) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The parts that the panels of plugins are made of")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	const auto add = [&](const char* id, ViewIcon icon, std::function<void(PanelView&)> draw)
+	{
+		REQUIRE(stage.Editor->Panels().AddOf("test", {.Id = id, .Label = id, .Icon = icon}, {},
+			[draw = std::move(draw)](PanelView& view) -> Result<void>
+			{
+				draw(view);
+				return {};
+			}));
+	};
+	bool isPaved = true;
+	int lanes = 2, side = 1, surface = 3;
+	float width = 7.5f, wear = 0.35f;
+	std::string name = "North road";
+	vec3 color(0.2f, 0.22f, 0.25f);
+	vec4 marks(1, 0.8f, 0.2f, 0.5f);
+	Edge edge;
+	const std::vector<std::string> sides = {"Left", "Both", "Right"}, surfaces = {"Mud", "Gravel", "Stone", "Asphalt"};
+	add("Road", ViewIcon::Ruler,
+		[&](PanelView& view)
+		{
+			if (view.Section("Road", "Road", ViewIcon::Ruler, "12 parts"))
+			{
+				view.TextField("Name", "Name", name);
+				view.CheckBox("IsPaved", "Paved", isPaved);
+				view.Number("Lanes", "Lanes", lanes, {.Low = 1, .High = 8});
+				view.Number("Width", "Width", width, {.Unit = "m"});
+				view.Number("Wear", "Wear", wear, {.Low = 0, .High = 1, .HasBar = true});
+				view.Choice("Side", "Side", side, sides);
+				view.Choice("Surface", "Surface", surface, surfaces, {.IsEnabled = false});
+				view.Color("Color", "Color", color);
+				view.Color("Marks", "Marks", marks);
+				view.Value("Length", "1.2 km");
+				view.Progress("Built", 0.6, "60 %");
+			}
+			if (view.Section("Edge", "Edge"))
+				view.Fields("Edge", edge);
+			view.SideBySide(3, PanelView::s_IconButton);
+			view.Button("Build", "Build", {.Icon = ViewIcon::Play});
+			view.Button("Clear", "Clear", {.IsEnabled = false});
+			view.Button("More", "", {.Icon = ViewIcon::Dots, .IsFlat = true});
+			view.Text("Follows the ground.");
+			view.Text("Seen from above, and as long as it takes to need a second line.", TextTone::Dim);
+			view.Text("Two parts are too steep.", TextTone::Warning);
+		});
+	std::string words;
+	std::optional<size_t> rock = 1;
+	uint64_t place = 11;
+	Image sky(32, 8);
+	add("Rocks", ViewIcon::Layers,
+		[&](PanelView& view)
+		{
+			view.Search("Words", words);
+			const auto entryOf = [](size_t index) -> ViewEntry
+			{
+				return {.Label = std::format("Rock {}", index + 1),
+					.Remark = index % 2 ? "large" : "",
+					.Icon = ViewIcon::Sphere,
+					.Tone = index == 2   ? TextTone::Warning
+							: index == 3 ? TextTone::Dim
+										 : TextTone::Plain};
+			};
+			view.List("Rocks", 1000, entryOf, rock, 6);
+			view.SideBySide(2);
+			view.Number("Size", "Size", width);
+			view.Button("Add", "Add", {.Icon = ViewIcon::Plus, .IsOn = true});
+			view.Picture("Sky", sky, 60);
+			view.Tree(
+				"Places",
+				[](uint64_t parent) -> std::vector<uint64_t>
+				{
+					if (parent == 0)
+						return {1, 2};
+					return parent == 1 ? std::vector<uint64_t>{10, 11} : std::vector<uint64_t>();
+				},
+				[](uint64_t number) -> ViewEntry
+				{ return {.Label = std::format("Place {}", number), .Icon = ViewIcon::Map}; }, place);
+		});
+	add("Nothing", ViewIcon::Info,
+		[](PanelView& view) { view.Nothing(ViewIcon::Map, "No places", "They come with a map"); });
+	stage.Rest();
+	const auto lies = [] { return ImGui::FindWindowByName(Ui::PanelName("Details").c_str())->Rect(); };
+	stage.Drag({lies().GetCenter().x, lies().Min.y - 1}, {lies().GetCenter().x, 230}); // Higher.
+	stage.Rest();
+	const ImRect panel = lies();
+	stage.ClickTab("test/Rocks");
+	stage.Rest();
+	stage.Click("test/Rocks/fold Place 1");
+	stage.Rest();
+	const auto paint = [&](uint8_t red)
+	{
+		for (uint32_t y = 0; y < sky.Height; y++)
+			for (uint32_t x = 0; x < sky.Width; x++)
+				for (const auto& [channel, value] : {std::pair(0, red), std::pair(1, uint8_t(x * 8)),
+						 std::pair(2, uint8_t(255 - y * 30)), std::pair(3, uint8_t(255))})
+					sky.At(x, y)[channel] = value;
+	};
+	paint(255);
+	stage.Rest();
+	paint(40); // It is shown as it is now.
+	const uint32_t across = uint32_t(panel.GetWidth()), height = uint32_t(panel.GetHeight());
+	const char* const shown[] = {"test/Road", "test/Rocks", "test/Nothing"};
+	Image sheet(across * uint32_t(std::size(shown)), height);
+	for (uint32_t i = 0; i < std::size(shown); i++)
+	{
+		stage.Click("Window"); // Its tab may be out of sight behind the others.
+		stage.Click(std::string(shown[i]).substr(5));
+		stage.MoveTo({400, 300});
+		const Image image = stage.Picture();
+		for (uint32_t y = 0; y < height; y++)
+			std::copy_n(image.At(uint32_t(panel.Min.x), uint32_t(panel.Min.y) + y), size_t(across) * 4,
+				sheet.At(i * across, y));
+	}
+	CHECK(Tests::CheckAgainstReference("PluginPanels", sheet) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }
 

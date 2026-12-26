@@ -203,6 +203,8 @@ void Describe(StructBuilder<Preferences>& type)
 	type.Field("Graph", &Preferences::Graph);
 	type.Field("Window", &Preferences::Window);
 	type.Field("Layout", &Preferences::Layout, {.Note = "Where the panels are. Empty: as they come"});
+	type.Field("ClosedPanels", &Preferences::ClosedPanels,
+		{.Note = "Of plugins, each as <plugin>/<Panel>. All others are open"});
 	type.Field("Projects", &Preferences::Projects, {.Note = "The one that was open last first"});
 	type.Field("LockedClips", &Preferences::LockedClips,
 		{.Note = "Those in models' files that the Timeline changes nothing of"});

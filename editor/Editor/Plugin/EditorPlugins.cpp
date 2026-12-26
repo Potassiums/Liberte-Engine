@@ -64,24 +64,44 @@ private:
 	WorldPort m_Scene;
 };
 
-// The commands of a plugin, besides all that its module for games could register as well.
+struct EditorPart final : PluginExtra
+{
+	std::unique_ptr<EditorHost> Host;
+	std::unique_ptr<EditorPlugin> Object; // Goes before its host.
+	bool IsStarted = false;
+};
+
+EditorPart* PartOf(LoadedPlugin& plugin)
+{
+	return static_cast<EditorPart*>(plugin.Extra.get());
+}
+
+// The commands and panels of a plugin, besides all that its module for games could register as well.
 class EditorIntake final : public RegistrarOn<EditorRegistrar>
 {
 public:
-	EditorIntake(
-		PluginTargets& targets, LoadedPlugin& plugin, std::shared_ptr<PluginModule> module, CommandRegistry& commands)
+	EditorIntake(PluginTargets& targets, LoadedPlugin& plugin, std::shared_ptr<PluginModule> module, Session& session)
 		: RegistrarOn(PluginIntake(targets, plugin, module)),
 		  m_Plugin(plugin),
 		  m_Module(std::move(module)),
-		  m_Commands(commands)
+		  m_Session(session)
 	{
+	}
+	Result<void> AddPanel(const PanelText& text, std::unique_ptr<EditorPanel> panel) override
+	{
+		if (!panel)
+			return Error{std::format("the panel {} has nothing that draws it", text.Id)};
+		// Its host is made when all is registered, and there by the time it is drawn.
+		return m_Session.Panels().AddOf(
+			m_Plugin.Id, text, [&plugin = m_Plugin]() -> EditorHost& { return *PartOf(plugin)->Host; },
+			Painter{m_Module, m_Plugin.Guard, std::format("the panel {}", text.Id), std::move(panel)});
 	}
 
 protected:
 	Result<void> AddCommand(const CommandText& text, CommandKind kind, const Type& arguments,
 		std::function<Result<Json>(EditAccess*, const void*)> run) override
 	{
-		return m_Commands.AddOf(m_Plugin.Id, text, kind, arguments,
+		return m_Session.Commands().AddOf(m_Plugin.Id, text, kind, arguments,
 			Runner{m_Module, m_Plugin.Guard, std::format("the command {}", text.Id), std::move(run)});
 	}
 
@@ -101,9 +121,26 @@ private:
 			return Guard->Get<Json>(Part, [&] { return Run(port ? &*port : nullptr, arguments); });
 		}
 	};
+	struct Painter
+	{
+		std::shared_ptr<PluginModule> Module; // As above.
+		std::shared_ptr<PluginGuard> Guard;
+		std::string Part;
+		std::shared_ptr<EditorPanel> Panel;
+
+		Result<void> operator()(PanelView& view) const
+		{
+			return Guard->Run(Part,
+				[&]() -> Result<void>
+				{
+					Panel->Draw(view);
+					return {};
+				});
+		}
+	};
 	LoadedPlugin& m_Plugin;
 	std::shared_ptr<PluginModule> m_Module;
-	CommandRegistry& m_Commands;
+	Session& m_Session;
 };
 
 class EditorHostPort final : public HostOn<EditorHost>
@@ -130,18 +167,6 @@ private:
 	mutable std::optional<WorldPort> m_Scene;
 };
 
-struct EditorPart final : PluginExtra
-{
-	std::unique_ptr<EditorHost> Host;
-	std::unique_ptr<EditorPlugin> Object; // Goes before its host.
-	bool IsStarted = false;
-};
-
-EditorPart* PartOf(LoadedPlugin& plugin)
-{
-	return static_cast<EditorPart*>(plugin.Extra.get());
-}
-
 } // namespace
 
 EditorPlugins::EditorPlugins(Session& session, PluginTargets targets, PluginFolders folders)
@@ -163,7 +188,7 @@ Result<void> EditorPlugins::LoadMore(LoadedPlugin& plugin, const PluginManifest&
 		return Error{"its module for the editor has no ENGINE_EDITOR_PLUGIN in it"};
 	plugin.Extra = std::make_unique<EditorPart>();
 	EditorPart& part = *PartOf(plugin);
-	EditorIntake registrar(Targets(), plugin, *module, m_Session.Commands());
+	EditorIntake registrar(Targets(), plugin, *module, m_Session);
 	Result<void> good = plugin.Guard->Run("the beginning of the editor's part",
 		[&]() -> Result<void>
 		{
@@ -193,6 +218,7 @@ void EditorPlugins::StopMore(LoadedPlugin& plugin)
 void EditorPlugins::RemoveMore(LoadedPlugin& plugin)
 {
 	m_Session.Commands().RemoveOwner(plugin.Id);
+	m_Session.Panels().RemoveOwner(plugin.Id);
 }
 
 void EditorPlugins::TellSettingsChanged(LoadedPlugin& plugin)

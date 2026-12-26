@@ -1,4 +1,5 @@
 #include "Editor/Automation/McpServer.h"
+#include "Editor/PluginFault.h"
 #include "Editor/SessionFixture.h"
 
 #include "Engine/Assets/Mesh.h"
@@ -14,11 +15,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <thread>
 
 using namespace Engine;
 using namespace Engine::Editor;
+using Tests::SetFault;
 using Tests::TemporaryFolder;
 
 TEST_SUITE_BEGIN("Plugins");
@@ -31,16 +32,6 @@ const std::string s_Buoys = "example.buoys", s_Faulty = "example.faulty";
 bool Contains(const std::string& text, std::string_view part)
 {
 	return text.find(part) != std::string::npos;
-}
-
-// Which function of the plugin Faulty throws.
-void SetFault(const char* place)
-{
-#ifdef _WIN32
-	_putenv_s("FAULTY_PLUGIN", place);
-#else
-	setenv("FAULTY_PLUGIN", place, 1);
-#endif
 }
 
 struct Folders
@@ -327,7 +318,8 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK(WaitForLog(before, "now it is good day"));
 	const Json about = Run("Plugin.Read", R"({"Plugin": "example.buoys"})");
 	CHECK_EQ(WriteJson(*about.Find("Components"), JsonStyle::Compact), R"(["example.buoys/Buoy"])");
-	CHECK_EQ(about.Find("Commands")->AsArray().size(), 3);
+	CHECK_EQ(about.Find("Commands")->AsArray().size(), 4);
+	CHECK_EQ(WriteJson(*about.Find("Panels"), JsonStyle::Compact), R"(["example.buoys/Buoys"])");
 	CHECK_EQ(about.Find("ForProject")->Find("Values")->Find("MostSides")->AsInteger(), 6);
 	CHECK_EQ(about.Find("ForUser")->Find("Values")->Find("Greeting")->AsString(), "good day");
 
@@ -653,7 +645,11 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 	Use(s_Buoys);
 	Run("example.buoys/PlaceRow", R"({"Count": 1})");
 	const std::string text = Text();
-	const auto sizeOf = [&] { return Editor->Commands().All().size() + 1000 * Components.All().size(); };
+	const auto sizeOf = [&]
+	{
+		return Editor->Commands().All().size() + 1000 * Components.All().size() +
+			   1000 * 1000 * Editor->Panels().All().size();
+	};
 	const size_t before = sizeOf();
 
 	SUBCASE("while it is loaded")

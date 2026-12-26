@@ -20,8 +20,10 @@ struct RowLook
 	bool HasBar = false;
 	const char* Unit = "";
 	const char* Note = "";
+	const char* Id = "";                 // Where two rows may have the same name. Empty: that is all it needs.
 	std::optional<double> Standard = {}; // None: there is no way back.
 	bool IsEnabled = true;
+	bool IsWhole = false; // Of a number. Whole sets it.
 };
 
 struct RowChoice
@@ -48,10 +50,12 @@ class SettingRows
 public:
 	void Begin(Workspace& workspace);
 	void End(); // With the line between names and fields, which can be dragged.
+	// Until this is called again the rows lie between these on the screen, not over the whole width.
+	void KeepWithin(float left, float right) { m_Room = {left, right}; }
 
 	bool Section(const char* name); // False: it is folded, so its rows are left out.
 	Edit Number(const char* name, double& value, const RowLook& look = {});
-	Edit Whole(const char* name, int& value, const RowLook& look = {});
+	Edit Whole(const char* name, int& value, RowLook look = {});
 	bool Switch(const char* name, bool& isOn, const RowLook& look = {});
 	// Up to three stand side by side where there is room for them. -1: none of them.
 	bool Choice(const char* name, int& index, std::span<const RowChoice> choices, const RowLook& look = {});
@@ -65,9 +69,12 @@ public:
 	}
 	Edit Place(const char* name, dvec3& at, const RowLook& look = {});
 	Edit Color(const char* name, vec3& color, const RowLook& look = {}); // Linear. The standard is a grey.
+	Edit Color(const char* name, vec4& color, const RowLook& look = {}); // With its opacity. The standard is opaque.
+	Edit Text(const char* name, std::string& text, const RowLook& look = {}); // It has no standard.
 	// `none`: what it is called when there is none.
 	bool Asset(const char* name, AssetId& asset, std::string_view kind, const char* none, const RowLook& look = {});
 	void Reading(const char* name, std::string_view text, const RowLook& look = {});
+	void Progress(const char* name, float share, std::string_view text, const RowLook& look = {}); // Of 1.
 	void Note(std::string_view text); // Over the whole width, in as many lines as it takes.
 	int Buttons(std::span<const RowButton> buttons, int across = 2); // Returns which was pressed, -1 for none.
 
@@ -81,9 +88,10 @@ private:
 	};
 	Frame BeginRow(const char* name, const RowLook& look, bool isChanged, int lines = 1);
 	bool EndRow(const Frame& frame); // True: back to the standard.
-	Edit DrawNumber(const char* name, double& value, const RowLook& look, bool isWhole);
+	Edit DrawColor(const char* name, vec4& color, bool hasOpacity, const RowLook& look);
 
 	Workspace* m_Workspace = nullptr;
+	std::optional<std::pair<float, float>> m_Room;
 	std::unordered_set<std::string> m_Folded;
 	AssetField m_Assets;
 };

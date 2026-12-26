@@ -15,9 +15,9 @@ namespace
 
 constexpr float RowPoints = 28, WidestField = 190, ResetPoints = 24;
 
-std::string IdOf(const char* name)
+std::string IdOf(const char* name, const RowLook& look)
 {
-	return std::string("###") + name;
+	return std::string("###") + (*look.Id ? look.Id : name);
 }
 
 float WidthOf(std::span<const RowChoice> choices)
@@ -45,8 +45,10 @@ bool WordChoice(int& index, std::span<const RowChoice> choices, float width)
 		const ImVec2 end(i + 1 < choices.size() ? std::floor(at.x + TextWidth(choices[i].Name) + spare) : left + width,
 			at.y + height);
 		ImGui::SetCursorScreenPos(at);
-		const bool isPressed = ImGui::InvisibleButton(choices[i].Name, {end.x - at.x, height}),
-				   isHovered = ImGui::IsItemHovered(), isOn = index == static_cast<int>(i);
+		ImGui::PushID(static_cast<int>(i)); // A plugin may call two of them the same.
+		const bool isPressed = ImGui::InvisibleButton(choices[i].Name, {end.x - at.x, height});
+		ImGui::PopID();
+		const bool isHovered = ImGui::IsItemHovered(), isOn = index == static_cast<int>(i);
 		if (isOn || isHovered)
 			list->AddRectFilled(at, end,
 				!isOn       ? s_Colors.ButtonHot
@@ -69,6 +71,7 @@ bool WordChoice(int& index, std::span<const RowChoice> choices, float width)
 void SettingRows::Begin(Workspace& workspace)
 {
 	m_Workspace = &workspace;
+	m_Room.reset();
 }
 
 void SettingRows::End()
@@ -97,7 +100,8 @@ SettingRows::Frame SettingRows::BeginRow(const char* name, const RowLook& look, 
 {
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
 	ImDrawList* list = window->DrawList;
-	Frame frame{.At = ImGui::GetCursorScreenPos(), .Left = window->InnerRect.Min.x, .Right = window->InnerRect.Max.x};
+	const auto [left, right] = m_Room.value_or(std::pair(window->InnerRect.Min.x, window->InnerRect.Max.x));
+	Frame frame{.At = ImGui::GetCursorScreenPos(), .Left = left, .Right = right};
 	frame.Split = std::floor(frame.Left + (frame.Right - frame.Left) * m_Workspace->Settings().NamesWidth);
 	frame.Height = Pixels(RowPoints) * float(lines);
 	frame.HasReset = isChanged && look.IsEnabled;
@@ -109,7 +113,7 @@ SettingRows::Frame SettingRows::BeginRow(const char* name, const RowLook& look, 
 	list->AddRectFilled({frame.Left, bottom - 1}, {frame.Right, bottom}, s_Colors.Line);
 	if (isChanged)
 		list->AddRectFilled({frame.Left, top}, {frame.Left + Pixels(2), bottom - 1}, s_Colors.Accent);
-	ImGui::PushID(name);
+	ImGui::PushID(*look.Id ? look.Id : name);
 	ImGui::SetCursorScreenPos({frame.Left, top});
 	ImGui::InvisibleButton("name", {std::max(1.0f, frame.Split - frame.Left), Pixels(RowPoints)});
 	Hint(*look.Note ? std::string(name) + "\n" + look.Note : std::string(name));
@@ -137,19 +141,19 @@ bool SettingRows::EndRow(const Frame& frame)
 	return isReset;
 }
 
-Edit SettingRows::DrawNumber(const char* name, double& value, const RowLook& look, bool isWhole)
+Edit SettingRows::Number(const char* name, double& value, const RowLook& look)
 {
 	const Frame frame = BeginRow(name, look, look.Standard && std::abs(value - *look.Standard) > 1e-6);
-	Edit edit = NumberField(IdOf(name).c_str(), value,
+	Edit edit = NumberField(IdOf(name, look).c_str(), value,
 		{.Low = look.Low,
 			.High = look.High,
 			.Typed = look.Typed,
-			.Step = look.Step > 0 ? look.Step
-					: isWhole     ? 0.1
-								  : 0.05,
+			.Step = look.Step > 0  ? look.Step
+					: look.IsWhole ? 0.1
+								   : 0.05,
 			.HasBar = look.HasBar,
 			.Unit = look.Unit,
-			.IsWhole = isWhole},
+			.IsWhole = look.IsWhole},
 		std::min(frame.Width(), Pixels(WidestField)));
 	if (EndRow(frame))
 	{
@@ -159,15 +163,11 @@ Edit SettingRows::DrawNumber(const char* name, double& value, const RowLook& loo
 	return edit;
 }
 
-Edit SettingRows::Number(const char* name, double& value, const RowLook& look)
+Edit SettingRows::Whole(const char* name, int& value, RowLook look)
 {
-	return DrawNumber(name, value, look, false);
-}
-
-Edit SettingRows::Whole(const char* name, int& value, const RowLook& look)
-{
+	look.IsWhole = true;
 	double number = value;
-	const Edit edit = DrawNumber(name, number, look, true);
+	const Edit edit = Number(name, number, look);
 	value = static_cast<int>(std::lround(number));
 	return edit;
 }
@@ -175,7 +175,7 @@ Edit SettingRows::Whole(const char* name, int& value, const RowLook& look)
 bool SettingRows::Switch(const char* name, bool& isOn, const RowLook& look)
 {
 	const Frame frame = BeginRow(name, look, look.Standard && isOn != (*look.Standard != 0));
-	bool isChanged = CheckBox(IdOf(name).c_str(), isOn);
+	bool isChanged = CheckBox(IdOf(name, look).c_str(), isOn);
 	if (EndRow(frame))
 	{
 		isOn = !isOn;
@@ -196,7 +196,7 @@ bool SettingRows::Choice(const char* name, int& index, std::span<const RowChoice
 		std::vector<std::string> names;
 		for (const RowChoice& choice : choices)
 			names.emplace_back(choice.Name);
-		isChanged = ChoiceField(IdOf(name).c_str(), index, names, width);
+		isChanged = ChoiceField(IdOf(name, look).c_str(), index, names, width);
 		if (index >= 0 && static_cast<size_t>(index) < choices.size())
 			Hint(choices[static_cast<size_t>(index)].Note);
 	}
@@ -227,7 +227,7 @@ Edit SettingRows::Place(const char* name, dvec3& at, const RowLook& look)
 			ImGui::SetCursorScreenPos({from.x, from.y + Pixels(RowPoints) * float(i)});
 		// What comes out of a turned grid is never quite round.
 		double value = std::round(at[i] * 1e5) / 1e5;
-		const Edit part = NumberField((IdOf(name) + " " + letters[i]).c_str(), value,
+		const Edit part = NumberField((IdOf(name, look) + " " + letters[i]).c_str(), value,
 			{.Low = look.Low,
 				.High = look.High,
 				.Step = look.Step > 0 ? look.Step : 0.05,
@@ -250,17 +250,37 @@ Edit SettingRows::Place(const char* name, dvec3& at, const RowLook& look)
 	return edit;
 }
 
-Edit SettingRows::Color(const char* name, vec3& color, const RowLook& look)
+Edit SettingRows::DrawColor(const char* name, vec4& color, bool hasOpacity, const RowLook& look)
 {
-	const Frame frame = BeginRow(name, look, look.Standard && color != vec3(float(*look.Standard)));
-	vec4 value(color, 1);
-	Edit edit = ColorField(IdOf(name).c_str(), value, false, std::min(frame.Width(), Pixels(WidestField)));
+	const vec4 standard(vec3(float(look.Standard.value_or(0))), 1);
+	const Frame frame = BeginRow(name, look, look.Standard && color != standard);
+	Edit edit = ColorField(IdOf(name, look).c_str(), color, hasOpacity, std::min(frame.Width(), Pixels(WidestField)));
 	if (EndRow(frame))
 	{
-		value = vec4(vec3(float(*look.Standard)), 1);
+		color = standard;
 		edit = {.IsChanged = true, .IsDone = true};
 	}
+	return edit;
+}
+
+Edit SettingRows::Color(const char* name, vec3& color, const RowLook& look)
+{
+	vec4 value(color, 1);
+	const Edit edit = DrawColor(name, value, false, look);
 	color = vec3(value);
+	return edit;
+}
+
+Edit SettingRows::Color(const char* name, vec4& color, const RowLook& look)
+{
+	return DrawColor(name, color, true, look);
+}
+
+Edit SettingRows::Text(const char* name, std::string& text, const RowLook& look)
+{
+	const Frame frame = BeginRow(name, look, false);
+	const Edit edit = TextField(IdOf(name, look).c_str(), text, frame.Width());
+	EndRow(frame);
 	return edit;
 }
 
@@ -281,6 +301,22 @@ void SettingRows::Reading(const char* name, std::string_view text, const RowLook
 	const Frame frame = BeginRow(name, look, false);
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	TextIn(ImGui::GetWindowDrawList(), at, {at.x + frame.Width(), at.y + FieldHeight()}, text, s_Colors.Dim);
+	EndRow(frame);
+}
+
+void SettingRows::Progress(const char* name, float share, std::string_view text, const RowLook& look)
+{
+	const Frame frame = BeginRow(name, look, false);
+	const ImVec2 at = ImGui::GetCursorScreenPos();
+	const float end = at.x + frame.Width(), height = Pixels(6),
+				words = text.empty() ? 0 : std::min(TextWidth(text), frame.Width() / 2) + Pixels(8),
+				right = end - words, y = at.y + std::floor((FieldHeight() - height) / 2);
+	ImDrawList* list = ImGui::GetWindowDrawList();
+	list->AddRectFilled({at.x, y}, {right, y + height}, s_Colors.Well, height / 2);
+	if (share > 0)
+		list->AddRectFilled({at.x, y}, {at.x + std::max(height, (right - at.x) * std::min(share, 1.0f)), y + height},
+			s_Colors.Accent, height / 2);
+	TextIn(list, {end - words, at.y}, {end, at.y + FieldHeight()}, text, s_Colors.Dim, 1);
 	EndRow(frame);
 }
 

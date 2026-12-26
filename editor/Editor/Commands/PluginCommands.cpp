@@ -171,6 +171,11 @@ Result<Json> ReadPlugin(const Session& session, const PluginArguments& arguments
 			commands.Append(command->Id);
 	out.Set("Components", std::move(components));
 	out.Set("Commands", std::move(commands));
+	Json panels = Json::MakeArray();
+	for (const PluginPanel& panel : session.Panels().All())
+		if (panel.Owner == (*plugin)->Id)
+			panels.Append(panel.Id);
+	out.Set("Panels", std::move(panels));
 	Json functions = Json::MakeArray();
 	for (const ScriptFunction& function : session.ScriptFunctions())
 		if (function.Owner == (*plugin)->Id)
@@ -231,7 +236,7 @@ void AddPluginCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<PluginArguments>(
 		{"Plugin.Read", "Read plugin",
 			"What an active plugin brings: its Commands and Components, and its settings ForProject and ForUser with "
-			"what is valid in them."},
+			"what is valid in them. Its Panels are for people; its Commands do all that they can."},
 		[&](const PluginArguments& arguments) { return ReadPlugin(session, arguments); });
 	commands.AddEdit<SettingsArguments>(
 		{"Plugin.SetForProject", "Change a plugin's settings",

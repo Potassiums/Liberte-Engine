@@ -1,7 +1,8 @@
 #pragma once
-// What a plugin can add to the editor: commands, which are at once menu entry, automation method and undo step, and
-// what Engine/PluginApi/Plugin.h offers to games as well.
+// What a plugin can add to the editor: commands, which are at once menu entry, automation method and undo step, panels
+// for its window, and what Engine/PluginApi/Plugin.h offers to games as well.
 #include "Editor/Commands/CommandText.h"
+#include "Editor/PluginApi/PanelView.h"
 #include "Engine/PluginApi/Plugin.h"
 
 namespace Engine::Editor
@@ -67,6 +68,9 @@ public:
 	{
 		return AddPlain<A>(text, CommandKind::Query, std::move(run));
 	}
+	// A panel in the editor's window, beside Details until somebody puts it elsewhere. Agents do not see it, so it must
+	// not be the only way to anything: what it does it does with commands.
+	virtual Result<void> AddPanel(const PanelText& text, std::unique_ptr<EditorPanel> panel) = 0;
 
 protected:
 	virtual Result<void> AddCommand(const CommandText& text, CommandKind kind, const Type& arguments,

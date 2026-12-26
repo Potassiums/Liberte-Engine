@@ -32,6 +32,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
+| `PluginPanels`, `PanelParts` | The panels of plugins (`PLUGIN.md`): where they are and what happens when one throws; and `PanelView`, what they are made of. `PanelPictures` keeps their pictures on the card |
 | `Pages` | The buttons at the left end of the status bar: what lies below the viewport |
 | `Canvas`, `NodeCanvas` | Paper on which things lie: moving and zooming it, picking, dragging, copying, keys. The second one has nodes with sockets and wires. `CanvasLook` draws paper, wires and minimap |
 | `ShaderEditor/` | The Shader Editor (`SHADERS.md`), on a `NodeCanvas` |
@@ -154,6 +155,10 @@ keeps the window awake, because nothing says when a gamepad is touched.
 
 - **An action**: an `ActionId`, an entry in `Shell::AddActions` and a line in a menu. `Can` says when it is possible.
 - **A panel**: a `Panel`, a `PanelId`, its name and icon in `s_PanelTexts`, and a place in `Shell::DefaultLayout`.
+- **A part for the panels of plugins**: a function of `PanelView` (`Editor/PluginApi`), drawn in `PanelParts` with the widgets
+  there are, a use of it in `TestPluginPanels.cpp` and in the picture `PluginPanels`. It gets its place from `BeginCell` and
+  its name from `Named`, and calls nothing of the plugin while something of Dear ImGui is open that only the next line would
+  close.
 - **Something with nodes**: a panel that is a `NodeCanvas`. It says which nodes and wires there are (`Gather`), draws one node
   and does what the canvas asks for (`Join`, `Separate`, `Remove`, `Commit`). `GraphPanel` is the pattern.
 - **Something else on paper**: a panel that is a `Canvas`. What is there and where, what a drag of it does (`MoveBy`) and what
@@ -172,10 +177,10 @@ keeps the window awake, because nothing says when a gamepad is touched.
 ## Tests
 
 - `WindowFixture` is the whole interface with a mouse and a keyboard that a test moves: `Click("Outliner/Crate")`,
-  `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, for the other
-  one belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `SheetCutter`, `ShaderEditor`, `Timeline`,
-  `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`, `PrefabWindow`, `InterfacePage`, `InterfaceSheets` and
-  `InterfaceLooks`.
+  `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, for the other one
+  belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `SheetCutter`,
+  `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`, `PrefabWindow`,
+  `InterfacePage`, `InterfaceSheets`, `InterfaceLooks` and `PluginPanels`.
 - `RenderTests`, suite `Interface`, draws it into a texture and compares; suite `EditorWindow` makes the real window, which is
   never shown, and starts the whole program with `--hidden`.
 - `RenderTests`, suite `PlayWindow`, plays games in the window of their own, with keys and clicks that are put into its queue of

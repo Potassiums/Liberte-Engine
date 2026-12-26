@@ -3,6 +3,7 @@
 // closed.
 #include "Editor/Window/Workspace.h"
 
+struct ImGuiDockNode;
 struct ImGuiWindow;
 
 namespace Engine::Editor::Ui
@@ -17,6 +18,8 @@ struct PanelText
 const PanelText& TextOf(PanelId panel);
 ImGuiWindow* WindowOf(PanelId panel); // Null: it was never open.
 bool IsSeen(PanelId panel);           // Open, and in front in its place.
+// The dock it lies in, also if it is not drawn just now or was not drawn yet. Null: it is on its own.
+const ImGuiDockNode* PlaceOf(PanelId panel);
 
 class Panel
 {

@@ -25,6 +25,56 @@ void Describe(StructBuilder<RowArguments>& type)
 	type.Field("Parent", &RowArguments::Parent, {.Note = "Null: at the top"});
 }
 
+// The buoys of the scene, and what the chosen one is like.
+class BuoysPanel final : public EditorPanel
+{
+public:
+	void Draw(PanelView& view) override
+	{
+		const WorldView& scene = view.Host().Scene();
+		std::vector<Entity> buoys;
+		std::optional<size_t> chosen; // Which of them it is changes when others come and go.
+		for (const Entity entity : scene.InOrder())
+			if (scene.TryGet<Buoy>(entity))
+			{
+				if (scene.IdOf(entity) == m_Chosen)
+					chosen = buoys.size();
+				buoys.push_back(entity);
+			}
+		if (view.Button("PlaceRow", "Place Row", {.Icon = ViewIcon::Plus, .IsEnabled = !view.IsPlaying()}))
+			view.Run("example.buoys/PlaceRow");
+		if (buoys.empty())
+			return view.Nothing(ViewIcon::Drop, "No buoys");
+
+		const auto entry = [&](size_t index) -> ViewEntry
+		{
+			const Transform* place = scene.TryGet<Transform>(buoys[index]);
+			return {.Label = scene.NameOf(buoys[index]),
+				.Remark = place ? std::format("{:.1f} m", place->Position.y) : "",
+				.Icon = ViewIcon::Drop};
+		};
+		if (view.List("Buoys", buoys.size(), entry, chosen, 8))
+			m_Chosen = scene.IdOf(buoys[*chosen]);
+		if (!chosen)
+			return;
+
+		view.SideBySide(2);
+		view.Number("Lift", "Height", m_Lift, {.Low = -10, .High = 10, .Unit = "m"});
+		if (view.Button("Raise", "Raise", {.Icon = ViewIcon::Up, .IsEnabled = !view.IsPlaying()}))
+			view.Run("example.buoys/Raise", Json::MakeObject({{"Which", m_Chosen.ToText()}, {"Height", m_Lift}}));
+		if (!view.Section("Buoy", scene.NameOf(buoys[*chosen]), ViewIcon::Drop))
+			return;
+		Buoy buoy = *scene.TryGet<Buoy>(buoys[*chosen]);
+		if (const ViewFields edit = view.Fields("Fields", buoy, !view.IsPlaying()))
+			view.Run("Component.Set", Json::MakeObject({{"Entities", Json::MakeArray({m_Chosen.ToText()})},
+										  {"Component", "example.buoys/Buoy"}, {"Values", edit.Values}}));
+	}
+
+private:
+	EntityId m_Chosen;
+	float m_Lift = 1;
+};
+
 class BuoysEditor final : public EditorPlugin
 {
 public:
@@ -39,9 +89,17 @@ public:
 					[this](const NoArguments&) { return Count(); });
 			!good)
 			return good;
-		return registrar.AddAction<NoArguments>(
-			{"PlaceTwice", "Two rows of buoys", "Places two rows as one step, by the editor's own commands."},
-			[this](const NoArguments&) { return PlaceTwice(); });
+		if (const Result<void> good = registrar.AddAction<NoArguments>(
+				{"PlaceTwice", "Two rows of buoys", "Places two rows as one step, by the editor's own commands."},
+				[this](const NoArguments&) { return PlaceTwice(); });
+			!good)
+			return good;
+		if (const Result<void> good = registrar.AddEdit<Lift>(
+				{"Raise", "Raise a buoy", "Moves a buoy up by Height, or down if that is below 0."}, Raise);
+			!good)
+			return good;
+		return registrar.AddPanel(
+			{"Buoys", "Buoys", "The buoys of the scene", ViewIcon::Drop}, std::make_unique<BuoysPanel>());
 	}
 	Result<void> Start(EditorHost& host) override
 	{
@@ -82,6 +140,20 @@ private:
 			ids.Append(edit.Scene().IdOf(*entity).ToText());
 		}
 		return Json::MakeObject({{"Entities", std::move(ids)}});
+	}
+	static Result<Json> Raise(EditAccess& edit, const Lift& lift)
+	{
+		const Result<Entity> which = edit.Find(lift.Which);
+		if (!which)
+			return which.GetError();
+		const Transform* place = edit.Scene().TryGet<Transform>(*which);
+		if (!place || !edit.Scene().TryGet<Buoy>(*which))
+			return Error{"Which has to be an entity with a Buoy and a Transform"};
+		Transform raised = *place;
+		raised.Position.y += lift.Height;
+		if (const Result<void> good = edit.Set(*which, raised); !good)
+			return good.GetError();
+		return Json::MakeObject();
 	}
 	Result<Json> Count() const
 	{

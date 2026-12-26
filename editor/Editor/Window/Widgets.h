@@ -129,10 +129,19 @@ bool Section(
 
 // --- tabs and menus ---
 
-std::string PanelName(const char* shown); // Leaves room for the icon in its tab.
-void PanelIcon(Icon icon);                // Right after Begin.
+// Leaves room for the icon in its tab. `id`: what it is remembered by, if two could be shown the same.
+std::string PanelName(std::string_view shown, std::string_view id);
+inline std::string PanelName(const char* shown)
+{
+	return PanelName(shown, shown);
+}
+void PanelIcon(Icon icon); // Right after Begin.
 // A row that is selected. Of several the main one is the brightest.
 void DrawSelectedRow(ImDrawList* list, ImVec2 low, ImVec2 high, bool isPanelInUse, bool isMain = true);
+// In a window with `count` rows, each RowHeight() high: where the arrow keys, Page Up, Page Down, Home and End lead to
+// from this one. -1: none is selected. None: they are not pressed, or not for this window.
+std::optional<int> RowByKeys(int row, int count);
+void RevealRow(int row); // Scrolls there, if it cannot be seen.
 
 bool MenuItem(
 	const char* label, Icon icon = Icon::None, const char* keys = nullptr, bool isOn = false, bool isEnabled = true);

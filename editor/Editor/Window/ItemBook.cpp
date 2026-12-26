@@ -48,13 +48,17 @@ void ItemBook::Name(ImGuiID id, const char* label)
 
 const ItemBook::Item* ItemBook::Find(std::string_view name) const
 {
-	const size_t slash = name.find('/');
-	const std::string_view window = slash == std::string_view::npos ? std::string_view() : name.substr(0, slash),
-						   label = slash == std::string_view::npos ? name : name.substr(slash + 1);
 	const auto isIt = [&](const Item& item)
 	{
-		if (!window.empty() && item.Window != window)
-			return false;
+		std::string_view label = name;
+		if (label.find('/') != std::string_view::npos)
+		{
+			// The name of a window may have one too: "example.buoys/Buoys".
+			const std::string& window = item.Window;
+			if (label.size() <= window.size() || !label.starts_with(window) || label[window.size()] != '/')
+				return false;
+			label.remove_prefix(window.size() + 1);
+		}
 		const std::string_view own = item.Label;
 		return own == label || own.substr(0, own.find("##")) == label || ShortNameOf(own) == label;
 	};

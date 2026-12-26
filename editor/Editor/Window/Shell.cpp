@@ -79,6 +79,15 @@ bool IsSeen(PanelId panel)
 	return window && window->WasActive && !window->Hidden;
 }
 
+const ImGuiDockNode* PlaceOf(PanelId panel)
+{
+	if (const ImGuiWindow* window = WindowOf(panel))
+		return window->DockId ? ImGui::DockBuilderGetNode(window->DockId) : nullptr;
+	const std::string name = PanelName(TextOf(panel).Name);
+	const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()));
+	return settings && settings->DockId ? ImGui::DockBuilderGetNode(settings->DockId) : nullptr;
+}
+
 namespace
 {
 
@@ -147,6 +156,7 @@ void Shell::DrawPictures(nvrhi::ICommandList* commands)
 	m_Interface->DrawPictures(commands);
 	m_Effects->DrawPictures(commands);
 	m_Workspace.Sheets().Draw(commands);
+	m_PluginPanels.DrawPictures(commands);
 	if (!m_Pictures)
 	{
 		m_Pictures = std::make_unique<CardShelf>(commands->getDevice());
@@ -688,6 +698,7 @@ void Shell::Draw()
 	ImGui::End();
 
 	DrawPanels();
+	m_PluginPanels.Draw();
 	DrawCreateMenu(shared);
 	DrawKeysWindow();
 	m_ProjectSettings.Draw(shared);
@@ -727,6 +738,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	dock(PanelId::Outliner, side);
 	dock(PanelId::Details, lowerSide);
 	dock(PanelId::Lighting, lowerSide);
+	m_PluginPanels.DockAll(lowerSide);
 	dock(PanelId::Browser, bottom);
 	dock(PanelId::Log, bottom);
 	dock(PanelId::History, bottom);
@@ -850,8 +862,9 @@ void Shell::FollowUse()
 	for (size_t i = 0; i < s_PanelCount; i++)
 		if (window == WindowOf(static_cast<PanelId>(i)))
 			m_Workspace.InUse = static_cast<PanelId>(i);
-	if (window == ImGui::FindWindowByName(ProjectSettingsWindow::Name().c_str()))
-		m_Workspace.InUse = PanelId::Count; // Del in there must not reach what is selected in a panel.
+	// Del in there must not reach what is selected in a panel.
+	if (window == ImGui::FindWindowByName(ProjectSettingsWindow::Name().c_str()) || m_PluginPanels.IsOne(window))
+		m_Workspace.InUse = PanelId::Count;
 	// Neither is that what Del is about while Details shows a file.
 	m_KeysAreForScene = m_Workspace.InUse < PanelId::Browser &&
 						!(m_Workspace.InUse == PanelId::Details && m_Workspace.IsAssetInDetails);
@@ -1022,6 +1035,7 @@ void Shell::DrawMenus()
 	{
 		for (const PanelText& panel : s_PanelTexts)
 			actions.MenuItem(panel.Shown);
+		m_PluginPanels.DrawMenuItems();
 		ImGui::Separator();
 		if (BeginMenu("Size of the Interface", Icon::Scale))
 		{

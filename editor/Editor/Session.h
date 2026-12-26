@@ -6,6 +6,7 @@
 #include "Editor/Commands/History.h"
 #include "Editor/LoadProgress.h"
 #include "Editor/Plugin/EditorPlugins.h"
+#include "Editor/Plugin/PanelRegistry.h"
 #include "Editor/Preferences.h"
 #include "Editor/ProjectStart.h"
 #include "Editor/SceneStart.h"
@@ -65,6 +66,8 @@ public:
 
 	CommandRegistry& Commands() { return m_Commands; }
 	const CommandRegistry& Commands() const { return m_Commands; }
+	PanelRegistry& Panels() { return m_Panels; } // Those of plugins.
+	const PanelRegistry& Panels() const { return m_Panels; }
 
 	// Runs a command with its arguments as an object. An edit that fails has changed nothing.
 	Result<Json> Run(
@@ -78,6 +81,8 @@ public:
 	Result<void> CheckNotPlaying(std::string_view before) const;
 	// Asked for by a plugin whose own code is running, so none may be loaded or taken out before that is over.
 	Result<Json> RunForPlugin(std::string_view command, const Json& arguments);
+	// Code of a plugin that is called for something else than a command: what draws a panel of it. The same holds then.
+	Result<void> CallPlugin(const std::function<Result<void>()>& call);
 
 	// --- the game that is played. It has a world of its own, so the scene stays exactly as it was ---
 	const Simulation* Game() const { return m_Game.get(); } // Null: nothing is played.
@@ -215,6 +220,7 @@ private:
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_ScriptFunctions;
 	CommandRegistry m_Commands;
+	PanelRegistry m_Panels;
 
 	std::optional<ProjectSettings> m_Project;
 	std::filesystem::path m_ProjectFolder;
@@ -263,7 +269,7 @@ private:
 	std::unique_ptr<EditorPlugins> m_Plugins;
 	std::vector<PluginUse> m_SyncedPlugins; // What the project named when they were loaded.
 	int m_RunDepth = 0;                     // Commands that run inside each other.
-	int m_PluginDepth = 0;                  // Of those the ones that plugins asked for.
+	int m_PluginDepth = 0;                  // Of those the ones that plugins asked for, and other calls of their code.
 	bool m_IsEditing = false;
 	bool m_IsStepping = false;
 	bool m_LeavesOutTime = false;

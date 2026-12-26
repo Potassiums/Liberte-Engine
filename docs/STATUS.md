@@ -110,6 +110,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 **Plugins** (`PLUGIN.md` says how they work and how to make one)
 - A plugin adds component types, systems, importers, assets from outside of the project, settings, and in the editor commands
   and queries, which are automation methods and MCP tools at once.
+- It can have panels in the editor's window, made of the window's own parts. They dock like all others, are remembered where
+  they were, and run commands like everybody. One that throws says so in its place, and the rest goes on.
 - They come and go with the project, and can be built again and reloaded while it is open. Nothing is lost without them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they
   were.
@@ -336,8 +338,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: small pictures of assets, and what plugins can add to it. None of these has a button until it works. A game
-  cannot say itself yet whether it wants the pointer: it is held when the game asks how far the mouse moves.
+- **Of the window**: small pictures of assets, and what plugins can add to it besides panels: pages, parts of the viewport and of
+  Details, pictures of assets. None of these has a button until it works. A game cannot say itself yet whether it wants the
+  pointer: it is held when the game asks how far the mouse moves.
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's
@@ -369,7 +372,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## Next
 
-1. The rest of milestone 4: what plugins can add to the window, and what is listed above.
+1. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
 2. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
 
 ## Questions for the user
