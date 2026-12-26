@@ -847,10 +847,11 @@ AnimationGraph AnimationGraphOf(const Animator& animator)
 namespace
 {
 
-Result<AnimationGraph> LoadGraph(const std::filesystem::path& path)
+Result<AnimationGraph> LoadGraph(const std::filesystem::path& path, const FileSource* from = nullptr)
 {
 	AnimationGraph graph;
-	if (const Result<void> good = LoadContentFile(path, AnimationGraph::s_AssetKind, TypeOf<AnimationGraph>(), &graph);
+	if (const Result<void> good =
+			LoadContentFile(path, AnimationGraph::s_AssetKind, TypeOf<AnimationGraph>(), &graph, from);
 		!good)
 		return good.GetError();
 	return graph;
@@ -859,13 +860,14 @@ Result<AnimationGraph> LoadGraph(const std::filesystem::path& path)
 class AnimationGraphFile : public AssetFile
 {
 public:
-	explicit AnimationGraphFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit AnimationGraphFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
-		Result<AnimationGraph> graph = LoadGraph(m_Path);
+		Result<AnimationGraph> graph = LoadGraph(m_Path, m_Files);
 		if (!graph)
 			return graph.GetError();
 		return std::shared_ptr<const void>(std::make_shared<AnimationGraph>(graph.Take()));
@@ -873,6 +875,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -882,7 +885,7 @@ AssetImporter MakeAnimationGraphImporter()
 	return {.Kind = AnimationGraph::s_AssetKind,
 		.Extensions = {".animationgraph"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<AnimationGraphFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<AnimationGraphFile>(source)); },
 		.Content = &TypeOf<AnimationGraph>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content) -> Result<void>
 		{

@@ -61,7 +61,7 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 	const bool isInUse = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
 	if (isInUse && !std::exchange(m_WasInUse, isInUse))
 	{
-		m_Scenes = ScenesOf(workspace.Edited);
+		m_Scenes = FindScenes(workspace.Edited.ProjectFolder());
 		workspace.Edited.Plugins().Look(workspace.Edited.ProjectFolder());
 	}
 	m_WasInUse = isInUse;
@@ -85,6 +85,9 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 	case Page::Game:
 		DrawGame(workspace);
 		break;
+	case Page::Window:
+		DrawPart(workspace, workspace.Edited.Project()->Window, "Window.");
+		break;
 	case Page::Input:
 		m_Input.Draw(workspace);
 		break;
@@ -93,7 +96,7 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 		m_Layers.Draw();
 		break;
 	case Page::Audio:
-		DrawAudio(workspace);
+		DrawPart(workspace, workspace.Edited.Project()->Audio, "Audio.");
 		break;
 	case Page::Plugins:
 		DrawPlugins(workspace);
@@ -104,7 +107,7 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 	}
 	ImGui::EndDisabled();
 	ImGui::Dummy({1, Pixels(12)});
-	if (m_Page == Page::Audio)
+	if (m_Page == Page::Window || m_Page == Page::Audio)
 		DragNamesWidth(workspace.Settings().NamesWidth);
 	ImGui::EndChild();
 	DrawFoot(workspace);
@@ -119,9 +122,9 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 
 void ProjectSettingsWindow::DrawPages(Workspace& workspace, float width)
 {
-	constexpr std::array pages = {std::pair("Game", Icon::Play), std::pair("Input", Icon::Keys),
-		std::pair("Collision Layers", Icon::Layers), std::pair("Audio", Icon::Sound), std::pair("Plugins", Icon::Nodes),
-		std::pair("Script Editor", Icon::Code)};
+	constexpr std::array pages = {std::pair("Game", Icon::Play), std::pair("Window", Icon::Frame),
+		std::pair("Input", Icon::Keys), std::pair("Collision Layers", Icon::Layers), std::pair("Audio", Icon::Sound),
+		std::pair("Plugins", Icon::Nodes), std::pair("Script Editor", Icon::Code)};
 	ImGui::Dummy({1, Pixels(8)});
 	for (size_t i = 0; i < pages.size(); i++)
 	{
@@ -202,20 +205,21 @@ void ProjectSettingsWindow::DrawGame(Workspace& workspace)
 		workspace.EndDrag();
 }
 
-void ProjectSettingsWindow::DrawAudio(Workspace& workspace)
+template <class T>
+void ProjectSettingsWindow::DrawPart(Workspace& workspace, const T& part, const std::string& prefix)
 {
-	static const AudioSettings standard;
+	static const T standard;
 	m_Rows.Draw(workspace,
-		{.Name = "ProjectAudio",
-			.What = &TypeOf<AudioSettings>(),
-			.Values = {&workspace.Edited.Project()->Audio},
+		{.Name = "Project" + prefix,
+			.What = &TypeOf<T>(),
+			.Values = {&part},
 			.Standard = &standard,
 			.Set =
-				[&workspace](const PropertyChange& change)
+				[&workspace, prefix](const PropertyChange& change)
 			{
 				Json values = Json::MakeObject();
 				for (const Json::Member& each : change.Values.AsObject())
-					values.Set("Audio." + each.Name, each.Value);
+					values.Set(prefix + each.Name, each.Value);
 				if (!values.AsObject().empty())
 					workspace.Run("Project.Set", Json::MakeObject({{"Values", std::move(values)}}),
 						{.MergeKey = workspace.DragKey()});

@@ -1047,3 +1047,42 @@ with a joint would be stretched askew by it. Its rotation stays the one of its T
 stands in the world, which would need a rotation of its own beside the Transform. That two lead each other in a circle is looked up
 each time and not refused when it is set, because a change of parents can close a circle too. A field for an entity can say which
 component it needs (`FieldOptions::Having`): Details then offers only those, and the schema that an agent reads says it.
+
+## Exporting
+
+**210. An exported game is one program, one pack and its plugins** (`EXPORT.md`), made by an action beside the project and moved to
+its place when it is whole and has been opened once by itself. The program is the same for every game: `runtime`, built with the
+editor and lying in `Player` beside it, gets the game's name and picture and finds `Game.pack` beside itself. So no compiler is
+needed, and a game cannot contain any of the editor, because nothing links it. Rejected: the pack at the end of the program's
+own file, which virus scanners distrust and which would have to be signed again for each game; the project's files as they are,
+which would show everyone the scripts and need each folder searched at the start.
+
+**211. All scenes and assets of the project go along**, not only what the start scene leads to. Scripts name scenes, prefabs and sounds by
+texts that are put together while they run, so nobody can say what a game needs; what is left out wrongly shows only when
+somebody plays that far. What is not wanted is taken out of the project. Assets of plugins that lie outside of it are not
+copied: the plugin goes along and brings them there as it does here. If it says that they may not be given away, the export
+names those that the game uses.
+
+**212. The pack is our own small format** instead of a ZIP: a list and the files, compressed with what `Core/Deflate` has already.
+A ZIP would be opened by every tool, which nobody needs, and its reader has cases that the engine would never write. Compressed
+pictures of a graphics card's kind (decision 36) can be put into it later without a change of the format.
+
+**213. A recording is part of the runtime**, not a tool of the tests. `--replay` feeds a game what was pressed at which step and says
+what became of it, so that an agent can prove that what it has exported can be won, on any computer, without a window. The
+simulation gives the same for the same steps, which is why no picture has to be compared for that.
+
+**214. An agent can make its own pictures and sounds**, small ones: `Sheet.Draw` turns rows of letters into pixels, `Sound.Create` adds
+up tones. The brief wants whole games built through the automation interface alone, and that has no way to bring a file along that
+does not lie on the disk already. Both write ordinary PNG and WAV files, so nothing else knows of them. Rejected: taking whole files
+as base64, which costs an agent far more to write than it can hold in view, and shapes that are drawn by a script while the game
+runs, which nobody could open and change.
+
+**215. The proof games are kept as the calls that make them**, not as projects. A finished project would only show that it can be
+opened. Made anew by every test run, they show that an agent can still do all of it with today's tools, and any change that breaks
+a call breaks a test. What they said while they were played is compared line by line; that finds more than a picture and needs no
+graphics card.
+
+**216. Between two steps a game is drawn where things would be then**, a step behind what is computed, instead of being drawn only as
+often as it is computed, or being computed as often as it is drawn. The first jerks on every fast screen, and the second gives another
+game on each computer. What it costs is a step of delay, 17 thousandths of a second. A thing that jumps farther than it can have moved
+is not drawn on the way.

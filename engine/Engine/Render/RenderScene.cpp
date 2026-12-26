@@ -76,7 +76,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			here.Place = depth == 0 ? LocalMatrix(*transform) : MultiplyPlaces(here.Place, LocalMatrix(*transform));
 		if (const Animator* animator = animators.TryGet(entity))
 		{
-			RenderCharacter character{.WorldFromModel = here.Place};
+			RenderCharacter character{.Source = entity, .WorldFromModel = here.Place};
 			character.Joints = player.PlaceJoints(*animator, character.Places, here.Place);
 			here.Character = character.Joints ? static_cast<int>(scene.Characters.size()) : -1;
 			if (character.Joints)
@@ -90,14 +90,15 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 		if (renderer || sun || point || spot)
 		{
 			const mat4& place = here.Place;
-			const vec3 position(place[3]);
+			// All lamps of an entity are where it is, also if it does not matter for one of them: pictures between two
+			// steps look for them there.
+			const RenderLight lamp{.Source = entity, .Position = vec3(place[3]), .Direction = Ahead(place)};
 			const EditableMesh* edited = renderer && !renderer->Mesh ? editedMeshes.TryGet(entity) : nullptr;
 			if (renderer && (renderer->Mesh || (edited && !edited->Content->IsEmpty())))
 				scene.Things.push_back({entity, place, renderer, edited, here.Character, order++});
 			if (sun)
 			{
-				RenderLight light{.Source = entity};
-				light.Direction = Ahead(place);
+				RenderLight light = lamp;
 				light.Color = sun->Color * sun->Intensity;
 				light.CastsShadows = sun->CastsShadows;
 				light.ShadowSoftness = sun->ShadowSoftness;
@@ -106,9 +107,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			}
 			if (point)
 			{
-				RenderLight light{.Source = entity};
+				RenderLight light = lamp;
 				light.Kind = RenderLight::LightKind::Point;
-				light.Position = position;
 				light.Color = point->Color * point->Intensity;
 				light.Range = point->Range;
 				light.CastsShadows = point->CastsShadows;
@@ -117,10 +117,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			}
 			if (spot)
 			{
-				RenderLight light{.Source = entity};
+				RenderLight light = lamp;
 				light.Kind = RenderLight::LightKind::Spot;
-				light.Position = position;
-				light.Direction = Ahead(place);
 				light.Color = spot->Color * spot->Intensity;
 				light.Range = spot->Range;
 				light.InnerAngle = glm::radians(spot->InnerAngle);
@@ -140,6 +138,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				.World = world.Number(),
 				.WorldFromLocal = here.Place,
 				.Component = source,
+				.Seconds = source->Seconds,
 				.Seed = source->Seed != 0 ? static_cast<uint64_t>(source->Seed) : world.IdOf(entity).Value,
 				.Order = order++});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)

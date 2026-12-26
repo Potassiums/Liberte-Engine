@@ -18,9 +18,15 @@ struct Script // What is in a .lua file. What it says is found out by a ScriptBo
 {
 	static constexpr const char* s_AssetKind = "Script";
 	std::string Text;
+	// In an exported game in place of the text: what Lua has made of it (CompileScript). Lua believes whatever stands
+	// in there, so it is only taken from the pack of a game, and never from a file or from another script.
+	std::string Code;
 };
 void Describe(StructBuilder<Script>& type);
 AssetImporter MakeScriptImporter();
+// With the names of its lines and variables, so that a mistake in an exported game can still be found. `path`: from the
+// project's folder.
+Result<std::string> CompileScript(std::string_view text, const std::string& path);
 
 // What a new script begins with. `name`: of the file.
 std::string MakeScriptStart(std::string_view name);

@@ -37,9 +37,9 @@ std::string DecodePercent(std::string_view uri)
 	return out;
 }
 
-Result<Container> ReadContainer(const std::filesystem::path& path)
+Result<Container> ReadContainer(const std::filesystem::path& path, const FileSource* from = nullptr)
 {
-	Result<Bytes> bytes = ReadFile(path);
+	Result<Bytes> bytes = ReadFile(path, from);
 	if (!bytes)
 		return bytes.GetError();
 	const std::string file = PathToUtf8(path);
@@ -309,7 +309,7 @@ Result<Bytes> GltfFile::LoadUri(const std::string& uri)
 	const std::filesystem::path relative = PathFromUtf8(DecodePercent(uri));
 	if (relative.is_absolute() || relative.has_root_name() || uri.find("://") != std::string::npos)
 		return Error{std::format("names '{}', which is no path from the file's own folder", uri)};
-	Result<Bytes> bytes = ReadFile(m_Path.parent_path() / relative);
+	Result<Bytes> bytes = ReadFile(m_Path.parent_path() / relative, m_Files);
 	if (!bytes)
 		return Error{
 			std::format("needs the file '{}' beside it, which {}", PathToUtf8(relative), bytes.GetError().Message)};
@@ -759,10 +759,10 @@ AssetImporter MakeGltfImporter()
 		.Extensions = {".gltf", ".glb"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
 		{
-			Result<Container> content = ReadContainer(source.Path);
+			Result<Container> content = ReadContainer(source.Path, source.Files);
 			if (!content)
 				return content.GetError();
-			auto file = std::make_unique<GltfFile>(source.Path, source.Id, content.Take());
+			auto file = std::make_unique<GltfFile>(source, content.Take());
 			if (const Result<void> good = file->Check(); !good)
 				return good.GetError();
 			return std::unique_ptr<AssetFile>(std::move(file));

@@ -2,6 +2,7 @@
 // The picture of the scene in the viewport: a texture as large as the panel, drawn anew before every picture of the
 // interface that shows it.
 #include "Editor/Session.h"
+#include "Engine/Render/BetweenSteps.h"
 
 #include <imgui.h>
 
@@ -20,6 +21,7 @@ public:
 	nvrhi::ITexture* Texture() const { return m_Texture; } // Null: there is none yet.
 	// How it is to be drawn; the panel sets it after Prepare.
 	RenderView View;
+	Entity Eye = Entity::None;     // Whose the View's is. None: that of nobody in the scene.
 	std::optional<vec2> Interface; // For a picture of this size that of the game lies over it, as large as it is now.
 	// Sources that are shown so many seconds after their beginning, and not as they stand still while a scene is made.
 	std::vector<std::pair<Entity, double>> Particles;
@@ -39,7 +41,8 @@ private:
 	nvrhi::TextureHandle m_Texture;
 	nvrhi::FramebufferHandle m_Target;
 	std::shared_ptr<ViewBuffers> m_Buffers;
-	RenderScene m_Scene; // Used again for its memory only.
+	RenderScene m_Scene;  // Used again for its memory only.
+	BetweenSteps m_Steps; // Of a game that is played.
 	uvec2 m_Size{0};
 	bool m_IsWanted = false;
 	std::string m_Problem;

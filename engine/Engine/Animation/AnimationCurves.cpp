@@ -610,15 +610,16 @@ namespace
 class AnimationFile : public AssetFile
 {
 public:
-	explicit AnimationFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit AnimationFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
 		AnimationCurves curves;
 		if (const Result<void> good =
-				LoadContentFile(m_Path, Animation::s_AssetKind, TypeOf<AnimationCurves>(), &curves);
+				LoadContentFile(m_Path, Animation::s_AssetKind, TypeOf<AnimationCurves>(), &curves, m_Files);
 			!good)
 			return good.GetError();
 		return std::shared_ptr<const void>(std::make_shared<Animation>(Bake(curves)));
@@ -626,6 +627,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -635,7 +637,7 @@ AssetImporter MakeAnimationImporter()
 	return {.Kind = Animation::s_AssetKind,
 		.Extensions = {".animation"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<AnimationFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<AnimationFile>(source)); },
 		.Content = &TypeOf<AnimationCurves>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content)
 		{ return LoadContentFile(path, Animation::s_AssetKind, TypeOf<AnimationCurves>(), content); },

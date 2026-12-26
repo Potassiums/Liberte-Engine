@@ -1,7 +1,10 @@
 #pragma once
 // The log. Every line has a number that only grows, so a reader (the console, the automation interface) can ask for
 // what came since the last one it saw. Any thread may write.
+#include "Engine/Core/Result.h"
+
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <string>
 #include <string_view>
@@ -42,6 +45,11 @@ std::vector<LogEntry> ReadAfter(uint64_t after);
 uint64_t LastNumber();
 // Whether lines also go to the standard error stream. They do from the start.
 void SetEcho(bool echo);
+// All lines from the start of the program also go to this file from now on, each at once, so that they are there
+// whatever happens next. What was in it goes to a second one beside it, "Log before.txt". An error if another program
+// writes into it. Without a path: no longer to any.
+Result<void> WriteTo(const std::filesystem::path& path);
+inline constexpr size_t MostBytesInFile = 8 << 20; // Then it ends with a line that says so.
 
 template <class... Args>
 void Debug(std::string_view source, std::format_string<Args...> text, Args&&... args)

@@ -425,10 +425,11 @@ ShaderGraph ShaderGraphOf(const Material& material)
 namespace
 {
 
-Result<ShaderGraph> LoadGraph(const std::filesystem::path& path)
+Result<ShaderGraph> LoadGraph(const std::filesystem::path& path, const FileSource* from = nullptr)
 {
 	ShaderGraph graph;
-	if (const Result<void> good = LoadContentFile(path, ShaderGraph::s_AssetKind, TypeOf<ShaderGraph>(), &graph); !good)
+	if (const Result<void> good = LoadContentFile(path, ShaderGraph::s_AssetKind, TypeOf<ShaderGraph>(), &graph, from);
+		!good)
 		return good.GetError();
 	return graph;
 }
@@ -436,13 +437,14 @@ Result<ShaderGraph> LoadGraph(const std::filesystem::path& path)
 class ShaderGraphFile : public AssetFile
 {
 public:
-	explicit ShaderGraphFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit ShaderGraphFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
-		Result<ShaderGraph> graph = LoadGraph(m_Path);
+		Result<ShaderGraph> graph = LoadGraph(m_Path, m_Files);
 		if (!graph)
 			return graph.GetError();
 		return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(graph.Take()));
@@ -450,6 +452,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -459,7 +462,7 @@ AssetImporter MakeShaderGraphImporter()
 	return {.Kind = ShaderGraph::s_AssetKind,
 		.Extensions = {".shader"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<ShaderGraphFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<ShaderGraphFile>(source)); },
 		.Content = &TypeOf<ShaderGraph>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content) -> Result<void>
 		{

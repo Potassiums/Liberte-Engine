@@ -330,6 +330,43 @@ TEST_CASE("particles stay behind a source that moves, or go along with it")
 	CHECK_GT(along.second, 1); // One beside the other in the same place.
 }
 
+// A fast screen shows most of its pictures between two steps of a game, and one of a game that goes on after a pause
+// shows the last step once more.
+TEST_CASE("particles fly the same way however many pictures are drawn of them")
+{
+	ParticleEmitter emitter = Still(10, 0.1f, {1, 1, 1, 1});
+	emitter.Rate = N::Always(12);
+	emitter.RatePerMetre = 4;
+	emitter.Start.push_back(MakeParticleModule(K::Inherit, InheritModule{N::Always(0.5f)}));
+	const auto fly = [&](double pictures, bool isPaused)
+	{
+		ParticleStage stage;
+		stage.SetSky({.Color = vec3(0)});
+		stage.Look({0, 0, 3}, {0, 0, 0});
+		const Entity entity = stage.PutEffect("Sparks", {.Emitters = {emitter}}, {-1.5f, 0, 0});
+		stage.Step();
+		ParticleSource& source = *stage.Scene->TryGet<ParticleSource>(entity);
+		const double begin = source.Seconds;
+		const auto draw = [&](double steps)
+		{
+			source.Seconds = begin + steps / 60;
+			// Straight on: between two pictures nobody knows about a bend.
+			stage.Scene->TryGet<Transform>(entity)->Position = vec3(vec2(-1.5 + steps / 12, steps / 120), 0);
+			return stage.Draw({160, 64});
+		};
+		for (int i = 0; i / pictures < 30; i++)
+			draw(i / pictures);
+		draw(30);
+		if (isPaused)
+			draw(29.2);
+		return draw(30);
+	};
+	const Image whole = fly(1, false);
+	CHECK_GT(Brightness(whole), 0.5);
+	CHECK_LE(LargestDifference(fly(2.4, false), whole), 4);
+	CHECK_LE(LargestDifference(fly(3.7, true), whole), 4);
+}
+
 TEST_CASE("particles play the pictures of a sheet")
 {
 	ParticleStage stage;

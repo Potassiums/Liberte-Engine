@@ -9,6 +9,7 @@
 #include "Editor/Commands/EditorCommands.h"
 #include "Editor/Commands/EntityCommands.h"
 #include "Editor/Commands/EntityQueries.h"
+#include "Editor/Commands/ExportCommands.h"
 #include "Editor/Commands/FileCommands.h"
 #include "Editor/Commands/InterfaceCommands.h"
 #include "Editor/Commands/MeshCommands.h"
@@ -34,6 +35,7 @@
 #include "Engine/Platform/Folders.h"
 #include "Engine/Reflect/Value.h"
 #include "Engine/World/Scene.h"
+#include "Engine/World/WorldAssets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -59,6 +61,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddSessionCommands(m_Commands, *this);
 	AddViewCommands(m_Commands, *this);
 	AddProjectCommands(m_Commands, *this);
+	AddExportCommands(m_Commands, *this);
 	AddAssetCommands(m_Commands, *this);
 	AddPrefabCommands(m_Commands, *this);
 	AddFileCommands(m_Commands, *this);
@@ -564,28 +567,6 @@ Result<void> Session::NewScene(SceneStart start)
 	return {};
 }
 
-// What the scene uses but is not there, each once.
-static void FindMissingAssets(
-	const World& world, const AssetDatabase& assets, const std::string& file, std::vector<Error>& problems)
-{
-	std::unordered_set<AssetId> told;
-	for (const Entity entity : world.InOrder())
-		for (const ComponentType* type : world.Registry().All())
-			if (const void* component = world.TryGet(entity, *type))
-				static_cast<void>(CheckAssets(
-					type->Description, component,
-					[&](AssetId id, const std::string& kind) -> Result<void>
-					{
-						if (const Result<const AssetEntry*> found = assets.Expect(id, kind);
-							!found && told.insert(id).second)
-							problems.push_back({std::format("\"{}\" and maybe others: {}: {}", world.NameOf(entity),
-													type->Name, found.GetError().Message),
-								file});
-						return {};
-					},
-					type->Name));
-}
-
 Result<std::vector<Error>> Session::OpenScene(const std::filesystem::path& path)
 {
 	if (const Result<void> good = CheckNotPlaying("opening a scene"); !good)
@@ -609,7 +590,8 @@ Result<std::vector<Error>> Session::ShowScene(LoadedScene scene, const std::file
 {
 	Reset(std::move(scene.Content));
 	m_ScenePath = path;
-	FindMissingAssets(*m_World, m_Assets, PathToUtf8(path), scene.Problems);
+	const std::vector<Error> missing = FindMissingAssets(*m_World, m_Assets, PathToUtf8(path));
+	scene.Problems.insert(scene.Problems.end(), missing.begin(), missing.end());
 	for (const Error& problem : scene.Problems)
 		Log::Warning("Scene", "{}", problem.Describe());
 	Log::Info("Scene", "Opened {} ({} entities)", PathToUtf8(path), m_World->Count());

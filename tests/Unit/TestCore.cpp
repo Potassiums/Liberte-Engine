@@ -55,6 +55,15 @@ TEST_CASE("The log gives back what came after a line")
 	Log::SetEcho(true);
 }
 
+TEST_CASE("What a plugin or a driver says in another encoding does not spoil the log")
+{
+	Log::SetEcho(false);
+	const uint64_t before = Log::LastNumber();
+	Log::Write(LogLevel::Warning, "Test", "K\xF6ln"); // As Windows writes it where the language is German.
+	REQUIRE_EQ(Log::ReadAfter(before).size(), 1);
+	CHECK_EQ(Log::ReadAfter(before)[0].Message, "K\xEF\xBF\xBDln");
+}
+
 TEST_CASE("The log keeps the newest lines when there are too many, from several threads")
 {
 	Log::SetEcho(false);
@@ -162,6 +171,36 @@ TEST_CASE("Bytes survive as base64")
 		CHECK(DecodeBase64(EncodeBase64(bytes)) == bytes);
 	}
 	CHECK_FALSE(DecodeBase64("Zm9v!").has_value());
+}
+
+TEST_CASE("Any name can be made the name of a file")
+{
+	CHECK_EQ(FileNameFrom("My Game", ""), "My Game");
+	CHECK_EQ(FileNameFrom("Lights: On/Off?", ""), "Lights- On-Off-");
+	CHECK_EQ(FileNameFrom(" .Größe. ", ""), "Größe");
+	CHECK_EQ(FileNameFrom(" . ", "Game"), "Game");
+	CHECK_EQ(FileNameFrom("con", ""), "con-");
+	CHECK_EQ(FileNameFrom("Com1.game", ""), "Com1-.game");
+	CHECK_EQ(FileNameFrom("Console", ""), "Console");
+	const std::string cut = FileNameFrom(std::string(99, 'a') + "ö", ""); // Not half of a letter.
+	CHECK_EQ(cut, std::string(99, 'a'));
+}
+
+TEST_CASE("The log is kept in a file, and so is the one before")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path path = folder / "User/Log.txt";
+	Log::Info("Tests", "from before the file");
+	REQUIRE(Log::WriteTo(path));
+	Log::Warning("Tests", "the first time");
+	const std::string first = *ReadTextFile(path); // While it is being written.
+	CHECK_NE(first.find("from before the file"), std::string::npos);
+	CHECK(first.ends_with("Tests: the first time\n"));
+	REQUIRE(Log::WriteTo(path));
+	REQUIRE(Log::WriteTo({}));
+	Log::Info("Tests", "not in the file any more");
+	CHECK_EQ(*ReadTextFile(folder / "User/Log before.txt"), first);
+	CHECK_EQ(ReadTextFile(path)->find("not in the file"), std::string::npos);
 }
 
 TEST_CASE("The program knows the folder it lies in")

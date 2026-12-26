@@ -22,7 +22,7 @@ struct Files
 
 	Files() { Log::SetEcho(false); }
 
-	SoundPlace Write(const char* name, const std::vector<std::byte>& bytes)
+	FilePart Write(const char* name, const std::vector<std::byte>& bytes)
 	{
 		REQUIRE(WriteFile(Folder / name, bytes).IsOk());
 		return {Folder / name, 0, bytes.size()};
@@ -31,7 +31,7 @@ struct Files
 	Result<std::shared_ptr<const Sound>> Read(
 		const char* name, const std::vector<std::byte>& bytes, SoundReading reading = SoundReading::Automatic)
 	{
-		const SoundPlace place = Write(name, bytes);
+		const FilePart place = Write(name, bytes);
 		const SoundSettings settings{reading};
 		Result<std::unique_ptr<AssetFile>> file = MakeSoundImporter().Open({place.Path, {}, &settings});
 		if (!file)
@@ -196,6 +196,22 @@ TEST_CASE("Damaged files do no harm")
 		CHECK_LE(Tests::Peak(out), 16.0f);
 	}
 	CHECK_GT(read, 50);
+}
+
+TEST_CASE("Of music that ends too early it is said which it is")
+{
+	Files files;
+	std::vector<std::byte> bytes = Tests::MakeWav(std::vector<float>(20000, 0.5f));
+	const auto sound = files.Get("Cut.wav", bytes, SoundReading::Streamed);
+	bytes.resize(bytes.size() / 2);
+	REQUIRE(WriteFile(sound->Place.Path, bytes));
+	const uint64_t before = Log::LastNumber();
+	SoundStream stream(sound, 0, false);
+	stream.Fill(20000);
+	std::string said;
+	for (const LogEntry& entry : Log::ReadAfter(before))
+		said += entry.Message;
+	CHECK_NE(said.find("Cut.wav"), std::string::npos);
 }
 
 TEST_CASE("A stream says the same as the held sound, through all repetitions and from anywhere")

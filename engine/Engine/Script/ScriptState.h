@@ -123,7 +123,7 @@ public:
 
 	// All of these work on the stack of the current thread.
 	// Puts the text as a function there, which sees what scripts may see. `file` is what messages call it.
-	bool Load(std::string_view text, const std::string& file);
+	bool Load(std::string_view text, const std::string& file, bool isCompiled = false);
 	// Calls the function that lies below its arguments. If it fails there is nothing on the stack, and
 	// TakeError tells about it.
 	bool Call(int arguments, int results);
@@ -154,7 +154,7 @@ public:
 	std::vector<Module>& Modules() { return m_Modules; }
 	// Reads the file and leaves what it returns on the stack.
 	bool RunFile(const AssetEntry& file);
-	bool RunText(std::string_view text, const std::string& path);
+	bool RunText(std::string_view text, const std::string& path, bool isCompiled = false);
 	// All that were asked for so far, also those with a mistake.
 	const std::vector<AssetId>& FilesRead() const { return m_FilesRead; }
 

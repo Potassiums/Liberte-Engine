@@ -103,15 +103,28 @@ Swapchain::~Swapchain()
 		vk.vkDestroySurfaceKHR(handles.Instance, m_Parts->Surface, nullptr);
 }
 
+const char* Swapchain::Note(int result)
+{
+	m_IsLost = m_IsLost || result == VK_ERROR_DEVICE_LOST;
+	return VulkanResultText(static_cast<VkResult>(result));
+}
+
 void Swapchain::Release()
 {
 	const VulkanFunctions& vk = m_Device.Functions();
 	const VkDevice device = m_Device.Handles().Device;
-	vk.vkDeviceWaitIdle(device);
+	Note(vk.vkDeviceWaitIdle(device));
 	for (auto& picture : m_Parts->Pictures)
 		vk.vkDestroySemaphore(device, picture.Drawn, nullptr);
 	m_Parts->Pictures.clear();
-	m_Device.Nvrhi()->runGarbageCollection();
+	try
+	{
+		m_Device.Nvrhi()->runGarbageCollection();
+	}
+	catch (const std::exception&) // The device is lost, and this runs while that is being handled already.
+	{
+		m_IsLost = true;
+	}
 	if (m_Parts->Chain)
 		vk.vkDestroySwapchainKHR(device, m_Parts->Chain, nullptr);
 	m_Parts->Chain = VK_NULL_HANDLE;
@@ -186,7 +199,7 @@ Result<void> Swapchain::Make()
 	info.clipped = VK_FALSE; // Screenshots need the hidden parts too.
 	if (const VkResult result = vk.vkCreateSwapchainKHR(handles.Device, &info, nullptr, &m_Parts->Chain);
 		result != VK_SUCCESS)
-		return Error{std::string("the window's pictures could not be made: ") + VulkanResultText(result)};
+		return Error{std::string("the window's pictures could not be made: ") + Note(result)};
 
 	vk.vkGetSwapchainImagesKHR(handles.Device, m_Parts->Chain, &count, nullptr);
 	std::vector<VkImage> images(count);
@@ -246,7 +259,7 @@ nvrhi::IFramebuffer* Swapchain::Begin()
 		}
 		m_OutOfDate = true;
 		if (result != VK_ERROR_OUT_OF_DATE_KHR)
-			Log::Error("Render", "No picture for the window: {}", VulkanResultText(result));
+			Log::Error("Render", "No picture for the window: {}", Note(result));
 	}
 	return nullptr;
 }
@@ -279,7 +292,7 @@ void Swapchain::Present()
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
 		m_OutOfDate = true;
 	else if (result != VK_SUCCESS)
-		Log::Error("Render", "The picture could not be shown: {}", VulkanResultText(result));
+		Log::Error("Render", "The picture could not be shown: {}", Note(result));
 
 	m_Device.Nvrhi()->setEventQuery(frame.Done, nvrhi::CommandQueue::Graphics);
 	frame.Waiting = true;

@@ -31,6 +31,9 @@ struct PluginFolders
 {
 	std::vector<std::filesystem::path> Places; // Where plugins are looked for, besides the project.
 	std::filesystem::path User;                // Where settings, caches and copies of modules go: UserFolder().
+	// Modules are opened where they lie, because nobody compiles them meanwhile. And one with which the program ended
+	// is tried again the next time, because a player has no way to ask for that.
+	bool IsForPlayers = false;
 };
 
 struct PluginSettings
@@ -117,7 +120,10 @@ protected:
 	virtual void TellSettingsChanged(LoadedPlugin&) {}
 
 	PluginTargets& Targets() { return m_Targets; }
-	std::filesystem::path CopyFolder() const { return m_Folders.User / "PluginModules"; }
+	std::filesystem::path CopyFolder() const // Empty: none is made.
+	{
+		return m_Folders.IsForPlayers ? std::filesystem::path() : m_Folders.User / "PluginModules";
+	}
 	std::filesystem::path CacheOf(const LoadedPlugin& plugin) const
 	{
 		return m_Folders.User / "PluginCaches" / plugin.Id;

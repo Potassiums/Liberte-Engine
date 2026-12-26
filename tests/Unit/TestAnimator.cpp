@@ -3,8 +3,9 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Game/EngineTypes.h"
 #include "Engine/Game/Simulation.h"
+#include "Engine/Render/BetweenSteps.h"
 #include "Engine/Render/PlaceModel.h"
-#include "Engine/Render/RenderScene.h"
+#include "Engine/Render/SceneRenderer.h"
 #include "Unit/GltfMaker.h"
 
 #include <doctest/doctest.h>
@@ -377,6 +378,34 @@ TEST_CASE_FIXTURE(Stage, "A model with a skeleton becomes a character, and what 
 	// Scripts find it there too, without asking for poses.
 	CHECK_LT(glm::distance(vec3(WorldMatrix(game.Content(), tip)[3]), vec3(10, 3.5f, 0)), 1e-4f);
 	CHECK_EQ(FromMatrix(WorldMatrix(game.Content(), sword)).Scale.x, doctest::Approx(1));
+}
+
+TEST_CASE_FIXTURE(Stage, "Between two steps of a game joints are on their way as well")
+{
+	World world(Components);
+	const Entity hero = world.Create("Hero"), hat = world.Create("Hat", hero);
+	world.Add<Animator>(hero,
+		{.Skeleton = Character.Skeleton, .Motions = {{"Lift", {{MakeClip("Lift", 1, 0, 1)}}}}, .Playing = "Lift"});
+	world.Add<Transform>(hero, {vec3(3, 0, 0), quat(1, 0, 0, 0), vec3(1)});
+	world.Add<JointAttachment>(hat, {"Lower"});
+	world.Add<MeshRenderer>(hat, {AssetId{5}, {}, true});
+	BetweenSteps steps;
+	const auto see = [&](uint64_t step, double share)
+	{
+		RenderScene scene = GatherScene(world, Player);
+		RenderView view;
+		steps.Place(scene, view, {.World = world.Number(), .Step = step, .Share = share});
+		return scene;
+	};
+	see(1, 0);
+	Player.Advance(world, 0.5f, 2);
+	world.TryGet<Transform>(hero)->Position.x = 3.5f;
+	const RenderScene scene = see(2, 0.5);
+	REQUIRE_EQ(scene.Characters.size(), 1);
+	CHECK_EQ(scene.Characters[0].Places[1][3].y, doctest::Approx(0.25));
+	CHECK_EQ(scene.Characters[0].WorldFromModel[3].x, doctest::Approx(3.25));
+	REQUIRE_EQ(scene.Things.size(), 1);
+	CHECK_LT(glm::distance(vec3(scene.Things[0].WorldFromLocal[3]), vec3(3.25f, 0.25f, 0)), 1e-5f);
 }
 
 TEST_CASE_FIXTURE(Stage, "A character that hangs on a joint of another")

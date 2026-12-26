@@ -6,6 +6,8 @@
 #include "Engine/Core/Text.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <format>
 #include <map>
 #include <unordered_set>
@@ -18,6 +20,7 @@ namespace
 
 constexpr int s_MostCells = 1 << 18; // At once. More would be a slip, and the answer would take seconds.
 constexpr int s_MostCellsRead = 1 << 16;
+constexpr uint32_t s_MostPixels = 4096; // To each side of a picture that is drawn here.
 
 struct Cell
 {
@@ -174,6 +177,47 @@ void Describe(StructBuilder<CutArguments>& type)
 		{.Note = "What is smaller than this both ways is left out", .Unit = "pixels", .Min = 1});
 	type.Field("Pivot", &CutArguments::Pivot,
 		{.Note = "Of all frames: 0.5, 0 is the middle of the lower side, for figures that stand on the ground"});
+}
+
+struct DrawnFrame
+{
+	std::vector<std::string> Rows;
+};
+void Describe(StructBuilder<DrawnFrame>& type)
+{
+	type.Name("DrawnFrame");
+	type.Field("Rows", &DrawnFrame::Rows,
+		{.Note = "The uppermost first, one letter for each pixel: [\".##.\", \"####\"]. A point or a space is nothing",
+			.IsRequired = true});
+}
+
+struct DrawArguments
+{
+	std::string Path;
+	std::vector<DrawnFrame> Frames;
+	Json Colors = Json::MakeObject();
+	float PixelsPerMetre = 0;
+	vec2 Pivot{0.5f};
+	bool Overwrite = false;
+};
+void Describe(StructBuilder<DrawArguments>& type)
+{
+	type.Name("DrawArguments");
+	type.Field("Path", &DrawArguments::Path,
+		{.Note = "A file that ends in .png, from the project's folder: Pictures/Hero.png", .IsRequired = true});
+	type.Field("Frames", &DrawArguments::Frames,
+		{.Note = "All of one size. Their numbers are 0, 1, 2 in this order, for a SpriteRenderer, a tile or a clip",
+			.IsRequired = true});
+	type.Field("Colors", &DrawArguments::Colors,
+		{.Note = "What each letter stands for, with two digits for red, green, blue and, if it is not to cover all, "
+				 "opacity: {\"#\": \"#3b2f2f\", \"o\": \"#ffffff80\"}",
+			.IsRequired = true});
+	type.Field("PixelsPerMetre", &DrawArguments::PixelsPerMetre,
+		{.Note = "How large it is in the world. 0: a frame is one metre wide", .Min = 0});
+	type.Field("Pivot", &DrawArguments::Pivot,
+		{.Note = "Of all frames: 0.5, 0 is the middle of the lower side, for figures that stand on the ground"});
+	type.Field("Overwrite", &DrawArguments::Overwrite,
+		{.Note = "True: a picture at Path may be replaced. It stays the same asset, with its clips"});
 }
 
 struct SheetArguments
@@ -450,6 +494,123 @@ Result<Json> Cut(EditContext& edit, const CutArguments& arguments)
 	return Json::MakeObject({{"Count", count}});
 }
 
+using Pixel = std::array<uint8_t, 4>;
+
+Result<std::map<std::string, Pixel>> ReadColors(const Json& colors)
+{
+	if (!colors.IsObject())
+		return Error{"Colors has to be an object, as {\"#\": \"#3b2f2f\"}"};
+	std::map<std::string, Pixel> pixels{{".", {}}, {" ", {}}};
+	for (const auto& [letter, color] : colors.AsObject())
+	{
+		if (LettersOf(letter).size() != 1)
+			return Error{std::format("Colors has '{}', which is not one letter", letter)};
+		const std::string text = color.IsString() ? color.AsString() : std::string();
+		Pixel pixel{0, 0, 0, 255};
+		bool isColor = text.starts_with('#') && (text.size() == 7 || text.size() == 9);
+		for (size_t i = 0; isColor && 1 + i * 2 < text.size(); i++)
+		{
+			const char* const from = text.data() + 1 + i * 2;
+			const auto [end, problem] = std::from_chars(from, from + 2, pixel[i], 16);
+			isColor = problem == std::errc() && end == from + 2;
+		}
+		if (!isColor)
+			return Error{
+				std::format("Colors.{} has to be as \"#3b2f2f\", or \"#3b2f2f80\" with the opacity last", letter)};
+		pixels[letter] = pixel;
+	}
+	return pixels;
+}
+
+// Side by side, sixteen in a row or as many as there is room for.
+Result<Image> DrawFrames(const DrawArguments& arguments, uvec2& size)
+{
+	const Result<std::map<std::string, Pixel>> pixels = ReadColors(arguments.Colors);
+	if (!pixels)
+		return pixels.GetError();
+	if (arguments.Frames.empty() || arguments.Frames[0].Rows.empty() || arguments.Frames[0].Rows[0].empty())
+		return Error{"there is nothing to draw. Frames has to have at least one, with Rows"};
+	size = {static_cast<uint32_t>(LettersOf(arguments.Frames[0].Rows[0]).size()),
+		static_cast<uint32_t>(arguments.Frames[0].Rows.size())};
+	const uint32_t count = static_cast<uint32_t>(arguments.Frames.size());
+	const uint32_t columns = std::clamp(s_MostPixels / size.x, 1u, std::min(count, 16u)),
+				   rows = (count + columns - 1) / columns;
+	if (size.x * columns > s_MostPixels || size.y * rows > s_MostPixels)
+		return Error{std::format("{} frames of {} x {} pixels are more than fit into a picture of {} x {}", count,
+			size.x, size.y, s_MostPixels, s_MostPixels)};
+	Image image(size.x * columns, size.y * rows);
+	for (uint32_t number = 0; number < count; number++)
+	{
+		const std::vector<std::string>& lines = arguments.Frames[number].Rows;
+		if (lines.size() != size.y)
+			return Error{std::format("Frames[{}] has {} rows, but the first one has {}. All have to be of one size",
+				number, lines.size(), size.y)};
+		for (uint32_t y = 0; y < size.y; y++)
+		{
+			const std::vector<std::string> letters = LettersOf(lines[y]);
+			if (letters.size() != size.x)
+				return Error{std::format("Frames[{}].Rows[{}] has {} letters, and not {} as the first row", number, y,
+					letters.size(), size.x)};
+			for (uint32_t x = 0; x < size.x; x++)
+			{
+				const auto pixel = pixels->find(letters[x]);
+				if (pixel == pixels->end())
+					return Error{
+						std::format("Frames[{}].Rows[{}] has a '{}', which is not in Colors", number, y, letters[x])};
+				std::ranges::copy(
+					pixel->second, image.At(number % columns * size.x + x, number / columns * size.y + y));
+			}
+		}
+	}
+	return image;
+}
+
+Result<Json> Draw(Session& session, const DrawArguments& arguments)
+{
+	if (!session.Project())
+		return Error{std::string(NoProjectIsOpen)};
+	AssetDatabase& assets = session.Assets();
+	const Result<std::filesystem::path> path = assets.PlaceOf(arguments.Path);
+	if (!path)
+		return path.GetError();
+	if (path->extension() != ".png")
+		return Error{"the name of the picture's file has to end in .png", arguments.Path};
+	std::error_code code;
+	if (!arguments.Overwrite && std::filesystem::exists(*path, code))
+		return Error{"is there already. Overwrite: true replaces it", session.NameFile(*path)};
+	uvec2 size(0);
+	const Result<Image> image = DrawFrames(arguments, size);
+	if (!image)
+		return image.GetError();
+	// Its clips and what is solid of its tiles stay. How it was cut before does not, and what is wrong is said while
+	// nothing has been changed yet.
+	const std::string name = session.NameFile(*path);
+	AnyValue values(TypeOf<TextureSettings>());
+	if (const AssetEntry* const before = assets.FindFile(name))
+		if (Result<AnyValue> own = assets.ReadValues(before->Id))
+			values = own.Take();
+	const float perMetre = arguments.PixelsPerMetre > 0 ? arguments.PixelsPerMetre : static_cast<float>(size.x);
+	const Json none = Json::MakeArray({0, 0});
+	if (const Result<void> good = SetFields(TypeOf<TextureSettings>(), values.Data(),
+			Json::MakeObject(
+				{{"Filter", "Pixelated"}, {"Sheet.CellSize", ToJson(vec2(size))}, {"Sheet.PixelsPerMetre", perMetre},
+					{"Sheet.Pivot", ToJson(arguments.Pivot)}, {"Sheet.Margin", none}, {"Sheet.Spacing", none},
+					{"Sheet.Border", Json::MakeArray({0, 0, 0, 0})}, {"Sheet.Frames", Json::MakeArray()}}),
+			"");
+		!good)
+		return good.GetError();
+	if (const Result<void> good = SavePng(*path, *image); !good)
+		return good.GetError();
+	assets.Refresh();
+	const AssetEntry* const entry = assets.FindFile(name);
+	if (!entry)
+		return Error{"was written, but is no asset", name};
+	if (const Result<void> good = assets.WriteValues(entry->Id, values); !good)
+		return good.GetError();
+	return Json::MakeObject({{"Asset", entry->Id.ToText()}, {"Path", name}, {"Count", arguments.Frames.size()},
+		{"FrameSize", Json::MakeArray({size.x, size.y})}});
+}
+
 Result<Json> ReadSheet(Session& session, const SheetArguments& arguments)
 {
 	if (const Result<const AssetEntry*> found = session.Assets().Expect(arguments.Texture, Texture::s_AssetKind);
@@ -503,6 +664,13 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 			"row by row from the upper left one. How it is cut is changed by Asset.Set, as in {\"Sheet.CellSize\": "
 			"[16, 16], \"Sheet.PixelsPerMetre\": 16, \"Filter\": \"Pixelated\"}, or by Sheet.Cut."},
 		[&](const SheetArguments& arguments) { return ReadSheet(session, arguments); });
+	commands.AddAction<DrawArguments>(
+		{"Sheet.Draw", "Draw a picture",
+			"Makes a small picture out of letters and writes it into the project as an asset: figures, tiles and signs "
+			"in pixel art. Several Frames are a sheet, for tiles or for a movement, which gets a clip by Asset.Set: "
+			"{\"Sheet.Clips\": [{\"Name\": \"Walk\", \"Frames\": [0, 1, 2], \"Rate\": 8}]}. The answer has the Asset, "
+			"for a SpriteRenderer, a TileMap or a Picture."},
+		[&](const DrawArguments& arguments) { return Draw(session, arguments); });
 	commands.AddEdit<CutArguments>(
 		{"Sheet.Cut", "Cut into frames",
 			"Finds the frames of a texture by what is empty between them, and sets them as its Sheet.Frames, row by "

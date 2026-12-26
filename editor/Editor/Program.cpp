@@ -14,6 +14,8 @@
 #include "Engine/Core/Product.h"
 #include "Engine/Game/EngineTypes.h"
 #include "Engine/Platform/Folders.h"
+#include "Engine/Platform/Message.h"
+#include "Engine/Platform/Process.h"
 
 #include <algorithm>
 #include <charconv>
@@ -248,6 +250,8 @@ int RunWindow(const ProgramOptions& options, Session& session)
 
 int RunEditor(const ProgramOptions& options)
 {
+	if (options.Mode != ProgramMode::Window)
+		KeepOutputForAnswers(); // Before there are plugins, which may print something.
 	ComponentRegistry components;
 	AddEngineComponents(components);
 	PluginFolders plugins{.Places = {}, .User = UserFolder()};
@@ -276,8 +280,7 @@ int RunEditor(const ProgramOptions& options)
 	{
 		const Json where = Json::MakeObject(
 			{{"Url", std::format("http://127.0.0.1:{}/rpc", (*server)->Port())}, {"Token", (*server)->Token()}});
-		std::printf("%s\n", WriteJson(where, JsonStyle::Compact).c_str());
-		std::fflush(stdout);
+		PrintAnswer(WriteJson(where, JsonStyle::Compact));
 		RunLoop(session, **server);
 		return 0;
 	}
@@ -315,6 +318,7 @@ int RunEditor(const ProgramOptions& options)
 
 int RunAttached()
 {
+	KeepOutputForAnswers();
 	Result<RpcClient> editor = RunningEditor::Find();
 	if (!editor)
 		return Fail(editor.GetError());

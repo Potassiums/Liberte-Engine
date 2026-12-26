@@ -13,7 +13,7 @@ class SoundDecoder
 {
 public:
 	// `findsPlaces`: Seek is quick in every file. For that an MP3 file has to be looked through once.
-	static Result<std::unique_ptr<SoundDecoder>> Open(const SoundPlace& place, bool findsPlaces = false);
+	static Result<std::unique_ptr<SoundDecoder>> Open(const FilePart& place, bool findsPlaces = false);
 	~SoundDecoder();
 	SoundDecoder(const SoundDecoder&) = delete;
 	SoundDecoder& operator=(const SoundDecoder&) = delete;

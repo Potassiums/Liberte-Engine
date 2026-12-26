@@ -119,6 +119,27 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
 - The numbers are from a hidden window, which the driver shows at a pace of its own. With a window on the desktop Windows may
   need a picture more. That has not been measured.
 
+## Pictures between two steps of a game
+
+A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures just then: on one
+with 144 a second most things would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers
+where everything was after the last two steps that were drawn, and moves things, sprites, lights, particle sources, joints
+and the camera to where they are on the way. That makes a picture up to a step late, and smooth on every screen. The
+simulation knows nothing of it.
+
+- What is put elsewhere at once is not seen on the way. That is what goes more than a quarter of a metre in a step and more
+  than four times as far as in the step before, or comes back farther than it went, as ground does that begins anew again and
+  again. A camera or a thing that turns by 90 degrees or more in a step has not turned but looks elsewhere now. Where fewer
+  pictures are drawn than steps are taken, all this is counted over the steps between two of them. Another camera, another
+  scene, and what has just been made are where they are from the beginning.
+- Particles are moved to the moment that a picture shows, as their source is (`RenderParticles::Seconds`), and where they begin
+  and how fast does not depend on how many pictures are drawn.
+- What a game keeps on whole pixels (`Camera.PixelsPerMetre`) goes on by whole ones.
+- What one is asked to compare is exact: pictures of `Play.Step`, of `Render.Screenshot`, of a recording and of a paused game
+  show the last step as it is.
+- The game's interface is not smoothed: bars and numbers change with the steps.
+- Where something is drawn between two steps, the editor's markers and the mouse still see it where the last step left it.
+
 ## How to add
 
 - **To a material**: a field in `Material` with its line in `Describe`, one in `MaterialData` (`SharedTypes.hlsli`, which C++
@@ -127,6 +148,8 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
   what `ShaderGraphOf` makes of it.
 - **A step**: a shader with a line `AddShader` in `engine/CMakeLists.txt`, a `ComputePass` or `ScreenPass`, and its place in
   `SceneRenderer::Render` between `Timer.Begin` and `Timer.End`, so that it shows up in the measurement.
+- **Something with a place of its own**: a line in `BetweenSteps::Remember` and one in `Place`, else it jumps while a game is
+  played.
 - **A kind of light**: a component, `GatherScene`, `LightFrom` in `Lighting.hlsli`, and `Cascades` if it casts shadows.
 
 NVRHI's rules that are easy to miss: register numbers are used once in a whole pipeline, whatever their space; push constants

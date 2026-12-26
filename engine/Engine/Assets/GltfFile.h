@@ -38,9 +38,10 @@ std::string OneLine(std::string name);
 class GltfFile : public AssetFile
 {
 public:
-	GltfFile(std::filesystem::path path, AssetId id, Container content)
-		: m_Path(std::move(path)),
-		  m_Id(id),
+	GltfFile(const AssetSource& source, Container content)
+		: m_Path(source.Path),
+		  m_Files(source.Files),
+		  m_Id(source.Id),
 		  m_Document(std::move(content.Document)),
 		  m_Binary(std::move(content.Binary)),
 		  m_IsText(content.IsText)
@@ -137,6 +138,7 @@ private:
 	std::vector<VertexSkin> ReadWeights(const Json& attributes, size_t vertices, size_t joints);
 
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 	AssetId m_Id;
 	Json m_Document;
 	Bytes m_Binary;

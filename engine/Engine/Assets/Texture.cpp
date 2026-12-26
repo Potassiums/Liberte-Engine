@@ -34,12 +34,13 @@ class PictureFile : public AssetFile
 public:
 	explicit PictureFile(const AssetSource& source)
 		: m_Path(source.Path),
+		  m_Files(source.Files),
 		  m_Settings(*static_cast<const TextureSettings*>(source.Settings))
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
-		const Result<std::vector<std::byte>> bytes = ReadFile(m_Path);
+		const Result<std::vector<std::byte>> bytes = ReadFile(m_Path, m_Files);
 		if (!bytes)
 			return bytes.GetError();
 		auto texture = std::make_shared<Texture>();
@@ -63,6 +64,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 	TextureSettings m_Settings;
 };
 

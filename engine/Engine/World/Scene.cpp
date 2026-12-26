@@ -561,9 +561,9 @@ Result<void> SaveSceneFile(const std::filesystem::path& path, const World& world
 }
 
 Result<LoadedScene> LoadSceneFile(
-	const std::filesystem::path& path, const ComponentRegistry& registry, PrefabBook* prefabs)
+	const std::filesystem::path& path, const ComponentRegistry& registry, PrefabBook* prefabs, const FileSource* from)
 {
-	const Result<Json> json = ReadJsonFile(path);
+	const Result<Json> json = ReadJsonFile(path, from);
 	if (!json)
 		return json.GetError();
 	return LoadScene(registry, *json, PathToUtf8(path), prefabs);

@@ -410,4 +410,70 @@ TEST_CASE_FIXTURE(SoundWindow, "A game that is played can be silent")
 	CHECK_FALSE(Editor->UserPreferences().MutesGames);
 }
 
+TEST_CASE_FIXTURE(SoundFixture, "A sound is made out of tones")
+{
+	const Json made = Run("Sound.Create", R"({"Path": "Sounds/Coin.wav", "Tones": [
+		{"Frequency": 480, "Seconds": 0.5, "Shape": "Sine", "Volume": 0.25, "Attack": 0, "Release": 0},
+		{"Start": 0.5, "Frequency": 960, "Seconds": 0.5, "Shape": "Sine", "Volume": 0.5, "Attack": 0, "Release": 0.5}]})");
+	CHECK_EQ(Number(made, "Seconds"), doctest::Approx(1));
+	CHECK_EQ(made.Find("Warning"), nullptr);
+	const auto load = [&](const Json& answer)
+	{
+		const Result<std::shared_ptr<const Sound>> sound =
+			Editor->Assets().Load<Sound>(*AssetId::Parse(answer.Find("Asset")->AsString()));
+		REQUIRE_MESSAGE(sound.IsOk(), sound.GetError().Describe());
+		return *sound;
+	};
+	const auto turnsOf = [](const Sound& sound, size_t from, size_t to) // How often it goes through 0, upwards.
+	{
+		int turns = 0;
+		for (size_t i = from + 1; i < to; i++)
+			turns += sound.Samples[i - 1] < 0 && sound.Samples[i] >= 0;
+		return turns;
+	};
+	const auto loudestOf = [](const Sound& sound, size_t from, size_t to)
+	{
+		float loudest = 0;
+		for (size_t i = from; i < to; i++)
+			loudest = std::max(loudest, std::abs(static_cast<float>(sound.Samples[i])));
+		return loudest;
+	};
+	const std::shared_ptr<const Sound> coin = load(made);
+	CHECK_EQ(turnsOf(*coin, 0, 24000), doctest::Approx(240).epsilon(0.01));
+	CHECK_EQ(turnsOf(*coin, 24000, 46000), doctest::Approx(440).epsilon(0.01));
+	const float early = loudestOf(*coin, 24000, 26000), first = loudestOf(*coin, 0, 24000);
+	CHECK_EQ(early / first, doctest::Approx(1.95).epsilon(0.03));
+	CHECK_LT(loudestOf(*coin, 47500, 48000), early * 0.05f); // It has gone by then.
+
+	// Each shape goes both ways alike, and glides where it is told.
+	for (const char* shape : {"Sine", "Triangle", "Square", "Saw", "Noise"})
+	{
+		CAPTURE(shape);
+		const std::shared_ptr<const Sound> sound =
+			load(Run("Sound.Create", R"({"Path": "Shape.wav", "Overwrite": true, "Tones":
+			[{"Frequency": 200, "EndFrequency": 800, "Seconds": 1, "Volume": 0.5, "Shape": ")" +
+										 std::string(shape) + "\"}]}"));
+		CHECK_GT(turnsOf(*sound, 24000, 48000), turnsOf(*sound, 0, 24000) * 1.6);
+		double sum = 0;
+		for (const auto sample : sound->Samples)
+			sum += static_cast<double>(sample);
+		CHECK_LT(std::abs(sum / double(sound->Samples.size())), loudestOf(*sound, 0, 48000) * 0.06);
+	}
+
+	// Too much is made softer as a whole, and not cut off.
+	const Json loud =
+		Run("Sound.Create", R"({"Path": "Loud.wav", "Tones": [{"Volume": 1}, {"Volume": 1}, {"Volume": 1}]})");
+	CHECK_NE(loud.Find("Warning")->AsString().find("3.00 times"), std::string::npos);
+	CHECK_EQ(Number(loud, "Loudest"), 1);
+
+	CHECK_NE(
+		FailureOf("Sound.Create", R"({"Path": "Loud.wav", "Tones": [{}]})").find("Overwrite: true"), std::string::npos);
+	CHECK_NE(FailureOf("Sound.Create", R"({"Path": "Loud.mp3", "Tones": [{}]})").find(".wav"), std::string::npos);
+	CHECK_NE(FailureOf("Sound.Create", R"({"Path": "None.wav", "Tones": []})").find("no Tones"), std::string::npos);
+	CHECK_NE(
+		FailureOf("Sound.Create", R"({"Path": "None.wav", "Tones": [{"Start": 290, "Seconds": 20}]})").find("310 s"),
+		std::string::npos);
+	CHECK_FALSE(std::filesystem::exists(Temporary / "Game/None.wav"));
+}
+
 TEST_SUITE_END();

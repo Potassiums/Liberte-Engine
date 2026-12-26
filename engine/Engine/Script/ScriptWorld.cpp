@@ -57,6 +57,11 @@ const std::string& ScriptWorld::Scene() const
 	return m_Game ? m_Game->Scene() : m_Options.Scene;
 }
 
+uint64_t ScriptWorld::ScenesBegun() const
+{
+	return m_Game ? m_Game->ScenesBegun() : 0;
+}
+
 bool ScriptWorld::WantsToQuit() const
 {
 	return m_Game && m_Game->WantsToQuit();

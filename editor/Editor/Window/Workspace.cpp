@@ -111,24 +111,6 @@ Workspace::NewPlace Workspace::PlaceOfNew(const Transform& inWorld) const
 	return {world.IdOf(tops[0]), local};
 }
 
-std::vector<std::string> ScenesOf(const Session& session)
-{
-	std::vector<std::string> scenes;
-	const std::filesystem::path& folder = session.ProjectFolder();
-	std::error_code code;
-	std::filesystem::recursive_directory_iterator at(
-		folder, std::filesystem::directory_options::skip_permission_denied, code);
-	for (const std::filesystem::recursive_directory_iterator end; !code && at != end; at.increment(code))
-	{
-		if (PathToUtf8(at->path().filename()).starts_with('.') && at->is_directory(code))
-			at.disable_recursion_pending();
-		else if (at->path().extension() == ".scene")
-			scenes.push_back(PathToUtf8(at->path().lexically_relative(folder)));
-	}
-	std::ranges::sort(scenes);
-	return scenes;
-}
-
 std::string FreePath(const Session& session, const std::string& folder, const std::string& name)
 {
 	const std::filesystem::path file = PathFromUtf8(name);
@@ -139,16 +121,6 @@ std::string FreePath(const Session& session, const std::string& folder, const st
 	for (int i = 2; std::filesystem::exists(session.ProjectFolder() / PathFromUtf8(path), code); i++)
 		path = std::format("{}{} {}{}", before, stem, i, ending);
 	return path;
-}
-
-std::string FileNameFrom(std::string name, const char* otherwise)
-{
-	for (char& letter : name)
-		if (static_cast<unsigned char>(letter) < 32 ||
-			std::string_view("<>:\"/\\|?*").find(letter) != std::string::npos)
-			letter = '-';
-	const size_t first = name.find_first_not_of(" ."), last = name.find_last_not_of(" .");
-	return first == std::string::npos ? otherwise : name.substr(first, last - first + 1);
 }
 
 bool IsFileName(Workspace& workspace, const std::string& name)

@@ -94,6 +94,7 @@ void Describe(StructBuilder<PluginManifest>& type)
 	type.Field("Runtime", &PluginManifest::Runtime);
 	type.Field("Editor", &PluginManifest::Editor);
 	type.Field("Requires", &PluginManifest::Requires);
+	type.Field("GameFiles", &PluginManifest::GameFiles);
 	type.Check(
 		[](const PluginManifest& manifest) -> Result<void>
 		{

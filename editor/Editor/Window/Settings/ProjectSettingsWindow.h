@@ -22,6 +22,7 @@ private:
 	enum class Page : uint8_t
 	{
 		Game,
+		Window,
 		Input,
 		CollisionLayers,
 		Audio,
@@ -32,7 +33,9 @@ private:
 	void DrawPages(Workspace& workspace, float width);
 	void DrawFoot(Workspace& workspace);
 	void DrawGame(Workspace& workspace);
-	void DrawAudio(Workspace& workspace);
+	// A part of the settings as rows of properties. `prefix`: its name with a dot, as Project.Set wants it.
+	template <class T>
+	void DrawPart(Workspace& workspace, const T& part, const std::string& prefix);
 	void DrawPlugins(Workspace& workspace);
 	void DrawPlugin(Workspace& workspace, const PluginStatus& plugin);
 	void DrawScriptEditor(Workspace& workspace);

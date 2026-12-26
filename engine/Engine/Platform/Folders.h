@@ -10,6 +10,8 @@ namespace Engine
 // Of this program and this user alone. It may not exist yet. The environment variable ENGINE_USER_FOLDER puts it
 // elsewhere, so that a test leaves the user's own alone.
 std::filesystem::path UserFolder();
+// The same for a game that is played without the editor.
+std::filesystem::path UserFolder(const std::string& game);
 
 // Where the program itself lies, with what belongs to it beside it.
 std::filesystem::path ProgramFolder();

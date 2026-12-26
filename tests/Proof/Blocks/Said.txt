@@ -1,0 +1,15 @@
+Begins
+1 at once: 1 rows, 316 points
+1 at once: 2 rows, 586 points
+1 at once: 3 rows, 722 points
+1 at once: 4 rows, 988 points
+2 at once: 6 rows, 1324 points
+1 at once: 7 rows, 1560 points
+1 at once: 8 rows, 1696 points
+1 at once: 9 rows, 1904 points
+1 at once: 10 rows, 2040 points
+1 at once: 11 rows, 2384 points
+1 at once: 12 rows, 2620 points
+Over with 2826 points
+Began Scenes/Main.scene
+Begins

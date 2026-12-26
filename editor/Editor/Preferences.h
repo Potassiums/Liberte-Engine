@@ -131,8 +131,9 @@ struct KnownProject
 {
 	std::string Folder; // Its whole path.
 	std::string Name;
-	std::string LastScene; // From its folder.
-	int64_t Opened = 0;    // The last time, in seconds since 1970. 0: before that was kept.
+	std::string LastScene;    // From its folder.
+	std::string ExportFolder; // Where its game was exported to the last time, the whole path.
+	int64_t Opened = 0;       // The last time, in seconds since 1970. 0: before that was kept.
 	std::vector<FolderMark> Marks;
 	std::vector<AssetId> Favorites;
 	std::vector<AssetId> RecentAssets; // The last one first.

@@ -22,32 +22,35 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
 
 ## Layout
 
-- `engine/`: static library. `Engine/Core` (results, log, files, JSON, ids, pictures), `Engine/Math`, `Engine/Reflect` (described
-  types and their values), `Engine/World` (entities, components, scene files, and prefabs: read `docs/PREFABS.md`), `Engine/Input`, `Engine/Platform` (window),
-  `Engine/Assets` (the database, glTF, materials, textures), `Engine/Animation` (skeletons, clips and what plays them: read
-  `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read `docs/ATMOSPHERE.md`), `Engine/ShaderGraph` (materials made of
-  nodes: read `docs/SHADERS.md`), `Engine/Render` (device, swapchain, and
-  the renderer with its `Shaders`: read `docs/RENDERER.md`; sprites and tile maps: read `docs/2D.md`), `Engine/Modelling` (meshes
-  and lines that are made in the editor: read `docs/MODELLING.md`),
-  `Engine/Physics` (what is solid, what moves and what holds together: read `docs/PHYSICS.md`; Jolt is used nowhere else),
-  `Engine/Particles` (effects that the graphics card moves: read `docs/PARTICLES.md`),
-  `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used nowhere else),
-  `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
-  `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used nowhere else),
-  `Engine/Game` (projects, and the simulation that plays them), `Engine/PluginApi` (what plugins see of all this) and
-  `Engine/Plugin` (what loads them: read `docs/PLUGIN.md`). `Core` without log, `Math` and `Reflect` are `engine_base`, a
-  library that plugins link too, so it must keep no state
+- `engine/`: static library. `Engine/Core` (results, log, files, JSON, ids, pictures), `Engine/Math`, `Engine/Reflect`
+  (described types and their values), `Engine/World` (entities, components, scene files, and prefabs: read `docs/PREFABS.md`),
+  `Engine/Input`, `Engine/Platform` (window), `Engine/Assets` (the database, glTF, materials, textures), `Engine/Animation`
+  (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read `docs/ATMOSPHERE.md`),
+  `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device, swapchain, and the renderer
+  with its `Shaders`: read `docs/RENDERER.md`; sprites and tile maps: read `docs/2D.md`), `Engine/Modelling` (meshes and lines
+  that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is solid, what moves and what holds together:
+  read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects that the graphics card moves: read
+  `docs/PARTICLES.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
+  nowhere else), `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
+  `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used nowhere else), `Engine/Game`
+  (projects, and the simulation that plays them), `Engine/Player` (what plays an exported game: read `docs/EXPORT.md`),
+  `Engine/PluginApi` (what plugins see of all this) and `Engine/Plugin` (what loads them: read `docs/PLUGIN.md`). `Core`
+  without log, `Math` and `Reflect` are `engine_base`, a library that plugins link too, so it must keep no state
 - `editor/`: `editor_core`, a library with everything (`Editor/Session.h`, `Editor/Commands`, `Editor/View` (the camera,
-  picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to clips
-  and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Audio` (what is heard of
-  the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and what a
-  drag makes of that), `Editor/Script` (what scripts can call, in words), `Editor/Window` (all that the user sees: read `docs/WINDOW.md`),
-  `Editor/Automation`, `Editor/PluginApi`, `Editor/Plugin`), `editor`, the program, and `Resources`: the pictures and starters
-  that lie beside it
-- `runtime/`: plays an exported project, links `engine`, contains no editor code
-- `tests/`: `Unit` and `Editor` (no graphics card), `Programs` (starts the real editor; Windows only), `Render` (needs a card),
-  `Plugins` (built for the tests), `Projects` (a small game, and one that uses everything there is), `Assets` (what they draw), `References` (accepted pictures), `Output` (not in git)
-- `cmake/`, `tools/` (among them the scripts that make the models in `tests/Assets` and the sounds and pictures in `tests/Projects`)
+  picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to
+  clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Audio` (what is
+  heard of the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and
+  what a drag makes of that), `Editor/Script` (what scripts can call, in words), `Editor/Export` (makes a game's folder),
+  `Editor/Window` (all that the user sees: read `docs/WINDOW.md`), `Editor/Automation`, `Editor/PluginApi`, `Editor/Plugin`),
+  `editor`, the program, and `Resources`: the pictures and starters that lie beside it
+- `runtime/`: the program of an exported game: links `engine`, contains no editor code, and lies with all that goes along with a
+  game in `Player` beside the editor
+- `tests/`: `Unit` and `Editor` (no graphics card), `Programs` (starts the real editor; Windows only), `Render` (needs a
+  card), `Plugins` (built for the tests), `Projects` (a small game, and one that uses everything there is), `Proof` (games
+  that are made and played anew by each run: `docs/EXPORT.md`), `Assets` (what they draw), `References` (accepted pictures),
+  `Output` (not in git)
+- `cmake/`, `tools/` (among them the scripts that make the models in `tests/Assets` and the sounds and pictures in
+  `tests/Projects`, and what makes and plays the games in `tests/Proof`)
 
 ## How to add
 

@@ -1,5 +1,6 @@
 #include "Engine/Core/File.h"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 
@@ -39,6 +40,29 @@ std::string PathToUtf8(const std::filesystem::path& path)
 	return std::string(text.begin(), text.end());
 }
 
+std::string FileNameFrom(std::string name, std::string_view otherwise)
+{
+	for (char& letter : name)
+		if (static_cast<unsigned char>(letter) < 32 ||
+			std::string_view("<>:\"/\\|?*").find(letter) != std::string::npos)
+			letter = '-';
+	// Longer ones leave no room for the folders before them. Not in the middle of a letter of several bytes.
+	size_t length = std::min<size_t>(name.size(), 100);
+	while (length < name.size() && length > 0 && (static_cast<unsigned char>(name[length]) & 0xc0) == 0x80)
+		length--;
+	name.resize(length);
+	const size_t first = name.find_first_not_of(" ."), last = name.find_last_not_of(" .");
+	name = first == std::string::npos ? std::string(otherwise) : name.substr(first, last - first + 1);
+	// Windows takes these for devices, also with an ending.
+	std::string stem = name.substr(0, name.find('.'));
+	std::ranges::transform(stem, stem.begin(), [](char c) { return c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c; });
+	const bool isNumbered =
+		stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3] >= '0' && stem[3] <= '9';
+	if (isNumbered || stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL")
+		name.insert(stem.size(), "-");
+	return name;
+}
+
 Result<std::filesystem::path> FindInside(const std::filesystem::path& folder, const std::filesystem::path& path)
 {
 	// Links are followed first, so that none leads out of the folder either.
@@ -52,14 +76,30 @@ Result<std::filesystem::path> FindInside(const std::filesystem::path& folder, co
 	return whole / within;
 }
 
-Result<std::vector<std::byte>> ReadFile(const std::filesystem::path& path)
+Result<std::vector<std::byte>> ReadFile(const std::filesystem::path& path, const FileSource* from)
 {
-	return ReadWhole<std::vector<std::byte>>(path);
+	return from ? from->Read(path) : ReadWhole<std::vector<std::byte>>(path);
 }
 
-Result<std::string> ReadTextFile(const std::filesystem::path& path)
+Result<std::string> ReadTextFile(const std::filesystem::path& path, const FileSource* from)
 {
-	return ReadWhole<std::string>(path);
+	if (!from)
+		return ReadWhole<std::string>(path);
+	const Result<std::vector<std::byte>> bytes = from->Read(path);
+	if (!bytes)
+		return bytes.GetError();
+	return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+}
+
+Result<FilePart> PlaceOfFile(const std::filesystem::path& path, const FileSource* from)
+{
+	if (from)
+		return from->PlaceOf(path);
+	std::error_code code;
+	const uint64_t size = std::filesystem::file_size(path, code);
+	if (code)
+		return Error{"cannot be read: " + code.message(), PathToUtf8(path)};
+	return FilePart{path, 0, size, PathToUtf8(path)};
 }
 
 Result<void> WriteFile(const std::filesystem::path& path, std::span<const std::byte> bytes)

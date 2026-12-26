@@ -44,9 +44,9 @@ std::filesystem::path CompiledShaderPath(const std::filesystem::path& project, A
 	return project / s_CompiledShadersFolder / (shader.ToText() + ".spirv");
 }
 
-Result<CompiledShader> LoadCompiledShader(const std::filesystem::path& path)
+Result<CompiledShader> LoadCompiledShader(const std::filesystem::path& path, const FileSource* from)
 {
-	const Result<std::vector<std::byte>> bytes = ReadFile(path);
+	const Result<std::vector<std::byte>> bytes = ReadFile(path, from);
 	if (!bytes)
 		return bytes.GetError();
 	Header header;
@@ -90,14 +90,14 @@ KeptShaders::Answer KeptShaders::Find(AssetId shader, const WrittenShader& writt
 {
 	const AssetEntry* entry = m_Assets.Find(shader);
 	const std::string name = entry ? entry->Path : shader.ToText();
-	Result<CompiledShader> kept = LoadCompiledShader(CompiledShaderPath(m_Assets.Folder(), shader));
+	Result<CompiledShader> kept = LoadCompiledShader(CompiledShaderPath(m_Assets.Folder(), shader), m_Assets.Files());
 	if (!kept)
 		return {State::Failed, nullptr,
 			std::format("{} was not compiled, which the editor does. {}", name, kept.GetError().Describe())};
 	if (kept->Key != KeyOf(written))
 		return {State::Failed, nullptr,
-			std::format("{} was compiled for another version of its nodes or of the engine. Opening the project in the "
-						"editor brings it up to date",
+			std::format("{} was compiled for another version of its nodes or of the engine. The editor brings it up to "
+						"date when it opens the project",
 				name)};
 	return {State::Ready, std::make_shared<const CompiledShader>(kept.Take()), {}};
 }

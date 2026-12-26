@@ -59,6 +59,7 @@ public:
 	void Advance(double seconds);
 	// How long it is until the next step is due, for whoever has nothing else to do until then.
 	double SecondsToNextStep() const { return m_StepSeconds - m_Left; }
+	double ShareOfStep() const { return m_Left / m_StepSeconds; } // How much of that time is over: BetweenSteps.
 
 	const World& Content() const { return *m_Content; }
 	World& Content() { return *m_Content; } // What is changed between two steps, the next one sees.
@@ -72,6 +73,9 @@ public:
 	const ScriptWorld& Scripts() const { return m_Scripts; }
 	ScriptWorld& Scripts() { return m_Scripts; }
 	bool WantsToQuit() const { return m_Scripts.WantsToQuit(); }
+	// How far the mouse moves counts now, as in a game in which it turns the view, and there is no menu to point at.
+	// Whoever shows the game then keeps the pointer from coming to the edge of the screen, and out of sight.
+	bool HoldsPointer() const;
 	uint64_t StepCount() const { return m_StepCount; } // All that were taken.
 	// Of the game's own time, which stands still behind a Pause Menu.
 	double Seconds() const { return static_cast<double>(m_WorldStep) * m_StepSeconds; }

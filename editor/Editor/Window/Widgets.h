@@ -159,5 +159,13 @@ void EndQuestion();
 // Its answers side by side at the right. The first is given by Enter as well, the last by Esc. Returns which was given
 // just now, -1 for none; the question is closed by its caller, since what was typed may not do.
 int Answers(std::span<const char* const> names, bool isFirstPossible = true);
+// A label above a field as wide as the question. True: Enter was pressed in it.
+bool QuestionField(const char* label, std::string& text, const char* hint = "", float reservedAtRight = 0);
+void ProblemLine(const std::string& problem); // What was wrong with the last answer. Nothing if it is empty.
+
+// The window stands still while something long is done. So that somebody knows why, this is drawn in some pictures
+// before: the first of them is on the screen by the time the last one is made.
+inline constexpr int s_PicturesOfWait = 2;
+void DrawWait(const std::string& text);
 
 } // namespace Engine::Editor::Ui

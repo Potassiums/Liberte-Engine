@@ -44,6 +44,9 @@ were open here last and can make a new one, flat or as a play area to walk aroun
 button in the picture looks around, and W A S D fly while it is held. What you set is kept in `Editor.json` in
 `%LOCALAPPDATA%/liberte-engine`.
 
+**File > Export Game...** makes a folder with the game that is played without the editor. Export from a `Release` build for others
+to play it.
+
 ## Use it from an agent or a program
 
 Everything the editor can do, other programs can have it do, with its window or without one. It is an MCP server when it is

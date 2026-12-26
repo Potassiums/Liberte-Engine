@@ -3,6 +3,7 @@
 // questions that are asked in front of all of it. It draws one picture after the other with Dear ImGui and knows
 // neither the window nor the graphics card, so a test can use it with a made-up mouse.
 #include "Editor/Window/Animation/AnimationPage.h"
+#include "Editor/Window/ExportQuestion.h"
 #include "Editor/Window/Pages.h"
 #include "Editor/Window/Panel.h"
 #include "Editor/Window/Settings/ProjectSettingsWindow.h"
@@ -122,6 +123,7 @@ private:
 	std::string m_Problem; // Of what was typed into the question that is open.
 	std::string m_KeysSearch;
 
+	ExportQuestion m_Export;
 	std::unique_ptr<CardShelf> m_Pictures; // Null without a graphics card.
 	ProjectsMenu m_Projects;
 };

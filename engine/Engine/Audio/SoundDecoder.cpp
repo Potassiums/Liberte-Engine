@@ -24,7 +24,7 @@ constexpr float LoudestSample = 16;
 class SoundBytes
 {
 public:
-	explicit SoundBytes(SoundPlace place)
+	explicit SoundBytes(FilePart place)
 		: m_Place(std::move(place))
 	{
 	}
@@ -72,7 +72,7 @@ private:
 		return !m_Block.empty();
 	}
 
-	SoundPlace m_Place;
+	FilePart m_Place;
 	uint64_t m_At = 0;
 	uint64_t m_BlockAt = 0;
 	std::vector<char> m_Block;
@@ -95,7 +95,7 @@ ma_result OnSeek(ma_decoder* decoder, ma_int64 offset, ma_seek_origin origin)
 
 struct SoundDecoder::Parts
 {
-	explicit Parts(const SoundPlace& place)
+	explicit Parts(const FilePart& place)
 		: Bytes(place)
 	{
 	}
@@ -127,9 +127,9 @@ struct SoundDecoder::Parts
 SoundDecoder::SoundDecoder() = default;
 SoundDecoder::~SoundDecoder() = default;
 
-Result<std::unique_ptr<SoundDecoder>> SoundDecoder::Open(const SoundPlace& place, bool findsPlaces)
+Result<std::unique_ptr<SoundDecoder>> SoundDecoder::Open(const FilePart& place, bool findsPlaces)
 {
-	const std::string path = PathToUtf8(place.Path);
+	const std::string path = place.Name.empty() ? PathToUtf8(place.Path) : place.Name;
 	std::error_code code;
 	if (!std::filesystem::is_regular_file(place.Path, code))
 		return Error{"does not exist or cannot be read", path};

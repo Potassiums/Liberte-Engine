@@ -553,17 +553,18 @@ namespace
 class FontFile : public AssetFile
 {
 public:
-	explicit FontFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit FontFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
 		std::error_code code;
-		if (std::filesystem::file_size(m_Path, code) > MostBytes && !code)
+		if (!m_Files && std::filesystem::file_size(m_Path, code) > MostBytes && !code)
 			return Error{"is larger than 64 MB", PathToUtf8(m_Path)};
-		Result<std::vector<std::byte>> bytes = ReadFile(m_Path);
+		Result<std::vector<std::byte>> bytes = ReadFile(m_Path, m_Files);
 		if (!bytes)
 			return bytes.GetError();
 		Result<Font> font = Font::Parse(bytes.Take());
@@ -574,6 +575,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -583,7 +585,7 @@ AssetImporter MakeFontImporter()
 	return {.Kind = Font::s_AssetKind,
 		.Extensions = {".ttf", ".otf"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<FontFile>(source.Path)); }};
+		{ return std::unique_ptr<AssetFile>(std::make_unique<FontFile>(source)); }};
 }
 
 } // namespace Engine

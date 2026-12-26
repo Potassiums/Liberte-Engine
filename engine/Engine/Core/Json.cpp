@@ -698,9 +698,9 @@ Result<Json> ReadJson(std::string_view text, std::string_view file)
 	return Reader(text, file).ReadAll();
 }
 
-Result<Json> ReadJsonFile(const std::filesystem::path& path)
+Result<Json> ReadJsonFile(const std::filesystem::path& path, const FileSource* from)
 {
-	const Result<std::string> text = ReadTextFile(path);
+	const Result<std::string> text = ReadTextFile(path, from);
 	if (!text)
 		return text.GetError();
 	return ReadJson(*text, PathToUtf8(path));

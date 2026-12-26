@@ -814,6 +814,9 @@ void ViewportPanel::Draw(Workspace& workspace)
 			.Clock = workspace.IsPlaying() ? workspace.Edited.Game()->Seconds() : m_Clock,
 			.Show = m_Show,
 			.Overlay = OverlayOf(workspace)};
+		m_Picture.Eye = seesGame ? FindCamera(workspace.Edited.Shown()) : Entity::None;
+		if (seesGame) // Between two steps it is where no whole pixel is, and only then is it moved to one.
+			m_Picture.View.Eye = CameraOf(workspace.Edited.Shown(), m_Picture.Eye, workspace.Edited.Animations());
 		m_Picture.Interface = seesGame ? std::optional(vec2(uvec2(room.x, room.y))) : std::nullopt;
 		list->AddImage(ImTextureRef(picture), m_Low, m_High);
 	}

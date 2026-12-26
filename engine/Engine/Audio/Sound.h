@@ -1,6 +1,7 @@
 #pragma once
 // A sound as an asset. Short ones are held in memory as numbers, long ones are read from their file while they play.
 #include "Engine/Assets/Asset.h"
+#include "Engine/Core/FileSource.h"
 #include "Engine/Reflect/Type.h"
 
 #include <cstdint>
@@ -24,14 +25,6 @@ struct SoundSettings // How a file is imported.
 };
 void Describe(StructBuilder<SoundSettings>& type);
 
-// Where the bytes of a WAV, FLAC or MP3 file lie: in a file of its own, or in a part of another one.
-struct SoundPlace
-{
-	std::filesystem::path Path;
-	uint64_t Offset = 0;
-	uint64_t Size = 0;
-};
-
 struct Sound
 {
 	static constexpr const char* s_AssetKind = "Sound";
@@ -42,7 +35,7 @@ struct Sound
 	int Channels = 1; // 1, or 2: left and right.
 	uint64_t Frames = 0;
 	std::vector<float> Samples; // From -1 to 1, frame by frame. Empty: it is streamed from its Place.
-	SoundPlace Place;
+	FilePart Place;             // Of the WAV, FLAC or MP3 file.
 
 	bool IsStreamed() const { return Samples.empty(); }
 	double Seconds() const { return static_cast<double>(Frames) / Rate; }

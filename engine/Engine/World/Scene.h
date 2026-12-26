@@ -12,6 +12,8 @@
 namespace Engine
 {
 
+class FileSource;
+
 inline constexpr int s_SceneFormat = 1;
 
 Json SaveScene(const World& world);
@@ -28,8 +30,8 @@ Result<LoadedScene> LoadScene(
 	const ComponentRegistry& registry, const Json& json, const std::string& file = {}, PrefabBook* prefabs = nullptr);
 
 Result<void> SaveSceneFile(const std::filesystem::path& path, const World& world);
-Result<LoadedScene> LoadSceneFile(
-	const std::filesystem::path& path, const ComponentRegistry& registry, PrefabBook* prefabs = nullptr);
+Result<LoadedScene> LoadSceneFile(const std::filesystem::path& path, const ComponentRegistry& registry,
+	PrefabBook* prefabs = nullptr, const FileSource* from = nullptr);
 
 // The same for a world with one entity above all others.
 Prefab SavePrefab(const World& world);

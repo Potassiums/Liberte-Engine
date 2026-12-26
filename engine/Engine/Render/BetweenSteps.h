@@ -1,0 +1,72 @@
+#pragma once
+// Pictures between two steps of a game. A game moves in steps, mostly of 1/60 s, and hardly any screen shows its
+// pictures just then: on a faster one things would stand still and then jump. So a picture shows everything on its way
+// from where it was a step ago to where it is now, which is a step late but smooth. Only the picture knows of it.
+#include "Engine/Render/RenderScene.h"
+
+#include <optional>
+
+namespace Engine
+{
+
+struct RenderView;
+
+class BetweenSteps
+{
+public:
+	struct Moment
+	{
+		uint64_t World = 0; // World::Number: another one has nothing to do with what was seen before.
+		uint64_t Step = 0;
+		double Share = 1;          // How much of the time until the next step is over. 1: everything is where it is.
+		Entity Eye = Entity::None; // Whose the view's is. None: nobody's, so it stays where it is.
+	};
+	// Moves what is in the scene and the view's Eye and Clock. It is called for each picture, before that is drawn.
+	void Place(RenderScene& scene, RenderView& view, const Moment& moment);
+
+private:
+	struct Seen
+	{
+		Entity Of = Entity::None;
+		mat4 Place{1.0f};
+		std::optional<vec3> Way; // Of its last step. None: that is not known, because it was not there before.
+	};
+	struct Places // In the order in which they are drawn, and found by their entity.
+	{
+		std::vector<Seen> All;
+		std::vector<uint32_t> Slots; // By the entity's slot in its world, one more than the index in All. 0: none.
+
+		void Clear();
+		void Add(Entity entity, const mat4& place);
+		const Seen* Find(Entity entity) const;
+	};
+	struct Time
+	{
+		double Seconds = 0;
+		uint32_t Round = 0; // As ParticleSource.
+	};
+	struct Pose
+	{
+		const Skeleton* Joints = nullptr;
+		std::vector<mat4> Places;
+	};
+	struct State // After one step.
+	{
+		uint64_t World = 0;
+		uint64_t Step = 0;
+		bool IsValid = false;
+		Places Things, Flats, Particles, Lights, Characters;
+		std::vector<Pose> Poses; // Of the Characters.
+		std::vector<Time> Times; // Of the Particles.
+		Entity Eye = Entity::None;
+		RenderCamera Camera;
+		std::optional<vec3> EyeWay;
+		double Clock = 0;
+	};
+
+	void Remember(const RenderScene& scene, const RenderView& view, const Moment& moment);
+
+	State m_Before, m_Now;
+};
+
+} // namespace Engine

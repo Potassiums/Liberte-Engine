@@ -387,18 +387,6 @@ Result<void> AskToOpen(const std::filesystem::path& file)
 	return Open(native.make_preferred(), L"openas", {});
 }
 
-void TellInFront(const std::string& title, const std::string& text)
-{
-	MessageBoxW(nullptr, PathFromUtf8(text).c_str(), PathFromUtf8(title).c_str(), MB_OK | MB_ICONERROR);
-}
-
-void LeaveOwnConsole()
-{
-	DWORD others[2];
-	if (GetConsoleProcessList(others, 2) == 1)
-		FreeConsole();
-}
-
 #else
 
 namespace
@@ -495,10 +483,6 @@ Result<void> AskToOpen(const std::filesystem::path& file)
 {
 	return Error{"cannot be opened from here: this is only done on Windows yet", PathToUtf8(file)};
 }
-
-void TellInFront(const std::string&, const std::string&) {} // It stands on the program's error output as well.
-
-void LeaveOwnConsole() {}
 
 #endif
 

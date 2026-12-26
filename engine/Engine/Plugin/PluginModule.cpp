@@ -72,25 +72,32 @@ Result<void> CheckPluginStamp(const PluginStamp* stamp)
 	return {};
 }
 
+std::filesystem::path PluginModule::FileOf(const std::filesystem::path& folder, const std::string& name)
+{
+	return folder / "bin" / s_PluginPlatform / PathFromUtf8(name + s_Ending);
+}
+
 Result<std::shared_ptr<PluginModule>> PluginModule::Open(
 	const std::filesystem::path& folder, const std::string& name, const std::filesystem::path& copies)
 {
-	const std::filesystem::path bin = folder / "bin" / s_PluginPlatform;
-	const std::filesystem::path original = bin / PathFromUtf8(name + s_Ending);
+	const std::filesystem::path original = FileOf(folder, name), bin = original.parent_path();
 	const std::string file = PathToUtf8(original);
 	std::error_code code;
 	if (!std::filesystem::is_regular_file(original, code))
 		return Error{"the module is not there. The plugin was not built for this kind of program", file};
 
 	std::shared_ptr<PluginModule> module(new PluginModule);
-	const std::filesystem::path copyFolder = copies / IdToText(RandomBits());
-	std::filesystem::create_directories(copyFolder, code);
-	module->m_Copy = copyFolder / original.filename();
-	if (!std::filesystem::copy_file(original, module->m_Copy, code))
-		return Error{
-			std::format("the module cannot be copied to {}: {}", PathToUtf8(copyFolder), code.message()), file};
+	if (!copies.empty())
+	{
+		const std::filesystem::path copyFolder = copies / IdToText(RandomBits());
+		std::filesystem::create_directories(copyFolder, code);
+		module->m_Copy = copyFolder / original.filename();
+		if (!std::filesystem::copy_file(original, module->m_Copy, code))
+			return Error{
+				std::format("the module cannot be copied to {}: {}", PathToUtf8(copyFolder), code.message()), file};
+	}
 	std::string problem;
-	module->m_Handle = OpenLibrary(module->m_Copy, bin, problem);
+	module->m_Handle = OpenLibrary(copies.empty() ? original : module->m_Copy, bin, problem);
 	if (!module->m_Handle)
 		return Error{"the module cannot be opened: " + problem, file};
 	using GetStamp = const PluginStamp* (*)();

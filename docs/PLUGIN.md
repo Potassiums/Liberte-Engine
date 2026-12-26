@@ -24,7 +24,8 @@ MyPlugin/
     "EngineApi": "1.0",
     "Runtime": "MyPlugin.Runtime",
     "Editor": "MyPlugin.Editor",
-    "Requires": [{ "Id": "example.other", "Version": "1.0" }]
+    "Requires": [{ "Id": "example.other", "Version": "1.0" }],
+    "GameFiles": ["Data/Rocks.bin", "bin/<platform>/Helper.dll"]
   }
 }
 ```
@@ -32,8 +33,12 @@ MyPlugin/
 - `Id` never changes; it is the prefix of everything the plugin registers: component `example.terrain-tools/Brush`, command
   `example.terrain-tools/Raise`. Two plugins can therefore not collide, and a name says whose it is.
 - `<platform>` is `windows-x64`, with `-debug` and `-asan` after it for builds of that kind. `AddEnginePlugin` finds the name.
-- The runtime module never links or loads the editor module. An exported game gets the manifest and the runtime module only, so
-  the rule "no plugin's editor part in a game" is kept by what is copied, not by care.
+- The runtime module never links or loads the editor module. An exported game gets the manifest, the runtime module and what
+  `GameFiles` names, so the rule "no plugin's editor part in a game" is kept by what is copied, not by care. `GameFiles` are files
+  and folders in the plugin's own that the module needs while a game is played; most need none. Of a folder the editor's module and
+  what a compiler leaves beside its programs are left out. A plugin that has only a part for the editor does not go along at all,
+  and a game does not miss it if another plugin `Requires` it (`EXPORT.md`).
+- What a plugin prints goes to the error output whenever another program reads the answers of this one.
 - A project names the plugins it uses in its project file, each with the version it was last used with and what the plugin has
   set for this project. Plugins are loaded when a project opens, not when the editor starts.
 - **A plugin is a program.** Opening a project runs its plugins, also those in its own `Plugins/` folder. Open only projects
@@ -109,8 +114,8 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 |---|---|---|
 | **Component types** | both | The same registration the engine's own components use. Serialization, inspector, Lua and automation follow from it |
 | **Systems** | both | Called in every step of a game, after or before named ones. `PluginStep::Physics` tells what touches what, which joints broke and what a ray hits (`PHYSICS.md`); bodies are moved through their components. `PluginStep::Audio` plays sounds (`AUDIO.md`); one that uses it and names no other says `.Before = "Sound"`, or it is heard a step late |
-| **Importers** | both | Files of the project to assets, of the engine's kinds or its own. With `Content` they are made and changed in the editor like materials |
-| **Asset providers** | both | Assets that lie outside the project, read-only, listed at once and loaded on demand: another program's files, an archive. Each has a stable id made from the plugin, the provider and its key there, so references survive. A provider says whether its assets may be copied into an export; if not, the export names them and leaves them out. One of the kind `Prefab` can be a whole level of a foreign format: what is changed on a copy is saved with the scene, and everything else comes from the provider each time (`PREFABS.md`; "Ring" in the example) |
+| **Importers** | both | Files of the project to assets, of the engine's kinds or its own. With `Content` they are made and changed in the editor like materials. In an exported game the files lie in a pack, so whatever reads them later goes through `AssetSource::Files`, as `WaveFile` in the example does |
+| **Asset providers** | both | Assets that lie outside the project, read-only, listed at once and loaded on demand: another program's files, an archive. Each has a stable id made from the plugin, the provider and its key there, so references survive. In an exported game the plugin brings them there too, from wherever it takes them. A provider says whether they may be given away; if not, the export names those that the game uses. One of the kind `Prefab` can be a whole level of a foreign format: what is changed on a copy is saved with the scene, and everything else comes from the provider each time (`PREFABS.md`; "Ring" in the example) |
 | **Functions for scripts** | both | `AddFunction<Gust, Damage>("Blow", note, run)`: a described struct for what it takes, one for what it gives back, `void` for neither. Scripts write `Plugins["<plugin>"].Blow{ Strength = 3 }`; checks, `Script.Api` and the text editors' hints follow. It gets what a system gets, and may change the world (`LUA.md`) |
 | **Settings** | both | A described struct for each user, one for each project. What a project has set is undone like everything in it |
 | **Commands** | editor | See below |
@@ -163,15 +168,15 @@ played or while a plugin's own code is running; it happens right after.
 - **It cannot be loaded**: the project opens without it. Its components are *kept*: shown as raw data with the plugin's name,
   and written back when saving, byte for byte the same. Opening a project without a plugin never loses work. The same holds for
   settings that cannot be read.
-- **It throws**: every call into a plugin goes through one guard (`PluginGuard.h`) that catches exceptions and logs plugin, part
-  and message. An edit is rolled back as a whole; a function that a script called stops that script; a system stops for that game, because nobody knows what it would do without
-  the step that failed; a file is an asset with a problem; a check or an upgrade that throws is data that cannot be read.
-  `Plugin.List` shows the last message of each part.
+- **It throws**: every call into a plugin goes through one guard (`PluginGuard.h`) that catches exceptions and logs plugin,
+  part and message. An edit is rolled back as a whole; a function that a script called stops that script; a system stops for
+  that game, because nobody knows what it would do without the step that failed; a file is an asset with a problem; a check or
+  an upgrade that throws is data that cannot be read. `Plugin.List` shows the last message of each part.
 - **It uses an entity that is gone**: an exception too, not a crash.
 - **It crashes or hangs**: native code in the same process takes the editor with it, and only a second process would change
   that. While a plugin is loaded, a file says so (`PluginsBeingLoaded/`). One that ended the program is left out the next time,
   until `Plugin.Reload` asks for it.
-- **In an exported game** a runtime module that cannot be loaded ends the game with a message (milestone 6).
+- **In an exported game** a runtime module that cannot be loaded ends the game with a message before it begins.
 
 ## Tests
 

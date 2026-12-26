@@ -1,6 +1,7 @@
 #include "Editor/Commands/SoundCommands.h"
 
 #include "Editor/Audio/SoundCheck.h"
+#include "Editor/Audio/SoundMaker.h"
 #include "Editor/Commands/Answers.h"
 #include "Editor/Session.h"
 #include "Engine/Audio/AudioWorld.h"
@@ -56,6 +57,22 @@ void Describe(StructBuilder<LevelArguments>& type)
 		{.Note = "The last ones that were mixed", .Unit = "s", .Min = 0.05, .Max = 60});
 	type.Field("Window", &LevelArguments::Window,
 		{.Note = "Of each line. In a longer one short sounds are lost", .Unit = "s", .Min = 0.05, .Max = 60});
+}
+
+struct CreateArguments
+{
+	std::string Path;
+	std::vector<Tone> Tones;
+	bool Overwrite = false;
+};
+void Describe(StructBuilder<CreateArguments>& type)
+{
+	type.Name("CreateSoundArguments");
+	type.Field("Path", &CreateArguments::Path,
+		{.Note = "A file that ends in .wav, from the project's folder: Sounds/Coin.wav", .IsRequired = true});
+	type.Field("Tones", &CreateArguments::Tones,
+		{.Note = "They may begin one after the other, or together: a tune with its chords", .IsRequired = true});
+	type.Field("Overwrite", &CreateArguments::Overwrite, {.Note = "True: a file at Path may be replaced"});
 }
 
 struct CheckArguments
@@ -230,6 +247,47 @@ Result<Json> Check(Session& session, const CheckArguments& arguments)
 	return CheckSound(session, how);
 }
 
+Result<Json> Create(Session& session, const CreateArguments& arguments)
+{
+	if (!session.Project())
+		return Error{std::string(NoProjectIsOpen)};
+	const Result<std::filesystem::path> path = session.Assets().PlaceOf(arguments.Path);
+	if (!path)
+		return path.GetError();
+	if (path->extension() != ".wav")
+		return Error{"the name of the sound's file has to end in .wav", arguments.Path};
+	std::error_code code;
+	if (!arguments.Overwrite && std::filesystem::exists(*path, code))
+		return Error{"is there already. Overwrite: true replaces it", session.NameFile(*path)};
+	if (arguments.Tones.empty())
+		return Error{"there are no Tones. A short one: [{\"Frequency\": 660, \"Seconds\": 0.1}]"};
+	for (const Tone& tone : arguments.Tones)
+		if (tone.Start + tone.Seconds > MostSecondsOfTones)
+			return Error{std::format("a tone ends after {:g} s. A sound made of tones can have {:g} s",
+				tone.Start + tone.Seconds, MostSecondsOfTones)};
+	std::vector<float> samples = MakeSound(arguments.Tones);
+	float loudest = 0;
+	for (const float sample : samples)
+		loudest = std::max(loudest, std::abs(sample));
+	if (loudest > 1) // Cut off it would crackle.
+		for (float& sample : samples)
+			sample /= loudest;
+	if (const Result<void> good = WriteWav(*path, samples, 1); !good)
+		return good.GetError();
+	session.Assets().Refresh();
+	const AssetEntry* const entry = session.Assets().FindFile(session.NameFile(*path));
+	if (!entry)
+		return Error{"was written, but is no asset", session.NameFile(*path)};
+	Json out = Json::MakeObject({{"Asset", entry->Id.ToText()}, {"Path", entry->Path},
+		{"Seconds", std::round(double(samples.size()) / AudioMixer::Rate * 1000) / 1000},
+		{"Loudest", std::round(std::min(loudest, 1.0f) * 1000) / 1000}});
+	if (loudest > 1)
+		out.Set("Warning", std::format("Together the tones were {:.2f} times as loud as can be, so all of it was made "
+									   "softer. Lower Volumes keep them as they are",
+							   loudest));
+	return out;
+}
+
 } // namespace
 
 void Describe(StructBuilder<SoundDesk::How>& type)
@@ -261,6 +319,13 @@ Json DescribeSound(const Sound& sound)
 
 void AddSoundCommands(CommandRegistry& commands, Session& session)
 {
+	commands.AddAction<CreateArguments>(
+		{"Sound.Create", "New sound",
+			"Makes a sound out of tones and writes it into the project as an asset: a beep, a jump, a crash, a small "
+			"tune. A jump is one that glides up, an explosion Noise that glides down with a long Release, a coin two "
+			"short ones after each other. Tones that sound together add up, and more than 1 is too loud. The answer "
+			"has the Asset, for a SoundSource or for Sound.Play in a script."},
+		[&](const CreateArguments& arguments) { return Create(session, arguments); });
 	commands.AddAction<ListenArguments>({"Sound.Play", "Listen",
 											"Plays one sound aloud as its file is, for whoever sits at the computer, "
 											"in place of the one that was played like this before. An editor without a "

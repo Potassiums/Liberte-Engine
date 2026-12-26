@@ -1,6 +1,6 @@
 // Whole games, from the project's files to what the player does: one that is made of scripts alone, one that uses
 // everything there is, and one that an agent makes from nothing.
-#include "Editor/Automation/McpServer.h"
+#include "Editor/Agent.h"
 #include "Editor/ProjectFixture.h"
 #include "Engine/Script/ScriptApi.h"
 #include "Engine/World/ComponentRegistry.h"
@@ -149,40 +149,6 @@ TEST_CASE("The feature test project uses every component and every function of s
 			missing += "\n" + type->Description.Name;
 	CHECK_MESSAGE(missing.empty(), "put these into a scene of tests/Projects/Features:", missing);
 }
-
-namespace
-{
-
-struct Agent : SessionFixture // It has nothing but the tools.
-{
-	Agent()
-		: SessionFixture(MakeEngineSystems()),
-		  Server([this](std::string_view command, const Json& arguments) { return Editor->Run(command, arguments); })
-	{
-	}
-	Json Use(const std::string& tool, const std::string& arguments)
-	{
-		INFO(tool << " " << arguments);
-		const std::string answer = Server.Answer(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":")" +
-												 tool + R"(","arguments":)" + arguments + "}}");
-		const Json result = *ReadJson(answer)->Find("result");
-		const std::string text = result.Find("content")->AsArray()[0].Find("text")->AsString();
-		if (const Json* isError = result.Find("isError"); isError && isError->AsBool())
-			FAIL_CHECK(text);
-		return *ReadJson(text);
-	}
-	std::string Make(const std::string& arguments)
-	{
-		return Use("Entity_Create", arguments).Find("Entity")->AsString();
-	}
-	Json Ask(const std::string& lua)
-	{
-		return *Use("Script_Run", WriteJson(Json::MakeObject({{"Text", lua}}))).Find("Value");
-	}
-	McpServer Server;
-};
-
-} // namespace
 
 TEST_CASE("An agent makes a game, plays it, and mends it while it runs")
 {

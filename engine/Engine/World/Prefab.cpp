@@ -34,9 +34,9 @@ void Describe(StructBuilder<Prefab>& type)
 namespace
 {
 
-Result<Prefab> ReadPrefab(const std::filesystem::path& path)
+Result<Prefab> ReadPrefab(const std::filesystem::path& path, const FileSource* from = nullptr)
 {
-	const Result<Json> json = ReadJsonFile(path);
+	const Result<Json> json = ReadJsonFile(path, from);
 	if (!json)
 		return json.GetError();
 	const auto wrong = [&](const Json& at, std::string message)
@@ -58,13 +58,14 @@ Result<Prefab> ReadPrefab(const std::filesystem::path& path)
 class PrefabFile : public AssetFile
 {
 public:
-	explicit PrefabFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit PrefabFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
-		Result<Prefab> prefab = ReadPrefab(m_Path);
+		Result<Prefab> prefab = ReadPrefab(m_Path, m_Files);
 		if (!prefab)
 			return prefab.GetError();
 		return std::shared_ptr<const void>(std::make_shared<Prefab>(prefab.Take()));
@@ -72,6 +73,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -81,7 +83,7 @@ AssetImporter MakePrefabImporter()
 	return {.Kind = Prefab::s_AssetKind,
 		.Extensions = {".prefab"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<PrefabFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<PrefabFile>(source)); },
 		.Content = &TypeOf<Prefab>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content) -> Result<void>
 		{

@@ -31,6 +31,7 @@ static_assert(Shaders::ParticleCurveSteps == PackedParticles::s_CurveSteps);
 
 static constexpr int64_t s_TicksAtOnce = 64;      // That one group of the shader goes through.
 static constexpr int64_t s_MostToCatchUp = 1800;  // Half a minute: what is longer ago would not end in time.
+static constexpr int64_t s_MostToWait = 15;       // As long as one step of a slow game.
 static constexpr uint32_t s_MostInPool = 1 << 22; // 320 megabytes.
 static constexpr uint32_t s_MostSorted = 1 << 20;
 static constexpr uint64_t s_PicturesKept = 120; // In which it was not drawn. Then an emitter gives its room away.
@@ -103,12 +104,12 @@ void ParticlePainter::Gather(
 			continue;
 		}
 		// One that no game has begun yet: a scene that is being edited.
-		const bool isStill = source.Component->Seconds < 0 && !source.Shown;
+		const bool isStill = source.Seconds < 0 && !source.Shown;
 		if (isStill && !source.Component->IsPlaying)
 			continue;
 		const double seconds = source.Shown ? *source.Shown
 							   : isStill    ? static_cast<double>((*effect)->ShownAt + source.Component->Start)
-											: source.Component->Seconds;
+											: source.Seconds;
 		for (uint32_t i = 0; i < (*effect)->Emitters.size(); i++)
 			Add(source, *effect, i, seconds, isStill, assets);
 	}
@@ -169,7 +170,11 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 	const double life = static_cast<double>(state.LongestLife);
 	const auto lifeTicks = static_cast<int64_t>(std::ceil(life / s_ParticleTick)) + 1;
 	// A little more, because sums of steps are never quite what they should be.
-	const auto tick = static_cast<int64_t>(std::floor(std::max(seconds, 0.0) / s_ParticleTick + 1e-4));
+	const auto now = static_cast<int64_t>(std::floor(std::max(seconds, 0.0) / s_ParticleTick + 1e-4));
+	// A game that goes on after a pause shows the way to its last step once more. What was moved stays where it is.
+	const bool waits = !isNew && !isStill && !source.Shown && state.Round == source.Component->Round &&
+					   now < state.Tick && state.Tick - now <= s_MostToWait;
+	const int64_t tick = waits ? state.Tick : now;
 	const bool isMoved = isStill && state.Place != source.WorldFromLocal;
 	const bool beginsAnew = isNew || state.Round != source.Component->Round || tick < state.Tick ||
 							tick - state.Tick > std::min(lifeTicks, s_MostToCatchUp) || isMoved ||
@@ -190,15 +195,16 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 		Begin(state, schedule, source, std::max({int64_t(0), tick - lifeTicks, tick - s_MostToCatchUp}));
 	}
 
+	const mat4 place = PlaceAt(state, source.WorldFromLocal, seconds, tick);
 	Shaders::ParticleEmitterData data{};
 	const mat4 same(1.0f);
 	const bool isLocal = emitter.MovesAlong;
 	SetRows(data.SourceBefore, isLocal ? same : state.Place);
-	SetRows(data.SourceNow, isLocal ? same : source.WorldFromLocal);
+	SetRows(data.SourceNow, isLocal ? same : place);
 	SetRows(data.World, isLocal ? source.WorldFromLocal : same);
 	SetRows(data.FromWorld, isLocal ? glm::inverse(source.WorldFromLocal) : same);
 	if (tick > state.Tick && !isLocal)
-		data.SourceVelocity = (center - vec3(state.Place[3])) /
+		data.SourceVelocity = vec3(place[3] - state.Place[3]) /
 							  static_cast<float>(static_cast<double>(tick - state.Tick) * s_ParticleTick);
 	data.SizeScale = scale;
 	data.PoolFirst = state.First;
@@ -209,7 +215,7 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 	data.Seed = seed;
 	data.FirstCurve = static_cast<uint32_t>(m_Curves.size());
 	data.Rest = static_cast<float>(std::max(seconds - static_cast<double>(tick) * s_ParticleTick, 0.0));
-	Advance(state, schedule, emitter, source, tick);
+	Advance(state, schedule, emitter, *source.Component, place, tick);
 
 	const auto alive = static_cast<size_t>(lifeTicks);
 	const uint64_t gone = state.Made.size() > alive ? state.Made[state.Made.size() - 1 - alive] : state.Made.front();
@@ -284,6 +290,17 @@ static double WholeTicks(double seconds)
 	return std::floor(seconds / s_ParticleTick + 1e-4); // As in Add.
 }
 
+// Where the source was at a tick up to now. Most pictures show a moment between two of them: it is on its way there
+// from where it was at the last one.
+mat4 ParticlePainter::PlaceAt(const State& state, const mat4& now, double seconds, int64_t tick)
+{
+	if (tick <= state.Tick)
+		return state.Place;
+	const double before = static_cast<double>(state.Tick) * s_ParticleTick;
+	const auto share = static_cast<float>((static_cast<double>(tick) * s_ParticleTick - before) / (seconds - before));
+	return share < 1 ? state.Place + (now - state.Place) * share : now;
+}
+
 // Nothing of what was there before counts any more. Whoever sees it now for the first time has it as it would be if it
 // had been seen from its beginning on.
 void ParticlePainter::Begin(State& state, const EmitterSchedule& schedule, const RenderParticles& source, int64_t tick)
@@ -297,15 +314,14 @@ void ParticlePainter::Begin(State& state, const EmitterSchedule& schedule, const
 }
 
 void ParticlePainter::Advance(State& state, const EmitterSchedule& schedule, const ParticleEmitter& emitter,
-	const RenderParticles& source, int64_t tick)
+	const ParticleSource& component, const mat4& place, int64_t tick)
 {
 	const int64_t ticks = tick - state.Tick;
 	if (ticks <= 0)
 		return;
-	const ParticleSource& component = *source.Component;
 	const auto lifeTicks = static_cast<size_t>(std::ceil(static_cast<double>(state.LongestLife) / s_ParticleTick)) + 1;
 	const double metres = static_cast<double>(emitter.RatePerMetre) *
-						  static_cast<double>(glm::distance(vec3(state.Place[3]), vec3(source.WorldFromLocal[3]))) /
+						  static_cast<double>(glm::distance(vec3(state.Place[3]), vec3(place[3]))) /
 						  static_cast<double>(ticks);
 	const double firstOfAll = static_cast<double>(emitter.Delay);
 	const double lastOfAll =
@@ -365,7 +381,7 @@ void ParticlePainter::Advance(State& state, const EmitterSchedule& schedule, con
 	while (state.Made.size() > lifeTicks + 1)
 		state.Made.pop_front();
 	state.Tick = tick;
-	state.Place = source.WorldFromLocal;
+	state.Place = place;
 }
 
 void ParticlePainter::AddLook(const ParticleEmitter& emitter, const RenderParticles& source,

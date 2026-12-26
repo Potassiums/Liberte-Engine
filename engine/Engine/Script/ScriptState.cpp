@@ -424,19 +424,47 @@ int ScriptState::HandleError(lua_State* L)
 	return 1;
 }
 
-bool ScriptState::Load(std::string_view text, const std::string& file)
+// Puts the function that the file is on the stack. If it is none: nothing.
+static Result<void> LoadChunk(lua_State* L, std::string_view chunk, const std::string& file, const char* mode)
+{
+	if (chunk.starts_with("\xEF\xBB\xBF")) // Some text editors begin files with it.
+		chunk.remove_prefix(3);
+	if (luaL_loadbufferx(L, chunk.data(), chunk.size(), ("@" + file).c_str(), mode) == LUA_OK)
+		return {};
+	const char* message = lua_tostring(L, -1);
+	const std::string shown = message ? ShownText(message) : "cannot be read";
+	Error error;
+	if (!SplitPlace(shown, error))
+		error = {shown, file};
+	lua_pop(L, 1);
+	return error;
+}
+
+Result<std::string> CompileScript(std::string_view text, const std::string& path)
+{
+	const std::unique_ptr<lua_State, decltype(&lua_close)> L(luaL_newstate(), lua_close);
+	if (!L)
+		return Error{"there is no memory left to compile it", path};
+	if (const Result<void> good = LoadChunk(L.get(), text, path, "t"); !good)
+		return good.GetError();
+	std::string code;
+	const auto append = [](lua_State*, const void* part, size_t size, void* out)
+	{
+		static_cast<std::string*>(out)->append(static_cast<const char*>(part), size);
+		return 0;
+	};
+	constexpr int isStripped = 0;
+	if (lua_dump(L.get(), append, &code, isStripped) != 0)
+		return Error{"cannot be compiled", path};
+	return code;
+}
+
+bool ScriptState::Load(std::string_view text, const std::string& file, bool isCompiled)
 {
 	lua_State* L = m_Current;
-	if (text.starts_with("\xEF\xBB\xBF")) // Some text editors begin files with it.
-		text.remove_prefix(3);
-	if (luaL_loadbufferx(L, text.data(), text.size(), ("@" + file).c_str(), "t") != LUA_OK)
+	if (const Result<void> good = LoadChunk(L, text, file, isCompiled ? "b" : "t"); !good)
 	{
-		m_Error = {};
-		const char* message = lua_tostring(L, -1);
-		const std::string shown = message ? ShownText(message) : "cannot be read";
-		if (!SplitPlace(shown, m_Error.What))
-			m_Error.What = {shown, file};
-		lua_pop(L, 1);
+		m_Error = {good.GetError(), {}};
 		return false;
 	}
 	m_Environment.Push(L);
@@ -587,14 +615,14 @@ bool ScriptState::RunFile(const AssetEntry& file)
 	m_FilesRead.push_back(file.Id);
 	const Result<std::shared_ptr<const Script>> script = m_Assets.Load<Script>(file.Id);
 	if (script)
-		return RunText((*script)->Text, path);
+		return (*script)->Code.empty() ? RunText((*script)->Text, path) : RunText((*script)->Code, path, true);
 	m_Error = {script.GetError(), {}};
 	return false;
 }
 
-bool ScriptState::RunText(std::string_view text, const std::string& path)
+bool ScriptState::RunText(std::string_view text, const std::string& path, bool isCompiled)
 {
-	if (!Load(text, path))
+	if (!Load(text, path, isCompiled))
 		return false;
 	m_Loading++;
 	const bool isGood = Call(0, 1);

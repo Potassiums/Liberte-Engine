@@ -3,6 +3,7 @@
 #include "Editor/Automation/JsonRpc.h"
 #include "Editor/Commands/CommandRegistry.h"
 #include "Engine/Core/Product.h"
+#include "Engine/Platform/Process.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -47,11 +48,14 @@ constexpr const char* s_Instructions =
 	"it. A Joint holds one Body to another or to the world: doors, chains, bridges, lifts, wheels.\n"
 	"A 2D game begins with a Scene that is Flat, for Project_Create or Scene_New: pictures are shown by a "
 	"SpriteRenderer or in the cells of a TileMap, and everything collides in one plane.\n"
+	"What nobody has made yet can be made here: Sheet_Draw draws small pictures out of letters, and Sound_Create "
+	"makes sounds and tunes out of tones.\n"
 	"What happens in a game is said by scripts in Lua: Script_Create makes one, Script_Attach puts it on an entity, "
 	"Script_Api tells what scripts can call. Script_Check finds mistakes without playing, and Script_Problems those "
 	"that show only while the game is played.\n"
 	"To try the game: Play_Start with Paused true, then Play_Press and Play_Step, which advances it by an exact number "
-	"of frames, Entity_Read for what has become of it, and Play_Stop, which leaves the scene as it was.\n"
+	"of frames, Entity_Read for what has become of it, and Play_Stop, which leaves the scene as it was. Project_Export "
+	"makes a folder with the game that others can play, and tells how to try that one with keys pressed as well.\n"
 	"Lengths are in metres, +Y is up, forward is -Z, angles are in degrees. Entities are named by their ids, 16 "
 	"hexadecimal digits. An error says what was wrong and what would be valid; nothing was changed then. Texts name a "
 	"command as Edit.Undo; its tool is Edit_Undo.";
@@ -246,20 +250,16 @@ void RunMcpServer(McpServer& server)
 #ifdef _WIN32
 	// Else every \n would become \r\n, and a byte 26 would end the input.
 	_setmode(_fileno(stdin), _O_BINARY);
-	_setmode(_fileno(stdout), _O_BINARY);
 #endif
 	std::string line;
 	while (!server.IsOver() && std::getline(std::cin, line))
 	{
 		if (line.find_first_not_of(" \t\r") == std::string::npos)
 			continue;
-		for (std::string message : {server.Answer(line), server.TakeNotice()})
+		for (const std::string& message : {server.Answer(line), server.TakeNotice()})
 		{
-			if (message.empty())
-				continue;
-			message += '\n';
-			std::fwrite(message.data(), 1, message.size(), stdout);
-			std::fflush(stdout);
+			if (!message.empty())
+				PrintAnswer(message);
 		}
 	}
 }

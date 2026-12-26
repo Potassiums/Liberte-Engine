@@ -113,7 +113,7 @@ void AssetDatabase::RemoveOwner(std::string_view owner)
 Result<void> AssetDatabase::RenewProviders(std::string_view owner)
 {
 	Result<void> all;
-	if (m_Folder.empty())
+	if (m_Folder.empty() && !m_Pack)
 		return all;
 	m_Revision++;
 	for (Provided& provided : m_Providers)
@@ -228,12 +228,13 @@ void AssetDatabase::Close()
 {
 	m_Revision++;
 	m_Folder.clear();
+	m_Loaded.clear();
+	m_OpenFiles.clear(); // They may read from the pack.
+	m_Pack.reset();
 	m_Files.clear();
 	m_Entries.clear();
 	m_Parts.clear();
 	m_Missing.clear();
-	m_Loaded.clear();
-	m_OpenFiles.clear();
 	for (Provided& provided : m_Providers)
 	{
 		provided.Assets.clear();
@@ -246,6 +247,7 @@ std::vector<Error> AssetDatabase::Refresh()
 {
 	std::vector<Error> problems;
 	m_Revision++;
+	m_LeftOut.clear();
 	if (m_Folder.empty())
 		return problems;
 	m_OpenFiles.clear();
@@ -291,7 +293,7 @@ std::vector<Error> AssetDatabase::Refresh()
 			unread.insert(relative);
 	}
 	if (code)
-		problems.push_back({"cannot be looked through: " + code.message(), PathToUtf8(m_Folder)});
+		m_LeftOut.push_back({"cannot be looked through: " + code.message(), PathToUtf8(m_Folder)});
 
 	// The labels: first those that lie beside their file.
 	std::set<std::string> unlabelled, broken, changed;
@@ -308,7 +310,7 @@ std::vector<Error> AssetDatabase::Refresh()
 		if (!read)
 		{
 			// Whoever repairs it gets the old id back; a new one would break every reference for good.
-			problems.push_back(read.GetError());
+			m_LeftOut.push_back(read.GetError());
 			broken.insert(relative);
 			continue;
 		}
@@ -327,6 +329,7 @@ std::vector<Error> AssetDatabase::Refresh()
 			file.Hash = hash;
 		}
 	}
+	problems.insert(problems.end(), m_LeftOut.begin(), m_LeftOut.end());
 	for (const auto& [relative, path] : labels)
 		if (!files.contains(relative))
 		{
@@ -525,6 +528,107 @@ void AssetDatabase::List(File& file, uint32_t version, std::vector<Error>& probl
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+std::vector<std::string> AssetDatabase::FilesOf(AssetId id) const
+{
+	const File* const file = FindWhole(id);
+	assert(file);
+	std::vector<std::string> files = {file->Relative};
+	const std::filesystem::path folder = PathFromUtf8(file->Relative).parent_path();
+	for (const std::string& companion : file->Companions)
+		files.push_back(PathToUtf8((folder / PathFromUtf8(companion)).lexically_normal()));
+	return files;
+}
+
+Json AssetDatabase::NotesOf(AssetId id) const
+{
+	const File* const file = FindWhole(id);
+	assert(file);
+	Json notes = Json::MakeObject({{"path", file->Relative}, {"id", id.ToText()}});
+	if (file->Settings)
+	{
+		notes.Set("version", file->Settings->GetType().Version);
+		notes.Set("settings", ToJson(file->Settings->GetType(), file->Settings->Data()));
+	}
+	if (const auto parts = m_Parts.find(id); parts != m_Parts.end())
+	{
+		Json list = Json::MakeArray();
+		for (const AssetId part : parts->second)
+			list.Append(Json::MakeArray({Find(part)->Kind, Find(part)->Name}));
+		notes.Set("parts", std::move(list));
+	}
+	return notes;
+}
+
+std::vector<Error> AssetDatabase::OpenPack(std::shared_ptr<const Pack> pack, const Json& notes)
+{
+	Close();
+	m_Pack = std::move(pack);
+	std::vector<Error> problems;
+	const auto add = [&](const Json& one) -> Result<void>
+	{
+		const Json *const path = one.Find("path"), *const idText = one.Find("id");
+		if (!path || !path->IsString() || !idText || !idText->IsString() || !AssetId::Parse(idText->AsString()))
+			return Error{"the pack lists something that is no asset"};
+		File file;
+		file.Id = *AssetId::Parse(idText->AsString());
+		file.Relative = path->AsString();
+		file.Path = PathFromUtf8(file.Relative);
+		file.Importer = ImporterFor(file.Path);
+		if (!file.Importer)
+		{
+			m_Missing[file.Id] = NoImporterFor(file.Relative);
+			return Error{"cannot be read by anything here", file.Relative};
+		}
+		if (file.Importer->Settings)
+		{
+			const Json* const version = one.Find("version");
+			const Json* const settings = one.Find("settings");
+			file.Settings.emplace(*file.Importer->Settings);
+			if (version && version->IsInteger() && settings)
+				if (const Result<void> good = FromVersionedJson(*file.Importer->Settings, file.Settings->Data(),
+						static_cast<int>(version->AsInteger()), *settings, "settings");
+					!good)
+					return Error{good.GetError().Message, file.Relative};
+		}
+		const auto version = static_cast<uint32_t>(m_Revision);
+		m_Entries[file.Id] = {.Id = file.Id,
+			.Kind = file.Importer->Kind,
+			.Name = PathToUtf8(file.Path.stem()),
+			.Path = file.Relative,
+			.Version = version};
+		if (const Json* const parts = one.Find("parts"); parts && parts->IsArray())
+			for (const Json& part : parts->AsArray())
+			{
+				if (!part.IsArray() || part.AsArray().size() != 2 || !part.AsArray()[0].IsString() ||
+					!part.AsArray()[1].IsString())
+					return Error{"has parts in the pack's list that are none", file.Relative};
+				const std::string &kind = part.AsArray()[0].AsString(), &name = part.AsArray()[1].AsString();
+				const AssetId id = PartId(file.Id, kind, name);
+				m_Entries[id] = {
+					.Id = id, .Kind = kind, .Name = name, .Path = file.Relative, .Whole = file.Id, .Version = version};
+				m_Parts[file.Id].push_back(id);
+			}
+		m_Files.emplace(file.Relative, std::move(file));
+		return {};
+	};
+	if (notes.IsArray())
+		for (const Json& one : notes.AsArray())
+			if (const Result<void> good = add(one); !good)
+				problems.push_back(good.GetError());
+	for (Provided& provided : m_Providers)
+		if (const Result<void> good = ListProvided(provided); !good)
+			problems.push_back({provided.Name + " cannot be listed: " + good.GetError().Describe()});
+	return problems;
+}
+
+Result<std::filesystem::path> AssetDatabase::PathOf(const std::string& path) const
+{
+	const std::filesystem::path wanted = PathFromUtf8(path);
+	return m_Pack ? Result<std::filesystem::path>(wanted) : FindInside(m_Folder, wanted);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
 const AssetEntry* AssetDatabase::Find(AssetId id) const
 {
 	const auto found = m_Entries.find(id);
@@ -535,6 +639,13 @@ const AssetEntry* AssetDatabase::FindFile(std::string_view path) const
 {
 	const auto found = m_Files.find(std::string(path));
 	return found == m_Files.end() ? nullptr : Find(found->second.Id);
+}
+
+bool AssetDatabase::MayExport(AssetId id) const
+{
+	const AssetEntry* const entry = Find(id);
+	const auto from = entry ? std::ranges::find(m_Providers, entry->Provider, &Provided::Name) : m_Providers.end();
+	return from == m_Providers.end() || from->Source->MayExport();
 }
 
 std::vector<const AssetEntry*> AssetDatabase::All() const
@@ -620,8 +731,8 @@ Result<std::shared_ptr<const void>> AssetDatabase::Load(AssetId id, std::string_
 		if (!kept)
 		{
 			const File& file = m_Files.at(entry.Path);
-			Result<std::unique_ptr<AssetFile>> fresh =
-				file.Importer->Open({file.Path, file.Id, file.Settings ? file.Settings->Data() : nullptr});
+			Result<std::unique_ptr<AssetFile>> fresh = file.Importer->Open(
+				{file.Path, file.Id, file.Settings ? file.Settings->Data() : nullptr, m_Pack.get()});
 			if (!fresh)
 				return fresh.GetError();
 			kept = fresh.Take();
@@ -708,6 +819,8 @@ void AssetDatabase::Renew(AssetId id)
 
 bool AssetDatabase::FollowChanges(std::string_view kind, size_t most)
 {
+	if (m_Pack)
+		return false;
 	bool hasChanged = false;
 	std::string& last = m_Followed.try_emplace(std::string(kind)).first->second;
 	auto at = m_Files.upper_bound(last);

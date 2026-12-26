@@ -33,6 +33,8 @@ public:
 	// Null: there is nothing to draw into just now (the window is minimized). Call it again next frame.
 	nvrhi::IFramebuffer* Begin();
 	void Present();
+	// The graphics card is gone, or its driver has begun anew. Nothing can be drawn with this device any more.
+	bool IsLost() const { return m_IsLost; }
 	// Waits until the last picture has come to the screen, or the one before it where that is too late for the next one
 	// (ScreenPace). To be called before the mouse is asked for: Begin waits as well, but whoever has asked already
 	// shows where the mouse was then, and that is several pictures ago. False: the graphics card cannot tell, or the
@@ -47,6 +49,7 @@ private:
 	Swapchain(GraphicsDevice& device, const Window& window, const SwapchainDesc& desc);
 	Result<void> Make();
 	void Release();
+	const char* Note(int result); // Of Vulkan. The text for it.
 
 	GraphicsDevice& m_Device;
 	const Window& m_Window;
@@ -55,6 +58,7 @@ private:
 	nvrhi::Format m_Format = nvrhi::Format::UNKNOWN;
 	uvec2 m_Size{0, 0};
 	bool m_OutOfDate = false;
+	bool m_IsLost = false;
 };
 
 } // namespace Engine

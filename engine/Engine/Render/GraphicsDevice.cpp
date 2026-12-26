@@ -239,8 +239,14 @@ GraphicsDevice::~GraphicsDevice()
 	const VulkanFunctions& vk = *m_Functions;
 	if (m_Handles->Nvrhi)
 	{
-		m_Handles->Nvrhi->waitForIdle();
-		m_Handles->Nvrhi->runGarbageCollection();
+		try
+		{
+			m_Handles->Nvrhi->waitForIdle();
+			m_Handles->Nvrhi->runGarbageCollection();
+		}
+		catch (const std::exception&) // The device is lost. That is being told already, and must not end the program.
+		{
+		}
 	}
 	m_Device = nullptr;
 	m_Handles->Nvrhi = nullptr;

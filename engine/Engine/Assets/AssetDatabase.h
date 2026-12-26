@@ -5,6 +5,7 @@
 // both are renamed, moved and shared together. Should a file have been moved without it, it is found again by its
 // content.
 #include "Engine/Assets/Asset.h"
+#include "Engine/Assets/Pack.h"
 #include "Engine/Reflect/Value.h"
 
 #include <functional>
@@ -39,17 +40,35 @@ public:
 	// Told while Open looks at files, of which a large project has many: how many it has seen, and how many there are.
 	void FollowOpening(std::function<void(size_t done, size_t all)> follower) { m_Follower = std::move(follower); }
 	std::vector<Error> Refresh(); // The same again: finds what was added, changed, moved and deleted.
+	// Files that are no assets though they should be, as of the last time: their labels are damaged, or not all of the
+	// folder could be looked through.
+	const std::vector<Error>& LeftOut() const { return m_LeftOut; }
 	// Takes over what other programs saved into files of one kind, which has to be one that has a Content. Quick enough
 	// to be called all the time: each time it looks at no more than `most` files and goes on with the others the next
 	// time. True: something changed.
 	bool FollowChanges(std::string_view kind, size_t most);
 	void Close();
-	const std::filesystem::path& Folder() const { return m_Folder; }
+	const std::filesystem::path& Folder() const { return m_Folder; } // Empty: none is open, or a packed one.
+
+	// --- a packed project, as an exported game has it. It never changes, and nothing of it is looked for on the disk
+	// --- What a pack has to say about a file besides its bytes: its label, and what is in it, so that no file has to
+	// be opened to find that out.
+	Json NotesOf(AssetId file) const;
+	// The file and those that it does not work without, from the project's folder.
+	std::vector<std::string> FilesOf(AssetId file) const;
+	// `notes`: a list of what NotesOf gave. Returns what is wrong with single files.
+	std::vector<Error> OpenPack(std::shared_ptr<const Pack> pack, const Json& notes);
+	// What the open project's files are read from. Null: the disk.
+	const FileSource* Files() const { return m_Pack.get(); }
+	// The path that a script or a setting names, for whatever takes one together with Files().
+	Result<std::filesystem::path> PathOf(const std::string& path) const;
 	// Another number whenever anything may have changed.
 	uint64_t Revision() const override { return m_Revision; }
 
 	const AssetEntry* Find(AssetId id) const override;
 	const AssetEntry* FindFile(std::string_view path) const; // From the project's folder.
+	// What a provider has may belong to somebody else. All other assets are the project's or the engine's own.
+	bool MayExport(AssetId id) const;
 	// By path, each file followed by its parts; then what providers have, and what the engine brings.
 	std::vector<const AssetEntry*> All() const override;
 	// Whether it is there and of this kind; the message says what is wrong otherwise.
@@ -109,10 +128,12 @@ private:
 
 	std::list<AssetImporter> m_Importers; // Files point at them.
 	std::filesystem::path m_Folder;
+	std::shared_ptr<const Pack> m_Pack;
 	uint64_t m_Revision = 1;
 	std::map<std::string, std::string, std::less<>>
 		m_Followed;                      // The last file of each kind that FollowChanges looked at.
 	std::map<std::string, File> m_Files; // By their path in the project.
+	std::vector<Error> m_LeftOut;
 	std::unordered_map<AssetId, AssetEntry> m_Entries;
 	std::unordered_map<AssetId, std::vector<AssetId>> m_Parts;
 	std::unordered_map<AssetId, std::string> m_Missing; // Labels without an asset, and what became of their file.

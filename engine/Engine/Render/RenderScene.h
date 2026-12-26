@@ -45,6 +45,7 @@ struct RenderParticles
 	uint64_t World = 0; // and by the number of the world.
 	mat4 WorldFromLocal{1.0f};
 	const ParticleSource* Component = nullptr; // In the world, as above.
+	double Seconds = -1;                       // Its own, or between those of two steps. Below 0: it has not begun.
 	uint64_t Seed = 0;
 	uint32_t Order = 0;
 	std::optional<double> Shown; // Seconds after its beginning, whatever the component says: to look at it while no
@@ -53,6 +54,7 @@ struct RenderParticles
 
 struct RenderCharacter
 {
+	Entity Source = Entity::None;
 	mat4 WorldFromModel{1.0f};
 	std::shared_ptr<const Skeleton> Joints;
 	std::vector<mat4> Places; // Where the joints are, in the model.

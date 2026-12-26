@@ -1,5 +1,6 @@
 #include "Editor/SessionFixture.h"
 #include "Engine/Assets/BuiltIn.h"
+#include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Image.h"
 #include "Engine/Render/Components.h"
@@ -267,6 +268,91 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 		"into cells of one size");
 	CHECK(FailureOf("Sheet.Read", With(R"({"Texture": $1})", {BuiltInMesh("Cube").ToText()})).find("Texture") !=
 		  std::string::npos);
+}
+
+TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
+{
+	const Json made = Run("Sheet.Draw", R"({"Path": "Pictures/Slime.png", "Frames": [{"Rows": [".g.", "ggg"]},
+		{"Rows": ["...", "gäg"]}], "Colors": {"g": "#30c040", "ä": "#ffffff80"}, "Pivot": [0.5, 0]})");
+	CHECK_EQ(made.Find("Count")->AsInteger(), 2);
+	const std::string id = made.Find("Asset")->AsString();
+	const Result<std::shared_ptr<const Texture>> texture =
+		Editor->Assets().Load<Texture>(Editor->Assets().FindFile("Pictures/Slime.png")->Id);
+	REQUIRE(texture);
+	const Image& picture = (*texture)->Picture;
+	REQUIRE_EQ(picture.Width, 6);
+	REQUIRE_EQ(picture.Height, 2);
+	CHECK_EQ(int(picture.At(0, 0)[3]), 0);
+	CHECK_EQ(int(picture.At(1, 0)[1]), 0xc0);
+	CHECK_EQ(int(picture.At(4, 1)[3]), 0x80);
+	CHECK((*texture)->Settings.Filter == TextureFilter::Pixelated);
+	const Json sheet = Run("Sheet.Read", With(R"({"Texture": $1})", {id}));
+	CHECK_EQ(sheet.Find("Count")->AsInteger(), 2);
+	CHECK_EQ(sheet.Find("PixelsPerMetre")->AsReal(), 3); // A frame is a metre wide.
+
+	// Drawn again it is the same asset and keeps its clips.
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.Clips": [{"Name": "Hop", "Frames": [0, 1]}]}})", {id}));
+	const auto again = [&](const char* more)
+	{
+		return std::string(
+				   R"({"Path": "Pictures/Slime.png", "Frames": [{"Rows": ["r"]}], "Colors": {"r": "#ff0000"})") +
+			   more;
+	};
+	CHECK_NE(FailureOf("Sheet.Draw", again("}")).find("Overwrite: true"), std::string::npos);
+	CHECK_EQ(Run("Sheet.Draw", again(R"(, "PixelsPerMetre": 16, "Overwrite": true})")).Find("Asset")->AsString(), id);
+	CHECK_EQ(Run("Sheet.Read", With(R"({"Texture": $1})", {id})).Find("Clips")->AsArray().size(), 1);
+
+	// What belonged to the picture before does not get in the way, and what is refused changes nothing.
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.Border": [1, 0, 0, 0], "Sheet.Margin": [1, 1],
+		"Sheet.Spacing": [2, 2], "Sheet.Frames": []}})",
+						 {id}));
+	Run("Sheet.Draw", again(R"(, "Overwrite": true})"));
+	CHECK(Editor->Assets().Refresh().empty());
+	CHECK_EQ(Run("Sheet.Read", With(R"({"Texture": $1})", {id})).Find("Frames")->AsArray()[0].Find("Problem"), nullptr);
+	CHECK_EQ(
+		(*Editor->Assets().Load<Texture>(Editor->Assets().FindFile("Pictures/Slime.png")->Id))->Settings.Sheet.Border,
+		vec4(0));
+	CHECK_NE(FailureOf("Sheet.Draw", again(R"(, "PixelsPerMetre": 200000, "Overwrite": true})")).find("PixelsPerMetre"),
+		std::string::npos);
+	CHECK(Editor->Assets().Refresh().empty());
+
+	// More than a row of sixteen goes on below.
+	std::string frames;
+	for (int i = 0; i < 18; i++)
+		frames += std::string(i ? ", " : "") + R"({"Rows": [")" + (i == 17 ? "x" : ".") + "\"]}";
+	Run("Sheet.Draw", R"({"Path": "Many.png", "Frames": [)" + frames + R"(], "Colors": {"x": "#ffffff"}})");
+	const Result<Image> many = LoadPng(Folder / "Game/Many.png");
+	REQUIRE(many);
+	CHECK_EQ(many->Width, 16);
+	CHECK_EQ(int(many->At(1, 1)[3]), 255);
+
+	// Fewer are in a row where sixteen would not fit.
+	std::string wide;
+	for (int i = 0; i < 14; i++)
+		wide += std::string(i ? ", " : "") + R"({"Rows": [")" + std::string(300, i == 13 ? 'x' : '.') + "\"]}";
+	Run("Sheet.Draw", R"({"Path": "Wide.png", "Frames": [)" + wide + R"(], "Colors": {"x": "#ffffff"}})");
+	const Result<Image> two = LoadPng(Folder / "Game/Wide.png");
+	REQUIRE(two);
+	CHECK_EQ(two->Width, 13 * 300);
+	CHECK_EQ(two->Height, 2);
+	CHECK_EQ(int(two->At(299, 1)[3]), 255);
+	CHECK_EQ(int(two->At(300, 1)[3]), 0);
+
+	const auto failure = [&](const std::string& frame, const std::string& colors)
+	{
+		return FailureOf("Sheet.Draw",
+			R"({"Path": "New.png", "Frames": [{"Rows": ["a"]}, )" + frame + R"(], "Colors": )" + colors + "}");
+	};
+	CHECK_EQ(
+		failure(R"({"Rows": ["b"]})", R"({"a": "#000000"})"), "Frames[1].Rows[0] has a 'b', which is not in Colors");
+	CHECK_EQ(failure(R"({"Rows": ["aa"]})", R"({"a": "#000000"})"),
+		"Frames[1].Rows[0] has 2 letters, and not 1 as the first row");
+	CHECK_EQ(failure(R"({"Rows": ["a", "a"]})", R"({"a": "#000000"})"),
+		"Frames[1] has 2 rows, but the first one has 1. All have to be of one size");
+	CHECK_EQ(failure(R"({"Rows": ["a"]})", R"({"a": "red"})"),
+		"Colors.a has to be as \"#3b2f2f\", or \"#3b2f2f80\" with the opacity last");
+	CHECK_EQ(failure(R"({"Rows": ["a"]})", R"({"aa": "#000000"})"), "Colors has 'aa', which is not one letter");
+	CHECK_FALSE(std::filesystem::exists(Folder / "Game/New.png"));
 }
 
 TEST_CASE_FIXTURE(SpriteFixture, "A click finds what is drawn on top, and nothing where a picture is empty")

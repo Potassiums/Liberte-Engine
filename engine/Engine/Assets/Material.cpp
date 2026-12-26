@@ -55,10 +55,11 @@ void Describe(StructBuilder<Material>& type)
 	type.Field("Turn", &Material::Turn, {.Note = "Of the textures, clockwise", .Unit = "degrees"});
 }
 
-Result<Material> LoadMaterialFile(const std::filesystem::path& path)
+Result<Material> LoadMaterialFile(const std::filesystem::path& path, const FileSource* from)
 {
 	Material material;
-	if (const Result<void> good = LoadContentFile(path, Material::s_AssetKind, TypeOf<Material>(), &material); !good)
+	if (const Result<void> good = LoadContentFile(path, Material::s_AssetKind, TypeOf<Material>(), &material, from);
+		!good)
 		return good.GetError();
 	return material;
 }
@@ -74,13 +75,14 @@ namespace
 class MaterialFile : public AssetFile
 {
 public:
-	explicit MaterialFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit MaterialFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
-		Result<Material> material = LoadMaterialFile(m_Path);
+		Result<Material> material = LoadMaterialFile(m_Path, m_Files);
 		if (!material)
 			return material.GetError();
 		return std::shared_ptr<const void>(std::make_shared<Material>(material.Take()));
@@ -88,6 +90,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -97,7 +100,7 @@ AssetImporter MakeMaterialImporter()
 	return {.Kind = Material::s_AssetKind,
 		.Extensions = {".material"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<MaterialFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<MaterialFile>(source)); },
 		.Content = &TypeOf<Material>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content) -> Result<void>
 		{

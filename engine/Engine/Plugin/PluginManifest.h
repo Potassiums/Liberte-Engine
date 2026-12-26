@@ -28,6 +28,9 @@ struct PluginManifest
 	std::string Runtime;   // The names of its modules, without ending. Either may be empty, not both.
 	std::string Editor;
 	std::vector<PluginNeed> Requires;
+	// What an exported game needs of it besides the module: files and folders in the plugin's. "<platform>" stands for
+	// the folder's name in bin/ that this computer's modules are in.
+	std::vector<std::string> GameFiles;
 };
 void Describe(StructBuilder<PluginManifest>& type);
 

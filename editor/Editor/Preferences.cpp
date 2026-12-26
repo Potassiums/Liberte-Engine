@@ -149,6 +149,7 @@ void Describe(StructBuilder<KnownProject>& type)
 	type.Field("Folder", &KnownProject::Folder, {.Note = "Its whole path"});
 	type.Field("Name", &KnownProject::Name);
 	type.Field("LastScene", &KnownProject::LastScene, {.Note = "From its folder"});
+	type.Field("ExportFolder", &KnownProject::ExportFolder, {.Note = "Of its game, the last time: the whole path"});
 	type.Field("Opened", &KnownProject::Opened, {.Note = "The last time, in seconds since 1970", .Min = 0});
 	type.Field("Marks", &KnownProject::Marks, {.Note = "How its folders look in the Content Browser"});
 	type.Field("Favorites", &KnownProject::Favorites, {.AssetKind = AnyAssetKind});

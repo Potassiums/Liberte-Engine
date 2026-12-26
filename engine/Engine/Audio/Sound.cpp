@@ -17,8 +17,9 @@ constexpr size_t PartFrames = 16384;
 class SoundFile : public AssetFile
 {
 public:
-	SoundFile(const AssetSource& source, uint64_t size)
-		: m_Place{source.Path, 0, size},
+	SoundFile(const AssetSource& source, FilePart place)
+		: m_Name(PathToUtf8(source.Path)),
+		  m_Place(std::move(place)),
 		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->Reading)
 	{
 	}
@@ -74,7 +75,7 @@ public:
 private:
 	static constexpr double s_LongestStreamed = 24 * 3600;
 
-	Error Failure(std::string message) const { return {std::move(message), PathToUtf8(m_Place.Path)}; }
+	Error Failure(std::string message) const { return {std::move(message), m_Name}; }
 	Result<std::shared_ptr<const void>> Empty() const { return Failure("has no sound in it"); }
 
 	static uint64_t Count(SoundDecoder& decoder)
@@ -86,7 +87,8 @@ private:
 		return count;
 	}
 
-	SoundPlace m_Place;
+	std::string m_Name;
+	FilePart m_Place;
 	SoundReading m_Reading;
 };
 
@@ -113,11 +115,10 @@ AssetImporter MakeSoundImporter()
 		.Settings = &TypeOf<SoundSettings>(),
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
 		{
-			std::error_code code;
-			const uint64_t size = std::filesystem::file_size(source.Path, code);
-			if (code)
-				return Error{"cannot be read: " + code.message(), PathToUtf8(source.Path)};
-			return std::unique_ptr<AssetFile>(std::make_unique<SoundFile>(source, size));
+			Result<FilePart> place = PlaceOfFile(source.Path, source.Files);
+			if (!place)
+				return place.GetError();
+			return std::unique_ptr<AssetFile>(std::make_unique<SoundFile>(source, place.Take()));
 		}};
 }
 

@@ -96,8 +96,9 @@ curve there goes along the particle's life; at the start, and for the Rate, alon
 ## The clock
 
 The particles are not in the scene and not in the game: the game only moves a clock in the component. The renderer moves the
-particles to where that clock is, in steps of 1/60 s, when it draws them. So a game without a picture costs nothing for them,
-and an effect that nobody sees (`Reach`) is neither drawn nor moved.
+particles to where that clock is, in steps of 1/60 s, when it draws them, and what is left of the time is drawn as a part of
+a step. While a game is played the clock is that of the moment between two steps which the picture shows (`RENDERER.md`). So a
+game without a picture costs nothing for them, and an effect that nobody sees (`Reach`) is neither drawn nor moved.
 
 Everything about a particle follows from its number, the seed and the time: which number it has, how many there are at a time
 (`EmitterSchedule`), and every random value (a hash of number, channel and seed). So a renderer that sees an effect for the

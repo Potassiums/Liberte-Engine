@@ -6,6 +6,7 @@ viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in
 Animation page, the Interface page, the VFX page and the project's settings. Of milestone 4A, 2D, everything is done that needs
 no brushes.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
+Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D.
 
 ## What works
 
@@ -37,7 +38,7 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 159 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+- 162 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
   particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, history, playing,
   physics, sounds, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for every one of them over
   the wire.
@@ -313,9 +314,22 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - 201 tests without a card, 110 of them about the page with a made-up mouse; 20 draw, and their new reference pictures were looked
   at before they were accepted. **The user has begun to use the page with a real mouse**; no real gamepad was tried.
 
-## What is missing from milestones 0 to 3B
+**Exported games** (`EXPORT.md` says what goes along, how a game is tried without a window and what the limits are)
+- **File > Export Game...** or one command makes a folder with a program that is played without the editor: under the game's name and
+  with its picture, all scenes and assets in one packed file, and the plugins without their editor parts.
+- What keeps a game from being played is said before anything is written, all at once. The new folder takes the place of the old one
+  only when the game in it has been opened once from end to end, and what somebody else put beside it stays.
+- An exported game can be played from a recording, unseen and faster than real time, and tells what became of it. It gives the same
+  as in the editor, step for step, and the same picture.
+- **Three games were made with nothing but the automation interface**, exported and played from their title to their end by a program
+  that presses keys: falling blocks, a figure in 3D that pushes and jumps its way over islands, and a flat game with a fox. All
+  their pictures and sounds were made by commands too. Every test run makes them anew.
+- On a screen that shows more than 60 pictures a second everything moves smoothly between two steps of the game, also in the
+  editor's viewport (`RENDERER.md`).
+- Not tried: a computer that never had Visual Studio or this project on it. What a game needs was read from the programs' own lists of
+  libraries. What happens when the graphics driver stops while a game runs is only compiled.
 
-Of the brief's list for the automation interface, export comes with what it is about (6).
+## What is missing from milestones 0 to 3B
 
 - **Of the window**: wireframe, a game in a window of its own, small pictures of assets, brushes for tile maps, and what
   plugins can add to it. None of these has a button until it works. A game cannot say itself yet whether it wants the
@@ -323,8 +337,7 @@ Of the brief's list for the automation interface, export comes with what it is a
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's
-  materials do not have themselves (`SHADERS.md`). Exported games will need `.Shaders` packed with them (6).
-
+  materials do not have themselves (`SHADERS.md`).
 - **Linux** is postponed (the user, 22 December 2026). Its one CI run stopped while compiling the engine: GCC's
   `-Wmissing-field-initializers` objects to `Error{"text"}`, and warnings are errors. That may be a matter of one option in
   `ApplyProjectOptions`; what comes after it is not known. **macOS** is postponed for want of a shader compiler and has never
@@ -334,17 +347,18 @@ Of the brief's list for the automation interface, export comes with what it is a
 - **Of animation**: layers for a part of the body, clips that are added on top, inverse kinematics of more than two bones,
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
 - **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
-  them as limits. Its place in exported games comes with those (6).
-- **Of 2D**: brushes and the cutting of sheets by hand in the window (4), the two proof games (7).
+  them as limits.
+- **Of 2D**: brushes and the cutting of sheets by hand in the window (4).
   Normal maps on sprites and shadows from them are limits, not plans.
-- **Pictures between two steps of a game.** Things are drawn where the last step of 1/60 s left them. Moving them on smoothly
-  for faster screens comes with the editor's viewport (4), where it can be seen.
 - **Of a game's interface**: lists that scroll, fields to type into, sliders ready made, words of another colour in a text,
   writing from right to left (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lamps, emitters that follow others, modules of the user's own (`PARTICLES.md`).
   The brief asks for none of them.
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
-  (`AUDIO.md`). `runtime` has to open the speakers once it plays games (6), and to close when a script says `Game.Quit`.
+  (`AUDIO.md`).
+- **Of exported games**: pictures in a form for graphics cards, which would take less memory and load faster; an installer; a
+  place where scripts can keep how far a player has come. The brief asks for none of them. Exporting for Linux and macOS waits
+  for the engine there.
 - UndefinedBehaviorSanitizer: MSVC has none. It waits for Linux.
 - **A real gamepad** has not been tried. The conversion of what GLFW reports is tested, reading it from GLFW is only
   compiled.
@@ -353,7 +367,7 @@ Of the brief's list for the automation interface, export comes with what it is a
 
 1. The rest of milestone 4: what plugins can add to the window, and what is listed above.
 2. The rest of 4A: painting tiles and cutting sheets in that window.
-3. Exporting a game (6), and the games that prove it (7).
+3. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
 
 ## Questions for the user
 

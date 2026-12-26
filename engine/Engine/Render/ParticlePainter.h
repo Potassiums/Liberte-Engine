@@ -82,7 +82,7 @@ private:
 		int64_t Tick = 0;                 // Of the source's time, up to which its particles were moved.
 		std::deque<uint64_t> Made;        // How many there had been after each of the last ticks, up to this one.
 		float LongestLife = 0;
-		mat4 Place{1.0f};  // Where the source was then.
+		mat4 Place{1.0f};  // Where the source was at that tick.
 		double Metres = 0; // Not yet enough for another particle.
 		uint64_t LastUse = 0;
 	};
@@ -93,8 +93,9 @@ private:
 	// `isExact`: it may have no more than that. `keeps`: its particles go on.
 	bool MakeRoom(State& state, uint32_t wanted, bool isExact, bool keeps);
 	void Begin(State& state, const EmitterSchedule& schedule, const RenderParticles& source, int64_t tick);
+	static mat4 PlaceAt(const State& state, const mat4& now, double seconds, int64_t tick);
 	void Advance(State& state, const EmitterSchedule& schedule, const ParticleEmitter& emitter,
-		const RenderParticles& source, int64_t tick);
+		const ParticleSource& component, const mat4& place, int64_t tick);
 	void AddLook(const ParticleEmitter& emitter, const RenderParticles& source, Shaders::ParticleEmitterData& data,
 		uint32_t count, const Bounds& box, RenderAssets& assets);
 	void DropUnused();

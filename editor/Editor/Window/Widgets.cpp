@@ -1243,4 +1243,35 @@ bool BeginBubbleMenu(const char* id, ImVec2 low, ImVec2 high)
 	return true;
 }
 
+bool QuestionField(const char* label, std::string& text, const char* hint, float reservedAtRight)
+{
+	ImGui::TextDisabled("%s", label);
+	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - reservedAtRight);
+	return ImGui::InputTextWithHint(
+		std::format("##{}", label).c_str(), hint, &text, ImGuiInputTextFlags_EnterReturnsTrue);
+}
+
+void ProblemLine(const std::string& problem)
+{
+	if (problem.empty())
+		return;
+	ImGui::PushStyleColor(ImGuiCol_Text, s_Colors.Bad);
+	ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+	ImGui::TextUnformatted(problem.c_str());
+	ImGui::PopTextWrapPos();
+	ImGui::PopStyleColor();
+}
+
+void DrawWait(const std::string& text)
+{
+	const ImVec2 middle = ImGui::GetMainViewport()->GetCenter();
+	const ImVec2 half(std::ceil(TextWidth(text) / 2) + Pixels(28), Pixels(26));
+	const ImVec2 low(std::floor(middle.x - half.x), std::floor(middle.y - half.y)),
+		high(std::floor(middle.x + half.x), std::floor(middle.y + half.y));
+	ImDrawList* list = ImGui::GetForegroundDrawList();
+	list->AddRectFilled(low, high, s_Colors.Popup, Pixels(6));
+	list->AddRect(low, high, s_Colors.Edge, Pixels(6), 1.0f);
+	TextIn(list, low, high, text, s_Colors.Bright, 0.5f);
+}
+
 } // namespace Engine::Editor::Ui

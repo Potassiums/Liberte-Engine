@@ -242,6 +242,26 @@ TEST_CASE_FIXTURE(ProgramFixture, "An agent makes a scene with sounds and learns
 	}
 }
 
+TEST_CASE_FIXTURE(ProgramFixture, "What a plugin prints does not get between the answers")
+{
+	const std::filesystem::path game = Folder / "Game";
+	{
+		Agent agent({"--mcp", "--plugins", TEST_PLUGINS}, false);
+		agent.Use("Project_Create", std::format(R"({{"Folder":{}}})", Quote(game)));
+		agent.Use("Plugin_Use", R"({"Plugin": "example.buoys"})"); // Which prints when it starts.
+		CHECK_EQ(agent.Use("Plugin_Read", R"({"Plugin": "example.buoys"})").Find("Components")->AsArray().size(), 1);
+		agent.Use("Project_Save");
+		agent.Use("Editor_Quit");
+		CHECK_EQ(agent.Program().WaitForEnd(), 0);
+	}
+	Tests::ChildProcess headless(
+		EDITOR_PROGRAM, {"--headless", "--plugins", TEST_PLUGINS, "--project", PathToUtf8(game)});
+	const std::string line = headless.ReadLine();
+	const Result<Json> where = ReadJson(line);
+	REQUIRE_MESSAGE(where.IsOk(), "'", line, "'");
+	CHECK(where->Find("Url")->AsString().starts_with("http://127.0.0.1:"));
+}
+
 TEST_CASE_FIXTURE(ProgramFixture, "Several programs use one running editor")
 {
 	Tests::ChildProcess editor(EDITOR_PROGRAM, {"--headless"});

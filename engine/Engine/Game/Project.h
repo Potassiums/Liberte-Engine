@@ -26,11 +26,23 @@ struct PluginUse
 };
 void Describe(StructBuilder<PluginUse>& type);
 
+// The window of an exported game. Its title is the project's name.
+struct WindowSettings
+{
+	int Width = 1280, Height = 720;
+	bool IsFullScreen = false;
+	bool IsResizable = true;
+	bool VerticalSync = true;
+	AssetId Icon;
+};
+void Describe(StructBuilder<WindowSettings>& type);
+
 struct ProjectSettings
 {
 	std::string Name;
 	std::string StartScene;
 	int StepsPerSecond = 60;
+	WindowSettings Window;
 	InputMap Input;
 	std::vector<CollisionLayer> CollisionLayers;
 	AudioSettings Audio;
@@ -44,8 +56,13 @@ struct ProjectFile
 	std::string EngineVersion; // Of the engine that wrote it. Empty: one that did not say so yet.
 };
 
-Result<ProjectFile> ReadProjectFile(const std::filesystem::path& path);
+Result<ProjectFile> ReadProjectFile(const std::filesystem::path& path, const FileSource* from = nullptr);
 Result<ProjectSettings> LoadProjectFile(const std::filesystem::path& path); // Without the rest.
+Json MakeProjectFile(const ProjectSettings& settings);                      // What is in the file.
 Result<void> SaveProjectFile(const std::filesystem::path& path, const ProjectSettings& settings);
+
+// All scenes that lie in a project, by their paths from its folder. As with assets, folders that begin with a dot and
+// that of plugins do not count. It looks through the whole folder, so not in every picture.
+std::vector<std::string> FindScenes(const std::filesystem::path& project);
 
 } // namespace Engine

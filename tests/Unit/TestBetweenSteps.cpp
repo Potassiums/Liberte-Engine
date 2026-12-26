@@ -1,0 +1,322 @@
+#include "Engine/Assets/AssetDatabase.h"
+#include "Engine/Game/EngineTypes.h"
+#include "Engine/Game/Simulation.h"
+#include "Engine/Render/BetweenSteps.h"
+#include "Engine/Render/SceneRenderer.h"
+#include "Engine/World/ComponentRegistry.h"
+#include "Engine/World/Transform.h"
+
+#include <doctest/doctest.h>
+
+using namespace Engine;
+
+TEST_SUITE_BEGIN("BetweenSteps");
+
+namespace
+{
+
+struct Stage
+{
+	Stage()
+		: Content(Components),
+		  Player(Assets)
+	{
+	}
+	static Transform At(vec3 place, vec3 degrees = vec3(0), vec3 scale = vec3(1))
+	{
+		return {place, FromEulerDegrees(degrees), scale};
+	}
+	Entity Add(const char* name, const Transform& place)
+	{
+		const Entity entity = Content.Create(name);
+		Content.Add<Transform>(entity, place);
+		Content.Add<MeshRenderer>(entity, {AssetId{5}, {}, true});
+		return entity;
+	}
+	void Put(Entity entity, const Transform& place) { *Content.TryGet<Transform>(entity) = place; }
+	// The scene as it is seen `share` of the way from the step before to this one.
+	const RenderScene& See(uint64_t step, double share, Entity eye = Entity::None)
+	{
+		GatherScene(Content, Player, Scene);
+		View = {};
+		View.Clock = static_cast<double>(step) / 60;
+		if (eye != Entity::None)
+			View.Eye = CameraOf(Content, eye, Player);
+		Steps.Place(Scene, View, {.World = Content.Number(), .Step = step, .Share = share, .Eye = eye});
+		return Scene;
+	}
+	mat4 PlaceOf(Entity entity) const
+	{
+		for (const RenderThing& thing : Scene.Things)
+			if (thing.Source == entity)
+				return thing.WorldFromLocal;
+		FAIL("it is not in the scene");
+		return {};
+	}
+	float X(Entity entity) const { return PlaceOf(entity)[3].x; }
+
+	struct All : ComponentRegistry
+	{
+		All() { AddEngineComponents(*this); }
+	} Components;
+	World Content;
+	AssetDatabase Assets;
+	AnimationPlayer Player;
+	RenderScene Scene;
+	RenderView View;
+	BetweenSteps Steps;
+};
+
+} // namespace
+
+TEST_CASE("A picture shows things on their way from one step to the next")
+{
+	Stage stage;
+	const Entity cart = stage.Add("Cart", Stage::At({0, 0, 0})), rock = stage.Add("Rock", Stage::At({7, 0, 0}));
+	stage.See(1, 0.5);
+	CHECK_EQ(stage.X(cart), 0); // Nothing is known of where it came from.
+	stage.Put(cart, Stage::At({0.4f, 0, 0}));
+	stage.See(2, 0.25);
+	CHECK_EQ(stage.X(cart), doctest::Approx(0.1f));
+	CHECK_EQ(stage.X(rock), 7);
+	CHECK_EQ(stage.View.Clock, doctest::Approx(1.25 / 60));
+	stage.See(2, 0.75); // The same step again, on a faster screen.
+	CHECK_EQ(stage.X(cart), doctest::Approx(0.3f));
+	stage.See(2, 1);
+	CHECK_EQ(stage.X(cart), 0.4f);
+
+	// On a slower one there are several steps between two pictures.
+	stage.Put(cart, Stage::At({1.6f, 0, 0}));
+	stage.See(5, 0.5); // 2.5 of the 3 steps.
+	CHECK_EQ(stage.X(cart), doctest::Approx(1.4f));
+	CHECK_EQ(stage.View.Clock, doctest::Approx(4.5 / 60));
+}
+
+TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")
+{
+	Stage stage;
+	const Entity wheel = stage.Add("Wheel", Stage::At({0, 0, 0}, {0, 0, 0}, {2, 1, 1}));
+	const Entity gone = stage.Add("Gone", Stage::At({1, 0, 0}));
+	const Entity cart = stage.Add("Cart", Stage::At({0, 0, 0}));
+	stage.See(1, 0);
+	stage.Put(wheel, Stage::At({0, 0, 0}, {0, 80, 0}, {2, 1, 1}));
+	stage.Put(cart, Stage::At({0.5f, 0, 0}));
+	stage.Content.Destroy(gone);
+	const Entity late = stage.Add("Late", Stage::At({9, 0, 0})); // Has the place of the other now.
+	stage.See(2, 0.5);
+	const mat4 half = ToMatrix({.Rotation = FromEulerDegrees({0, 40, 0}), .Scale = {2, 1, 1}});
+	const mat4 seen = stage.PlaceOf(wheel);
+	for (int column = 0; column < 4; column++)
+		CHECK_LT(glm::distance(seen[column], half[column]), 1e-5f);
+	CHECK_EQ(stage.X(cart), doctest::Approx(0.25f));
+	CHECK_EQ(stage.X(late), 9);
+
+	stage.Put(wheel, Stage::At({0, 0, 0}, {0, 80, 0}, {-2, 1, 1})); // Mirrored: there is no way to that.
+	stage.See(3, 0.5);
+	CHECK_EQ(stage.PlaceOf(wheel), ToMatrix({.Rotation = FromEulerDegrees({0, 80, 0}), .Scale = {-2, 1, 1}}));
+}
+
+TEST_CASE("What is put elsewhere is not seen on the way, and what gets faster is")
+{
+	Stage stage;
+	const Entity figure = stage.Add("Figure", Stage::At({0, 0, 0})), stone = stage.Add("Stone", Stage::At({0, 0, 0}));
+	float at = 0, speed = 0.3f;
+	stage.See(1, 0);
+	for (uint64_t step = 2; step < 9; step++, speed *= 2) // Up to 19 m in a step.
+	{
+		stage.Put(stone, Stage::At({at += speed, 0, 0}));
+		stage.Put(figure, Stage::At({0.1f * static_cast<float>(step), 0, 0}));
+		stage.See(step, 0.5);
+		CHECK_EQ(stage.X(stone), doctest::Approx(at - speed / 2));
+		CHECK_EQ(stage.X(figure), doctest::Approx(0.1f * static_cast<float>(step) - (step == 2 ? 0.1f : 0.05f)));
+	}
+	stage.Put(figure, Stage::At({-30, 0, 0}));
+	stage.See(9, 0.5);
+	CHECK_EQ(stage.X(figure), -30);
+}
+
+TEST_CASE("Ground that begins anew is not seen on its way back, but a ball that bounces is")
+{
+	Stage stage;
+	const Entity slow = stage.Add("Slow", Stage::At({0, 0, 0})), fast = stage.Add("Fast", Stage::At({0, 0, 0}));
+	const Entity ball = stage.Add("Ball", Stage::At({0, 2, 0}));
+	struct Ground
+	{
+		Entity Of;
+		float Speed;
+		float At = 0;
+		int Times = 0;
+	};
+	std::vector<Ground> grounds{{slow, 0.08f}, {fast, 0.3f}};
+	float height = 2, speed = -0.3f;
+	stage.See(1, 0);
+	for (uint64_t step = 2; step < 40; step++)
+	{
+		std::vector<float> expected;
+		for (Ground& ground : grounds)
+		{
+			const float before = ground.At;
+			ground.At -= ground.Speed;
+			const bool isAnew = ground.At <= -1;
+			ground.At += isAnew ? 1.0f : 0.0f;
+			ground.Times += isAnew;
+			expected.push_back(isAnew ? ground.At : (before + ground.At) / 2);
+			stage.Put(ground.Of, Stage::At({ground.At, 0, 0}));
+		}
+		const float before = height;
+		if (height + speed < 0)
+			speed = 0.25f;
+		height += speed;
+		stage.Put(ball, Stage::At({0, height, 0}));
+		stage.See(step, 0.5);
+		for (size_t i = 0; i < grounds.size(); i++)
+			CHECK_EQ(stage.X(grounds[i].Of), doctest::Approx(expected[i]));
+		CHECK_EQ(stage.PlaceOf(ball)[3].y, doctest::Approx((before + height) / 2));
+	}
+	CHECK_EQ(grounds[0].Times, 3);
+	CHECK_EQ(grounds[1].Times, 11);
+}
+
+TEST_CASE("What is shot is on its way from its first step on")
+{
+	Stage stage;
+	stage.See(1, 0.5);
+	const Entity shot = stage.Add("Shot", Stage::At({0, 0, 0}));
+	stage.See(2, 0.5);
+	CHECK_EQ(stage.X(shot), 0);
+	for (uint64_t step = 3; step < 6; step++)
+	{
+		const float at = 1.6f * static_cast<float>(step - 2);
+		stage.Put(shot, Stage::At({at, 0, 0}));
+		stage.See(step, 0.5);
+		CHECK_EQ(stage.X(shot), doctest::Approx(at - 0.8f));
+	}
+}
+
+TEST_CASE("A camera that is turned round at once does not look to the side on the way")
+{
+	Stage stage;
+	const Entity eye = stage.Content.Create("Eye");
+	stage.Content.Add<Transform>(eye, Stage::At({0, 1, 0}));
+	stage.Content.Add<Camera>(eye);
+	stage.See(1, 0.5, eye);
+	stage.Put(eye, Stage::At({0, 1, 0}, {0, 180, 0}));
+	stage.See(2, 0.5, eye);
+	CHECK_LT(glm::distance(stage.View.Eye.Rotation * vec3(0, 0, -1), vec3(0, 0, 1)), 1e-5f);
+}
+
+TEST_CASE("Two lights of one entity do not disturb each other")
+{
+	Stage stage;
+	const Entity both = stage.Content.Create("Both");
+	stage.Content.Add<Transform>(both, Stage::At({0, 0.5f, 0}, {-50, 30, 0}));
+	stage.Content.Add<DirectionalLight>(both);
+	stage.Content.Add<PointLight>(both);
+	std::vector<vec3> directions;
+	for (uint64_t step = 1; step < 4; step++)
+	{
+		const RenderScene& scene = stage.See(step, 0.5);
+		REQUIRE_EQ(scene.Lights.size(), 2);
+		CHECK_EQ(scene.Lights[1].Position, vec3(0, 0.5f, 0));
+		directions.push_back(scene.Lights[0].Direction);
+	}
+	CHECK_LT(glm::distance(directions[0], FromEulerDegrees({-50, 30, 0}) * vec3(0, 0, -1)), 1e-5f);
+	CHECK_EQ(directions[1], directions[0]);
+	CHECK_EQ(directions[2], directions[0]);
+}
+
+TEST_CASE("What a game keeps on the pixels of its pictures stays on them between two steps")
+{
+	Stage stage;
+	const Entity eye = stage.Content.Create("Eye"), figure = stage.Content.Create("Figure");
+	const Entity cloud = stage.Content.Create("Cloud");
+	const float pixel = 1.0f / 16;
+	stage.Content.Add<Camera>(eye, {.Kind = Projection::Orthographic, .Height = 9, .PixelsPerMetre = 16});
+	stage.Content.Add<SpriteRenderer>(figure);
+	stage.Content.Add<SpriteRenderer>(cloud);
+	for (const Entity entity : {eye, figure, cloud})
+		stage.Content.Add<Transform>(entity);
+	for (int step = 1; step < 12; step++)
+	{
+		// Three and a half steps to the left of the middle, so that some of it is below 0.
+		const float x = static_cast<float>(step * 3 - 14) * pixel;
+		stage.Put(eye, Stage::At({x + 7 * pixel, -2 * pixel, 5}));
+		stage.Put(figure, Stage::At({x, -2 * pixel, 0}));
+		stage.Put(cloud, Stage::At({0.01f * static_cast<float>(step), 0, 0}));
+		for (const double share : {0.0, 0.2, 0.5, 0.8})
+		{
+			const RenderScene& scene = stage.See(static_cast<uint64_t>(step), share, eye);
+			REQUIRE_EQ(scene.Flats.size(), 2);
+			const float at = scene.Flats[0].WorldFromLocal[3].x / pixel;
+			CHECK_EQ(at, std::round(at));
+			CHECK_EQ(stage.View.Eye.Position.x / pixel, at + 7);
+			if (step > 1)
+				CHECK_EQ(scene.Flats[1].WorldFromLocal[3].x, doctest::Approx(0.01 * (step - 1 + share)).epsilon(1e-4));
+		}
+	}
+}
+
+TEST_CASE("Particles are moved between two steps as their source is, but not back to the time before it began anew")
+{
+	Stage stage;
+	const Entity source = stage.Content.Create("Sparks");
+	stage.Content.Add<Transform>(source);
+	stage.Content.Add<ParticleSource>(source, {.Effect = AssetId{6}, .Seconds = -1});
+	const auto seconds = [&](uint64_t step, double at, uint32_t round)
+	{
+		ParticleSource& component = *stage.Content.TryGet<ParticleSource>(source);
+		component.Seconds = at;
+		component.Round = round;
+		const RenderScene& scene = stage.See(step, 0.25);
+		REQUIRE_EQ(scene.Particles.size(), 1);
+		return scene.Particles[0].Seconds;
+	};
+	CHECK_EQ(seconds(1, -1, 0), -1);
+	CHECK_EQ(seconds(2, 2, 0), 2); // It has just begun, and is over there already.
+	CHECK_EQ(seconds(3, 2.4, 0), doctest::Approx(2.1));
+	CHECK_EQ(seconds(4, 0.4, 1), 0.4);
+	CHECK_EQ(seconds(5, 0.8, 1), doctest::Approx(0.5));
+}
+
+TEST_CASE("Cameras, lights and sprites are on their way too, but not from one camera to another")
+{
+	Stage stage;
+	const Entity eye = stage.Content.Create("Eye"), other = stage.Content.Create("Other");
+	stage.Content.Add<Transform>(eye, Stage::At({0, 0, 5}));
+	stage.Content.Add<Camera>(eye, {.FieldOfView = 60});
+	stage.Content.Add<Transform>(other, Stage::At({0, 9, 5}));
+	stage.Content.Add<Camera>(other);
+	stage.Content.Add<SpotLight>(eye);
+	stage.Content.Add<SpriteRenderer>(eye);
+	stage.See(1, 0, eye);
+	stage.Put(eye, Stage::At({0, 1, 5}, {0, 60, 0}));
+	stage.Content.TryGet<Camera>(eye)->FieldOfView = 40;
+	const RenderScene& scene = stage.See(2, 0.5, eye);
+	CHECK_LT(glm::distance(stage.View.Eye.Position, vec3(0, 0.5f, 5)), 1e-6f);
+	CHECK_LT(glm::distance(stage.View.Eye.Rotation * vec3(0, 0, -1), vec3(-0.5f, 0, -0.8660254f)), 1e-6f);
+	CHECK_EQ(stage.View.Eye.Lens.FieldOfView, doctest::Approx(50));
+	REQUIRE_EQ(scene.Lights.size(), 1);
+	CHECK_LT(glm::distance(scene.Lights[0].Position, vec3(0, 0.5f, 5)), 1e-6f);
+	CHECK_LT(glm::distance(scene.Lights[0].Direction, vec3(-0.5f, 0, -0.8660254f)), 1e-5f);
+	REQUIRE_EQ(scene.Flats.size(), 1);
+	CHECK_EQ(scene.Flats[0].WorldFromLocal[3].y, doctest::Approx(0.5f));
+	stage.See(3, 0.5, other);
+	CHECK_EQ(stage.View.Eye.Position, vec3(0, 9, 5));
+}
+
+TEST_CASE("Another world has nothing to do with the one before, and neither has a game that begins again")
+{
+	Stage stage, next;
+	const Entity cart = stage.Add("Cart", Stage::At({0, 0, 0})), same = next.Add("Cart", Stage::At({0.5f, 0, 0}));
+	stage.See(1, 0);
+	std::swap(stage.Steps, next.Steps);
+	next.See(2, 0.5);
+	CHECK_EQ(next.X(same), 0.5f);
+	std::swap(stage.Steps, next.Steps);
+	stage.See(5, 0.5);
+	stage.Put(cart, Stage::At({0.5f, 0, 0}));
+	stage.See(3, 0.5);
+	CHECK_EQ(stage.X(cart), 0.5f);
+}
+
+TEST_SUITE_END();

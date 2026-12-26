@@ -481,15 +481,16 @@ namespace
 class ParticleEffectFile : public AssetFile
 {
 public:
-	explicit ParticleEffectFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit ParticleEffectFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
 		const auto effect = std::make_shared<ParticleEffect>();
 		if (const Result<void> good =
-				LoadContentFile(m_Path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), effect.get());
+				LoadContentFile(m_Path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), effect.get(), m_Files);
 			!good)
 			return good.GetError();
 		return std::shared_ptr<const void>(effect);
@@ -497,6 +498,7 @@ public:
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -506,7 +508,7 @@ AssetImporter MakeParticleEffectImporter()
 	return {.Kind = ParticleEffect::s_AssetKind,
 		.Extensions = {".particles"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<ParticleEffectFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<ParticleEffectFile>(source)); },
 		.Content = &TypeOf<ParticleEffect>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content)
 		{ return LoadContentFile(path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), content); },

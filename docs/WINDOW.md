@@ -27,7 +27,8 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
 | `CodeView` | A script's text to read, with coloured words and the places of mistakes, where a material shows its values |
 | `SettingRows` | The same look for values that belong to no component: the settings of a tool |
-| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, `InputPage`, `LayersPage`, audio, plugins, and the user's script editor. `ListRow` is a line of such a list |
+| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the window of an exported game, `InputPage`, `LayersPage`, audio, plugins, and the user's script editor. `ListRow` is a line of such a list |
+| `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `Pages` | The buttons at the left end of the status bar: what lies below the viewport |
 | `Canvas`, `NodeCanvas` | Paper on which things lie: moving and zooming it, picking, dragging, copying, keys. The second one has nodes with sockets and wires. `CanvasLook` draws paper, wires and minimap |
@@ -133,7 +134,8 @@ keeps the window awake, because nothing says when a gamepad is touched.
 - **Something else on paper**: a panel that is a `Canvas`. What is there and where, what a drag of it does (`MoveBy`) and what
   is drawn below it (`DrawGround`) are its own; zooming, picking, copying and keys are the canvas'. What only it can do with the mouse,
   like pulling at a corner, begins as `Act::Own` and goes on in `Pull`. `InterfaceCanvas.cpp` is the pattern.
-- **A project setting**: a row of its page in `ProjectSettingsWindow`. The page Audio has its rows by itself, from the description.
+- **A project setting**: a row of its page in `ProjectSettingsWindow`. The pages Window and Audio have their rows by
+  themselves, from the descriptions.
 - **A component**: nothing. Its section in Details follows from its description. `ComponentSections` has what a few of them get
   besides.
 - **A tool that makes shapes**: `MODELLING.md`.

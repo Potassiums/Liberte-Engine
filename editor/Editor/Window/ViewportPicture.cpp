@@ -52,6 +52,12 @@ void ViewportPicture::Draw(Session& session, nvrhi::ICommandList* commands, cons
 	SceneRenderer* renderer = *session.Renderer();
 	const auto began = std::chrono::steady_clock::now();
 	session.GatherShown(m_Scene);
+	if (const Simulation* const game = session.Game())
+		m_Steps.Place(m_Scene, View,
+			{.World = game->Content().Number(),
+				.Step = game->StepCount(),
+				.Share = session.IsPaused() ? 1 : game->ShareOfStep(),
+				.Eye = Eye});
 	for (const auto& [entity, seconds] : Particles)
 		for (RenderParticles& source : m_Scene.Particles)
 			if (source.Source == entity)

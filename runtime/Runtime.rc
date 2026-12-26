@@ -1,0 +1,2 @@
+// GLFW looks up this name for the window icon. An export puts the game's own in its place.
+GLFW_ICON ICON "Engine.ico"

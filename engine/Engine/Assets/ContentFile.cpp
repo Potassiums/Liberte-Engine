@@ -33,9 +33,10 @@ static Result<void> ReadContent(const Json& json, std::string_view kind, const T
 	return FromVersionedJson(type, content, static_cast<int>(version.AsInteger()), member(name), name);
 }
 
-Result<void> LoadContentFile(const std::filesystem::path& path, std::string_view kind, const Type& type, void* content)
+Result<void> LoadContentFile(
+	const std::filesystem::path& path, std::string_view kind, const Type& type, void* content, const FileSource* from)
 {
-	const Result<Json> json = ReadJsonFile(path);
+	const Result<Json> json = ReadJsonFile(path, from);
 	if (!json)
 		return json.GetError();
 	const Result<void> good = ReadContent(*json, kind, type, content);

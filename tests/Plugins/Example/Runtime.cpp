@@ -20,9 +20,10 @@ namespace
 
 constexpr float s_Circle = 6.2831853f;
 
-Result<void> ReadWave(const std::filesystem::path& path, void* wave)
+// `from`: the pack of an exported game, which has no such file on the disk.
+Result<void> ReadWave(const std::filesystem::path& path, void* wave, const FileSource* from = nullptr)
 {
-	const Result<Json> json = ReadJsonFile(path);
+	const Result<Json> json = ReadJsonFile(path, from);
 	return json ? FromJson(TypeOf<Wave>(), wave, *json, "wave") : json.GetError();
 }
 
@@ -34,20 +35,22 @@ Result<void> WriteWave(const std::filesystem::path& path, const void* wave)
 class WaveFile final : public AssetFile
 {
 public:
-	explicit WaveFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit WaveFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
 		const auto wave = std::make_shared<Wave>();
-		if (const Result<void> good = ReadWave(m_Path, wave.get()); !good)
+		if (const Result<void> good = ReadWave(m_Path, wave.get(), m_Files); !good)
 			return good.GetError();
 		return std::shared_ptr<const void>(wave);
 	}
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 // Four cones around a buoy, written as in a file. The versions are those that this was written for, so the engine can
@@ -133,9 +136,9 @@ public:
 				.Kind = Wave::s_AssetKind,
 				.Extensions = {".wave"},
 				.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-				{ return std::unique_ptr<AssetFile>(std::make_unique<WaveFile>(source.Path)); },
+				{ return std::unique_ptr<AssetFile>(std::make_unique<WaveFile>(source)); },
 				.Content = &TypeOf<Wave>(),
-				.ReadContent = ReadWave,
+				.ReadContent = [](const std::filesystem::path& path, void* wave) { return ReadWave(path, wave); },
 				.WriteContent = WriteWave,
 			});
 			!good)
@@ -155,7 +158,11 @@ public:
 	{
 		m_Host = &host;
 		host.Log(PluginHost::Level::Info, host.Settings<UserChoices>(SettingsScope::User).Greeting);
-		return {};
+		// As libraries like to do. It must not get between what a program answers to another one.
+		std::printf("Buoys float");
+		std::fflush(stdout);
+		// What takes long to work out would be kept here.
+		return WriteTextFile(host.CacheFolder() / "Waves.txt", "none yet");
 	}
 	void SettingsChanged() override
 	{

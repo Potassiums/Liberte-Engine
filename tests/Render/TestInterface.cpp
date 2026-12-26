@@ -317,6 +317,21 @@ TEST_CASE("The settings of the project: what the keys, the mouse and a gamepad m
 	stage.Click("Project Settings/##action 0");
 	const Image image = stage.Picture();
 	CHECK(Tests::CheckAgainstReference("ProjectSettings", image) == "");
+	stage.Click("Project Settings/Window##page");
+	stage.Rest();
+	CHECK_EQ(Tests::CheckAgainstReference("ProjectSettingsWindow", stage.Picture()), "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The question before a game is exported")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Shared().Known()->ExportFolder = "C:/Games/Courtyard";
+	stage.Run("Project.Set", R"({"Values": {"StartScene": "Scenes/Main.scene"}})");
+	stage.Shared().Actions.Run(Ui::ActionId::Export);
+	stage.Rest();
+	CHECK_EQ(Tests::CheckAgainstReference("ExportQuestion", stage.Picture()), "");
 	CHECK_EQ(stage.Complaints(), "");
 }
 

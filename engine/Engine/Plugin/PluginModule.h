@@ -12,9 +12,12 @@ namespace Engine
 class PluginModule
 {
 public:
-	// `name` without ending, `folder` the plugin's. Also checks whether it fits this program. Copies go to `copies`.
+	// `name` without ending, `folder` the plugin's. Also checks whether it fits this program. Copies go to `copies`; if
+	// that is empty, it is opened where it lies.
 	static Result<std::shared_ptr<PluginModule>> Open(
 		const std::filesystem::path& folder, const std::string& name, const std::filesystem::path& copies);
+	// Where that file is.
+	static std::filesystem::path FileOf(const std::filesystem::path& folder, const std::string& name);
 	// Nothing of it may be in use any more.
 	~PluginModule();
 	PluginModule(const PluginModule&) = delete;

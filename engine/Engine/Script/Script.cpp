@@ -38,20 +38,29 @@ Result<std::string> ReadScriptFile(const std::filesystem::path& path)
 class ScriptFile : public AssetFile
 {
 public:
-	explicit ScriptFile(std::filesystem::path path)
-		: m_Path(std::move(path))
+	explicit ScriptFile(const AssetSource& source)
+		: m_Path(source.Path),
+		  m_Files(source.Files)
 	{
 	}
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
+		if (m_Files)
+		{
+			Result<std::string> code = ReadTextFile(m_Path, m_Files);
+			if (!code)
+				return code.GetError();
+			return std::shared_ptr<const void>(std::make_shared<Script>(Script{.Code = code.Take()}));
+		}
 		Result<std::string> text = ReadScriptFile(m_Path);
 		if (!text)
 			return text.GetError();
-		return std::shared_ptr<const void>(std::make_shared<Script>(text.Take()));
+		return std::shared_ptr<const void>(std::make_shared<Script>(Script{.Text = text.Take()}));
 	}
 
 private:
 	std::filesystem::path m_Path;
+	const FileSource* m_Files;
 };
 
 } // namespace
@@ -61,7 +70,7 @@ AssetImporter MakeScriptImporter()
 	return {.Kind = Script::s_AssetKind,
 		.Extensions = {".lua"},
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
-		{ return std::unique_ptr<AssetFile>(std::make_unique<ScriptFile>(source.Path)); },
+		{ return std::unique_ptr<AssetFile>(std::make_unique<ScriptFile>(source)); },
 		.Content = &TypeOf<Script>(),
 		.ReadContent = [](const std::filesystem::path& path, void* content) -> Result<void>
 		{

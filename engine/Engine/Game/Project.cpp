@@ -1,5 +1,6 @@
 #include "Engine/Game/Project.h"
 
+#include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Product.h"
 #include "Engine/Reflect/Value.h"
@@ -20,6 +21,25 @@ void Describe(StructBuilder<PluginUse>& type)
 		{.Note = "Plugin.SetForProject changes them, and Plugin.Read describes them"});
 }
 
+void Describe(StructBuilder<WindowSettings>& type)
+{
+	type.Name("WindowSettings");
+	type.Field("Width", &WindowSettings::Width,
+		{.Note = "It is as much larger as the player's screen shows everything larger",
+			.Unit = "pixels",
+			.Min = 160,
+			.Max = 16384});
+	type.Field("Height", &WindowSettings::Height, {.Unit = "pixels", .Min = 90, .Max = 16384});
+	type.Field("IsFullScreen", &WindowSettings::IsFullScreen,
+		{.Note = "Begins on the whole screen. Alt and Enter change that at any time"});
+	type.Field("IsResizable", &WindowSettings::IsResizable, {.Note = "Whether the player can make it larger"});
+	type.Field("VerticalSync", &WindowSettings::VerticalSync,
+		{.Note = "Shows as many pictures as the screen does. Otherwise as many as the graphics card can draw"});
+	type.Field("Icon", &WindowSettings::Icon,
+		{.Note = "A square picture for the program and its window. Without one it has the engine's",
+			.AssetKind = Texture::s_AssetKind});
+}
+
 void Describe(StructBuilder<ProjectSettings>& type)
 {
 	type.Name("ProjectSettings");
@@ -28,6 +48,7 @@ void Describe(StructBuilder<ProjectSettings>& type)
 		{.Note = "The scene the game begins with, as its path in the project: Scenes/Main.scene"});
 	type.Field("StepsPerSecond", &ProjectSettings::StepsPerSecond,
 		{.Note = "How often the simulation takes a step, whatever the frame rate is", .Min = 1, .Max = 1000});
+	type.Field("Window", &ProjectSettings::Window, {.Note = "Of the game when it is exported"});
 	type.Field("Input", &ProjectSettings::Input);
 	type.Field("CollisionLayers", &ProjectSettings::CollisionLayers,
 		{.Note = "What Collider.Layer can name: say here what passes through what"});
@@ -76,9 +97,9 @@ static Result<ProjectFile> ReadProject(const Json& json)
 	return file;
 }
 
-Result<ProjectFile> ReadProjectFile(const std::filesystem::path& path)
+Result<ProjectFile> ReadProjectFile(const std::filesystem::path& path, const FileSource* from)
 {
-	const Result<Json> json = ReadJsonFile(path);
+	const Result<Json> json = ReadJsonFile(path, from);
 	if (!json)
 		return json.GetError();
 	Result<ProjectFile> file = ReadProject(*json);
@@ -97,11 +118,34 @@ Result<ProjectSettings> LoadProjectFile(const std::filesystem::path& path)
 	return std::move(file->Settings);
 }
 
+Json MakeProjectFile(const ProjectSettings& settings)
+{
+	return Json::MakeObject({{"format", s_ProjectFormat}, {"kind", "Project"}, {"engine", ProductVersion},
+		{"version", TypeOf<ProjectSettings>().Version}, {"settings", ToJson(settings)}});
+}
+
 Result<void> SaveProjectFile(const std::filesystem::path& path, const ProjectSettings& settings)
 {
-	return WriteJsonFile(
-		path, Json::MakeObject({{"format", s_ProjectFormat}, {"kind", "Project"}, {"engine", ProductVersion},
-				  {"version", TypeOf<ProjectSettings>().Version}, {"settings", ToJson(settings)}}));
+	return WriteJsonFile(path, MakeProjectFile(settings));
+}
+
+std::vector<std::string> FindScenes(const std::filesystem::path& project)
+{
+	std::vector<std::string> scenes;
+	std::error_code code;
+	std::filesystem::recursive_directory_iterator at(
+		project, std::filesystem::directory_options::skip_permission_denied, code);
+	for (const std::filesystem::recursive_directory_iterator end; !code && at != end; at.increment(code))
+	{
+		std::error_code ignored;
+		const std::string name = PathToUtf8(at->path().filename());
+		if ((name.starts_with('.') || (at.depth() == 0 && name == s_PluginsFolder)) && at->is_directory(ignored))
+			at.disable_recursion_pending();
+		else if (at->path().extension() == ".scene")
+			scenes.push_back(PathToUtf8(at->path().lexically_relative(project)));
+	}
+	std::ranges::sort(scenes);
+	return scenes;
 }
 
 } // namespace Engine

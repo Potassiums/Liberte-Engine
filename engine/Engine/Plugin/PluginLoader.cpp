@@ -484,6 +484,9 @@ Result<void> PluginLoader::LoadWithNeeds(const std::string& id, std::vector<std:
 	const FoundPlugin found = *known.Found;
 	for (const PluginNeed& need : found.Manifest.Requires)
 	{
+		// A game does without those that are only for the editor. All others were there when it was exported.
+		if (m_Folders.IsForPlayers && std::ranges::find(m_Uses, need.Id, &PluginUse::Id) == m_Uses.end())
+			continue;
 		if (const Result<void> good = LoadWithNeeds(need.Id, path); !good)
 			return Error{std::format("it needs {}: {}", need.Id, good.GetError().Describe())};
 		const std::string& there = FindLoaded(need.Id)->Version;
@@ -507,7 +510,7 @@ Result<void> PluginLoader::Check(const FoundPlugin& found, const PluginUse& use)
 								 "understand what was saved",
 			use.Version, manifest.Version)};
 	const Result<std::string> marker = ReadTextFile(MarkerOf(manifest.Id));
-	if (marker && !IsRunning(std::atoi(marker->c_str())))
+	if (!m_Folders.IsForPlayers && marker && !IsRunning(std::atoi(marker->c_str())))
 		return Error{"the program ended last time while it was being loaded, so it is left out. Plugin.Reload tries it "
 					 "again"};
 	return {};
@@ -518,7 +521,8 @@ Result<void> PluginLoader::Load(const FoundPlugin& found, const PluginUse& use)
 	const PluginManifest& manifest = found.Manifest;
 	if (const Result<void> good = Check(found, use); !good)
 		return good;
-	RemoveOldCopies(CopyFolder());
+	if (!m_Folders.IsForPlayers)
+		RemoveOldCopies(CopyFolder());
 	auto made = std::make_unique<LoadedPlugin>();
 	made->Id = manifest.Id;
 	made->Version = manifest.Version;
@@ -533,7 +537,8 @@ Result<void> PluginLoader::Load(const FoundPlugin& found, const PluginUse& use)
 
 	std::error_code ignored;
 	const std::filesystem::path marker = MarkerOf(plugin.Id);
-	static_cast<void>(WriteTextFile(marker, std::to_string(ThisProcess())));
+	if (!m_Folders.IsForPlayers)
+		static_cast<void>(WriteTextFile(marker, std::to_string(ThisProcess())));
 	Result<void> good = LoadParts(plugin, manifest);
 	if (good)
 		good = LoadMore(plugin, manifest);

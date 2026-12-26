@@ -2,6 +2,7 @@
 
 #include "Editor/Window/CanvasLook.h"
 #include "Editor/Window/ItemBook.h"
+#include "Engine/Core/File.h"
 #include "Engine/Particles/ParticleProgram.h"
 
 #include <algorithm>

@@ -44,7 +44,7 @@ struct Material
 };
 void Describe(StructBuilder<Material>& type);
 
-Result<Material> LoadMaterialFile(const std::filesystem::path& path);
+Result<Material> LoadMaterialFile(const std::filesystem::path& path, const FileSource* from = nullptr);
 Result<void> SaveMaterialFile(const std::filesystem::path& path, const Material& material);
 AssetImporter MakeMaterialImporter(); // .material
 

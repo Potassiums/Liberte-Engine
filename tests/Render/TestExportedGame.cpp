@@ -1,0 +1,139 @@
+// Exported games as their players see them.
+#include "Editor/Agent.h"
+#include "Editor/ProjectFixture.h"
+#include "Engine/Core/Base64.h"
+#include "Engine/Core/Image.h"
+#include "Engine/Core/Log.h"
+#include "Engine/Platform/Process.h"
+#include "Engine/Player/GamePicture.h"
+#include "Render/Stage.h"
+
+#include <format>
+
+using namespace Engine;
+using namespace Engine::Editor;
+
+TEST_SUITE_BEGIN("ExportedGame");
+
+namespace
+{
+
+Json StartGame(const std::string& program, const std::vector<std::string>& arguments)
+{
+	const Result<ProgramEnd> end = RunToEnd(PathFromUtf8(program), arguments, 200);
+	REQUIRE_MESSAGE(end.IsOk(), end.GetError().Describe());
+	REQUIRE_MESSAGE(end->Code == 0, end->Errors);
+	return *ReadJson(end->Output);
+}
+
+// All but those that the editor has said here as well: the project Features writes some on purpose.
+std::string ProblemsOf(const Json& answer)
+{
+	std::set<std::string> known;
+	for (const LogEntry& entry : Log::ReadAfter(0))
+		known.insert(entry.Source + ": " + entry.Message);
+	std::string problems;
+	for (const Json& line : answer.Find("Problems")->AsArray())
+		if (!known.contains(line.AsString()))
+			problems += line.AsString() + "\n";
+	return problems;
+}
+
+} // namespace
+
+TEST_CASE("An exported game looks as in the editor")
+{
+	for (const char* name : {"Lanterns", "Features"})
+	{
+		CAPTURE(name);
+		ProjectFixture stage(name);
+		const std::filesystem::path target = stage.Temporary / "Game";
+		const Json exported =
+			stage.Run("Project.Export", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(target)}})));
+		const std::string program = exported.Find("Program")->AsString();
+
+		stage.Start(5);
+		stage.Step(50);
+		const Json answer = stage.Run("Render.Screenshot", R"({"Width": 640, "Height": 360})");
+		const Result<Image> here = DecodePng(*DecodeBase64(answer.Find("Picture")->Find("Data")->AsString()));
+		REQUIRE(here.IsOk());
+
+		REQUIRE(WriteTextFile(stage.Temporary / "Recording.json",
+			R"({"Seed": 5, "Steps": 50, "Width": 640, "Height": 360, "Pictures": [{"Step": 50, "File": "There.png"}]})"));
+		const Json played = StartGame(program, {"--replay", PathToUtf8(stage.Temporary / "Recording.json")});
+		CHECK_EQ(ProblemsOf(played), "");
+		const Result<Image> there = LoadPng(stage.Temporary / "There.png");
+		REQUIRE_MESSAGE(there.IsOk(), there.GetError().Describe());
+		const ImageDifference difference = Compare(*here, *there, 6);
+		CHECK_LT(difference.Share, 0.002);
+		if (difference.Share >= 0.002) // To look at them.
+		{
+			CHECK(SavePng(PathFromUtf8(OUTPUT_FOLDER) / std::format("Exported{}Editor.png", name), *here));
+			CHECK(SavePng(PathFromUtf8(OUTPUT_FOLDER) / std::format("Exported{}Game.png", name), *there));
+		}
+
+		// The real window with its pictures, which only is not shown.
+		const Json hidden = StartGame(program, {"--hidden", "--rounds", "40"});
+		CHECK_EQ(hidden.Find("Rounds")->AsInteger(), 40);
+		CHECK_GT(hidden.Find("Steps")->AsInteger(), 0);
+		CHECK_EQ(hidden.Find("GraphicsErrors")->AsInteger(), 0);
+		CHECK_EQ(ProblemsOf(hidden), "");
+	}
+}
+
+TEST_CASE("A picture between two steps of a game shows everything halfway")
+{
+	Tests::Stage stage;
+	const Entity cube =
+		stage.Put("Cube", "Cube", {.Color = vec4(0.7f, 0.1f, 0.05f, 1)}, vec3(-1, 0, 0), vec3(0, 20, 0));
+	stage.Put("Floor", "Cube", {.Color = vec4(0.4f, 0.4f, 0.4f, 1)}, vec3(0, -2, 0), vec3(0), vec3(8, 1, 8));
+	const Entity sun = stage.Put("Sun", vec3(0), vec3(-50, 30, 0));
+	stage.Scene->Add<DirectionalLight>(sun);
+	const Entity eye = stage.Put("Eye", vec3(0, 1, 6));
+	stage.Scene->Add<Camera>(eye);
+	const EntityId moved = stage.Scene->IdOf(cube), seen = stage.Scene->IdOf(eye);
+	const auto place = [&](World& world, float share)
+	{
+		world.TryGet<Transform>(world.Find(moved))->Position.x = -1 + 0.8f * share;
+		world.TryGet<Transform>(world.Find(seen))->Position.y = 1 + 0.6f * share;
+	};
+	const auto play = [&](float first, float second, double share)
+	{
+		Simulation game(stage.Scene->Copy(), stage.Assets, ProjectSettings(),
+			{{"Move", "test", [&](StepContext& step) { place(step.Content, step.Step == 1 ? first : second); }}});
+		GamePicture picture(*stage.Renderer);
+		game.Step();
+		REQUIRE(picture.Take(*stage.Card, game, {320, 180}).IsOk());
+		game.Step();
+		Result<Image> taken = picture.Take(*stage.Card, game, {320, 180}, share);
+		REQUIRE_MESSAGE(taken.IsOk(), taken.GetError().Describe());
+		return taken.Take();
+	};
+	const Image between = play(0, 1, 0.5);
+	CHECK_LT(Compare(between, play(0.5f, 0.5f, 1), 2).Share, 0.001);
+	CHECK_GT(Compare(between, play(1, 1, 1), 2).Share, 0.02);
+	CHECK_EQ(Compare(play(0, 1, 1), play(1, 1, 1), 0).Share, 0);
+}
+
+// They stay in the output's folder, where one can play them.
+TEST_CASE("The games of an agent look as they did")
+{
+	struct Moment
+	{
+		const char* Game;
+		int64_t Step;
+	};
+	for (const auto& [name, step] : {Moment{"Blocks", 299}, Moment{"Islands", 1413}, Moment{"Acorns", 1043}})
+	{
+		CAPTURE(name);
+		ProofGame game(name);
+		const std::string program = game.Export(PathFromUtf8(OUTPUT_FOLDER) / "Games" / name);
+		const Json moment = Json::MakeArray({Json::MakeObject({{"Step", step}, {"File", "Moment.png"}})});
+		CHECK_EQ(game.Play(program, moment), game.Expected());
+		const Result<Image> picture = LoadPng(game.Temporary / "Moment.png");
+		REQUIRE_MESSAGE(picture.IsOk(), picture.GetError().Describe());
+		CHECK_EQ(Tests::CheckAgainstReference(std::string("Game") + name, *picture), "");
+	}
+}
+
+TEST_SUITE_END();

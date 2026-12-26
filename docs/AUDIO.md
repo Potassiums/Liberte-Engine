@@ -23,6 +23,9 @@ own code.
 - **Files** in the project's folder are assets of the kind Sound, whatever their rate. More than two channels become two. A
   sound is read whole and held if it is short, and streamed if it is longer than 10 s; its `Reading` can say which. A
   streamed one costs next to no memory, a held one 192 KB for each second and channel.
+- **`Sound.Create`** makes such a file out of tones, for an agent that has none: each has a frequency it may glide away from, a shape
+  (sine, triangle, square, saw, noise), a loudness and how it begins and ends. That is enough for beeps, jumps, crashes and small
+  tunes; the games in `tests/Proof` have no others.
 - **A `SoundSource`** is what an entity has with it: the hum of a machine, the music of a level. It is played from the
   beginning of the game if its `IsPlaying` is set. In space it comes from where the entity is; with `IsInSpace` off it is the
   same everywhere, and needs no `Transform`.
@@ -134,8 +137,8 @@ or Xiph's `libogg` and `libvorbis` (BSD, two libraries). miniaudio can use eithe
 `Dependencies.cmake`, one more backend in `SoundDecoder`, the ending in the importer, and tests. The user has to agree to the
 library first.
 
-**An exported game is silent for now** because `runtime` does not play games yet. It will need one `Speakers` and one call,
-`Play(game.Audio().Mixer())`.
+**An exported game** is heard through one `Speakers` (`Engine/Player`), with everything a scene or a script plays. While its
+window is put away the sound is held with it. Sounds lie in the pack as they are, so music is read from there little by little.
 
 ## Tests
 

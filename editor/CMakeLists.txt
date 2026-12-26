@@ -44,4 +44,4 @@ add_custom_target(editor_resources
 	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_SOURCE_DIR}/Resources
 		$<TARGET_FILE_DIR:editor>/Resources
 	COMMENT "Copying the editor's resources" VERBATIM)
-add_dependencies(editor editor_resources)
+add_dependencies(editor editor_resources runtime) # An export copies that one.

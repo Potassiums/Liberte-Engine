@@ -208,7 +208,8 @@ On 24 December 2026, Release, Ryzen 7 7800X3D, nothing else running; `UnitTests 
 - One Lua serves the whole game, on one thread. Heavy arithmetic over many things is a system of a plugin, not a script.
 - `Content` of an `EditableMesh` can be read and replaced as a whole only.
 - A script pauses a game only by showing a Pause Menu, and what it wants to do meanwhile belongs into a script on that menu.
-- `Game.Quit` ends a game in the editor. A game on its own closes with it once games are exported (6).
+- `Game.Quit` ends a game in the editor, and closes an exported one. There scripts are Lua's own code and no text (`EXPORT.md`), so
+  nothing is reloaded.
 
 ## Tests
 

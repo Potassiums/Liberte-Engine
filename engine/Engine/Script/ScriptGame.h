@@ -87,6 +87,7 @@ public:
 	// At the end of the step. An empty path: the scene that is played, from its beginning.
 	void LoadScene(const std::string& path);
 	const std::string& Scene() const { return m_Options.Scene; }
+	uint64_t ScenesBegun() const { return m_ScenesBegun; }
 
 	// For an entity that a script makes. It comes from the seed, so that it is the same in every run.
 	EntityId NewId();
@@ -192,6 +193,7 @@ private:
 	uint64_t m_SeenWorld = 0;
 	uint64_t m_SeenAssets = 0;
 	bool m_IsOld = true; // All entities have to be looked through.
+	uint64_t m_ScenesBegun = 0;
 	struct NextScene
 	{
 		std::unique_ptr<World> Content; // Null: it stays.

@@ -19,6 +19,7 @@
 namespace Engine
 {
 
+class FileSource;
 struct Type;
 
 // In a project, for the plugins it brings itself. What lies there is no asset.
@@ -120,7 +121,9 @@ class AssetProvider
 public:
 	virtual ~AssetProvider() = default;
 	virtual std::string Name() const = 0; // Letters and digits: "Library".
-	// Whether an exported game may contain them. If not, the export names those that are used, and leaves them out.
+	// Whether a game may be given away with them. The plugin goes along with an exported game and brings them there as
+	// it does here, so nothing of them is packed. If this is false, the export names those that are used, because
+	// whoever plays it only has them if they are on that computer as well.
 	virtual bool MayExport() const { return false; }
 	// Asked again whenever the assets are refreshed, so it has to be quick.
 	virtual Result<std::vector<ProvidedAsset>> List() = 0;
@@ -138,9 +141,10 @@ inline AssetId ProvidedId(
 
 struct AssetSource
 {
-	std::filesystem::path Path;
+	std::filesystem::path Path; // Read it with ReadFile(Path, Files).
 	AssetId Id;
-	const void* Settings = nullptr; // Of the importer's type.
+	const void* Settings = nullptr;    // Of the importer's type.
+	const FileSource* Files = nullptr; // Of an exported game: the pack that has the file and all beside it.
 };
 
 // How files of one kind are read.

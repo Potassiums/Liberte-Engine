@@ -49,6 +49,14 @@ void Simulation::ReleaseInput()
 	m_Input.ReleaseAll();
 }
 
+bool Simulation::HoldsPointer() const
+{
+	const auto turns = [](const InputBinding& binding)
+	{ return binding.Control == InputControl::MouseX || binding.Control == InputControl::MouseY; };
+	return !m_Interface.IsMenuOpen() && std::ranges::any_of(m_Input.Map().Actions, [&](const InputAction& action)
+											{ return std::ranges::any_of(action.Bindings, turns); });
+}
+
 void Simulation::Push(const InputEvent& input)
 {
 	InputEvent event = input;

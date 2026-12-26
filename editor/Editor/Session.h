@@ -72,6 +72,10 @@ public:
 	// The same in two steps, for whoever has to tell wrong arguments from a command that failed.
 	static Result<AnyValue> ReadArguments(const Command& command, const Json& arguments);
 	Result<Json> Run(const Command& command, const AnyValue& arguments, const RunOptions& options = {});
+	// What an action asks before it does something that these stand in the way of.
+	Result<void> CheckNoPluginIsRunning(std::string_view before) const;
+	Result<void> CheckNoGroupIsOpen(std::string_view before) const;
+	Result<void> CheckNotPlaying(std::string_view before) const;
 	// Asked for by a plugin whose own code is running, so none may be loaded or taken out before that is over.
 	Result<Json> RunForPlugin(std::string_view command, const Json& arguments);
 
@@ -199,11 +203,8 @@ private:
 	void FollowPrefabs();
 	Result<std::vector<Error>> ShowScene(LoadedScene scene, const std::filesystem::path& path);
 	Result<void> SavePrefabFile(const std::filesystem::path& path);
-	Result<void> CheckNoPluginIsRunning(std::string_view before) const;
 	Result<Json> RunEdit(const Command& command, const AnyValue& arguments, const RunOptions& options);
 	Document Edited() { return {*m_World, m_Assets, m_Prefabs, m_Project ? &*m_Project : nullptr}; }
-	Result<void> CheckNoGroupIsOpen(std::string_view before) const;
-	Result<void> CheckNotPlaying(std::string_view before) const;
 	Result<void> CheckPlaying() const;
 	ScriptOptions OptionsOfScripts(uint64_t seed);
 	void FollowSounds() { m_Sounds.Follow(m_Game.get(), m_IsPaused, m_Preferences.MutesGames); }

@@ -29,9 +29,7 @@ std::filesystem::path FromEnvironment(const char* name)
 	return value ? std::filesystem::path(value) : std::filesystem::path();
 }
 
-} // namespace
-
-std::filesystem::path UserFolder()
+std::filesystem::path FolderOfUser(const std::filesystem::path& name)
 {
 	if (const std::filesystem::path chosen = FromEnvironment("ENGINE_USER_FOLDER"); !chosen.empty())
 		return chosen;
@@ -44,7 +42,19 @@ std::filesystem::path UserFolder()
 	if (parent.empty())
 		parent = FromEnvironment("HOME") / ".local/state";
 #endif
-	return parent / ProductFileName;
+	return parent / name;
+}
+
+} // namespace
+
+std::filesystem::path UserFolder()
+{
+	return FolderOfUser(ProductFileName);
+}
+
+std::filesystem::path UserFolder(const std::string& game)
+{
+	return FolderOfUser(PathFromUtf8(FileNameFrom(game, "Game")));
 }
 
 std::filesystem::path ProgramFolder()

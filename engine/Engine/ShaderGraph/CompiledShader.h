@@ -33,7 +33,7 @@ struct CompiledShader
 uint64_t KeyOf(const WrittenShader& written);
 
 std::filesystem::path CompiledShaderPath(const std::filesystem::path& project, AssetId shader);
-Result<CompiledShader> LoadCompiledShader(const std::filesystem::path& path);
+Result<CompiledShader> LoadCompiledShader(const std::filesystem::path& path, const FileSource* from = nullptr);
 Result<void> SaveCompiledShader(const std::filesystem::path& path, const CompiledShader& shader);
 
 // Whom the renderer asks for them.

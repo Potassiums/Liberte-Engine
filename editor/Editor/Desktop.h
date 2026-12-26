@@ -37,10 +37,4 @@ Result<void> OpenInTextEditor(const std::filesystem::path& program, const std::f
 	const std::filesystem::path& folder);
 Result<void> AskToOpen(const std::filesystem::path& file); // The system asks in which program.
 
-// For a program that has a window and nothing else to say it with: why it cannot start.
-void TellInFront(const std::string& title, const std::string& text);
-// Windows gives every program like this one a console, also when it was started with a click. That one goes away again;
-// one that it was started from stays.
-void LeaveOwnConsole();
-
 } // namespace Engine::Editor

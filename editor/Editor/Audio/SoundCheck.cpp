@@ -1,5 +1,6 @@
 #include "Editor/Audio/SoundCheck.h"
 
+#include "Editor/Audio/SoundMaker.h"
 #include "Editor/Session.h"
 #include "Engine/Core/File.h"
 #include "Engine/World/Transform.h"
@@ -70,39 +71,6 @@ Json DescribeLevels(
 
 namespace
 {
-
-// 16 bits, two channels: what every program can open.
-Result<void> WriteWav(const std::filesystem::path& path, const std::vector<float>& stereo)
-{
-	std::vector<std::byte> bytes;
-	bytes.reserve(44 + stereo.size() * 2);
-	const auto text = [&](std::string_view word)
-	{
-		for (const char c : word)
-			bytes.push_back(std::byte(c));
-	};
-	const auto number = [&](uint32_t value, int size)
-	{
-		for (int at = 0; at < size; ++at)
-			bytes.push_back(std::byte(value >> (8 * at)));
-	};
-	const uint32_t size = static_cast<uint32_t>(stereo.size() * 2), rate = AudioMixer::Rate;
-	text("RIFF");
-	number(36 + size, 4);
-	text("WAVEfmt ");
-	number(16, 4);
-	number(1, 2);
-	number(2, 2);
-	number(rate, 4);
-	number(rate * 4, 4);
-	number(4, 2);
-	number(16, 2);
-	text("data");
-	number(size, 4);
-	for (const float sample : stereo)
-		number(static_cast<uint32_t>(static_cast<int32_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767))), 2);
-	return WriteFile(path, bytes);
-}
 
 struct Played // One sound from its beginning to its end.
 {
@@ -242,7 +210,7 @@ public:
 		out.Set("Warnings", Warnings(peak, limit));
 		if (!how.File.empty())
 		{
-			if (const Result<void> written = WriteWav(how.File, m_Heard); !written)
+			if (const Result<void> written = WriteWav(how.File, m_Heard, 2); !written)
 				return written.GetError();
 			out.Set("Path", m_Session.NameFile(how.File));
 		}

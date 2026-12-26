@@ -165,12 +165,8 @@ ImU32 ColorOfAsset(std::string_view kind);
 Icon IconOfComponent(std::string_view name);
 // By the most telling of its components.
 Icon IconOfEntity(const World& world, Entity entity);
-// The paths of the scenes in the project's folder. It looks through all of that, so not in every picture.
-std::vector<std::string> ScenesOf(const Session& session);
 // "Prefabs/Lamp.prefab" for a new file of the project, and if there is one already "Prefabs/Lamp 2.prefab".
 std::string FreePath(const Session& session, const std::string& folder, const std::string& name);
-// A name without what that of a file cannot have, on Windows at least. `otherwise`: when nothing is left of it.
-std::string FileNameFrom(std::string name, const char* otherwise);
 bool IsFileName(Workspace& workspace, const std::string& name); // Says why not.
 // For a page on which something is begun that has no file yet, before it makes one: whether all of `content` can go
 // into it. Else it says why not, and no file is left behind that nobody asked for. `good`: what the check for its kind

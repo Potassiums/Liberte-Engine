@@ -91,19 +91,6 @@ bool CloseMenus() // Whether there was one.
 	return true;
 }
 
-// Whether the game asks how far the mouse moves, as one does in which it turns the view. Then the pointer must not come
-// to the edge of the screen. A game with things to point at needs to have it seen.
-bool TurnsWithMouse(const ProjectSettings* project)
-{
-	return project &&
-		   std::ranges::any_of(project->Input.Actions,
-			   [](const InputAction& action)
-			   {
-				   return std::ranges::any_of(action.Bindings, [](const InputBinding& binding)
-					   { return binding.Control == InputControl::MouseX || binding.Control == InputControl::MouseY; });
-			   });
-}
-
 } // namespace
 
 Shell::Shell(Session& session)
@@ -238,9 +225,14 @@ void Shell::AddActions()
 			AskForSceneName();
 		},
 		.Can = isEditing};
+	all[ActionId::Export] = {.Name = "Export Game...",
+		.Look = Icon::Download,
+		.Note = "A folder with the game that is played without the editor",
+		.Run = [&] { m_Export.Ask(shared); },
+		.Can = [&] { return shared.IsEditing() && session.Project() != nullptr; }};
 	all[ActionId::ProjectSettings] = {.Name = "Project Settings",
 		.Look = Icon::Gear,
-		.Note = "Input, the scene it starts with, collision layers, audio, plugins, and your script editor",
+		.Note = "The start scene, the game's window, input, collision layers, audio, plugins, and your script editor",
 		.Run = [this] { m_ProjectSettings.IsOpen = !m_ProjectSettings.IsOpen; },
 		.Can = [&session] { return session.Project() != nullptr; },
 		.IsOn = [this] { return m_ProjectSettings.IsOpen; }};
@@ -642,8 +634,7 @@ void Shell::Draw()
 		shared.Actions.Run(ActionId::Exit);
 	shared.ModelTools().Update();
 	UpdateActions();
-	if (shared.HasGameInput && !shared.Edited.IsPaused() && TurnsWithMouse(shared.Edited.Project()) &&
-		!shared.Edited.Game()->Interface().IsMenuOpen())
+	if (shared.HasGameInput && shared.IsPlaying() && !shared.Edited.IsPaused() && shared.Edited.Game()->HoldsPointer())
 		shared.Frame.WantsPointer = true;
 	for (const auto& panel : m_Panels)
 		panel->Update(shared);
@@ -942,7 +933,7 @@ void Shell::DrawMenus()
 		{
 			const std::string open =
 				shared.Edited.ScenePath().empty() ? "" : shared.Edited.NameFile(shared.Edited.ScenePath());
-			const std::vector<std::string> scenes = ScenesOf(shared.Edited);
+			const std::vector<std::string> scenes = FindScenes(shared.Edited.ProjectFolder());
 			for (const std::string& scene : scenes)
 				if (MenuItem(scene.c_str(), Icon::None, nullptr, scene == open) && scene != open)
 					OpenScene(scene);
@@ -965,6 +956,8 @@ void Shell::DrawMenus()
 		}
 		ImGui::Separator();
 		items({ActionId::Save, ActionId::SaveAs});
+		ImGui::Separator();
+		items({ActionId::Export});
 		ImGui::Separator();
 		items({ActionId::Exit});
 		EndMenu();
@@ -1197,7 +1190,7 @@ void Shell::DrawSceneMenu(float left, float right, float y)
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Pixels(8), Pixels(1)));
 	const std::string open = shared.Edited.ScenePath().empty() ? "" : shared.Edited.NameFile(shared.Edited.ScenePath());
 	const std::vector<std::string> scenes =
-		shared.Edited.Project() ? ScenesOf(shared.Edited) : std::vector<std::string>();
+		shared.Edited.Project() ? FindScenes(shared.Edited.ProjectFolder()) : std::vector<std::string>();
 	ImGui::BeginDisabled(shared.IsPlaying());
 	for (const std::string& scene : scenes)
 	{

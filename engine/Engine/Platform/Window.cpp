@@ -4,7 +4,11 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <utility>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace Engine
 {
@@ -222,12 +226,22 @@ void Window::ButtonChanged(InputControl control, int action)
 		m_Events.push_back({control, action == GLFW_PRESS ? 1.0f : 0.0f});
 }
 
-void Window::PointerMoved(vec2 pointer)
+// GLFW counts in screen units, which on some systems are larger than pixels.
+vec2 Window::PixelsPerUnit() const
 {
-	// GLFW counts in screen units, which on some systems are larger than pixels.
 	int width = 0, height = 0;
 	glfwGetWindowSize(m_Window, &width, &height);
-	const vec2 pixels = width > 0 && height > 0 ? vec2(PixelSize()) / vec2(width, height) : vec2(1.0f);
+	return width > 0 && height > 0 ? vec2(PixelSize()) / vec2(width, height) : vec2(1.0f);
+}
+
+vec2 Window::Pointer() const
+{
+	return m_Pointer * PixelsPerUnit();
+}
+
+void Window::PointerMoved(vec2 pointer)
+{
+	const vec2 pixels = PixelsPerUnit();
 	AppendPointerEvents(m_Pointer * pixels, pointer * pixels, m_Events);
 	m_Pointer = pointer;
 }
@@ -268,6 +282,7 @@ Result<std::unique_ptr<Window>> Window::Create(const WindowDesc& desc)
 	glfwWindowHint(GLFW_VISIBLE, desc.Visible ? GLFW_TRUE : GLFW_FALSE);
 	glfwWindowHint(GLFW_RESIZABLE, desc.Resizable ? GLFW_TRUE : GLFW_FALSE);
 	glfwWindowHint(GLFW_FOCUSED, desc.Visible ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint(GLFW_SCALE_TO_MONITOR, desc.IsScaled ? GLFW_TRUE : GLFW_FALSE);
 	GLFWwindow* window = glfwCreateWindow(int(desc.Width), int(desc.Height), desc.Title.c_str(), nullptr, nullptr);
 	if (!window)
 		return Error{"the window could not be opened: " + LastProblem()};
@@ -282,6 +297,104 @@ Window::~Window()
 void Window::PollEvents()
 {
 	glfwPollEvents();
+}
+
+void Window::WaitEvents(double mostSeconds)
+{
+	glfwWaitEventsTimeout(mostSeconds);
+}
+
+void Window::WhenHeldUp(std::function<void()> goOn)
+{
+	m_GoOn = std::move(goOn);
+	glfwSetWindowRefreshCallback(m_Window,
+		[](GLFWwindow* native)
+		{
+			if (const Window& self = *static_cast<Window*>(glfwGetWindowUserPointer(native)); self.m_GoOn)
+				self.m_GoOn();
+		});
+}
+
+void Window::Show()
+{
+	glfwShowWindow(m_Window);
+	glfwFocusWindow(m_Window);
+}
+
+bool Window::IsFocused() const
+{
+	return glfwGetWindowAttrib(m_Window, GLFW_FOCUSED) == GLFW_TRUE;
+}
+
+namespace
+{
+
+// The one that has the middle of the window, or else the first. Null: there is none at all.
+GLFWmonitor* ScreenOf(GLFWwindow* window)
+{
+	int x = 0, y = 0, width = 0, height = 0, count = 0;
+	glfwGetWindowPos(window, &x, &y);
+	glfwGetWindowSize(window, &width, &height);
+	const ivec2 middle(x + width / 2, y + height / 2);
+	GLFWmonitor** const screens = glfwGetMonitors(&count);
+	for (int i = 0; i < count; i++)
+	{
+		const GLFWvidmode* const mode = glfwGetVideoMode(screens[i]);
+		glfwGetMonitorPos(screens[i], &x, &y);
+		if (mode && middle.x >= x && middle.y >= y && middle.x < x + mode->width && middle.y < y + mode->height)
+			return screens[i];
+	}
+	return glfwGetPrimaryMonitor();
+}
+
+} // namespace
+
+void Window::PutInMiddle()
+{
+	GLFWmonitor* const screen = ScreenOf(m_Window);
+	if (!screen)
+		return;
+	ivec2 corner(0), room(0), size(0);
+	int left = 0, top = 0, right = 0, bottom = 0; // Of its frame.
+	glfwGetMonitorWorkarea(screen, &corner.x, &corner.y, &room.x, &room.y);
+	glfwGetWindowFrameSize(m_Window, &left, &top, &right, &bottom);
+	glfwGetWindowSize(m_Window, &size.x, &size.y);
+	const vec2 most = glm::max(vec2(room - ivec2(left + right, top + bottom)), vec2(1));
+	const vec2 wanted = glm::max(vec2(size), vec2(1));
+	size = ivec2(wanted * std::min({1.0f, most.x / wanted.x, most.y / wanted.y}));
+	const ivec2 place = corner + ivec2(left, top) + (ivec2(most) - size) / 2;
+	glfwSetWindowSize(m_Window, size.x, size.y);
+	glfwSetWindowPos(m_Window, place.x, place.y);
+}
+
+void Window::SetFullScreen(bool isFull)
+{
+	GLFWmonitor* const screen = ScreenOf(m_Window);
+	const GLFWvidmode* const mode = screen ? glfwGetVideoMode(screen) : nullptr;
+	if (isFull == m_IsFullScreen || !mode)
+		return;
+	if (isFull)
+	{
+		if (glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED))
+			glfwRestoreWindow(m_Window);
+		glfwGetWindowPos(m_Window, &m_PlaceBefore.x, &m_PlaceBefore.y);
+		glfwGetWindowSize(m_Window, &m_SizeBefore.x, &m_SizeBefore.y);
+	}
+	m_IsFullScreen = isFull;
+	glfwSetWindowAttrib(m_Window, GLFW_DECORATED, isFull ? GLFW_FALSE : GLFW_TRUE);
+	ivec2 place = m_PlaceBefore;
+	if (isFull)
+		glfwGetMonitorPos(screen, &place.x, &place.y);
+	const ivec2 size = isFull ? ivec2(mode->width, mode->height) : m_SizeBefore;
+	glfwSetWindowPos(m_Window, place.x, place.y);
+	glfwSetWindowSize(m_Window, size.x, size.y);
+}
+
+void Window::KeepAwake([[maybe_unused]] bool isKept)
+{
+#ifdef _WIN32
+	SetThreadExecutionState(isKept ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED : ES_CONTINUOUS);
+#endif
 }
 
 bool Window::ShouldClose() const

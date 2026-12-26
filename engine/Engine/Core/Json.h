@@ -17,6 +17,8 @@
 namespace Engine
 {
 
+class FileSource;
+
 class Json
 {
 public:
@@ -145,7 +147,7 @@ std::string WriteJson(const Json& value, JsonStyle style = JsonStyle::Pretty);
 // Strict JSON; names may not repeat within an object. `file` is only for messages.
 Result<Json> ReadJson(std::string_view text, std::string_view file = {});
 
-Result<Json> ReadJsonFile(const std::filesystem::path& path);
+Result<Json> ReadJsonFile(const std::filesystem::path& path, const FileSource* from = nullptr);
 Result<void> WriteJsonFile(const std::filesystem::path& path, const Json& value);
 
 } // namespace Engine

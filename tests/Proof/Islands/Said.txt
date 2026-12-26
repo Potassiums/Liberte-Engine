@@ -1,0 +1,11 @@
+Begins with 5 crystals
+The bridge rises
+Crystal 1
+Crystal 2
+Crystal 3
+Crystal 4
+Crystal 5
+The light is on
+Won after 0:25.1
+Began Scenes/Main.scene
+Begins with 5 crystals

@@ -26,10 +26,10 @@ ScriptGame::ScriptGame(const ScriptParts& parts, double secondsPerStep, uint64_t
 	if (!m_Options.OpenScene)
 		m_Options.OpenScene = [this](const std::string& path) -> Result<std::unique_ptr<World>>
 		{
-			const Result<std::filesystem::path> file = FindInside(Assets().Folder(), PathFromUtf8(path));
+			const Result<std::filesystem::path> file = Assets().PathOf(path);
 			if (!file)
 				return file.GetError();
-			Result<LoadedScene> scene = LoadSceneFile(*file, Content().Registry(), &m_Parts.Prefabs);
+			Result<LoadedScene> scene = LoadSceneFile(*file, Content().Registry(), &m_Parts.Prefabs, Assets().Files());
 			if (!scene)
 				return scene.GetError();
 			for (const Error& problem : scene->Problems)
@@ -1137,6 +1137,7 @@ void ScriptGame::ChangeScene()
 	Content().TakeOver(*next.Content);
 	Content().ForgetLinks();
 	m_Options.Scene = next.Path;
+	m_ScenesBegun++;
 	m_IsOld = true;
 	Log::Info("Script", "Began {}", next.Path.empty() ? "the scene anew" : next.Path);
 }
