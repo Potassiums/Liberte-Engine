@@ -783,7 +783,8 @@ TEST_CASE_FIXTURE(TimelineFixture, "A clip is locked in its project, and not in 
 	Click("##lock clip");
 	Rest();
 	REQUIRE_EQ(locked.size(), 1);
-	CHECK_EQ(locked[0].Folder, PathToUtf8(Folder / "Courtyard"));
+	// Written out: where TEMP is a short name, as on GitHub, the test has that one.
+	CHECK_EQ(locked[0].Folder, PathToUtf8(std::filesystem::weakly_canonical(Folder / "Courtyard")));
 }
 
 TEST_CASE_FIXTURE(TimelineFixture, "Another character may be chosen whose bones and clips are others")
