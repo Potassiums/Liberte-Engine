@@ -1,13 +1,7 @@
 // The editor's window as the system has it. It exists here, but is never shown.
 #include "Editor/Automation/AutomationServer.h"
-#include "Editor/SessionFixture.h"
-#include "Editor/Window/EditorWindow.h"
-#include "Engine/Core/File.h"
-#include "Engine/Render/GraphicsDevice.h"
-#include "TemporaryFolder.h"
+#include "Render/EditorWindowFixture.h"
 
-#include <GLFW/glfw3.h>
-#include <doctest/doctest.h>
 #include <imgui_internal.h>
 
 #include <chrono>
@@ -25,42 +19,6 @@
 
 using namespace Engine;
 using namespace Engine::Editor;
-
-namespace
-{
-
-struct EditorWindowFixture : SessionFixture
-{
-	EditorWindowFixture()
-	{
-		Editor->LoadPreferencesFrom(Folder / "Editor.json");
-		Result<std::unique_ptr<Ui::EditorWindow>> window = Ui::EditorWindow::Open(*Editor, false);
-		REQUIRE_MESSAGE(window.IsOk(), window.GetError().Describe());
-		Window = window.Take();
-		Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(Folder / "Game")}})));
-		Rounds();
-	}
-	~EditorWindowFixture()
-	{
-		CHECK(Editor->Card().Take()->ErrorCount() == 0);
-		if (Window)
-			CHECK(glfwGetWindowAttrib(Window->Native(), GLFW_VISIBLE) == GLFW_FALSE);
-	}
-	void Rounds(int count = 8) const
-	{
-		for (int i = 0; i < count; i++)
-		{
-			Engine::Window::PollEvents();
-			Window->Round();
-		}
-	}
-	Ui::WindowFrame& Frame() const { return Window->Contents().Shared().Frame; }
-
-	Tests::TemporaryFolder Folder;
-	std::unique_ptr<Ui::EditorWindow> Window;
-};
-
-} // namespace
 
 TEST_SUITE_BEGIN("EditorWindow");
 

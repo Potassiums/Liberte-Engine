@@ -51,6 +51,7 @@ void Describe(EnumBuilder<PlayMode>& type)
 {
 	type.Name("PlayMode")
 		.Value("Viewport", PlayMode::Viewport, "As the game's camera sees it, and it gets the keys and the mouse")
+		.Value("Window", PlayMode::Window, "The same in a window of its own, as large as the project's settings say")
 		.Value("Simulate", PlayMode::Simulate, "The game goes on, but nobody plays: one flies around in it");
 }
 

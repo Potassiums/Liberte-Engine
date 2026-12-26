@@ -712,6 +712,7 @@ void ViewportPanel::DrawPlaying(Workspace& workspace)
 	list->AddRect(m_Low, m_High, isPaused ? s_Colors.Warning : s_Colors.Good, 0, Pixels(2));
 	const char* words = isPaused                                 ? "Paused"
 						: workspace.Played == PlayMode::Simulate ? "Simulating. Fly around as you like, Esc stops"
+						: workspace.Played == PlayMode::Window   ? "Playing in its own window. Esc stops"
 						: workspace.HasGameInput                 ? "Playing. Esc gives the mouse back"
 						: SeesGame(workspace) ? "Playing. Click to play, Esc stops"
 											  : "Playing, but there is no Camera in the scene. Esc stops";

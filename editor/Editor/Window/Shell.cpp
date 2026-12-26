@@ -160,10 +160,9 @@ void Shell::SendToGame(const std::vector<InputEvent>& events, vec2 pixelsPerPoin
 	m_ProjectSettings.Hear(events);
 	if (!m_Workspace.HasGameInput || !m_Workspace.IsPlaying() || m_Workspace.Edited.IsPaused() || events.empty())
 		return;
-	m_IsEscapeForGame |=
-		(m_Workspace.Edited.Game()->Interface().TakesEscape() || m_Workspace.Edited.Game()->Input().IsListening()) &&
-		std::ranges::any_of(
-			events, [](const InputEvent& event) { return event.Control == InputControl::Escape && event.Value != 0; });
+	m_IsEscapeForGame |= m_Workspace.Edited.Game()->TakesEscape() &&
+						 std::ranges::any_of(events, [](const InputEvent& event)
+							 { return event.Control == InputControl::Escape && event.Value != 0; });
 	const vec2 corner = m_Viewport->Corner() * pixelsPerPoint;
 	std::vector<InputEvent> moved = events;
 	for (InputEvent& event : moved)
@@ -473,6 +472,7 @@ void Shell::AddActions()
 		{
 			shared.Show(PanelId::Viewport);
 			shared.HasGameInput = mode == PlayMode::Viewport;
+			shared.Frame.WantsGameWindow = mode == PlayMode::Window;
 		}
 	};
 	all[ActionId::Play] = {.Name = "Play",
@@ -1153,10 +1153,10 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 			actions.Run(ActionId::Pause);
 	}
 	else if (box("##Play", Icon::Play, cell, true, s_Colors.Good,
-				 shared.IsPlaying() ? "Go on"
-				 : shared.Settings().Play == PlayMode::Viewport
-					 ? "Play the scene in the viewport"
-					 : "Simulate: the game goes on, and you fly around in it",
+				 shared.IsPlaying()                             ? "Go on"
+				 : shared.Settings().Play == PlayMode::Viewport ? "Play the scene in the viewport"
+				 : shared.Settings().Play == PlayMode::Window   ? "Play the scene in a window of its own"
+															  : "Simulate: the game goes on, and you fly around in it",
 				 ActionId::Play, ImDrawFlags_RoundLeft))
 		actions.Run(ActionId::Play);
 	if (box("##Step", Icon::Step, cell, actions.Can(ActionId::Step), 0, "Step one frame, and pause there",
@@ -1184,6 +1184,8 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 		};
 		mode(PlayMode::Viewport, "Play in Viewport", Icon::Perspective,
 			"In the editor's own picture; the game has the keys and the mouse. Esc gives them back");
+		mode(PlayMode::Window, "New Window", Icon::Screen,
+			"As its players see it, and as large as the project's settings say. Esc stops it");
 		mode(PlayMode::Simulate, "Simulate", Icon::Eye, actions[ActionId::Simulate].Note);
 		ImGui::Separator();
 		if (ChoiceRow("With Sound", Icon::Sound, actions.IsOn(ActionId::PlaySounds), actions[ActionId::PlaySounds].Note,

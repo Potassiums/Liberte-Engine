@@ -7,6 +7,7 @@
 #include <array>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Engine
@@ -48,6 +49,24 @@ private:
 	nvrhi::ComputePipelineHandle m_Pipeline;
 };
 
+// What a pass draws with, once for each kind of picture it draws into. There are few of them, but they take turns: the
+// pictures of a window are often of another format than those that the editor shows in its panels.
+class PipelinesByTarget
+{
+public:
+	template <class Make>
+	nvrhi::IGraphicsPipeline* Get(const nvrhi::FramebufferInfo& target, Make&& make)
+	{
+		for (const auto& [info, pipeline] : m_Pipelines)
+			if (info == target)
+				return pipeline;
+		return m_Pipelines.emplace_back(target, make()).second;
+	}
+
+private:
+	std::vector<std::pair<nvrhi::FramebufferInfo, nvrhi::GraphicsPipelineHandle>> m_Pipelines;
+};
+
 // Draws a triangle over a whole picture, or as many corners as its vertex shader makes something else of.
 class ScreenPass
 {
@@ -71,8 +90,7 @@ private:
 	nvrhi::ShaderHandle m_Vertex, m_Pixel;
 	bool m_IsMixed = false;
 	nvrhi::BindingLayoutHandle m_Layout;
-	nvrhi::GraphicsPipelineHandle m_Pipeline;
-	nvrhi::FramebufferInfo m_Target; // What the pipeline was made for.
+	PipelinesByTarget m_Pipelines;
 };
 
 // Resources for a pass that are nearly always the same ones as for the last picture.
@@ -132,6 +150,7 @@ private:
 	std::array<Picture, 4> m_Pictures;
 	size_t m_Current = 0;
 	bool m_IsCounting = false;
+	bool m_HasRoom = true;
 	std::vector<Pass> m_Passes;
 };
 

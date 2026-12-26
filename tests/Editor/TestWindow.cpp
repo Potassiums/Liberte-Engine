@@ -796,6 +796,37 @@ TEST_CASE_FIXTURE(UseFixture, "The game has the keys until Esc, and Esc again en
 	CHECK(PositionOf("Player") == vec3(0));
 }
 
+TEST_CASE_FIXTURE(UseFixture, "A game that is played in a new window leaves the viewport to the editor")
+{
+	MakeProject();
+	const Json eye = Run("Entity.Create", R"({"Name": "Eye", "Components": {"Transform": {}, "Camera": {}}})");
+	Run("Selection.Set", WriteJson(Json::MakeObject({{"Entities", Json::MakeArray({*eye.Find("Entity")})}})));
+	Rest();
+	Click("##play modes");
+	Rest();
+	CHECK(Item("Play in Viewport").Place.Min.y < Item("New Window").Place.Min.y);
+	CHECK(Item("New Window").Place.Min.y < Item("Simulate").Place.Min.y);
+	Click("New Window"); // Which plays at once.
+	Rest();
+	REQUIRE(Shared().IsPlaying());
+	CHECK(Shared().Frame.WantsGameWindow);
+	CHECK(Shared().Played == PlayMode::Window);
+	CHECK_FALSE(Shared().HasGameInput);
+	CHECK(Has("Viewport/camera preview")); // One sees the scene there, and not what its camera sees.
+	Click("Viewport/picture");
+	CHECK_FALSE(Shared().HasGameInput);
+
+	Press(ImGuiKey_Escape);
+	Rest();
+	CHECK_FALSE(Shared().IsPlaying());
+	Shared().Frame.WantsGameWindow = false; // As the window that listens to it says.
+	Press(ImGuiMod_Alt | ImGuiKey_P);       // It is played like that again.
+	Rest();
+	CHECK(Shared().IsPlaying());
+	CHECK(Shared().Frame.WantsGameWindow);
+	CHECK(Shared().Settings().Play == PlayMode::Window);
+}
+
 TEST_CASE_FIXTURE(UseFixture, "Esc closes a menu that a button has opened before it gives back the keys")
 {
 	MakeProject();

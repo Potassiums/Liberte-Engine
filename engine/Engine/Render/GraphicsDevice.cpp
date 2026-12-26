@@ -447,6 +447,7 @@ Result<void> GraphicsDevice::MakeDevice(const GraphicsDeviceDesc& desc)
 	device.deviceExtensions = extensions.data();
 	device.numDeviceExtensions = extensions.size();
 	device.bufferDeviceAddressSupported = true;
+	device.maxTimerQueries = 4096; // A view needs about 60 (PassTimer), and an editor may have a dozen of them.
 	FillNvrhiFunctions(vk, m_Handles->Instance, m_Handles->Device);
 	m_Handles->Nvrhi = nvrhi::vulkan::createDevice(device);
 	if (!m_Handles->Nvrhi)

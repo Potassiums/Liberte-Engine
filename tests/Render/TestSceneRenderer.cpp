@@ -2,6 +2,7 @@
 #include "Engine/Assets/Material.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Render/Passes.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
@@ -521,6 +522,64 @@ TEST_CASE("What is selected is brighter among the lines, and has its own around 
 	// The back of the other one, at 200 - 300 * 0.5 / 6, stays as it was.
 	CHECK_GT(WireAt(without, 175, 130), 40);
 	CHECK_LE(std::abs(WireAt(with, 175, 130) - WireAt(without, 175, 130)), 1);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+// --- on the card ---
+
+TEST_CASE("Pictures that a view no longer needs are kept until the card has finished with them")
+{
+	Stage stage; // Empty, so nothing but clearing and copying names most of them.
+	nvrhi::IDevice* const device = stage.Card->Nvrhi();
+	const std::shared_ptr<ViewBuffers> buffers = stage.Renderer->MakeBuffers();
+	std::vector<nvrhi::FramebufferHandle> targets;
+	uint32_t number = 0;
+	for (const RenderShow show : {RenderShow::Wireframe, RenderShow::Picture, RenderShow::Wireframe,
+			 RenderShow::Wireframe, RenderShow::Wireframe, RenderShow::Normals, RenderShow::Wireframe})
+	{
+		const uvec2 size = uvec2(1600, 900) + (number++ / 2) * 64;
+		const nvrhi::TextureHandle picture = device->createTexture(nvrhi::TextureDesc()
+				.setWidth(size.x)
+				.setHeight(size.y)
+				.setFormat(nvrhi::Format::RGBA8_UNORM)
+				.setIsRenderTarget(true)
+				.enableAutomaticStateTracking(nvrhi::ResourceStates::RenderTarget));
+		targets.push_back(device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture)));
+		const nvrhi::CommandListHandle commands = device->createCommandList();
+		commands->open();
+		stage.Renderer->Render(commands, targets.back(), GatherScene(*stage.Scene, stage.Renderer->Animations()),
+			{.Eye = stage.Eye, .Show = show}, *buffers);
+		commands->close();
+		device->executeCommandList(commands); // Nobody waits for it, as in a window.
+	}
+	device->waitForIdle();
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("However many views there are, none of them runs out of what it measures its steps with")
+{
+	Stage stage;
+	nvrhi::IDevice* const device = stage.Card->Nvrhi();
+	std::vector<PassTimer> timers(30); // Each as busy as that of a view, for four pictures in a row.
+	for (int picture = 0; picture < 5; picture++)
+	{
+		const nvrhi::CommandListHandle commands = device->createCommandList();
+		commands->open();
+		for (PassTimer& timer : timers)
+		{
+			timer.BeginPicture(device);
+			for (int pass = 0; pass < 14; pass++)
+			{
+				timer.Begin(commands, "Pass");
+				timer.End(commands);
+			}
+		}
+		commands->close();
+		device->executeCommandList(commands);
+		device->waitForIdle();
+	}
+	for (const PassTimer& timer : timers)
+		CHECK_EQ(timer.Passes().size(), 14);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

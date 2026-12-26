@@ -130,6 +130,8 @@ many pictures as before ("Whoever waits for the screen first…"). `ScreenPace` 
 screen would otherwise show some twice, and tries again with fewer after a rest.
 
 - It needs `VK_KHR_present_wait`. Without that it is as it was before.
+- Of two windows that are drawn in turns only one may wait (`Swapchain::SetVerticalSync`): the editor and a game in a window of
+  its own (`WINDOW.md`, "Playing").
 - The numbers are from a hidden window, which the driver shows at a pace of its own. With a window on the desktop Windows may
   need a picture more. That has not been measured.
 

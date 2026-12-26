@@ -270,6 +270,8 @@ TEST_CASE("One shader for several materials, and one that moves")
 	CHECK(at(0) == 0);
 	CHECK(at(1) == 188); // Half the light, as a screen shows it.
 	CHECK(stage.Renderer->Statistics().HasMotion);
+	stage.Picture({64, 64}, RenderShow::Wireframe); // In which nothing of it is seen, so nobody has to draw it again.
+	CHECK_FALSE(stage.Renderer->Statistics().HasMotion);
 	CHECK(at(2) == 0);
 	CHECK_EQ(stage.Errors(), 0);
 }

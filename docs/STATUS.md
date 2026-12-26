@@ -131,6 +131,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The Content Browser makes, renames, moves, copies and deletes files and folders, which go to the Recycle Bin; folders can have
   an icon and a colour. Output Log with counts and a search. History, where a click goes back to a step.
 - Playing in the viewport, simulating, pause, single steps. Esc gives back the keys and the mouse, and a second time stops.
+- Playing in a new window, as large as the project's settings say, while one flies around in the viewport. 13 tests play in one
+  that is never shown. Not tried yet: one that is shown, with a real mouse, on two screens, and how many pictures both windows
+  show.
 - Every change goes through the commands an agent uses, so it can be undone. Unsaved work is asked about before it would be lost.
 - Project Settings (menu Edit) has all that belongs to the project: name, start scene, steps, input actions, collision layers,
   audio and plugins. A key, a button or a stick is pressed to be bound, or chosen from a list. 9 tests click through it; one new
@@ -333,9 +336,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: a game in a window of its own, small pictures of assets, and what plugins can add to it. None of these has a
-  button until it works. A game cannot say itself yet whether it wants the pointer: it is held when the game asks how far the
-  mouse moves.
+- **Of the window**: small pictures of assets, and what plugins can add to it. None of these has a button until it works. A game
+  cannot say itself yet whether it wants the pointer: it is held when the game asks how far the mouse moves.
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's

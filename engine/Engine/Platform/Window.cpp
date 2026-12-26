@@ -349,14 +349,16 @@ GLFWmonitor* ScreenOf(GLFWwindow* window)
 
 } // namespace
 
-void Window::PutInMiddle()
+void Window::PutInMiddle(const Window* beside)
 {
-	GLFWmonitor* const screen = ScreenOf(m_Window);
+	GLFWmonitor* const screen = ScreenOf(beside ? beside->m_Window : m_Window);
 	if (!screen)
 		return;
 	ivec2 corner(0), room(0), size(0);
 	int left = 0, top = 0, right = 0, bottom = 0; // Of its frame.
 	glfwGetMonitorWorkarea(screen, &corner.x, &corner.y, &room.x, &room.y);
+	if (beside) // Where another screen shows everything larger, the window becomes so as well when it comes there.
+		glfwSetWindowPos(m_Window, corner.x, corner.y);
 	glfwGetWindowFrameSize(m_Window, &left, &top, &right, &bottom);
 	glfwGetWindowSize(m_Window, &size.x, &size.y);
 	const vec2 most = glm::max(vec2(room - ivec2(left + right, top + bottom)), vec2(1));
@@ -365,6 +367,18 @@ void Window::PutInMiddle()
 	const ivec2 place = corner + ivec2(left, top) + (ivec2(most) - size) / 2;
 	glfwSetWindowSize(m_Window, size.x, size.y);
 	glfwSetWindowPos(m_Window, place.x, place.y);
+}
+
+void Window::SetIcon(const Image& picture)
+{
+	// The system takes the one nearest to the size it needs, and does not make it smaller well.
+	std::vector<Image> pictures;
+	for (const uint32_t size : {16u, 24u, 32u, 48u, 64u, 256u})
+		pictures.push_back(Scaled(picture, size, size));
+	std::vector<GLFWimage> icons;
+	for (Image& icon : pictures)
+		icons.push_back({static_cast<int>(icon.Width), static_cast<int>(icon.Height), icon.Pixels.data()});
+	glfwSetWindowIcon(m_Window, static_cast<int>(icons.size()), icons.data());
 }
 
 void Window::SetFullScreen(bool isFull)

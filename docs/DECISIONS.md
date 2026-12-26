@@ -1091,3 +1091,9 @@ is not drawn on the way.
 among the figures and lamps that stand in it, and everything the viewport can do is needed for it. A map is not asked for first: the
 first stroke makes one. How a picture is cut belongs to the picture, so it is in its Details and not in the mode; a sprite that never
 becomes a tile needs it as well.
+
+**218. A game in a window of its own is still the editor's game**, drawn by the editor's renderer. Rejected: starting the exported
+program beside the editor. That would be closest to what a player gets, but the panels, pause and single steps could not reach
+it, and the project would have to be packed first. Only the window that the user works in waits for the screen; the other one
+shows what is ready. Changing over makes the pictures of both windows anew, which takes a moment and happens only when the user
+goes from one to the other. A game that an agent begins opens no window: somebody is working on that computer.

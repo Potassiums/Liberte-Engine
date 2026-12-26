@@ -119,6 +119,8 @@ TEST_CASE("The triangle goes to a window's pictures")
 		for (int frame = 0; frame < 6; ++frame)
 		{
 			Window::PollEvents();
+			if (frame == 3) // It makes its pictures anew, and goes on as before.
+				(*chain)->SetVerticalSync(true);
 			nvrhi::IFramebuffer* target = (*chain)->Begin();
 			REQUIRE(target != nullptr);
 			if (frame == 0)

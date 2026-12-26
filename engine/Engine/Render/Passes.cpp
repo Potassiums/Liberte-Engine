@@ -68,7 +68,7 @@ void ScreenPass::Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resource
 	const void* push, size_t pushSize, uint32_t corners)
 {
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
-	if (!m_Pipeline || m_Target != info)
+	const auto make = [&]
 	{
 		nvrhi::GraphicsPipelineDesc desc;
 		desc.setVertexShader(m_Vertex).setPixelShader(m_Pixel).addBindingLayout(m_Layout);
@@ -81,11 +81,10 @@ void ScreenPass::Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resource
 				.setDestBlend(nvrhi::BlendFactor::InvSrcAlpha)
 				.setSrcBlendAlpha(nvrhi::BlendFactor::Zero)
 				.setDestBlendAlpha(nvrhi::BlendFactor::One);
-		m_Pipeline = m_Device->createGraphicsPipeline(desc, info);
-		m_Target = info;
-	}
+		return m_Device->createGraphicsPipeline(desc, info);
+	};
 	nvrhi::GraphicsState state;
-	state.setPipeline(m_Pipeline).setFramebuffer(target).addBindingSet(resources);
+	state.setPipeline(m_Pipelines.Get(info, make)).setFramebuffer(target).addBindingSet(resources);
 	state.viewport.addViewportAndScissorRect(info.getViewport());
 	commands->setGraphicsState(state);
 	commands->setPushConstants(push, pushSize);
@@ -122,7 +121,15 @@ void PassTimer::Begin(nvrhi::ICommandList* commands, const char* name)
 		return;
 	Picture& picture = m_Pictures[m_Current];
 	if (picture.Names.size() == picture.Queries.size())
-		picture.Queries.push_back(m_Device->createTimerQuery());
+	{
+		nvrhi::TimerQueryHandle query = m_HasRoom ? m_Device->createTimerQuery() : nullptr;
+		if (!query) // The card has no more of them. Whatever is drawn goes on without being measured.
+		{
+			m_HasRoom = m_IsCounting = false;
+			return;
+		}
+		picture.Queries.push_back(std::move(query));
+	}
 	commands->beginTimerQuery(picture.Queries[picture.Names.size()]);
 	picture.Names.push_back(name);
 }

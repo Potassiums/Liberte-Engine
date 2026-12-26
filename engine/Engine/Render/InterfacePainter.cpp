@@ -349,7 +349,7 @@ void InterfacePainter::Draw(
 	m_Glyphs.Write(m_Device, commands);
 
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
-	if (!m_Pipeline || m_Target != info)
+	const auto make = [&]
 	{
 		nvrhi::GraphicsPipelineDesc desc;
 		desc.setVertexShader(m_Vertex).setPixelShader(m_Pixel);
@@ -362,9 +362,9 @@ void InterfacePainter::Draw(
 			.setDestBlend(nvrhi::BlendFactor::InvSrcAlpha)
 			.setSrcBlendAlpha(nvrhi::BlendFactor::Zero)
 			.setDestBlendAlpha(nvrhi::BlendFactor::One);
-		m_Pipeline = m_Device->createGraphicsPipeline(desc, info);
-		m_Target = info;
-	}
+		return m_Device->createGraphicsPipeline(desc, info);
+	};
+	nvrhi::IGraphicsPipeline* const pipeline = m_Pipelines.Get(info, make);
 	nvrhi::BindingSetDesc resources;
 	resources.addItem(nvrhi::BindingSetItem::PushConstants(0, sizeof(Shaders::InterfacePush)))
 		.addItem(nvrhi::BindingSetItem::StructuredBuffer_SRV(1, m_ItemBuffer.Get()))
@@ -384,7 +384,7 @@ void InterfacePainter::Draw(
 		if (low.x >= high.x || low.y >= high.y)
 			continue;
 		nvrhi::GraphicsState state;
-		state.setPipeline(m_Pipeline).setFramebuffer(target);
+		state.setPipeline(pipeline).setFramebuffer(target);
 		state.addBindingSet(m_Set.Get(m_Device, m_Layout, resources)).addBindingSet(assets.Textures());
 		state.viewport.addViewport(info.getViewport()).addScissorRect(nvrhi::Rect(low.x, high.x, low.y, high.y));
 		commands->setGraphicsState(state);

@@ -38,6 +38,7 @@ void Describe(EnumBuilder<EditMode>& type);
 enum class PlayMode : uint8_t
 {
 	Viewport, // As the game's camera sees it, and it gets the keys and the mouse.
+	Window,   // The same in a window of its own, while the editor's viewport looks from where it wants.
 	Simulate, // From where the editor looks: the game goes on, but nobody plays.
 };
 void Describe(EnumBuilder<PlayMode>& type);

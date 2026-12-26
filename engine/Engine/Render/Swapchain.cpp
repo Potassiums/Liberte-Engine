@@ -300,6 +300,12 @@ void Swapchain::Present()
 	m_Device.Nvrhi()->runGarbageCollection();
 }
 
+void Swapchain::SetVerticalSync(bool isOn)
+{
+	m_OutOfDate |= isOn != m_Desc.VerticalSync;
+	m_Desc.VerticalSync = isOn;
+}
+
 bool Swapchain::WaitForScreen()
 {
 	Parts& parts = *m_Parts;

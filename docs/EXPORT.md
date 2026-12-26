@@ -60,8 +60,10 @@ kinds of files has to do that through `AssetSource::Files`**, or it finds nothin
 
 ## The program
 
-`runtime/Main.cpp` with `Engine/Player`: `PackedGame` is the game without a window, `GamePicture` draws it, and `Player` has the
-window, the graphics card and the speakers. All of it is in `engine`, so tests can use it.
+`runtime/Main.cpp` with `Engine/Player`: `PackedGame` is the game without a window, `GamePicture` draws it, `GameWindow` is the
+window with that picture in it and gives the game what is pressed, and `Player` has all of them, the graphics card and the
+speakers. All of it is in `engine`, so tests can use it. The editor has a `GameWindow` too, for a game that is played in a new
+window (`WINDOW.md`).
 
 - The window comes when the first picture is ready. Its size, full screen and the picture for the program are **Project Settings >
   Window**. Alt and Enter change to the whole screen and back.

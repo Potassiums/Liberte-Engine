@@ -26,7 +26,8 @@ struct PluginUse
 };
 void Describe(StructBuilder<PluginUse>& type);
 
-// The window of an exported game. Its title is the project's name.
+// The window of an exported game, and of one that the editor plays in a window of its own. Its title is the project's
+// name.
 struct WindowSettings
 {
 	int Width = 1280, Height = 720;

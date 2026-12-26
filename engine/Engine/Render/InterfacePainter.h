@@ -47,8 +47,7 @@ private:
 	nvrhi::IDevice* m_Device = nullptr;
 	nvrhi::ShaderHandle m_Vertex, m_Pixel;
 	nvrhi::BindingLayoutHandle m_Layout;
-	nvrhi::GraphicsPipelineHandle m_Pipeline;
-	nvrhi::FramebufferInfo m_Target; // What the pipeline was made for.
+	PipelinesByTarget m_Pipelines;
 	CachedBindings m_Set;
 	GrowingBuffer m_ItemBuffer{"InterfaceItems", sizeof(Shaders::InterfaceItem)};
 	GrowingBuffer m_ClipBuffer{"InterfaceClips", sizeof(Shaders::InterfaceClip)};

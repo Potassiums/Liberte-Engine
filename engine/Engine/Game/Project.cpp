@@ -34,7 +34,8 @@ void Describe(StructBuilder<WindowSettings>& type)
 		{.Note = "Begins on the whole screen. Alt and Enter change that at any time"});
 	type.Field("IsResizable", &WindowSettings::IsResizable, {.Note = "Whether the player can make it larger"});
 	type.Field("VerticalSync", &WindowSettings::VerticalSync,
-		{.Note = "Shows as many pictures as the screen does. Otherwise as many as the graphics card can draw"});
+		{.Note = "Shows as many pictures as the screen does. Otherwise as many as the graphics card can draw. It does "
+				 "not count in the editor"});
 	type.Field("Icon", &WindowSettings::Icon,
 		{.Note = "A square picture for the program and its window. Without one it has the engine's",
 			.AssetKind = Texture::s_AssetKind});
@@ -48,7 +49,8 @@ void Describe(StructBuilder<ProjectSettings>& type)
 		{.Note = "The scene the game begins with, as its path in the project: Scenes/Main.scene"});
 	type.Field("StepsPerSecond", &ProjectSettings::StepsPerSecond,
 		{.Note = "How often the simulation takes a step, whatever the frame rate is", .Min = 1, .Max = 1000});
-	type.Field("Window", &ProjectSettings::Window, {.Note = "Of the game when it is exported"});
+	type.Field(
+		"Window", &ProjectSettings::Window, {.Note = "Of the game when it is exported, or played in a new window"});
 	type.Field("Input", &ProjectSettings::Input);
 	type.Field("CollisionLayers", &ProjectSettings::CollisionLayers,
 		{.Note = "What Collider.Layer can name: say here what passes through what"});

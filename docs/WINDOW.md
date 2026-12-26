@@ -10,6 +10,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | | |
 |---|---|
 | `EditorWindow` | The window on the desktop: brings keys and mouse to the interface and to the game, puts pictures on the screen |
+| `PlayWindow` | The window of its own that a game is played in (below, "Playing") |
 | `TitleRow` | On Windows the first row of the interface is the title. Elsewhere the system's own stays |
 | `Shell` | The frame: title, menus, toolbar, status bar, where the panels are, the questions in front (`ShellQuestions.cpp`) |
 | `Workspace` | What the panels share: the session, the actions, what one wants of another |
@@ -28,7 +29,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
 | `CodeView` | A script's text to read, with coloured words and the places of mistakes, where a material shows its values |
 | `SettingRows` | The same look for values that belong to no component: the settings of a tool |
-| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the window of an exported game, `InputPage`, `LayersPage`, audio, plugins, and the user's script editor. `ListRow` is a line of such a list |
+| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `Pages` | The buttons at the left end of the status bar: what lies below the viewport |
@@ -101,7 +102,30 @@ A panel that shows an asset in every picture has to hold it (`std::shared_ptr`).
 reads the file again for whoever asks next. `CountedAssets` in the tests counts that.
 
 While the user moves or resizes the window the system holds the program up. `TitleRow` and the refresh callback then call
-`EditorWindow::Round`, so the game and those who ask through the automation interface go on.
+`EditorWindow::GoOn`, so the game and those who ask through the automation interface go on. The window of a game is not opened or
+closed out of such a call.
+
+## Playing
+
+The user plays in one of three ways (`PlayMode`), and the button plays the way that was chosen last. It is the same game each
+time, the `Simulation` of the session, so the panels, pause, single steps and the automation interface go on working.
+
+- **In the viewport** it is seen through its own camera, and has the keys and the mouse until Esc.
+- **In a new window** it is as a player gets it. The project's settings say how large the window is, whether it begins on the
+  whole screen and what its icon is; it is never larger than the screen that the editor is on. The viewport looks from where the
+  editor looks, and one flies around in it. `PlayWindow` holds the `GameWindow` that an exported game has too (`EXPORT.md`), so
+  keys, the mouse, gamepads and Alt and Enter are the same there. Alt and P or closing the window stops the game, and so does Esc
+  unless the game itself has something for it. When the game ends its window goes, whoever ended it. While the editor has paused
+  the game, nothing that is pressed there reaches it.
+- **Simulating**, nobody plays, and the viewport looks from where the editor looks.
+
+`Shell` only wishes for a window (`WindowFrame::WantsGameWindow`), and `EditorWindow::FollowPlay` opens and closes it. If it
+cannot be opened, the game is stopped and the status bar says why. A game that an agent begins with `Play.Start` is seen in the
+viewport.
+
+Both windows are drawn in one round, with one card and one `SceneRenderer`, so shaders, meshes and textures are there once.
+**Only one of the two waits for the screen** (`EditorWindow::ChooseWhoWaits`), the one that the user works in, or both would show
+half as many pictures. That is why the project's `VerticalSync` does not count here.
 
 ## Sizes and colours
 
@@ -154,6 +178,8 @@ keeps the window awake, because nothing says when a gamepad is touched.
   `InterfaceLooks`.
 - `RenderTests`, suite `Interface`, draws it into a texture and compares; suite `EditorWindow` makes the real window, which is
   never shown, and starts the whole program with `--hidden`.
+- `RenderTests`, suite `PlayWindow`, plays games in the window of their own, with keys and clicks that are put into its queue of
+  messages. It is not shown either, and then never holds the mouse: that would move the real one.
 - The start: `UnitTests`, suite `Start`, for the splash screen and for the menu with a made-up mouse; `RenderTests`, suite
   `StartScreens`, for how both look and for the menu's real window.
 - The editor without an option opens its window. No test may start it like that.

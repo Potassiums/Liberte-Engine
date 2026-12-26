@@ -94,12 +94,7 @@ Result<void> EditorWindow::Prepare()
 			(self.m_IsPointerHeld ? self.m_PointerMoved : self.m_PointerMovedOverInterface)(native, x, y);
 		});
 	// While the user resizes the window the system calls this instead of coming back to Run.
-	glfwSetWindowRefreshCallback(window,
-		[](GLFWwindow* native)
-		{
-			WindowOf(native)->m_IsStirred = true;
-			WindowOf(native)->Round();
-		});
+	glfwSetWindowRefreshCallback(window, [](GLFWwindow* native) { WindowOf(native)->GoOn(); });
 	glfwSetDropCallback(window,
 		[](GLFWwindow* native, int count, const char** paths)
 		{
@@ -110,12 +105,7 @@ Result<void> EditorWindow::Prepare()
 		});
 
 	Workspace& shared = m_Shell.Shared();
-	m_Title = TitleRow::Put(window, shared.Frame,
-		[this]
-		{
-			m_IsStirred = true;
-			Round();
-		});
+	m_Title = TitleRow::Put(window, shared.Frame, [this] { GoOn(); });
 	shared.Frame.HasOwnTitle = m_Title != nullptr;
 	if (HasFileQuestions())
 	{
@@ -144,6 +134,7 @@ Result<void> EditorWindow::Prepare()
 EditorWindow::~EditorWindow()
 {
 	m_Interface.MakeCurrent();
+	m_Play.reset();
 	KeepPicture(m_Session);
 	SavePreferences();
 	m_Title.reset();
@@ -166,7 +157,7 @@ void EditorWindow::Run(std::function<bool()> work)
 	{
 		if (m_HasDrawn)
 		{
-			m_Painter->WaitForScreen();
+			(m_Play && m_DoesPlayWait ? m_Play->Contents().Pictures() : m_Painter->Pictures()).WaitForScreen();
 			glfwPollEvents();
 		}
 		else
@@ -184,17 +175,24 @@ void EditorWindow::Round()
 	m_IsInRound = true;
 	m_Interface.MakeCurrent();
 	TakeInput();
+	TakePlayInput();
 	m_IsStirred |= m_Work && m_Work();
 	m_Interface.MakeCurrent(); // Another window may have been drawn or closed meanwhile.
 	const double now = glfwGetTime();
 	if (std::exchange(m_IsStirred, false))
 		m_DrawUntil = now + s_DrawOn;
 	m_HasDrawn = false;
-	if (now < m_DrawUntil || m_Shell.IsAwake() || now >= m_LastDrawn + std::min(s_DrawAnyway, m_Shell.LongestRest()))
+	const bool isPlaying = m_Play && !m_Session.IsPaused(); // Also while the editor is minimized.
+	if (isPlaying || now < m_DrawUntil || m_Shell.IsAwake() ||
+		now >= m_LastDrawn + std::min(s_DrawAnyway, m_Shell.LongestRest()))
 	{
 		m_LastDrawn = now;
-		Draw();
+		ChooseWhoWaits();
+		// The viewport tells what the renderer had to do for the last picture, so that has to be its own.
+		const bool hasPlay = DrawPlay(), hasEditor = Draw();
+		m_HasDrawn = m_DoesPlayWait ? hasPlay : hasEditor;
 	}
+	FollowPlay();
 	if (now >= m_LastSaved + s_SaveEvery)
 	{
 		m_LastSaved = now;
@@ -202,6 +200,15 @@ void EditorWindow::Round()
 	}
 	m_IsInRound = false;
 	FollowWishes(); // Some of them have the window drawn at once.
+}
+
+// While the user moves a window or its edge, the system comes back to nobody. It calls this now and then.
+void EditorWindow::GoOn()
+{
+	m_IsStirred = true;
+	const bool wasHeldUp = std::exchange(m_IsHeldUp, true);
+	Round();
+	m_IsHeldUp = wasHeldUp;
 }
 
 void EditorWindow::TakeInput()
@@ -241,11 +248,11 @@ void EditorWindow::TakeInput()
 	}
 }
 
-void EditorWindow::Draw()
+bool EditorWindow::Draw()
 {
 	const uvec2 size = m_Window->PixelSize();
 	if (size.x == 0 || size.y == 0) // Minimized.
-		return;
+		return false;
 	ImGui_ImplGlfw_NewFrame();
 	ImGuiIO& io = ImGui::GetIO();
 	io.DeltaTime = std::min(io.DeltaTime, s_LongestPicture);
@@ -256,8 +263,83 @@ void EditorWindow::Draw()
 	m_Interface.Begin(std::max(scale / dots, 0.25f) * m_Session.UserPreferences().InterfaceSize);
 	m_Shell.Draw();
 	m_Interface.End();
-	m_HasDrawn =
-		m_Painter->Draw(m_Interface.Picture(), [&](nvrhi::ICommandList* commands) { m_Shell.DrawPictures(commands); });
+	return m_Painter->Draw(
+		m_Interface.Picture(), [&](nvrhi::ICommandList* commands) { m_Shell.DrawPictures(commands); });
+}
+
+// --- the game in a window of its own ---
+
+void EditorWindow::TakePlayInput()
+{
+	if (!m_Play)
+		return;
+	m_IsStirred |= m_Play->TakeInput();
+	if (m_Play->WantsToStop() && !m_Play->IsOver())
+		m_Shell.Shared().Run("Play.Stop");
+}
+
+bool EditorWindow::DrawPlay()
+{
+	if (!m_Play)
+		return false;
+	const Result<bool> drawn = m_Play->Draw();
+	if (!drawn)
+	{
+		m_Shell.Shared().Run("Play.Stop");
+		m_Shell.Shared().Say(drawn.GetError().Describe(), LogLevel::Error);
+	}
+	return drawn && *drawn;
+}
+
+// Only one of the two windows waits for the screen. If both did, one after the other, each round would take as long as
+// two pictures of the screen, and everything would move half as often. It is the one that the user works in: that one
+// is never behind the other, and of a window that cannot be seen the system may take no picture for a long time.
+void EditorWindow::ChooseWhoWaits()
+{
+	const uvec2 size = m_Window->PixelSize();
+	if (!m_Play || m_Play->Contents().IsMinimized())
+		m_DoesPlayWait = false;
+	else if (size.x == 0 || size.y == 0 || m_Play->Contents().Screen().IsFocused())
+		m_DoesPlayWait = true;
+	else if (m_Window->IsFocused())
+		m_DoesPlayWait = false;
+	// Else the user is in another program, and it stays as it was.
+	m_Painter->Pictures().SetVerticalSync(!m_DoesPlayWait);
+	if (m_Play)
+		m_Play->Contents().Pictures().SetVerticalSync(m_DoesPlayWait);
+}
+
+// Closes the window whose game is over, and opens one for a game that is to have one.
+void EditorWindow::FollowPlay()
+{
+	if (m_IsHeldUp) // By one of the windows, and that cannot be closed out of its own work.
+		return;
+	Workspace& shared = m_Shell.Shared();
+	if (m_Play && m_Play->IsOver())
+	{
+		if (m_Play->Contents().Screen().IsFocused()) // Or the system may go on with another program.
+			glfwFocusWindow(Native());
+		m_Play.reset();
+	}
+	if (std::exchange(shared.Frame.WantsGameWindow, false) && m_Session.Game() && !m_Play)
+	{
+		Result<std::unique_ptr<PlayWindow>> opened = PlayWindow::Open(m_Session, *m_Window, m_IsVisible);
+		if (opened)
+		{
+			m_Play = opened.Take();
+			m_Play->Contents().Screen().WhenHeldUp([this] { GoOn(); });
+			m_DoesPlayWait = true;    // It is in front now.
+			m_Session.LeaveOutTime(); // Opening it has read all that is in its first picture.
+		}
+		else
+		{
+			shared.Run("Play.Stop");
+			shared.Say(opened.GetError().Describe(), LogLevel::Error);
+		}
+	}
+	// Who begins a game without a wish, as an agent does, finds it in the viewport.
+	if (!m_Play && shared.Played == PlayMode::Window)
+		shared.Played = PlayMode::Viewport;
 }
 
 void EditorWindow::FollowWishes()

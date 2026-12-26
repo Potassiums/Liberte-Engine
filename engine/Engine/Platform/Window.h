@@ -1,5 +1,6 @@
 #pragma once
 // A window of the desktop, through GLFW. Only the main thread may use it.
+#include "Engine/Core/Image.h"
 #include "Engine/Core/Result.h"
 #include "Engine/Input/InputEvent.h"
 #include "Engine/Math/Math.h"
@@ -45,7 +46,9 @@ public:
 
 	void Show(); // In front of all others.
 	bool IsFocused() const;
-	void PutInMiddle(); // Of its screen, and smaller if there is not room for all of it.
+	// Of its screen, or of the one that another window is on, and smaller if there is not room for all of it.
+	void PutInMiddle(const Window* beside = nullptr);
+	void SetIcon(const Image& picture); // A square one. Without it that of the program is shown.
 	// All of the screen it is on, without a frame. The screen stays as it is, so that others can be used meanwhile.
 	void SetFullScreen(bool isFull);
 	bool IsFullScreen() const { return m_IsFullScreen; }

@@ -76,6 +76,9 @@ public:
 	// How far the mouse moves counts now, as in a game in which it turns the view, and there is no menu to point at.
 	// Whoever shows the game then keeps the pointer from coming to the edge of the screen, and out of sight.
 	bool HoldsPointer() const;
+	// Esc would close a menu of the game or open one, or it is what a player chooses as a new key just now. Whoever
+	// shows the game otherwise may do something else with it.
+	bool TakesEscape() const { return m_Interface.TakesEscape() || m_Input.IsListening(); }
 	uint64_t StepCount() const { return m_StepCount; } // All that were taken.
 	// Of the game's own time, which stands still behind a Pause Menu.
 	double Seconds() const { return static_cast<double>(m_WorldStep) * m_StepSeconds; }

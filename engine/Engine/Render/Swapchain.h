@@ -40,6 +40,9 @@ public:
 	// shows where the mouse was then, and that is several pictures ago. False: the graphics card cannot tell, or the
 	// screen shows nothing of the window.
 	bool WaitForScreen();
+	// From the next picture on. Of several windows that one program draws one after the other only one may wait for the
+	// screen, or each has the others wait as well.
+	void SetVerticalSync(bool isOn);
 
 	nvrhi::Format Format() const { return m_Format; }
 	uvec2 Size() const { return m_Size; }

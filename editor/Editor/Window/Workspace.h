@@ -55,6 +55,7 @@ struct WindowFrame
 	bool WantsPointer = false; // Hidden and held, so that a drag can go on and on.
 	bool WantsToMinimize = false;
 	bool WantsToMaximize = false; // Or back.
+	bool WantsGameWindow = false; // Of its own, for the game that has just begun.
 };
 
 // Ways to ask the user for a place on the disk. Without them one is typed.

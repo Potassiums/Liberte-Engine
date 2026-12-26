@@ -93,6 +93,8 @@ public:
 	const World& Shown() const { return m_Game ? m_Game->Content() : *m_World; }
 	// To be called again and again with the time that has passed; the game runs on unless it is paused.
 	void Advance(double seconds);
+	// The game was held up, and what has passed when Advance is called next is not to be made up for.
+	void LeaveOutTime() { m_LeavesOutTime = true; }
 	// To be called again and again as well: goes on with what plugins do on other threads, and with shaders.
 	void Poll();
 
@@ -264,6 +266,7 @@ private:
 	int m_PluginDepth = 0;                  // Of those the ones that plugins asked for.
 	bool m_IsEditing = false;
 	bool m_IsStepping = false;
+	bool m_LeavesOutTime = false;
 };
 
 } // namespace Engine::Editor

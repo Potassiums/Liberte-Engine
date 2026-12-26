@@ -1201,8 +1201,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		static_cast<uint32_t>(std::ranges::count(parts.Skins, true, [](const Skin& skin) { return skin.IsSeen; }));
 	m_Statistics.Lamps = static_cast<uint32_t>(lamps.size());
 	m_Statistics.LampShadowMaps = static_cast<uint32_t>(maps.size() - s_CascadeCount);
-	m_Statistics.HasMotion =
-		std::ranges::any_of(items, [](const DrawItem& item) { return item.Shader && item.Shader->HasMotion; });
+	m_Statistics.HasMotion = !isWireframe && std::ranges::any_of(items, [](const DrawItem& item)
+												 { return item.Shader && item.Shader->HasMotion; });
 
 	// --- to the card ---
 
@@ -1371,15 +1371,27 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		const Shaders::ShadowPush push{maps[map].ClipFromWorld, eye.Position, frame.Clock};
 		draw(isSun ? DrawPass::SunShadow : DrawPass::LampShadow, into, shadowBatches[map], &push);
 	};
+	// NVRHI keeps what is drawn with until the card has finished, but not what is only cleared. The next picture may
+	// be of another size and let go of it before that. Naming its state keeps it as well.
+	const auto hold = [&](nvrhi::ITexture* texture)
+	{ commands->setTextureState(texture, nvrhi::AllSubresources, ResourceStates::CopyDest); };
+	const auto clear = [&](nvrhi::ITexture* texture, const nvrhi::Color& color)
+	{
+		hold(texture);
+		commands->clearTextureFloat(texture, nvrhi::AllSubresources, color);
+	};
 	// Before the shadows, because particles bounce off what is seen here, and some of them throw shadows.
 	std::vector<Batch> solidThings, solidParticles;
 	for (const Batch& batch : solid)
 		(batch.Item->Particles > 0 ? solidParticles : solidThings).push_back(batch);
 	buffers.Timer.Begin(commands, "Prepass");
+	hold(buffers.Depth);
 	commands->clearDepthStencilTexture(buffers.Depth, nvrhi::AllSubresources, true, 0, false, 0);
-	commands->clearTextureFloat(buffers.Normals, nvrhi::AllSubresources, nvrhi::Color(0));
 	if (!isWireframe) // There nothing hides anything, nor what an editor shows over it.
+	{
+		clear(buffers.Normals, nvrhi::Color(0));
 		draw(DrawPass::Prepass, buffers.PrepassTarget, solidThings);
+	}
 	buffers.Timer.End(commands);
 	if (parts.Particles.Emitters() > 0)
 	{
@@ -1509,9 +1521,11 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			.addItem(BindingSetItem::Sampler(18, parts.Compare))
 			.addItem(BindingSetItem::Sampler(19, parts.Smooth)));
 	buffers.Timer.Begin(commands, "Surfaces");
-	commands->clearTextureFloat(buffers.Light, nvrhi::AllSubresources, nvrhi::Color(0, 0, 0, 1));
 	if (!isWireframe)
+	{
+		clear(buffers.Light, nvrhi::Color(0, 0, 0, 1));
 		draw(DrawPass::Surface, buffers.SurfaceTarget, solid);
+	}
 	buffers.Timer.End(commands);
 	if (isPicture && (day || scene.Background.IsVisible))
 	{
@@ -1619,8 +1633,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	if (isWireframe) // In place of all light, and in the screen's own colours.
 	{
 		buffers.Timer.Begin(commands, "Wires");
-		commands->clearTextureFloat(
-			buffers.Wires, nvrhi::AllSubresources, nvrhi::Color(33 / 255.0f, 35 / 255.0f, 39 / 255.0f, 1));
+		clear(buffers.Wires, nvrhi::Color(33 / 255.0f, 35 / 255.0f, 39 / 255.0f, 1));
 		draw(DrawPass::Wires, buffers.WireTarget, solid);
 		if (const std::vector<nvrhi::DrawArguments> squares = parts.Flats.Edges(); !squares.empty())
 		{
@@ -1701,7 +1714,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		buffers.Timer.Begin(commands, "Overlay");
 		if (hasOutlines)
 		{
-			commands->clearTextureFloat(buffers.Mask, nvrhi::AllSubresources, nvrhi::Color(0));
+			clear(buffers.Mask, nvrhi::Color(0));
 			draw(DrawPass::Mask, buffers.MaskTarget, outlined);
 			for (const FlatPainter::Run& run : parts.Flats.Outlined())
 				drawFlat(DrawPass::FlatMask, buffers.MaskTarget, run);

@@ -953,7 +953,7 @@ Result<void> Session::SetGameParameter(EntityId id, const std::string& name, con
 
 void Session::Advance(double seconds)
 {
-	if (!m_Game || m_IsPaused)
+	if (std::exchange(m_LeavesOutTime, false) || !m_Game || m_IsPaused)
 		return;
 	m_IsStepping = true;
 	m_Game->Advance(seconds);

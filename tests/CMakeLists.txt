@@ -186,6 +186,7 @@ AddSuite(RenderTests Interface LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Workspaces LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests InterfacePictures LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests EditorWindow LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests PlayWindow LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests StartScreens LABELS gpu ${renderEnvironment})
 
 CheckNothingIsLeftOut(UnitTests)
