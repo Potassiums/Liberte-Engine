@@ -55,6 +55,16 @@ TEST_CASE_FIXTURE(SessionFixture, "An agent sees the scene, from a camera, from 
 	CHECK(redAt(whole, 32));
 	CHECK_FALSE(redAt(whole, 1));
 	CHECK(redAt(take(R"({"From": [0, 5, 0], "At": [0, 0, 0], "Width": 64, "Height": 64})"), 32));
+	// Only its edges.
+	const Image lines = take(R"({"Width": 64, "Height": 48, "Show": "Wireframe"})");
+	int grey = 0;
+	for (uint32_t x = 0; x < 64; x++)
+	{
+		CHECK_FALSE(redAt(lines, x));
+		grey += lines.At(x, 24)[0] > 70 ? 1 : 0;
+	}
+	CHECK_GE(grey, 3);
+	CHECK_LT(grey, 32);
 	// As the user sees it in the editor, and what is at a pixel of that.
 	Run("View.Set", R"({"From": [4, 3, 5], "At": [1, 0, 0]})");
 	const Image ofView = take(R"({"OfView": true, "Width": 64, "Height": 64})");

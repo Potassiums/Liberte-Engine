@@ -70,8 +70,8 @@ Result<void> ParticlePainter::Create(nvrhi::IDevice* device)
 
 // --- what there is ---
 
-void ParticlePainter::Gather(
-	const RenderScene& scene, RenderAssets& assets, const RenderCamera& eye, float aspect, bool haveChanged)
+void ParticlePainter::Gather(std::span<const RenderParticles> sources, RenderAssets& assets, const RenderCamera& eye,
+	float aspect, bool haveChanged)
 {
 	m_Picture++;
 	m_Data.clear();
@@ -93,7 +93,7 @@ void ParticlePainter::Gather(
 	m_Forward = eye.Rotation * vec3(0, 0, -1);
 	m_Sees = SidesOf(ProjectionMatrix(eye.Lens, aspect, eye.Lens.Near + 1) * ViewMatrix(eye));
 	m_Sees.Add(vec4(m_Forward, -glm::dot(m_Forward, m_Eye)));
-	for (const RenderParticles& source : scene.Particles)
+	for (const RenderParticles& source : sources)
 	{
 		const Result<std::shared_ptr<const ParticleEffect>> effect =
 			m_Assets.Load<ParticleEffect>(source.Component->Effect);

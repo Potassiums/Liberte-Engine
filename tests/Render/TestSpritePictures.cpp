@@ -422,6 +422,40 @@ TEST_CASE("Tiles lie beside each other without seams, turned and flipped as they
 	CHECK_EQ(stage.Renderer->Statistics().TileSquares, 3); // Of four, the one below and to the left has nothing in it.
 }
 
+TEST_CASE("In a view of lines sprites and tiles are the outlines of their squares")
+{
+	FlatStage stage({128, 96}, 16); // The middle is at 64, 48.
+	TileMap map{.CellSize = {1, 1}};
+	for (const ivec2 cell : {ivec2(0, 0), ivec2(2, 0), ivec2(-3, -1)}) // The last one in another square of the map.
+		map.Put(cell, 0);
+	stage.Scene->Add<TileMap>(stage.Put("Map", {0, 0, 0}), map);
+	stage.Sprite({2.5f, -1.5f, 0}, {.Color = {1, 1, 1, 0.2f}, .Size = {2, 1}});
+	const Image image = stage.Picture(stage.Size, RenderShow::Wireframe);
+	CHECK_EQ(stage.Errors(), 0);
+	CHECK_EQ(stage.Renderer->Statistics().TileSquares, 2);
+	CHECK_EQ(stage.Renderer->Statistics().Sprites, 1);
+	// Whether anything but the ground is around a place.
+	const auto isLine = [&](int x, int y)
+	{
+		int most = 0;
+		for (int i = -1; i <= 1; i++)
+			for (int j = -1; j <= 1; j++)
+				most = std::max(most, At(image, x + i, y + j)[0] - 33);
+		return most > 40;
+	};
+	const auto edgesOf = [&](int left, int top, int right, int bottom) // The four sides, and what is within.
+	{
+		const int x = (left + right) / 2, y = (top + bottom) / 2;
+		return std::array{isLine(left, y), isLine(x, top), isLine(right, y), isLine(x, bottom), isLine(x, y)};
+	};
+	constexpr std::array Square{true, true, true, true, false}; // And no line across it.
+	CHECK(edgesOf(64, 32, 80, 48) == Square);
+	CHECK(edgesOf(96, 32, 112, 48) == Square);
+	CHECK(edgesOf(16, 48, 32, 64) == Square);
+	CHECK(edgesOf(88, 64, 120, 80) == Square);                                     // The sprite.
+	CHECK(edgesOf(80, 32, 96, 48) == std::array{true, false, true, false, false}); // Only of its neighbours.
+}
+
 TEST_CASE("A large map has no seams anywhere, however it is turned and stretched")
 {
 	FlatStage stage({200, 160}, 5.3f);

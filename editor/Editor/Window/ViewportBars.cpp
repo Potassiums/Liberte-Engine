@@ -80,14 +80,16 @@ void ViewportPanel::DrawBars(Workspace& workspace)
 	{
 		constexpr Choice modes[] = {{"Lit", Icon::Lit, "The finished picture"},
 			{"Ambient Occlusion", Icon::Sphere, "Only how much of the sky each place sees"},
-			{"Normals", Icon::Upright, "Only which way surfaces face"}};
+			{"Normals", Icon::Upright, "Only which way surfaces face"},
+			{"Wireframe", Icon::Wireframe, "Only the edges of everything, also of what is behind"}};
+		constexpr int count = static_cast<int>(std::size(modes));
 		const Choice& now = modes[static_cast<size_t>(m_Show)];
 		const bool isPressed =
 			Pill("view mode", Icon::Lit, now.Name, {.IsOn = m_Show != RenderShow::Picture, .Opens = true},
 				"What is drawn: the finished picture, or one part of it");
 		if (BeginPillMenu("view mode menu", isPressed))
 		{
-			for (int i = 0; i < 3; i++)
+			for (int i = 0; i < count; i++)
 				if (ChoiceRow(modes[i].Name, modes[i].Look, static_cast<int>(m_Show) == i, modes[i].Note, Pixels(230),
 						std::format("Alt+{}", i + 1).c_str()))
 				{
@@ -97,7 +99,7 @@ void ViewportPanel::DrawBars(Workspace& workspace)
 			EndPopupMenu();
 		}
 		if (!workspace.HasGameInput && !ImGui::GetIO().WantTextInput)
-			for (int i = 0; i < 3; i++)
+			for (int i = 0; i < count; i++)
 				if (ImGui::IsKeyChordPressed(ImGuiMod_Alt | static_cast<ImGuiKey>(ImGuiKey_1 + i)))
 					m_Show = static_cast<RenderShow>(i);
 	}

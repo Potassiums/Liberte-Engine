@@ -455,4 +455,19 @@ TEST_CASE("The line around something follows the holes that nodes make")
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("The edges of a thing are the same whatever its nodes make of it")
+{
+	GraphStage stage;
+	SetCube(stage, {});
+	const Image plain = stage.Picture({128, 128}, RenderShow::Wireframe);
+	ShaderGraph graph; // Of which nothing is seen in the finished picture.
+	graph.Find(1)->Values.Set("Alpha", 0);
+	Material material{.Mode = MaterialMode::Cutout};
+	material.Shader = stage.AddShader("Nothing", graph);
+	stage.Scene->TryGet<MeshRenderer>(stage.Find("Cube"))->Materials = {stage.Add("Nothing", material)};
+	CHECK(MiddleOf(stage.Drawn({128, 128})) == std::array{0, 0, 0});
+	CHECK_EQ(stage.Picture({128, 128}, RenderShow::Wireframe).Pixels, plain.Pixels);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_SUITE_END();

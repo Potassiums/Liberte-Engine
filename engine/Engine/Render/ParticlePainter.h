@@ -46,8 +46,8 @@ public:
 	Result<void> Create(nvrhi::IDevice* device);
 
 	// `haveChanged`: assets were loaded anew.
-	void Gather(
-		const RenderScene& scene, RenderAssets& assets, const RenderCamera& eye, float aspect, bool haveChanged);
+	void Gather(std::span<const RenderParticles> sources, RenderAssets& assets, const RenderCamera& eye, float aspect,
+		bool haveChanged);
 	const std::vector<Flat>& Flats() const { return m_Flats; }
 	const std::vector<Body>& Bodies() const { return m_Bodies; }
 	uint32_t BodyCount() const { return m_BodyCount; } // Of all instances.

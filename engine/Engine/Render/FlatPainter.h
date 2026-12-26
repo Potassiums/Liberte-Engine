@@ -39,6 +39,8 @@ public:
 	// Of the last arrangement, from the back to the front.
 	const std::vector<Run>& Runs() const { return m_Runs; }
 	const std::vector<Run>& Outlined() const { return m_Outlined; }
+	// For a view of lines, of which none covers another: as many corners for each as SquareVertex makes of it.
+	std::vector<nvrhi::DrawArguments> Edges() const;
 	uint32_t Sprites() const { return m_SpriteCount; }
 	uint32_t TileSquares() const { return static_cast<uint32_t>(m_Records.size()) - m_SpriteCount; }
 

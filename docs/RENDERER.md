@@ -31,6 +31,19 @@ same code. In steps 4, 5 and 13 it does so only if the material is cut out.
 Light is multiplied with the exposure as soon as it is computed (step 7), so that a sun of 100,000 lux fits into 16-bit
 floats as well as a candle does.
 
+## One part of the picture
+
+`RenderView::Show` asks for something else than the finished picture. `Occlusion` and `Normals` are steps 5 to 7 with that one
+thing of each surface in place of its light (`ShownSurface.hlsli`).
+
+`Wireframe` is the edges of all triangles on a plain dark ground. `Wireframe.hlsl` takes the place of steps 4 to 10: it needs to
+know where the vertices are and nothing of the materials, so one pipeline draws every mesh, whichever way it is turned, with holes
+or seen through, and another one the outlines of sprites and of the tiles of maps. Nothing hides anything there, and as no depth
+is written, nothing hides what the overlay shows either. The lines of what is selected are white. Where triangles are narrow in
+the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): else a
+ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
+lines and given back when it shows something else. Particles are left out, and are afterwards where they would have been.
+
 ## Light
 
 As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
@@ -66,7 +79,8 @@ Global illumination is milestone 9, ray tracing 10 (`DECISIONS.md`, 12).
 `RenderTests` draws without a window, with Vulkan's validation layers, and fails on a single message of theirs.
 
 - *Worked out*: what can be computed is, and no picture is needed: the furnace, light units, exposure, the order of
-  transparent things, that the same scene gives the same picture twice, that odd sizes and numbers that are none do no harm.
+  transparent things, where the edges of a cube are, that the same scene gives the same picture twice, that odd sizes and
+  numbers that are none do no harm.
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
 

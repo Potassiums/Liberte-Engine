@@ -61,7 +61,8 @@ void Describe(StructBuilder<ScreenshotArguments>& type)
 			.Min = 0,
 			.Max = 600});
 	type.Field("Show", &ScreenshotArguments::Show,
-		{.Note = "Occlusion: only how much of the sky each place sees. Normals: only which way surfaces face"});
+		{.Note = "Occlusion: only how much of the sky each place sees. Normals: only which way surfaces face. "
+				 "Wireframe: only the edges of all triangles, sprites and tiles, also behind others; no particles"});
 	type.Field("Colliders", &ScreenshotArguments::Colliders,
 		{.Note = "True: lines around everything that has a Collider, green for what is solid and yellow for triggers. "
 				 "They are weaker where something hides them. What IsOneWay has an arrow the way it lets things "

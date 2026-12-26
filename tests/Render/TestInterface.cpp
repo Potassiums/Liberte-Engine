@@ -284,6 +284,41 @@ TEST_CASE("What the selected camera sees, in the corner of the viewport")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("The scene as lines, chosen in the viewport's menu or by its keys")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	FillScene(stage);
+	stage.Rest();
+	// How much of the viewport is the plain ground on which lines are drawn.
+	const ImRect place = stage.Item("Viewport/picture").Place;
+	const auto shareOfGround = [&](const Image& image)
+	{
+		int count = 0, all = 0;
+		for (auto y = uint32_t(place.Min.y); y < uint32_t(place.Max.y); y++)
+			for (auto x = uint32_t(place.Min.x); x < uint32_t(place.Max.x); x++, all++)
+			{
+				const uint8_t* pixel = image.At(x, y);
+				count += std::abs(pixel[0] - 33) <= 2 && std::abs(pixel[1] - 35) <= 2 && std::abs(pixel[2] - 39) <= 2;
+			}
+		return static_cast<float>(count) / static_cast<float>(all);
+	};
+	CHECK_LT(shareOfGround(stage.Picture()), 0.1f);
+	stage.Click("Viewport/view mode");
+	stage.Rest();
+	stage.Click("Wireframe");
+	stage.MoveTo({800, 890}); // Where it opens no hint over the picture.
+	const Image lines = stage.Picture();
+	CHECK_GT(shareOfGround(lines), 0.4f);
+	// The grid, the gizmo and the line around what is selected are as they are over the finished picture.
+	CHECK(Tests::CheckAgainstReference("WindowWireframe", lines) == "");
+	stage.Press(ImGuiMod_Alt | ImGuiKey_1);
+	CHECK_LT(shareOfGround(stage.Picture()), 0.1f);
+	stage.Press(ImGuiMod_Alt | ImGuiKey_4);
+	CHECK_GT(shareOfGround(stage.Picture()), 0.4f);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("The lighting in its few settings, and the sun as something to grab")
 {
 	WindowStage stage;

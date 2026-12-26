@@ -2,6 +2,7 @@
 #include "Engine/Assets/Material.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Render/SpriteComponents.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
 
@@ -377,6 +378,149 @@ TEST_CASE("More lamps with shadows than there is room for")
 	CHECK_EQ(statistics.LampShadowMaps, 24);
 	CHECK_EQ(statistics.LampsWithoutTheirShadow, 6);
 	CHECK_GT(LightInMiddle(image), 0.1f);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+// --- as lines ---
+
+namespace
+{
+
+// How far the brightest of three pixels beside each other is above the ground of a view of lines. One that lies
+// between two pixels is in both, half as strong.
+int WireAt(const Image& image, uint32_t x, uint32_t y)
+{
+	int most = 0;
+	for (uint32_t i = x - 1; i <= x + 1; i++)
+		most = std::max(most, int(image.At(i, y)[0]) - 33);
+	return most;
+}
+
+} // namespace
+
+TEST_CASE("A scene as lines, in which nothing hides anything")
+{
+	Stage stage({"Mannequin"});
+	stage.SetSky({.Color = vec3(0.35f, 0.4f, 0.5f)});
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-40, 60, 0)));
+	stage.Put("Box", "Cube", {.Color = vec4(0.1f, 0.3f, 0.7f, 1)}, vec3(-1.3f, 0.5f, 0), vec3(0, 30, 0));
+	stage.Put("Behind", "Sphere", {}, vec3(-1.6f, 0.9f, -2.2f), vec3(0), vec3(1.4f));
+	stage.Scene->Add<SpriteRenderer>(
+		stage.Put("Sprite", vec3(1.1f, 0.7f, 0.3f), vec3(0, -20, 0)), {.Size = vec2(0.6f, 1.2f)});
+	TileMap map{.CellSize = vec2(0.5f)};
+	for (const ivec2 cell : {ivec2(0, 0), ivec2(1, 0), ivec2(2, 0), ivec2(0, 1), ivec2(2, 1)})
+		map.Put(cell, 0);
+	stage.Scene->Add<TileMap>(stage.Put("Tiles", vec3(1.6f, 0.1f, -0.8f)), map);
+	const Entity figure = stage.PutModel("Mannequin/Mannequin.glb");
+	stage.Scene->TryGet<Transform>(figure)->Position = vec3(0.1f, 0, -0.4f);
+	stage.Look(vec3(0.6f, 1.7f, 5), vec3(0.3f, 0.8f, 0));
+	const Image finished = stage.Picture();
+	CHECK_EQ(CheckAgainstReference("Wireframe", stage.Picture({640, 360}, RenderShow::Wireframe)), "");
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+	CHECK_EQ(stage.Picture().Pixels, finished.Pixels);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("All edges of a cube are drawn, whatever it is made of")
+{
+	Stage stage; // With all that would be seen beside the lines, or in their place.
+	stage.SetSky({.Color = vec3(0.5f)});
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-40, 60, 0)));
+	stage.Scene->Add<PointLight>(stage.Put("Lamp", vec3(2, 2, 2)), {.CastsShadows = true});
+	const Entity cube = stage.Put("Cube", "Cube", {}, vec3(0), vec3(0), vec3(2));
+	// 300 pixels for a metre that is a metre away: the front goes from 125 to 275, and the back from 150 to 250.
+	stage.Look(vec3(0, 0, 5), vec3(0), glm::degrees(2 * std::atan(0.5f)));
+	const auto draw = [&] { return stage.Picture({400, 300}, RenderShow::Wireframe); };
+	const Image image = draw();
+	CHECK_EQ(stage.Renderer->Statistics().DrawCalls, 1);
+	CHECK_EQ(stage.Renderer->Statistics().LampShadowMaps, 0);
+	const auto checkEdges = [&](const Image& seen)
+	{
+		for (const uint32_t x : {125, 150, 250, 275})
+		{
+			INFO(x);
+			CHECK_GT(WireAt(seen, x, 130), 40);
+		}
+	};
+	checkEdges(image);
+	// Beside them the ground is plain. Between them the lines across the faces cross this row, but not here.
+	for (const uint32_t x : {10, 100, 165, 200, 235, 300, 390})
+	{
+		INFO(x);
+		const uint8_t* pixel = image.At(x, 130);
+		CHECK(std::array{pixel[0], pixel[1], pixel[2], pixel[3]} == std::array<uint8_t, 4>{33, 35, 39, 255});
+	}
+
+	int number = 0;
+	for (const Material& other : {Material{.Mode = MaterialMode::Transparent, .Color = vec4(1, 1, 1, 0)},
+			 Material{.Mode = MaterialMode::Transparent, .IsTwoSided = true},
+			 Material{.Mode = MaterialMode::Cutout, .Color = vec4(1, 1, 1, 0)},
+			 Material{.IsTwoSided = true, .IsUnlit = true}})
+	{
+		INFO(number);
+		stage.Scene->TryGet<MeshRenderer>(cube)->Materials = {stage.Add("Other" + std::to_string(number++), other)};
+		CHECK_EQ(draw().Pixels, image.Pixels);
+		CHECK_EQ(stage.Renderer->Statistics().DrawCalls, 1);
+	}
+	stage.Scene->TryGet<Transform>(cube)->Scale = vec3(-2, 2, 2); // What was its front is behind.
+	checkEdges(draw());
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Fine and distant meshes are no bright patch among the lines")
+{
+	Stage stage;
+	const Entity ball = stage.Put("Ball", "Sphere", {}, vec3(0));
+	stage.Look(vec3(0, 0, 5), vec3(0), glm::degrees(2 * std::atan(0.5f)));
+	// How far the middle of the ball is above the ground, on average and at most.
+	const auto middle = [&](float scale)
+	{
+		stage.Scene->TryGet<Transform>(ball)->Scale = vec3(scale);
+		const Image image = stage.Picture({400, 300}, RenderShow::Wireframe);
+		int sum = 0, most = 0;
+		for (uint32_t y = 140; y < 160; y++)
+			for (uint32_t x = 190; x < 210; x++)
+			{
+				const uint8_t* pixel = image.At(x, y);
+				CHECK_LE(std::abs((pixel[0] - 33) - (pixel[1] - 35)), 4); // It has no colour of its own.
+				sum += pixel[0] - 33;
+				most = std::max(most, pixel[0] - 33);
+			}
+		return std::pair(sum / 400, most);
+	};
+	const auto [farAway, farMost] = middle(0.6f); // 36 pixels wide.
+	CHECK_GT(farAway, 15);
+	CHECK_LT(farAway, 110);
+	const auto [nearBy, nearMost] = middle(6); // The camera is almost at it.
+	CHECK_GT(nearMost, 125);                   // Each line as strong as those of a cube.
+	CHECK_LT(nearBy, 70);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("What is selected is brighter among the lines, and has its own around it")
+{
+	Stage stage;
+	const Entity cube = stage.Put("Cube", "Cube", {}, vec3(0), vec3(0), vec3(2));
+	stage.Put("Other", "Cube", {}, vec3(0), vec3(0), vec3(1, 1, 2)); // Between the edges of the first.
+	stage.Look(vec3(0, 0, 5), vec3(0), glm::degrees(2 * std::atan(0.5f)));
+	const auto draw = [&](const RenderOverlay& overlay)
+	{
+		const RenderView view{.Eye = stage.Eye, .Show = RenderShow::Wireframe, .Overlay = overlay, .Dither = false};
+		Result<Image> image =
+			stage.Renderer->Picture(GatherScene(*stage.Scene, stage.Renderer->Animations()), view, {400, 300});
+		REQUIRE(image);
+		return image.Take();
+	};
+	const Image without = draw({}), with = draw({.MainOutlined = {cube}, .OutlineWidth = 4});
+	// The line around it, outside of its edge at 125.
+	CHECK_EQ(WireAt(without, 122, 130), 0);
+	CHECK_GT(with.At(122, 130)[2], 150);
+	// Its back, which nothing hides, and beside that the plain ground.
+	CHECK_GT(WireAt(with, 150, 130), WireAt(without, 150, 130) + 20);
+	CHECK_EQ(with.At(157, 130)[0], 33);
+	// The back of the other one, at 200 - 300 * 0.5 / 6, stays as it was.
+	CHECK_GT(WireAt(without, 175, 130), 40);
+	CHECK_LE(std::abs(WireAt(with, 175, 130) - WireAt(without, 175, 130)), 1);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

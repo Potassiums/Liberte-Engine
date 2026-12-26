@@ -137,6 +137,24 @@ void RenderAssets::End()
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+static float EdgeGapOf(const Mesh& mesh, const MeshPart& part)
+{
+	const uint32_t triangles = part.IndexCount / 3;
+	const uint32_t stride = triangles / 4096 + 1; // Of so many the others are no different.
+	double sum = 0;
+	uint32_t count = 0;
+	for (uint32_t i = 0; i < triangles; i += stride, count++)
+	{
+		const auto corner = [&](uint32_t which)
+		{ return mesh.Positions[mesh.Indices[part.FirstIndex + size_t(i) * 3 + which]]; };
+		const vec3 a = corner(0), b = corner(1), c = corner(2);
+		const float longest = std::max({glm::distance(a, b), glm::distance(b, c), glm::distance(c, a)});
+		if (longest > 0) // From the longest edge to the corner across.
+			sum += glm::length(glm::cross(b - a, c - a)) / longest;
+	}
+	return count == 0 ? 0.0f : static_cast<float>(sum / count);
+}
+
 MeshOnCard RenderAssets::Upload(const Mesh& mesh)
 {
 	MeshOnCard out;
@@ -148,6 +166,8 @@ MeshOnCard RenderAssets::Upload(const Mesh& mesh)
 		out.Parts.clear();
 		return out;
 	}
+	for (const MeshPart& part : out.Parts)
+		out.EdgeGaps.push_back(EdgeGapOf(mesh, part));
 	std::vector<VertexAttributes> attributes(mesh.Positions.size());
 	for (size_t i = 0; i < attributes.size(); i++)
 	{

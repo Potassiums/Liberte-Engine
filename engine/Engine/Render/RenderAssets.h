@@ -28,6 +28,7 @@ struct MeshOnCard
 	uint32_t Version = 0;
 	nvrhi::BufferHandle Positions, Attributes, Indices;
 	std::vector<MeshPart> Parts;
+	std::vector<float> EdgeGaps; // How narrow each part's triangles are, on average. A view of lines asks for it.
 	Bounds Box;
 	uint32_t VertexCount = 0;
 	nvrhi::BufferHandle Weights; // Null: it is bound to no joints.

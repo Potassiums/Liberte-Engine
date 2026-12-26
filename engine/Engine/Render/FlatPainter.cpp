@@ -243,6 +243,21 @@ void FlatPainter::Arrange(const RenderCamera& eye, std::span<const Other> others
 	}
 }
 
+std::vector<nvrhi::DrawArguments> FlatPainter::Edges() const
+{
+	constexpr uint32_t OfOne = 8, OfTiles = OfOne * Shaders::TilesAcross * Shaders::TilesAcross;
+	std::vector<nvrhi::DrawArguments> edges;
+	for (uint32_t i = 0; i < m_Records.size(); i++)
+	{
+		const uint32_t corners = m_Records[i].Flags & Shaders::SpriteIsTiles ? OfTiles : OfOne;
+		if (edges.empty() || edges.back().vertexCount != corners)
+			edges.push_back(
+				nvrhi::DrawArguments().setVertexCount(corners).setInstanceCount(0).setStartInstanceLocation(i));
+		edges.back().instanceCount++;
+	}
+	return edges;
+}
+
 void FlatPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands)
 {
 	m_Sprites.Write(device, commands, m_Records.data(), m_Records.size());

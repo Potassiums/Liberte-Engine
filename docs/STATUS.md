@@ -119,7 +119,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - `editor` without an option opens it. It asks for a project or makes one, and other programs can use it at the same time.
 - The viewport: flying, turning, sliding, looking through cameras; picking by a click; the gizmo to move, turn and scale, with
   steps; a gizmo that turns the view, a compass, icons for lamps and cameras, lines for what they reach. The mouse is asked
-  as late as possible, so that the view does not lag behind it (`RENDERER.md`, "How old a picture is").
+  as late as possible, so that the view does not lag behind it (`RENDERER.md`, "How old a picture is"). It shows the finished
+  picture, or only the occlusion, the normals or the edges of all triangles (Alt+1 to Alt+4).
 - What is selected has an outline in the blue of the Z axis. A brighter blue goes round it with a faint glow, as long as the
   window is looked at. A small picture shows what the selected camera sees, and is pulled to any size and shape at its edges.
 - Every page begins empty and ready to be worked on, and the first thing that is done there makes the file.
@@ -332,8 +333,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: wireframe, a game in a window of its own, small pictures of assets, and what plugins can add to it. None of these has a button until it works. A game cannot say itself yet whether it wants the
-  pointer: it is held when the game asks how far the mouse moves.
+- **Of the window**: a game in a window of its own, small pictures of assets, and what plugins can add to it. None of these has a
+  button until it works. A game cannot say itself yet whether it wants the pointer: it is held when the game asks how far the
+  mouse moves.
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's

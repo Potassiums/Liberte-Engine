@@ -158,6 +158,30 @@ TEST_CASE("who begins to look later sees the same particles")
 	CHECK_GT(LargestDifference(watched, stage.Draw({160, 120})), 20);
 }
 
+TEST_CASE("a view of lines has no particles, and after it they are where they would have been")
+{
+	ParticleStage stage;
+	stage.SetSky({.Color = vec3(0)});
+	stage.PutEffect("Fire", {.Emitters = {MakeEmitter(EmitterStart::Fire)}}, {0, 0, 0});
+	stage.Look({0, 1, 5}, {0, 1, 0});
+	stage.Step(60);
+	const Image before = stage.Draw();
+	stage.Step(20);
+	const Image lines = stage.Picture({96, 72}, RenderShow::Wireframe);
+	CHECK_EQ(stage.Renderer->Statistics().Particles, 0);
+	CHECK_EQ(stage.Renderer->Statistics().DrawCalls, 0);
+	int wrong = 0;
+	for (uint32_t y = 0; y < lines.Height; y++)
+		for (uint32_t x = 0; x < lines.Width; x++)
+			wrong += lines.At(x, y)[0] == 33 ? 0 : 1;
+	CHECK_EQ(wrong, 0);
+	stage.Step(20);
+	const Image after = stage.Draw();
+	CHECK_GT(LargestDifference(before, after), 20);
+	stage.BeginDrawingAnew();
+	CHECK_LE(LargestDifference(after, stage.Draw()), 1);
+}
+
 TEST_CASE("another seed gives other particles, and the same one the same")
 {
 	ParticleStage stage;

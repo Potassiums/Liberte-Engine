@@ -58,6 +58,9 @@
 #include "Shaders/SurfaceSkyVertex.h"
 #include "Shaders/SurfaceSurfacePixel.h"
 #include "Shaders/SurfaceSurfaceVertex.h"
+#include "Shaders/WireframeMeshVertex.h"
+#include "Shaders/WireframeSquareVertex.h"
+#include "Shaders/WireframeWirePixel.h"
 
 namespace Engine
 {
@@ -86,7 +89,7 @@ static constexpr double s_OutlineTurn = 4, s_GlowPulse = 3; // Seconds.
 void Describe(EnumBuilder<RenderShow>& type)
 {
 	type.Name("RenderShow").Value("Picture", RenderShow::Picture).Value("Occlusion", RenderShow::Occlusion);
-	type.Value("Normals", RenderShow::Normals);
+	type.Value("Normals", RenderShow::Normals).Value("Wireframe", RenderShow::Wireframe);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -96,8 +99,9 @@ class ViewBuffers
 public:
 	uvec2 Size{0};
 	nvrhi::TextureHandle Depth, Normals, Distances, NoisyOcclusion, Occlusion, Light, Toned, BloomDown, BloomUp;
-	nvrhi::TextureHandle Mask; // Of what is outlined. Null until something is.
-	nvrhi::FramebufferHandle PrepassTarget, SurfaceTarget, TonedTarget, MaskTarget;
+	nvrhi::TextureHandle Mask;  // Of what is outlined. Null until something is.
+	nvrhi::TextureHandle Wires; // Of a view of lines, and only as long as that is shown.
+	nvrhi::FramebufferHandle PrepassTarget, SurfaceTarget, TonedTarget, MaskTarget, WireTarget;
 	uint32_t BloomMips = 0;
 	nvrhi::BufferHandle Exposure, Counts;
 	bool IsNew = true;  // Nothing was drawn yet, so there is nothing to adapt from.
@@ -111,8 +115,15 @@ public:
 	PassTimer Timer;
 
 	// False: the card has no room for pictures of this size.
-	bool Resize(nvrhi::IDevice* device, uvec2 size)
+	bool Resize(nvrhi::IDevice* device, uvec2 size, RenderShow show)
 	{
+		if (show != RenderShow::Wireframe)
+		{
+			Wires = nullptr;
+			WireTarget = nullptr;
+		}
+		else if ((!Wires || Size != size) && !MakeWires(device, size))
+			return false;
 		if (!Exposure)
 		{
 			const auto make = [&](const char* name, size_t count, uint32_t stride)
@@ -167,6 +178,22 @@ public:
 			device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Light).setDepthAttachment(Depth));
 		TonedTarget = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Toned));
 		return true;
+	}
+	// False: there is no room for it. With four samples of each pixel its lines are smooth.
+	bool MakeWires(nvrhi::IDevice* device, uvec2 size)
+	{
+		Wires = device->createTexture(nvrhi::TextureDesc()
+				.setDebugName("Wires")
+				.setDimension(nvrhi::TextureDimension::Texture2DMS)
+				.setSampleCount(4)
+				.setWidth(size.x)
+				.setHeight(size.y)
+				.setFormat(Format::RGBA8_UNORM)
+				.setIsRenderTarget(true)
+				.enableAutomaticStateTracking(ResourceStates::RenderTarget));
+		if (Wires)
+			WireTarget = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Wires));
+		return Wires != nullptr;
 	}
 	// False: there is no room for it.
 	bool MakeMask(nvrhi::IDevice* device)
@@ -245,6 +272,8 @@ enum class DrawPass : uint8_t
 	Atmosphere,
 	Mask,
 	FlatMask,
+	Wires,     // The edges of all triangles,
+	FlatWires, // and of the squares of sprites and tiles.
 };
 
 struct PipelineKey
@@ -295,8 +324,15 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 	case DrawPass::Atmosphere:
 		raster.setCullMode(nvrhi::RasterCullMode::None).setDepthClipEnable(false);
 		break;
+	case DrawPass::Wires:
+		raster.setFillWireframe();
+		[[fallthrough]];
+	case DrawPass::FlatWires:
+		raster.setCullMode(nvrhi::RasterCullMode::None);
+		depth.setDepthTestEnable(false);
+		break;
 	case DrawPass::Mask:
-	case DrawPass::FlatMask: // All of it, whatever hides it. The shader asks for the depth.
+	case DrawPass::FlatMask: // All of it, whatever hides it. The shaders of the masks ask for the depth.
 		raster.setCullMode(nvrhi::RasterCullMode::None);
 		depth.setDepthTestEnable(false);
 		// The strongest of all that is drawn there.
@@ -306,8 +342,10 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 			.setBlendOp(nvrhi::BlendOp::Max);
 		break;
 	}
+	if (key.Pass == DrawPass::FlatWires)
+		desc.setPrimType(nvrhi::PrimitiveType::LineList);
 	if (key.Pass == DrawPass::Transparent || key.Pass == DrawPass::TransparentBack || key.Pass == DrawPass::Flat ||
-		key.Pass == DrawPass::Particles)
+		key.Pass == DrawPass::Particles || key.Pass == DrawPass::Wires || key.Pass == DrawPass::FlatWires)
 		desc.renderState.blendState.targets[0]
 			.enableBlend()
 			.setDestBlend(nvrhi::BlendFactor::InvSrcAlpha)
@@ -364,7 +402,7 @@ struct SceneRenderer::Parts
 
 	nvrhi::ShaderHandle ShadowVertex, ShadowCutoutVertex, ShadowCutoutPixel, PrepassVertex, PrepassPixel,
 		PrepassCutoutPixel, SurfaceVertex, SurfacePixel, SkyVertex, SkyPixel, AtmospherePixel, MaskVertex, MaskPixel,
-		GraphCameraVertex, GraphShadowVertex;
+		GraphCameraVertex, GraphShadowVertex, MeshWireVertex, SquareWireVertex, WirePixel;
 	nvrhi::InputLayoutHandle PositionInput, CutoutInput, DepthInput, FullInput;
 	nvrhi::BindingLayoutHandle SceneLayout, ShadowLayout, LightingLayout, MaskLayout;
 	std::map<PipelineKey, nvrhi::GraphicsPipelineHandle> Pipelines;
@@ -408,7 +446,7 @@ struct SceneRenderer::Parts
 	void UseGraph(nvrhi::GraphicsPipelineDesc& desc, DrawPass pass, const GraphOnCard& shader) const;
 	// Fills Items, Places and Skins.
 	void Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye, float aspect,
-		bool haveChanged);
+		bool haveChanged, bool isWireframe);
 	// Which joints of the skeleton those of the mesh are; -1: it has none of that name.
 	const std::vector<int>& JointsOf(const MeshOnCard& mesh, const std::shared_ptr<const Skeleton>& skeleton);
 	void MoveSeenSkins(nvrhi::ICommandList* commands);
@@ -457,6 +495,9 @@ Result<void> SceneRenderer::Parts::Create()
 			 {MaskPixel, pixel, {"MaskPixel", s_OverlayMaskPixel}},
 			 {GraphCameraVertex, vertex, {"CameraVertex", s_GraphVertexCameraVertex}},
 			 {GraphShadowVertex, vertex, {"ShadowVertex", s_GraphVertexShadowVertex}},
+			 {MeshWireVertex, vertex, {"MeshVertex", s_WireframeMeshVertex}},
+			 {SquareWireVertex, vertex, {"SquareVertex", s_WireframeSquareVertex}},
+			 {WirePixel, pixel, {"WirePixel", s_WireframeWirePixel}},
 		 })
 	{
 		shader.Handle = MakeShader(Device, shader.Stage, shader.Code);
@@ -634,6 +675,14 @@ nvrhi::IGraphicsPipeline* SceneRenderer::Parts::Pipeline(
 		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(MaskLayout);
 		desc.addBindingLayout(Flats.Layout());
 		break;
+	case DrawPass::Wires:
+		desc.setVertexShader(MeshWireVertex).setPixelShader(WirePixel).setInputLayout(PositionInput);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout());
+		break;
+	case DrawPass::FlatWires:
+		desc.setVertexShader(SquareWireVertex).setPixelShader(WirePixel);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(Flats.Layout());
+		break;
 	case DrawPass::Atmosphere:
 		desc.setVertexShader(SkyVertex).setPixelShader(AtmospherePixel);
 		desc.addBindingLayout(SceneLayout).addBindingLayout(Air.SkyLayout());
@@ -651,8 +700,8 @@ nvrhi::IGraphicsPipeline* SceneRenderer::Parts::Pipeline(
 	return pipeline = Device->createGraphicsPipeline(desc, target->getFramebufferInfo());
 }
 
-void SceneRenderer::Parts::Gather(
-	const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye, float aspect, bool haveChanged)
+void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye,
+	float aspect, bool haveChanged, bool isWireframe)
 {
 	std::unordered_map<Entity, uint8_t> outlined;
 	for (const Entity entity : overlay.Outlined)
@@ -683,6 +732,11 @@ void SceneRenderer::Parts::Gather(
 				BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box), world);
 			Skins.push_back({&mesh, character});
 		}
+		float scale = 1; // In a view of lines: how much larger it is in the world than as a mesh.
+		if (isWireframe)
+			scale = isSkin
+						? glm::length(moved.HalfSize()) / std::max(glm::length(mesh.Box.HalfSize()), 1e-9f)
+						: (glm::length(vec3(world[0])) + glm::length(vec3(world[1])) + glm::length(vec3(world[2]))) / 3;
 		const auto outline = outlined.find(thing.Source);
 		for (uint32_t part = 0; part < mesh.Parts.size(); part++)
 		{
@@ -708,11 +762,14 @@ void SceneRenderer::Parts::Gather(
 			item.Box = isSkin ? moved : Transformed(mesh.Parts[part].Box, world);
 			Order.push_back({item.Order, item.Instance});
 			Unsorted.push_back(item);
-			Places.push_back({rows[0], rows[1], rows[2], material.Index, item.Outline,
-				item.Shader ? item.Shader->FirstValue : 0, 0});
+			Places.push_back(
+				{rows[0], rows[1], rows[2], material.Index, item.Outline, item.Shader ? item.Shader->FirstValue : 0,
+					isWireframe ? std::bit_cast<uint32_t>(mesh.EdgeGaps[part] * scale) : 0});
 		}
 	}
-	Particles.Gather(scene, Assets, eye, aspect, haveChanged);
+	// Those that are left out catch up when they are shown again, as any do that were not seen for a while.
+	Particles.Gather(isWireframe ? std::span<const RenderParticles>() : std::span(scene.Particles), Assets, eye, aspect,
+		haveChanged);
 	for (const ParticlePainter::Body& body : Particles.Bodies())
 	{
 		DrawItem item;
@@ -895,12 +952,12 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	nvrhi::IDevice* device = parts.Device;
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
 	const uvec2 size(info.width, info.height);
-	const bool isPicture = view.Show == RenderShow::Picture;
+	const bool isPicture = view.Show == RenderShow::Picture, isWireframe = view.Show == RenderShow::Wireframe;
 	const PostEffects& effects = scene.Effects;
 	const RenderCamera eye = AlignToPixels(view.Eye, size);
 	const float aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
 	m_Statistics = {};
-	if (!buffers.Resize(device, size))
+	if (!buffers.Resize(device, size, view.Show))
 	{
 		Log::Error("Render", "The graphics card has no memory left for a picture of {} x {}", size.x, size.y);
 		return;
@@ -913,7 +970,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	// --- what there is ---
 
 	const bool haveChanged = parts.BeginAssets(commands);
-	parts.Gather(scene, view.Overlay, eye, aspect, haveChanged);
+	parts.Gather(scene, view.Overlay, eye, aspect, haveChanged, isWireframe);
 	const std::vector<DrawItem>& items = parts.Items;
 	const Daylight* day = scene.Air ? &parts.Day.Of(*scene.Air) : nullptr;
 	const SkyPicture sky = day                  ? SkyPicture{}
@@ -1075,7 +1132,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	{
 		if (item.CastsShadows)
 			shadowCasters.push_back(&item);
-		if (item.Mode != MaterialMode::Transparent)
+		if (item.Mode != MaterialMode::Transparent || isWireframe) // Whose edges are all alike.
 			solidItems.push_back(&item);
 	}
 	std::vector<std::vector<Batch>> shadowBatches(maps.size());
@@ -1115,7 +1172,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	};
 	std::vector<SeeThrough> transparent;
 	for (const DrawItem& item : parts.Unsorted)
-		if (item.Mode == MaterialMode::Transparent && seen.Touches(item.Box))
+		if (item.Mode == MaterialMode::Transparent && !isWireframe && seen.Touches(item.Box))
 		{
 			if (item.Skin >= 0)
 				parts.Skins[static_cast<size_t>(item.Skin)].IsSeen = true;
@@ -1149,7 +1206,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	// --- to the card ---
 
-	const bool hasOcclusion = effects.Occlusion > 0 && view.Show != RenderShow::Normals && buffers.HasOcclusion();
+	const bool hasOcclusion =
+		effects.Occlusion > 0 && (isPicture || view.Show == RenderShow::Occlusion) && buffers.HasOcclusion();
 	Shaders::FrameConstants frame{};
 	frame.ClipFromWorld = clipFromWorld;
 	frame.WorldFromClip = glm::inverse(clipFromWorld);
@@ -1222,10 +1280,11 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 				continue;
 			const bool isShaded =
 				pass == DrawPass::Surface || pass == DrawPass::Transparent || pass == DrawPass::TransparentBack;
+			const bool hasHoles = item.Mode == MaterialMode::Cutout && pass != DrawPass::Wires;
 			// Of a depth nodes only say something where it has holes.
-			const GraphOnCard* shader = isShaded || item.Mode == MaterialMode::Cutout ? item.Shader : nullptr;
+			const GraphOnCard* shader = isShaded || hasHoles ? item.Shader : nullptr;
 			PipelineKey key{pass};
-			if (pass != DrawPass::Mask)
+			if (pass != DrawPass::Mask && pass != DrawPass::Wires)
 				key = {pass, !isShaded && item.Mode == MaterialMode::Cutout, item.IsTwoSided, item.IsMirrored};
 			key.Shader = shader ? shader->Number : 0;
 			nvrhi::IGraphicsPipeline* pipeline = parts.Pipeline(key, into, shader);
@@ -1242,7 +1301,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 				state.addVertexBuffer(nvrhi::VertexBufferBinding()
 						.setBuffer(isSkin ? parts.MovedPositions : item.Mesh->Positions)
 						.setSlot(0));
-				if (!push || item.Mode == MaterialMode::Cutout)
+				if ((!push && pass != DrawPass::Wires) || hasHoles)
 					state.addVertexBuffer(nvrhi::VertexBufferBinding()
 							.setBuffer(isSkin ? parts.MovedAttributes : item.Mesh->Attributes)
 							.setSlot(1));
@@ -1319,7 +1378,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	buffers.Timer.Begin(commands, "Prepass");
 	commands->clearDepthStencilTexture(buffers.Depth, nvrhi::AllSubresources, true, 0, false, 0);
 	commands->clearTextureFloat(buffers.Normals, nvrhi::AllSubresources, nvrhi::Color(0));
-	draw(DrawPass::Prepass, buffers.PrepassTarget, solidThings);
+	if (!isWireframe) // There nothing hides anything, nor what an editor shows over it.
+		draw(DrawPass::Prepass, buffers.PrepassTarget, solidThings);
 	buffers.Timer.End(commands);
 	if (parts.Particles.Emitters() > 0)
 	{
@@ -1422,7 +1482,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			nvrhi::BindingSetDesc().addItem(exposurePushed).addItem(exposureOut).addItem(countsOut)),
 		exposure, 1);
 
-	if (day)
+	if (day && isPicture)
 	{
 		buffers.Timer.Begin(commands, "Haze");
 		parts.Air.FillVolume(commands, parts.Frame, buffers.Haze);
@@ -1450,7 +1510,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			.addItem(BindingSetItem::Sampler(19, parts.Smooth)));
 	buffers.Timer.Begin(commands, "Surfaces");
 	commands->clearTextureFloat(buffers.Light, nvrhi::AllSubresources, nvrhi::Color(0, 0, 0, 1));
-	draw(DrawPass::Surface, buffers.SurfaceTarget, solid);
+	if (!isWireframe)
+		draw(DrawPass::Surface, buffers.SurfaceTarget, solid);
 	buffers.Timer.End(commands);
 	if (isPicture && (day || scene.Background.IsVisible))
 	{
@@ -1555,6 +1616,29 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		buffers.Timer.End(commands);
 	}
 
+	if (isWireframe) // In place of all light, and in the screen's own colours.
+	{
+		buffers.Timer.Begin(commands, "Wires");
+		commands->clearTextureFloat(
+			buffers.Wires, nvrhi::AllSubresources, nvrhi::Color(33 / 255.0f, 35 / 255.0f, 39 / 255.0f, 1));
+		draw(DrawPass::Wires, buffers.WireTarget, solid);
+		if (const std::vector<nvrhi::DrawArguments> squares = parts.Flats.Edges(); !squares.empty())
+		{
+			nvrhi::GraphicsState state;
+			state.setPipeline(parts.Pipeline({DrawPass::FlatWires}, buffers.WireTarget));
+			state.setFramebuffer(buffers.WireTarget);
+			state.addBindingSet(sceneSet).addBindingSet(parts.Assets.Textures());
+			state.addBindingSet(parts.Flats.Resources(device, parts.Assets));
+			state.viewport.addViewportAndScissorRect(buffers.WireTarget->getFramebufferInfo().getViewport());
+			commands->setGraphicsState(state);
+			for (const nvrhi::DrawArguments& some : squares)
+				commands->draw(some);
+			m_Statistics.DrawCalls += static_cast<uint32_t>(squares.size());
+		}
+		commands->resolveTexture(buffers.Toned, nvrhi::AllSubresources, buffers.Wires, nvrhi::AllSubresources);
+		buffers.Timer.End(commands);
+	}
+
 	buffers.Timer.Begin(commands, "Finish");
 	Shaders::FinishPush finish{};
 	finish.PixelSize = frame.PixelSize;
@@ -1563,14 +1647,15 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	finish.IsTargetSrgb = nvrhi::getFormatInfo(info.colorFormats[0]).isSRGB ? 1 : 0;
 	finish.Dither = view.Dither ? 1 : 0;
 	const auto finishPushed = BindingSetItem::PushConstants(0, sizeof(finish));
-	parts.Tone.Run(commands,
-		buffers.Tone.Get(parts.Tone, nvrhi::BindingSetDesc()
-										 .addItem(finishPushed)
-										 .addItem(BindingSetItem::Texture_SRV(0, buffers.Light))
-										 .addItem(Mip(BindingSetItem::Texture_SRV(1, buffers.BloomUp), 0))
-										 .addItem(BindingSetItem::StructuredBuffer_SRV(2, buffers.Exposure))
-										 .addItem(smooth)),
-		buffers.TonedTarget, finish);
+	if (!isWireframe)
+		parts.Tone.Run(commands,
+			buffers.Tone.Get(parts.Tone, nvrhi::BindingSetDesc()
+											 .addItem(finishPushed)
+											 .addItem(BindingSetItem::Texture_SRV(0, buffers.Light))
+											 .addItem(Mip(BindingSetItem::Texture_SRV(1, buffers.BloomUp), 0))
+											 .addItem(BindingSetItem::StructuredBuffer_SRV(2, buffers.Exposure))
+											 .addItem(smooth)),
+			buffers.TonedTarget, finish);
 	const nvrhi::BindingSetDesc last = nvrhi::BindingSetDesc()
 										   .addItem(finishPushed)
 										   .addItem(BindingSetItem::Texture_SRV(0, buffers.Toned))
@@ -1672,7 +1757,7 @@ Result<Image> SceneRenderer::Picture(const RenderScene& scene, const RenderView&
 			.setIsRenderTarget(true)
 			.enableAutomaticStateTracking(ResourceStates::RenderTarget));
 	const std::shared_ptr<ViewBuffers> buffers = MakeBuffers();
-	if (!picture || !buffers->Resize(device, size))
+	if (!picture || !buffers->Resize(device, size, view.Show))
 		return Error{std::format("the graphics card has no memory left for a picture of {} x {}", size.x, size.y)};
 	const nvrhi::FramebufferHandle target =
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));

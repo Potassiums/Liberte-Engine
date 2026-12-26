@@ -14,6 +14,7 @@ enum class RenderShow : uint8_t
 	Picture,
 	Occlusion, // Only how much of the sky each place sees.
 	Normals,   // Only which way surfaces face: red to the right, green up, blue toward +Z.
+	Wireframe, // Only the edges of all triangles, sprites and tiles, also of those behind others.
 };
 void Describe(EnumBuilder<RenderShow>& type);
 

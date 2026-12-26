@@ -163,6 +163,7 @@ struct Instance
 	uint Outline;	 // 0: none. 1: selected. 2: the main one of what is selected.
 	uint FirstValue; // Of its shader made of nodes, in the buffer of their values.
 	uint Tint;		 // Its colour is multiplied with it. 0: none. TintOf in Scene.hlsli reads it.
+					 // Lines have no colours: there it is how far apart they are, in metres, as the bits of a float.
 };
 
 struct MaterialData
