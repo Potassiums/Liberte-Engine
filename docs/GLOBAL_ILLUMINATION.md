@@ -116,6 +116,7 @@ that, patch by patch, from a function beside `AddThings`. `Version` says when so
 | Lamps | 256, those that reach nearest to the boxes. Where a ray hits, the three that matter most are asked, and one of the others by chance |
 | Shadows of lamps | sharp for the rays, whatever `ShadowSoftness` says. Between probes nobody sees that |
 | Outside of all boxes | it is the light of the sky, as ever |
+| Haze | has the light of the sky inside a box, too |
 
 Mirror images of what is in the scene are for ray-traced reflections (milestone 10).
 
@@ -128,6 +129,8 @@ Mirror images of what is in the scene are for ray-traced reflections (milestone 
 - *A room that glows* against the sum of all bounces, which can be worked out by hand.
 - *A closed white room*, where light bounces eighty times, comes to rest only when all of it is there.
 - *Sky and sun* through a window, against the same path tracer.
+- *A character, glass, a sprite and a particle* in a room whose light can be worked out by hand: each sends back what a wall of its
+  colour would, and nothing without the box.
 - *Leaks*: a room without light beside a bright one, behind 20 cm, in twelve arrangements. Every pixel has to be exactly black.
 - *A lamp that jumps* and *a door that opens* are followed within half a second.
 - *The white furnace*, the same picture twice, baked against live, and all of it on a card that traces no rays.

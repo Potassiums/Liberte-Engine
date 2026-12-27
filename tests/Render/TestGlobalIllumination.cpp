@@ -1,7 +1,9 @@
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
+#include "Engine/Particles/ParticleModules.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/LightBaker.h"
+#include "Engine/Render/SpriteComponents.h"
 #include "Render/PathTracer.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
@@ -340,6 +342,82 @@ TEST_CASE("Light goes on bouncing between walls that glow as long as it does in 
 	const Agreement agreement = CompareWithPaths(stage, room, {320, 200}, 20, 200);
 	MESSAGE(Describe(agreement));
 	CHECK_LT(agreement.Average, 0.05);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Characters, glass, sprites and particles receive the light that bounces as walls do")
+{
+	// In a room whose walls all glow alike there is the same light everywhere and from everywhere: what glows, and the
+	// half of that sum which each wall sends back. So whatever is grey sends back a half of it, turned to any side.
+	Stage stage({"Mannequin"});
+	if (!CanFollow(stage))
+		return;
+	const vec3 glow(0.3f, 0.15f, 0.08f), sentBack = glow * 2.0f * 0.5f;
+	TracedRoom room = ColouredRoom();
+	room.Lamps.clear();
+	room.Boxes.pop_back();
+	for (TracedBox& box : room.Boxes)
+	{
+		box.Color = vec3(0.5f);
+		box.Emission = glow;
+	}
+	Build(stage, room);
+	const Entity light = AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+
+	const Material grey{.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Roughness = 1};
+	Material glass = grey;
+	glass.Mode = MaterialMode::Transparent;
+	const vec3 character(-1.1f, 1.2f, -1), ball(-0.4f, 1.5f, -0.5f), pane(0, 1.5f, -0.5f), sprite(0.4f, 1.5f, -0.5f),
+		particle(0.8f, 1.5f, -0.5f);
+	const Entity figure = stage.PutModel("Mannequin/Mannequin.glb");
+	stage.Scene->TryGet<Transform>(figure)->Position = vec3(character.x, 0, character.z);
+	for (const Entity part : stage.Scene->ChildrenOf(figure))
+		if (MeshRenderer* renderer = stage.Scene->TryGet<MeshRenderer>(part))
+			renderer->Materials.assign(8, stage.Add("Skin", grey));
+	stage.Put("Ball", "Sphere", grey, ball, vec3(0), vec3(0.25f));
+	stage.Put("Pane", "Cube", glass, pane, vec3(0), vec3(0.25f, 0.25f, 0.02f));
+	stage.Scene->Add<SpriteRenderer>(
+		stage.Put("Sprite", sprite), {.Color = grey.Color, .Size = vec2(0.25f), .IsLit = true});
+
+	ParticleEmitter emitter;
+	emitter.Rate = ParticleNumber::Always(0);
+	emitter.Bursts = {{.Count = 1}};
+	emitter.Loops = false;
+	emitter.Look.IsLit = true;
+	emitter.Start = {MakeParticleModule(ParticleModuleKind::Life, LifeModule{ParticleNumber::Always(100)}),
+		MakeParticleModule(ParticleModuleKind::Size, SizeModule{ParticleNumber::Always(0.25f)}),
+		MakeParticleModule(ParticleModuleKind::Color, ColorModule{ParticleColor::Always(grey.Color)})};
+	const ParticleEffect effect{.Emitters = {emitter}};
+	REQUIRE(MakeParticleEffectImporter().WriteContent(stage.Assets.Folder() / "One.particles", &effect).IsOk());
+	REQUIRE(stage.Assets.Refresh().empty());
+	stage.Scene->Add<ParticleSource>(stage.Put("Particle", particle), {.Effect = stage.Id("One.particles")});
+
+	stage.Look(vec3(0, 1.5f, 1.9f), vec3(0, 1.4f, -2), 60);
+	const uvec2 size(480, 360);
+	const auto lightOf = [&](const Image& image, vec3 place)
+	{
+		const vec3 seen = glm::inverse(stage.Eye.Rotation) * (place - stage.Eye.Position);
+		const float scale = float(size.y) / 2 / (-seen.z * std::tan(glm::radians(stage.Eye.Lens.FieldOfView) / 2));
+		return LightAt(
+			image, uint32_t(float(size.x) / 2 + seen.x * scale), uint32_t(float(size.y) / 2 - seen.y * scale));
+	};
+	const std::pair<const char*, vec3> things[] = {
+		{"character", character}, {"ball", ball}, {"glass", pane}, {"sprite", sprite}, {"particle", particle}};
+	const Image with = stage.Picture(size);
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+	stage.Scene->Remove<GlobalIllumination>(light);
+	const Image without = stage.Picture(size);
+	for (const auto& [name, place] : things)
+	{
+		const vec3 is = lightOf(with, place), dark = lightOf(without, place);
+		const float shinesThrough = place == particle ? 0.005f : 0; // It is a soft dot before a wall that glows.
+		MESSAGE(std::format("{}: {:.3f}, {:.3f}, {:.3f}", name, is.x, is.y, is.z));
+		for (int channel = 0; channel < 3; channel++)
+		{
+			CHECK_MESSAGE(is[channel] == doctest::Approx(sentBack[channel]).epsilon(0.1), name);
+			CHECK_MESSAGE(dark[channel] <= shinesThrough, name);
+		}
+	}
 	CHECK_EQ(stage.Errors(), 0);
 }
 
