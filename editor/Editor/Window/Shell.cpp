@@ -723,6 +723,9 @@ void Shell::Draw()
 	FollowProject();
 	if (ImGui::GetIO().WantSaveIniSettings)
 		KeepLayout();
+	shared.Edited.Baking().Hold(ImGui::IsAnyMouseDown());
+	if (shared.Edited.Baking().IsRunning() && !shared.Edited.Baking().IsWaiting()) // It goes on with each picture.
+		shared.StayAwake();
 	if (shared.IsPlaying() && !shared.Edited.IsPaused())
 		shared.StayAwake();
 	if (shared.Frame.WantsPointer || ImGui::GetIO().WantTextInput || IsSettling())

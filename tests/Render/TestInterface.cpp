@@ -278,6 +278,45 @@ TEST_CASE("The lighting in its few settings, and the sun as something to grab")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("Light that bounces: its box in the viewport, and its few settings")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	const auto put = [&](const char* name, vec3 position, vec3 size, vec4 color)
+	{
+		const Json made = stage.Run("Asset.Create",
+			std::format(R"({{"Path": "{}.material", "Values": {{"Color": [{}, {}, {}, 1], "Roughness": 1}}}})", name,
+				color.x, color.y, color.z));
+		stage.Run("Entity.Create",
+			std::format(R"({{"Name": "{}", "Parent": null, "Components": {{"Transform": {{"Position": [{}, {}, {}],
+				"Scale": [{}, {}, {}]}}, "MeshRenderer": {{"Mesh": "{}", "Materials": ["{}"]}}}}}})",
+				name, position.x, position.y, position.z, size.x, size.y, size.z, BuiltInMesh("Cube").ToText(),
+				made.Find("Asset")->AsString()));
+	};
+	put("Floor", vec3(0, -0.1f, 0), vec3(5, 0.2f, 4), vec4(0.75f));
+	put("Back", vec3(0, 1.4f, -1.9f), vec3(4.6f, 2.8f, 0.2f), vec4(0.75f));
+	put("Red", vec3(-2.4f, 1.4f, 0), vec3(0.2f, 2.8f, 4), vec4(0.75f, 0.06f, 0.05f, 1));
+	put("Green", vec3(2.4f, 1.4f, 0), vec3(0.2f, 2.8f, 4), vec4(0.08f, 0.55f, 0.08f, 1));
+	put("Block", vec3(0.6f, 0.5f, -0.4f), vec3(1), vec4(0.75f));
+	stage.Run("Entity.Create", R"({"Name": "Lamp", "Parent": null, "Components": {
+		"Transform": {"Position": [-0.6, 2.2, 0.4]}, "PointLight": {"Intensity": 4, "Range": 20}}})");
+	stage.Run("View.Set", R"({"From": [0, 2.4, 6.5], "At": [0, 1.2, 0]})");
+	stage.Shared().Show(Ui::PanelId::Lighting);
+	stage.Rest();
+	stage.Click("Lighting/Add Global Illumination");
+	stage.MoveTo({800, 890}); // Where it opens no hint over the picture.
+	if (!stage.Card->Adapter().RayTracing)
+	{
+		CHECK_EQ(stage.Complaints(), "");
+		MESSAGE("without ray tracing there is no light to look at");
+		return;
+	}
+	for (int i = 0; i < 220; i++) // Until the light has settled.
+		stage.Step();
+	CHECK(Tests::CheckAgainstReference("WindowBounces", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("The settings of the project: what the keys, the mouse and a gamepad mean")
 {
 	WindowStage stage;

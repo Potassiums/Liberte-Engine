@@ -13,6 +13,7 @@
 		"Character": 1,
 		"Collider": 1,
 		"EditableMesh": 1,
+		"GlobalIllumination": 1,
 		"Joint": 1,
 		"JointAttachment": 1,
 		"Label": 1,
@@ -2017,6 +2018,33 @@
 				},
 				"Transform": {
 					"Position": [0, 0, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "8f94575a2a313cd6",
+			"name": "Bounces",
+			"components": {
+				"GlobalIllumination": {
+					"Mode": "Live",
+					"Size": [17, 5, 10],
+					"Spacing": 1,
+					"Intensity": 1,
+					"Baked": null
+				},
+				"Scripts": {
+					"List": [
+						{
+							"Script": "5ef12a4ab7065068",
+							"IsOn": true,
+							"Values": []
+						}
+					]
+				},
+				"Transform": {
+					"Position": [0, 1.5, -0.2],
 					"Rotation": [0, 0, 0, 1],
 					"Scale": [1, 1, 1]
 				}

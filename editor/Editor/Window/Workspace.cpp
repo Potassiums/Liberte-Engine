@@ -195,6 +195,7 @@ constexpr AssetLook s_AssetLooks[] = {
 	{"Script", Icon::Script, IM_COL32(147, 174, 88, 255)},
 	{"Scene", Icon::World, IM_COL32(140, 121, 206, 255)},
 	{"Prefab", Icon::Prefab, IM_COL32(186, 122, 198, 255)},
+	{"BakedLight", Icon::Bounce, IM_COL32(214, 178, 104, 255)},
 };
 
 const AssetLook* LookOfAsset(std::string_view kind)
@@ -234,6 +235,7 @@ constexpr Telling s_Tellings[] = {
 	{"SpotLight", Icon::SpotLight, "Spot Light"},
 	{"Atmosphere", Icon::Cloud, "Atmosphere"},
 	{"Sky", Icon::Sky, "Sky"},
+	{"GlobalIllumination", Icon::Bounce, "Global Illumination"},
 	{"PostEffects", Icon::Contrast, "Post Effects"},
 	{"Animator", Icon::Animation, "Animated"},
 	{"Character", Icon::Person, "Character"},

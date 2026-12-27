@@ -15,9 +15,10 @@ nvrhi::ShaderHandle MakeShader(nvrhi::IDevice* device, nvrhi::ShaderType stage, 
 		code.Bytes.size());
 }
 
-Result<void> ComputePass::Create(nvrhi::IDevice* device, const ShaderCode& code)
+Result<void> ComputePass::Create(nvrhi::IDevice* device, const ShaderCode& code, nvrhi::IBindingLayout* textures)
 {
 	m_Device = device;
+	m_TextureLayout = textures;
 	m_Shader = MakeShader(device, nvrhi::ShaderType::Compute, code);
 	if (!m_Shader)
 		return Error{std::format("the shader {} was refused", code.Entry)};
@@ -28,17 +29,39 @@ nvrhi::BindingSetHandle ComputePass::Bind(const nvrhi::BindingSetDesc& resources
 {
 	if (m_Layout)
 		return m_Device->createBindingSet(resources, m_Layout);
-	nvrhi::BindingSetHandle set;
-	nvrhi::utils::CreateBindingSetAndLayout(m_Device, nvrhi::ShaderType::Compute, 0, resources, m_Layout, set);
-	m_Pipeline = m_Device->createComputePipeline(
-		nvrhi::ComputePipelineDesc().setComputeShader(m_Shader).addBindingLayout(m_Layout));
+	nvrhi::BindingLayoutDesc layout;
+	layout.setVisibility(nvrhi::ShaderType::Compute);
+	for (const nvrhi::BindingSetItem& item : resources.bindings)
+	{
+		if (item.arrayElement > 0) // One more of the same array, whose elements follow each other.
+		{
+			layout.bindings.back().size = item.arrayElement + 1;
+			continue;
+		}
+		nvrhi::BindingLayoutItem kind{};
+		kind.slot = item.slot;
+		kind.type = item.type;
+		kind.size = item.type == nvrhi::ResourceType::PushConstants ? static_cast<uint16_t>(item.range.byteSize) : 1;
+		layout.addItem(kind);
+	}
+	m_Layout = m_Device->createBindingLayout(layout);
+	const nvrhi::BindingSetHandle set = m_Device->createBindingSet(resources, m_Layout);
+	nvrhi::ComputePipelineDesc desc;
+	desc.setComputeShader(m_Shader).addBindingLayout(m_Layout);
+	if (m_TextureLayout)
+		desc.addBindingLayout(m_TextureLayout);
+	m_Pipeline = m_Device->createComputePipeline(desc);
 	return set;
 }
 
 void ComputePass::Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resources, const void* push, size_t pushSize,
 	uint32_t groupsX, uint32_t groupsY, uint32_t groupsZ) const
 {
-	commands->setComputeState(nvrhi::ComputeState().setPipeline(m_Pipeline).addBindingSet(resources));
+	nvrhi::ComputeState state;
+	state.setPipeline(m_Pipeline).addBindingSet(resources);
+	if (m_TextureLayout)
+		state.addBindingSet(m_Table);
+	commands->setComputeState(state);
 	if (push)
 		commands->setPushConstants(push, pushSize);
 	commands->dispatch(groupsX, groupsY, groupsZ);

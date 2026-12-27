@@ -18,6 +18,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `ViewportPanel` | The scene: picture, camera, picking, gizmo (`GizmoLook`), pills (`ViewportBars`), navigation gizmo, compass, and what the selected camera sees. Its upper and right edge and the corner between them are pulled to give it any size and shape (`Overlays.CameraPreviewWidth` and `CameraPreviewShape`); with Shift the corner keeps the shape, and a double click brings the usual one back, 16:9. The lines of cameras have the same shape (`ViewportOverlays::ShapeOfCameras`) |
 | `OutlinerPanel`, `DetailsPanel`, `LightingPanel` | The tree, the values of what is selected, sun and sky |
 | `SimpleLighting` | What the Lighting shows at first: the few settings that matter most. Advanced shows every value |
+| `BounceButtons` | Fitting and baking a box in which light bounces, in the Lighting and in Details |
 | `InterfaceDetails` | What Details shows of something on a game's screen, in place of most of its rows (`INTERFACE.md`) |
 | `SoundPlayer` | The row in Details with which a sound is listened to (`AUDIO.md`) |
 | `Modelling` | The Modelling Mode: its panel and its tools (`MODELLING.md`) |

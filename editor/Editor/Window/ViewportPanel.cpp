@@ -12,6 +12,7 @@
 #include "Engine/Math/Color.h"
 #include "Engine/Modelling/ModellingComponents.h"
 #include "Engine/Particles/ParticleProgram.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
@@ -244,7 +245,7 @@ void ViewportPanel::FindMarkers(Workspace& workspace)
 		const bool isSky = world.Has<Atmosphere>(entity), isLamp = isSky || sun || point || spot,
 				   isCamera = world.Has<Camera>(entity);
 		const bool isSound = world.Has<SoundSource>(entity) || world.Has<SoundListener>(entity);
-		const bool isEffect = world.Has<ParticleSource>(entity);
+		const bool isEffect = world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity);
 		// Also what is nothing but a place: there is no other way to see it.
 		const bool isPlace = !isLamp && !isCamera && !isSound && !isEffect && world.ComponentsOf(entity).size() == 1 &&
 							 world.ChildrenOf(entity).empty();
@@ -854,6 +855,7 @@ void ViewportPanel::Draw(Workspace& workspace)
 		PlaySelectedParticles(workspace);
 		m_Picture.View = {.Eye = m_Seen.Eye,
 			.Seconds = workspace.IsPlaying() ? ImGui::GetIO().DeltaTime : std::numeric_limits<float>::infinity(),
+			.BounceSeconds = ImGui::GetIO().DeltaTime,
 			.Clock = workspace.IsPlaying() ? workspace.Edited.Game()->Seconds() : m_Clock,
 			.Show = m_Show,
 			.Overlay = OverlayOf(workspace)};

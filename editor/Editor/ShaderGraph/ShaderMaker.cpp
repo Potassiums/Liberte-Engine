@@ -9,7 +9,7 @@
 namespace Engine::Editor
 {
 
-static constexpr int s_MostAtOnce = 2; // Each on four threads. The rest of the processor is for the work.
+static constexpr int s_MostAtOnce = 2; // Each on five threads. The rest of the processor is for the work.
 
 ShaderMaker::~ShaderMaker() = default;
 
@@ -19,8 +19,12 @@ void ShaderMaker::Compile(Job& job)
 	{
 		std::vector<std::jthread> others;
 		for (size_t i = 0; i < outcomes.size(); i++)
-			others.emplace_back([&, i]
-				{ outcomes[i] = CompileGraph("Graph.hlsl", EntryOf(static_cast<ShaderStage>(i)), job.Written); });
+			others.emplace_back(
+				[&, i]
+				{
+					const auto stage = static_cast<ShaderStage>(i);
+					outcomes[i] = CompileGraph(FileOf(stage), EntryOf(stage), job.Written);
+				});
 	}
 	for (size_t i = 0; i < outcomes.size(); i++)
 	{

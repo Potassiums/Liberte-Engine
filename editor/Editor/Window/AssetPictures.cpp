@@ -497,6 +497,7 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 	}
 	scene.Particles.clear();
 	scene.Lights.clear();
+	scene.Bounces.clear();
 	scene.Air.reset();
 	const float radius = glm::length(box.HalfSize());
 	if (box.IsEmpty() || !std::isfinite(radius))

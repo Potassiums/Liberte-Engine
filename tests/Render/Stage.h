@@ -18,7 +18,7 @@ class Stage
 public:
 	Stage(); // With an empty folder.
 	// With these folders of tests/Assets.
-	explicit Stage(std::initializer_list<const char*> folders, bool validation = true);
+	explicit Stage(std::initializer_list<const char*> folders, bool validation = true, bool rays = true);
 
 	Entity Put(
 		const char* name, vec3 position, vec3 degrees = vec3(0), vec3 scale = vec3(1), Entity parent = Entity::None);
@@ -48,7 +48,7 @@ public:
 	RenderCamera Eye;
 
 private:
-	void Open(bool validation);
+	void Open(bool validation, bool rays = true);
 };
 
 } // namespace Tests

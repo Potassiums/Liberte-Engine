@@ -1,5 +1,6 @@
 #include "Editor/Window/LightingPanel.h"
 
+#include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/Widgets.h"
 
 #include <imgui_internal.h>
@@ -22,6 +23,7 @@ void LightingPanel::Draw(Workspace& workspace)
 		{"Atmosphere", "Atmosphere", "A sky with sun, moon and clouds by the time of day, and its light"},
 		{"Sky", "Plain Sky", "One colour or a picture all around, and its light"},
 		{"DirectionalLight", "Directional Light", "Light from far away, like the sun's"},
+		{"GlobalIllumination", "Global Illumination", "Light that bounces off walls and floors"},
 		{"PostEffects", "Post Effects", "Exposure, glow and the picture's colours"},
 	};
 	const World& world = workspace.Edited.Shown();
@@ -89,6 +91,8 @@ void LightingPanel::Draw(Workspace& workspace)
 				m_Sections.Rows().Later(
 					[&workspace, part = *part]
 					{
+						if (std::string_view(part.Component) == "GlobalIllumination")
+							return AddBounceBox(workspace);
 						Json components = Json::MakeObject({{part.Component, Json::MakeObject()}});
 						if (std::string_view(part.Component) == "DirectionalLight") // It shines where it is turned to.
 							components.Set("Transform", Json::MakeObject({{"Rotation", ToJson(vec3(-50, 30, 0))}}));

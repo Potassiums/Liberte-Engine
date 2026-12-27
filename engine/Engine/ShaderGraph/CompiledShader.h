@@ -19,9 +19,11 @@ enum class ShaderStage : uint8_t
 	Prepass, // The other ones are for materials that are cut out.
 	Shadow,
 	Mask, // Of what is outlined in the editor.
+	Look, // What it looks like on a square, for rays.
 	Count
 };
-const char* EntryOf(ShaderStage stage); // In Render/Shaders/Graph.hlsl.
+const char* EntryOf(ShaderStage stage);
+const char* FileOf(ShaderStage stage); // Where that is, in Render/Shaders.
 
 struct CompiledShader
 {

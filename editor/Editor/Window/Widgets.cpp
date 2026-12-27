@@ -882,17 +882,22 @@ void DragNamesWidth(float& share, float top)
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	const ImRect& room = window->InnerRect;
 	const float x = std::floor(room.Min.x + room.GetWidth() * share);
-	const ImVec2 most = window->DC.CursorMaxPos; // It is no content, else the rows could be scrolled out of sight.
+	// It is no content: else the rows could be scrolled out of sight, and what comes after them would be below the
+	// panel.
+	const ImVec2 after = window->DC.CursorPos, most = window->DC.CursorMaxPos;
+	const float bottom = std::min(room.Max.y, after.y);
 	top = std::max(top, room.Min.y);
-	if (top >= room.Max.y)
+	if (top >= bottom)
 		return;
 	ImGui::SetCursorScreenPos({x - Pixels(4), top});
-	ImGui::InvisibleButton("names and values", {Pixels(6), std::max(1.0f, room.Max.y - top)});
+	ImGui::InvisibleButton("names and values", {Pixels(6), std::max(1.0f, bottom - top)});
 	window->DC.CursorMaxPos = most;
+	window->DC.CursorPos = after;
+	window->DC.IsSetPos = false;
 	if (!ImGui::IsItemHovered() && !ImGui::IsItemActive())
 		return;
 	ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-	window->DrawList->AddRectFilled({x - 1, top}, {x, room.Max.y}, s_Colors.Accent);
+	window->DrawList->AddRectFilled({x - 1, top}, {x, bottom}, s_Colors.Accent);
 	if (ImGui::IsItemActive())
 		share = std::clamp((ImGui::GetIO().MousePos.x - room.Min.x) / room.GetWidth(), 0.15f, 0.8f);
 }

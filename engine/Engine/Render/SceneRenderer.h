@@ -61,18 +61,22 @@ struct RenderOverlay
 };
 
 struct InterfaceLayout;
+struct ProbeBake;
 
 struct RenderView
 {
 	RenderCamera Eye;
 	// Since the last picture, by which AutoExposure adapts. Infinite: at once.
 	float Seconds = std::numeric_limits<float>::infinity();
+	// The same for light that bounces, if that is something else. Where somebody works on a scene it may take a moment.
+	std::optional<float> BounceSeconds;
 	// The game's own time, by which shaders made of nodes move.
 	double Clock = 0;
 	RenderShow Show = RenderShow::Picture;
 	RenderOverlay Overlay;
 	const InterfaceLayout* Interface = nullptr; // What lies over the picture, laid out for its size.
 	bool Dither = true;                         // Noise too weak to see that hides the steps between a screen's shades.
+	ProbeBake* Bake = nullptr;                  // Nothing is drawn, but another step of this is done: see LightBaker.
 };
 
 struct RenderStatistics
@@ -92,8 +96,12 @@ struct RenderStatistics
 	uint32_t Lamps = 0;
 	uint32_t LampShadowMaps = 0;
 	uint32_t LampsWithoutTheirShadow = 0; // There were too many: they shine through walls.
-	bool HasMotion = false;               // Something looks different when the clock goes on.
-	std::vector<PassTimer::Pass> Passes;  // On the card, a few pictures ago.
+	uint32_t ProbeVolumes = 0;            // Boxes in which light bounces.
+	uint32_t Probes = 0;
+	uint64_t ProbeRays = 0;              // Sent for this picture; none once the light has come to rest.
+	bool HasMotion = false;              // Something looks different when the clock goes on.
+	bool HasUnsettledLight = false;      // The same picture again would show it more exactly.
+	std::vector<PassTimer::Pass> Passes; // On the card, a few pictures ago.
 };
 
 // What has to be kept from one picture of a view to the next. One for each viewport.
@@ -104,6 +112,8 @@ struct NodePicture;
 class SceneRenderer
 {
 public:
+	// So many may wait for the card at once: what changes with each picture has a fixed number of places.
+	static constexpr int s_PicturesAhead = 8;
 	static Result<std::unique_ptr<SceneRenderer>> Create(GraphicsDevice& device, AssetDatabase& assets);
 	~SceneRenderer();
 	SceneRenderer(const SceneRenderer&) = delete;
@@ -122,6 +132,7 @@ public:
 	// The grounds of terrains are kept on the card for a while. This is for one that will not be asked for them again.
 	void ForgetGrounds();
 	const RenderStatistics& Statistics() const { return m_Statistics; } // Of the last picture.
+	bool CanTraceRays() const;
 	// What comes out of single nodes of a shader (NodePictures.h), with the textures it uses anyway.
 	void DrawNodes(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* target, std::span<const NodePicture> pictures,
 		AssetId material, double clock);

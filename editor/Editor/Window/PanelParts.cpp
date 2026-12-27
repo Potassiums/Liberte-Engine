@@ -130,7 +130,7 @@ void PanelParts::End()
 	EndSideBySide();
 	if (!m_IsFull)
 		ImGui::Dummy({1, Pixels(s_Edge)});
-	if (m_NamesTop) // Last, because it leaves the cursor elsewhere.
+	if (m_NamesTop) // Last, because it goes as far down as the rows.
 		DragNamesWidth(m_Workspace.Settings().NamesWidth, *m_NamesTop);
 	ImGui::EndChild();
 	ImGui::PopStyleVar();

@@ -1,5 +1,7 @@
 #include "Engine/Render/Components.h"
 
+#include "Engine/Render/GlobalIllumination.h"
+
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/World/ComponentRegistry.h"
 
@@ -165,6 +167,7 @@ void AddRenderComponents(ComponentRegistry& components)
 	Add<PointLight>(components);
 	Add<SpotLight>(components);
 	Add<Sky>(components);
+	Add<GlobalIllumination>(components);
 	Add<PostEffects>(components);
 	Add<SpriteRenderer>(components);
 	Add<TileMap>(components);

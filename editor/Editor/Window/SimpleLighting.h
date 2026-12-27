@@ -25,6 +25,7 @@ private:
 	void DrawMoon(const Atmosphere& sky);
 	void DrawSun(const DirectionalLight& light, Entity entity);
 	void DrawPlainSky();
+	void DrawBounces();
 	void DrawPicture();
 	Edit Moons(double& phase);
 
@@ -47,6 +48,7 @@ private:
 	EntityId m_Of;
 	const char* m_Component = "";
 	std::vector<Wish> m_Wishes;
+	std::vector<std::function<void()>> m_Later;
 	std::optional<ComponentData> m_Before; // Of what is being dragged,
 	std::string m_BeforeOf;                // which is a value of this component.
 };

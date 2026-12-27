@@ -11,6 +11,7 @@
 #include "Editor/Commands/EntityQueries.h"
 #include "Editor/Commands/ExportCommands.h"
 #include "Editor/Commands/FileCommands.h"
+#include "Editor/Commands/GlobalIlluminationCommands.h"
 #include "Editor/Commands/InterfaceCommands.h"
 #include "Editor/Commands/MeshCommands.h"
 #include "Editor/Commands/NetworkCommands.h"
@@ -73,6 +74,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddAnimationGraphCommands(m_Commands, *this);
 	AddShaderCommands(m_Commands, *this);
 	AddAtmosphereCommands(m_Commands, *this);
+	AddGlobalIlluminationCommands(m_Commands, *this);
 	AddSpriteCommands(m_Commands, *this);
 	AddTerrainCommands(m_Commands, *this);
 	AddMeshCommands(m_Commands, *this);
@@ -92,6 +94,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 Session::~Session()
 {
 	m_Game.reset(); // It may have components of plugins.
+	m_Baking.Cancel();
 	m_World->ForgetLinks();
 	m_Prefabs.Forget(); // So may these.
 	m_Plugins.reset();
@@ -214,6 +217,7 @@ void Session::AddStep(
 
 void Session::Reset(std::unique_ptr<World> world)
 {
+	m_Baking.Cancel(); // It was for the other scene.
 	m_World = std::move(world);
 	m_ScenePath.clear();
 	m_OpenGroups = 0;
@@ -257,6 +261,7 @@ std::vector<Error> Session::ExchangePlugins(const std::string& reloaded)
 {
 	// Only the place holders stay meanwhile. What is made of a prefab, and the prefab itself, may hold things that only
 	// a plugin can take apart, or that another one brings in another form.
+	m_Baking.BeginAnew();
 	std::vector<EntityId> copies;
 	for (const Entity entity : m_World->InOrder())
 		if (m_World->LinkOf(entity))
@@ -317,6 +322,7 @@ void Session::Poll()
 {
 	m_Plugins->Poll();
 	m_Shaders.Poll();
+	m_Baking.Poll();
 	FollowSounds();
 	// Scripts are written in other programs, and a game that runs shall take them over by itself.
 	m_Assets.FollowChanges(Script::s_AssetKind, 8);

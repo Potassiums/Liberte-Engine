@@ -4,6 +4,7 @@
 #include "Editor/Audio/SoundDesk.h"
 #include "Editor/Commands/CommandRegistry.h"
 #include "Editor/Commands/History.h"
+#include "Editor/Light/LightBaking.h"
 #include "Editor/LoadProgress.h"
 #include "Editor/Plugin/EditorPlugins.h"
 #include "Editor/Plugin/PanelRegistry.h"
@@ -100,7 +101,8 @@ public:
 	void Advance(double seconds);
 	// The game was held up, and what has passed when Advance is called next is not to be made up for.
 	void LeaveOutTime() { m_LeavesOutTime = true; }
-	// To be called again and again as well: goes on with what plugins do on other threads, and with shaders.
+	// To be called again and again as well: goes on with what plugins do on other threads, with shaders, and with
+	// light that is baked.
 	void Poll();
 
 	// --- what the user looks at, which is neither part of the scene nor a step of the history ---
@@ -133,6 +135,8 @@ public:
 	// that everything else works on a computer without one.
 	Result<SceneRenderer*> Renderer();
 	Result<GraphicsDevice*> Card();
+	LightBaking& Baking() { return m_Baking; }
+	const LightBaking& Baking() const { return m_Baking; }
 	// Has to be said before that if pictures are to go to a window: Window::RequiredExtensions.
 	void UseWindows(std::vector<std::string> surfaceExtensions) { m_SurfaceExtensions = std::move(surfaceExtensions); }
 
@@ -276,6 +280,7 @@ private:
 	std::vector<std::string> m_SurfaceExtensions;
 	std::unique_ptr<GraphicsDevice> m_Card;
 	std::unique_ptr<SceneRenderer> m_Renderer;
+	LightBaking m_Baking{*this}; // Uses both.
 
 	std::unique_ptr<EditorPlugins> m_Plugins;
 	std::vector<PluginUse> m_SyncedPlugins; // What the project named when they were loaded.

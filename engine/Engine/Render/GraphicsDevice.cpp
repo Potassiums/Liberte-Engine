@@ -168,7 +168,7 @@ Candidate Examine(const VulkanFunctions& vk, VkPhysicalDevice device, bool prese
 	FeatureChain features(rayExtensions, seenExtensions, nearerExtensions);
 	vk.vkGetPhysicalDeviceFeatures2(device, &features.Core);
 	info.RayTracing = rayExtensions && features.Acceleration.accelerationStructure && features.RayQuery.rayQuery &&
-					  features.RayPipeline.rayTracingPipeline;
+					  features.RayPipeline.rayTracingPipeline && features.Core.features.shaderInt64;
 	info.TellsWhenSeen = seenExtensions && features.PresentId.presentId && features.PresentWait.presentWait;
 	info.KeepsWhatIsNearer = nearerExtensions && features.DepthClip.depthClipEnable;
 	for (const auto& needed : features.AllNeeded())
@@ -388,6 +388,8 @@ Result<void> GraphicsDevice::ChooseAdapter(const GraphicsDeviceDesc& desc)
 	m_Handles->PhysicalDevice = best->Device;
 	m_Handles->QueueFamily = best->QueueFamily;
 	m_Adapter = best->Info;
+	if (!desc.RayTracing || Environment("ENGINE_RAYS") == "0")
+		m_Adapter.RayTracing = false;
 	return {};
 }
 
@@ -407,6 +409,8 @@ Result<void> GraphicsDevice::MakeDevice(const GraphicsDeviceDesc& desc)
 	FeatureChain features(m_Adapter.RayTracing, m_Adapter.TellsWhenSeen, m_Adapter.KeepsWhatIsNearer);
 	for (const auto& needed : features.AllNeeded())
 		*needed.Value = VK_TRUE;
+	// Rays find what they hit by its address in the card's memory, a number of 64 bits.
+	features.Core.features.shaderInt64 = m_Adapter.RayTracing ? VK_TRUE : VK_FALSE;
 	features.Acceleration.accelerationStructure = VK_TRUE;
 	features.RayQuery.rayQuery = VK_TRUE;
 	features.RayPipeline.rayTracingPipeline = VK_TRUE;

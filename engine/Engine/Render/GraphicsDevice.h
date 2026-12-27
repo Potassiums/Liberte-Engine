@@ -35,6 +35,9 @@ struct GraphicsDeviceDesc
 	// The environment variable ENGINE_ADAPTER does the same where this is empty.
 	std::string Adapter;
 	bool Validation = false;
+	// False: the card is used as if it could not trace rays, to see what a scene looks like on one that cannot. The
+	// environment variable ENGINE_RAYS does the same if it is 0.
+	bool RayTracing = true;
 	// Extensions the window system asks for (Window::RequiredExtensions); empty: no pictures go to a window.
 	std::vector<std::string> SurfaceExtensions;
 };

@@ -3,6 +3,7 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/NodePictures.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
 #include "Engine/Terrain/Terrain.h"
@@ -151,6 +152,72 @@ TEST_CASE("The nodes of a material look like the material")
 	// All of it: colours, normal maps, holes with their shadows, glass, glow, both sides, and mirrored things.
 	CHECK_EQ(CheckAgainstReference("Showcase", after, stage.WithTextures()), "");
 	CHECK_LE(LargestDifference(before, after), 12);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light bounces off nodes as it does off the material that they were made of")
+{
+	GraphStage stage({"Showcase"});
+	if (!stage.Card->Adapter().RayTracing)
+	{
+		MESSAGE("not tried: this card traces no rays");
+		return;
+	}
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0)});
+	stage.Look(vec3(0, 1.4f, 4), vec3(0, 1.4f, 0), 60);
+	const Entity light = stage.Put("Light", vec3(0, 1.4f, 0));
+	stage.Scene->Add<GlobalIllumination>(light, {.Size = vec3(6, 4, 6), .Spacing = 0.5f});
+
+	// What sends light out or back stands beside what is looked at, and none of it is in the picture.
+	const Material white{.Color = vec4(0.8f, 0.8f, 0.8f, 1), .Roughness = 1};
+	stage.Put("Wall", "Cube", white, vec3(0, 1.4f, -1), vec3(0), vec3(2.4f, 2.4f, 0.2f));
+	std::map<std::string, Material> materials;
+	materials["Glow"] = {.Color = vec4(0, 0, 0, 1), .Emission = vec3(0.1f, 0.4f, 1), .EmissionStrength = 3};
+	materials["Colour"] = {.Color = vec4(0.9f, 0.3f, 0.05f, 1), .Roughness = 0.7f, .Tiling = vec2(3)};
+	materials["Metal"] = {.Color = vec4(0.2f, 0.9f, 0.3f, 1), .Metalness = 1, .Roughness = 0.4f};
+	std::map<std::string, Entity> things;
+	things["Glow"] = stage.Put("Glow", "Cube", materials["Glow"], vec3(-2.4f, 1.4f, 0), vec3(0), vec3(0.2f, 2, 1));
+	things["Colour"] = stage.Put("Colour", "Cube", materials["Colour"], vec3(2.4f, 1.4f, 0), vec3(0), vec3(0.2f, 3, 3));
+	things["Metal"] = stage.Put("Metal", "Cube", materials["Metal"], vec3(0, -0.5f, 0), vec3(0), vec3(3, 0.2f, 3));
+	stage.Scene->Add<PointLight>(
+		stage.Put("Lamp", vec3(0.8f, 1.4f, 1.8f)), {.Color = vec3(1), .Intensity = 0.7f, .Range = 100});
+
+	const auto sum = [](const Image& image)
+	{
+		std::array<double, 3> all{};
+		for (uint32_t y = 0; y < image.Height; y++)
+			for (uint32_t x = 0; x < image.Width; x++)
+				for (size_t channel = 0; channel < 3; channel++)
+					all[channel] += image.At(x, y)[channel];
+		return all;
+	};
+	const Image before = stage.Picture({160, 120});
+	for (auto& [name, material] : materials)
+	{
+		material.Shader = stage.AddShader(name + "Nodes", ShaderGraphOf(material));
+		stage.Scene->TryGet<MeshRenderer>(things[name])->Materials = {stage.Add(name + "OfNodes", material)};
+	}
+	const Image after = stage.Drawn({160, 120});
+	CHECK_LE(LargestDifference(before, after), 3);
+
+	// That says something only if each of them counts.
+	for (const auto& [name, thing] : things)
+	{
+		const std::vector<AssetId> own = stage.Scene->TryGet<MeshRenderer>(thing)->Materials;
+		const AssetId black = stage.Add(name + "Black", {.Color = vec4(0, 0, 0, 1), .Roughness = 1});
+		stage.Scene->TryGet<MeshRenderer>(thing)->Materials = {black};
+		CHECK_GT(LargestDifference(after, stage.Picture({160, 120})), 6);
+		stage.Scene->TryGet<MeshRenderer>(thing)->Materials = own;
+	}
+
+	// Nodes that change are followed: what was a glow of one colour is now one of another.
+	Material other = materials["Glow"];
+	other.Emission = vec3(1, 0.1f, 0.1f);
+	stage.AddShader("GlowNodes", ShaderGraphOf(other));
+	const std::array<double, 3> now = sum(stage.Drawn({160, 120})), then = sum(after);
+	CHECK_GT(now[0], then[0] * 1.05);
+	CHECK_LT(now[2], then[2] * 0.95);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

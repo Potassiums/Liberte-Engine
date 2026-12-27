@@ -1,0 +1,244 @@
+#pragma once
+// Sends rays through a scene and says what is where they hit. Knows nothing of what they are for. Whoever includes it binds
+// what a RayScene holds, and the materials and textures of Scene.hlsli.
+#include "RayTypes.hlsli"
+#include "Scene.hlsli"
+
+RaytracingAccelerationStructure g_RayScene : register(t3, space0);
+StructuredBuffer<RaySurface> g_RaySurfaces : register(t4, space0);
+
+struct RayHit
+{
+	bool IsHit;
+	bool IsFront; // The side of the triangle that its corners go around counterclockwise.
+	float Distance;
+	uint Surface; // In g_RaySurfaces.
+	uint Triangle;
+	float2 Corners; // How near the second and the third one are.
+	float3x4 WorldFromLocal;
+	float3x4 LocalFromWorld;
+};
+
+struct RayPoint // What is there, as far as light that bounces off it is concerned.
+{
+	float3 Position;
+	float3 FlatNormal; // Both on the side that the ray came from.
+	float3 Normal;
+	float3 Color;
+	float Metalness;
+	float Roughness;
+	float3 Emission;
+};
+
+uint64_t AddressOf(uint2 halves, uint offset)
+{
+	return (uint64_t(halves.y) << 32 | halves.x) + offset;
+}
+
+uint3 CornersOf(RaySurface surface, uint number)
+{
+	return vk::RawBufferLoad<uint3>(AddressOf(surface.Indices, number * 12), 4);
+}
+
+static const uint AttributesSize = 36; // As VertexAttributes in RenderAssets.cpp.
+
+float2 UvOf(RaySurface surface, uint vertex)
+{
+	return vk::RawBufferLoad<float2>(AddressOf(surface.Attributes, vertex * AttributesSize + 16), 4);
+}
+
+float3 NormalOf(RaySurface surface, uint vertex)
+{
+	const uint2 packed = vk::RawBufferLoad<uint2>(AddressOf(surface.Attributes, vertex * AttributesSize), 4);
+	const int3 whole = int3(int(packed.x << 16) >> 16, int(packed.x) >> 16, int(packed.y << 16) >> 16);
+	return max(whole / 32767.0, -1.0);
+}
+
+float4 ColorOf(RaySurface surface, uint vertex)
+{
+	const uint packed = vk::RawBufferLoad<uint>(AddressOf(surface.Attributes, vertex * AttributesSize + 32), 4);
+	return float4(packed & 255, packed >> 8 & 255, packed >> 16 & 255, packed >> 24) / 255.0;
+}
+
+float4 PaintOf(RaySurface surface, uint3 at, float3 share)
+{
+	if (surface.Flags & RaySurfaceIsUnpainted)
+		return 1;
+	return ColorOf(surface, at.x) * share.x + ColorOf(surface, at.y) * share.y + ColorOf(surface, at.z) * share.z;
+}
+
+float3 PositionOf(RaySurface surface, uint vertex)
+{
+	return vk::RawBufferLoad<float3>(AddressOf(surface.Positions, vertex * 12), 4);
+}
+
+float4 SampleTextureAt(uint texture, float2 uv, float mip)
+{
+	const uint place = NonUniformResourceIndex(texture & 0xffffff), sampler = NonUniformResourceIndex(texture >> 24);
+	return g_Textures[place].SampleLevel(g_Samplers[sampler], uv, mip);
+}
+
+// The mip in which a circle of this width, in texture coordinates, is about as wide as a pixel.
+float MipOf(uint texture, float width)
+{
+	const uint place = NonUniformResourceIndex(texture & 0xffffff);
+	uint2 size;
+	uint mips;
+	g_Textures[place].GetDimensions(0, size.x, size.y, mips);
+	return clamp(log2(max(width * max(size.x, size.y), 1e-6)), 0, mips - 1);
+}
+
+// Whether a ray is stopped there: asked only about things that have holes or that one sees through.
+bool IsSolid(uint number, uint which, float2 corners)
+{
+	const RaySurface surface = g_RaySurfaces[number];
+	if (surface.Flags & RaySurfaceIsTransparent)
+		return false;
+	if (!(surface.Flags & RaySurfaceIsCutout))
+		return true;
+	const uint3 at = CornersOf(surface, which);
+	const float3 share = float3(1 - corners.x - corners.y, corners);
+	const MaterialData material = g_Materials[surface.Material];
+	const float2 uv = UvOf(surface, at.x) * share.x + UvOf(surface, at.y) * share.y + UvOf(surface, at.z) * share.z;
+	float opacity = material.Color.a * PaintOf(surface, at, share).a;
+	if (material.ColorTexture != NoTexture)
+		opacity *= SampleTextureAt(material.ColorTexture, PlaceUv(material, uv), 0).a;
+	return opacity >= material.CutoutLevel;
+}
+
+RayDesc MakeRay(float3 from, float3 direction, float longest)
+{
+	RayDesc ray;
+	ray.Origin = from;
+	ray.TMin = 0;
+	ray.Direction = direction;
+	ray.TMax = longest;
+	return ray;
+}
+
+RayHit TraceRay(float3 from, float3 direction, float longest)
+{
+	RayQuery<RAY_FLAG_NONE> query;
+	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysSeeIt, MakeRay(from, direction, longest));
+	while (query.Proceed())
+		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+			IsSolid(query.CandidateInstanceID() + query.CandidateGeometryIndex(), query.CandidatePrimitiveIndex(),
+				query.CandidateTriangleBarycentrics()))
+			query.CommitNonOpaqueTriangleHit();
+	RayHit hit = (RayHit)0;
+	hit.IsHit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+	if (!hit.IsHit)
+		return hit;
+	hit.IsFront = query.CommittedTriangleFrontFace();
+	hit.Distance = query.CommittedRayT();
+	hit.Surface = query.CommittedInstanceID() + query.CommittedGeometryIndex();
+	hit.Triangle = query.CommittedPrimitiveIndex();
+	hit.Corners = query.CommittedTriangleBarycentrics();
+	hit.WorldFromLocal = query.CommittedObjectToWorld3x4();
+	hit.LocalFromWorld = query.CommittedWorldToObject3x4();
+	return hit;
+}
+
+// Whether light comes through to a place. As in shadow maps, what has one side only is no obstacle from its front. The card
+// leaves those out by itself, except in shapes that have surfaces of both kinds.
+bool DoesLightArrive(float3 from, float3 toward, float distance)
+{
+	RayQuery<RAY_FLAG_CULL_FRONT_FACING_TRIANGLES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysOfLightHitIt, MakeRay(from, toward, distance));
+	while (query.Proceed())
+	{
+		const uint surface = query.CandidateInstanceID() + query.CandidateGeometryIndex();
+		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+			(!query.CandidateTriangleFrontFace() || g_RaySurfaces[surface].Flags & RaySurfaceIsTwoSided) &&
+			IsSolid(surface, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
+			query.CommitNonOpaqueTriangleHit();
+	}
+	return query.CommittedStatus() == COMMITTED_NOTHING;
+}
+
+// How deep a place lies behind the first solid thing on the way there, straight through its surface; below 0 if it lies
+// before one, or before nothing at all. In metres, and no more than `most` either way. What has holes counts as if it
+// were not there.
+float DepthBehind(float3 from, float3 to, float most)
+{
+	RayQuery<RAY_FLAG_NONE> query;
+	const float3 way = to - from;
+	const float distance = length(way);
+	if (distance < 1e-6)
+		return -most;
+	const float3 direction = way / distance;
+	// Beyond the place, too, for what comes soon after it. A surface that is met at a flat angle may be missed so, but then
+	// the place is as good as before nothing.
+	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysSeeIt, MakeRay(from, direction, distance + 3 * most));
+	while (query.Proceed())
+		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+			!(g_RaySurfaces[query.CandidateInstanceID() + query.CandidateGeometryIndex()].Flags &
+				(RaySurfaceIsTransparent | RaySurfaceIsCutout)))
+			query.CommitNonOpaqueTriangleHit();
+	if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
+		return -most;
+	const RaySurface surface = g_RaySurfaces[query.CommittedInstanceID() + query.CommittedGeometryIndex()];
+	const uint3 at = CornersOf(surface, query.CommittedPrimitiveIndex());
+	const float3 a = PositionOf(surface, at.x), b = PositionOf(surface, at.y), c = PositionOf(surface, at.z);
+	const float3 flat = mul(cross(b - a, c - a), (float3x3)query.CommittedWorldToObject3x4());
+	const float straight = abs(dot(flat, direction)) / max(length(flat), 1e-20);
+	return clamp((distance - query.CommittedRayT()) * straight, -most, most);
+}
+
+bool IsTwoSided(RayHit hit)
+{
+	return g_RaySurfaces[hit.Surface].Flags & RaySurfaceIsTwoSided;
+}
+
+// `width`: how wide the ray is where it hits, in metres. Textures are read as coarsely.
+RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
+{
+	const RaySurface surface = g_RaySurfaces[hit.Surface];
+	const MaterialData material = g_Materials[surface.Material];
+	const uint3 at = CornersOf(surface, hit.Triangle);
+	const float3 share = float3(1 - hit.Corners.x - hit.Corners.y, hit.Corners);
+
+	RayPoint result;
+	result.Position = from + direction * hit.Distance;
+	const float3 a = PositionOf(surface, at.x), b = PositionOf(surface, at.y), c = PositionOf(surface, at.z);
+	// Both normals as rows times the inverse: so they stay upright when the thing is stretched.
+	const float3x3 turn = (float3x3)hit.LocalFromWorld;
+	const float3 flat = mul(cross(b - a, c - a), turn);
+	result.FlatNormal = flat / max(length(flat), 1e-20);
+	if (dot(result.FlatNormal, direction) > 0)
+		result.FlatNormal = -result.FlatNormal;
+	const float3 smooth = mul(NormalOf(surface, at.x) * share.x + NormalOf(surface, at.y) * share.y +
+								  NormalOf(surface, at.z) * share.z,
+		turn);
+	result.Normal = dot(smooth, smooth) > 0 ? normalize(smooth) : result.FlatNormal;
+	if (dot(result.Normal, result.FlatNormal) < 0)
+		result.Normal = -result.Normal;
+
+	const float2 uvA = UvOf(surface, at.x), uvB = UvOf(surface, at.y), uvC = UvOf(surface, at.z);
+	const float2 uv = uvA * share.x + uvB * share.y + uvC * share.z;
+	const float3x3 stretch = (float3x3)hit.WorldFromLocal;
+	const float metres = length(cross(mul(stretch, b - a), mul(stretch, c - a)));
+	const float2 alongB = uvB - uvA, alongC = uvC - uvA;
+	const float uvWidth = width * sqrt(abs(alongB.x * alongC.y - alongB.y * alongC.x) / max(metres, 1e-12));
+	const float2 placed = PlaceUv(material, uv);
+	const float tiles = sqrt(abs(material.UvTurn.x * material.UvTurn.w - material.UvTurn.y * material.UvTurn.z));
+	const float placedWidth = uvWidth * tiles;
+	result.Color = material.Color.rgb * PaintOf(surface, at, share).rgb;
+	if (material.ColorTexture != NoTexture)
+		result.Color *=
+			SampleTextureAt(material.ColorTexture, placed, MipOf(material.ColorTexture, placedWidth)).rgb;
+	result.Metalness = material.Metalness;
+	result.Roughness = material.Roughness;
+	if (material.MetalRoughTexture != NoTexture)
+	{
+		const float2 both =
+			SampleTextureAt(material.MetalRoughTexture, placed, MipOf(material.MetalRoughTexture, placedWidth)).bg;
+		result.Metalness *= both.x;
+		result.Roughness *= both.y;
+	}
+	result.Emission = material.Emission;
+	if (material.EmissionTexture != NoTexture)
+		result.Emission *=
+			SampleTextureAt(material.EmissionTexture, placed, MipOf(material.EmissionTexture, placedWidth)).rgb;
+	return result;
+}
