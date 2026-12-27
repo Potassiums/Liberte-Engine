@@ -1070,6 +1070,32 @@ TEST_CASE("A Two Bone IK puts a foot on a step and a hand on a railing")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("A Masked Blend keeps the arms of one clip on the legs of another")
+{
+	WindowStage stage({1600, 1200});
+	stage.MakeProject();
+	stage.HalveBelowViewport();
+	const WalkingGraph hero = PlaceWalkingFigure(stage);
+	stage.Run("AnimationGraph.Add", stage.With(R"({"Graph": $1,
+		"Nodes": [{"Id": 60, "Kind": "MaskedBlend", "Mask": [{"Joint": "Spine"}, {"Joint": "Head", "Weight": 0.5}],
+				"Values": {"Direction": "OfOver"}},
+			{"Id": 61, "Kind": "TwoBoneIK", "Label": "Hand", "Joint": "RightUpperArm", "Values":
+				{"TargetPosition": [-0.4, 1.7, 0.5], "PoleTarget": [-1.5, 0.5, -2], "RotationWeight": 0}}],
+		"Wires": [[13, 61, "Pose"], [13, 60, "Pose"], [61, 60, "Over"], [60, 1, "Pose"]]})",
+										{hero.Graph}));
+	stage.Run("AnimationGraph.Arrange", stage.With(R"({"Graph": $1})", {hero.Graph}));
+	stage.Click("Animation");
+	stage.Rest();
+	stage.ClickTab("Animation Graph");
+	stage.Rest();
+	stage.Click("node Masked Blend");
+	stage.Rest();
+	stage.Shared().LastRemark = {};
+	stage.MoveTo(stage.PlaceOf("character picture"));
+	CHECK(Tests::CheckAgainstReference("AnimationGraphMaskedBlend", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("An error is shown at its node, in the code and on the body")
 {
 	WindowStage stage({1600, 1300});

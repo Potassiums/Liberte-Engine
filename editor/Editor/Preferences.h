@@ -2,6 +2,7 @@
 // What one person has set for themself in the editor, and what it remembers from one day to the next. It belongs to no
 // project, and nothing in it changes what a game is.
 #include "Editor/View/Gizmo.h"
+#include "Engine/Network/BadNetwork.h"
 
 #include <filesystem>
 #include <string>
@@ -181,6 +182,7 @@ struct Preferences
 	ViewportOverlays Overlays;
 	PlayMode Play = PlayMode::Viewport;
 	bool MutesGames = false;
+	NetworkConditions BadNetwork;
 	TextEditor ScriptEditor = TextEditor::Automatic;
 	std::string ScriptProgram; // Its whole path, for TextEditor::Other.
 	float TileSize = 96;

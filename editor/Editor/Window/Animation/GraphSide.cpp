@@ -75,6 +75,10 @@ void GraphPanel::DrawDetails(float width)
 	}
 	if (info.HasJoint())
 		draw(8, [&](const RowPlace& place) { DrawJointField(*node, name, place); });
+	for (size_t i = 0; i < node->Mask.size(); i++)
+		draw(80 + static_cast<int>(i), [&](const RowPlace& place) { DrawMaskJoint(*node, i, name, place); });
+	if (info.HasMask && node->Mask.size() < AnimationGraph::s_MostPoints)
+		draw(9, [&](const RowPlace& place) { DrawMoreMask(*node, name, place); });
 	if (const std::string limb = LimbOf(*node); !limb.empty())
 		DrawWords(limb, s_Colors.Dim, width);
 	if (node->Kind == GraphNodeKind::Parameter)

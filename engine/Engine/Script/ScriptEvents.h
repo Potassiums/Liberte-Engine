@@ -1,5 +1,6 @@
 #pragma once
 // What scripts are told when something happens. Tables with these fields, which the reference describes.
+#include "Engine/Network/LobbyTypes.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Reflect/Type.h"
 
@@ -40,6 +41,26 @@ struct ScriptEvent
 	std::string Motion;
 };
 void Describe(StructBuilder<ScriptEvent>& type);
+
+struct ScriptLobby
+{
+	std::string Address;
+	std::string Name;
+	uint32_t Members = 0;
+	uint32_t Most = 0;
+	Json Data;
+};
+void Describe(StructBuilder<ScriptLobby>& type);
+ScriptLobby Tellable(const Lobby& lobby);
+
+struct ScriptFriend
+{
+	std::string Id;
+	std::string Name;
+	bool IsOnline = false;
+	bool IsPlaying = false;
+};
+void Describe(StructBuilder<ScriptFriend>& type);
 
 // Lets entities have what components are registered.
 void OpenComponentApi(lua_State* L, const ComponentRegistry& components);

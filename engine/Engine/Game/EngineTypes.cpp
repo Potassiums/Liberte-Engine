@@ -55,6 +55,9 @@ void AddEngineComponents(ComponentRegistry& components)
 std::vector<System> MakeEngineSystems()
 {
 	System clock{"Clock", "", [](StepContext& context) { MoveClocks(context.Content, context.Seconds); }};
+	// What others send is input: it is there before anybody asks for it, and the same during the whole step.
+	System receive{"NetworkReceive", "",
+		[](StepContext& context) { context.Network.Receive(context.Seconds, context.StepCount); }};
 	// Before all that moves something, so that what scripts decide is seen in the same step.
 	System fixedUpdate{"FixedUpdate", "", [](StepContext& context) { context.Scripts.StepBefore(context.Step); }};
 	// Each game makes its own player in its first step: what is copied from here has none yet.
@@ -77,11 +80,15 @@ std::vector<System> MakeEngineSystems()
 	// Only their clocks: the renderer moves them. After the scripts, so that what they begin is seen at once.
 	System particles{
 		"Particles", "", [](StepContext& context) { StepParticles(context.Content, context.Assets, context.Seconds); }};
-	// The last: everything is where it is heard from now.
+	// Everything is where it is heard from now.
 	System sound{"Sound", "", [](StepContext& context) { context.Audio.Step(); }};
-	// Behind a Pause Menu the scripts of that menu are still called, and what is heard already plays on.
+	// The last, so that nothing that was sent waits for the next step.
+	System send{"NetworkSend", "", [](StepContext& context) { context.Network.Flush(); }};
+	// Behind a Pause Menu the scripts of that menu are still called, what is heard already plays on, and the others
+	// go on hearing of this game.
+	receive.GoesOnInPause = send.GoesOnInPause = true;
 	fixedUpdate.GoesOnInPause = update.GoesOnInPause = sound.GoesOnInPause = true;
-	return {clock, fixedUpdate, animation, sprites, physics, update, particles, sound};
+	return {clock, receive, fixedUpdate, animation, sprites, physics, update, particles, sound, send};
 }
 
 } // namespace Engine

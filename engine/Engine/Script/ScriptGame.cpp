@@ -6,6 +6,7 @@
 #include "Engine/Core/Text.h"
 #include "Engine/Interface/InterfacePlay.h"
 #include "Engine/Script/ScriptEvents.h"
+#include "Engine/Script/ScriptMessage.h"
 #include "Engine/World/Scene.h"
 
 #include <algorithm>
@@ -101,6 +102,7 @@ void ScriptGame::RunBefore()
 		BringNearer();
 	ReloadChanged();
 	Sync();
+	SendArrived();
 	lua_State* L = m_State->Lua();
 	const size_t count = m_Instances.size(); // Those that are made meanwhile begin with the next step.
 	for (size_t i = 0; i < count; i++)
@@ -317,6 +319,145 @@ void ScriptGame::SendClicks()
 					});
 		}
 	}
+}
+
+template <class Push>
+void ScriptGame::CallAll(ScriptCallback callback, Push&& push)
+{
+	const size_t count = m_Instances.size();
+	for (size_t i = 0; i < count; i++)
+		CallBack(*m_Instances[i], callback, push);
+}
+
+void ScriptGame::SendArrived()
+{
+	const std::vector<SessionEvent>& arrived = Network().Arrived();
+	for (size_t i = 0; i < arrived.size(); i++) // A script may leave the session, and then there are no more.
+	{
+		const SessionEvent event = arrived[i];
+		lua_State* L = m_State->Lua();
+		const auto pushReason = [&]
+		{
+			PushValue(L, TypeOf<EndCause>(), &event.Cause);
+			lua_pushlstring(L, event.Text.data(), event.Text.size());
+		};
+		switch (event.What)
+		{
+		case SessionEvent::Kind::Joined:
+			// The first one in every session is oneself.
+			if (event.IsMe)
+			{
+				m_Newest.clear();
+				m_Strange.clear();
+				CallAll(ScriptCallback::OnSessionStart, [] { return 0; });
+				break;
+			}
+			CallAll(ScriptCallback::OnPeerJoined,
+				[&]
+				{
+					lua_pushinteger(L, event.Peer);
+					return 1;
+				});
+			break;
+		case SessionEvent::Kind::Left:
+			m_Newest.erase(event.Peer);
+			CallAll(ScriptCallback::OnPeerLeft,
+				[&]
+				{
+					lua_pushinteger(L, event.Peer);
+					pushReason();
+					return 3;
+				});
+			break;
+		case SessionEvent::Kind::Ended:
+			CallAll(ScriptCallback::OnSessionEnd,
+				[&]
+				{
+					pushReason();
+					return 2;
+				});
+			break;
+		case SessionEvent::Kind::Message:
+			if (event.Channel == NetworkAccess::ScriptChannel)
+				SendMessageOf(event);
+			break;
+		}
+	}
+	if (const LobbyAnswer* found = Network().FoundLobbies())
+		SendFound(*found);
+	if (const Lobby* invited = Network().InvitedTo())
+	{
+		const ScriptLobby lobby = Tellable(*invited);
+		CallAll(ScriptCallback::OnInvited,
+			[&]
+			{
+				PushValue(m_State->Lua(), TypeOf<ScriptLobby>(), &lobby);
+				return 1;
+			});
+	}
+}
+
+void ScriptGame::SendFound(const LobbyAnswer& found)
+{
+	std::vector<ScriptLobby> lobbies;
+	for (const Lobby& lobby : found.Lobbies)
+		lobbies.push_back(Tellable(lobby));
+	const std::string problem = found.Problem; // A script may look for others right away.
+	lua_State* L = m_State->Lua();
+	CallAll(ScriptCallback::OnLobbies,
+		[&]
+		{
+			lua_createtable(L, static_cast<int>(lobbies.size()), 0);
+			for (size_t i = 0; i < lobbies.size(); i++)
+			{
+				PushValue(L, TypeOf<ScriptLobby>(), &lobbies[i]);
+				lua_rawseti(L, -2, static_cast<lua_Integer>(i) + 1);
+			}
+			lua_pushlstring(L, problem.data(), problem.size());
+			return 2;
+		});
+}
+
+void ScriptGame::SendMessageOf(const SessionEvent& event)
+{
+	// A game has a few dozen names. More than this only somebody has who wants to fill the memory.
+	constexpr size_t mostNames = 1000;
+	const Result<ScriptMessage> message = ReadScriptMessage(event.Bytes);
+	if (!message)
+	{
+		if (m_Strange.insert(event.Peer).second)
+			Log::Warning("Script", "The peer {} sent a message that no script can have written: {}", event.Peer,
+				message.GetError().Message);
+		return;
+	}
+	if (message->Number > 0)
+	{
+		std::map<std::string, uint32_t>& last = m_Newest[event.Peer];
+		const auto known = last.find(message->Name);
+		if (known != last.end() ? message->Number <= known->second : last.size() >= mostNames)
+			return;
+		last[message->Name] = message->Number;
+	}
+	lua_State* L = m_State->Lua();
+	CallAll(ScriptCallback::OnMessage,
+		[&]
+		{
+			lua_pushinteger(L, event.Peer);
+			lua_pushlstring(L, message->Name.data(), message->Name.size());
+			PushMessageValues(L, *message); // Each script has its own, so that none changes that of another.
+			return 3;
+		});
+}
+
+bool ScriptGame::SendToPeers(lua_State* L, const std::string& name, int values, PeerId to, SendWay way)
+{
+	const bool isNewest = way == SendWay::Newest;
+	const std::vector<std::byte> bytes = WriteScriptMessage(L, name, isNewest ? m_MessagesSent + 1 : 0, values);
+	// The session's own way of leaving out what is old goes by the channel, and all scripts share one.
+	if (!Network().SendScript(to, isNewest ? SendWay::Unreliable : way, bytes))
+		return false;
+	m_MessagesSent += isNewest;
+	return true;
 }
 
 // --- which scripts there are -----------------------------------------------------------------------------------------

@@ -86,4 +86,14 @@ inline void Describe(StructBuilder<Lifted>& type)
 	type.Field("Swing", &Lifted::Swing, {.Unit = "m"});
 }
 
+// Goes from the host of a session to all others.
+struct Tide
+{
+	float Seconds = 0; // How long the sea has been moving.
+};
+inline void Describe(StructBuilder<Tide>& type)
+{
+	type.Name("Tide").Field("Seconds", &Tide::Seconds, {.Unit = "s", .Min = 0});
+}
+
 } // namespace Buoys

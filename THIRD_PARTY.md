@@ -15,6 +15,7 @@ repository.
 | [Lua](https://www.lua.org) | 5.4.9 | `312b9efaa106` | MIT | yes | Scripts; built as C++ |
 | [sol2](https://github.com/ThePhD/sol2) | 3.5.0 | `c1f95a773c6f` | MIT | yes (headers) | Reading what a script wants to be given |
 | [miniaudio](https://github.com/mackron/miniaudio) | 0.11.26 | `877ea4a7c260` | public domain or MIT-0 | yes | Reading WAV, FLAC and MP3, and the way to the speakers |
+| [ENet](https://github.com/lsalzman/enet) | main, 23 Jun 2026 | `5a9c537fd464` | MIT | yes | Messages between games over UDP |
 | [Dear ImGui](https://github.com/ocornut/imgui), docking | 1.93.1 | `144727fad6de` | MIT | no | The editor's interface |
 | [doctest](https://github.com/doctest/doctest) | 2.5.3 | `2d0a9359a60c` | MIT | no | Tests |
 | [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler) | 1.10.2611 | `dxc_2026_11_26.zip`, `linux_dxc_2026_11_25.x86_x64.tar.gz` | University of Illinois (LLVM), parts MIT, `dxil.dll` under Microsoft's terms | no | HLSL to SPIR-V while building, and in the editor for materials made of nodes: for that `dxcompiler.dll` (or `libdxcompiler.so`) is copied beside it, without `dxil.dll` |
@@ -36,6 +37,12 @@ In this repository, for the tests only (`tests/Assets/Skies`), as they were down
 |---|---|---|---|
 | `kloofendal_48d_partly_cloudy_puresky.hdr` | Greg Zaal, sky by Jarod Guest | [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | CC0 |
 | `studio_small_09.hdr` | Sergej Majboroda | [Poly Haven](https://polyhaven.com/a/studio_small_09) | CC0 |
+
+Not fetched and not in this repository, because its licence does not allow that. Only where `STEAMWORKS_SDK` names a copy, for `plugins/Steam`:
+
+| Library | Version | Licence | In a game? | For |
+|---|---|---|---|---|
+| [Steamworks SDK](https://partner.steamgames.com/doc/sdk) | 1.65 | Valve's own agreement | `redistributable_bin` only, with the game | Connecting players through Steam |
 
 Only for developers, by `tools/BuildValidationLayers.cmake`, never shipped:
 

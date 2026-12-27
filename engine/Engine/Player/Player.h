@@ -49,6 +49,7 @@ private:
 	bool m_IsInRound = false;
 	bool m_KeepsAwake = false;
 	bool m_HasDrawn = false;
+	bool m_GoesOnUnseen = false; // Though its window is put away.
 };
 
 } // namespace Engine

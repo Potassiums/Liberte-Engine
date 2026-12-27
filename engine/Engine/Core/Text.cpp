@@ -54,6 +54,20 @@ std::string RepairUtf8(std::string_view text)
 	return out += text;
 }
 
+std::string CleanLine(std::string_view text, size_t mostBytes)
+{
+	std::string out = RepairUtf8(text);
+	if (out.size() > mostBytes)
+	{
+		size_t end = mostBytes;
+		while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80)
+			end--;
+		out.resize(end);
+	}
+	std::ranges::replace_if(out, [](char c) { return static_cast<unsigned char>(c) < 32 || c == 127; }, ' ');
+	return out;
+}
+
 void AppendUtf8(std::string& out, uint32_t codePoint)
 {
 	const auto more = [&](int shift) { out += static_cast<char>(0x80 | (codePoint >> shift & 0x3F)); };

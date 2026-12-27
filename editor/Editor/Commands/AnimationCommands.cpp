@@ -327,7 +327,7 @@ Json DescribeGraph(const Animator& animator, const AnimationGraph& graph)
 {
 	const GraphPlay& play = animator.InGraph;
 	Json parameters = Json::MakeObject(), states = Json::MakeArray(), clips = Json::MakeArray(),
-		 aims = Json::MakeArray(), reaches = Json::MakeArray();
+		 aims = Json::MakeArray(), reaches = Json::MakeArray(), masks = Json::MakeArray();
 	for (const GraphParameter& parameter : graph.Parameters)
 	{
 		if (parameter.Kind == ParameterKind::Vec3 || parameter.Kind == ParameterKind::Quat)
@@ -361,6 +361,8 @@ Json DescribeGraph(const Animator& animator, const AnimationGraph& graph)
 	}
 	for (const GraphAimPlay& aim : play.Aims)
 	{
+		if (aim.IsOver)
+			continue;     // A part of the one before it.
 		float weight = 0; // Of one that goes into another as well: each of them is a part of the whole.
 		for (const GraphShare& share : aim.Into)
 			weight += share.Weight;
@@ -369,6 +371,8 @@ Json DescribeGraph(const Animator& animator, const AnimationGraph& graph)
 			reaches.Append(Json::MakeObject({{"Node", aim.Node}, {"TargetPosition", ToJson(aim.Target)},
 				{"TargetRotation", ToJson(aim.Turn)}, {"PoleTarget", ToJson(aim.Pole)},
 				{"PositionWeight", aim.Strength}, {"RotationWeight", aim.TurnStrength}, {"Weight", weight}}));
+		else if (node && node->Kind == GraphNodeKind::MaskedBlend)
+			masks.Append(Json::MakeObject({{"Node", aim.Node}, {"Strength", aim.Strength}, {"Weight", weight}}));
 		else
 			aims.Append(Json::MakeObject(
 				{{"Node", aim.Node}, {"Target", ToJson(aim.Target)}, {"Strength", aim.Strength}, {"Weight", weight}}));
@@ -376,8 +380,9 @@ Json DescribeGraph(const Animator& animator, const AnimationGraph& graph)
 	for (const GraphClipPlay& clip : play.Clips)
 		clips.Append(
 			Json::MakeObject({{"Clip", ToJson(clip.Clip)}, {"Seconds", clip.Seconds}, {"Weight", clip.Weight}}));
-	return Json::MakeObject({{"Parameters", std::move(parameters)}, {"States", std::move(states)},
-		{"Clips", std::move(clips)}, {"LooksAt", std::move(aims)}, {"Reaches", std::move(reaches)}});
+	return Json::MakeObject(
+		{{"Parameters", std::move(parameters)}, {"States", std::move(states)}, {"Clips", std::move(clips)},
+			{"LooksAt", std::move(aims)}, {"Reaches", std::move(reaches)}, {"Masks", std::move(masks)}});
 }
 
 Result<Json> ReadAnimator(Session& session, const AnimatorArguments& arguments)
@@ -469,7 +474,8 @@ void AddAnimationCommands(CommandRegistry& commands, Session& session)
 			"now, the States its machines are in, the newest last, with how much of each is to be seen, and the Clips "
 			"that come of it; LooksAt are the LookAt nodes that turn a joint, with their Target in the world, the "
 			"Strength they do it with and how much of that is to be seen; Reaches are the TwoBoneIK nodes that bend a "
-			"limb, with what comes into them and, as Weight, how much of that is to be seen."},
+			"limb, with what comes into them and, as Weight, how much of that is to be seen; Masks are the MaskedBlend "
+			"nodes that lay one pose over another. What goes into those has half of their Weight in each pose."},
 		[&](const AnimatorArguments& arguments) { return ReadAnimator(session, arguments); });
 }
 

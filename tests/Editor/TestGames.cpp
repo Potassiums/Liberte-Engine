@@ -4,6 +4,7 @@
 #include "Editor/ProjectFixture.h"
 #include "Engine/Script/ScriptApi.h"
 #include "Engine/World/ComponentRegistry.h"
+#include "Engine/World/Scene.h"
 
 #include <chrono>
 #include <format>
@@ -93,7 +94,13 @@ TEST_CASE("The feature test project uses every component and every function of s
 
 	ProjectFixture stage("Features");
 	stage.Start();
+	// The other player, whom Session.lua waits for.
+	Result<LoadedScene> room = LoadSceneFile(stage.Folder() / "Scenes/Guest.scene", stage.Components);
+	REQUIRE(room.IsOk());
+	Simulation guest(std::move(room->Content), stage.Editor->Assets(), *stage.Editor->Project(), MakeEngineSystems(),
+		{}, {}, NetworkOptions{.Kinds = stage.Editor->Transports(), .Lobbies = stage.Editor->Lobbies()});
 	stage.Step(20);
+	REQUIRE(guest.Network().InviteFromOutside({.Address = "memory:features", .Data = {{"map", "Features"}}}));
 	stage.Hold({"Space"});
 	stage.Step(2);
 	stage.Run("Play.MovePointer", R"({"Position": [30, 40]})");
@@ -107,7 +114,11 @@ TEST_CASE("The feature test project uses every component and every function of s
 	bool isClicked = false;
 	for (int i = 0; i < 60 && !stage.Editor->Game()->WantsToQuit(); i++)
 	{
-		stage.Step(10);
+		for (int each = 0; each < 10 && !stage.Editor->Game()->WantsToQuit(); each++)
+		{
+			stage.Step(1);
+			guest.Step();
+		}
 		const Json button = isClicked ? Json() : stage.Ask("Shared.WantsClick");
 		if (button.IsNull())
 			continue;
@@ -115,6 +126,9 @@ TEST_CASE("The feature test project uses every component and every function of s
 		isClicked = true;
 	}
 	stage.ExpectNoProblems();
+	for (const ScriptProblem& problem : guest.Scripts().Problems())
+		FAIL_CHECK(problem.What.Describe());
+	CHECK_EQ(guest.Scripts().Evaluate("Shared.Done ~= nil and Shared.Done.Session", {}).Value, Json(true));
 	CHECK_MESSAGE(stage.Editor->Game()->WantsToQuit(), "done are only: ",
 		stage
 			.Ask("local all = {} for name in pairs(Shared.Done) do all[#all + 1] = name end table.sort(all) "

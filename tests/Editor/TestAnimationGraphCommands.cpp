@@ -145,6 +145,7 @@ TEST_CASE_FIXTURE(GraphFixture, "A character is made by commands and plays its g
 	CHECK_EQ(reaches.AsArray()[0].Find("PositionWeight")->AsReal(), 0.25);
 	CHECK_EQ(reaches.AsArray()[0].Find("RotationWeight")->AsReal(), 1);
 	CHECK_EQ(read().Find("LooksAt")->AsArray().size(), 1);
+	CHECK(read().Find("Masks")->AsArray().empty());
 	Run("Script.Run", line("entity.Animator:Set('Slope', Rotation.Degrees(45, 0, 0))"));
 	CHECK(isTurn(*read().Find("Parameters")->Find("Slope"), {45, 0, 0}));
 	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Slope', Vec3(1, 2, 3))")), "Slope is a Quat"));

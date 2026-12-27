@@ -1,0 +1,13 @@
+{
+	"format": 1,
+	"kind": "Plugin",
+	"version": 1,
+	"plugin": {
+		"Id": "engine.steam",
+		"Name": "Steam",
+		"Note": "Stands in for Steam, among programs on this computer.",
+		"Version": "0.1.0",
+		"EngineApi": "1.0",
+		"Runtime": "LocalSteam.Runtime"
+	}
+}

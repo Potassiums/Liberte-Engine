@@ -39,6 +39,10 @@ GraphShape ShapeOf(const AnimationGraph& graph, const GraphNode& node)
 	}
 	if (info.HasJoint())
 		add(Joint, 28);
+	for (size_t i = 0; i < node.Mask.size(); i++)
+		add(GraphRow::What::Mask, 28, i);
+	if (info.HasMask && node.Mask.size() < AnimationGraph::s_MostPoints)
+		add(Masked, 24);
 	if (node.Kind == GraphNodeKind::Blend1D)
 		add(Track, 46);
 	if (node.Kind == GraphNodeKind::Blend2D)

@@ -34,6 +34,7 @@ void GraphPanel::Restart()
 	m_Changed.reset();
 	m_IsChangeDone = false;
 	m_InputToRemove.reset();
+	m_MaskToRemove.reset();
 }
 
 void GraphPanel::DrawSheet(ImVec2 size)
@@ -203,11 +204,17 @@ void GraphPanel::DrawPopups()
 		[&]
 		{
 			GraphNode& node = *m_Desk.Graph.Find(m_MenuNode);
-			const std::optional<std::string> joint = DrawJointChoices(m_Characters, node.Joint, m_Words);
-			if (!joint)
-				return;
-			node.Joint = *joint;
-			m_Desk.Commit(std::format("Change {}: Joint", NameOf(node)));
+			const bool isMask = InfoOf(node.Kind).HasMask, isNew = isMask && m_MenuChoice >= node.Mask.size();
+			const std::string now = isNew ? "" : isMask ? node.Mask[m_MenuChoice].Joint : node.Joint;
+			const std::optional<std::string> joint = DrawJointChoices(m_Characters, now, m_Words);
+			if (!joint || (isMask && *joint != now &&
+							  std::ranges::find(node.Mask, *joint, &GraphMaskJoint::Joint) != node.Mask.end()))
+				return; // It is in the mask already.
+			if (isNew)
+				node.Mask.push_back({*joint});
+			else
+				(isMask ? node.Mask[m_MenuChoice].Joint : node.Joint) = *joint;
+			m_Desk.Commit(std::format("Change {}: {}", NameOf(node), isMask ? "Mask" : "Joint"));
 		});
 	draw(Menu::Clips,
 		[&]

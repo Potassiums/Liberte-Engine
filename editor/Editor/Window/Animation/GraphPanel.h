@@ -123,6 +123,8 @@ private:
 	void DrawRow(GraphNode& node, const Drawn& drawn, const GraphRow& row, const RowPlace& place);
 	void DrawClipField(const GraphNode& node, const std::string& name, const RowPlace& place);
 	void DrawJointField(const GraphNode& node, const std::string& name, const RowPlace& place);
+	void DrawMaskJoint(GraphNode& node, size_t index, const std::string& name, const RowPlace& place);
+	void DrawMoreMask(const GraphNode& node, const std::string& name, const RowPlace& place);
 	void DrawTime(const GraphNode& node, const RowPlace& place);
 	void DrawState(const GraphNode& node, const RowPlace& place);
 	void DrawBlend(GraphNode& node, const RowPlace& place); // Its points, and the mark that says where it is.
@@ -131,6 +133,7 @@ private:
 	void DrawPose(GraphNode& node, const std::vector<GraphSocket>& inputs, size_t index, const std::string& name,
 		const RowPlace& place);
 	void DrawMore(GraphNode& node, const RowPlace& place);
+	void DrawPlusRow(const RowPlace& place, const char* text, bool isHovered) const;
 	void DrawChoice(const GraphNode& node, size_t index, const std::string& name, const RowPlace& place);
 	void DrawParameter(const GraphNode& node, const std::string& name, const RowPlace& place);
 	void DrawCode(GraphNode& node, const std::string& name, const RowPlace& place);
@@ -164,7 +167,7 @@ private:
 
 	std::optional<std::string> m_Changed; // By a field of a node: the step's label.
 	bool m_IsChangeDone = false;
-	std::optional<std::pair<uint32_t, size_t>> m_InputToRemove;
+	std::optional<std::pair<uint32_t, size_t>> m_InputToRemove, m_MaskToRemove; // A node, and which of its own.
 	FormulaField m_Formula;
 	struct
 	{

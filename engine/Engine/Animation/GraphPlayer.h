@@ -47,6 +47,7 @@ struct GraphProgram
 		int Machine = -1;
 		std::string Joint;               // Of a LookAt or a TwoBoneIK,
 		vec3 Axis{0, 0, 1}, Up{0, 1, 0}; // and these of the first.
+		bool IsFree = false;             // Of a MaskedBlend: its joints point where they do in Over.
 		bool Loops = true;               // Of a node that takes poses: one of them does.
 		bool IsSynced = true, IsRandom = false, Holds = false;
 	};
@@ -135,6 +136,7 @@ private:
 	void RunOneShot(size_t node, float rate, bool begins);
 	void RunSequence(size_t node, float rate, bool begins);
 	void RunAim(size_t node, float rate); // A LookAt or a TwoBoneIK.
+	void RunMasked(size_t node, float rate);
 	void RunMachine(size_t node, float rate, bool begins, bool goesOn);
 	const GraphProgram::Change* FindChange(const GraphStay& stay, float rate);
 	std::optional<GraphProgram::Change> FindAsked(uint32_t machine) const;

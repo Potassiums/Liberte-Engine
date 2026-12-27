@@ -23,6 +23,13 @@ What a script has as self. Its file returns a table, and what is in that every e
 | `self:OnJointBreak(how: JointBreak)` | The Joint of its entity had to hold too much. |
 | `self:OnEvent(event: AnimationEvent)` | A clip told something: that a foot touches the ground. It comes from its entity's Animator, or from one below it. |
 | `self:OnClick(button: Entity)` | A Button was clicked, on its entity or on one anywhere below it: a script at the top of a menu gets those of all its buttons, and button.Name says which it is. |
+| `self:OnSessionStart()` | This player is in a session, as its host or as a guest. Those who were there already follow with OnPeerJoined. |
+| `self:OnSessionEnd(reason: string, text: string)` | The session is over, or nobody could be joined. reason: "Left" (this player did), "HostLeft", "Removed", "Full", "OtherGame", "OtherVersion", "OtherContent", "Unreachable", "Lost" or "Broken". text says more, for the player to read, or is empty. |
+| `self:OnPeerJoined(peer: integer)` | Somebody else is in the session. |
+| `self:OnPeerLeft(peer: integer, reason: string, text: string)` | Somebody else is gone: "Left", "Removed", "Lost" or "Broken". |
+| `self:OnMessage(peer: integer, name: string, values: table)` | A script of this peer called Network.Send. Before FixedUpdate, and also while a PauseMenu is open. Somebody may send what no script of the game does, so what matters has to be looked at before it is used. |
+| `self:OnLobbies(lobbies: list of Lobby, problem: string)` | The answer to Lobbies.Find: all that were found, which may be none. problem is empty, or says why nobody could be asked. |
+| `self:OnInvited(lobby: Lobby)` | The player has said yes to a friend who asked them in, in Steam and not in the game. Network.Join(lobby.Address) goes there, after Network.Leave() if they are in a session already. It comes only after Lobbies.Connect. |
 | `self:OnReload()` | The script's file was changed while the game is played. self is as it was. |
 | `self:Destroy()` | The entity or the script goes away. Everything is still there. Not when the game ends. |
 
@@ -253,6 +260,40 @@ What the player sees on the screen and points at. What it consists of are entiti
 | `Interface.Chosen(): Entity?` | The entity with the button that the mouse is over or that keys have chosen, or nil. |
 | `Interface.Choose(button?: Entity): boolean` | Chooses a button, as keys do; nil: none. False if it cannot be chosen, because it is not seen or not enabled. |
 
+## Network
+
+The session with other players, who are called peers and have numbers. One of them is the host. It goes on when another scene begins. The script callbacks OnSessionStart, OnPeerJoined, OnMessage and so on tell what happens in it, and all of this stays the same during a step.
+
+| | |
+|---|---|
+| `Network.Host(address: string, options?: SessionOptions): string` | Lets others join. What the address begins with says how they are connected: "udp:" is the local network, "steam:" goes through Steam, "memory:name" is for games in the same program. Gives an empty text, or why it is not possible. OnSessionStart follows in the next step. |
+| `Network.Join(address: string, options?: SessionOptions): string` | Goes into the session of a host, at its Network.Address(). Gives an empty text, or why that cannot even be tried. It takes a while: then comes OnSessionStart, or OnSessionEnd if nothing came of it. |
+| `Network.Leave()` | Ends it for this player, and for all if it is the host. OnSessionEnd follows. Without a session nothing happens. |
+| `Network.State(): string` | "Idle", "Joining", "Running" or "Ended". Only while it is Running can something be sent. |
+| `Network.IsHost(): boolean` | Whether this player is the host of a session. |
+| `Network.Me(): integer` | The number of this player, or 0 while there is no session. |
+| `Network.Address(): string` | Of a host: what the others give to Network.Join. |
+| `Network.Members(): list of SessionMember` | A list of all in the session with Id and Name, this player too, as they came. |
+| `Network.Peers(): list of integer` | A list of the numbers of all others in the session. |
+| `Network.Ping(peer: integer): number?` | How long a message takes there and back, in seconds. Nil if it is not known: a guest knows only that of the host. |
+| `Network.Send(name: string, values?: table, options?: MessageOptions): boolean` | Calls OnMessage(peer, name, values) in all scripts of the others, or of one of them. The table may have numbers, texts, true and false, vectors, rotations, lists and tables with names, and no entities: they are others for each player. Leaves at the end of the step. False: there is no session, or this peer is gone. |
+| `Network.Remove(peer: integer, text?: string): boolean` | Of a host: sends somebody away, who gets to read the text. False: they are not there, or this is no host. |
+
+## Lobbies
+
+How players find a session. A lobby shows one to others, with texts of the game's own: a code, a map. The service says where: "local" is the local network and this computer. Only games with the same Game and Version in their project's Network find each other.
+
+| | |
+|---|---|
+| `Lobbies.Open(service: string, texts?: table): string` | Of a host: lets others find the session, by texts such as { code = Lobbies.MakeCode() }. It has the session's address and tells how many are in it, and it is gone with the session. Called again, it gets other texts. Gives an empty text, or why it is not possible. |
+| `Lobbies.Close()` | Nobody finds the session any more. Who is in it stays. |
+| `Lobbies.Find(service: string, texts?: table): string` | Looks for all lobbies that have each of these texts, or for all there are. The answer comes to OnLobbies, after about a second. Gives an empty text, or why nobody can be asked. |
+| `Lobbies.MakeCode(): string` | Six letters and digits for players to tell each other, as "K7QX2M". Always others, also in a game that begins with the same Seed. |
+| `Lobbies.Connect(service: string): string` | Lets a service that knows people begin: "steam", with the engine's plugin for it. From then on MyName and Friends know something and OnInvited is called; Steam shows the player as playing. Open and Find do the same. Gives an empty text, or why it is not possible: Steam is not running. |
+| `Lobbies.MyName(service: string): string` | What the player's friends call them there, or an empty text: it is not connected, or knows no names, as "local". |
+| `Lobbies.Friends(service: string): list of Friend` | A list of the player's friends there with Id, Name, IsOnline and IsPlaying. Empty like MyName. It changes while people come and go, so it can be asked for again every few seconds. |
+| `Lobbies.Invite(service: string, friend: string): string` | Asks a friend, by the Id that Friends has, into the lobby that is open there. They get a message in Steam, and their game hears of it in OnInvited once they have said yes. Gives an empty text, or why it is not possible. |
+
 ## Names of their own
 
 They belong to no table. Vectors and colours are like numbers: never changed, only replaced.
@@ -346,6 +387,18 @@ Something that a clip told while it was played.
 | `Name` | string | As the clip calls it: "Step" |
 | `Motion` | string | Which motion or clip it was |
 
+### Lobby
+
+A session that was found. Others wrote all of this.
+
+| Field | Type | |
+|---|---|---|
+| `Address` | string | For Network.Join |
+| `Name` | string | Of the host, as they wrote it |
+| `Members` | integer | How many are in it, with the host |
+| `Most` | integer | How many can be in it |
+| `Data` | any | Its texts by their names, as they were given to Lobbies.Open |
+
 ### InputDevice
 
 | Field | Type | |
@@ -431,6 +484,44 @@ How a sound is played: as in a SoundSource.
 | `FadeSeconds` | number, at least 0 s | How long it takes to come |
 | `Start` | number, at least 0 s | How far into it |
 | `Priority` | integer | Which are heard when there are too many: the higher ones |
+
+### SessionOptions
+
+How a game goes into a session.
+
+| Field | Type | |
+|---|---|---|
+| `Name` | string | What the others see. At most 64 bytes of it |
+| `Most` | integer, 0 to 1000 | Of a host: how many may be in it, with the host. 0: as many as the project's Network says |
+
+### SessionMember
+
+Somebody in the session.
+
+| Field | Type | |
+|---|---|---|
+| `Id` | integer | The number of the peer. The host is 1 |
+| `Name` | string | As they wrote it: may be empty, or the same as another's |
+
+### MessageOptions
+
+To whom a message goes, and how.
+
+| Field | Type | |
+|---|---|---|
+| `To` | integer | The number of one peer. 0: all others |
+| `Way` | "Reliable", "Unreliable" or "Newest" | "Reliable": arrives once, after those that were sent before it. "Unreliable": at once or never. "Newest": the same, and left out when a newer one of the same name was faster: for what is sent in every step, as a position |
+
+### Friend
+
+Somebody whom the player knows, in a service such as Steam.
+
+| Field | Type | |
+|---|---|---|
+| `Id` | string | For Lobbies.Invite |
+| `Name` | string | As they call themselves there |
+| `IsOnline` | boolean | Whether they would see an invitation now |
+| `IsPlaying` | boolean | This very game |
 
 ## Components
 

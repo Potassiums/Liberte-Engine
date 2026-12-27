@@ -4,6 +4,7 @@
 #include "Engine/Animation/Animation.h"
 #include "Engine/Animation/Animator.h"
 #include "Engine/Animation/GraphPlayer.h"
+#include "Engine/Animation/JointMask.h"
 #include "Engine/Animation/LookAt.h"
 #include "Engine/Animation/TwoBoneIK.h"
 #include "Engine/Assets/AssetDatabase.h"
@@ -66,9 +67,18 @@ private:
 		float Weight = 0;
 		int Aim = -1; // In m_Aims: it is mixed before that one turns its joint. -1: with all that is left in the end.
 	};
+	struct Masking
+	{
+		std::vector<float> Weights; // Of each joint.
+		MaskTurn Turn = MaskTurn::WithTheBody;
+	};
+	struct Over // What the one before it in the list lays over its own pose.
+	{
+	};
+	using WayOfAim = std::variant<JointAim, LimbReach, Masking, Over>;
 	struct Aim
 	{
-		std::variant<JointAim, LimbReach> How; // Its places and rotations still in the world.
+		WayOfAim How; // Its places and rotations still in the world.
 		const std::vector<GraphShare>* Into = nullptr;
 	};
 	struct Sum // Of what is mixed, before joints of it are turned.
@@ -98,8 +108,9 @@ private:
 	void FindLayers(const Animator& animator);
 	void FindLayersOfGraph(const Animator& animator);
 	void FindAims(const Animator& animator, const GraphPlay& play);
-	std::variant<JointAim, LimbReach> HowOf(
-		const GraphAimPlay& aim, const GraphProgram::Node* node, const Skeleton* skeleton);
+	WayOfAim HowOf(
+		const GraphAimPlay& aim, const GraphProgram::Node* node, const GraphNode* source, const Skeleton* skeleton);
+	Masking MaskOf(const GraphNode& node, float strength, bool isFree, const Skeleton& skeleton);
 	Placement SampleOf(const Layer& layer, const SkeletonJoint& joint, size_t number) const;
 	// With m_Aims: mixes and turns, one after the other, and leaves in m_Sums[0] how all joints stand.
 	void FindPose(const Skeleton& skeleton, const mat4& worldFromModel);

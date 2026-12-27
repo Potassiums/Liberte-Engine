@@ -181,6 +181,16 @@ Result<Json> ReadPlugin(const Session& session, const PluginArguments& arguments
 		if (function.Owner == (*plugin)->Id)
 			functions.Append(function.Name);
 	out.Set("ForScripts", std::move(functions));
+	Json transports = Json::MakeArray();
+	for (const TransportKind& kind : session.Transports())
+		if (kind.Owner == (*plugin)->Id)
+			transports.Append(kind.Name);
+	out.Set("Transports", std::move(transports));
+	Json lobbies = Json::MakeArray();
+	for (const LobbyKind& kind : session.Lobbies())
+		if (kind.Owner == (*plugin)->Id)
+			lobbies.Append(kind.Name);
+	out.Set("LobbyServices", std::move(lobbies));
 	return out;
 }
 
@@ -235,7 +245,8 @@ void AddPluginCommands(CommandRegistry& commands, Session& session)
 		});
 	commands.AddQuery<PluginArguments>(
 		{"Plugin.Read", "Read plugin",
-			"What an active plugin brings: its Commands and Components, and its settings ForProject and ForUser with "
+			"What an active plugin brings: its Commands and Components, what is "
+			"ForScripts, its Transports and LobbyServices, and its settings ForProject and ForUser with "
 			"what is valid in them. Its Panels are for people; its Commands do all that they can."},
 		[&](const PluginArguments& arguments) { return ReadPlugin(session, arguments); });
 	commands.AddEdit<SettingsArguments>(

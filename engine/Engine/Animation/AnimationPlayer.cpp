@@ -223,15 +223,33 @@ void AnimationPlayer::FindAims(const Animator& animator, const GraphPlay& play)
 		m_Aims.push_back(
 			{HowOf(each,
 				 isThere ? &program->Nodes[static_cast<size_t>(node - program->Source->Nodes.begin())] : nullptr,
-				 skeleton.get()),
+				 isThere ? &*node : nullptr, skeleton.get()),
 				&each.Into});
 	}
 }
 
-// Without its node, its joint or a skeleton it is one that does nothing.
-std::variant<JointAim, LimbReach> AnimationPlayer::HowOf(
-	const GraphAimPlay& aim, const GraphProgram::Node* node, const Skeleton* skeleton)
+AnimationPlayer::Masking AnimationPlayer::MaskOf(
+	const GraphNode& node, float strength, bool isFree, const Skeleton& skeleton)
 {
+	std::vector<MaskJoint> joints;
+	for (const GraphMaskJoint& each : node.Mask)
+		if (const int joint = skeleton.Find(each.Joint); joint >= 0)
+			joints.push_back({joint, each.Weight * strength});
+		else if (!each.Joint.empty())
+			SayOnce(std::format("The mask of a {} of an animation graph names the joint '{}', which the skeleton it is "
+								"played on has not",
+				InfoOf(node.Kind).Title, each.Joint));
+	return {WeightsOf(skeleton, joints), isFree ? MaskTurn::AsInTheOther : MaskTurn::WithTheBody};
+}
+
+// Without its node, its joint or a skeleton it is one that does nothing.
+AnimationPlayer::WayOfAim AnimationPlayer::HowOf(
+	const GraphAimPlay& aim, const GraphProgram::Node* node, const GraphNode* source, const Skeleton* skeleton)
+{
+	if (aim.IsOver)
+		return Over();
+	if (node && skeleton && node->Kind == GraphNodeKind::MaskedBlend)
+		return MaskOf(*source, aim.Strength, node->IsFree, *skeleton);
 	if (!node || !skeleton || node->Joint.empty())
 		return JointAim();
 	const int joint = skeleton->Find(node->Joint);
@@ -371,6 +389,8 @@ void AnimationPlayer::FindPose(const Skeleton& skeleton, const mat4& worldFromMo
 		if (number == 0)
 			break;
 		const Aim& aim = m_Aims[number - 1];
+		if (std::holds_alternative<Over>(aim.How))
+			continue; // The next one takes it from here.
 		if (const JointAim* look = std::get_if<JointAim>(&aim.How))
 		{
 			JointAim how = *look;
@@ -378,6 +398,8 @@ void AnimationPlayer::FindPose(const Skeleton& skeleton, const mat4& worldFromMo
 			how.Upwards = glm::length(upwards) > 0 ? glm::normalize(upwards) : vec3(0, 1, 0);
 			AimJoint(skeleton, sum.Pose, how);
 		}
+		else if (const Masking* mask = std::get_if<Masking>(&aim.How))
+			LayPoseOver(skeleton, sum.Pose, m_Sums[number + 1].Pose, mask->Weights, mask->Turn);
 		else
 		{
 			LimbReach how = std::get<LimbReach>(aim.How);

@@ -2,6 +2,8 @@
 // Finds the plugins a project needs, loads them in the right order and takes them out again without a trace. The editor
 // and an exported game both use it; the editor adds what its own modules bring (EditorPlugins.h).
 #include "Engine/Game/Simulation.h"
+#include "Engine/Network/LobbyKinds.h"
+#include "Engine/Network/TransportKinds.h"
 #include "Engine/Plugin/PluginGuard.h"
 #include "Engine/Plugin/PluginManifest.h"
 #include "Engine/Plugin/PluginModule.h"
@@ -22,6 +24,8 @@ struct PluginTargets
 	ComponentRegistry& Components;
 	std::vector<System>& Systems;           // Of the games that begin from now on.
 	std::vector<ScriptFunction>& Functions; // Likewise: for their scripts.
+	std::vector<TransportKind>& Transports;
+	std::vector<LobbyKind>& Lobbies;
 	AssetDatabase& Assets;
 	// Calls run for every world that may have components of plugins.
 	std::function<void(const std::function<void(World& world)>& run)> EachWorld;
@@ -68,6 +72,7 @@ struct LoadedPlugin
 	std::unique_ptr<PluginHost> Host;
 	std::unique_ptr<Plugin> Object; // The part for games; null if it has none.
 	bool IsStarted = false;
+	bool HasFailedToUpdate = false; // It is not asked again.
 	std::unique_ptr<PluginExtra> Extra;
 };
 
@@ -108,7 +113,7 @@ public:
 	// Changes those of the user, as SetFields, and saves them.
 	Result<void> SetUserSettings(const std::string& id, const Json& values);
 
-	// To be called again and again on the main thread: tells plugins what they were waiting for.
+	// To be called again and again on the main thread: tells plugins what they were waiting for, and updates them.
 	void Poll();
 	bool HasTasks() const;
 
@@ -170,6 +175,8 @@ public:
 	Result<void> AddFunction(PluginFunction function);
 	Result<void> AddImporter(AssetImporter importer);
 	Result<void> AddProvider(std::unique_ptr<AssetProvider> provider);
+	Result<void> AddTransport(PluginTransport transport);
+	Result<void> AddLobbyService(PluginLobbies lobbies);
 	Result<void> AddSettings(const Type& type, SettingsScope scope);
 
 private:
@@ -192,6 +199,14 @@ public:
 	Result<void> AddProvider(std::unique_ptr<AssetProvider> provider) override
 	{
 		return m_Intake.AddProvider(std::move(provider));
+	}
+	Result<void> AddTransport(PluginTransport transport) override
+	{
+		return m_Intake.AddTransport(std::move(transport));
+	}
+	Result<void> AddLobbyService(PluginLobbies lobbies) override
+	{
+		return m_Intake.AddLobbyService(std::move(lobbies));
 	}
 
 protected:

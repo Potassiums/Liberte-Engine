@@ -274,6 +274,28 @@ void AddScriptApi(ApiBuilder& api)
 	api.Callback(ScriptCallback::OnClick, {{"button", "Entity"}},
 		"A Button was clicked, on its entity or on one anywhere below it: a script at the top of a menu gets those of "
 		"all its buttons, and button.Name says which it is.");
+	const ApiParameter peer{"peer", "integer"}, reason{"reason", "string"}, text{"text", "string"};
+	api.Callback(ScriptCallback::OnSessionStart, {},
+		"This player is in a session, as its host or as a guest. Those who were there already follow with "
+		"OnPeerJoined.");
+	api.Callback(ScriptCallback::OnSessionEnd, {reason, text},
+		"The session is over, or nobody could be joined. reason: \"Left\" (this player did), \"HostLeft\", "
+		"\"Removed\", \"Full\", \"OtherGame\", \"OtherVersion\", \"OtherContent\", \"Unreachable\", "
+		"\"Lost\" or \"Broken\". text says more, for the player to read, or is empty.");
+	api.Callback(ScriptCallback::OnPeerJoined, {peer}, "Somebody else is in the session.");
+	api.Callback(ScriptCallback::OnPeerLeft, {peer, reason, text},
+		"Somebody else is gone: \"Left\", \"Removed\", \"Lost\" or \"Broken\".");
+	api.Callback(ScriptCallback::OnMessage, {peer, {"name", "string"}, {"values", "table"}},
+		"A script of this peer called Network.Send. Before FixedUpdate, and also while a PauseMenu is open. Somebody "
+		"may send what no script of the game does, so what matters has to be looked at before it is used.");
+	api.Callback(ScriptCallback::OnLobbies,
+		{{"lobbies", "list of Lobby", false, &TypeOf<ScriptLobby>()}, {"problem", "string"}},
+		"The answer to Lobbies.Find: all that were found, which may be none. problem is empty, or says why nobody "
+		"could be asked.");
+	api.Callback(ScriptCallback::OnInvited, {{"lobby", "Lobby", false, &TypeOf<ScriptLobby>()}},
+		"The player has said yes to a friend who asked them in, in Steam and not in the game. "
+		"Network.Join(lobby.Address) "
+		"goes there, after Network.Leave() if they are in a session already. It comes only after Lobbies.Connect.");
 	api.Callback(
 		ScriptCallback::OnReload, {}, "The script's file was changed while the game is played. self is as it was.");
 	api.Callback(ScriptCallback::Destroy, {},

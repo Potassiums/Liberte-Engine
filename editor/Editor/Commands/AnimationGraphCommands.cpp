@@ -257,6 +257,8 @@ Json DescribeKind(const GraphNodeInfo& info)
 		}
 		out.Set("Choices", std::move(choices));
 	}
+	if (info.HasMask)
+		out.Set("HasMask", true);
 	if (info.HasPoints)
 		out.Set("HasPoints", true);
 	if (info.HasCount)
@@ -688,7 +690,9 @@ void AddAnimationGraphCommands(CommandRegistry& commands, Session& session)
 			"as no wire comes in, and their Choices, the first of which is the standard. One thing comes out of "
 			"each, a pose, a number, a Vec3 or a Quat. With HasPoints the poses that come in are called 1, 2, ... "
 			"and the node's Points say where on the line or the plane each is played alone; with HasCount, "
-			"Values.Count says how many there are. FormulaFunctions is what conditions and Expressions can use "
+			"Values.Count says how many there are. With HasMask the node's Mask names the joints that Over counts for, "
+			"each with all below it, as in [{\"Joint\": \"Spine\"}, {\"Joint\": \"Head\", \"Weight\": 0}]. "
+			"FormulaFunctions is what conditions and Expressions can use "
 			"besides + - * / % ^, == ~= < <= > >=, and, or, not and if ... then ... else ...; angles are in degrees."},
 		ListKinds);
 	commands.AddAction<CreateArguments>(

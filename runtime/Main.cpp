@@ -10,9 +10,12 @@
 #include "Engine/Player/Player.h"
 #include "Engine/Player/Recording.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <format>
 #include <optional>
+#include <thread>
 
 namespace
 {
@@ -24,6 +27,8 @@ constexpr const char* s_Help =
 	"\n"
 	"  --check          opens everything the game has and says what is wrong with it\n"
 	"  --replay <file>  plays what was recorded, unseen, unheard and as fast as it can, and says how it went\n"
+	"  --with-others    with one of these two: the game reaches others as it does for a player. A recording is\n"
+	"                   played as fast as the clock goes then\n"
 	"  --hidden         plays without showing its window and without a sound, for --rounds pictures\n"
 	"  --rounds <n>     how many those are; otherwise 60\n"
 	"  --version        says which version of the engine this is\n";
@@ -42,6 +47,8 @@ struct Options
 	Mode What = Mode::Play;
 	std::string File;
 	int Rounds = 60;
+	bool ReachesOthers = false;
+	std::vector<std::string> Others; // What means nothing to the program itself.
 };
 
 Result<Options> ReadOptions(const std::vector<std::string>& arguments)
@@ -65,11 +72,18 @@ Result<Options> ReadOptions(const std::vector<std::string>& arguments)
 		}
 		else if (argument == "--rounds" && i + 1 < arguments.size())
 			options.Rounds = std::atoi(arguments[++i].c_str());
+		else if (argument == "--with-others")
+			options.ReachesOthers = true;
 		else if (argument.starts_with("--"))
 			return Error{std::format("there is no option {}, or something is missing behind it", argument)};
-		else // A file that was dropped onto it, or what a launcher adds to all games.
-			Log::Warning("Game", "It was started with {}, which means nothing to it", argument);
+		else // A file that was dropped onto it, or what a launcher adds. Steam says so where an invitation leads.
+		{
+			options.Others.push_back(argument);
+			Log::Info("Game", "It was started with {}, which means nothing to the engine", argument);
+		}
 	}
+	if (options.ReachesOthers && options.What != Options::Mode::Replay && options.What != Options::Mode::Hidden)
+		return Error{"--with-others goes with --replay or --hidden"};
 	return options;
 }
 
@@ -128,15 +142,41 @@ Result<void> CheckGame(PackedGame& game)
 	return {};
 }
 
-Result<void> ReplayGame(PackedGame& packed, const std::filesystem::path& file)
+// Lets a step take as long as it does for a player. What took longer is made up for only as far as in
+// Simulation::Advance.
+class StepClock
+{
+public:
+	explicit StepClock(int stepsPerSecond)
+		: m_Step(1.0 / stepsPerSecond)
+	{
+	}
+	void Wait()
+	{
+		m_Next = std::max(m_Next + m_Step, Time(Clock::now()) - Seconds(0.25));
+		std::this_thread::sleep_until(m_Next);
+	}
+
+private:
+	using Clock = std::chrono::steady_clock;
+	using Seconds = std::chrono::duration<double>;
+	using Time = std::chrono::time_point<Clock, Seconds>;
+	const Seconds m_Step;
+	Time m_Next = Clock::now();
+};
+
+Result<void> ReplayGame(PackedGame& packed, const std::filesystem::path& file, const Options& options)
 {
 	const Result<Recording> recording = LoadRecording(file);
 	if (!recording)
 		return recording.GetError();
 	Listener log{.Last = Log::LastNumber()};
-	if (const Result<void> good = packed.Begin(recording->Seed, false); !good)
+	if (const Result<void> good = packed.Begin(recording->Seed, false, options.ReachesOthers); !good)
 		return good;
 	Simulation& game = packed.Game();
+	if (options.ReachesOthers)
+		game.Network().ConnectAtStart(options.Others);
+	StepClock clock(packed.Settings().StepsPerSecond);
 	std::unique_ptr<GraphicsDevice> card; // Only if there are pictures to take.
 	std::unique_ptr<SceneRenderer> renderer;
 	std::unique_ptr<GamePicture> picture;
@@ -158,6 +198,8 @@ Result<void> ReplayGame(PackedGame& packed, const std::filesystem::path& file)
 		{
 			packed.Poll();
 			log.Listen();
+			if (options.ReachesOthers)
+				clock.Wait();
 			for (const RecordedPicture& wanted : recording->Pictures)
 			{
 				if (wanted.Step != step)
@@ -185,27 +227,31 @@ Result<void> ReplayGame(PackedGame& packed, const std::filesystem::path& file)
 	return {};
 }
 
-Result<void> PlayHidden(std::unique_ptr<PackedGame> packed, int rounds)
+Result<void> PlayHidden(std::unique_ptr<PackedGame> packed, const Options& options)
 {
-	if (const Result<void> good = packed->Begin(1, false); !good)
+	if (const Result<void> good = packed->Begin(1, false, options.ReachesOthers); !good)
 		return good;
+	if (options.ReachesOthers)
+		packed->Game().Network().ConnectAtStart(options.Others);
 	const Result<std::unique_ptr<Player>> player = Player::Open(std::move(packed), false);
 	if (!player)
 		return player.GetError();
 	int count = 0;
-	while (count < rounds && (*player)->Round())
+	while (count < options.Rounds && (*player)->Round())
 		count++;
 	Listener log;
 	log.Listen();
 	Print(Json::MakeObject({{"Rounds", count}, {"Steps", (*player)->Game().StepCount()},
-		{"GraphicsErrors", (*player)->Card().ErrorCount()}, {"Problems", std::move(log.Problems)}}));
+		{"GraphicsErrors", (*player)->Card().ErrorCount()}, {"Said", std::move(log.Said)},
+		{"Problems", std::move(log.Problems)}}));
 	return (*player)->Outcome();
 }
 
-Result<void> PlayGame(std::unique_ptr<PackedGame> packed)
+Result<void> PlayGame(std::unique_ptr<PackedGame> packed, const std::vector<std::string>& arguments)
 {
 	if (const Result<void> good = packed->Begin(); !good)
 		return good;
+	packed->Game().Network().ConnectAtStart(arguments); // Before there is a graphics device.
 	const Result<std::unique_ptr<Player>> player = Player::Open(std::move(packed), true);
 	return player ? (*player)->Run() : player.GetError();
 }
@@ -233,12 +279,12 @@ Result<void> Run(const Options& options, std::string& name)
 	if (options.What == Options::Mode::Check)
 		return CheckGame(**game);
 	if (options.What == Options::Mode::Replay)
-		return ReplayGame(**game, std::filesystem::absolute(PathFromUtf8(options.File)));
+		return ReplayGame(**game, std::filesystem::absolute(PathFromUtf8(options.File)), options);
 	if (options.What == Options::Mode::Hidden)
-		return PlayHidden(game.Take(), options.Rounds);
+		return PlayHidden(game.Take(), options);
 	if (const Result<void> good = Log::WriteTo((*game)->User() / "Log.txt"); !good)
 		Log::Warning("Game", "{}", good.GetError().Describe()); // Nobody is kept from playing by that.
-	return PlayGame(game.Take());
+	return PlayGame(game.Take(), options.Others);
 }
 
 } // namespace

@@ -66,8 +66,13 @@ class TerrainPlugin final : public Engine::Plugin
 ENGINE_PLUGIN(TerrainPlugin)
 ```
 
-The editor finds it with `--plugins <folder>`, or in the project's `Plugins/`, or in `Plugins/` of the user's folder.
+The editor finds it in the project's `Plugins/`, with `--plugins <folder>`, in `Plugins/` beside the editor, where those lie that come with the
+engine, or in `Plugins/` of the user's folder. The first of two with the same id counts.
 `Plugin.List` tells what was found, `Plugin.Use` adds one to the project, `Plugin.Reload` loads it anew after a build.
+
+A library of its own (Steam's, say) is linked and lies beside the module, which finds it there. `AddEnginePlugin` has made the
+target `TerrainToolsRuntime`: `target_link_libraries` and a copy into `$<TARGET_FILE_DIR:TerrainToolsRuntime>` after the build are all it
+takes (`plugins/Steam/CMakeLists.txt`). Tried on Windows; not on Linux.
 
 What it may use: the headers listed in `cmake/PluginApi.cmake`, nothing else. `Engine/PluginApi/Plugin.h` and
 `Editor/PluginApi/EditorPlugin.h` are where to begin.
@@ -113,10 +118,12 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 | What | Module | How it behaves |
 |---|---|---|
 | **Component types** | both | The same registration the engine's own components use. Serialization, inspector, Lua and automation follow from it |
-| **Systems** | both | Called in every step of a game, after or before named ones. `PluginStep::Physics` tells what touches what, which joints broke and what a ray hits (`PHYSICS.md`); bodies are moved through their components. `PluginStep::Audio` plays sounds (`AUDIO.md`); one that uses it and names no other says `.Before = "Sound"`, or it is heard a step late. `PluginStep::Terrain` tells how the ground is somewhere, digs in it and paints it (below) |
+| **Systems** | both | Called in every step of a game, after or before named ones. `PluginStep::Physics` tells what touches what, which joints broke and what a ray hits (`PHYSICS.md`); bodies are moved through their components. `PluginStep::Audio` plays sounds (`AUDIO.md`); one that uses it and names no other says `.Before = "Sound"`, or it is heard a step late. `PluginStep::Network` is the session with other players, and the lobby that shows it (`NETWORKING.md`); one that reads what they sent says `.After = "NetworkReceive"`. `PluginStep::Terrain` tells how the ground is somewhere, digs in it and paints it (below) |
 | **Importers** | both | Files of the project to assets, of the engine's kinds or its own. With `Content` they are made and changed in the editor like materials. In an exported game the files lie in a pack, so whatever reads them later goes through `AssetSource::Files`, as `WaveFile` in the example does |
 | **Asset providers** | both | Assets that lie outside the project, read-only, listed at once and loaded on demand: another program's files, an archive. Each has a stable id made from the plugin, the provider and its key there, so references survive. In an exported game the plugin brings them there too, from wherever it takes them. A provider says whether they may be given away; if not, the export names those that the game uses. One of the kind `Prefab` can be a whole level of a foreign format: what is changed on a copy is saved with the scene, and everything else comes from the provider each time (`PREFABS.md`; "Ring" in the example) |
 | **Functions for scripts** | both | `AddFunction<Gust, Damage>("Blow", note, run)`: a described struct for what it takes, one for what it gives back, `void` for neither. Scripts write `Plugins["<plugin>"].Blow{ Strength = 3 }`; checks, `Script.Api` and the text editors' hints follow. It gets what a system gets, and may change the world (`LUA.md`) |
+| **Transports** | both | A way to other computers, for addresses that begin with its name: `steam:7656119...` (`NETWORKING.md`). It is opened when somebody wants it, and may outlive the plugin's `Stop`; its connections are closed then. Once one of its functions has thrown, it is not called again and all its connections are told as closed |
+| **Lobby services** | both | A place where games find each other, by a name such as `steam` for `Lobbies.Open("steam")`; one that knows friends can also invite them (`NETWORKING.md`). Opened and guarded as transports are. With `ConnectsAtStart` an exported game connects it before it has a window; the editor never does |
 | **Settings** | both | A described struct for each user, one for each project. What a project has set is undone like everything in it |
 | **Commands** | editor | See below |
 | **Queries** | editor | Commands that only tell something. They have no menu entry and no undo step |
@@ -203,11 +210,12 @@ found -> checked -> loaded -> registered -> started -> stopped -> taken out -> u
 
 | Step | What happens |
 |---|---|
-| found | Folders are searched: the project's `Plugins/`, those given to the program, the user's. Manifests are read; nothing is run |
+| found | Folders are searched: the project's `Plugins/`, those given to the program, the one beside it, the user's. Manifests are read; nothing is run |
 | checked | Manifest, versions, requirements. A circle is an error that names its members |
 | loaded | A copy of the module is opened, so that a compiler can replace the file meanwhile. Its stamp is compared, its `Plugin` made |
 | registered | `Register` is called. If it fails halfway, all of it is taken out again: a plugin is there whole or not at all |
 | started | `Start(host)`: may begin work on other threads, through `RunTask` only |
+| *meanwhile* | `Update()` again and again, whether a game runs or not: before each picture of the program, or once a second at least when nothing is shown. For what has to be asked for its news. If it throws, it is not called again |
 | stopped | `Stop()`. Tasks still running are asked to end and waited for, and named in the log if that takes longer than a second |
 | taken out | Its commands, panels, systems, importers and providers go. Its components on entities become *kept* components (below) |
 | unloaded | The object is destroyed, then the module closed. If somebody still holds one of its assets, the module stays in memory until that is let go: whatever a plugin gave out holds the module that made it |

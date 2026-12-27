@@ -67,7 +67,9 @@ window (`WINDOW.md`).
 
 - The window comes when the first picture is ready. Its size, full screen and the picture for the program are **Project Settings >
   Window**. Alt and Enter change to the whole screen and back.
-- A game whose window is put away waits. One that only lost the focus goes on, with all keys let go.
+- A game whose window is put away waits, unless others play in it or may ask it in (`NETWORKING.md`). One that only lost the focus goes
+  on, with all keys let go.
+- Plugins that connect it to other players do so before the graphics card is opened: Steam's overlay needs that order.
 - What belongs to the player lies in their own folder, `%LOCALAPPDATA%/My Game`: `Log.txt` (and that of the time before), and
   `Input.json` with the keys they chose.
 - If it cannot be played it says why in a message box.
@@ -76,12 +78,15 @@ window (`WINDOW.md`).
 "My Game.exe" --check            opens everything once: {"Problems": [...]}
 "My Game.exe" --replay <file>    plays what the file says was pressed, unseen, unheard, as fast as it can
 "My Game.exe" --hidden --rounds 60   the real window and its pictures, but not shown
+--with-others     with one of the last two: the game reaches others as it does for a player, and a recording is played in real time
 ```
 
 Those three open no window, print their answer as one line of JSON, and end with 1 if it cannot be played at all. Whatever plugins
 print goes to the error output, so that the answer stays alone. They know no player: the keys are the project's own, plugins get an
-empty folder that is removed at the end, and nothing is written into anybody's. An option that does not exist is an error; anything
-else, such as a file that was dropped onto the program, is ignored and noted in the log. A recording:
+empty folder that is removed at the end, nothing is written into anybody's, and without `--with-others` there is no network: nobody's friends
+are to see a test play. An option that does not exist is an error; anything
+else, such as a file that was dropped onto the program, is noted in the log and given to the services that know other players: Steam says so
+where an invitation leads. A recording:
 
 ```json
 {
@@ -99,7 +104,7 @@ else, such as a file that was dropped onto the program, is ignored and noted in 
 `Step` counts from 1, and nothing can come after the last of `Steps`. `Control` is named as in `Play.Press`, `Click` is the
 entity of a button as in `Play.Click`. The answer has the `Steps` that were played, whether the game ended itself, its
 `Scene`, what scripts `Said` and all `Problems`. The same recording gives the same game each time, and the same as the
-editor with that seed: `tests/Editor/TestExport.cpp` relies on it.
+editor with that seed: `tests/Editor/TestExport.cpp` relies on it. With others in it that cannot be: they come when they come.
 
 ## Three games to prove it
 

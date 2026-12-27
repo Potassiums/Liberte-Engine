@@ -24,8 +24,9 @@ struct GraphClipPlay // A clip that takes part in how the character stands.
 	int Aim = -1;     // As in GraphShare. A clip that goes into several poses is there once for each.
 };
 
-// A LookAt that turns its joint just now, or a TwoBoneIK that bends its limb. What comes into the node is mixed first,
-// then that is done, and then it takes part in what lies further on.
+// A LookAt that turns its joint just now, a TwoBoneIK that bends its limb, or a MaskedBlend. What comes into the node
+// is mixed first, then that is done, and then it takes part in what lies further on. A MaskedBlend has two in a row:
+// what goes into Pose, then what goes into Over.
 struct GraphAimPlay
 {
 	uint32_t Node = 0;
@@ -35,6 +36,7 @@ struct GraphAimPlay
 	quat Turn{1.0f, 0.0f, 0.0f, 0.0f};
 	vec3 Pole{0.0f};
 	float TurnStrength = 0;
+	bool IsOver = false;          // The second one of a MaskedBlend.
 	std::vector<GraphShare> Into; // Only of aims that come before it in the list.
 };
 

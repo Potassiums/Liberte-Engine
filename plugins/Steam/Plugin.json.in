@@ -1,0 +1,14 @@
+{
+	"format": 1,
+	"kind": "Plugin",
+	"version": 1,
+	"plugin": {
+		"Id": "engine.steam",
+		"Name": "Steam",
+		"Note": "Connects games through Steam.",
+		"Version": "0.1.0",
+		"EngineApi": "1.0",
+		"Runtime": "Steam.Runtime",
+		"GameFiles": ["bin/<platform>/@steamLibrary@"]
+	}
+}

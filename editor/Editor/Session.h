@@ -123,6 +123,8 @@ public:
 	ScriptBook& Scripts() { return m_Scripts; }
 	// What plugins have for scripts.
 	const std::vector<ScriptFunction>& ScriptFunctions() const { return m_ScriptFunctions; }
+	const std::vector<TransportKind>& Transports() const { return m_Transports; }
+	const std::vector<LobbyKind>& Lobbies() const { return m_Lobbies; }
 	ShaderMaker& Shaders() { return m_Shaders; }
 	// For looking at how characters stand. The renderer and the game have others.
 	AnimationPlayer& Animations() { return m_Animations; }
@@ -192,6 +194,8 @@ public:
 	Result<void> StopGame();
 	Result<void> PauseGame(bool isPaused);
 	Result<void> StepGame(int frames); // Pauses it as well. Fewer, if the game ends itself.
+	// For all games in this editor, also the one that is played now. Kept for the user.
+	void SetNetworkConditions(const NetworkConditions& conditions);
 	Result<void> SendInput(const std::vector<InputEvent>& events);
 	Result<void> MovePointer(vec2 to);
 	Result<void> ClickInGame(EntityId button); // As if somebody had clicked it, wherever it is.
@@ -223,6 +227,8 @@ private:
 	ComponentRegistry& m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_ScriptFunctions;
+	std::vector<TransportKind> m_Transports; // The engine's own come first.
+	std::vector<LobbyKind> m_Lobbies;        // Likewise.
 	CommandRegistry m_Commands;
 	PanelRegistry m_Panels;
 

@@ -72,7 +72,7 @@ Result<void> Player::Run()
 			Window::PollEvents();
 		}
 		else
-			Window::WaitEvents(0.05);
+			Window::WaitEvents(m_GoesOnUnseen ? 0.01 : 0.05);
 	} while (Round());
 	return m_Outcome;
 }
@@ -90,14 +90,18 @@ bool Player::Round()
 	const Clock::time_point now = Clock::now();
 	const double seconds = std::chrono::duration<double>(now - m_Last).count();
 	m_Last = now;
-	// Nobody sees or hears a game whose window is put away, so it waits.
-	game.Audio().Mixer()->SetHeld(isMinimized);
+	// Nobody sees or hears a game whose window is put away, so it waits. One that others play in cannot: everybody
+	// would wait with it, and take it for lost.
+	m_GoesOnUnseen = isMinimized && game.Network().IsUsed();
+	const bool isWaiting = isMinimized && !m_GoesOnUnseen;
+	game.Audio().Mixer()->SetHeld(isWaiting);
 	if (m_IsShown && std::exchange(m_KeepsAwake, !isMinimized) == isMinimized)
 		Window::KeepAwake(!isMinimized);
 	m_HasDrawn = false;
+	if (!isWaiting)
+		game.Advance(seconds);
 	if (!isMinimized)
 	{
-		game.Advance(seconds);
 		m_Window->FollowPointer(game);
 		Draw(static_cast<float>(std::min(seconds, 0.25)));
 	}

@@ -97,6 +97,9 @@ Some things for which people look elsewhere:
 | Another level | `World.Load("Scenes/Level2.scene")` |
 | Points and health on the screen | `self.Words.Label.Text = "3 of 5"`, `self.Bar.Picture.Part = 0.6` (`INTERFACE.md`) |
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
+| Playing with others | `Network.Host`, `Network.Join`, `Network.Send`, `OnMessage` (`NETWORKING.md`) |
+| Finding others by a code | `Lobbies.Open`, `Lobbies.Find`, `OnLobbies` (`NETWORKING.md`) |
+| Friends on Steam, and asking them in | `Lobbies.Connect`, `Lobbies.Friends`, `Lobbies.Invite`, `OnInvited` (the same) |
 | A name over somebody's head | `Interface.FromWorld`; `tests/Projects/Features/Scripts/Screens.lua` |
 
 ## The ground
@@ -125,13 +128,13 @@ callbacks come once in each step; what differs is what lies between them.
 
 | Order | What happens | What scripts see |
 |---|---|---|
-| 1 | Clock | |
-| 2 | Changed files are taken over; new scripts get `Create`, in the order of the outliner. `FixedUpdate` | Input of this step. Everything stands as the last step left it |
+| 1 | Clock. What other players sent is taken in | |
+| 2 | Changed files are taken over; new scripts get `Create`, in the order of the outliner. `OnSessionStart`, `OnPeerJoined`, `OnMessage`, `OnPeerLeft`, `OnSessionEnd`, `OnLobbies`, `OnInvited`. `FixedUpdate` | Input of this step. Everything stands as the last step left it |
 | 3 | Animation, sprites, physics | What `FixedUpdate` has set moves now: a push, a character's velocity, a joint's motor |
 | 4 | `OnJointBreak`, `OnTouch`, `OnTouchEnd`, `OnEvent`, `OnClick` | Of this very step. What was clicked since the last one: `Button:WasClicked` says it from 2 on |
 | 5 | Timers and what waits, then `Update` | Where everything has come to |
 | 6 | What was destroyed gets `Destroy` and goes. If another scene was asked for, it begins | |
-| 7 | Sound | What was played in 2 to 6 begins now. It is heard from where the camera is by now |
+| 7 | Sound. What was sent to other players leaves | What was played in 2 to 6 begins now. It is heard from where the camera is by now |
 
 - **`FixedUpdate` is for steering, `Update` for looking**: a camera that follows, or a score. What `Update` moves is seen by
   the physics in the next step. The two names are kept because everybody knows them; that `Update` could run more often than
@@ -140,9 +143,9 @@ callbacks come once in each step; what differs is what lies between them.
   while the game runs gets its `Create` at once, and its first `FixedUpdate` or `Update` with the next half of a step.
 - **Destroying** takes effect at the end of the half: until then the entity is there for all others, but `IsAlive` says false.
 - Systems of plugins come where they say (`After = "FixedUpdate"`).
-- **While a Pause Menu is open** clicks come to all scripts, and everything else, timers as well, only to those on the menu that
-  is shown. For the others no time passes: `Game.Seconds` and `Game.Step` stand still, a timer has to wait as long afterwards as
-  it had before, and that a key was let go meanwhile is told then. 1 and 3 are left out, and so are the systems of plugins.
+- **While a Pause Menu is open** clicks and what other players do come to all scripts, and everything else, timers as well,
+  only to those on the menu that is shown. For the others no time passes: `Game.Seconds` and `Game.Step` stand still, a timer has to wait as long afterwards as
+  it had before, and that a key was let go meanwhile is told then. The clock and 3 are left out, and so are the systems of plugins.
   `Game.IsPaused()` asks.
 
 ## When something is wrong
@@ -178,7 +181,8 @@ preferences path and inject the same devices and controls in order. For a replay
 
 The same scene, seed and keys give the same game to the last bit (67), and scripts must not break that. `math.random` begins
 from the game's seed, so does whatever Lua mixes into its tables: the order of `pairs` is always the same. Ids of new entities
-come from the same seed. There is no clock and no date; `Game.Seconds` is the game's own time. A game played in the window gets
+come from the same seed. What other players send is input like the keys (`NETWORKING.md`). There is no clock and no date;
+`Game.Seconds` is the game's own time. A game played in the window gets
 a seed of its own each time, which the log names; `Play.Start` has 1 unless told otherwise.
 
 ## In the editor

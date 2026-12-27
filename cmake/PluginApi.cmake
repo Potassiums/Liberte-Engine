@@ -13,7 +13,9 @@ foreach(name World/Entity World/PrefabAsset World/Transform Assets/Asset Assets/
 	Animation/Skeleton Animation/SpriteAnimator
 	Modelling/EditMesh Modelling/ModellingComponents Render/Components Render/SpriteComponents Sky/Atmosphere
 	Physics/PhysicsComponents Audio/AudioComponents Audio/Sound Interface/InterfaceComponents
-	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush)
+	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush
+	Network/Packet Network/SessionTypes Network/Transport Network/MemoryTransport
+	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer)
 	list(APPEND pluginHeaders ${engineRoot}/engine/Engine/${name}.h)
 endforeach()
 

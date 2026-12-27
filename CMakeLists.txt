@@ -29,6 +29,7 @@ include(cmake/PluginApi.cmake)
 add_subdirectory(engine)
 add_subdirectory(editor)
 add_subdirectory(runtime)
+add_subdirectory(plugins/Steam)
 
 enable_testing()
 add_subdirectory(tests)

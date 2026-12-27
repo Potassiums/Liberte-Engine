@@ -27,6 +27,18 @@ struct ProjectFixture : SessionFixture
 	}
 	std::filesystem::path Folder() const { return Temporary / Name; }
 
+	// Of Features, whose script for the network waits for a second player. An exported game that is only tried out has
+	// nobody. How two of them play is in Programs/TestEditorProgram.cpp.
+	void ExpectNobodyElse() const
+	{
+		const std::filesystem::path file = Folder() / "Scripts/Session.lua";
+		std::string text = *ReadTextFile(file);
+		const std::string meets = "self:Run(self.IsGuest and self.Visit or self.Invite)";
+		REQUIRE_NE(text.find(meets), std::string::npos);
+		text.replace(text.find(meets), meets.size(), "Check.Done(\"Session\")");
+		REQUIRE(WriteTextFile(file, text));
+	}
+
 	void Start(uint64_t seed = 1)
 	{
 		Held.clear();

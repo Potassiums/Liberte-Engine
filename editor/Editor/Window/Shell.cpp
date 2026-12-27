@@ -1231,9 +1231,41 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 		if (ChoiceRow("With Sound", Icon::Sound, actions.IsOn(ActionId::PlaySounds), actions[ActionId::PlaySounds].Note,
 				Pixels(230)))
 			actions.Run(ActionId::PlaySounds);
+		ImGui::Separator();
+		DrawBadNetwork();
 		EndPopupMenu();
 	}
 	return end;
+}
+
+void Shell::DrawBadNetwork()
+{
+	Workspace& shared = m_Workspace;
+	MenuHeading("Bad Network");
+	NetworkConditions conditions = shared.Settings().BadNetwork;
+	bool isChanged = false;
+	const auto row =
+		[&](const char* name, float NetworkConditions::* part, double scale, const NumberLook& look, const char* note)
+	{
+		const float left = ImGui::GetCursorPosX();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(name);
+		ImGui::SameLine(left + Pixels(120));
+		double value = conditions.*part * scale;
+		const Edit edit = NumberField(std::format("##network {}", name).c_str(), value, look, Pixels(110));
+		Hint(note);
+		if (!edit.IsChanged && !edit.IsTakenBack)
+			return;
+		conditions.*part = static_cast<float>(value / scale);
+		isChanged = true;
+	};
+	const NumberLook time{.Low = 0, .High = 1000, .Step = 1, .HasBar = false, .Unit = "ms", .IsWhole = true};
+	row("Delay", &NetworkConditions::Delay, 1, time, "How long all takes that a game here sends to others");
+	row("Jitter", &NetworkConditions::Jitter, 1, time, "How much longer it takes at most, each by chance");
+	row("Loss", &NetworkConditions::Loss, 100, {.Low = 0, .High = 90, .Step = 1, .HasBar = false, .Unit = "%"},
+		"How much is lost. What is sent reliably comes later then");
+	if (isChanged)
+		shared.Run("Network.SetConditions", ToJson(conditions));
 }
 
 std::string Shell::NameOfScene() const

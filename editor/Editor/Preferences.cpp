@@ -208,6 +208,8 @@ void Describe(StructBuilder<Preferences>& type)
 	type.Field("Play", &Preferences::Play);
 	type.Field("MutesGames", &Preferences::MutesGames,
 		{.Note = "Games that are played in the editor are not heard. A sound that is listened to is"});
+	type.Field("BadNetwork", &Preferences::BadNetwork,
+		{.Note = "How bad the way is that games in the editor send on. Network.SetConditions sets it"});
 	type.Field("ScriptEditor", &Preferences::ScriptEditor, {.Note = "The program that scripts are opened in"});
 	type.Field("ScriptProgram", &Preferences::ScriptProgram,
 		{.Note = "The whole path of a program. It counts if ScriptEditor is Other"});

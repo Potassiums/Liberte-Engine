@@ -9,6 +9,7 @@
 #include "Engine/Game/Project.h"
 #include "Engine/Input/PlayerInput.h"
 #include "Engine/Interface/InterfacePlay.h"
+#include "Engine/Network/GameNetwork.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Script/ScriptWorld.h"
 #include "Engine/World/PrefabBook.h"
@@ -29,9 +30,11 @@ struct StepContext
 	InterfacePlay& Interface;
 	PhysicsWorld& Physics;
 	AudioWorld& Audio;
+	GameNetwork& Network;
 	ScriptWorld& Scripts;
-	float Seconds = 0; // How long the step is.
-	uint64_t Step = 0; // From 1. Those in which the game stands still do not count.
+	float Seconds = 0;      // How long the step is.
+	uint64_t Step = 0;      // From 1. Those in which the game stands still do not count.
+	uint64_t StepCount = 0; // With those.
 };
 
 // Does something in every step: moves bodies, calls scripts.
@@ -48,7 +51,8 @@ class Simulation
 public:
 	// The systems run in the order given. Copies of prefabs become ordinary entities.
 	Simulation(std::unique_ptr<World> content, AssetDatabase& assets, const ProjectSettings& settings,
-		std::vector<System> systems, ScriptOptions scripts = {}, std::filesystem::path inputPreferences = {});
+		std::vector<System> systems, ScriptOptions scripts = {}, std::filesystem::path inputPreferences = {},
+		NetworkOptions network = {});
 
 	// What is for the interface does not reach the game's actions.
 	void Push(const InputEvent& event);
@@ -70,6 +74,8 @@ public:
 	const PhysicsWorld& Physics() const { return m_Physics; }
 	const AudioWorld& Audio() const { return m_Audio; }
 	AudioWorld& Audio() { return m_Audio; } // For whoever plays it: to turn the music down.
+	const GameNetwork& Network() const { return m_Network; }
+	GameNetwork& Network() { return m_Network; }
 	const ScriptWorld& Scripts() const { return m_Scripts; }
 	ScriptWorld& Scripts() { return m_Scripts; }
 	bool WantsToQuit() const { return m_Scripts.WantsToQuit(); }
@@ -95,6 +101,7 @@ private:
 	std::vector<System> m_Systems;
 	PlayerInput m_Input;
 	InterfacePlay m_Interface;
+	GameNetwork m_Network;
 	ScriptWorld m_Scripts;
 	double m_StepSeconds = 0;
 	double m_Left = 0;

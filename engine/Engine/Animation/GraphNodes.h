@@ -62,6 +62,7 @@ struct GraphNodeInfo
 	std::vector<GraphChoice> Choices;
 	const char* JointTitle = ""; // Of GraphNode::Joint. Empty: it has none.
 	const char* JointNote = "";
+	bool HasMask = false;   // GraphNode::Mask counts.
 	bool HasPoints = false; // Its poses are numbered, and each has a place.
 	bool HasCount = false;  // Its poses are numbered, and Count says how many there are.
 	bool Gives = true;      // Something comes out of it.

@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <thread>
 
 using namespace Engine;
@@ -115,6 +116,10 @@ TEST_CASE_FIXTURE(ProgramFixture, "An agent builds, saves and inspects a scene t
 		Agent agent({"--mcp"}, false);
 		CHECK_GE(agent.Ask("tools/list").Find("result")->Find("tools")->AsArray().size(), 30);
 		CHECK(agent.Use("Editor_State").Find("Project")->IsNull());
+		// Plugins that come with the engine lie beside it.
+		const Json plugins = agent.Use("Plugin_List");
+		const std::string beside = PathToUtf8(PathFromUtf8(EDITOR_PROGRAM).parent_path() / "Plugins");
+		CHECK_EQ(std::ranges::count(plugins.Find("Folders")->AsArray(), Json(beside)), 1);
 		agent.Use("Project_Create", std::format(R"({{"Folder":{}}})", Quote(game)));
 
 		// It learns what is valid and builds.
@@ -319,6 +324,331 @@ TEST_CASE_FIXTURE(ProgramFixture, "An MCP server ends when another program has i
 	CHECK_EQ(other.Program().WaitForEnd(), 0);
 	CHECK_EQ(agent.Program().WaitForEnd(), 0);
 	CHECK_EQ(CountRunning(), 0);
+}
+
+// The same match, whatever carries it.
+struct MatchFixture : ProgramFixture
+{
+	void Make(const std::string& address, const std::string& service, Agent& agent, const std::filesystem::path& game,
+		Json settings);
+	void Play(const std::string& address, const std::string& service, Agent& ann, Agent& ben, const Json& settings);
+	void PlayExported(
+		const std::string& address, const std::string& service, Agent& agent, Json settings,
+		const std::function<void(const char* name)>& become = [](const char*) {});
+
+	const std::string Code = IdToText(RandomBits()).substr(0, 6); // Tests of other builds may run beside this.
+};
+
+void MatchFixture::Make(const std::string& address, const std::string& service, Agent& agent,
+	const std::filesystem::path& game, Json settings)
+{
+	// Each misses every second ball. Who does gives a point away. At three both go to the next scene, and there it ends
+	// at three again.
+	const std::string player = R"(---@class Player: script
+local Player = {}
+local function Tell(what)
+	Shared.Log = (Shared.Log or "") .. what .. " "
+	print(what)
+end
+function Player:Create()
+	self.Mine, self.Theirs, self.Balls = 0, 0, 0
+	if Network.State() == "Running" then
+		Tell("again")
+		if Network.IsHost() then self:Hit() end
+	end
+end
+-- Nobody can ask these two for anything once they are exported. They have keys for it instead.
+function Player:Alone(code)
+	if Input.WasPressed("Host") then
+		local problem = self:Invite(code)
+		if problem ~= code then Tell(problem) end
+		Shared.IsAlone = true
+	elseif Input.WasPressed("Visit") then
+		self:Every(1.5, function() if Network.State() == "Idle" then self:Visit(code) end end)
+		Shared.IsAlone = true
+	end
+end
+function Player:Invite(known)
+	local problem = Network.Host(")" +
+							   address + R"(", { Name = "Ann", Most = 2 })
+	local code = known or Lobbies.MakeCode()
+	if problem == "" then problem = Lobbies.Open(")" +
+							   service + R"(", { code = code }) end
+	return problem == "" and code or problem
+end
+function Player:Visit(code) return Lobbies.Find(")" +
+							   service + R"(", { code = code }) end
+function Player:OnLobbies(lobbies)
+	Tell("found" .. #lobbies)
+	if lobbies[1] then Tell(lobbies[1].Name .. Network.Join(lobbies[1].Address, { Name = "Ben" })) end
+end
+function Player:OnPeerJoined(peer)
+	Tell("met" .. peer)
+	if Network.IsHost() then self:Hit() end
+end
+function Player:Hit() Network.Send("Ball", { At = self.Entity.WorldPosition }) end
+function Player:OnMessage(peer, name, values)
+	if name == "Aim" then
+		self.Entity.Transform.Position = values.At
+	elseif name == "Ball" then
+		self.Balls = self.Balls + 1
+		if self.Balls % 2 == 1 then return self:Hit() end
+		self.Theirs = self.Theirs + 1
+		Network.Send("Missed", { Points = self.Theirs })
+	elseif name == "Missed" then
+		self.Mine = values.Points
+		if self.Mine < 3 then return self:Hit() end
+		Tell("won")
+		if World.Scene() == "Main.scene" then
+			Network.Send("Next")
+			World.Load("Second.scene")
+		else
+			self:After(0.1, Network.Leave)
+		end
+	elseif name == "Next" then
+		World.Load("Second.scene")
+	end
+end
+function Player:Update()
+	self:Alone(")" + Code + R"(")
+	Network.Send("Aim", { At = Vec3(Game.Step(), Network.Me(), 0) }, { Way = "Newest" })
+end
+function Player:OnSessionEnd(reason)
+	Tell("over:" .. reason)
+	if Shared.IsAlone then Game.Quit() end
+end
+-- The session of a host goes on when the guest leaves.
+function Player:OnPeerLeft(peer, reason)
+	if Shared.IsAlone then self:OnSessionEnd("Guest" .. reason) end
+end
+return Player
+)";
+	agent.Use("Project_Create", std::format(R"({{"Folder":{}}})", Quote(game)));
+	REQUIRE(WriteTextFile(game / "Player.lua", player));
+	agent.Use("Asset_Refresh");
+	settings.Set("Input.Actions", *ReadJson(R"([{"Name": "Host", "Bindings": [{"Control": "H"}]},
+		{"Name": "Visit", "Bindings": [{"Control": "V"}]}])"));
+	agent.Use("Project_Set", WriteJson(Json::MakeObject({{"Values", settings}}), JsonStyle::Compact));
+	const std::string script =
+		agent.Use("Asset_List", R"({"Kind":"Script"})").Find("Assets")->AsArray()[0].Find("Asset")->AsString();
+	agent.Use("Entity_Create",
+		std::format(R"({{"Name":"Player","Components":{{"Transform":{{}},"Scripts":{{"List":[{{"Script":"{}"}}]}}}}}})",
+			script));
+	agent.Use("Scene_Save", R"({"Path":"Second.scene"})");
+	agent.Use("Scene_Save", R"({"Path":"Main.scene"})");
+	agent.Use("Project_Save");
+}
+
+void MatchFixture::Play(
+	const std::string& address, const std::string& service, Agent& ann, Agent& ben, const Json& settings)
+{
+	const std::filesystem::path annsGame = Folder / "Ann", bensGame = Folder / "Ben";
+	Make(address, service, ann, annsGame, settings);
+	std::filesystem::copy(annsGame, bensGame, std::filesystem::copy_options::recursive);
+	ben.Use("Project_Open", std::format(R"({{"Folder":{}}})", Quote(bensGame)));
+	ben.Use("Scene_Open", R"({"Path":"Main.scene"})");
+
+	const auto run = [](Agent& agent, const std::string& line)
+	{
+		const Json answer = agent.Use("Script_Run", WriteJson(Json::MakeObject({{"Text", line}}), JsonStyle::Compact));
+		REQUIRE_MESSAGE(answer.IsObject(), WriteJson(answer));
+		return *answer.Find("Value");
+	};
+	ann.Use("Play_Start");
+	ben.Use("Play_Start");
+	const std::string code = run(ann, "return World.Find('Player'):Script('Player'):Invite()").AsString();
+	REQUIRE_MESSAGE(code.size() == 6, code);
+	CHECK_EQ(run(ben, "return World.Find('Player'):Script('Player'):Visit('" + code + "')"), Json(""));
+	std::string logs[2];
+	const auto isOver = [&]
+	{
+		logs[0] = run(ann, "return Shared.Log or ''").AsString();
+		logs[1] = run(ben, "return Shared.Log or ''").AsString();
+		return logs[0].ends_with("over:Left ") ? logs[1].ends_with("over:HostLeft ")
+											   : logs[0].ends_with("over:HostLeft ") || logs[1].ends_with("over:Left ");
+	};
+	for (int i = 0; i < 1000 && !isOver(); i++)
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	CHECK_MESSAGE(isOver(), logs[0], "| ", logs[1]);
+	CHECK(logs[0].starts_with("met2 "));
+	CHECK(logs[1].starts_with("found1 Ann met1 "));
+	for (const std::string& log : logs)
+		CHECK(log.find(" again ") != std::string::npos);
+	for (Agent* agent : {&ann, &ben})
+	{
+		CHECK_EQ(run(*agent, "return World.Scene()"), Json("Second.scene"));
+		CHECK_EQ(WriteJson(*agent->Use("Script_Check").Find("Scripts"), JsonStyle::Compact), "[]");
+		agent->Use("Play_Stop");
+		agent->Use("Editor_Quit", R"({"DiscardChanges":true})");
+		CHECK_EQ(agent->Program().WaitForEnd(), 0);
+	}
+}
+
+// The same once more, by two exported games that nobody helps. `become` says who the next program is that starts.
+void MatchFixture::PlayExported(const std::string& address, const std::string& service, Agent& agent, Json settings,
+	const std::function<void(const char* name)>& become)
+{
+	settings.Set("StartScene", "Main.scene");
+	Make(address, service, agent, Folder / "Table", settings);
+	const Json exported = agent.Use("Project_Export", std::format(R"({{"Folder":{}}})", Quote(Folder / "Game")));
+	REQUIRE_MESSAGE(exported.IsObject(), WriteJson(exported));
+	const std::filesystem::path program = PathFromUtf8(exported.Find("Program")->AsString());
+	agent.Use("Editor_Quit", R"({"DiscardChanges":true})");
+	CHECK_EQ(agent.Program().WaitForEnd(), 0);
+
+	const auto start = [&](const char* name, const char* key, bool withOthers)
+	{
+		const std::filesystem::path recording = Folder / (std::string(name) + ".json");
+		REQUIRE(WriteTextFile(recording,
+			std::format(R"({{"Steps": 1500, "Input": [{{"Step": 10, "Control": "{}", "Value": 1}}]}})", key)));
+		become(name);
+		std::vector<std::string> arguments = {"--replay", PathToUtf8(recording)};
+		if (withOthers)
+			arguments.push_back("--with-others");
+		return std::make_unique<Tests::ChildProcess>(program, arguments);
+	};
+	const auto end = [](Tests::ChildProcess& game)
+	{
+		const std::string line = game.ReadLine();
+		const Result<Json> answer = ReadJson(line);
+		REQUIRE_MESSAGE(answer.IsOk(), "'", line, "'");
+		CHECK_EQ(game.WaitForEnd(), 0);
+		CHECK_EQ(WriteJson(*answer->Find("Problems"), JsonStyle::Compact), "[]");
+		std::string said;
+		for (const Json& one : answer->Find("Said")->AsArray())
+			if (one.AsString().starts_with("Script: "))
+				said += one.AsString().substr(8) + " ";
+		return std::pair(*answer, said);
+	};
+	const auto ann = start("Ann", "H", true), ben = start("Ben", "V", true);
+	const auto [annsAnswer, annSaid] = end(*ann);
+	const auto [bensAnswer, benSaid] = end(*ben);
+	CHECK_MESSAGE(annSaid.starts_with("met2 "), annSaid);
+	CHECK_MESSAGE(benSaid.find("found1 Ann met1 ") != std::string::npos, benSaid);
+	for (const std::string& said : {annSaid, benSaid})
+	{
+		CHECK_MESSAGE(said.find(" again ") != std::string::npos, said);
+		CHECK_MESSAGE(said.find(" over:") != std::string::npos, said);
+		CHECK_MESSAGE(said.find("Lost") == std::string::npos, said); // Though the other program has ended at once.
+	}
+	for (const Json& answer : {annsAnswer, bensAnswer})
+	{
+		CHECK(answer.Find("HasEnded")->AsBool());
+		CHECK_EQ(answer.Find("Scene")->AsString(), "Second.scene");
+	}
+
+	// Who only tries it is alone, and the game is told so.
+	const auto alone = start("Ann", "H", false);
+	CHECK_EQ(end(*alone).second, "the game is only tried out, without other players ");
+}
+
+TEST_CASE_FIXTURE(MatchFixture, "Two exported games find each other by a code and play a match")
+{
+	Agent agent({"--mcp"}, true);
+	PlayExported("udp:", "local", agent,
+		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MostMembers", 2}}));
+}
+
+TEST_CASE_FIXTURE(MatchFixture, "Two editors find each other by a code and play a match")
+{
+	Agent ann({"--mcp"}, true), ben({"--mcp"}, true);
+	// Any port, because tests of other builds may run beside this.
+	Play("udp:", "local", ann, ben,
+		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MostMembers", 2}}));
+}
+
+// Something else is in Steam's place (tests/Plugins/LocalSteam), in which each of the editors is somebody.
+struct SteamFixture : MatchFixture
+{
+	~SteamFixture() { _wputenv_s(L"LOCAL_STEAM", L""); }
+	void Become(const char* name) const { _putenv_s("LOCAL_STEAM", std::format("{}:{}", Ports, name).c_str()); }
+	std::unique_ptr<Agent> Start(const char* name) const
+	{
+		Become(name);
+		return std::make_unique<Agent>(std::vector<std::string>{"--mcp", "--plugins", LOCAL_STEAM}, true);
+	}
+
+	const uint64_t Ports = 20'000 + RandomBits() % 2000 * 8; // Tests of other builds may run beside this.
+	const Json Settings = Json::MakeObject({{"Network.Game", "test.table"}, {"Network.MostMembers", 2},
+		{"Plugins", Json::MakeArray({Json::MakeObject({{"Id", "engine.steam"}})})}});
+};
+
+TEST_CASE_FIXTURE(SteamFixture, "Two editors play the same match through the Steam plugin")
+{
+	const std::unique_ptr<Agent> ann = Start("Ann"), ben = Start("Ben");
+	Play("steam:", "steam", *ann, *ben, Settings);
+}
+
+TEST_CASE_FIXTURE(SteamFixture, "Two exported games play it through the Steam plugin, which goes along with them")
+{
+	const std::unique_ptr<Agent> agent = Start("Ann");
+	PlayExported("steam:", "steam", *agent, Settings, [this](const char* name) { Become(name); });
+	CHECK(std::filesystem::exists(Folder / "Game/Plugins/engine.steam/Plugin.json"));
+
+	// It is there before the window is, whatever the scripts do. Who only tries the game is not seen by their friends.
+	for (const bool withOthers : {true, false})
+	{
+		std::vector<std::string> arguments = {"--hidden", "--rounds", "3"};
+		if (withOthers)
+			arguments.push_back("--with-others");
+		Tests::ChildProcess game(Folder / "Game/Table.exe", arguments);
+		const std::string line = game.ReadLine();
+		CHECK_EQ(game.WaitForEnd(), 0);
+		CHECK_MESSAGE((line.find("Steam was started with the App ID 480") != std::string::npos) == withOthers, line);
+	}
+}
+
+TEST_CASE_FIXTURE(SteamFixture, "One editor asks the other in, through the Steam plugin")
+{
+	const std::unique_ptr<Agent> ann = Start("Ann"), ben = Start("Ben");
+	const std::filesystem::path games[] = {Folder / "Ann", Folder / "Ben"};
+	Agent* const agents[] = {ann.get(), ben.get()};
+	constexpr const char* steam = R"({"Service":"steam"})";
+	for (const int i : {0, 1})
+	{
+		Agent& agent = *agents[i];
+		agent.Use("Project_Create", std::format(R"({{"Folder":{}}})", Quote(games[i])));
+		REQUIRE(WriteTextFile(games[i] / "Guest.lua", R"(---@class Guest: script
+local Guest = {}
+function Guest:OnInvited(lobby) Shared.Log = lobby.Name .. lobby.Data.map .. Network.Join(lobby.Address) end
+return Guest
+)"));
+		agent.Use("Asset_Refresh");
+		agent.Use("Project_Set", WriteJson(Json::MakeObject({{"Values", Settings}}), JsonStyle::Compact));
+		const std::string script =
+			agent.Use("Asset_List", R"({"Kind":"Script"})").Find("Assets")->AsArray()[0].Find("Asset")->AsString();
+		agent.Use("Entity_Create",
+			std::format(R"({{"Name":"Guest","Components":{{"Scripts":{{"List":[{{"Script":"{}"}}]}}}}}})", script));
+		agent.Use("Play_Start");
+		REQUIRE(agent.Use("Network_ConnectLobbies", steam).IsObject());
+	}
+	const auto wait = [](const auto& isSo)
+	{
+		for (int i = 0; i < 500 && !isSo(); i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		return isSo();
+	};
+	std::string friendsId;
+	CHECK(wait(
+		[&]
+		{
+			const Json read = ann->Use("Network_ReadFriends", steam);
+			for (const Json& known : read.Find("Friends")->AsArray())
+				if (known.Find("Name")->AsString() == "Ben" && known.Find("IsPlaying")->AsBool())
+					friendsId = known.Find("Id")->AsString();
+			return !friendsId.empty();
+		}));
+	ann->Use("Network_Host", R"({"Address":"steam:","Name":"Ann"})");
+	ann->Use("Network_OpenLobby", R"({"Service":"steam","Texts":{"map":"Harbour"}})");
+	const std::string invitation = std::format(R"({{"Service":"steam","Friend":"{}"}})", friendsId);
+	CHECK(wait([&] { return ann->Use("Network_Invite", invitation).IsObject(); })); // Steam makes the lobby first.
+	CHECK(wait([&] { return ann->Use("Network_Read").Find("Members")->AsArray().size() == 2; }));
+	CHECK_EQ(*ben->Use("Script_Run", R"({"Text":"return Shared.Log"})").Find("Value"), Json("AnnHarbour"));
+	for (Agent* agent : agents)
+	{
+		agent->Use("Editor_Quit", R"({"DiscardChanges":true})");
+		CHECK_EQ(agent->Program().WaitForEnd(), 0);
+	}
 }
 
 TEST_SUITE_END();

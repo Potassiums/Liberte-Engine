@@ -45,8 +45,9 @@ public:
 	AssetDatabase& Assets() { return m_Assets; }
 
 	// Begins the start scene. `seed`: of all that is random in scripts. 0: another one each time. Without a player the
-	// keys are those of the project, whatever somebody here has chosen, and nothing is written.
-	Result<void> Begin(uint64_t seed = 0, bool hasPlayer = true);
+	// keys are those of the project, whatever somebody here has chosen, and nothing is written. Such a game has no
+	// network either unless it `reachesOthers`: friends of whoever sits here would see it.
+	Result<void> Begin(uint64_t seed = 0, bool hasPlayer = true, bool reachesOthers = false);
 	Simulation& Game() { return *m_Game; } // After Begin.
 	void Poll() { m_Plugins->Poll(); }     // Again and again, between steps.
 
@@ -64,6 +65,8 @@ private:
 	ComponentRegistry m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_Functions;
+	std::vector<TransportKind> m_Transports;
+	std::vector<LobbyKind> m_Lobbies;
 	AssetDatabase m_Assets;
 	// What may have something of theirs in it stands below, so that it goes away before they do.
 	std::unique_ptr<PluginLoader> m_Plugins;

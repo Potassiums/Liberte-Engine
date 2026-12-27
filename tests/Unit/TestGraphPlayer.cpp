@@ -1212,6 +1212,158 @@ TEST_CASE_FIXTURE(LegStage, "A limb that reaches somewhere comes in and goes out
 	CHECK_LT(glm::distance(vec3(WorldMatrix(world, shoe, Player)[3]), low), 1e-4f);
 }
 
+TEST_CASE_FIXTURE(LegStage, "A masked blend shows another pose on a part of the body")
+{
+	const auto turns = [&](const std::string& name, const std::vector<std::pair<const char*, vec3>>& joints,
+						   uint32_t state = 0, const Values& values = {})
+	{
+		AnimationCurves curves{.Skeleton = Character.Skeleton, .Seconds = 1};
+		for (const auto& [joint, degrees] : joints)
+		{
+			JointCurves& moved = curves.Joints.emplace_back();
+			moved.Joint = joint;
+			moved.Rotation.X = {{0, degrees.x}};
+			moved.Rotation.Y = {{0, degrees.y}};
+			moved.Rotation.Z = {{0, degrees.z}};
+		}
+		const std::string path = name + ".animation";
+		const Result<AssetId> made = Assets.Create(path, AnyValue(*Assets.ImporterFor(path)->Content, &curves));
+		REQUIRE_MESSAGE(made.IsOk(), made.GetError().Describe());
+		const uint32_t id = Make.Add(GraphNodeKind::Clip, values, "", state);
+		Make.Graph.Find(id)->Clip = *made;
+		return id;
+	};
+	const auto turnOf = [&](const char* joint) { return FromMatrix(PlaceOf(joint)).Rotation; };
+	const quat around = FromEulerDegrees({0, 90, 0}), aside = FromEulerDegrees({0, 0, 30}),
+			   up = FromEulerDegrees({-40, 0, 0});
+	const uint32_t body = turns("Body", {{"Hip", {0, 90, 0}}}),
+				   other = turns("Other", {{"Hip", {0, 10, 0}}, {"Thigh", {0, 0, 30}}, {"Foot", {-40, 0, 0}}}),
+				   mask = Make.Add(GraphNodeKind::MaskedBlend);
+	Make.Graph.Find(mask)->Mask = {{"Thigh"}};
+	Make.Number("Share", 1);
+	Into(body, mask);
+	Into(other, mask, "Over");
+	Into(Make.Reads("Share"), mask, "Weight");
+	Into(mask);
+	Use();
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), around * aside), 0.1f); // Also before the game is played.
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Hip"), around), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), around * aside), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Foot"), around * aside * up), 0.1f);
+	CHECK_EQ(Character.InGraph.Clips.size(), 2);
+
+	// A joint further down has a weight of its own, and so has the whole.
+	Make.Graph.Find(mask)->Mask = {{"Foot", 0}, {"Thigh", 0.5f}};
+	Use();
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), around * FromEulerDegrees({0, 0, 15})), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Foot"), turnOf("Thigh")), 0.1f);
+	Character.Set("Share", 0.5f);
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), around * FromEulerDegrees({0, 0, 7.5f})), 0.1f);
+	Character.Set("Share", 0.0f);
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), around), 0.1f);
+	CHECK(Character.InGraph.Aims.empty()); // And it costs nothing.
+	CHECK_EQ(Character.InGraph.Clips.size(), 1);
+
+	// They point where they do in the other pose, whatever the hip does.
+	Character.Set("Share", 1.0f);
+	Make.Graph.Find(mask)->Mask = {{"Thigh"}};
+	Make.Graph.Find(mask)->Values.Set("Direction", "OfOver");
+	Use();
+	After(0.1f);
+	const quat hip = FromEulerDegrees({0, 10, 0});
+	CHECK_LT(DegreesBetween(turnOf("Hip"), around), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), hip * aside), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Foot"), hip * aside * up), 0.1f);
+	CHECK_LT(glm::distance(At("Thigh"), vec3(0, 2, -0.2f)), 1e-4f); // It still hangs on the hip.
+
+	// One in another: the foot alone goes back to the body, on a leg that has been laid over it.
+	const uint32_t outer = Make.Add(GraphNodeKind::MaskedBlend);
+	Make.Graph.Find(outer)->Mask = {{"Foot"}};
+	Into(mask, outer);
+	Into(body, outer, "Over");
+	Into(outer);
+	Use();
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Thigh"), hip * aside), 0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Foot"), hip * aside), 0.1f);
+
+	const uint64_t said = Log::LastNumber();
+	Make.Graph.Find(outer)->Mask = {{"Tail"}};
+	Use();
+	After(0.1f);
+	CHECK_LT(DegreesBetween(turnOf("Foot"), hip * aside * up), 0.1f);
+	CHECK_NE(Log::ReadAfter(said).back().Message.find("names the joint 'Tail'"), std::string::npos);
+}
+
+TEST_CASE_FIXTURE(Stage, "Both poses of a masked blend go on, and it is as long as the first")
+{
+	const uint32_t machine = Make.Add(GraphNodeKind::StateMachine), both = Make.State(machine, "Both"),
+				   end = State(machine, "End", 1, 7, 7), mask = Make.Add(GraphNodeKind::MaskedBlend, {}, "", both);
+	Make.Graph.Find(mask)->Mask = {{"Lower"}};
+	Into(Clip("Legs", 2, 3, 3, {{"Play", "Once"}}, both, {{0.5f, "Foot"}}), mask);
+	Into(Clip("Arms", 4, 0, 4, {}, both, {{1, "Reload"}}), mask, "Over");
+	Into(mask, Make.Graph.OutputOf(both)->Id);
+	Make.Change(machine, both, end, "", 0.4f);
+	Into(machine);
+	Use();
+	CHECK_EQ(After(0.6f), Near(0.6));
+	CHECK_EQ(TakeEvents(), "Both:Foot");
+	CHECK_EQ(After(0.6f), Near(1.2));
+	CHECK_EQ(TakeEvents(), "Both:Reload");
+	CHECK_EQ(StateOf(machine), "Both");
+	After(0.45f);
+	After(0.05f); // The legs come to their end, so that the fade begins.
+	CHECK_EQ(StateOf(machine), "End");
+	After(0.4f);
+	CHECK_EQ(Height(), Near(7));
+}
+
+TEST_CASE_FIXTURE(LegStage, "A masked blend comes in and goes out with its state")
+{
+	const uint32_t machine = Make.Add(GraphNodeKind::StateMachine), stand = Make.State(machine, "Stand");
+	Into(Clip("Still", 1, 2, 2, {}, stand), Make.Graph.OutputOf(stand)->Id);
+	Make.Number("Go");
+	Make.Change(machine, 0, stand, "Go == 0", 0.5f);
+	for (const char* name : {"Low", "High"})
+	{
+		const uint32_t state = Make.State(machine, name), mask = Make.Add(GraphNodeKind::MaskedBlend, {}, "", state);
+		Make.Graph.Find(mask)->Mask = {{"Calf"}};
+		Into(Clip(name, 1, 2, 2, {}, state), mask);
+		Moved = "Calf"; // At rest one below the thigh.
+		const float at = name[0] == 'L' ? -1.5f : -0.5f;
+		Into(Clip(std::string(name) + "Calf", 1, at, at, {}, state), mask, "Over");
+		Moved = "Hip";
+		Into(mask, Make.Graph.OutputOf(state)->Id);
+		Make.Change(machine, 0, state, name[0] == 'L' ? "Go == 1" : "Go == 2", 0.5f);
+	}
+	Into(machine);
+	Use();
+	After(0.1f);
+	double before = At("Calf").y;
+	CHECK_EQ(before, Near(1));
+	size_t most = 0;
+	for (const float go : {1.0f, 1.0f, 2.0f, 0.0f, 2.0f, 1.0f, 0.0f, 1.0f, 2.0f, 2.0f, 1.0f})
+	{
+		Character.Set("Go", go);
+		for (int i = 0; i < 8; i++)
+		{
+			After(0.02f);
+			CHECK_LT(std::abs(At("Calf").y - before), 0.1); // However often it changes, nothing jumps.
+			CHECK_EQ(At("Hip").y, Near(2));
+			before = At("Calf").y;
+			most = std::max(most, Character.InGraph.Aims.size());
+		}
+	}
+	CHECK_GT(most, 4);
+	After(1);
+	CHECK_EQ(At("Calf").y, Near(0.5));
+	CHECK_EQ(Character.InGraph.Aims.size(), 2);
+}
+
 TEST_CASE_FIXTURE(LegStage, "A rotation in an Animator that is none is told")
 {
 	const uint32_t reach = Reach({{"PositionWeight", 0}});
