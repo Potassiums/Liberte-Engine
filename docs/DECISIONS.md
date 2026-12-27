@@ -1420,3 +1420,41 @@ from the source: in old build folders the picture of the grid would have been co
 says how the lines look, and one shader is compiled instead of seven. So that somebody who opens it in the Shader Editor
 finds the colour, the list beside the canvas shows what the nodes get out of the material itself. A change to the lines
 changes all seven; who wants others for one of them copies the shader.
+
+## Ray tracing
+
+Read on 26 and 27 December 2026. `RAYTRACING.md` says how it works.
+
+**330. Shadows and reflections by rays are two settings of the project, both off to begin with.** The brief wants them "as a setting". They
+belong to the game and not to a scene: a player who turns them off means everywhere. `Graphics.Set` lets a game's own menu do that,
+for as long as it is played; what a player chose is kept as every other choice is, with `Game.Save`. The editor's viewport shows
+what the project says, so that nobody lights a scene for shadows that the game does not have. There is no third setting for
+quality: few plain ones were asked for, and what they cost is known (`RAYTRACING.md`, "Speed").
+
+**331. Each view has its own scene for rays, and shapes are shared between all of them.** The ground is cut fine around one eye,
+characters are only in where they matter to one picture, and the probes' scene must not hear of characters at all, or no light would
+ever come to rest. What takes memory and time is the structure of each mesh, and of that there is one. Rejected: one scene for each
+world, which would have to be right for every eye that looks at it.
+
+**332. No picture is made out of the ones before it.** Engines that trace rays mostly gather them over many pictures, and pay for it
+with shadows that drag behind and light that swims where something was hidden. That takes the motion of every pixel, which nothing here
+knows yet, and a picture for a file would need many of them. Here neighbours help each other instead: pixels side by side ask for different
+places of a light, and what belongs to the same surface is averaged. A picture is right at once and the same every time, so tests can compare
+it. The price is that reflections in rough surfaces stay a little uneven.
+
+**333. Shadows are found before the surfaces are drawn, and kept as numbers beside the picture.** Then the surfaces' shaders, those out of nodes
+too, stay what they are and only read another number. There is room for eight lights at one place; lamps that cannot shine on the same place
+share a number. What goes beyond that keeps its shadow map, as do glass, sprites and particles, which are nowhere in that picture.
+
+**334. A light says how large it is, beside how soft its shadow maps are.** `ShadowSoftness` is a width in metres, everywhere the same, and has no
+meaning for rays; a sun of half a degree has none for shadow maps. One number for both would change every scene that there is as soon
+as the setting is turned on or off. The simple lighting shows the one that counts now, under the same name.
+
+**335. Rays that begin on ground begin on top of the rays' own ground.** The ground that is drawn slides from one level of detail into the next in
+every picture, and its triangles cannot be those of the rays. A place that lies a little under theirs would stand in its own shadow. A field of
+heights has no caves, so ground close above a place that is seen is always a mistake and never a shadow. Close is a metre and a sixteenth
+of the way to the eye, more than the two ever differ: what lies deeper is a cellar, and dark. Rejected: moving the start of the
+rays far away from the surface, which lets light creep under everything that stands on it.
+
+**336. Surfaces up to a roughness of 0.4 mirror by rays, from 0.6 on none do.** What is rougher blurs its surroundings so much that the sky and the probes
+say as much, and rays would only bring unrest. In a mirror image a mirror shows the sky and the probes and no further image.

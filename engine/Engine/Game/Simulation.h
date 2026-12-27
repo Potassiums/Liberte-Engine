@@ -73,7 +73,8 @@ public:
 	InterfacePlay& Interface() { return m_Interface; } // For whoever shows the game: to say how large the picture is.
 	const PhysicsWorld& Physics() const { return m_Physics; }
 	const AudioWorld& Audio() const { return m_Audio; }
-	AudioWorld& Audio() { return m_Audio; } // For whoever plays it: to turn the music down.
+	AudioWorld& Audio() { return m_Audio; }                         // For whoever plays it: to turn the music down.
+	const GraphicsSettings& Graphics() const { return m_Graphics; } // The project's, until a script changes them.
 	const GameNetwork& Network() const { return m_Network; }
 	GameNetwork& Network() { return m_Network; }
 	const ScriptWorld& Scripts() const { return m_Scripts; }
@@ -102,6 +103,7 @@ private:
 	PlayerInput m_Input;
 	InterfacePlay m_Interface;
 	GameNetwork m_Network;
+	GraphicsSettings m_Graphics;
 	ScriptWorld m_Scripts;
 	double m_StepSeconds = 0;
 	double m_Left = 0;

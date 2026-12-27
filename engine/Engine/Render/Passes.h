@@ -70,13 +70,19 @@ private:
 	std::vector<std::pair<nvrhi::FramebufferInfo, nvrhi::GraphicsPipelineHandle>> m_Pipelines;
 };
 
+enum class ScreenMix : uint8_t // What becomes of what is there already.
+{
+	Replaced,
+	Covered, // By the opacity of what goes over it.
+	Added,
+};
+
 // Draws a triangle over a whole picture, or as many corners as its vertex shader makes something else of.
 class ScreenPass
 {
 public:
-	// `isMixed`: it goes over what is there already, by its opacity.
 	Result<void> Create(
-		nvrhi::IDevice* device, const ShaderCode& vertex, const ShaderCode& pixel, bool isMixed = false);
+		nvrhi::IDevice* device, const ShaderCode& vertex, const ShaderCode& pixel, ScreenMix mix = ScreenMix::Replaced);
 	nvrhi::BindingSetHandle Bind(const nvrhi::BindingSetDesc& resources);
 	template <class Push>
 	void Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resources, nvrhi::IFramebuffer* target,
@@ -91,7 +97,7 @@ private:
 
 	nvrhi::IDevice* m_Device = nullptr;
 	nvrhi::ShaderHandle m_Vertex, m_Pixel;
-	bool m_IsMixed = false;
+	ScreenMix m_Mix = ScreenMix::Replaced;
 	nvrhi::BindingLayoutHandle m_Layout;
 	PipelinesByTarget m_Pipelines;
 };

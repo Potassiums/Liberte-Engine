@@ -3,6 +3,7 @@
 // says in which steps.
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Render/GraphicsDevice.h"
+#include "Engine/Render/GraphicsSettings.h"
 #include "Engine/Render/Passes.h"
 #include "Engine/Render/RenderScene.h"
 
@@ -76,6 +77,7 @@ struct RenderView
 	// The game's own time, by which shaders made of nodes move.
 	double Clock = 0;
 	RenderShow Show = RenderShow::Picture;
+	GraphicsSettings Graphics; // What the card cannot do of it is left out.
 	RenderOverlay Overlay;
 	const InterfaceLayout* Interface = nullptr; // What lies over the picture, laid out for its size.
 	bool Dither = true;                         // Noise too weak to see that hides the steps between a screen's shades.
@@ -99,6 +101,10 @@ struct RenderStatistics
 	uint32_t Lamps = 0;
 	uint32_t LampShadowMaps = 0;
 	uint32_t LampsWithoutTheirShadow = 0; // There were too many: they shine through walls.
+	uint32_t RayShadows = 0;              // Lights whose shadows are found by rays.
+	uint32_t RayThings = 0;               // What rays of this view can meet, with
+	uint32_t RayCharacters = 0;           // meshes of characters.
+	uint32_t RayShapesMoved = 0;          // Those of them that have moved since the last picture.
 	uint32_t ProbeVolumes = 0;            // Boxes in which light bounces.
 	uint32_t Probes = 0;
 	uint64_t ProbeRays = 0;              // Sent for this picture; none once the light has come to rest.

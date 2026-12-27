@@ -73,7 +73,7 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 		GatherScene(*stage.Scene, stage.Renderer->Animations(), scene);
 		const Clock::time_point gathered = Clock::now();
 		commands->open();
-		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60};
+		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Graphics = stage.Graphics};
 		InterfaceLayout over;
 		if (stage.Scene->HasAny<Canvas>())
 		{
@@ -113,6 +113,10 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 					 name, size.x, size.y, statistics.Parts, statistics.DrawCalls,
 					 static_cast<double>(statistics.Triangles) / 1e6, statistics.Lamps, statistics.LampShadowMaps)
 			  << '\n';
+	if (statistics.RayThings > 0)
+		std::cout << std::format("  {} things for rays, {} of them characters; {} lights with shadows by rays",
+						 statistics.RayThings, statistics.RayCharacters, statistics.RayShadows)
+				  << '\n';
 	if (statistics.Probes > 0)
 		std::cout << std::format("  {} probes, {} rays for the last picture", statistics.Probes, statistics.ProbeRays)
 				  << '\n';
@@ -197,7 +201,7 @@ TEST_CASE("How long the project with everything there is takes at 1920 x 1080" *
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
 	const std::shared_ptr<ViewBuffers> buffers = renderer.MakeBuffers();
 	RenderScene scene;
-	std::vector<float> frames, onCard, bouncing;
+	std::vector<float> frames, onCard, bouncing, tracing;
 	for (int i = 0; i < 600; i++)
 	{
 		const Clock::time_point begin = Clock::now();
@@ -207,29 +211,73 @@ TEST_CASE("How long the project with everything there is takes at 1920 x 1080" *
 		const RenderCamera eye = CameraOf(world, FindCamera(world), renderer.Animations());
 		const nvrhi::CommandListHandle commands = device->createCommandList();
 		commands->open();
-		renderer.Render(commands, target, scene, {.Eye = eye, .Seconds = 1.0f / 60}, *buffers);
+		renderer.Render(commands, target, scene,
+			{.Eye = eye, .Seconds = 1.0f / 60, .Graphics = stage.Editor->Graphics()}, *buffers);
 		commands->close();
 		device->executeCommandList(commands);
 		device->waitForIdle();
 		device->runGarbageCollection();
 		frames.push_back(std::chrono::duration<float, std::milli>(Clock::now() - begin).count());
-		float all = 0, light = 0;
+		float all = 0, light = 0, rays = 0;
 		for (const PassTimer::Pass& pass : renderer.Statistics().Passes)
 		{
 			all += pass.Milliseconds;
 			if (const std::string_view name = pass.Name;
 				name == "RayScene" || name == "ProbeSight" || name == "ProbeRays")
 				light += pass.Milliseconds;
+			else if (name == "ViewRays" || name == "RayShadows" || name == "RayMirrors")
+				rays += pass.Milliseconds;
 		}
 		onCard.push_back(all);
 		bouncing.push_back(light);
+		tracing.push_back(rays);
 	}
 	std::cout << std::format("{} probes, {} rays for the last picture\n  a step and its picture: {:.2f} ms, 99 of 100 "
 							 "within {:.2f} ms\n  on the card: {:.2f} ms, 99 of 100 within {:.2f} ms; {:.3f} ms of it, "
-							 "99 of 100 within {:.3f} ms, for light that bounces\n",
+							 "99 of 100 within {:.3f} ms, for light that bounces, and {:.3f} ms, 99 of 100 within "
+							 "{:.3f} ms, for shadows and mirror images\n",
 		renderer.Statistics().Probes, renderer.Statistics().ProbeRays, Percentile(frames, 0.5f),
 		Percentile(frames, 0.99f), Percentile(onCard, 0.5f), Percentile(onCard, 0.99f), Percentile(bouncing, 0.5f),
-		Percentile(bouncing, 0.99f));
+		Percentile(bouncing, 0.99f), Percentile(tracing, 0.5f), Percentile(tracing, 0.99f));
+}
+
+TEST_CASE("How long ray tracing takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase", "Skies", "Mannequin"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	stage.SetSky({.Texture = stage.Id("Skies/kloofendal_48d_partly_cloudy_puresky.hdr"), .Intensity = 0.5f});
+	const uvec2 size(1920, 1080);
+	const auto measure = [&](const std::string& name, const std::function<void(int)>& change = {})
+	{
+		stage.Graphics = {};
+		Measure(stage, (name + ", without").c_str(), size, change);
+		stage.Graphics = {.RayTracedShadows = true};
+		Measure(stage, (name + ", shadows").c_str(), size, change);
+		stage.Graphics = {.RayTracedShadows = true, .RayTracedReflections = true};
+		Measure(stage, (name + ", both").c_str(), size, change);
+	};
+	measure("Showcase");
+	std::vector<Entity> figures;
+	for (int i = 0; i < 20; i++)
+	{
+		figures.push_back(stage.PutModel("Mannequin/Mannequin.glb"));
+		stage.Scene->TryGet<Transform>(figures.back())->Position = vec3(float(i % 5) - 2, 0, float(i / 5) - 1);
+		stage.Scene->TryGet<Animator>(figures.back())->Playing = "Run";
+	}
+	const auto run = [&](int i)
+	{
+		for (const Entity figure : figures)
+			stage.Scene->TryGet<Animator>(figure)->Start = float(i % 60) / 60;
+	};
+	measure("With twenty who run", run);
+	for (int i = 1; i < 100; i++)
+	{
+		const Entity copy = stage.PutModel("Showcase/Showcase.gltf");
+		stage.Scene->TryGet<Transform>(copy)->Position = vec3((i % 10) * 12 - 54, 0, (i / 10) * 12 - 54);
+	}
+	stage.Look(vec3(0, 6, 50), vec3(0, 0, 0), 60);
+	measure("A hundred showcases", run);
 }
 
 TEST_CASE("How long pictures of 1920 x 1080 take" * doctest::skip())

@@ -125,7 +125,7 @@ float4 ParticlePixel(ParticleDrawn input) : SV_Target
 		surface.Roughness = 1;
 		surface.Occlusion = 1;
 		surface.Emission = 0;
-		light = Shade(surface, input.World, input.Position.xy, 1) * exposure;
+		light = Shade(surface, input.World, input.Position.xy) * exposure;
 	}
 	if (emitter.SoftDistance > 0)
 	{

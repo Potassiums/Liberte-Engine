@@ -1,12 +1,12 @@
 # Status
 
-**Milestones 0, Foundations, 1, Core, 2, Automation, 3, Renderer, 3A, skeletal animation, and 3B, the atmosphere: done on
-Windows.** Linux and macOS are postponed. Of milestone 4, the editor, the interface for plugins is done, and of the window
-viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modelling Mode, the Shader Editor, the
-Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
+**Milestones 0, Foundations, 1, Core, 2, Automation, 3, Renderer, 3A, skeletal animation, 3B, the atmosphere, 4, Editor, and
+4A, 2D: done on Windows.** Linux and macOS are postponed. The editor has the viewport, Outliner, Details, Lighting, Content
+Browser, log, history, playing in it, the Modelling Mode, the Shader Editor, the pages Animation, Interface and VFX, the
+project's settings, and an interface for plugins, which can add pages and parts of their own to the window.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D. Milestones 8,
-terrain, and 9, global illumination, are done on Windows.
+terrain, 9, global illumination, and 10, ray tracing, are done on Windows.
 Of networking (11) the lowest part is done, what games do with it, UDP with lobbies in the local network, and Steam with lobbies, friends and
 invitations, which has not been tried with Steam itself: N1 to N5 of `NETWORKING.md`.
 
@@ -372,6 +372,21 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - 4096 x 4096 cells take 2.0 ms a picture of 1920 x 1080, a brush of 100 m 1 to 5 ms a step, and hills everywhere 0.8 s.
 - Not tried: shaping it by hand for hours. All strokes came from tests.
 
+**Ray tracing** (`RAYTRACING.md` says how it works, what its limits are and how fast it is; milestone 10)
+- Two settings of a project: shadows by rays, which are sharp where a thing stands on the ground and grow softer the farther they fall,
+  and mirror images of what is really there, also of what stands behind the camera. Lights say how large they are.
+- Characters are in both as they stand now, and so are terrain, what is cut out, materials made of nodes and particles that are bodies.
+- They are the same in the viewport, in a camera's preview, in a played and in an exported game. A script switches them
+  while the game runs.
+- Soft shadows agree with a path tracer that shares no code with them, and a flat mirror with what an eye behind it would see. A
+  picture is right at once and never drags behind.
+- Without them, and on a card that traces no rays, every scene is drawn as before, to the pixel.
+- At 1920 x 1080 on a GeForce RTX 5070 shadows take about 1 ms on the card and mirror images 2 to 4 ms, by how much of the picture mirrors. The
+  feature project has both on and takes 4.0 ms for each step and picture, 99 of 100 within 4.7 ms.
+- `RenderTests.RayTracing` passes on the Radeon in the processor as well.
+- Not tried: a card that really cannot trace rays (the GeForce was told to do without), and one whose memory is full. **Nobody has used the
+  page Graphics of the Project Settings with a real mouse yet.**
+
 **Exported games** (`EXPORT.md` says what goes along, how a game is tried without a window and what the limits are)
 - **File > Export Game...** or one command makes a folder with a program that is played without the editor: under the game's name and
   with its picture, all scenes and assets in one packed file, and the plugins without their editor parts.
@@ -436,6 +451,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   The brief asks for none of them.
 - **Of terrain**: holes, layers that show each other's bumps where they meet, a projection from the sides for cliffs, plants that a
   brush scatters, erosion, loading a world piece by piece (`TERRAIN.md`). The brief asks for none of them.
+- **Of ray tracing**: glass, sprites, tile maps and particles that are pictures in mirror images, and materials made of nodes as they really look
+  there: rays know one picture of each, so a grid that a graph draws all around is only its average colour in a mirror (`RAYTRACING.md`, "Limits").
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
 - **Of exported games**: pictures in a form for graphics cards, which would take less memory and load faster; an installer. The
@@ -449,9 +466,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 1. Networking: the user tries Steam with two computers and two accounts (`NETWORKING.md`, "Try it with Steam"), with an exported test
    game that lies outside of this repository. What that shows decides what comes next. UDP between two computers is not tried either ("Try it
    with two computers").
-2. Ray tracing (10).
-3. The gaps that are listed above, near the end (the user, 26 December 2026).
-4. Ragdolls: getting up again, if a game needs it (`RAGDOLLS.md`, "Next").
+2. The gaps that are listed above, near the end (the user, 26 December 2026).
+3. Ragdolls: getting up again, if a game needs it (`RAGDOLLS.md`, "Next").
 
 ## Questions for the user
 

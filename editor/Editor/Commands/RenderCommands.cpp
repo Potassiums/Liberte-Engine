@@ -158,7 +158,8 @@ Result<Json> TakeScreenshot(Session& session, const ScreenshotArguments& argumen
 	if (!camera)
 		return camera.GetError();
 	const double clock = (session.Game() ? session.Game()->Seconds() : 0) + static_cast<double>(arguments.Seconds);
-	RenderView view{.Eye = *camera, .Clock = clock, .Show = arguments.Show, .Dither = false};
+	RenderView view{
+		.Eye = *camera, .Clock = clock, .Show = arguments.Show, .Graphics = session.Graphics(), .Dither = false};
 	if (arguments.Colliders)
 		view.Overlay.Lines = LinesOfColliders(world, session.Shapes(), session.Animations());
 	InterfaceLayout over;

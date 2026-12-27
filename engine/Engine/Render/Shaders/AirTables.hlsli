@@ -41,6 +41,14 @@ float3 Soften(float3 light, float brightest)
 }
 
 // The sky all round: across by the way from the sun around the vertical, up by the root of the height.
+// Haze is looked for where the sky is seen, so that what is far away fades into just what is drawn behind it.
+float3 AsHazeIsSeen(float3 direction)
+{
+	direction.y = direction.y < 0 ? min(direction.y + SeenHeight(0), SeenHeight(0)) : SeenHeight(direction.y);
+	direction.xz *= sqrt(1 - direction.y * direction.y) / max(length(direction.xz), 1e-6);
+	return direction;
+}
+
 float2 PlaceAround(float3 direction, float sunTurn)
 {
 	const float turn = atan2(direction.x, direction.z) - sunTurn;

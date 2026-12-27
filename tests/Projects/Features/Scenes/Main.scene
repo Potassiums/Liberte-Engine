@@ -269,6 +269,23 @@
 			}
 		},
 		{
+			"id": "e88bbef71d5d4443",
+			"name": "Mirror",
+			"parent": "7d097a76b0e789f8",
+			"components": {
+				"MeshRenderer": {
+					"Mesh": "a773c32dcbb30adf",
+					"Materials": ["6a708322914379cb"],
+					"CastsShadows": true
+				},
+				"Transform": {
+					"Position": [-3.3, 1.5, -4.45],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [2.4, 2.4, 0.1]
+				}
+			}
+		},
+		{
 			"id": "4b6554cbefaff21d",
 			"name": "Ball",
 			"components": {
@@ -608,7 +625,8 @@
 					"Intensity": 12,
 					"Range": 4,
 					"CastsShadows": false,
-					"ShadowSoftness": 0.03
+					"ShadowSoftness": 0.03,
+					"Size": 0.1
 				},
 				"Transform": {
 					"Position": [0, 0.7, 0],
@@ -1015,7 +1033,8 @@
 					"InnerAngle": 15,
 					"OuterAngle": 30,
 					"CastsShadows": true,
-					"ShadowSoftness": 0.03
+					"ShadowSoftness": 0.03,
+					"Size": 0.1
 				},
 				"Transform": {
 					"Position": [0, 3.6, 1],
@@ -2041,6 +2060,7 @@
 					"Size": [17, 5, 10],
 					"Spacing": 1,
 					"Intensity": 1,
+					"Fade": 0,
 					"Baked": null
 				},
 				"Scripts": {

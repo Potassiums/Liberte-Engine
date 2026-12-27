@@ -90,6 +90,10 @@ struct FrameConstants
 	float Seconds;	   // That this view has been drawn for.
 	float Clock;	   // Seconds of the game. Shaders made of nodes move by it.
 	uint ProbeVolumes; // Boxes in which light bounces.
+	uint TracesMirrors; // What smooth surfaces mirror is found by rays, so they leave it out and say how much it is.
+	uint Unused0;
+	uint Unused1;
+	uint Unused2;
 };
 
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.
@@ -268,7 +272,7 @@ struct LightData
 	float ConeScale;
 	float ConeOffset;
 	int FirstShadow; // -1: none. A point light has six.
-	uint Unused;
+	uint RayShadow;	 // Which of the shadows that were traced is its own, from 1. 0: none.
 };
 
 struct ShadowView

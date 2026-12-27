@@ -15,6 +15,7 @@ struct RayHit
 	bool IsFront; // The side of the triangle that its corners go around counterclockwise.
 	float Distance;
 	uint Surface; // In g_RaySurfaces.
+	uint Tint; // Of a particle, as in Scene.hlsli. 0: none.
 	uint Triangle;
 	float2 Corners; // How near the second and the third one are.
 	float3x4 WorldFromLocal;
@@ -30,7 +31,19 @@ struct RayPoint // What is there, as far as light that bounces off it is concern
 	float Metalness;
 	float Roughness;
 	float3 Emission;
+	uint Flags; // Of its material. Ground has none.
+	float Bend; // How far its normal turns within a metre, in radians.
 };
+
+static const float Farthest = 1e5;
+
+// So far off its surface a place has to be lifted at least, so that rays from there do not hit just that. Far from the
+// middle of the world places are known less exactly.
+float LeastLift(float3 place)
+{
+	const float3 size = abs(place);
+	return 1e-3 + 1e-5 * max(size.x, max(size.y, size.z));
+}
 
 uint64_t AddressOf(uint2 halves, uint offset)
 {
@@ -124,15 +137,20 @@ RayDesc MakeRay(float3 from, float3 direction, float longest)
 	return ray;
 }
 
-RayHit TraceRay(float3 from, float3 direction, float longest)
+RayHit FindHit(float3 from, float3 direction, float longest, bool isSight)
 {
 	RayQuery<RAY_FLAG_NONE> query;
-	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysSeeIt, MakeRay(from, direction, longest));
+	query.TraceRayInline(g_RayScene, isSight ? RAY_FLAG_CULL_BACK_FACING_TRIANGLES : RAY_FLAG_NONE, RaysSeeIt,
+		MakeRay(from, direction, longest));
 	while (query.Proceed())
+	{
+		const uint surface = query.CandidateInstanceID() + query.CandidateGeometryIndex();
 		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-			IsSolid(query.CandidateInstanceID() + query.CandidateGeometryIndex(), query.CandidatePrimitiveIndex(),
-				query.CandidateTriangleBarycentrics()))
+			(!isSight || query.CandidateTriangleFrontFace() ||
+				g_RaySurfaces[surface].Flags & (RaySurfaceIsTwoSided | RaySurfaceIsGround)) &&
+			IsSolid(surface, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
 			query.CommitNonOpaqueTriangleHit();
+	}
 	RayHit hit = (RayHit)0;
 	hit.IsHit = query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 	if (!hit.IsHit)
@@ -140,11 +158,49 @@ RayHit TraceRay(float3 from, float3 direction, float longest)
 	hit.IsFront = query.CommittedTriangleFrontFace();
 	hit.Distance = query.CommittedRayT();
 	hit.Surface = query.CommittedInstanceID() + query.CommittedGeometryIndex();
+	hit.Tint = query.CommittedInstanceContributionToHitGroupIndex();
 	hit.Triangle = query.CommittedPrimitiveIndex();
 	hit.Corners = query.CommittedTriangleBarycentrics();
 	hit.WorldFromLocal = query.CommittedObjectToWorld3x4();
 	hit.LocalFromWorld = query.CommittedWorldToObject3x4();
 	return hit;
+}
+
+RayHit TraceRay(float3 from, float3 direction, float longest)
+{
+	return FindHit(from, direction, longest, false);
+}
+
+// As somebody would see it: what has one side only is not there from behind.
+RayHit TraceSight(float3 from, float3 direction, float longest)
+{
+	return FindHit(from, direction, longest, true);
+}
+
+// How far it is to the first thing that keeps light from a place, by the same rules as below. -1: there is none.
+float WayToObstacle(float3 from, float3 toward, float distance)
+{
+	RayQuery<RAY_FLAG_CULL_FRONT_FACING_TRIANGLES> query;
+	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysOfLightHitIt, MakeRay(from, toward, distance));
+	while (query.Proceed())
+	{
+		const uint surface = query.CandidateInstanceID() + query.CandidateGeometryIndex();
+		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+			(!query.CandidateTriangleFrontFace() ||
+				g_RaySurfaces[surface].Flags & (RaySurfaceIsTwoSided | RaySurfaceIsGround)) &&
+			IsSolid(surface, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
+			query.CommitNonOpaqueTriangleHit();
+	}
+	return query.CommittedStatus() == COMMITTED_NOTHING ? -1 : query.CommittedRayT();
+}
+
+// How far it is up to the ground above a place that is under it; -1: it is not.
+float WayUpToGround(float3 from, float most)
+{
+	RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+	query.TraceRayInline(g_RayScene, RAY_FLAG_NONE, RaysForGroundHitIt, MakeRay(from, float3(0, 1, 0), most));
+	query.Proceed();
+	return query.CommittedStatus() == COMMITTED_NOTHING ? -1 : query.CommittedRayT();
 }
 
 // Whether light comes through to a place. As in shadow maps, what has one side only is no obstacle from its front, but
@@ -265,11 +321,14 @@ RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
 	}
 
 	const float3x3 stretch = (float3x3)hit.WorldFromLocal;
-	const float metres = length(cross(mul(stretch, b - a), mul(stretch, c - a)));
+	const float3 toB = mul(stretch, b - a), toC = mul(stretch, c - a);
+	const float metres = length(cross(toB, toC));
+	result.Bend = 0;
 	result.Color = 0;
 	result.Metalness = 0;
 	result.Roughness = 0;
 	result.Emission = 0;
+	result.Flags = 0;
 	if (surface.Flags & RaySurfaceIsGround)
 	{
 		// The pictures of the layers lie flat on the ground, along its cells.
@@ -283,11 +342,18 @@ RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
 			AddLayer(result, g_RayLayers[surface.Material + i], parts[i], place, cells);
 		return result;
 	}
+	const float3 first = normalize(mul(NormalOf(surface, at.x), turn));
+	const float turnToB = length(normalize(mul(NormalOf(surface, at.y), turn)) - first);
+	const float turnToC = length(normalize(mul(NormalOf(surface, at.z), turn)) - first);
+	result.Bend = max(turnToB / max(length(toB), 1e-6), turnToC / max(length(toC), 1e-6));
 	const float2 uvA = UvOf(surface, at.x), uvB = UvOf(surface, at.y), uvC = UvOf(surface, at.z);
 	const float2 uv = uvA * share.x + uvB * share.y + uvC * share.z;
 	const float2 alongB = uvB - uvA, alongC = uvC - uvA;
 	const float uvWidth = width * sqrt(abs(alongB.x * alongC.y - alongB.y * alongC.x) / max(metres, 1e-12));
 	AddMaterial(result, g_Materials[surface.Material], 1, uv, uvWidth);
+	result.Flags = g_Materials[surface.Material].Flags;
 	result.Color *= PaintOf(surface, at, share).rgb;
+	if (hit.Tint != 0)
+		result.Color *= ColorOfTint(hit.Tint);
 	return result;
 }

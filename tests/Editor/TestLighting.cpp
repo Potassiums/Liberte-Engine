@@ -139,6 +139,14 @@ TEST_CASE_FIXTURE(LightFixture, "Without an atmosphere the simple lighting turns
 	Drag(size, {size.x + 20, size.y}); // In small steps, as small as its values are.
 	Rest();
 	CHECK(The<DirectionalLight>().ShadowSoftness == doctest::Approx(0.08).epsilon(0.002));
+
+	// For rays the same row says how wide it is in the sky.
+	const float softness = The<DirectionalLight>().ShadowSoftness;
+	Run("Project.Set", R"({"Values": {"Graphics.RayTracedShadows": true}})");
+	Rest();
+	TypeInto("Lighting/###Size", "2.5");
+	CHECK(The<DirectionalLight>().Size == 2.5f);
+	CHECK(The<DirectionalLight>().ShadowSoftness == softness);
 }
 
 TEST_CASE_FIXTURE(LightFixture, "A light below something that is turned shows where the sun stands in the world")
@@ -342,6 +350,16 @@ TEST_CASE_FIXTURE(LightFixture, "The scale of a directional light softens its sh
 	Drag(handle, {handle.x + (handle.x - middle.x), handle.y});
 	Rest();
 	CHECK(The<DirectionalLight>().ShadowSoftness > 0.045f);
+	CHECK(The<Transform>().Scale == vec3(1));
+
+	// Rays ask how large it is.
+	const float softness = The<DirectionalLight>().ShadowSoftness;
+	Run("Project.Set", R"({"Values": {"Graphics.RayTracedShadows": true}})");
+	Rest();
+	Drag(handle, {handle.x + (handle.x - middle.x), handle.y});
+	Rest();
+	CHECK(The<DirectionalLight>().Size > 0.8f);
+	CHECK(The<DirectionalLight>().ShadowSoftness == softness);
 	CHECK(The<Transform>().Scale == vec3(1));
 }
 

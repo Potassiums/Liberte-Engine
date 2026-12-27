@@ -75,6 +75,7 @@ void ViewportPicture::Draw(Session& session, nvrhi::ICommandList* commands, cons
 		over = session.InterfaceFor(*Interface);
 		View.Interface = &over;
 	}
+	View.Graphics = session.Graphics();
 	renderer->Render(commands, m_Target, m_Scene, View, *m_Buffers);
 	View.Interface = nullptr;
 	m_Cost.Processor = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count();

@@ -100,6 +100,7 @@ answered. `Editor.Quit` ends it.
 - [docs/RENDERER.md](docs/RENDERER.md): how it draws, what its limits are, how fast it is
 - [docs/ATMOSPHERE.md](docs/ATMOSPHERE.md): sun, moon and sky
 - [docs/GLOBAL_ILLUMINATION.md](docs/GLOBAL_ILLUMINATION.md): light that bounces
+- [docs/RAYTRACING.md](docs/RAYTRACING.md): soft shadows and mirror images by rays
 - [docs/ANIMATION.md](docs/ANIMATION.md): how characters move
 - [docs/LUA.md](docs/LUA.md): how scripts say what happens in a game, and [docs/LUA_API.md](docs/LUA_API.md): what they can call
 - [docs/PREFABS.md](docs/PREFABS.md): things that are built once and placed many times

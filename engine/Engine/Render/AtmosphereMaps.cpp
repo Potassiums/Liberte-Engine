@@ -185,4 +185,17 @@ nvrhi::BindingSetDesc AtmosphereMaps::SkyResources(nvrhi::IBuffer* exposure) con
 		.addItem(BindingSetItem::Sampler(20, m_Wrap));
 }
 
+void AtmosphereMaps::AddTables(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const
+{
+	const auto table = [&](const nvrhi::TextureHandle& texture) { return texture ? texture.Get() : none; };
+	desc.addItem(BindingSetItem::ConstantBuffer(2, m_MomentBuffer))
+		.addItem(BindingSetItem::Texture_SRV(21, table(m_Through)))
+		.addItem(BindingSetItem::Texture_SRV(22, table(m_Scattered)))
+		.addItem(BindingSetItem::Texture_SRV(23, table(m_Around)))
+		.addItem(BindingSetItem::Texture_SRV(24, table(m_Noise)))
+		.addItem(BindingSetItem::Sampler(19, m_Clamp))
+		.addItem(BindingSetItem::Sampler(20, m_Turning))
+		.addItem(BindingSetItem::Sampler(21, m_Wrap));
+}
+
 } // namespace Engine

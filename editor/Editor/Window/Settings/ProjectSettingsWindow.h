@@ -26,6 +26,7 @@ private:
 		Input,
 		CollisionLayers,
 		Audio,
+		Graphics,
 		Network,
 		Plugins,
 		ScriptEditor

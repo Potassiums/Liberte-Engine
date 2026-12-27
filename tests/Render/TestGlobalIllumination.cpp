@@ -9,6 +9,7 @@
 #include "Engine/Terrain/Terrain.h"
 #include "Render/PathTracer.h"
 #include "Render/ReferenceImage.h"
+#include "Render/Rooms.h"
 #include "Render/Stage.h"
 
 #include <doctest/doctest.h>
@@ -32,48 +33,6 @@ bool CanFollow(const Stage& stage)
 	if (!stage.Card->Adapter().RayTracing)
 		MESSAGE("not tried: this card traces no rays");
 	return stage.Card->Adapter().RayTracing;
-}
-
-PostEffects Plain() // Only what a surface sends back.
-{
-	PostEffects effects;
-	effects.Tone = Tonemapper::None;
-	effects.Bloom = 0;
-	effects.Occlusion = 0;
-	effects.AntiAliasing = false;
-	return effects;
-}
-
-vec3 LightAt(const Image& image, uint32_t x, uint32_t y)
-{
-	vec3 light;
-	for (int channel = 0; channel < 3; channel++)
-	{
-		const float value = static_cast<float>(image.At(x, y)[channel]) / 255;
-		light[channel] = value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
-	}
-	return light;
-}
-
-// Builds what the path tracer looks at out of the engine's own things.
-void Build(Stage& stage, const TracedRoom& room)
-{
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
-	stage.SetSky({.Color = room.Sky});
-	int number = 0;
-	for (const TracedBox& box : room.Boxes)
-		stage.Put(std::format("Box{}", number++).c_str(), "Cube",
-			{.Color = vec4(box.Color, 1), .Roughness = 1, .Emission = box.Emission}, (box.Min + box.Max) * 0.5f,
-			vec3(0), box.Max - box.Min);
-	for (const TracedLamp& lamp : room.Lamps)
-		stage.Scene->Add<PointLight>(stage.Put("Lamp", lamp.Position),
-			{.Color = lamp.Color, .Intensity = 1, .Range = 1000, .CastsShadows = true, .ShadowSoftness = 0.01f});
-	if (room.Sun != vec3(0))
-	{
-		const Entity sun = stage.Put("Sun", vec3(0));
-		stage.Scene->TryGet<Transform>(sun)->Rotation = LookRotation(-room.ToSun);
-		stage.Scene->Add<DirectionalLight>(sun, {.Color = room.Sun, .Intensity = 1, .CastsShadows = true});
-	}
 }
 
 Entity AddLight(Stage& stage, vec3 center, vec3 size, float spacing = 1)
@@ -201,18 +160,12 @@ Agreement CompareWithPaths(Stage& stage, const TracedRoom& room, uvec2 size, uin
 	const Image without = stage.Picture(size);
 	stage.Scene->Add<GlobalIllumination>(entity, light);
 
-	std::vector<vec3> directions;
 	std::vector<uvec2> pixels;
-	const float height = std::tan(glm::radians(stage.Eye.Lens.FieldOfView) * 0.5f);
-	const float width = height * static_cast<float>(size.x) / static_cast<float>(size.y);
 	for (uint32_t y = step / 2; y < size.y; y += step)
 		for (uint32_t x = step / 2; x < size.x; x += step)
-		{
-			const vec2 at = (vec2(x, y) + 0.5f) / vec2(size) * 2.0f - 1.0f;
-			directions.push_back(stage.Eye.Rotation * glm::normalize(vec3(at.x * width, -at.y * height, -1)));
 			pixels.push_back({x, y});
-		}
-	const std::vector<TracedLight> traced = TracePaths(room, stage.Eye.Position, directions, paths);
+	const std::vector<TracedLight> traced =
+		TracePaths(room, stage.Eye.Position, DirectionsOf(stage, size, pixels), paths);
 	double sum = 0, off = 0, worst = 0, more = 0;
 	for (size_t i = 0; i < pixels.size(); i++)
 	{

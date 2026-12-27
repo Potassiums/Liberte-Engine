@@ -184,6 +184,7 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "A prefab is opened in place of the scene
 	RenderScene shown;
 	Editor->GatherShown(shown);
 	CHECK(std::ranges::count(shown.Lights, RenderLight::LightKind::Sun, &RenderLight::Kind) == 1); // Beside its bulb.
+	CHECK(std::ranges::find(shown.Lights, RenderLight::LightKind::Sun, &RenderLight::Kind)->Size > 0);
 
 	// What is made now belongs to it.
 	Click("Outliner/Foot");

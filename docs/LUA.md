@@ -97,6 +97,7 @@ Some things for which people look elsewhere:
 | Another level | `World.Load("Scenes/Level2.scene")` |
 | Points and health on the screen | `self.Words.Label.Text = "3 of 5"`, `self.Bar.Picture.Part = 0.6` (`INTERFACE.md`) |
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
+| A switch for ray-traced shadows or reflections | `Graphics.Set({ RayTracedShadows = true })`, for as long as the game is played (`RAYTRACING.md`) |
 | Settings and scores that are there the next time | `Game.Save("Settings", { Volume = 0.5 })`, `Game.Load("Settings")` |
 | Playing with others | `Network.Host`, `Network.Join`, `Network.Send`, `OnMessage` (`NETWORKING.md`) |
 | Finding others by a code | `Lobbies.Open`, `Lobbies.Find`, `OnLobbies` (`NETWORKING.md`) |

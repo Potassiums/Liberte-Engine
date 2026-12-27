@@ -28,7 +28,7 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   `Engine/Animation` (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read
   `docs/ATMOSPHERE.md`), `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device,
   swapchain, and the renderer with its `Shaders`: read `docs/RENDERER.md`; light that bounces and the scene for rays: read
-  `docs/GLOBAL_ILLUMINATION.md`; sprites and tile maps: read `docs/2D.md`),
+  `docs/GLOBAL_ILLUMINATION.md`; shadows and mirror images by rays: read `docs/RAYTRACING.md`; sprites and tile maps: read `docs/2D.md`),
   `Engine/Modelling` (meshes and lines that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is
   solid, what moves and what holds together: read `docs/PHYSICS.md`, and for characters that fall `docs/RAGDOLLS.md`; Jolt is
   used nowhere else), `Engine/Particles` (effects that the graphics card moves: read `docs/PARTICLES.md`), `Engine/Terrain`

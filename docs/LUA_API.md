@@ -247,6 +247,15 @@ What Sound.Play gives back. When the sound is over nothing happens any more with
 | `playingSound:SetPitch(pitch: number)` | 2 is twice as fast and an octave higher. |
 | `playingSound:Move(place: Vec3)` | One that was begun with Sound.PlayAt. |
 
+## Graphics
+
+What the game asks of the graphics card. It begins with what the project says, and stays as it is from one scene to the next.
+
+| | |
+|---|---|
+| `Graphics.Get(): GraphicsSettings` | As it is now. |
+| `Graphics.Set(settings: GraphicsSettings)` | What the table does not name stays as it is. |
+
 ## Interface
 
 What the player sees on the screen and points at. What it consists of are entities with a Canvas, a Box, a Picture, a Label or a Button, and those are changed like any others: self.Entity.Label.Text = "3".
@@ -489,6 +498,13 @@ How a sound is played: as in a SoundSource.
 | `FadeSeconds` | number, at least 0 s | How long it takes to come |
 | `Start` | number, at least 0 s | How far into it |
 | `Priority` | integer | Which are heard when there are too many: the higher ones |
+
+### GraphicsSettings
+
+| Field | Type | |
+|---|---|---|
+| `RayTracedShadows` | boolean | Shadows are sharp where things touch and grow softer the farther they fall. Without a graphics card that can trace rays they stay as they are |
+| `RayTracedReflections` | boolean | Smooth surfaces mirror what is around them, also what is not in the picture. Without a graphics card that can trace rays they stay as they are |
 
 ### SessionOptions
 
@@ -762,6 +778,7 @@ A sun: shines along -Z, everywhere alike.
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
 | `ShadowDistance` | number, 1 to 10000 m | No shadows farther from the camera than this. The shorter, the sharper they are |
+| `Size` | number, 0 to 90 degrees | How wide it is in the sky. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### EditableMesh
 
@@ -929,6 +946,7 @@ Shines in all directions.
 | `Range` | number, at least 0.01 m | It fades to nothing at this distance |
 | `CastsShadows` | boolean | Costs as much as six spot lights with shadows |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### PostEffects
 
@@ -1043,6 +1061,7 @@ Shines along -Z, in a cone.
 | `OuterAngle` | number, 0.1 to 89 degrees | From the middle to where nothing of it is left |
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### SpriteAnimator
 
