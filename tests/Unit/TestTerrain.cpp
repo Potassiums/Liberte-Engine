@@ -407,25 +407,26 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	const AssetEntry* entry = assets.FindFile("Hills.terrain");
 	REQUIRE(entry);
 	CHECK_EQ(entry->Kind, "Terrain");
+	const AssetId id = entry->Id; // The entry itself is another one after each Refresh.
 
 	GroundBook& book = assets.Kept<GroundBook>();
-	const std::shared_ptr<const Ground> found = book.Find(entry->Id);
+	const std::shared_ptr<const Ground> found = book.Find(id);
 	REQUIRE(found);
 	CHECK(*found == hills);
 	const Ground* address = found.get();
-	CHECK_EQ(book.Find(entry->Id).get(), address);
-	CHECK_EQ(GroundOf(Terrain{.Ground = entry->Id}, assets).get(), address);
+	CHECK_EQ(book.Find(id).get(), address);
+	CHECK_EQ(GroundOf(Terrain{.Ground = id}, assets).get(), address);
 	CHECK_FALSE(GroundOf(Terrain(), assets));
 
 	// The editor changes it, and later somebody else its file.
 	const auto changed = std::make_shared<const Ground>(ivec2(1), 3.0f);
-	book.Put(entry->Id, changed);
-	CHECK_EQ(book.Find(entry->Id), changed);
+	book.Put(id, changed);
+	CHECK_EQ(book.Find(id), changed);
 	const auto dug = std::make_shared<const Ground>(ivec2(1), -3.0f);
-	CHECK_EQ(GroundOf(Terrain{.Ground = entry->Id, .Dug = dug}, assets), dug);
+	CHECK_EQ(GroundOf(Terrain{.Ground = id, .Dug = dug}, assets), dug);
 	REQUIRE(SaveGroundFile(folder / "Hills.terrain", Ground({2, 1}, 9)));
 	assets.Refresh();
-	std::shared_ptr<const Ground> other = book.Find(entry->Id);
+	std::shared_ptr<const Ground> other = book.Find(id);
 	REQUIRE(other);
 	CHECK_EQ(other->Cells(), ivec2(256, 128));
 	// The book holds nothing that is gone: a large one is a hundred megabytes.

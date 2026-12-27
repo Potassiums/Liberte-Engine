@@ -346,7 +346,8 @@ TerrainPainter::OnCard* TerrainPainter::Take(nvrhi::IDevice* device, nvrhi::ICom
 		return card;
 	}
 	std::erase_if(m_Cards, [&](const auto& other) { return other.get() == card; });
-	// What is only kept in case that somebody looks at it again gives way.
+	// What no terrain of the scene has any more gives way. One that is only out of sight keeps its room, or two views
+	// would take it from each other.
 	const auto isLeftOver = [&](const std::unique_ptr<OnCard>& other)
 	{
 		return other->LastUse != m_Picture &&

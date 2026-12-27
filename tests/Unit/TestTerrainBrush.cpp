@@ -703,6 +703,25 @@ TEST_CASE("A terrain has its very edges in what is read, wherever it lies")
 	CHECK_FALSE(ground.PlaceAt({64.02f, 0, 0}));
 }
 
+TEST_CASE("Generated hills and valleys stay in their places when the ground gets larger on one side")
+{
+	// Not their heights: those go from the lowest place of all to the highest.
+	const auto extremes = [](const Ground& ground)
+	{
+		ivec2 lowest(0), highest(0);
+		for (int z = 0; z <= 256; z++)
+			for (int x = 0; x <= 256; x++)
+			{
+				lowest = ground.CornerAt({x, z}) < ground.CornerAt(lowest) ? ivec2(x, z) : lowest;
+				highest = ground.CornerAt({x, z}) > ground.CornerAt(highest) ? ivec2(x, z) : highest;
+			}
+		return glm::ivec4(lowest, highest);
+	};
+	const Ground before = Generate(PlaceAs(Ground({2, 2})), {}),
+				 after = Generate(PlaceAs(Ground({3, 2}).WithOrigin({128, 128})), {});
+	CHECK_EQ(extremes(after), extremes(before));
+}
+
 TEST_CASE("Generated hills are the same on every computer, as high as asked for and without seams")
 {
 	const PlacedGround flat = PlaceAs(Ground({2, 2}));

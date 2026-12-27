@@ -45,6 +45,7 @@ private:
 		uint64_t SeenAssets = 0;       // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
+		double NotBefore = 0; // The time at which it may be tried again.
 	};
 	enum class Outcome : uint8_t
 	{
@@ -53,6 +54,7 @@ private:
 		Copied,
 		Drawn,
 		Nothing,
+		NoRoom, // On the graphics card, for a terrain. It is tried again a little later.
 	};
 
 	bool IsGameRunning() const;
@@ -64,7 +66,7 @@ private:
 	Outcome Make(AssetId id, Entry& entry, nvrhi::ICommandList* commands);
 	std::unique_ptr<World> Arrange(const AssetEntry& asset, const PrefabContent* prefab);
 	bool Prepare();
-	bool Show(const World& world, bool isBall, nvrhi::ICommandList* commands);
+	Outcome Show(const World& world, bool isBall, nvrhi::ICommandList* commands);
 	nvrhi::TextureHandle Shrink(nvrhi::ICommandList* commands);
 	void LetGo();
 

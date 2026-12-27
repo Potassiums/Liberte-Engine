@@ -628,6 +628,24 @@ TEST_CASE_FIXTURE(TerrainFixture, "Heights come from the bare numbers of a RAW f
 		"false");
 }
 
+TEST_CASE_FIXTURE(TerrainFixture, "A picture of another size keeps the middle of the land where it is")
+{
+	const std::string entity = MakeTerrain();
+	Do("Terrain.Resize", R"({"Entity": $1, "East": 512, "South": 128})", {entity});
+	const auto middle = [&]
+	{
+		const Json read = Do("Terrain.Read", R"({"Entity": $1})", {entity});
+		const Json::Array& place = read.Find("Middle")->AsArray();
+		return vec2(place[0].AsReal(), place[2].AsReal());
+	};
+	REQUIRE_EQ(middle(), vec2(256, 64));
+	const Heights rising = [](int x, int) { return static_cast<uint16_t>(x); };
+	REQUIRE(WriteFile(Game / "Square.r16", MakeRaw(129, 129, rising, false)).IsOk());
+	Do("Terrain.Import", R"({"Entity": $1, "File": "Square.r16"})", {entity});
+	CHECK_EQ(GroundOf(entity)->Cells(), ivec2(128));
+	CHECK_EQ(middle(), vec2(256, 64));
+}
+
 TEST_CASE("A picture that is larger than a terrain can be keeps its form")
 {
 	const auto cells = [](uint32_t width, uint32_t height)

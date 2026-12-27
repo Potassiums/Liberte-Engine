@@ -324,6 +324,12 @@ TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and
 	CHECK_EQ(At(2, 1), 0);
 	CHECK_EQ(At(3, 1), 1);
 	CHECK_EQ(StepsDone(), before + 1);
+	// What is dragged next, a number in the Details for one, is a step of its own.
+	Shared().Run("Entity.Rename", *ReadJson(With(R"({"Entity": $1, "Name": "Floor"})", {map})),
+		{.MergeKey = Shared().DragKey()});
+	CHECK_EQ(StepsDone(), before + 2);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(CountTiles(), 7 * 5);
 	ClickCell(6, 0);
 	CHECK_EQ(StepsDone(), before + 1);
 	CHECK_EQ(Shared().LastRemark.Text,

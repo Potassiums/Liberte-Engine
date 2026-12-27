@@ -255,20 +255,46 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing e
 	REQUIRE(Editor->IsProjectModified());
 	Stay({0, 0, 0}, 5);
 	const std::filesystem::path file = *Editor->Assets().FileToChange(Only().Ground);
-	const auto protect = [&](bool isProtected)
+	const auto protect = [&](const std::filesystem::path& path, bool isProtected)
 	{
-		std::filesystem::permissions(file, perms::owner_write | perms::group_write | perms::others_write,
+		std::filesystem::permissions(path, perms::owner_write | perms::group_write | perms::others_write,
 			isProtected ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add);
 	};
-	protect(true);
+	protect(file, true);
 	if (!Editor->SaveGrounds()) // Not where a file can be replaced though it is protected.
 	{
 		Press(ImGuiMod_Ctrl | ImGuiKey_S);
 		CHECK_FALSE(Editor->IsModified());
 		CHECK_FALSE(Editor->IsProjectModified());
 		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
+
+		// Nor does the project's own file, and what cannot be saved is not left behind unasked.
+		const std::filesystem::path project = Editor->ProjectFolder() / "Project.json";
+		REQUIRE(std::filesystem::exists(project));
+		protect(project, true);
+		Run("Entity.Create", R"({"Name": "Boat"})");
+		Run("Project.Set", R"({"Values": {"Name": "Islands"}})");
+		Press(ImGuiMod_Ctrl | ImGuiKey_S);
+		CHECK_FALSE(Editor->IsModified());
+		CHECK(Editor->IsProjectModified());
+		protect(project, false);
+
+		// A scene that has no name yet is asked for one, and has it then.
+		const std::string ground = Only().Ground.ToText();
+		Run("Scene.New", R"({"DiscardChanges": true})");
+		Rest();
+		Run("Terrain.Create", With(R"({"Ground": $1})", {ground}));
+		Press(ImGuiMod_Ctrl | ImGuiKey_S);
+		Rest();
+		REQUIRE(Has("save as/Save"));
+		Click("save as/Save");
+		Rest();
+		CHECK_FALSE(Has("save as/Save"));
+		CHECK_FALSE(Editor->IsModified());
+		CHECK_FALSE(Editor->ScenePath().empty());
+		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
 	}
-	protect(false);
+	protect(file, false);
 	Press(ImGuiMod_Ctrl | ImGuiKey_S);
 	CHECK_EQ(Remark(), "Saved");
 	const Result<Ground> written = LoadGroundFile(file);

@@ -1,9 +1,9 @@
 # Networking and Steam
 
-**Steps N1 to N4 below are built**: messages and sessions, what a game, its scripts and its plugins do with them, and two ways to other
+**Steps N1 to N5 below are built**: messages and sessions, what a game, its scripts and its plugins do with them, and two ways to other
 programs: UDP, with lobbies in the local network, and Steam. Two editors on one computer play with each other. **Nothing has gone from one
-computer to another yet, nor through Steam itself**: that takes two of them (`Try it with two computers`, `Try it with Steam`). What is
-not built yet is marked with its step, and is a plan (`DECISIONS.md`, 220 to 243).
+computer to another yet, nor through Steam itself**: that takes two of them (`Try it with two computers`, `Try it with Steam`). Why it
+is as it is: `DECISIONS.md`, 220 to 246.
 
 It is about how bytes get from one player to another and how players find each other, for every kind of game. How a game stays the same
 on both sides (rollback, one server that decides) comes on top and is not planned in detail here. The first game that needs it is
@@ -47,7 +47,7 @@ engine | engine | plugin   |  engine        | plugin
 | `UdpTransport` | `Network/UdpTransport.h` | By address, for the local network and work without Steam. ENet is used here and in `UdpSocket.cpp`, nowhere else |
 | `LobbyService` | `Network/LobbyService.h` | An interface: shows a session to others, and finds those of others |
 | `LocalLobbies` | `Network/LocalLobbies.h` | Does that in the local network |
-| Steam | `plugins/Steam` | A `Transport`. With N5 a `LobbyService` and the user's name |
+| Steam | `plugins/Steam` | A `Transport`, a `LobbyService` and the user's name |
 
 `Transport` and `LobbyService` are apart because they are chosen apart: a game can find its players by a code in a Steam lobby, and a
 server of one's own has an address and no lobby.

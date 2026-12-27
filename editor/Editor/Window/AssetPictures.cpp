@@ -36,6 +36,7 @@ constexpr int s_MostWaiting = 8;     // Whose assets are being read, so that tho
 constexpr size_t s_MostKept = 256;   // Pictures, or as many as can be seen at a time: 350 kB each.
 constexpr double s_Between = 0.02;   // Seconds until the window looks for the next ones, if nothing else moves in it.
 constexpr double s_UntilQuiet = 0.5; // And whether a terrain is still being worked on.
+constexpr double s_UntilRoom = 2;    // And whether the graphics card has room again.
 constexpr uintmax_t s_LargestPrefab = 2 << 20; // With all that are in it. The window waits while one is read.
 constexpr uint64_t s_LooksKept = 100;          // Pictures of the window: whoever changes a colour changes it further.
 constexpr uint32_t s_Mips = 6;                 // Down to 8 pixels: in lists they are that small.
@@ -215,7 +216,10 @@ AssetPicture AssetPictures::Find(AssetId id)
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
 	WatchGrounds(entry);
-	if (!IsFresh(entry) && std::exchange(entry.LastWish, m_Now) != m_Now)
+	const double wait = entry.NotBefore - ImGui::GetTime();
+	if (!IsFresh(entry) && wait > 0)
+		m_Workspace.DrawAgainIn(wait);
+	else if (!entry.IsDone && std::exchange(entry.LastWish, m_Now) != m_Now)
 	{
 		m_Wishes.push_back(id);
 		if (!IsGameRunning())
@@ -245,7 +249,8 @@ void AssetPictures::Draw(nvrhi::ICommandList* commands)
 			waiting += outcome == Outcome::Waits ? 1 : 0;
 			m_HasMore |= outcome == Outcome::Waits || outcome == Outcome::Read;
 			hasFinished |= outcome != Outcome::Waits && outcome != Outcome::Read;
-			room -= outcome == Outcome::Copied ? 1 : outcome == Outcome::Drawn || outcome == Outcome::Read ? 2 : 0;
+			const bool isMuch = outcome == Outcome::Drawn || outcome == Outcome::Read || outcome == Outcome::NoRoom;
+			room -= outcome == Outcome::Copied ? 1 : isMuch ? 2 : 0;
 		}
 	m_Shelf.Read();
 	if (hasFinished || !m_HasMore) // Not sooner: what was read for one that still waits would be gone again.
@@ -391,8 +396,9 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		return Outcome::Waits;
 
 	entry.IsDone = true;
-	if (entry.Texture)
-		m_Before.push_back(std::exchange(entry.Texture, nullptr));
+	const nvrhi::TextureHandle before = std::exchange(entry.Texture, nullptr);
+	if (before)
+		m_Before.push_back(before);
 	// Without them it would look like something else.
 	if (!entry.TooLarge.empty() || (entry.LacksGround && !IsFlat(asset->Kind)))
 		return Outcome::Nothing;
@@ -408,8 +414,15 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		return Outcome::Copied;
 	}
 	const std::unique_ptr<World> world = Prepare() ? Arrange(*asset, prefab.get()) : nullptr;
-	if (!world || !Show(*world, IsSurface(asset->Kind), commands))
-		return Outcome::Nothing;
+	const Outcome shown = world ? Show(*world, IsSurface(asset->Kind), commands) : Outcome::Nothing;
+	if (shown == Outcome::NoRoom)
+	{
+		entry.IsDone = false;
+		entry.Texture = before;
+		entry.NotBefore = ImGui::GetTime() + s_UntilRoom;
+	}
+	if (shown != Outcome::Drawn)
+		return shown;
 	entry.Texture = Shrink(commands);
 	entry.HasGround = true;
 	return Outcome::Drawn;
@@ -471,8 +484,8 @@ bool AssetPictures::Prepare()
 	return true;
 }
 
-// Into m_Large. False: there is nothing to be seen.
-bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* commands)
+// Into m_Large. Nothing: there is nothing to be seen.
+AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* commands)
 {
 	AnimationPlayer player(m_Shelf);
 	RenderScene scene;
@@ -487,7 +500,7 @@ bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* c
 	scene.Air.reset();
 	const float radius = glm::length(box.HalfSize());
 	if (box.IsEmpty() || !std::isfinite(radius))
-		return false;
+		return Outcome::Nothing;
 
 	// All of it goes into a ball of one metre around the origin: so the light, its shadows and all else that is counted
 	// in metres suit a screw as well as a town.
@@ -529,7 +542,7 @@ bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* c
 			.Range = 12}};
 	m_Renderer->Render(commands, m_Target, scene, {.Eye = eye}, *m_Buffers);
 	m_Renderer->ForgetGrounds(); // Each picture is of another world, and none needs those of the last one.
-	return m_Renderer->Statistics().TerrainsLeftOut == 0;
+	return m_Renderer->Statistics().TerrainsLeftOut == 0 ? Outcome::Drawn : Outcome::NoRoom;
 }
 
 // What was drawn as a texture of its own with all its mips, each half as large as the one before.

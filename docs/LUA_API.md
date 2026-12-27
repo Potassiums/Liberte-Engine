@@ -1199,7 +1199,7 @@ What the ground is like where this layer is painted.
 
 | Field | Type | |
 |---|---|---|
-| `Material` | Material | It is laid over the ground from above. Without one the layer is of one colour. A material's Shader, Mode and Emission do not count here |
+| `Material` | Material | It is laid over the ground from above. Without one the layer is of one colour. A material's Shader, Mode, IsUnlit and Emission do not count here |
 | `Color` | Vec3, 0 to 1 | Without a Material |
 | `Roughness` | number, 0 to 1 | Without a Material. 0: like a mirror. 1: dull |
 | `Size` | number, 0.01 to 10000 m | After so much ground the pictures of the Material begin anew |

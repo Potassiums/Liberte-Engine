@@ -1,3 +1,4 @@
+#include "Editor/CountedAssets.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Math/Color.h"
 #include "Engine/Terrain/Terrain.h"
@@ -365,6 +366,21 @@ TEST_CASE("A flat terrain looks like a flat mesh with the material of its layer"
 		CHECK(CheckAgainstReference("TerrainMaterial", ground).empty());
 		CHECK(CheckAgainstReference("TerrainMaterialMesh", mesh).empty());
 	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("The material of a layer is not read again for every picture")
+{
+	Stage stage;
+	const auto counted = Tests::CountedAssets::AddTo(stage.Assets);
+	PutTerrain(stage, std::make_shared<const Ground>(ivec2(1))).Layer1.Material = Tests::CountedAssets::Paint();
+	stage.Look({3, 6, 14}, {0, 0, 0}, 60);
+	stage.Picture({64, 64});
+	const int before = counted->Reads;
+	CHECK_GT(before, 0);
+	for (int i = 0; i < 3; i++)
+		stage.Picture({64, 64});
+	CHECK_EQ(counted->Reads, before);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

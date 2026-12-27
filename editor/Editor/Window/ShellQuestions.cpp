@@ -38,9 +38,9 @@ void Shell::Save(std::function<void()> then)
 	// Also one with nothing in it yet, if there is nothing else that could be meant.
 	const bool needsName =
 		shared.Edited.ScenePath().empty() && (shared.Edited.IsModified() || !shared.Edited.IsProjectModified());
-	// The terrains last: one that cannot be written keeps nothing else from being saved.
-	if (shared.Edited.IsProjectModified() && !shared.Run("Project.Save"))
-		return;
+	// What cannot be written keeps nothing else from being saved. The terrains are the last, because the scene is saved
+	// with them.
+	const bool isProjectSaved = !shared.Edited.IsProjectModified() || shared.Run("Project.Save");
 	if (needsName)
 	{
 		m_AfterSaving = std::move(then);
@@ -54,6 +54,8 @@ void Shell::Save(std::function<void()> then)
 		shared.Say(good.GetError().Describe(), LogLevel::Error);
 		return;
 	}
+	if (!isProjectSaved)
+		return;
 	// Later ones are made when it is closed. This one is for a project that never gets that far.
 	const std::filesystem::path picture =
 		PictureOfProject(shared.Edited.ProjectPictures(), PathToUtf8(shared.Edited.ProjectFolder()));
@@ -144,7 +146,9 @@ void Shell::DrawSaveAs()
 			session.Run("Scene.Save", Json::MakeObject({{"Path", path}, {"Overwrite", isOther}}));
 		m_Problem = saved ? "" : saved.GetError().Describe();
 	}
-	const bool isSaved = answer == 0 && m_Problem.empty();
+	// Also if only a terrain in it could not be: Save says so then.
+	const bool isSaved =
+		answer == 0 && (m_Problem.empty() || (whole && session.ScenePath() == *whole && !session.IsModified()));
 	if (isSaved || answer == 1)
 		ImGui::CloseCurrentPopup();
 	EndQuestion();

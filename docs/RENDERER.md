@@ -66,14 +66,15 @@ square of 32 x 32 cells is all the geometry there is, a list of indices without 
 - **Without a perspective** all squares are of one level, whose cells are at least four pixels wide.
 - **Light** comes from slopes and not from normals. The mean of slopes is the slope of the ground as a whole, which is what a
   mip should be, and they stay the same when the spacing or the scale change.
-- **Layers** take all that a material has except a shader made of nodes, which would be another pipeline for each mixture
-  (`RenderAssets::GetPlainMaterial`). Their pictures begin at the ground's origin, so they stay where they are when it gets larger.
+- **Layers** take the colours, pictures, bumps and numbers of a material, but not its `Mode`, `IsUnlit`, `Emission` or `Shader`. A
+  shader made of nodes would be another pipeline for each mixture (`RenderAssets::GetPlainMaterial`). Their pictures begin at the
+  ground's origin, so they stay where they are when it gets larger.
 - **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter holds the ground that lies on
   the card and takes only those blocks there that are others now: a stroke costs the same on a large terrain as on a small one.
   When the same entity has quite another ground its textures are used again if the size is the same. Terrains with the same ground
   share it, and one that is only out of sight keeps its own. What no scene has had for 300 pictures is let go.
   `RenderStatistics::TerrainBlocks` says how many blocks a picture took there, and `TerrainsLeftOut` for how many terrains the
-  card had no room. What is only kept in case somebody looks at it again is let go of then.
+  card had no room. What no terrain of the scene has any more is let go of then; one that is only out of sight keeps its room.
 - **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
 ## Light

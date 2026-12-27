@@ -131,8 +131,8 @@ Ground Generate(const PlacedGround& ground, const GroundHills& hills)
 	for (float width = hills.Scale * 0.5f; width > 2 * cell && octaves < 12; width *= 0.5f)
 		octaves++;
 
-	// Around the middle, where the entity is: so it does not matter where that stands.
-	const vec2 middle = vec2(last) * 0.5f;
+	// Around the entity: so it does not matter where that stands, nor what was added at the sides.
+	const vec2 middle(ground.Cells->Origin());
 	const auto across = static_cast<size_t>(last.x) + 1;
 	std::vector<float> land(across * (static_cast<size_t>(last.y) + 1));
 	std::vector<HeightSpan> spans(static_cast<size_t>(last.y) + 1);

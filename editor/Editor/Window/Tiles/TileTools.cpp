@@ -275,13 +275,13 @@ void TileTools::Begin(ivec2 cell)
 	if (tool == TileToolId::Fill)
 	{
 		FillArea(cell, erases);
-		m_Stroke.reset();
+		EndStroke();
 	}
 	else if (tool == TileToolId::Brush || tool == TileToolId::Eraser)
 	{
 		const TileBrush brush = BrushOf(tool);
 		if (!Put(StrokeOf(brush, cell, cell, brush.CornerAt(cell), erases), LabelOf(tool, erases)))
-			m_Stroke.reset();
+			EndStroke();
 	}
 }
 
@@ -303,7 +303,7 @@ void TileTools::GoOn()
 			if (!Put(StrokeOf(brush, from, stroke.Last, brush.CornerAt(stroke.First), stroke.Erases),
 					LabelOf(stroke.Tool, stroke.Erases)))
 			{
-				m_Stroke.reset(); // Else it would be said again in every picture.
+				EndStroke(); // Else it would be said again in every picture.
 				return;
 			}
 		}
@@ -330,6 +330,11 @@ void TileTools::TakeBack()
 	if (history.State() != m_Stroke->Before && history.CanUndo() &&
 		history.Steps()[history.Position() - 1].MergeKey == m_Workspace.DragKey())
 		m_Workspace.Run("Edit.Undo");
+	EndStroke();
+}
+
+void TileTools::EndStroke()
+{
 	m_Stroke.reset();
 	m_Workspace.EndDrag();
 }

@@ -129,7 +129,8 @@ Result<PlacedShape> MakeGround(SolidGround& solids, const Ground& ground, float 
 		for (int x = 0; x < ground.Blocks().x; x++)
 		{
 			const size_t at = ground.PlaceOf({x, z});
-			const vec2 middle = vec2(ivec2(x, z) * 2 + 1 - ground.Blocks()) * (Ground::BlockCells * 0.5f * spacing);
+			// From where the entity stands, as WorldFromCells has it.
+			const vec2 middle = vec2((ivec2(x, z) * 2 + 1) * (Ground::BlockCells / 2) - ground.Origin()) * spacing;
 			blocks.push_back({fields[at].get(), {middle.x, ground.HeightBlocks()[at]->Whole().Lowest, middle.y}});
 		}
 	const JPH::Ref<JPH::Shape> whole = new JPH::ScaledShape(Join(blocks), ToJolt(place->Scale));

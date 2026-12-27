@@ -136,6 +136,8 @@ TEST_CASE_FIXTURE(Grounded, "A terrain is solid exactly where it is drawn")
 		*Content.TryGet<Transform>(lands.back()) = place;
 		TerrainOf(lands.back()).Spacing = 0.5f;
 	}
+	// And one whose entity stands at its edge, as after Terrain.Resize.
+	lands.push_back(Lay("Land", {-400, 2, 0}, MakeHills({2, 1}).WithOrigin({0, 128})));
 	std::mt19937 random(5);
 	for (size_t i = 0; i < lands.size(); i++)
 	{
@@ -160,6 +162,12 @@ TEST_CASE_FIXTURE(Grounded, "A terrain is solid exactly where it is drawn")
 	CHECK_FALSE(LookDown(64.1f, 0));
 	CHECK_FALSE(LookDown(0, 32.1f));
 	CHECK_EQ(Get().Overlap({.Size = {1, 10, 1}}, vec3(0), quat(1, 0, 0, 0)), std::vector{lands[0]});
+
+	// It follows when the entity stands elsewhere on the same ground.
+	TerrainOf(lands[0]).Dug = std::make_shared<const Ground>(TerrainOf(lands[0]).Dug->WithOrigin({256, 64}));
+	Step();
+	CHECK(LookDown(-127, 0));
+	CHECK_FALSE(LookDown(1, 0));
 }
 
 TEST_CASE_FIXTURE(Grounded, "Things slide and roll over where blocks meet as over one plate")

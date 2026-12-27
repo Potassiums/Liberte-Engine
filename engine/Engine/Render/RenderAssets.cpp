@@ -397,7 +397,8 @@ uint32_t RenderAssets::GetPlainMaterial(AssetId id)
 		entry ? m_Source->Load<Material>(id) : Result<std::shared_ptr<const Material>>(Error{});
 	if (material && (*material)->Shader)
 		return m_PlainMaterials[id] = AddMaterial(**material);
-	return GetMaterial(id).Index;
+	// Remembered here as well, or its file would be read for each picture only to see that it has no shader.
+	return m_PlainMaterials[id] = GetMaterial(id).Index;
 }
 
 const SheetOnCard& RenderAssets::GetSheet(AssetId id)

@@ -14,7 +14,7 @@ void Describe(StructBuilder<TerrainLayer>& type)
 	type.Name("TerrainLayer").Note("What the ground is like where this layer is painted");
 	type.Field("Material", &TerrainLayer::Material,
 		{.Note = "It is laid over the ground from above. Without one the layer is of one colour. A material's Shader, "
-				 "Mode and Emission do not count here",
+				 "Mode, IsUnlit and Emission do not count here",
 			.AssetKind = "Material"});
 	type.Field("Color", &TerrainLayer::Color, {.Note = "Without a Material", .Min = 0, .Max = 1, .IsColor = true});
 	type.Field("Roughness", &TerrainLayer::Roughness,

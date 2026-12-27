@@ -141,7 +141,7 @@ private:
 	uint32_t m_MeshCount = 0;
 	std::unordered_map<TextureKey, TextureOnCard, HashKey> m_TexturesOnCard;
 	std::unordered_map<AssetId, MaterialOnCard> m_MaterialsOnCard;
-	std::unordered_map<AssetId, uint32_t> m_PlainMaterials;                     // Of those that have a shader.
+	std::unordered_map<AssetId, uint32_t> m_PlainMaterials;                     // As they are without a shader.
 	std::unordered_map<AssetId, std::pair<SkyPicture, uint32_t>> m_SkyPictures; // With their versions.
 	std::pair<std::shared_ptr<const Texture>, SkyPicture> m_OwnSky;             // The last one.
 	std::vector<Shaders::MaterialData> m_MaterialData;

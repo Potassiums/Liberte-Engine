@@ -40,10 +40,10 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 174 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
-  particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, history, playing,
-  physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for every one of them over
-  the wire.
+- 187 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+  terrains, particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, history,
+  playing, physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for
+  every one of them over the wire.
 - A game is played in a copy of the scene, in real time or by an exact number of steps, with keys, sticks and pointer injected.
   Its entities and input actions can be read at any moment. Characters play their clips in it, things fall and collide, and
   scripts say what happens.

@@ -717,7 +717,11 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 		if (const Result<void> good = CheckAllSides(edit.Scene(), *target, wanted); !good)
 			return Error{good.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
 		Terrain terrain = *edit.Scene().TryGet<Terrain>(target->At);
-		terrain.Dug = std::make_shared<const Ground>(wanted / Ground::BlockCells);
+		// The middle of the land stays where it is.
+		const Ground& old = *placed.Cells;
+		const ivec2 origin = glm::clamp(
+			old.Origin() + (wanted - old.Cells()) / 2, ivec2(-Ground::FarthestOrigin), ivec2(Ground::FarthestOrigin));
+		terrain.Dug = std::make_shared<const Ground>(Ground(wanted / Ground::BlockCells).WithOrigin(origin));
 		placed = *PlaceGround(terrain, session.Assets(), WorldMatrix(edit.Scene(), target->At, session.Animations()));
 	}
 	const ivec2 cells = placed.Cells->Cells();

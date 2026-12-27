@@ -94,6 +94,7 @@ private:
 	void GoOn();
 	void Finish();
 	void TakeBack();
+	void EndStroke(); // What is dragged next has nothing to do with it.
 	void FillArea(ivec2 cell, bool erases);
 	void FillRectangle(ivec2 from, ivec2 to, bool erases);
 	void Pick(ivec2 from, ivec2 to);
