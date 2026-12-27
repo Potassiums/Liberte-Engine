@@ -1,10 +1,12 @@
 #include "Editor/Window/ComponentSections.h"
 
+#include "Editor/Window/BounceButtons.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Animation/AnimationPlayer.h"
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Script/Script.h"
 
 #include <algorithm>
@@ -159,6 +161,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 		m_Rows.Draw(workspace, source, filter);
 		if (parameters)
 			parameters->Draw(workspace, ids, source, m_Rows, filter);
+		if (!isFiltered && type.Name == TypeOf<GlobalIllumination>().Name)
+			DrawBounceButtons(workspace, ids.back(), [&](std::function<void()> run) { m_Rows.Later(std::move(run)); });
 	}
 	return std::max<size_t>(listed, 1);
 }

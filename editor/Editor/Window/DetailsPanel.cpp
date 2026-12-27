@@ -183,7 +183,7 @@ void DetailsPanel::DrawComponents(
 			EmptyNote(Icon::Details, "It has no components yet", "\"Add\" gives it some");
 	}
 	ImGui::Dummy({1, Pixels(12)});
-	if (shown) // Last, because it leaves the cursor elsewhere.
+	if (shown) // Last, because it goes as far down as the rows.
 		DragNamesWidth(workspace.Settings().NamesWidth, top);
 }
 

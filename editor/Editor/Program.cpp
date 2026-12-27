@@ -90,8 +90,10 @@ void RunLoop(Session& session, AutomationServer& server)
 	Routine routine(session, server);
 	while (!session.WantsToQuit())
 	{
-		const double most = session.Plugins().HasTasks() ? 0.05 : 1.0;
-		routine.Do(routine.IsRunning() ? std::clamp(session.Game()->SecondsToNextStep(), 0.0, 0.1) : most);
+		const bool isBaking = session.Baking().IsRunning() && !session.Baking().IsWaiting();
+		const double most = isBaking ? 0.001 : session.Plugins().HasTasks() ? 0.05 : 1.0;
+		routine.Do(
+			routine.IsRunning() ? std::clamp(session.Game()->SecondsToNextStep(), 0.0, std::min(most, 0.1)) : most);
 	}
 }
 

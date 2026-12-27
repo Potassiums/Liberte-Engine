@@ -124,7 +124,7 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 {
 	const std::string entity =
 		Run("Entity.Create", R"({"Name": "Tree", "Components": {"Animator": {}, "Atmosphere": {}, "TileMap": {},
-			"EditableMesh": {}}})")
+			"EditableMesh": {}, "GlobalIllumination": {}}})")
 			.Find("Entity")
 			->AsString();
 	const std::map<std::string, std::string> arguments{
@@ -138,6 +138,7 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 		{"Shader.Read", With(R"({"Shader": $1})", {BuiltInMesh("Cube").ToText()})},
 		{"TileMap.Read", With(R"({"Entity": $1})", {entity})},
 		{"Mesh.Read", With(R"({"Entity": $1})", {entity})},
+		{"GlobalIllumination.Read", With(R"({"Entity": $1})", {entity})},
 		{"View.Pick", R"({"At": [640, 360]})"},
 		{"Prefab.Changes", With(R"({"Entity": $1})", {entity})},
 		{"Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 0, 0]})"},

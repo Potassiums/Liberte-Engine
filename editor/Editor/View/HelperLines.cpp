@@ -2,6 +2,9 @@
 
 #include "Editor/View/SunHandle.h"
 #include "Engine/Audio/AudioComponents.h"
+#include "Engine/Render/GlobalIllumination.h"
+#include "Engine/Render/ProbeGrid.h"
+#include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 
 #include <algorithm>
@@ -16,7 +19,7 @@ namespace
 {
 
 constexpr vec4 LampColor(1.0f, 0.86f, 0.45f, 0.75f), CameraColor(0.8f, 0.83f, 0.88f, 0.8f),
-	SoundColor(0.45f, 0.82f, 0.92f, 0.75f);
+	SoundColor(0.45f, 0.82f, 0.92f, 0.75f), ProbeColor(1.0f, 0.86f, 0.45f, 0.45f);
 
 struct Pen
 {
@@ -80,6 +83,36 @@ void AddCone(const Pen& pen, const SpotLight& lamp)
 		pen.Add(vec3(0), way * radius + vec3(0, 0, -ahead));
 }
 
+// The box in which light bounces, and a small cross at each place where it is measured.
+void AddProbes(const GlobalIllumination& light, const mat4& place, std::vector<RenderLine>& lines)
+{
+	const ProbeGrid grid = MakeProbeGrid(place, light.Size, light.Spacing, s_MostProbesInBox);
+	const mat3 axes(grid.WorldFromBox);
+	const vec3 size = grid.Size(), low = vec3(grid.WorldFromBox * vec4(grid.Spacing * -0.5f, 1));
+	for (int axis = 0; axis < 3; axis++)
+	{
+		const int next = (axis + 1) % 3, last = (axis + 2) % 3;
+		for (int corner = 0; corner < 4; corner++)
+		{
+			const vec3 from =
+				low + axes[next] * (corner & 1 ? size[next] : 0.0f) + axes[last] * (corner & 2 ? size[last] : 0.0f);
+			lines.push_back({from, from + axes[axis] * size[axis], LampColor});
+		}
+	}
+	constexpr uint32_t MostShown = 4096; // More would hide everything else.
+	if (grid.Probes() > MostShown)
+		return;
+	const float half = 0.05f * std::min({grid.Spacing.x, grid.Spacing.y, grid.Spacing.z});
+	for (uint32_t z = 0; z < grid.Count.z; z++)
+		for (uint32_t y = 0; y < grid.Count.y; y++)
+			for (uint32_t x = 0; x < grid.Count.x; x++)
+				for (int axis = 0; axis < 3; axis++)
+				{
+					const vec3 at = grid.PlaceOf({x, y, z});
+					lines.push_back({at - axes[axis] * half, at + axes[axis] * half, ProbeColor});
+				}
+}
+
 } // namespace
 
 void AppendHelperLines(
@@ -90,6 +123,8 @@ void AppendHelperLines(
 	const PointLight* point = world.TryGet<PointLight>(entity);
 	const SpotLight* spot = world.TryGet<SpotLight>(entity);
 	const SoundSource* sound = world.TryGet<SoundSource>(entity);
+	if (const GlobalIllumination* light = world.TryGet<GlobalIllumination>(entity))
+		AddProbes(*light, WorldMatrix(world, entity), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;
 	const bool isSun = sun || world.Has<Atmosphere>(entity);

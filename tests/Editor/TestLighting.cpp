@@ -1,7 +1,9 @@
 // The panel Lighting, and the sun that is grabbed in the viewport.
 #include "Editor/View/SunHandle.h"
 #include "Editor/WindowFixture.h"
+#include "Engine/Assets/BuiltIn.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Sky/Heavens.h"
 
 TEST_SUITE_BEGIN("Lighting");
@@ -151,6 +153,37 @@ TEST_CASE_FIXTURE(LightFixture, "A light below something that is turned shows wh
 	const vec3 toSun = glm::normalize(vec3(WorldMatrix(Scene(), entity) * vec4(0, 0, 1, 0)));
 	CHECK(glm::degrees(std::asin(toSun.y)) == doctest::Approx(40).epsilon(0.001));
 	CHECK(glm::degrees(std::atan2(toSun.x, toSun.z)) == doctest::Approx(-70).epsilon(0.001));
+}
+
+TEST_CASE_FIXTURE(LightFixture, "Light that bounces is added around the scene, and set where the other light is")
+{
+	Put((R"({"Transform": {"Position": [0, -0.1, 0], "Scale": [8, 0.2, 6]}, "MeshRenderer": {"Mesh": ")" +
+			BuiltInMesh("Cube").ToText() + "\"}}")
+			.c_str(),
+		"Floor");
+	ShowPanel();
+	const size_t before = Steps();
+	Click("Lighting/Add Global Illumination");
+	Rest();
+	CHECK(Steps() == before + 1);
+	CHECK(glm::distance(The<GlobalIllumination>().Size, vec3(8, 2, 6)) < 0.02f);
+	CHECK(Scene().NameOf(Scene().Find(Shared().Selected().back())) == "Global Illumination");
+	CHECK_FALSE(Has("Lighting/Add Global Illumination"));
+
+	Click("Lighting/Baked");
+	Rest();
+	CHECK(The<GlobalIllumination>().Mode == LightBounce::Baked);
+	TypeInto("Lighting/###Spacing", "0.5");
+	CHECK(The<GlobalIllumination>().Spacing == 0.5f);
+	Run("Component.Set", R"({"Entities": [")" + Scene().IdOf(Scene().InOrder().front()).ToText() +
+							 R"("], "Component": "Transform", "Values": {"Scale": [20, 0.2, 6]}})");
+	Click("Lighting/Fit to Scene");
+	Rest();
+	CHECK(glm::distance(The<GlobalIllumination>().Size, vec3(20, 1, 6)) < 0.02f);
+	CHECK(Has("Lighting/Bake###bake"));
+	Click("Lighting/Advanced");
+	Rest();
+	CHECK(Has("Lighting/Fit to Scene"));
 }
 
 TEST_CASE_FIXTURE(LightFixture, "The simple lighting leaves out what is not seen")

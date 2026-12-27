@@ -28,6 +28,8 @@ bool CanPlaceAsset(const Workspace& workspace, AssetId asset);
 void PlaceAsset(Workspace& workspace, AssetId asset, const ScenePlace& place, Entity thing = Entity::None);
 // Below that entity, and where it stands.
 void PlacePrefab(Workspace& workspace, AssetId prefab, EntityId parent, const Transform& at = {});
+// Light that bounces, in a box around the scene.
+void AddBounceBox(Workspace& workspace);
 // To those of them that have it not yet.
 void GiveScript(Workspace& workspace, const std::vector<EntityId>& entities, AssetId script);
 

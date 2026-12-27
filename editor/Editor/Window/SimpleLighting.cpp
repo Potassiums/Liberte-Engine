@@ -1,7 +1,9 @@
 #include "Editor/Window/SimpleLighting.h"
 
+#include "Editor/Window/BounceButtons.h"
 #include "Editor/Window/ItemBook.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Sky/Heavens.h"
 
 #include <imgui_internal.h>
@@ -72,6 +74,7 @@ void SimpleLighting::Draw(Workspace& workspace)
 			DrawSun(*light, world.Find(m_Of));
 		DrawPlainSky();
 	}
+	DrawBounces();
 	DrawPicture();
 	m_Rows.End();
 }
@@ -222,6 +225,32 @@ void SimpleLighting::DrawPlainSky()
 	ImGui::PopID();
 }
 
+void SimpleLighting::DrawBounces()
+{
+	const GlobalIllumination* box = Find<GlobalIllumination>("GlobalIllumination");
+	if (!box)
+		return;
+	ImGui::PushID("Global Illumination");
+	if (m_Rows.Section("Global Illumination"))
+	{
+		constexpr RowChoice modes[] = {{"Live", "Follows whatever happens, on graphics cards that can trace rays"},
+			{"Baked", "Stays as it was baked"}};
+		LightBounce mode = box->Mode;
+		if (m_Rows.Choice("Light", mode, modes, {.Standard = 0.0}))
+			Change({.IsChanged = true, .IsDone = true},
+				Json::MakeObject({{"Mode", mode == LightBounce::Live ? "Live" : "Baked"}}));
+		Number("Brightness", "Intensity", box->Intensity, {.Low = 0, .High = 4, .Standard = 1.0});
+		Number("Spacing", "Spacing", box->Spacing,
+			{.Low = 0.25,
+				.High = 4,
+				.Unit = "m",
+				.Note = "Between two places where light is measured. Closer ones show finer shadows",
+				.Standard = 1.0});
+		DrawBounceButtons(*m_Workspace, m_Of, [&](std::function<void()> run) { m_Later.push_back(std::move(run)); });
+	}
+	ImGui::PopID();
+}
+
 void SimpleLighting::DrawPicture()
 {
 	const PostEffects* effects = Find<PostEffects>("PostEffects");
@@ -265,6 +294,8 @@ void SimpleLighting::Change(const Edit& edit, Json values, const char* component
 
 void SimpleLighting::CarryOut()
 {
+	for (const std::function<void()>& run : std::exchange(m_Later, {}))
+		run();
 	for (Wish& wish : std::exchange(m_Wishes, {}))
 	{
 		const World& world = m_Workspace->Edited.Scene();

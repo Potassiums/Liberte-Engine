@@ -47,6 +47,8 @@ Json MusicOf(AssetId sound)
 		{{"Sound", ToJson(sound)}, {"Loops", true}, {"Group", "Music"}, {"IsInSpace", false}, {"Priority", 100}});
 }
 
+constexpr const char* s_BounceBox = "Global Illumination";
+
 const Creation s_Creations[] = {
 	{"Directional Light", Icon::DirectionalLight, "Lights",
 		"Light from far away that falls the same way everywhere, like the sun's", "sun parallel", 3, true,
@@ -59,6 +61,8 @@ const Creation s_Creations[] = {
 		"sky sun weather day night", 3, true, [] { return Only("Atmosphere"); }},
 	{"Plain Sky", Icon::Sky, "Lights", "One colour or a picture all around, and its light", "background ambient hdri",
 		0, false, [] { return Only("Sky"); }},
+	{s_BounceBox, Icon::Bounce, "Lights", "Light that bounces off walls and floors, in a box around the scene",
+		"gi bounce indirect ambient probes radiosity", 2, true, [] { return Only("GlobalIllumination"); }},
 	{"Camera", Icon::Camera, "Cameras", "What a game sees", "view", 1.6f, true, [] { return Only("Camera"); }},
 	{"Post Effects", Icon::Contrast, "Cameras", "Exposure, glow, shading in corners and the picture's colours",
 		"bloom exposure tone", 0, false, [] { return Only("PostEffects"); }},
@@ -177,6 +181,8 @@ void Make(Workspace& workspace, const Creation& what)
 	workspace.ModelTools().Begin(ToolId::None); // One selects what is new now.
 	if (!what.Components)
 		MakeOnCanvas(workspace, what.Name);
+	else if (what.Name == s_BounceBox)
+		AddBounceBox(workspace);
 	else
 	{
 		const ScenePlace place = PlaceFor(s_Menu.Pointer);
@@ -230,6 +236,18 @@ void OpenCreateMenu(std::optional<ImVec2> at)
 void SetCreationPlace(std::function<ScenePlace(std::optional<ImVec2>)> placeOf)
 {
 	s_PlaceOf = std::move(placeOf);
+}
+
+void AddBounceBox(Workspace& workspace)
+{
+	Session& session = workspace.Edited;
+	session.BeginGroup("Add Global Illumination");
+	const std::vector<EntityId> before = workspace.Selected();
+	MakeEntity(workspace, s_BounceBox, Only("GlobalIllumination"), Transform{.Position = vec3(0, 2, 0)});
+	// In an empty scene it stays as it is.
+	if (const std::vector<EntityId> made = workspace.Selected(); !made.empty() && made != before)
+		static_cast<void>(session.Run("GlobalIllumination.Fit", Json::MakeObject({{"Entity", made.back().ToText()}})));
+	static_cast<void>(session.EndGroup());
 }
 
 void CreateItems(Workspace& workspace)
