@@ -969,6 +969,11 @@ void SceneRenderer::TakeAssetsFrom(AssetView& source)
 	m_Parts->Assets.TakeFrom(source);
 }
 
+AssetView& SceneRenderer::AssetSource()
+{
+	return m_Parts->Assets.Source();
+}
+
 void SceneRenderer::LeaveRemarksToOthers()
 {
 	m_Parts->Assets.IsQuiet = true;
@@ -1335,6 +1340,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		m_Statistics.ProbeVolumes = parts.Bounces.Volumes();
 		m_Statistics.Probes = parts.Bounces.Probes();
 		m_Statistics.ProbeRays = parts.Bounces.RaysSent();
+		m_Statistics.TerrainPiecesForRays = parts.Bounces.GroundPiecesMade();
 		m_Statistics.HasUnsettledLight = !parts.Bounces.IsSettled();
 		m_Statistics.HasMotion |= m_Statistics.HasUnsettledLight;
 	}

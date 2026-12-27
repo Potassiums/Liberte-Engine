@@ -7,6 +7,7 @@
 #include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/RenderScene.h"
 #include "Engine/Render/SkyMaps.h"
+#include "Engine/Render/TerrainRays.h"
 
 #include <map>
 #include <memory>
@@ -39,6 +40,7 @@ public:
 	uint32_t Volumes() const { return m_Shown ? m_Shown->Probes.Volumes() : 0; }
 	uint32_t Probes() const { return m_Shown ? m_Shown->Probes.Probes() : 0; }
 	uint64_t RaysSent() const { return m_Shown && m_IsUpdating ? m_Shown->Probes.RaysSent() : 0; }
+	uint32_t GroundPiecesMade() const { return m_Shown && m_IsUpdating ? m_Shown->Grounds.PiecesMade() : 0; }
 	bool CanTraceRays() const { return m_HasRays; }
 	bool IsSettled() const { return !m_Shown || m_Shown->Probes.IsSettled(); }
 	void AddResources(nvrhi::BindingSetDesc& lighting) const; // For Lighting.hlsli.
@@ -48,10 +50,12 @@ private:
 	{
 		explicit World(nvrhi::IDevice* device)
 			: Rays(device),
+			  Grounds(device),
 			  Probes(device)
 		{
 		}
 		RayScene Rays;
+		TerrainRays Grounds;
 		ProbeLight Probes;
 		uint64_t LastUse = 0;
 		uint64_t LookVersion = 0; // Of the assets, when its light was last computed.

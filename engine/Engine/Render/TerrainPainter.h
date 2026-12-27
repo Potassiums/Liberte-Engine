@@ -13,6 +13,9 @@
 namespace Engine
 {
 
+// How one of its layers looks, from 0. Between the two of RenderAssets.
+Shaders::TerrainLayerData LayerOnCard(const Terrain& terrain, int layer, RenderAssets& assets);
+
 class TerrainPainter
 {
 public:

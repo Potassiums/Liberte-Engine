@@ -120,6 +120,56 @@ TEST_CASE_FIXTURE(BounceFixture, "Over a lone floor there is room for light")
 	CHECK_EQ(Get<Transform>(box).Position.y, doctest::Approx(1.9));
 }
 
+TEST_CASE_FIXTURE(BounceFixture, "Of a terrain a box takes the ground around what stands there, not kilometres of it")
+{
+	const std::string land = Run("Terrain.Create", R"({"Width": 1024, "Depth": 1024})").Find("Entity")->AsString();
+	// A hill far away, and a hollow beside the house.
+	Run("Terrain.Sculpt",
+		With(R"({"Entity": $1, "Tool": "Raise", "Points": [[300, 0, 300]], "Radius": 60, "Amount": 50})", {land}));
+	Run("Terrain.Sculpt",
+		With(R"({"Entity": $1, "Tool": "Lower", "Points": [[9, 0, 0]], "Radius": 3, "Amount": 1})", {land}));
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	const std::string house = PutBlock("House", "[0, 3, 0]", "[8, 6, 10]");
+	Fit(box);
+	// As far beside it as it is high, down to the bottom of the hollow, and with nothing over the roof.
+	const auto low = [&] { return Get<Transform>(box).Position - Get<GlobalIllumination>(box).Size * 0.5f; };
+	const auto high = [&] { return Get<Transform>(box).Position + Get<GlobalIllumination>(box).Size * 0.5f; };
+	CHECK_LT(glm::distance(low(), vec3(-10, -1, -11)), 0.03f);
+	CHECK_LT(glm::distance(high(), vec3(10, 6, 11)), 0.03f);
+
+	// A stone hardly higher than the ground still has room for light over it.
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {house}));
+	const std::string stone = PutBlock("Stone", "[-100, 0, 0]", "[1, 0.5, 1]");
+	Fit(box);
+	CHECK_LT(glm::distance(low(), vec3(-102.5f, -0.25f, -2.5f)), 0.03f);
+	CHECK_LT(glm::distance(high(), vec3(-97.5f, 2, 2.5f)), 0.03f);
+
+	// What stands beside the terrain has nothing of it.
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {stone}));
+	PutBlock("Stone", "[-2000, 0, 0]", "[1, 0.5, 1]");
+	Fit(box);
+	CHECK_LT(glm::distance(low(), vec3(-2001, -0.25f, -1)), 0.03f);
+	CHECK_LT(glm::distance(high(), vec3(-1999, 1.75f, 1)), 0.03f);
+}
+
+TEST_CASE_FIXTURE(BounceFixture, "A box around nothing but a terrain has all of it, and room over the hills")
+{
+	const std::string land = Run("Terrain.Create", R"({"Width": 512, "Depth": 256})").Find("Entity")->AsString();
+	Run("Terrain.Sculpt",
+		With(R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]], "Radius": 60, "Amount": 40})", {land}));
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	Fit(box);
+	const vec3 size = Get<GlobalIllumination>(box).Size;
+	CHECK_EQ(size.x, doctest::Approx(512));
+	CHECK_EQ(size.z, doctest::Approx(256));
+	const Json live = *Read(box).Find("Live");
+	const float apart = VectorOf(*live.Find("Spacing")).y;
+	CHECK_GT(apart, 2);
+	CHECK_GT(VectorOf(*live.Find("Max")).y, 40 + 1.5f * apart);
+	CHECK_EQ(VectorOf(*live.Find("Min")).y, doctest::Approx(0).epsilon(0.01));
+	CHECK_LE(live.Find("Probes")->AsInteger(), 16384);
+}
+
 TEST_CASE_FIXTURE(BounceFixture, "What cannot be baked is refused with what would be possible")
 {
 	const std::string plain = Create("Plain");

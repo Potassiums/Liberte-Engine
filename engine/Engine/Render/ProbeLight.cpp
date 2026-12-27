@@ -462,6 +462,7 @@ void ProbeLight::Update(nvrhi::ICommandList* commands, ProbePasses& passes, cons
 		.addItem(BindingSetItem::Texture_SRV(10, m_Light))
 		.addItem(BindingSetItem::Texture_SRV(11, m_Sight))
 		.addItem(BindingSetItem::StructuredBuffer_SRV(12, m_LiveProbes.Get()))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(13, rays->Layers()))
 		.addItem(BindingSetItem::Sampler(18, m_Smooth))
 		.addItem(BindingSetItem::StructuredBuffer_UAV(0, m_Slots));
 	for (const BindingSetItem& item : m_MaterialItems)

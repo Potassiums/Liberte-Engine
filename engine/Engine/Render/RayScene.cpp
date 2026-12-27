@@ -53,13 +53,16 @@ void RayScene::Begin()
 	m_Things.clear();
 	m_Instances.clear();
 	m_SurfaceData.clear();
+	m_LayerData.clear();
 	m_NewShapes.clear();
 }
 
 void RayScene::Rest()
 {
 	m_Round++;
-	std::erase_if(m_Shapes, [&](const auto& shape) { return shape.second.LastUse + s_RoundsKept < m_Round; });
+	const auto isOld = [&](const auto& one) { return one.second.LastUse + s_RoundsKept < m_Round; };
+	std::erase_if(m_Shapes, isOld);
+	std::erase_if(m_Attributes, isOld);
 }
 
 RayScene::KeptShape& RayScene::Keep(const RayShape& shape)
@@ -69,7 +72,6 @@ RayScene::KeptShape& RayScene::Keep(const RayShape& shape)
 	if (kept.Positions)
 		return kept;
 	kept.Positions = shape.Positions;
-	kept.Attributes = shape.Attributes;
 	kept.Indices = shape.Indices;
 	nvrhi::rt::AccelStructDesc desc;
 	desc.setDebugName("RayShape").setBuildFlags(nvrhi::rt::AccelStructBuildFlags::PreferFastTrace);
@@ -85,6 +87,13 @@ RayScene::KeptShape& RayScene::Keep(const RayShape& shape)
 	if (kept.Structure)
 		m_NewShapes.push_back(&kept);
 	return kept;
+}
+
+uint32_t RayScene::AddLayers(std::span<const Shaders::TerrainLayerData, Shaders::TerrainLayers> layers)
+{
+	const auto first = static_cast<uint32_t>(m_LayerData.size());
+	m_LayerData.insert(m_LayerData.end(), layers.begin(), layers.end());
+	return first;
 }
 
 void RayScene::Add(const RayShape& shape, const mat4& worldFromLocal, std::span<const Shaders::RaySurface> surfaces,
@@ -104,6 +113,7 @@ void RayScene::Add(const RayShape& shape, const mat4& worldFromLocal, std::span<
 	KeptShape& kept = Keep(shape);
 	if (!kept.Structure)
 		return;
+	m_Attributes[shape.Attributes] = {shape.Attributes, m_Round};
 	nvrhi::rt::InstanceDesc instance;
 	const mat4 rows = glm::transpose(worldFromLocal);
 	static_assert(sizeof(instance.transform) == 3 * sizeof(vec4));
@@ -130,7 +140,7 @@ void RayScene::Add(const RayShape& shape, const mat4& worldFromLocal, std::span<
 		Shaders::RaySurface surface = surfaces[i];
 		surface.Indices = Halves(AddressOf(kept.Indices, uint64_t(kept.Parts[part].FirstIndex) * sizeof(uint32_t)));
 		surface.Positions = Halves(AddressOf(kept.Positions, 0));
-		surface.Attributes = Halves(AddressOf(kept.Attributes, 0));
+		surface.Attributes = Halves(AddressOf(shape.Attributes, 0));
 		hash = HashOf(surface.Flags, hash);
 		m_SurfaceData.push_back(surface);
 		part++;
@@ -166,17 +176,18 @@ void RayScene::FindChanges()
 void RayScene::End(nvrhi::ICommandList* commands)
 {
 	FindChanges();
-	const uint64_t surfaces = HashBytes(std::as_bytes(std::span(m_SurfaceData)));
+	const uint64_t surfaces =
+		HashBytes(std::as_bytes(std::span(m_LayerData)), HashBytes(std::as_bytes(std::span(m_SurfaceData))));
 	const bool haveSurfacesChanged = surfaces != m_SurfaceHash || !m_Surfaces.Get();
 	if (haveSurfacesChanged)
 	{
 		m_SurfaceHash = surfaces;
 		m_Surfaces.Write(m_Device, commands, m_SurfaceData.data(), m_SurfaceData.size());
+		m_Layers.Write(m_Device, commands, m_LayerData.data(), m_LayerData.size());
 	}
 	for (const KeptShape* shape : m_NewShapes)
 	{
 		const RayShape source{.Positions = shape->Positions,
-			.Attributes = shape->Attributes,
 			.Indices = shape->Indices,
 			.VertexCount = static_cast<uint32_t>(shape->Positions->getDesc().byteSize / sizeof(vec3))};
 		std::vector<nvrhi::rt::GeometryDesc> parts;

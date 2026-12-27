@@ -3,9 +3,11 @@
 // what a RayScene holds, and the materials and textures of Scene.hlsli.
 #include "RayTypes.hlsli"
 #include "Scene.hlsli"
+#include "TerrainTypes.hlsli"
 
 RaytracingAccelerationStructure g_RayScene : register(t3, space0);
 StructuredBuffer<RaySurface> g_RaySurfaces : register(t4, space0);
+StructuredBuffer<TerrainLayerData> g_RayLayers : register(t13, space0);
 
 struct RayHit
 {
@@ -57,6 +59,12 @@ float3 NormalOf(RaySurface surface, uint vertex)
 float4 ColorOf(RaySurface surface, uint vertex)
 {
 	const uint packed = vk::RawBufferLoad<uint>(AddressOf(surface.Attributes, vertex * AttributesSize + 32), 4);
+	return float4(packed & 255, packed >> 8 & 255, packed >> 16 & 255, packed >> 24) / 255.0;
+}
+
+float4 SharesOf(RaySurface ground, uint vertex)
+{
+	const uint packed = vk::RawBufferLoad<uint>(AddressOf(ground.Attributes, vertex * 4), 4);
 	return float4(packed & 255, packed >> 8 & 255, packed >> 16 & 255, packed >> 24) / 255.0;
 }
 
@@ -190,11 +198,47 @@ bool IsTwoSided(RayHit hit)
 	return g_RaySurfaces[hit.Surface].Flags & RaySurfaceIsTwoSided;
 }
 
+// `width`: how wide the ray is there, in texture coordinates.
+void AddMaterial(inout RayPoint sum, MaterialData material, float share, float2 uv, float width)
+{
+	const float2 placed = PlaceUv(material, uv);
+	const float tiles = sqrt(abs(material.UvTurn.x * material.UvTurn.w - material.UvTurn.y * material.UvTurn.z));
+	const float placedWidth = width * tiles;
+	float3 color = material.Color.rgb;
+	if (material.ColorTexture != NoTexture)
+		color *= SampleTextureAt(material.ColorTexture, placed, MipOf(material.ColorTexture, placedWidth)).rgb;
+	float2 metalRough = float2(material.Metalness, material.Roughness);
+	if (material.MetalRoughTexture != NoTexture)
+		metalRough *=
+			SampleTextureAt(material.MetalRoughTexture, placed, MipOf(material.MetalRoughTexture, placedWidth)).bg;
+	float3 emission = material.Emission;
+	if (material.EmissionTexture != NoTexture)
+		emission *= SampleTextureAt(material.EmissionTexture, placed, MipOf(material.EmissionTexture, placedWidth)).rgb;
+	sum.Color += color * share;
+	sum.Metalness += metalRough.x * share;
+	sum.Roughness += metalRough.y * share;
+	sum.Emission += emission * share;
+}
+
+// As it is drawn, in Terrain.hlsl. `place` and `width` in cells.
+void AddLayer(inout RayPoint sum, TerrainLayerData layer, float share, float2 place, float width)
+{
+	if (share <= 0)
+		return;
+	if (layer.Material != NoMaterial)
+	{
+		AddMaterial(sum, g_Materials[layer.Material], share, place * layer.Repeats, width * layer.Repeats);
+		sum.Emission = 0; // Ground does not glow.
+		return;
+	}
+	sum.Color += layer.Color * share;
+	sum.Roughness += layer.Roughness * share;
+}
+
 // `width`: how wide the ray is where it hits, in metres. Textures are read as coarsely.
 RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
 {
 	const RaySurface surface = g_RaySurfaces[hit.Surface];
-	const MaterialData material = g_Materials[surface.Material];
 	const uint3 at = CornersOf(surface, hit.Triangle);
 	const float3 share = float3(1 - hit.Corners.x - hit.Corners.y, hit.Corners);
 
@@ -207,38 +251,42 @@ RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
 	result.FlatNormal = flat / max(length(flat), 1e-20);
 	if (dot(result.FlatNormal, direction) > 0)
 		result.FlatNormal = -result.FlatNormal;
-	const float3 smooth = mul(NormalOf(surface, at.x) * share.x + NormalOf(surface, at.y) * share.y +
-								  NormalOf(surface, at.z) * share.z,
-		turn);
-	result.Normal = dot(smooth, smooth) > 0 ? normalize(smooth) : result.FlatNormal;
-	if (dot(result.Normal, result.FlatNormal) < 0)
-		result.Normal = -result.Normal;
+	result.Normal = result.FlatNormal;
+	if (!(surface.Flags & RaySurfaceIsGround))
+	{
+		const float3 smooth = mul(NormalOf(surface, at.x) * share.x + NormalOf(surface, at.y) * share.y +
+									  NormalOf(surface, at.z) * share.z,
+			turn);
+		if (dot(smooth, smooth) > 0)
+			result.Normal = normalize(smooth);
+		if (dot(result.Normal, result.FlatNormal) < 0)
+			result.Normal = -result.Normal;
+	}
 
-	const float2 uvA = UvOf(surface, at.x), uvB = UvOf(surface, at.y), uvC = UvOf(surface, at.z);
-	const float2 uv = uvA * share.x + uvB * share.y + uvC * share.z;
 	const float3x3 stretch = (float3x3)hit.WorldFromLocal;
 	const float metres = length(cross(mul(stretch, b - a), mul(stretch, c - a)));
+	result.Color = 0;
+	result.Metalness = 0;
+	result.Roughness = 0;
+	result.Emission = 0;
+	if (surface.Flags & RaySurfaceIsGround)
+	{
+		// The pictures of the layers lie flat on the ground, along its cells.
+		const float2 alongB = b.xz - a.xz, alongC = c.xz - a.xz;
+		const float cells = width * sqrt(abs(alongB.x * alongC.y - alongB.y * alongC.x) / max(metres, 1e-12));
+		const float2 place = a.xz * share.x + b.xz * share.y + c.xz * share.z;
+		const float4 shares =
+			SharesOf(surface, at.x) * share.x + SharesOf(surface, at.y) * share.y + SharesOf(surface, at.z) * share.z;
+		const float4 parts = shares / max(dot(shares, 1), 0.004);
+		for (uint i = 0; i < TerrainLayers; i++)
+			AddLayer(result, g_RayLayers[surface.Material + i], parts[i], place, cells);
+		return result;
+	}
+	const float2 uvA = UvOf(surface, at.x), uvB = UvOf(surface, at.y), uvC = UvOf(surface, at.z);
+	const float2 uv = uvA * share.x + uvB * share.y + uvC * share.z;
 	const float2 alongB = uvB - uvA, alongC = uvC - uvA;
 	const float uvWidth = width * sqrt(abs(alongB.x * alongC.y - alongB.y * alongC.x) / max(metres, 1e-12));
-	const float2 placed = PlaceUv(material, uv);
-	const float tiles = sqrt(abs(material.UvTurn.x * material.UvTurn.w - material.UvTurn.y * material.UvTurn.z));
-	const float placedWidth = uvWidth * tiles;
-	result.Color = material.Color.rgb * PaintOf(surface, at, share).rgb;
-	if (material.ColorTexture != NoTexture)
-		result.Color *=
-			SampleTextureAt(material.ColorTexture, placed, MipOf(material.ColorTexture, placedWidth)).rgb;
-	result.Metalness = material.Metalness;
-	result.Roughness = material.Roughness;
-	if (material.MetalRoughTexture != NoTexture)
-	{
-		const float2 both =
-			SampleTextureAt(material.MetalRoughTexture, placed, MipOf(material.MetalRoughTexture, placedWidth)).bg;
-		result.Metalness *= both.x;
-		result.Roughness *= both.y;
-	}
-	result.Emission = material.Emission;
-	if (material.EmissionTexture != NoTexture)
-		result.Emission *=
-			SampleTextureAt(material.EmissionTexture, placed, MipOf(material.EmissionTexture, placedWidth)).rgb;
+	AddMaterial(result, g_Materials[surface.Material], 1, uv, uvWidth);
+	result.Color *= PaintOf(surface, at, share).rgb;
 	return result;
 }

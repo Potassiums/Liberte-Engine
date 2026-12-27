@@ -2,6 +2,7 @@
 #include "Editor/SessionFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "TemporaryFolder.h"
 
@@ -229,6 +230,32 @@ TEST_CASE_FIXTURE(BakingFixture, "What can never be baked is said instead of wai
 		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale": [1e20, 1e20, 1e20]}})", {last}));
 	CHECK_NE(FailureOf("GlobalIllumination.Bake", bakes).find("look at its Transform"), std::string::npos);
 	CHECK_FALSE(Editor->Baking().IsRunning());
+}
+
+TEST_CASE_FIXTURE(BakingFixture, "Ground that is shaped while light is baked is in the file as it was when that began")
+{
+	if (!CanTrace)
+		return;
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {Floor}));
+	const std::string land =
+		Run("Terrain.Create", R"({"Width": 128, "Depth": 128, "Spacing": 0.25})").Find("Entity")->AsString();
+	const auto words = [&]
+	{ return Editor->Assets().Load<BakedLight>(Get<GlobalIllumination>(Box).Baked).Take()->Words; };
+	const auto raise = [&]
+	{
+		Run("Terrain.Sculpt",
+			With(R"({"Entity": $1, "Tool": "Raise", "Points": [[1.5, 0, 0]], "Radius": 1.5, "Amount": 1.5})", {land}));
+	};
+	Run("GlobalIllumination.Bake", R"({"Waits": true})");
+	const std::vector<uint32_t> flat = words();
+	Run("GlobalIllumination.Bake");
+	WaitUntil([&] { return Editor->Baking().ShareOf(*EntityId::Parse(Box)).value_or(1) > 0.1f; });
+	raise();
+	CHECK(Editor->Baking().IsRunning());
+	Wait();
+	CHECK_EQ(words(), flat);
+	Run("GlobalIllumination.Bake", R"({"Waits": true})");
+	CHECK_NE(words(), flat);
 }
 
 TEST_CASE_FIXTURE(BakingFixture, "A material that changes while light is baked is in all of the file or in none")

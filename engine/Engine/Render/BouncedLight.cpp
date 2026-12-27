@@ -95,10 +95,16 @@ void BouncedLight::Gather(
 	if (!m_NeedsRays)
 	{
 		m_Shown->Rays.Rest();
+		m_Shown->Grounds.Forget();
 		return;
 	}
 	m_Shown->Rays.Begin();
 	AddThings(scene, assets, m_Pictures, m_Shown->Rays);
+	std::vector<ProbeGrid> live;
+	for (const ProbeVolumeSource& source : m_Sources)
+		if (!source.Baked)
+			live.push_back(source.Grid);
+	m_Shown->Grounds.Add(scene, live, assets, m_Shown->Rays);
 }
 
 static Shaders::LightData DataOf(const RenderLight& light)
@@ -130,6 +136,7 @@ void BouncedLight::Update(nvrhi::ICommandList* commands, const RenderScene& scen
 	if (m_NeedsRays)
 	{
 		timer.Begin(commands, "RayScene");
+		m_Shown->Grounds.Write(commands);
 		m_Shown->Rays.End(commands);
 		m_Pictures.Draw(commands, assets);
 		timer.End(commands);

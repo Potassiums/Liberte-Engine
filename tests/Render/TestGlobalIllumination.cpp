@@ -4,6 +4,7 @@
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/LightBaker.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Render/PathTracer.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
@@ -870,6 +871,188 @@ TEST_CASE("Light in a very large box is computed in several goes, and baked besi
 	stage.Scene->Remove<GlobalIllumination>(small);
 	CHECK_LT(Difference(stage.Picture({160, 100}), live), 0.12f);
 	CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+namespace
+{
+
+// So fine that it can stand nearly as steep as a wall.
+constexpr float s_FineCells = 0.025f;
+
+Ground MakeFineGround(float (*height)(vec2 place))
+{
+	const Ground flat({2, 2});
+	return flat.WithHeights(
+		{0, 0}, flat.Cells(), [&](ivec2 corner, float) { return height(vec2(corner - flat.Origin()) * s_FineCells); });
+}
+
+// The room without its floor and the box on it. Both are one piece of ground instead.
+Terrain& BuildOnGround(Stage& stage)
+{
+	TracedRoom room = ColouredRoom();
+	room.Boxes.pop_back();
+	room.Boxes.erase(room.Boxes.begin());
+	Build(stage, room);
+	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
+	ground.Spacing = s_FineCells;
+	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
+	ground.Dug = std::make_shared<const Ground>(MakeFineGround(
+		[](vec2 at) { return at.x > 0.39f && at.x < 1.31f && at.y > -1.21f && at.y < -0.29f ? 1.2f : 0.0f; }));
+	return ground;
+}
+
+} // namespace
+
+TEST_CASE("Ground throws light back and stops it as walls do")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	BuildOnGround(stage);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Agreement agreement = CompareWithPaths(stage, ColouredRoom(), {320, 200}, 20, 1000);
+	MESSAGE(Describe(agreement));
+	CHECK_LT(agreement.Average, 0.1);
+
+	// Stretched, mirrored and with its corner somewhere else it is the same ground.
+	const Image before = stage.Picture({160, 100});
+	Terrain& ground = *stage.Scene->TryGet<Terrain>(stage.Find("Ground"));
+	Transform& place = *stage.Scene->TryGet<Transform>(stage.Find("Ground"));
+	ground.Spacing *= 0.5f;
+	place.Scale = {2, 1, 2};
+	CHECK_LT(Difference(stage.Picture({160, 100}), before), 0.005f);
+	ground.Spacing *= 2;
+	place.Scale = {-1, 1, 1};
+	const std::shared_ptr<const Ground> as = ground.Dug;
+	ground.Dug = std::make_shared<const Ground>(as->WithHeights(
+		{0, 0}, as->Cells(), [&](ivec2 corner, float) { return as->CornerAt({as->Cells().x - corner.x, corner.y}); }));
+	CHECK_LT(Difference(stage.Picture({160, 100}), before), 0.01f);
+	place.Scale = vec3(1);
+	place.Position = vec3(-128, 0, -128) * s_FineCells;
+	ground.Dug = std::make_shared<const Ground>(as->WithOrigin({0, 0}));
+	CHECK_LT(Difference(stage.Picture({160, 100}), before), 0.005f);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("What is painted on ground colours the light that it throws back, as the same material on a mesh does")
+{
+	Stage stage({"Showcase"});
+	if (!CanFollow(stage))
+		return;
+	TracedRoom room = ColouredRoom();
+	room.Boxes.pop_back();
+	room.Boxes.erase(room.Boxes.begin());
+	for (TracedBox& box : room.Boxes)
+		box.Color = vec3(0.75f);
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.2f, 1.9f), vec3(0, 2.4f, -2), 70);
+	// Only the floor is lit, so all that is seen comes from there.
+	stage.Scene->Destroy(stage.Find("Lamp"));
+	stage.Scene->Add<SpotLight>(stage.Put("Torch", vec3(0, 2.6f, 0), vec3(-90, 0, 0)),
+		{.Intensity = 20, .Range = 20, .OuterAngle = 35, .CastsShadows = true});
+	Material tiles{.Color = {0.9f, 0.3f, 0.2f, 1}, .ColorTexture = stage.Id("Showcase/TileColor.png"), .Roughness = 1};
+	const AssetId layer = stage.Add("Tiles", tiles);
+	tiles.Tiling = {8, 8};
+	const Entity plane = stage.Put("Floor", vec3(0), vec3(0), vec3(6.4f, 1, 6.4f));
+	stage.Scene->Add<MeshRenderer>(plane, {BuiltInMesh("Plane"), {stage.Add("Floor", tiles)}, true});
+	const Image mesh = stage.Picture({160, 100});
+	stage.Scene->Destroy(plane);
+	CHECK_EQ(Brightest(stage.Picture({160, 100})), 0);
+
+	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
+	ground.Spacing = s_FineCells;
+	ground.Dug = std::make_shared<const Ground>(ivec2(2));
+	ground.Layer1 = {.Material = layer, .Size = 0.8f};
+	CHECK_LT(Difference(stage.Picture({160, 100}), mesh), 0.01f);
+
+	// Two layers half and half are as bright as one between them, and one that is not there shines through nowhere.
+	ground.Layer1 = {.Color = vec3(0.6f, 0.4f, 0.2f)};
+	ground.Layer4 = {.Color = vec3(1, 0, 1)};
+	const Image even = stage.Picture({160, 100});
+	ground.Layer1 = {.Color = vec3(0.8f, 0.8f, 0)};
+	ground.Layer3 = {.Color = vec3(0.4f, 0, 0.4f)};
+	ground.Dug = std::make_shared<const Ground>(ground.Dug->WithShares(
+		{0, 0}, ground.Dug->Cells(), [](ivec2, LayerShares) { return LayerShares{128, 0, 127, 0}; }));
+	CHECK_LT(Difference(stage.Picture({160, 100}), even), 0.02f);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light follows within half a second when a game paints the ground or digs in it")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Terrain& ground = BuildOnGround(stage);
+	ground.Layer2 = {.Color = vec3(0.7f, 0.05f, 0.02f), .Roughness = 1};
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const uvec2 size(160, 100);
+	Player player(stage, size);
+	player.Play(60);
+	const std::shared_ptr<const Ground> before = ground.Dug;
+	const Image first = stage.Picture(size);
+	CHECK_EQ(stage.Renderer->Statistics().TerrainPiecesForRays, 0);
+	const auto painted = std::make_shared<const Ground>(
+		before->WithShares({40, 100}, {256, 250}, [](ivec2, LayerShares) { return LayerShares{0, 255, 0, 0}; }));
+	const auto dug = std::make_shared<const Ground>(before->WithHeights(
+		{60, 150}, {200, 160}, [](ivec2, float height) { return std::max(height, 2.5f); })); // A wall across the room.
+	for (const std::shared_ptr<const Ground>& now : {painted, dug})
+	{
+		ground.Dug = now;
+		const Image after = stage.Picture(size);
+		CHECK_GT(Difference(after, first), 0.05f);
+		CHECK_EQ(Compare(after, Anew(stage, size), 0).Greatest, 0);
+		ground.Dug = before;
+		player.Play(60);
+		ground.Dug = now;
+		player.Play(30);
+		CHECK_LT(Difference(player.Look(), after), 0.04f);
+		player.Play(200);
+		CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+		ground.Dug = before;
+		CHECK_EQ(Compare(stage.Picture(size), first, 0).Greatest, 0);
+	}
+	stage.Scene->Destroy(stage.Find("Ground"));
+	stage.Picture(size);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Of a large ground only what changed is made anew for light")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	const Entity entity = stage.Put("Ground", vec3(0, -0.1f, 0));
+	Terrain& ground = stage.Scene->Add<Terrain>(entity);
+	const auto flat = std::make_shared<const Ground>(ivec2(16));
+	ground.Dug = flat;
+	const Entity light = AddLight(stage, vec3(0, 1.5f, 0), vec3(300, 3.4f, 4.4f), 4);
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const uvec2 size(64, 40);
+	const auto made = [&]
+	{
+		stage.Picture(size);
+		return stage.Renderer->Statistics().TerrainPiecesForRays;
+	};
+	CHECK_GT(made(), 10);
+	CHECK_EQ(made(), 0);
+	ground.Dug = std::make_shared<const Ground>(flat->WithHeights(
+		flat->Origin() + 10, flat->Origin() + 20, [](ivec2, float height) { return height - 0.05f; }));
+	CHECK_EQ(made(), 1);
+	ground.Dug = std::make_shared<const Ground>(ground.Dug->WithShares(
+		flat->Origin() - 20, flat->Origin() + 20, [](ivec2, LayerShares) { return LayerShares{0, 0, 255, 0}; }));
+	CHECK_EQ(made(), 4);
+	ground.Layer3.Color = vec3(1, 0, 0); // That is in none of them.
+	CHECK_EQ(made(), 0);
+	stage.Scene->TryGet<Transform>(entity)->Position.y = -0.2f;
+	CHECK_EQ(made(), 0);
+	// Whoever has no light that bounces, or a baked one, has nothing made for it.
+	stage.Scene->Remove<GlobalIllumination>(light);
+	CHECK_EQ(made(), 0);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

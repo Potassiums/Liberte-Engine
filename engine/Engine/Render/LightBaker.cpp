@@ -1,5 +1,6 @@
 #include "Engine/Render/LightBaker.h"
 
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 
 #include <cmath>
@@ -31,6 +32,8 @@ LightBaker::LightBaker(GraphicsDevice& device, SceneRenderer& renderer, const Wo
 	  m_World(world.Copy()),
 	  m_Buffers(renderer.MakeBuffers())
 {
+	// Of a terrain the world has only the name of its ground, which may be shaped while this goes on.
+	m_World->Each<Terrain>([&](Entity, Terrain& terrain) { terrain.Dug = GroundOf(terrain, renderer.AssetSource()); });
 	m_Scene = GatherScene(*m_World, renderer.Animations());
 	m_Bake.Volume = volume;
 	nvrhi::IDevice* card = device.Nvrhi();

@@ -1275,6 +1275,16 @@ mountain would then pull all probes apart.
 its walls on its own sides, no probe stands before them, and they were black. Now they have the light of the sky, as they do
 without a box.
 
+**259. For rays a terrain has triangles of its own, which follow the boxes and not the eye.** Those that are drawn change with
+every step, and the light would never come to rest. Those for rays depend on where the boxes are and how close their probes
+stand, so a scene at rest costs nothing, and all views of it have the same light. Rejected: every cell of the ground, which
+with 4096 x 4096 of them would take more memory than most cards have; and the heights as they lie on the card for drawing, with
+a shader that looks for the place where a ray hits, which the units for rays do many times faster with triangles.
+
+**260. "Fit to Scene" takes of a terrain what lies around the things that stand on it**, below them and beside them as far as
+they are high, because that is about how far they light it. All of it would pull the probes so far apart that nobody would
+see any light bounce at the houses. Where nothing but terrain is there, all of it is meant.
+
 ## Terrain
 
 **280. A terrain's ground is never changed, only replaced** (`TERRAIN.md`). It is cut into blocks of 128 x 128 cells that are

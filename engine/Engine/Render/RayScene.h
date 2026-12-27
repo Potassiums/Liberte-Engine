@@ -6,6 +6,7 @@
 #include "Engine/Math/Bounds.h"
 #include "Engine/Render/Passes.h"
 #include "Engine/Render/Shaders/RayTypes.hlsli"
+#include "Engine/Render/Shaders/TerrainTypes.hlsli"
 
 #include <map>
 #include <tuple>
@@ -16,9 +17,11 @@ namespace Engine
 // Triangles that are on the card already. The buffers of positions and indices were made with isAccelStructBuildInput.
 struct RayShape
 {
-	nvrhi::IBuffer* Positions = nullptr;  // Three floats for each vertex.
-	nvrhi::IBuffer* Attributes = nullptr; // As those of MeshOnCard.
-	nvrhi::IBuffer* Indices = nullptr;    // 32 bits each.
+	nvrhi::IBuffer* Positions = nullptr; // Three floats for each vertex.
+	// As those of MeshOnCard. Of ground (RaySurfaceIsGround) four bytes for each vertex: how much there is of each
+	// layer.
+	nvrhi::IBuffer* Attributes = nullptr;
+	nvrhi::IBuffer* Indices = nullptr; // 32 bits each.
 	uint32_t VertexCount = 0;
 	uint32_t Version = 0; // Another one when something else was written into the same buffers.
 	std::span<const MeshPart> Parts;
@@ -36,6 +39,8 @@ public:
 	// `surfaces`: one for each of the shape's parts, without the addresses. `box`: where it is in the world.
 	void Add(const RayShape& shape, const mat4& worldFromLocal, std::span<const Shaders::RaySurface> surfaces,
 		bool castsShadows, const Bounds& box);
+	// What ground consists of: `Material` of a surface that is ground is what this returns.
+	uint32_t AddLayers(std::span<const Shaders::TerrainLayerData, Shaders::TerrainLayers> layers);
 	void End(nvrhi::ICommandList* commands);
 	// In place of both when nothing asks for rays now: what is no longer needed can go.
 	void Rest();
@@ -48,6 +53,7 @@ public:
 
 	nvrhi::rt::IAccelStruct* Structure() const { return m_Structure; }
 	nvrhi::IBuffer* Surfaces() const { return m_Surfaces.Get(); }
+	nvrhi::IBuffer* Layers() const { return m_Layers.Get(); }
 	uint32_t Shapes() const { return static_cast<uint32_t>(m_Shapes.size()); }
 	uint32_t Things() const { return static_cast<uint32_t>(m_Things.size()); }
 
@@ -55,9 +61,14 @@ private:
 	struct KeptShape
 	{
 		// Rays read from the buffers by their addresses, so nothing else holds on to them.
-		nvrhi::BufferHandle Positions, Attributes, Indices;
+		nvrhi::BufferHandle Positions, Indices;
 		nvrhi::rt::AccelStructHandle Structure;
 		std::vector<MeshPart> Parts; // Without the empty ones.
+		uint64_t LastUse = 0;
+	};
+	struct KeptAttributes // By themselves, because other colours do not make another shape.
+	{
+		nvrhi::BufferHandle Buffer;
 		uint64_t LastUse = 0;
 	};
 	using ShapeKey = std::tuple<nvrhi::IBuffer*, nvrhi::IBuffer*, uint32_t>;
@@ -75,13 +86,16 @@ private:
 	uint64_t m_Round = 0;
 	uint64_t m_Version = 0;
 	std::map<ShapeKey, KeptShape> m_Shapes;
+	std::map<nvrhi::IBuffer*, KeptAttributes> m_Attributes;
 	std::vector<KeptShape*> m_NewShapes;
 	std::vector<Thing> m_Things, m_LastThings;
 	std::vector<nvrhi::rt::InstanceDesc> m_Instances;
 	std::vector<Shaders::RaySurface> m_SurfaceData;
-	uint64_t m_SurfaceHash = 0;
+	std::vector<Shaders::TerrainLayerData> m_LayerData;
+	uint64_t m_SurfaceHash = 0; // With that of the layers.
 	std::vector<Bounds> m_Changes;
 	GrowingBuffer m_Surfaces{"RaySurfaces", sizeof(Shaders::RaySurface)};
+	GrowingBuffer m_Layers{"RayLayers", sizeof(Shaders::TerrainLayerData)};
 	nvrhi::rt::AccelStructHandle m_Structure;
 	size_t m_MostThings = 0;
 };

@@ -1,6 +1,6 @@
 #pragma once
 // Which things of a scene rays meet: all meshes that stand firmly. Characters, sprites and particles are left out, and
-// so is what one looks through.
+// so is what one looks through. Terrain is added by TerrainRays.
 #include "Engine/Render/MaterialPictures.h"
 #include "Engine/Render/RayScene.h"
 #include "Engine/Render/RenderAssets.h"

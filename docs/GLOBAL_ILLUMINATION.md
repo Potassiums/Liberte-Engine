@@ -3,7 +3,7 @@
 Light that bounces: a red wall that reddens the floor before it, a room that is lit through its door. A `GlobalIllumination` on
 an entity makes it, in a box around that entity. In the box a grid of probes measures the light that arrives from all around,
 and everything that is drawn there mixes the probes next to it: walls, characters, glass, sprites and particles. Where no box
-is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250 to 258, says why it is made like this.
+is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250 to 260, says why it is made like this.
 
 ## Parts
 
@@ -12,6 +12,7 @@ is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250
 | `GlobalIllumination` | `Render/GlobalIllumination.h` | The component |
 | `RayScene` | `Render/RayScene.h`, `Rays.hlsli`, `RayTypes.hlsli` | The scene as rays meet it. Knows nothing of light or probes; milestone 10 uses it too |
 | `AddThings` | `Render/SceneRays.h` | Puts the meshes of a `RenderScene` into it |
+| `TerrainRays`, `GroundCut` | `Render/TerrainRays.h`, `Terrain/GroundMesh.h` | The same for its terrains |
 | `MaterialPictures` | `Render/MaterialPictures.h`, `NodePicture.hlsl` | What materials made of nodes look like, for rays |
 | `ProbeGrid` | `Render/ProbeGrid.h` | Where the probes of a box stand |
 | `ProbeLight` | `Render/ProbeLight.h`, `ProbeTrace.hlsl` | The probes of one world, and which of them have to do something |
@@ -67,6 +68,22 @@ engine do without, which is how the tests try the other way.
   room for a sun of 100,000 lux as well as for a night without a moon.
 - Several views of one world share its probes. Only one of them takes them further.
 
+## Terrain
+
+Ground stops light and throws it back like anything else. What is drawn of it follows the eye (`RENDERER.md`), and with that the light
+would change whenever somebody looks around. So for rays it has triangles of its own, which follow the boxes instead:
+
+- `GroundCut` cuts it into pieces of whole blocks. In a live box and right beside it triangles are at most a quarter as wide as
+  probes stand apart; farther away they may be a sixteenth as wide as they are far. Of a ground of 4096 x 4096 cells
+  that is some fifty pieces.
+- Where a fine piece meets a coarse one, its corners on that edge lie on the coarse one's straight sides, so no light gets
+  through between them. A test compares the edges of all pieces, over hundreds of arrangements.
+- The heights have no say in how it is cut. Whoever digs or paints has only those pieces made anew where that was, and the
+  probes near them look around again.
+- At each corner of a triangle stands how much of each layer there is around it, and rays read the layers' colours and pictures
+  as `Terrain.hlsl` draws them. Painting changes these numbers only, and no shape.
+- Where a layer changes from one cell to the next, light far away has the average.
+
 ## With everything else
 
 - **The sky** is seen by the probes, so in a box its light is not added again. What is mirrored of the sky is dimmed by how much
@@ -96,12 +113,14 @@ a computer whose card traces rays. The file works on every other.
 - A copy of a box shows the same file, until it is baked itself: then it gets one of its own.
 - `GlobalIllumination.Read` says what is shown and how far a bake is, `.StopBaking` ends one or all. With `Waits` a bake answers when
   it is done, for whoever has no window.
+- Terrain that is shaped while a bake goes on stays in it as it was when the bake began.
 
 ## Shapes of another kind
 
 `RayScene::Add` takes any triangles that are on the card already (`RayShape`): positions of three floats, the attributes of
-`MeshOnCard` (36 bytes), indices of 32 bits. The buffers have to be made with `isAccelStructBuildInput`. Terrain comes in like
-that, patch by patch, from a function beside `AddThings`. `Version` says when something else was written into the same buffers.
+`MeshOnCard` (36 bytes), indices of 32 bits. The buffers have to be made with `isAccelStructBuildInput`. `TerrainRays` is an example,
+with attributes and a kind of surface of its own (`RaySurfaceIsGround`). `Version` says when something else was written into the
+same buffers. Other attributes with the same positions are the same shape, and only what it looks like has changed.
 `Changes()` tells where anything has come, gone or moved, and `Version()` whether a ray may find something else than before.
 
 ## Limits
@@ -117,6 +136,7 @@ that, patch by patch, from a function beside `AddThings`. `Version` says when so
 | Shadows of lamps | sharp for the rays, whatever `ShadowSoftness` says. Between probes nobody sees that |
 | Outside of all boxes | it is the light of the sky, as ever |
 | Haze | has the light of the sky inside a box, too |
+| Terrain | is as thin as paper: a cellar below it needs walls and a ceiling of its own, as thick as any other. Where a box has few probes, narrow ditches are rounded off |
 
 Mirror images of what is in the scene are for ray-traced reflections (milestone 10).
 
@@ -131,6 +151,8 @@ Mirror images of what is in the scene are for ray-traced reflections (milestone 
 - *Sky and sun* through a window, against the same path tracer.
 - *A character, glass, a sprite and a particle* in a room whose light can be worked out by hand: each sends back what a wall of its
   colour would, and nothing without the box.
+- *Ground* in place of the floor and the box in that room, against the path tracer as well; with a picture on a layer, against a
+  mesh with the same one; and followed within half a second when a game digs or paints.
 - *Leaks*: a room without light beside a bright one, behind 20 cm, in twelve arrangements. Every pixel has to be exactly black.
 - *A lamp that jumps* and *a door that opens* are followed within half a second.
 - *The white furnace*, the same picture twice, baked against live, and all of it on a card that traces no rays.
@@ -159,6 +181,18 @@ the card, too. From run to run the whole picture differed by 1 % with one showca
 | The same, at rest | 16,384 | 0.5 ms | 0 | 0 | 0 | 2.6 ms | |
 
 The processor needs up to 0.4 ms more for the largest of them, and nothing worth mentioning for the others.
+
+On a terrain of 4096 x 4096 cells (`--test-case="*bounces off terrain*"`, one run), a box of 24 x 8 x 24 metres with 4,608 probes:
+
+| | `RayScene` | `ProbeSight` | `ProbeRays` | The whole picture on the card | The processor |
+|---|---|---|---|---|---|
+| Without the box | | | | 1.55 ms | 0.23 ms |
+| At rest | 0 | 0 | 0 | 1.82 ms | 0.27 ms |
+| Somebody digs in every picture, 4 m across | 0.63 ms | 0.32 ms | 0.34 ms | 3.2 ms | 2.0 ms, the digging included |
+| 100 m across | 1.2 ms | 0.6 ms | 0.35 ms | 4.0 ms | 4.2 ms, the digging included |
+| A box over all of it, 15,987 probes, at rest | 0 | 0 | 0 | 2.1 ms | 0.26 ms |
+
+The first picture with the box, in which all of its ground is made and all of its light computed, takes a tenth of a second.
 
 The feature project, played, has 850 probes in a box that always has something to do: 1.6 ms on the card for each picture, 0.16 ms
 of it for the three passes, and 2.4 ms together with the step of the game (99 of 100 within 6.2 ms in the slowest run). 60

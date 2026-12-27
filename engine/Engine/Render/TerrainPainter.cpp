@@ -187,6 +187,13 @@ bool TakeBlocks(nvrhi::IDevice* device, nvrhi::ICommandList* commands, nvrhi::IT
 
 } // namespace
 
+Shaders::TerrainLayerData LayerOnCard(const Terrain& terrain, int layer, RenderAssets& assets)
+{
+	const TerrainLayer& its = terrain.Layer(layer);
+	return {its.Color, its.Roughness, its.Material ? assets.GetPlainMaterial(its.Material) : Shaders::NoMaterial,
+		terrain.Spacing / std::max(its.Size, 0.001f), 0, 0};
+}
+
 Result<void> TerrainPainter::Create(nvrhi::IDevice* device)
 {
 	const auto vertex = nvrhi::ShaderType::Vertex, pixel = nvrhi::ShaderType::Pixel;
@@ -251,12 +258,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 		data.CellSize = shown.Levels.CellSize();
 		data.HeightSize = glm::length(vec3(rows[0].y, rows[1].y, rows[2].y));
 		for (int i = 0; i < Ground::Layers; i++)
-		{
-			const TerrainLayer& layer = terrain.Layer(i);
-			data.Layers[i] = {layer.Color, layer.Roughness,
-				layer.Material ? assets.GetPlainMaterial(layer.Material) : Shaders::NoMaterial,
-				terrain.Spacing / std::max(layer.Size, 0.001f), 0, 0};
-		}
+			data.Layers[i] = LayerOnCard(terrain, i, assets);
 		m_Shown.push_back(std::move(shown));
 		m_Data.push_back(data);
 	}

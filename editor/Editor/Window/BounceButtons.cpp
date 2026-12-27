@@ -19,7 +19,8 @@ void DrawBounceButtons(Workspace& workspace, EntityId box, const std::function<v
 	const std::optional<float> share = workspace.Edited.Baking().ShareOf(box);
 	ImGui::PushID("bounce");
 	ImGui::SetCursorScreenPos({left, top});
-	if (Button("Fit to Scene", Icon::Frame, {.IsFlat = false, .Width = each}, "Around everything that has a mesh"))
+	if (Button("Fit to Scene", Icon::Frame, {.IsFlat = false, .Width = each},
+			"Around all things, with the ground below them"))
 		later([&workspace, box]
 			{ workspace.Run("GlobalIllumination.Fit", Json::MakeObject({{"Entity", box.ToText()}})); });
 	ImGui::SetCursorScreenPos({left + each + gap, top});

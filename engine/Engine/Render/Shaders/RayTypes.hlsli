@@ -14,13 +14,14 @@ static const uint RaySurfaceIsTwoSided = 1;
 static const uint RaySurfaceIsCutout = 2;
 static const uint RaySurfaceIsTransparent = 4; // Rays go through.
 static const uint RaySurfaceIsUnpainted = 8;   // What is painted on the mesh does not count.
+static const uint RaySurfaceIsGround = 16;     // Of terrain: it has four layers in place of a material.
 
 struct RaySurface // One part of a thing.
 {
 	uint2 Indices; // Where they are in the card's memory: the lower half of the address, then the upper one.
 	uint2 Positions;
 	uint2 Attributes;
-	uint Material; // In the buffer of materials.
+	uint Material; // In the buffer of materials, or the first layer in that of layers.
 	uint Flags;
 };
 

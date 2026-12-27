@@ -559,4 +559,44 @@ TEST_CASE("How long terrain takes" * doctest::skip())
 	}
 }
 
+TEST_CASE("How long light that bounces off terrain takes" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	const auto hill = [](ivec2 corner, float)
+	{
+		const vec2 at = vec2(corner - 2048) * 0.004f;
+		return 60 * std::sin(at.x) * std::sin(at.y * 1.3f) + 0.4f * std::sin(at.x * 90) * std::sin(at.y * 80);
+	};
+	stage.PutModel("Showcase/Showcase.gltf");
+	Terrain& terrain = stage.Scene->Add<Terrain>(stage.Put("Terrain", vec3(0, -0.5f, 0)));
+	const Ground flat(ivec2(32));
+	const auto hills = std::make_shared<const Ground>(flat.WithHeights({0, 0}, flat.Cells(), hill));
+	terrain.Dug = hills;
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-35, 40, 0)), {.Intensity = 3});
+	stage.SetSky({.Color = {0.32f, 0.45f, 0.7f}});
+	stage.Look({0, 6, 14}, {0, 0, 0}, 60);
+	const uvec2 size(1920, 1080);
+	Measure(stage, "4096 x 4096 cells, without a box", size);
+	const Entity box = stage.Put("Bounces", vec3(0, 3, 0));
+	stage.Scene->Add<GlobalIllumination>(box, {.Size = vec3(24, 8, 24)});
+	const auto begin = std::chrono::steady_clock::now();
+	stage.Picture({64, 64});
+	std::cout << std::format("  the first picture with a box: {:.1f} ms\n",
+		std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - begin).count());
+	Measure(stage, "In a box of 24 m, at rest", size);
+	for (const int reach : {2, 50})
+		Measure(stage, std::format("While somebody digs, {} m across", reach * 2).c_str(), size,
+			[&](int i)
+			{
+				const ivec2 at =
+					ivec2(2048) + ivec2(vec2(std::cos(float(i) * 0.05f), std::sin(float(i) * 0.05f)) * 8.0f);
+				terrain.Dug = std::make_shared<const Ground>(terrain.Dug->WithHeights(at - reach, at + reach,
+					[&](ivec2, float height) { return height + (i % 100 < 50 ? 0.01f : -0.01f); }));
+			});
+	terrain.Dug = hills;
+	stage.Scene->TryGet<GlobalIllumination>(box)->Size = vec3(4096, 150, 4096);
+	Measure(stage, "In a box over all of it, at rest", size);
+}
+
 TEST_SUITE_END();

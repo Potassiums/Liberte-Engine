@@ -99,6 +99,7 @@ struct RenderStatistics
 	uint32_t ProbeVolumes = 0;            // Boxes in which light bounces.
 	uint32_t Probes = 0;
 	uint64_t ProbeRays = 0;              // Sent for this picture; none once the light has come to rest.
+	uint32_t TerrainPiecesForRays = 0;   // Of the ground, made anew for this picture so that light bounces off them.
 	bool HasMotion = false;              // Something looks different when the clock goes on.
 	bool HasUnsettledLight = false;      // The same picture again would show it more exactly.
 	std::vector<PassTimer::Pass> Passes; // On the card, a few pictures ago.
@@ -127,6 +128,7 @@ public:
 	void TakeShadersFrom(CompiledShaders& compiled);
 	// Meshes, materials and textures are asked for there: by one that must not wait until a file is read, say.
 	void TakeAssetsFrom(AssetView& source);
+	AssetView& AssetSource(); // Where they are asked for.
 	// Nothing is written to the log about assets that cannot be drawn: another renderer draws the same ones.
 	void LeaveRemarksToOthers();
 	// The grounds of terrains are kept on the card for a while. This is for one that will not be asked for them again.
