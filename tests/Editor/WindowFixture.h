@@ -121,6 +121,19 @@ struct WindowFixture : SessionFixture
 		Button(false);
 		Step();
 	}
+	// Presses Esc before the button is let go.
+	void DragUntilEsc(std::string_view name)
+	{
+		const ImVec2 at = PlaceOf(name);
+		MoveTo(at);
+		Button(true);
+		MoveTo({at.x - 10, at.y + 10});
+		MoveTo({at.x - 20, at.y + 10});
+		Press(ImGuiKey_Escape);
+		Rest();
+		Button(false);
+		Rest();
+	}
 	// Pulls the edge between the viewport and what lies below it to the middle, for pages that need more room.
 	void HalveBelowViewport()
 	{

@@ -438,6 +438,7 @@ struct NumberDrag
 	bool IsOver = false; // Esc ended it, though the button is still down.
 };
 NumberDrag s_Drag;
+ImGuiID s_ColorDrag = 0; // The field whose colours are being dragged.
 
 // What was in the field when typing began: a number that goes on changing by itself is not one that was typed.
 struct NumberTyping
@@ -784,6 +785,7 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
 		return {};
+	const ImGuiID field = window->GetID(id);
 	const ImVec2 at = window->DC.CursorPos, end{at.x + width, at.y + FieldHeight()};
 	const bool isPressed = ImGui::InvisibleButton(id, {width, FieldHeight()}), isHovered = ImGui::IsItemHovered();
 	ImDrawList* list = window->DrawList;
@@ -836,7 +838,13 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 		}
 		ImGui::EndPopup();
 	}
+	else if (s_ColorDrag == field)
+		edit.IsDone = true; // Esc closed it in the middle of a drag, and nothing in it can say so any more.
 	ImGui::PopID();
+	if (edit.IsDone || edit.IsTakenBack)
+		s_ColorDrag = 0;
+	else if (edit.IsChanged)
+		s_ColorDrag = field;
 	return edit;
 }
 

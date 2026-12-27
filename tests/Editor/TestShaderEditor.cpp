@@ -628,7 +628,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A colour that Esc leaves in the middle of a dra
 		Button(true);
 		MoveTo({at.x + 10, at.y + 10});
 		MoveTo({at.x + (isFirst ? 20 : -20), at.y + 10});
-		Press(ImGuiKey_Escape); // It closes the colours, and nobody says any more that the drag is over.
+		Press(ImGuiKey_Escape); // It closes the colours, and with that the drag is over.
 		Rest();
 		CHECK_FALSE(Has("hsv"));
 		Button(false);
