@@ -875,17 +875,9 @@ Result<Json> Read(Session& session, const ReadArguments& arguments)
 	if (!from || !to)
 		return from ? to.GetError() : from.GetError();
 	const auto [low, high] = RectangleOf(*from, *to);
-	// A single one is in the middle.
-	const auto between = [](float a, float b, int at, int all)
-	{ return all == 1 ? (a + b) * 0.5f : a + (b - a) * (static_cast<float>(at) / static_cast<float>(all - 1)); };
 	Json heights = Json::MakeArray();
-	for (int row = 0; row < arguments.Rows; row++)
-		for (int column = 0; column < arguments.Columns; column++)
-		{
-			const std::optional<vec3> place = placed->PlaceAt({between(low.x, high.x, column, arguments.Columns),
-				from->y, between(low.y, high.y, row, arguments.Rows)});
-			heights.Append(place ? Rounded(place->y) : Json());
-		}
+	for (const float height : ReadHeights(*placed, low, high, arguments.Columns, arguments.Rows).Heights)
+		heights.Append(std::isnan(height) ? Json() : Rounded(height));
 	out.Set("Heights", std::move(heights));
 	return out;
 }

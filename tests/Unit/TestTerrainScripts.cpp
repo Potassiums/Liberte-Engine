@@ -1,11 +1,8 @@
 // What scripts and plugins do with the ground of a game: ask how it is, dig in it, and get it back as it was.
 #include "Engine/Terrain/GameTerrains.h"
 #include "Engine/Terrain/GroundFile.h"
-#include "Engine/Terrain/HeightGrid.h"
 #include "Unit/ScriptFixture.h"
 
-#include <algorithm>
-#include <cmath>
 #include <stdexcept>
 
 TEST_SUITE_BEGIN("TerrainScripts");
@@ -59,12 +56,6 @@ struct Landed : Scripted // A game with a terrain "Land" and an entity "Thing", 
 };
 
 #define CHECK_TRUE(line) CHECK_EQ(WriteJson(stage.Ask(line), JsonStyle::Compact), "true")
-
-PlacedGround Placed(const Ground& ground, const Transform& place, float spacing = 1)
-{
-	const mat4 world = WorldFromCells(Terrain{.Spacing = spacing}, ground, LocalMatrix(place));
-	return {std::make_shared<const Ground>(ground), world, glm::inverse(world)};
-}
 
 } // namespace
 
@@ -267,49 +258,37 @@ return Thing)");
 	CHECK(*left[0] == *left[1]);
 }
 
-TEST_CASE("The terrain of a game has its very edges in a grid of heights, wherever it lies")
+TEST_CASE("Heights are asked for and set where one of several terrains lies")
 {
-	const Ground ground = MakeSlope();
-	for (int i = 0; i < 200; i++)
-	{
-		const vec3 at(static_cast<float>(i) * 7.37f + 0.1f, 0, static_cast<float>(i) * -3.19f - 0.3f);
-		const PlacedGround placed = Placed(ground, {.Position = at}, 0.7f);
-		const float half = 64 * 0.7f;
-		HeightGrid grid{.Low = {at.x - half, at.z - half}, .High = {at.x + half, at.z + half}, .Size = {5, 3}};
-		ReadHeights(grid, placed);
-		REQUIRE_EQ(grid.Heights.size(), 15);
-		INFO(i);
-		for (size_t k = 0; k < grid.Heights.size(); k++)
-			CHECK(grid.Heights[k] == doctest::Approx(static_cast<float>(k % 5) * 8 - 16).epsilon(0.001));
-	}
+	Landed stage;
+	const AssetId flat = stage.Make("Flat", Ground({2, 1}));
+	stage.PutTerrain("Cave", flat, {.Position = {0, -40, 0}});
+	stage.PutTerrain("Sky", flat, {.Position = {0, 60, 0}});
+	stage.Play();
+	// The nearest to the middle between the corners, or the one that is given.
+	CHECK_TRUE("Terrain.Heights(Vec3(-4, 0, 0), Vec3(4, 0, 9), 2, 2)[2] == 1");
+	CHECK_TRUE("Terrain.Heights(Vec3(-4, 50, 0), Vec3(4, 50, 9), 2, 2)[2] == 60");
+	CHECK_TRUE(
+		"Terrain.SetHeights(Vec3(-4, -30, 0), Vec3(4, -30, 9), 2, { 5, 5, 5, 5 }) and "
+		"Terrain.HeightAt(Vec3(0), World.Find('Cave')) == 5 and Terrain.HeightAt(Vec3(0), World.Find('Land')) == 0");
+	CHECK_TRUE("Terrain.Heights(Vec3(-4, 0, 0), Vec3(4, 0, 9), 2, 2, World.Find('Sky'))[2] == 60");
+	// Without one it is the first in the outliner, and that is Land.
+	CHECK_TRUE("Terrain.Size() == Vec2(128, 128) and World.With('Terrain')[1].Name == 'Land'");
+	CHECK_TRUE("World.Find('Land'):Copy() return Terrain.Size() == Vec2(128, 128)");
+	// What is about to go is not there any more.
+	CHECK_TRUE("for _, each in ipairs(World.FindAll('Land*')) do each:Destroy() end "
+			   "return Terrain.Size() == Vec2(256, 128) and Terrain.HeightAt(Vec3(0, 0, 0)) == 5 and "
+			   "Terrain.Raise(Vec3(0, 0, 0), 5, 2) and math.abs(Terrain.HeightAt(Vec3(0, 0, 0)) - 7) < 1e-3");
 }
 
-TEST_CASE("Heights are set in the world, however the terrain is turned, stretched or tilted")
+TEST_CASE("Many weak strokes in one step come out even")
 {
-	const HeightGrid even{.Low = {85, -20}, .High = {115, 10}, .Size = {2, 2}, .Heights = {20, 20, 20, 20}};
-	const vec3 middle(100, 0, -5), beside(100, 0, 20);
-	const Ground flat({1, 1});
-	for (const Transform& place : {
-			 Transform{.Position = {100, 7, -5}},
-			 Transform{.Position = {100.1f, 7, -5.3f},
-				 .Rotation = glm::angleAxis(glm::radians(30.0f), vec3(0, 1, 0)),
-				 .Scale = {2, 3, 1.5f}},
-			 Transform{.Position = {100, 7, -5}, .Scale = {-1, 1, 1}},
-			 Transform{.Position = {100, 7, -5}, .Rotation = glm::angleAxis(glm::radians(20.0f), vec3(0, 0, 1))},
-		 })
-	{
-		const PlacedGround before = Placed(flat, place);
-		PlacedGround after = before;
-		after.Cells = std::make_shared<const Ground>(WithHeightsOf(before, even));
-		CHECK_EQ(after.PlaceAt(middle)->y, doctest::Approx(20).epsilon(1e-4));
-		CHECK_EQ(after.PlaceAt(beside)->y, doctest::Approx(before.PlaceAt(beside)->y).epsilon(1e-4));
-	}
-	// Between numbers that go up and down it is round, without a corner at any of them.
-	HeightGrid waves{.Low = {0, 0}, .High = {4, 1}, .Size = {5, 2}, .Heights = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0}};
-	const auto slopeAt = [&](float x) { return (*waves.HeightAt({x + 0.1f, 0.5f}) - *waves.HeightAt({x, 0.5f})) * 10; };
-	CHECK_EQ(*waves.HeightAt({2.5f, 0.5f}), doctest::Approx(0.5));
-	CHECK_LT(std::abs(slopeAt(1.9f) - slopeAt(2.0f)), 0.7f); // Straight lines would turn by 2.
-	CHECK_FALSE(waves.HeightAt({4.1f, 0.5f}));
+	Landed stage;
+	stage.Play();
+	// Less than half of a 255th each. If all of them rounded alike, most cells would get nothing.
+	stage.Run("for i = 1, 50 do Terrain.Paint(Vec3(0, 0, -20), 6, 3, 0.0016) end");
+	CHECK_TRUE("for x = -2, 1 do for z = -22, -19 do local share = Terrain.SharesAt(Vec3(x + 0.5, 0, z + 0.5))[3] "
+			   "if share < 5 / 255 or share > 40 / 255 then return share end end end return true");
 }
 
 TEST_CASE("Plugins reach the ground through an interface that catches their mistakes")

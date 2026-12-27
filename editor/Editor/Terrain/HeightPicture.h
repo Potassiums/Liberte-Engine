@@ -1,7 +1,7 @@
 #pragma once
 // Pictures that say how high the land is, as other programs make them: black is the lowest place, white the highest.
 #include "Engine/Core/Image.h"
-#include "Engine/Terrain/Brush.h"
+#include "Engine/Terrain/HeightGrid.h"
 
 namespace Engine::Editor
 {

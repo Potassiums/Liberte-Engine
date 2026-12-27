@@ -144,15 +144,25 @@ std::optional<vec3> PlacedGround::PlaceAt(vec3 world) const
 	const vec3 up(CellsFromWorld[1]); // What up in the world is on the ground.
 	if (up.x == 0 && up.z == 0)
 	{
-		const vec3 at(CellsFromWorld * vec4(world, 1));
-		const std::optional<float> height = Cells->HeightAt({at.x, at.z});
-		return height ? std::optional(vec3(WorldFromCells * vec4(at.x, *height, at.z, 1))) : std::nullopt;
+		const vec3 there(CellsFromWorld * vec4(world, 1));
+		const vec2 at = glm::clamp(vec2(there.x, there.z), vec2(0), vec2(Cells->Cells()));
+		if (glm::any(glm::greaterThan(glm::abs(vec2(there.x, there.z) - at), vec2(EdgeSlack))))
+			return {};
+		const std::optional<float> height = Cells->HeightAt(at);
+		return height ? std::optional(vec3(WorldFromCells * vec4(at.x, *height, at.y, 1))) : std::nullopt;
 	}
 	// It is tilted: from the side that it is seen from, down through it.
 	const Bounds box = Box();
 	const bool isUpright = up.y > 0;
-	const vec3 from(world.x, isUpright ? box.Max.y + 1 : box.Min.y - 1, world.z);
-	const std::optional<GroundHit> hit = CastRay({from, vec3(0, isUpright ? -1 : 1, 0)});
+	const auto cast = [&](vec2 at)
+	{ return CastRay({{at.x, isUpright ? box.Max.y + 1 : box.Min.y - 1, at.y}, vec3(0, isUpright ? -1 : 1, 0)}); };
+	const vec2 at(world.x, world.z);
+	std::optional<GroundHit> hit = cast(at);
+	if (const vec2 inwards = vec2(box.Center().x, box.Center().z) - at; !hit && inwards != vec2(0))
+	{
+		const float cell = std::min(glm::length(vec3(WorldFromCells[0])), glm::length(vec3(WorldFromCells[2])));
+		hit = cast(at + glm::normalize(inwards) * (EdgeSlack * cell));
+	}
 	return hit ? std::optional(hit->Place) : std::nullopt;
 }
 

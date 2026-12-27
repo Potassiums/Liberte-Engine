@@ -1,6 +1,7 @@
 // What brushes, the generator and grids of heights make of a ground, wherever and however it lies in the world.
 #include "Engine/Terrain/Brush.h"
 #include "Engine/Terrain/Generate.h"
+#include "Engine/Terrain/HeightGrid.h"
 #include "Engine/World/Transform.h"
 
 #include <doctest/doctest.h>
@@ -506,6 +507,17 @@ TEST_CASE("Between the heights of a grid the land is smooth and never beyond the
 	const float before = hill.At({1.99f, 0}), top = hill.At({2, 0}), after = hill.At({2.01f, 0});
 	CHECK_LT(std::abs((top - before) - (after - top)), 0.002f);
 	CHECK_GT(top - before, 0.01f);
+	// Level land beside a hill does not sink at the hill's foot.
+	const HeightGrid plain{3, {0, 0, 20}};
+	for (float x = 0; x <= 1; x += 0.1f)
+		CHECK_EQ(plain.At({x, 0}), 0);
+	// Where one is missing nothing is known, but for the others themselves.
+	const HeightGrid open{4, {1, 2, std::numeric_limits<float>::quiet_NaN(), 5}};
+	CHECK_EQ(open.At({0.5f, 0}), doctest::Approx(1.5));
+	CHECK_EQ(open.At({1, 0}), 2);
+	CHECK(std::isnan(open.At({1.5f, 0})));
+	CHECK(std::isnan(open.At({2, 0})));
+	CHECK_EQ(open.At({3, 0}), 5);
 }
 
 TEST_CASE("Heights are laid over a rectangle in the world, from -X to +X and from -Z to +Z")
@@ -540,6 +552,57 @@ TEST_CASE("Heights are laid over a rectangle in the world, from -X to +X and fro
 	CHECK_EQ(whole.CornerAt({128, 0}), 3);
 	CHECK_EQ(whole.CornerAt({64, 128}), 12);
 	CHECK(PutHeights(PlaceAs(hills), heights, {5, 5}, {5, 9}).HasSameBlocks(hills)); // No rectangle at all.
+}
+
+TEST_CASE("Heights laid over a tilted ground are there when they are read again")
+{
+	const mat4 places[] = {LocalMatrix({.Position = {100, 7, -5}, .Rotation = FromEulerDegrees({0, 0, 20})}),
+		LocalMatrix({.Position = {100, 7, -5}, .Rotation = FromEulerDegrees({-15, 40, 10}), .Scale = {-1, 1.5f, 1}})};
+	// Rising by 20 m from -X to +X, and another 6 m from -Z to +Z.
+	const HeightGrid slope{2, {0, 20, 6, 26}};
+	for (const mat4& place : places)
+	{
+		INFO("place ", &place - places);
+		const PlacedGround ground = PlaceAs(Ground({1, 1}), place);
+		const PlacedGround after = With(ground, PutHeights(ground, slope, {85, -20}, {115, 10}));
+		const HeightGrid read = ReadHeights(after, {90, -15}, {110, 5}, 5, 3);
+		REQUIRE_EQ(read.Rows(), 3);
+		for (int z = 0; z < 3; z++)
+			for (int x = 0; x < 5; x++)
+			{
+				const float wanted =
+					20 * (static_cast<float>(5 + 5 * x) / 30) + 6 * (static_cast<float>(5 + 10 * z) / 30);
+				CHECK_EQ(read.Heights[static_cast<size_t>(z) * 5 + static_cast<size_t>(x)],
+					doctest::Approx(wanted).epsilon(1e-3));
+			}
+		CHECK_EQ(after.PlaceAt({100, 0, 35})->y, doctest::Approx(ground.PlaceAt({100, 0, 35})->y).epsilon(1e-4));
+	}
+	// One that stands like a wall has no heights that could be set.
+	const PlacedGround wall = PlaceAs(Ground({1, 1}), LocalMatrix({.Rotation = FromEulerDegrees({90, 0, 0})}));
+	CHECK(PutHeights(wall, slope, {-20, -20}, {20, 20}).HasSameBlocks(*wall.Cells));
+	CHECK(PutHeights(wall, slope).HasSameBlocks(*wall.Cells));
+}
+
+TEST_CASE("A terrain has its very edges in what is read, wherever it lies")
+{
+	for (int i = 0; i < 200; i++)
+	{
+		const vec3 at(static_cast<float>(i) * 7.37f + 0.1f, 0, static_cast<float>(i) * -3.19f - 0.3f);
+		for (const vec3 turn : {vec3(0), vec3(0, 90, 0), vec3(0, -90, 0), vec3(0, 180, 0), vec3(8, 0, 0)})
+			for (const float spacing : {0.5f, 0.7f, 1.0f, 3.0f})
+			{
+				const Transform transform{.Position = at, .Rotation = FromEulerDegrees(turn)};
+				const PlacedGround ground = PlaceAs(Ground({1, 2}), LocalMatrix(transform), spacing);
+				const Bounds box = ground.Box();
+				const HeightGrid read = ReadHeights(ground, {box.Min.x, box.Min.z}, {box.Max.x, box.Max.z}, 3, 3);
+				INFO("place ", i, ", turned ", turn.x, " ", turn.y, ", spacing ", spacing);
+				CHECK(std::ranges::none_of(read.Heights, [](float height) { return std::isnan(height); }));
+			}
+	}
+	// But not more than its edges.
+	const PlacedGround ground = PlaceAs(Ground({1, 1}));
+	CHECK(ground.PlaceAt({64.005f, 0, 0}));
+	CHECK_FALSE(ground.PlaceAt({64.02f, 0, 0}));
 }
 
 TEST_CASE("Generated hills are the same on every computer, as high as asked for and without seams")

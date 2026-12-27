@@ -5,15 +5,19 @@
 #include "Engine/PluginApi/TerrainView.h"
 #include "Engine/World/World.h"
 
+#include <functional>
+
 namespace Engine
 {
 
 class GameTerrains final : public TerrainAccess
 {
 public:
-	GameTerrains(World& world, AssetView& assets)
+	// `isGoing`: which ones are about to be destroyed. They are only used if they are given.
+	GameTerrains(World& world, AssetView& assets, std::function<bool(Entity)> isGoing = {})
 		: m_World(world),
-		  m_Assets(assets)
+		  m_Assets(assets),
+		  m_IsGoing(std::move(isGoing))
 	{
 	}
 
@@ -25,7 +29,7 @@ public:
 	// The one that is given, wherever the place is, because a brush beside it may still reach it. Otherwise the nearest
 	// one with ground straight below or above the place.
 	std::optional<Found> Find(const vec3& place, Entity terrain) const;
-	std::optional<Found> FindFirst() const; // Of the whole world.
+	std::optional<Found> FindFirst() const; // In the order of the outliner.
 	// From now on this is its ground for as long as the scene is played. False: it is what it has already.
 	bool Put(const Found& found, Ground ground);
 
@@ -41,6 +45,7 @@ private:
 
 	World& m_World;
 	AssetView& m_Assets;
+	std::function<bool(Entity)> m_IsGoing;
 };
 
 } // namespace Engine

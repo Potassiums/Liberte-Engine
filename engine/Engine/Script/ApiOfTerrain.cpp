@@ -15,7 +15,8 @@ namespace
 
 GameTerrains TerrainsOf(const ScriptCall& call)
 {
-	return {call.Game().Content(), call.Game().Assets()};
+	const ScriptGame& game = call.Game();
+	return {game.Content(), game.Assets(), [&game](Entity entity) { return game.IsGoing(entity); }};
 }
 
 // None: the nearest one is meant.
@@ -53,7 +54,11 @@ std::optional<bool> Change(const ScriptCall& call, const vec3& place, const std:
 	return found ? std::optional(terrains.Put(*found, change(found->Placed))) : std::nullopt;
 }
 
-HeightGrid GridOf(const ScriptCall& call, const vec3& from, const vec3& to, int columns, int rows)
+struct Rectangle
+{
+	vec2 Low{0.0f}, High{0.0f};
+};
+Rectangle RectangleOf(const ScriptCall& call, const vec3& from, const vec3& to, int columns, int rows)
 {
 	if (columns < 2 || rows < 2)
 		FailScript("there have to be 2 columns and 2 rows or more, because the outer ones lie on the edges");
@@ -65,8 +70,7 @@ HeightGrid GridOf(const ScriptCall& call, const vec3& from, const vec3& to, int 
 			"from and to have to be two corners of a rectangle as seen from above, so both x and z have to differ");
 	LuaHooks::Count(call.L, columns * rows);
 	return {.Low = {std::min(from.x, to.x), std::min(from.z, to.z)},
-		.High = {std::max(from.x, to.x), std::max(from.z, to.z)},
-		.Size = {columns, rows}};
+		.High = {std::max(from.x, to.x), std::max(from.z, to.z)}};
 }
 
 std::vector<float> HeightsAt(lua_State* L, int index, size_t count)
@@ -140,13 +144,14 @@ void AddTerrainApi(ApiBuilder& api)
 			return vec2(found->Placed.Cells->Cells()) * vec2(glm::length(vec3(world[0])), glm::length(vec3(world[2])));
 		});
 	api.Function("Heights", {"from", "to", "columns", "rows", "terrain"},
-		   "Many heights at once, over a rectangle between two corners of which y does not count: a list, row by row "
-		   "from -Z to +Z, each from -X to +X, with the outer ones on the edges. False where there is no ground. At "
-		   "most 65536 numbers. The terrain is the one in the middle between the corners.",
+		   "Many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each from -X "
+		   "to +X, with the outer ones on the edges. False where there is no ground. At most 65536 numbers. Without a "
+		   "terrain it is the one whose ground is nearest to the middle between the corners, and only for that their y "
+		   "counts.",
 		   [](ScriptCall& call, const vec3& from, const vec3& to, int columns, int rows,
 			   const std::optional<LivingEntity>& terrain)
 		   {
-			   HeightGrid grid = GridOf(call, from, to, columns, rows);
+			   const Rectangle where = RectangleOf(call, from, to, columns, rows);
 			   const std::optional<GameTerrains::Found> found =
 				   TerrainsOf(call).Find((from + to) * 0.5f, ChosenOf(call, terrain));
 			   if (!found)
@@ -154,7 +159,7 @@ void AddTerrainApi(ApiBuilder& api)
 				   lua_pushnil(call.L);
 				   return Results{1};
 			   }
-			   ReadHeights(grid, found->Placed);
+			   const HeightGrid grid = ReadHeights(found->Placed, where.Low, where.High, columns, rows);
 			   lua_createtable(call.L, static_cast<int>(grid.Heights.size()), 0);
 			   for (size_t i = 0; i < grid.Heights.size(); i++)
 			   {
@@ -221,14 +226,15 @@ void AddTerrainApi(ApiBuilder& api)
 			const PaintStroke stroke{.Way = WayOf(place, radius),
 				.Layer = layer - 1,
 				.Amount = strength.value_or(1),
-				.Seed = static_cast<int>(call.Game().StepNumber() % 1'000'000)};
+				.Seed = call.Game().NextStroke()};
 			ExpectShare(stroke.Amount, "strength");
 			return Change(call, place, terrain, [&](const PlacedGround& ground) { return Paint(ground, stroke); });
 		});
 	api.Function("SetHeights", {"from", "to", "columns", "heights", "terrain"},
 		   "Gives the ground a form by numbers, in the order of Heights: they lie over the rectangle between two "
 		   "corners, with as many to each row as there are columns, and between them it runs smoothly. So few of them "
-		   "make wide hills. False: there it stays as it is. Answers like Raise.",
+		   "make wide hills. False: there it stays as it is. Without a terrain it is the one that Heights would read. "
+		   "Answers like Raise.",
 		   [](ScriptCall& call, const vec3& from, const vec3& to, int columns, LuaTable heights,
 			   const std::optional<LivingEntity>& terrain)
 		   {
@@ -239,11 +245,11 @@ void AddTerrainApi(ApiBuilder& api)
 			   if (columns >= 2 && count % static_cast<size_t>(columns) != 0)
 				   FailScript(std::format(
 					   "heights has {} numbers, which does not come out even with {} in each row", count, columns));
-			   HeightGrid grid = GridOf(
+			   const Rectangle where = RectangleOf(
 				   call, from, to, columns, columns >= 2 ? static_cast<int>(count / static_cast<size_t>(columns)) : 0);
-			   grid.Heights = HeightsAt(call.L, heights.Index, count);
+			   const HeightGrid grid{.Columns = columns, .Heights = HeightsAt(call.L, heights.Index, count)};
 			   return Change(call, (from + to) * 0.5f, terrain,
-				   [&](const PlacedGround& ground) { return WithHeightsOf(ground, grid); });
+				   [&](const PlacedGround& ground) { return PutHeights(ground, grid, where.Low, where.High); });
 		   })
 		.Parameters[3]
 		.Type = "list of number";

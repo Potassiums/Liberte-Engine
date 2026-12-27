@@ -82,6 +82,9 @@ struct PlacedGround
 	mat4 WorldFromCells{1.0f};           // x and z in cells and y in metres, to the world.
 	mat4 CellsFromWorld{1.0f};
 
+	// Whoever asks for a whole terrain asks for its very edge, which rounding may put beside it. By so many cells it
+	// may.
+	static constexpr float EdgeSlack = 0.01f;
 	// The place on the ground straight below or above one in the world. None: it is not over it.
 	std::optional<vec3> PlaceAt(vec3 world) const;
 	// Which way is up from the ground there, of length 1.

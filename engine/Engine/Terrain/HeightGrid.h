@@ -1,6 +1,8 @@
 #pragma once
-// Heights in rows and columns over an upright rectangle of the world, however the terrain lies in it: how whole
-// landscapes come in and go out as numbers.
+// Heights in rows and columns: how whole landscapes come in and go out as numbers.
+//
+// They lie over an upright rectangle of the world, however the terrain lies in it. The first row is that at -Z, and the
+// first number of each that at -X. The outer ones lie right on the edges.
 #include "Engine/Terrain/Terrain.h"
 
 namespace Engine
@@ -8,21 +10,24 @@ namespace Engine
 
 struct HeightGrid
 {
-	static constexpr int Most = 65'536; // Numbers in one, so that nobody waits long for it.
+	static constexpr int Most = 65'536; // Numbers in one of a script or a command, so that nobody waits long for it.
 
-	// The corners at -X -Z and at +X +Z: the first and the last number lie right on them. Low is less than High.
-	vec2 Low{0.0f}, High{1.0f};
-	ivec2 Size{2};              // How many along +X and along +Z. At least 2 each.
+	int Columns = 0;
 	std::vector<float> Heights; // Row by row. No number (NaN): nothing is known there.
 
-	vec2 PlaceOf(ivec2 at) const { return glm::mix(Low, High, vec2(at) / vec2(Size - 1)); }
-	// On a smooth surface through all of them. None beside the rectangle, and where one of the four around is missing.
-	std::optional<float> HeightAt(vec2 place) const;
+	int Rows() const { return Columns > 0 ? static_cast<int>(Heights.size() / static_cast<size_t>(Columns)) : 0; }
+	// Smooth, but never higher or lower than the heights around it, so what is level stays level. The first one is at
+	// 0, 0 and the last one at Columns - 1, Rows - 1. Beyond the edge: as at the edge. No number: one of the four
+	// around is missing.
+	float At(vec2 place) const;
 };
 
-// Fills in how high the ground is there, straight below or above.
-void ReadHeights(HeightGrid& grid, const PlacedGround& ground);
-// The ground with those heights. What the grid says nothing about stays as it is.
-Ground WithHeightsOf(const PlacedGround& ground, const HeightGrid& grid);
+// How high the ground is there, straight below or above. A single row or column lies in the middle.
+HeightGrid ReadHeights(const PlacedGround& ground, vec2 from, vec2 to, int columns, int rows);
+// The ground with those heights in the world. Where the grid has no number it stays as it is, and so does all of one
+// that stands like a wall.
+Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights, vec2 from, vec2 to);
+// The same from edge to edge of the ground, along its own sides.
+Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights);
 
 } // namespace Engine

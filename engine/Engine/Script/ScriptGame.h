@@ -91,6 +91,9 @@ public:
 
 	// For an entity that a script makes. It comes from the seed, so that it is the same in every run.
 	EntityId NewId();
+	// Another number for each stroke of a brush, the same in every run. Weak ones that round alike would leave
+	// speckles.
+	int NextStroke() { return m_Strokes = (m_Strokes + 1) % 1'000'000; }
 	void Quit() { m_WantsToQuit = true; }
 	bool WantsToQuit() const { return m_WantsToQuit; }
 
@@ -202,6 +205,7 @@ private:
 	NextScene m_Next;
 	std::vector<ScriptProblem> m_Problems;
 	bool m_WantsToQuit = false;
+	int m_Strokes = 0;
 	bool m_IsBroken = false;
 };
 

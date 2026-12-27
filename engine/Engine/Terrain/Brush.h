@@ -73,23 +73,6 @@ Ground FillLayer(const PlacedGround& ground, int layer, float amount, const Grou
 Ground Level(const PlacedGround& ground, float height);    // Flat, at a height in the world.
 Ground SmoothAll(const PlacedGround& ground, float scale); // As SculptStroke's Scale.
 
-// Heights at evenly spaced places, row by row, and what lies between them.
-struct HeightGrid
-{
-	int Columns = 0;
-	std::vector<float> Heights;
-
-	int Rows() const { return Columns > 0 ? static_cast<int>(Heights.size() / static_cast<size_t>(Columns)) : 0; }
-	// Smooth, but never higher or lower than the heights around it, so what is level stays level. The first one is at
-	// 0, 0 and the last one at Columns - 1, Rows - 1. Beyond the edge: as at the edge.
-	float At(vec2 place) const;
-};
-// Heights in the world, stretched over an upright rectangle from one place in the world to another. The first row is
-// that at -Z, and the first column that at -X.
-Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights, vec2 from, vec2 to);
-// The same from edge to edge of the ground, along its own sides.
-Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights);
-
 // How cells and metres go together where a ground lies turned, tilted, mirrored or stretched. Only for as long as the
 // ground it is made for.
 class GroundScale

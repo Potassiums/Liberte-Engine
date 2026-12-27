@@ -30,6 +30,8 @@ std::optional<GameTerrains::Found> GameTerrains::Find(const vec3& place, Entity 
 	m_World.Each<Terrain>(
 		[&](Entity entity, const Terrain& component)
 		{
+			if (m_IsGoing && m_IsGoing(entity))
+				return;
 			std::optional<Found> found = Place(entity, component);
 			const std::optional<vec3> ground = found ? found->Placed.PlaceAt(place) : std::nullopt;
 			if (!ground || !(std::abs(ground->y - place.y) < least))
@@ -42,14 +44,12 @@ std::optional<GameTerrains::Found> GameTerrains::Find(const vec3& place, Entity 
 
 std::optional<GameTerrains::Found> GameTerrains::FindFirst() const
 {
-	std::optional<Found> first;
-	m_World.Each<Terrain>(
-		[&](Entity entity, const Terrain& component)
-		{
-			if (!first)
-				first = Place(entity, component);
-		});
-	return first;
+	for (const World::OutlineEntry& entry : m_World.Outline())
+		if (const Terrain* component = m_World.TryGet<Terrain>(entry.At);
+			component && !(m_IsGoing && m_IsGoing(entry.At)))
+			if (std::optional<Found> found = Place(entry.At, *component))
+				return found;
+	return {};
 }
 
 bool GameTerrains::Put(const Found& found, Ground ground)

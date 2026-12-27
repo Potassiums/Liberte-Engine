@@ -195,6 +195,24 @@ What is where, as of the last step of the physics.
 | `Physics.CastShape(shape: Collider, from: Vec3, direction: Vec3, length: number, options?: PhysicsOptions): Hit?` | The same for a shape that is moved along: { Shape = "Sphere", Radius = 0.5 }, as in a Collider. What it lies in at the start is hit at a Distance of 0. |
 | `Physics.Overlap(shape: Collider, at: Vec3, options?: PhysicsOptions): list of Entity` | A list of everything that a shape would touch there. |
 
+## Terrain
+
+The ground of a Terrain. Every function takes the one whose ground is nearest, straight below or above the place, or the entity given as the last argument, and gives nil where there is no ground. Layers are counted from 1 to 4. What is changed is seen at once, lasts until the scene is loaded anew and is never saved.
+
+| | |
+|---|---|
+| `Terrain.HeightAt(place: Vec3, terrain?: Entity): number?` | How high the ground lies there, in the world: transform.Position = place:With{ y = Terrain.HeightAt(place) }. |
+| `Terrain.NormalAt(place: Vec3, terrain?: Entity): Vec3?` | Which way is up from the ground there, of length 1: its y is 1 where it is flat and less the steeper it is. |
+| `Terrain.LayerAt(place: Vec3, terrain?: Entity): integer?` | The layer that is painted there more than any other: for footsteps. |
+| `Terrain.SharesAt(place: Vec3, terrain?: Entity): list of number?` | How much of each of the four layers is painted there: four numbers, together 1. |
+| `Terrain.Size(terrain?: Entity): Vec2?` | How many metres it is wide along its own X and along its own Z. Without an argument that of the first one there is. Its entity stands in the middle. |
+| `Terrain.Heights(from: Vec3, to: Vec3, columns: integer, rows: integer, terrain?: Entity): list of number?` | Many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each from -X to +X, with the outer ones on the edges. False where there is no ground. At most 65536 numbers. Without a terrain it is the one whose ground is nearest to the middle between the corners, and only for that their y counts. |
+| `Terrain.Raise(place: Vec3, radius: number, metres: number, falloff?: number, terrain?: Entity): boolean?` | Raises the ground, or digs with less than 0 metres: so much in the middle, and less towards the radius. falloff is the part of the radius over which it gets less: 0 is a pit with upright walls, 1 a round bowl, and 0.5 without it. Gives back whether the ground is another one now. |
+| `Terrain.Flatten(place: Vec3, radius: number, height: number, strength?: number, terrain?: Entity): boolean?` | Brings the ground to a height in the world, so that something can stand on it. With a strength below 1 only that part of the way, for what happens little by little. Answers like Raise. |
+| `Terrain.Smooth(place: Vec3, radius: number, strength?: number, terrain?: Entity): boolean?` | Takes away bumps that are narrower than a quarter of the radius. Answers like Raise. |
+| `Terrain.Paint(place: Vec3, radius: number, layer: integer, strength?: number, terrain?: Entity): boolean?` | Paints a layer, 1 to 4: tracks, ash around a fire. With a strength below 1 it only goes that part of the way from what is there. Answers like Raise. |
+| `Terrain.SetHeights(from: Vec3, to: Vec3, columns: integer, heights: list of number, terrain?: Entity): boolean?` | Gives the ground a form by numbers, in the order of Heights: they lie over the rectangle between two corners, with as many to each row as there are columns, and between them it runs smoothly. So few of them make wide hills. False: there it stays as it is. Without a terrain it is the one that Heights would read. Answers like Raise. |
+
 ## Sound
 
 Sounds that are played by themselves. What an entity always has with it is a SoundSource.
@@ -624,7 +642,7 @@ Makes the entity solid. It is a part of the Body on it or above it; without one 
 
 | Field | Type | |
 |---|---|---|
-| `Shape` | "Box", "Sphere", "Capsule", "Polygon", "Tiles", "Convex" or "Mesh" |  |
+| `Shape` | "Box", "Sphere", "Capsule", "Polygon", "Tiles", "Convex", "Mesh" or "Terrain" |  |
 | `Center` | Vec3 in m | From the entity |
 | `Size` | Vec3, at least 0.001 m | From side to side of a Box. Of a Polygon and of Tiles only Z counts: how thick they are. A flat scene does not ask for Z |
 | `Radius` | number, at least 0.001 m |  |
@@ -633,7 +651,7 @@ Makes the entity solid. It is a part of the Body on it or above it; without one 
 | `Mesh` | Mesh | What it is made from: a simple mesh can stand in for a detailed one. Null: what the entity shows, together with all below it that has no Collider, Body or Character of its own, so that one collider makes a whole model solid. What bones move is left out |
 | `Friction` | number, 0 to 10 | 0: like ice, 1: like rubber. Of two that touch, the root of both multiplied counts |
 | `Bounce` | number, 0 to 1 | 0: it stays down, 1: it springs back as fast as it came. Of two that touch, the greater one counts |
-| `IsTrigger` | boolean | It stops nothing and only tells what is in it: for coins, doors and the ends of levels. A Mesh tells only what touches its triangles, not what is inside |
+| `IsTrigger` | boolean | It stops nothing and only tells what is in it: for coins, doors and the ends of levels. A Mesh tells only what touches its triangles, not what is inside, and a Terrain cannot be one |
 | `IsOneWay` | boolean | It carries what comes from above, the way of its Y, and lets everything else through: for platforms that one can jump up to from below |
 | `Layer` | string | One of the project's CollisionLayers, which say what passes through what. Empty: it meets everything |
 
@@ -942,6 +960,20 @@ Puts the Boxes right below this one side by side or one below the other, in the 
 | `Spread` | "Start", "Middle", "End" or "Apart" | Where they lie along the direction if there is room left over |
 | `PerLine` | integer, 0 to 1000 | After so many the next line begins. 0: all are in one |
 
+### Terrain
+
+Hills and valleys as wide as a level, painted with four layers. It lies around its entity, which is in its middle at height 0. Terrain.Create makes one with its ground, Terrain.Sculpt and Terrain.Paint change it.
+
+| Field | Type | |
+|---|---|---|
+| `Ground` | Terrain | The heights and what is painted: a .terrain file. Two terrains with the same one change together |
+| `Spacing` | number, 0.05 to 100 m | How wide a cell is. Less makes finer hills on a smaller terrain |
+| `Detail` | number, 0.75 to 4 | How far away it is still drawn in full detail. Twice as much costs about four times as much |
+| `Layer1` | TerrainLayer | What a new ground is of everywhere |
+| `Layer2` | TerrainLayer |  |
+| `Layer3` | TerrainLayer |  |
+| `Layer4` | TerrainLayer |  |
+
 ### TileMap
 
 Draws frames of a texture in cells beside each other: the ground and the walls of a level. TileMap.Write, Paint, Fill and Flood put them there, TileMap.Read tells what is there.
@@ -1069,6 +1101,18 @@ Script.SetValues writes them.
 | `X` | number in m |  |
 | `Y` | number in m |  |
 | `Z` | number in m |  |
+
+### TerrainLayer
+
+What the ground is like where this layer is painted.
+
+| Field | Type | |
+|---|---|---|
+| `Material` | Material | It is laid over the ground from above. Without one the layer is of one colour. A material's Shader, Mode and Emission do not count here |
+| `Color` | Vec3, 0 to 1 | Without a Material |
+| `Roughness` | number, 0 to 1 | Without a Material. 0: like a mirror. 1: dull |
+| `Size` | number, 0.01 to 10000 m | After so much ground the pictures of the Material begin anew |
+| `Friction` | number, 0 to 10 | For what stands or rolls on it, if a Collider of shape Terrain makes it solid |
 
 ### TileChunk
 
