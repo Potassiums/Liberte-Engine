@@ -551,7 +551,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	const auto high = Heights(how);
 	const auto [low, top] = std::minmax_element(high.begin(), high.end());
 	if (*low < 0 && *top > 0)
-		return Error{"the corners have to go all out or all in"};
+		return Error{"the corners all have to move out or all in"};
 	if ((*low == 0 && *top == 0) || (*low < 0 && mesh.IsEmpty()))
 		return false;
 	if (const Result<void> good = CheckBody(mesh); !good)
@@ -572,9 +572,8 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	changed.Group = out.FreeGroup();
 	for (const Block& b : BlocksOf(grid, p, how))
 		if (!Carve(out, b, *top > 0 ? Joining::Unite : Joining::Subtract, changed.Group, changed) || !IsClosed(out))
-			return Error{
-				"this push could not be worked out, so nothing was changed. Try it a cell longer or shorter, or with "
-				"another size of cell"};
+			return Error{"this shape could not be calculated, so nothing was changed. Try one cell more or less, or "
+						 "another cell size"};
 	if (!changed.Any)
 		return false;
 	for (size_t i = changed.From; i < out.Triangles.size(); i++)

@@ -158,14 +158,14 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A collider is fitted to meshes, also to those
 
 	const std::string empty = Make("Empty", R"({"Transform": {}})");
 	const std::string both = With(R"({"Entities": [$1, $2], "Shape": "Sphere"})", {figure, empty});
-	CHECK_EQ(FailureOf("Collider.Fit", both),
-		"\"Empty\" shows nothing that a Collider could be fitted to. Component.Set gives it any size");
+	CHECK_EQ(FailureOf("Collider.Fit", both), "\"Empty\" has nothing visible that a Collider could be fitted to. "
+											  "Component.Set can give the Collider any size");
 	CHECK_EQ(Get<Collider>(figure).Shape, ColliderShape::Capsule); // All of them or none.
 	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1], "Shape": "Polygon"})", {figure}))
-			  .find("has no sprite that a Polygon could go around") != std::string::npos);
+			  .find("has no sprite for a Polygon") != std::string::npos);
 	Run("Component.Set",
 		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale": [0, 1, 1]}})", {ball}));
-	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {ball})), "\"Ball\" is scaled to nothing");
+	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {ball})), "\"Ball\" has a scale of 0");
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by part, by its meshes")
@@ -212,22 +212,19 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by p
 	const std::string named = Text();
 	const auto refusal = [&](const std::string& id, const char* shape)
 	{ return FailureOf("Collider.Fit", With(R"({"Entities": [$1], "Shape": ")" + std::string(shape) + "\"}", {id})); };
-	CHECK_EQ(refusal(ground, "Convex"),
-		"\"Ground\" cannot be made solid like this: its mesh is flat, and there is no hull around what has no "
-		"thickness. Take a Mesh or a Box");
+	CHECK_EQ(refusal(ground, "Convex"), "\"Ground\" cannot get this collider: its mesh is flat, and a convex "
+										"hull needs a volume. Use a Mesh or a Box");
 	const std::string bare = Make("Bare", R"({"Transform": {}})");
-	CHECK_EQ(refusal(bare, "Mesh"),
-		"\"Bare\" cannot be made solid like this: its Collider is made from a mesh, but it shows none. Name one in its "
-		"Mesh, or take another Shape");
+	CHECK_EQ(refusal(bare, "Mesh"), "\"Bare\" cannot get this collider: its Collider is made from a mesh, but it "
+									"has no visible mesh. Set its Mesh, or use another Shape");
 	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1], "EachPart": true})", {bare})),
-		"\"Bare\" has no part that shows anything");
+		"\"Bare\" has no visible parts");
 	Run("Edit.Undo");
 	CHECK_EQ(Text(), named);
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {table}));
 	CHECK_EQ(refusal(table, "Mesh"),
-		"\"Table\" cannot be made solid like this: the Body of \"Table\" is Dynamic, and the triangles of a Mesh "
-		"cannot "
-		"fall. Take Convex, with EachPart if it has dents that count, or make the Body Kinematic or Static");
+		"\"Table\" cannot get this collider: the Body of \"Table\" is Dynamic, but the triangles of a Mesh "
+		"cannot fall. Use Convex, with EachPart if the dents matter, or make the Body Kinematic or Static");
 	CHECK_FALSE(Editor->Scene().Has<Collider>(Find(table)));
 }
 
@@ -289,16 +286,16 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 	Run("Edit.Undo");
 
 	set(cart, "Body", R"({"Kind": "Dynamic"})");
-	CHECK_EQ(refusal(),
-		"\"Land\" cannot be made solid like this: the Body of \"Cart\" is Dynamic, and a Terrain cannot fall. Make "
-		"the Body Kinematic or Static, or take it away");
+	CHECK_EQ(refusal(), "\"Land\" cannot get this collider: the Body of \"Cart\" is Dynamic, but a Terrain "
+						"cannot fall. Make the Body Kinematic or Static, or remove it");
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {land}));
 	CHECK(refusal().find("the Body of \"Land\" is Dynamic") != std::string::npos);
 	Run("Edit.Undo");
 	set(cart, "Body", R"({"Kind": "Static"})");
 
 	set(land, "Terrain", R"({"Spacing": 100})");
-	CHECK(refusal().find("its Terrain is 38400 m wide, and it can only be solid up to 32768 m") != std::string::npos);
+	CHECK(
+		refusal().find("its Terrain is 38400 m wide, but a collider can be at most 32768 m wide") != std::string::npos);
 	set(land, "Terrain", R"({"Spacing": 1})");
 	set(cart, "Transform", R"({"Scale": [1, 1, 3]})");
 	set(land, "Transform", R"({"Rotation": [0, 30, 0]})");
@@ -306,9 +303,8 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 	set(land, "Transform", R"({"Rotation": [0, 0, 0]})");
 
 	const std::string rules = Make("Rules", R"({"PhysicsRules": {"IsFlat": true}})");
-	CHECK_EQ(refusal(),
-		"\"Land\" cannot be made solid like this: its Collider is a Terrain, which has no place in a flat scene. Take "
-		"Tiles or a Polygon");
+	CHECK_EQ(refusal(), "\"Land\" cannot get this collider: its Collider is a Terrain, which cannot be used in a "
+						"flat scene. Use Tiles or a Polygon");
 	set(rules, "PhysicsRules", R"({"IsFlat": false})");
 
 	// It may get its ground later.
@@ -322,7 +318,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 
 	// It has a Collider from now on, and that stays as it is.
 	set(land, "Collider", R"({"IsTrigger": true})");
-	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land})).find("a Terrain has no inside") !=
+	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land})).find("a Terrain has no volume") !=
 		  std::string::npos);
 }
 
@@ -351,7 +347,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "What a joint holds can be read, and why it ho
 		Make("Door", With(R"({"Transform": {}, "Collider": {}, "Joint": {"Other": $1}})", {frame}));
 	const auto read = [&] { return *Run("Physics.Read", With(R"({"Entity": $1})", {door})).Find("Joint"); };
 	CHECK_EQ(read().Find("Problem")->AsString(),
-		"its Joint holds nothing, because neither it nor anything above it has a Body");
+		"its Joint has no effect, because neither it nor any of its parents has a Body");
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {door}));
 	const Json good = read();
 	CHECK_EQ(good.Find("Problem"), nullptr);
@@ -361,7 +357,8 @@ TEST_CASE_FIXTURE(PhysicsFixture, "What a joint holds can be read, and why it ho
 	CHECK_EQ(FailureOf("Component.Set", With(R"({"Entities": [$1], "Component": "Joint",
 		"Values": {"HasLimits": true, "Least": 20, "Most": 90}})",
 											{door})),
-		"Joint: Least has to be 0 or below and Most 0 or above, because 0 is how the two stand when the game begins");
+		"Joint: Least has to be 0 or less and Most 0 or more, because 0 is the position of the two at the start of the "
+		"game");
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then the game")
@@ -391,9 +388,9 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	CHECK_EQ(name(cast(R"(, "SeesTriggers": true)")), "Door");
 	CHECK_EQ(name(Run("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 5, 0]})")), "nothing");
 	CHECK_EQ(FailureOf("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 0, 0], "Layers": ["Sky"]})"),
-		"the project has no CollisionLayer named \"Sky\". It has Ground, Loot");
+		"the project has no CollisionLayer named \"Sky\". The layers are Ground, Loot");
 	CHECK_EQ(FailureOf("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 9, 0]})"),
-		"From and To are the same place, so there is no way between them");
+		"From and To are the same position, so there is no ray between them");
 	const auto countAt = [&](const char* at)
 	{
 		return Run("Physics.Overlap", R"({"At": )" + std::string(at) + R"(, "Size": [0.5, 2.5, 0.5]})")
@@ -438,7 +435,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	Run("Play.Stop");
 	const std::string other = Create("Other");
 	CHECK_EQ(FailureOf("Physics.Read", With(R"({"Entity": $1})", {other})),
-		"\"Other\" has no Body, no Character, no Collider and no Joint");
+		"\"Other\" has no Body, Character, Collider or Joint");
 }
 
 // What is drawn must be what one bumps into: a thin plate just beside the lines meets nothing, and a little farther in

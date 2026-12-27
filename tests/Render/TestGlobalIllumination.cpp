@@ -842,7 +842,7 @@ TEST_CASE("Baked light looks as the live one does, also on a card that traces no
 	const Result<std::unique_ptr<LightBaker>> baker =
 		LightBaker::Begin(*other.Card, *other.Renderer, *other.Scene, other.Scene->IdOf(entity));
 	REQUIRE_FALSE(baker.IsOk());
-	CHECK_NE(baker.GetError().Message.find("traces rays"), std::string::npos);
+	CHECK_NE(baker.GetError().Message.find("with ray tracing"), std::string::npos);
 	CHECK_EQ(other.Errors(), 0);
 }
 

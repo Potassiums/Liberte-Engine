@@ -125,15 +125,15 @@ TEST_CASE_FIXTURE(SpriteFixture, "A level is written as a text, read again and t
 
 	const auto failure = [&](const char* wrong)
 	{ return FailureOf("TileMap.Write", With("{\"Entity\": $1, " + std::string(wrong) + "}", {map})); };
-	CHECK_EQ(failure(R"("Rows": ["#", "#x"], "Legend": {"#": 1})"), "Legend does not say what \"x\" in row 1 is");
+	CHECK_EQ(failure(R"("Rows": ["#", "#x"], "Legend": {"#": 1})"), "Legend does not contain \"x\" from row 1");
 	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": 8})"),
-		"Legend.#: the texture 'Sheet' has no frame 8. By its Sheet it has 8, counted from 0");
+		"Legend.#: the texture 'Sheet' has no frame 8. Its Sheet has 8, numbered from 0");
 	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"##": 1})"),
-		"Legend names \"##\", but each of its names is one letter and no space");
+		"Legend contains \"##\", but each name has to be a single letter and not a space");
 	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": "one"})"),
 		"Legend.#.Frame has to be a whole number from -1 to 16777215, not the text \"one\"");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1, "Width": 3})", {map})),
-		"Width and Height are needed both, or none of them for all of the map");
+		"Width and Height have to be used together. Leave out both for the whole map");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1})", {Create("Tree")})),
 		"\"Tree\" has no TileMap. Component.Add gives it one");
 }
@@ -180,13 +180,13 @@ TEST_CASE_FIXTURE(SpriteFixture, "Tiles are painted, filled in and flooded")
 	Run("TileMap.Paint", With(R"({"Entity": $1, "Cells": [[2, 0]], "Frame": -1})", {map}));
 	Run("TileMap.Fill", With(R"({"Entity": $1, "From": [1, 1], "To": [3, 2], "Frame": -1})", {map}));
 	CHECK_EQ(FailureOf("TileMap.Flood", With(R"({"Entity": $1, "At": [2, 1], "Frame": 1})", {map})),
-		"the empty cells around 2, 1 are not enclosed by tiles: they go on past the map's edge. TileMap.Fill fills a "
-		"rectangle");
+		"the empty cells around 2, 1 are not enclosed by tiles: they continue past the map's edge. TileMap.Fill fills "
+		"a rectangle");
 	CHECK_EQ(FailureOf("TileMap.Flood", With(R"({"Entity": $1, "At": [99, 1], "Frame": 1})", {map})),
-		"the empty cells around 99, 1 are not enclosed by tiles: they go on past the map's edge. TileMap.Fill fills a "
-		"rectangle");
+		"the empty cells around 99, 1 are not enclosed by tiles: they continue past the map's edge. TileMap.Fill fills "
+		"a rectangle");
 	CHECK_EQ(FailureOf("TileMap.Fill", With(R"({"Entity": $1, "From": [0, 0], "To": [9999, 99], "Frame": 1})", {map})),
-		"10000 x 100 cells are more than the 262144 that can be filled at once");
+		"10000 x 100 cells are too many. At most 262144 can be filled at once");
 	// Taking the last one away leaves nothing behind.
 	Run("TileMap.Fill", With(R"({"Entity": $1, "From": [0, 0], "To": [4, 3], "Frame": -1})", {map}));
 	CHECK(Get<TileMap>(map).Chunks.empty());
@@ -263,9 +263,8 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 
 	const std::string full = AddPicture("Full.png", {"###", "###"});
 	CHECK_EQ(FailureOf("Sheet.Cut", With(R"({"Texture": $1})", {full})),
-		"the texture 'Full' has no transparent pixels, so nothing in it tells where a frame ends. Sheet.CellSize cuts "
-		"it "
-		"into cells of one size");
+		"the texture 'Full' has no transparent pixels, so its frames cannot be detected. Sheet.CellSize slices it into "
+		"cells of the same size");
 	CHECK(FailureOf("Sheet.Read", With(R"({"Texture": $1})", {BuiltInMesh("Cube").ToText()})).find("Texture") !=
 		  std::string::npos);
 }
@@ -344,14 +343,15 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
 			R"({"Path": "New.png", "Frames": [{"Rows": ["a"]}, )" + frame + R"(], "Colors": )" + colors + "}");
 	};
 	CHECK_EQ(
-		failure(R"({"Rows": ["b"]})", R"({"a": "#000000"})"), "Frames[1].Rows[0] has a 'b', which is not in Colors");
+		failure(R"({"Rows": ["b"]})", R"({"a": "#000000"})"), "Frames[1].Rows[0] contains 'b', which is not in Colors");
 	CHECK_EQ(failure(R"({"Rows": ["aa"]})", R"({"a": "#000000"})"),
-		"Frames[1].Rows[0] has 2 letters, and not 1 as the first row");
+		"Frames[1].Rows[0] has 2 letters, not 1 like the first row");
 	CHECK_EQ(failure(R"({"Rows": ["a", "a"]})", R"({"a": "#000000"})"),
-		"Frames[1] has 2 rows, but the first one has 1. All have to be of one size");
+		"Frames[1] has 2 rows, but the first one has 1. All frames need the same size");
 	CHECK_EQ(failure(R"({"Rows": ["a"]})", R"({"a": "red"})"),
-		"Colors.a has to be as \"#3b2f2f\", or \"#3b2f2f80\" with the opacity last");
-	CHECK_EQ(failure(R"({"Rows": ["a"]})", R"({"aa": "#000000"})"), "Colors has 'aa', which is not one letter");
+		"Colors.a has to be in the form \"#3b2f2f\", or \"#3b2f2f80\" with the opacity at the end");
+	CHECK_EQ(
+		failure(R"({"Rows": ["a"]})", R"({"aa": "#000000"})"), "Colors contains 'aa', which is not a single letter");
 	CHECK_FALSE(std::filesystem::exists(Folder / "Game/New.png"));
 }
 
@@ -443,7 +443,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A project can begin flat")
 	CHECK_EQ(Editor->ScenePath().filename(), "Main.scene");
 	CHECK_FALSE(Editor->IsProjectModified());
 	std::filesystem::remove(Folder / "Flat" / s_ProjectFileName);
-	CHECK(FailureOf("Project.Create", create("Flat")).find("is there already") != std::string::npos);
+	CHECK(FailureOf("Project.Create", create("Flat")).find("already exists") != std::string::npos);
 	CHECK_FALSE(std::filesystem::exists(Folder / "Flat" / s_ProjectFileName));
 }
 

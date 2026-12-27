@@ -106,14 +106,14 @@ TEST_CASE("HTTP that is not understood is refused, not guessed at")
 		const Result<std::optional<HttpMessage>> message = TakeHttpMessage(received);
 		return message ? "" : message.GetError().Message;
 	};
-	CHECK_EQ(
-		failureOf("GET / HTTP/1.1\r\nHost\r\n\r\n"), "'Host' is no header: it has to be a name, a colon and a value");
+	CHECK_EQ(failureOf("GET / HTTP/1.1\r\nHost\r\n\r\n"),
+		"'Host' is not a header: it has to be a name, a colon and a value");
 	CHECK(
 		failureOf("GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n").find("Content-Length") != std::string::npos);
 	for (const char* length : {"-1", "5x", "", "99999999999999999999999", "999999999999"})
 		CHECK(failureOf(std::format("GET / HTTP/1.1\r\nContent-Length: {}\r\n\r\n", length))
 				.starts_with("Content-Length"));
-	CHECK_EQ(failureOf(std::string(20000, 'a')), "the head of a message is longer than 16384 bytes");
+	CHECK_EQ(failureOf(std::string(20000, 'a')), "the header of a message is longer than 16384 bytes");
 }
 
 TEST_CASE_FIXTURE(ServerFixture, "The editor answers on a connection that stays open")
@@ -499,10 +499,10 @@ TEST_CASE("The program's options")
 	CHECK_FALSE(ReadOptions({"--project", "A"})->IsHidden);
 	CHECK(ReadOptions({"--project", "A", "--hidden"})->IsHidden);
 	CHECK_FALSE(failureOf({"--mcp", "--hidden"}).empty());
-	CHECK_EQ(failureOf({"--headles"}), "unknown option '--headles'. --help lists those there are");
-	CHECK_EQ(failureOf({"--port"}), "--port needs a value after it");
+	CHECK_EQ(failureOf({"--headles"}), "unknown option '--headles'. --help lists the valid ones");
+	CHECK_EQ(failureOf({"--port"}), "--port needs a value");
 	CHECK_EQ(failureOf({"--port", "65536"}), "--port has to be a number from 0 to 65535, not '65536'");
-	CHECK_EQ(failureOf({"--attach"}), "--attach goes with --mcp only");
+	CHECK_EQ(failureOf({"--attach"}), "--attach can only be used with --mcp");
 	CHECK_FALSE(failureOf({"--attach", "--mcp", "--port", "80"}).empty());
 	CHECK_FALSE(ReadOptions({"--mcp"})->PlaysSound);
 	CHECK(ReadOptions({"--mcp", "--sound"})->PlaysSound);

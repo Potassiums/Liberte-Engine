@@ -138,7 +138,7 @@ static Result<Json> RunGuarded(const Command& command, EditContext* edit, const 
 	}
 	catch (const std::exception& exception)
 	{
-		const Error error{std::format("{} failed by a mistake in its code: {}", command.Id, exception.what())};
+		const Error error{std::format("{} failed because of an error in its code: {}", command.Id, exception.what())};
 		Log::Error("Command", "{}", error.Message);
 		return error;
 	}
@@ -162,8 +162,7 @@ Result<Json> Session::Run(const Command& command, const AnyValue& arguments, con
 Result<Json> Session::RunForPlugin(std::string_view command, const Json& arguments)
 {
 	if (m_IsStepping)
-		return Error{
-			std::format("{} was asked for in the middle of a game's step, where no commands can be run", command)};
+		return Error{std::format("{} was called during a step of the game, when no commands can be run", command)};
 	m_PluginDepth++;
 	Result<Json> result = Run(command, arguments);
 	m_PluginDepth--;
@@ -184,8 +183,8 @@ Result<Json> Session::RunEdit(const Command& command, const AnyValue& arguments,
 		if (const Result<void> good = CheckNotPlaying(command.Id); !good)
 			return good.GetError();
 	if (m_IsEditing)
-		return Error{std::format("{} was asked for in the middle of another edit. One that is running makes all its "
-								 "changes through what it was given",
+		return Error{std::format(
+			"{} was called during another edit. A running edit has to make all its changes through its EditContext",
 			command.Id)};
 
 	EditContext edit(Edited());
@@ -313,8 +312,8 @@ Result<std::vector<Error>> Session::ReloadPlugin(const std::string& id)
 Result<void> Session::CheckNoPluginIsRunning(std::string_view before) const
 {
 	if (m_PluginDepth > 0)
-		return Error{std::format(
-			"{} may take plugins out, so none of them can ask for it while its own code is running", before)};
+		return Error{
+			std::format("{} may unload plugins, so a plugin cannot call it while its own code is running", before)};
 	return {};
 }
 
@@ -351,7 +350,7 @@ Result<void> Session::CreateProject(const std::filesystem::path& folder, const s
 		return Error{std::format("'{}' cannot be the name of a folder", PathToUtf8(folder))};
 	const std::filesystem::path file = whole / s_ProjectFileName;
 	if (std::filesystem::exists(file, code))
-		return Error{"there is a project already. Project.Open opens it", PathToUtf8(file)};
+		return Error{"there is already a project here. Project.Open opens it", PathToUtf8(file)};
 	ProjectSettings settings{.Name = name.empty() ? PathToUtf8(whole.filename()) : name};
 	Result<std::string> scene = MakeProjectStart(whole, start, m_Components);
 	if (!scene)
@@ -390,7 +389,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 		return settings.GetError();
 
 	if (const Result<void> good = SaveGrounds(); !good) // Whoever has to be asked was asked: CheckNothingIsLost.
-		Log::Error("Terrain", "The last changes are lost. {}", good.GetError().Describe());
+		Log::Error("Terrain", "The last changes could not be saved. {}", good.GetError().Describe());
 	m_Grounds.Forget();
 	if (m_Project && m_BeforeClosing)
 		m_BeforeClosing();
@@ -425,7 +424,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 		all.insert(all.end(), problems->begin(), problems->end());
 	else
 	{
-		Log::Error("Project", "The start scene cannot be opened. {}", problems.GetError().Describe());
+		Log::Error("Project", "The start scene could not be opened. {}", problems.GetError().Describe());
 		all.push_back(problems.GetError());
 	}
 	return all;
@@ -473,7 +472,7 @@ Result<std::filesystem::path> Session::PlaceOfFile(const std::string& path) cons
 		return Error{std::string(NoProjectIsOpen)};
 	Result<std::filesystem::path> whole = m_Assets.PlaceOf(path);
 	if (whole && whole->lexically_relative(m_ProjectFolder) == s_ProjectFileName)
-		return Error{"the project's own file stays as it is", path};
+		return Error{"this is the project's own file, which cannot be changed here", path};
 	return whole;
 }
 
@@ -486,7 +485,7 @@ Result<void> Session::MoveFile(const std::string& from, const std::string& to)
 		return good;
 	std::error_code code;
 	if (!std::filesystem::exists(*old, code))
-		return Error{"is not there", from};
+		return Error{"was not found", from};
 	if (const AssetEntry* asset = m_Assets.FindFile(NameFile(*old)))
 	{
 		if (const Result<void> good = m_Assets.Move(asset->Id, NameFile(*now)); !good)
@@ -495,12 +494,12 @@ Result<void> Session::MoveFile(const std::string& from, const std::string& to)
 	else
 	{
 		if (std::filesystem::exists(*now, code) && !std::filesystem::equivalent(*old, *now, code))
-			return Error{"is there already", to};
+			return Error{"already exists", to};
 		const bool isFolder = std::filesystem::is_directory(*old, code);
 		if (isFolder && *old != *now && FindInside(*old, *now))
-			return Error{"a folder cannot go into itself", from};
+			return Error{"a folder cannot be moved into itself", from};
 		if (!isFolder && old->extension() != now->extension())
-			return Error{std::format("'{}' has to go on ending in {}", to, PathToUtf8(old->extension()))};
+			return Error{std::format("'{}' has to keep the ending {}", to, PathToUtf8(old->extension()))};
 		std::filesystem::create_directories(now->parent_path(), code);
 		if (const std::error_code problem = RenameFile(*old, *now))
 			return Error{std::format("cannot be moved to {}: {}", to, problem.message()), from};
@@ -532,11 +531,11 @@ Result<void> Session::CopyFile(const std::string& from, const std::string& to)
 		return good;
 	std::error_code code;
 	if (!std::filesystem::exists(*old, code))
-		return Error{"is not there", from};
+		return Error{"was not found", from};
 	if (std::filesystem::exists(*now, code))
-		return Error{"is there already", to};
+		return Error{"already exists", to};
 	if (std::filesystem::is_directory(*old, code) && FindInside(*old, *now))
-		return Error{"a folder cannot go into itself", from};
+		return Error{"a folder cannot be copied into itself", from};
 	std::filesystem::create_directories(now->parent_path(), code);
 	std::filesystem::copy(*old, *now, std::filesystem::copy_options::recursive, code);
 	if (code)
@@ -561,10 +560,9 @@ Result<void> Session::DeleteFiles(const std::vector<std::string>& paths)
 		if (!place)
 			return place.GetError();
 		if (!std::filesystem::exists(*place, code))
-			return Error{"is not there", path};
+			return Error{"was not found", path};
 		if (!m_ScenePath.empty() && (*place == m_ScenePath || FindInside(*place, m_ScenePath)))
-			return Error{
-				std::format("{} is the scene that is open. Open another one first", NameFile(m_ScenePath)), path};
+			return Error{std::format("{} is the open scene. Open another one first", NameFile(m_ScenePath)), path};
 		places.push_back(place.Take());
 	}
 	Result<void> result;
@@ -591,7 +589,7 @@ static bool IsPrefab(const std::filesystem::path& path)
 
 Result<void> Session::NewScene(SceneStart start)
 {
-	if (const Result<void> good = CheckNotPlaying("beginning a new scene"); !good)
+	if (const Result<void> good = CheckNotPlaying("creating a scene"); !good)
 		return good;
 	auto world = std::make_unique<World>(m_Components);
 	Begin(*world, start);
@@ -640,9 +638,9 @@ Result<void> Session::SavePrefabFile(const std::filesystem::path& path)
 {
 	const std::vector<Entity>& tops = m_World->ChildrenOf(Entity::None);
 	if (tops.size() != 1)
-		return Error{tops.empty() ? "a prefab has one entity above all others, and there is none"
-								  : std::format("a prefab has one entity above all others, and here \"{}\" and \"{}\" "
-												"stand side by side. Put one below the other, or both below a new one",
+		return Error{tops.empty() ? "a prefab needs a top entity, but there is none"
+								  : std::format("a prefab needs a single top entity, but \"{}\" and \"{}\" are both at "
+												"the top level. Put one below the other, or both below a new entity",
 										m_World->NameOf(tops[0]), m_World->NameOf(tops[1])),
 			PathToUtf8(path)};
 	AnyValue content(TypeOf<Prefab>());
@@ -697,8 +695,8 @@ Result<std::string> Session::Redo()
 	// changes what is gone is passed over, and the log says so.
 	const ChangeList& next = m_History.Steps()[m_History.Position()].Changes;
 	if (next.IsPartlyGone(m_Assets))
-		return Error{std::format("'{}' cannot be done again, because a file that belongs to it was deleted since. "
-								 "Restore it from the Recycle Bin first",
+		return Error{std::format("'{}' cannot be redone, because a file that belongs to it has been deleted. Restore "
+								 "it from the Recycle Bin first",
 			m_History.Steps()[m_History.Position()].Label)};
 	m_History.Redo(Edited(), m_Selected);
 	return m_History.Steps()[m_History.Position() - 1].Label;
@@ -838,7 +836,7 @@ ScriptOptions Session::OptionsOfScripts(uint64_t seed)
 Result<void> Session::StartGame(bool isPaused, uint64_t seed)
 {
 	if (m_Game)
-		return Error{"the game is already being played. Play.Stop ends it"};
+		return Error{"the game is already running. Play.Stop stops it"};
 	if (const Result<void> good = CheckNoGroupIsOpen("playing"); !good)
 		return good;
 	const ProjectSettings settings = m_Project.value_or(ProjectSettings());
@@ -896,7 +894,7 @@ Result<void> Session::PlayAside(int steps, const std::function<void(Simulation& 
 	const std::function<void(const Simulation& game)>& after)
 {
 	if (m_IsStepping)
-		return Error{"a step of a game is being taken just now"};
+		return Error{"a step of the game is being simulated right now"};
 	Simulation game(m_World->Copy(), m_Assets, m_Project.value_or(ProjectSettings()), m_Systems, OptionsOfScripts(1));
 	begin(game);
 	m_IsStepping = true;
@@ -969,13 +967,13 @@ Result<void> Session::SetGameParameter(EntityId id, const std::string& name, con
 		for (const GraphParameter& parameter : (*graph)->Parameters)
 			known.push_back(parameter.Name);
 		return Error{std::format("its graph has no parameter '{}'.{}{}", name, Suggest(name, known),
-			known.empty() ? "" : " It has " + JoinWords(known))};
+			known.empty() ? "" : " The parameters are " + JoinWords(known))};
 	}
 	if (asked->Kind == ParameterKind::Vec3)
 	{
 		const Result<vec3> three = FromJson<vec3>(value, "Value");
 		if (!three)
-			return Error{std::format("{} is a Vec3: Value has to be three numbers, as in [0, 1.6, 2], not {}",
+			return Error{std::format("{} is a Vec3: Value has to be three numbers, such as [0, 1.6, 2], not {}",
 				asked->Name, value.DescribeValue())};
 		animator->Set(name, *three);
 		return {};
@@ -984,10 +982,9 @@ Result<void> Session::SetGameParameter(EntityId id, const std::string& name, con
 	{
 		const Result<quat> turn = FromJson<quat>(value, "Value");
 		if (!turn)
-			return Error{
-				std::format("{} is a Quat: Value has to be three numbers, the degrees around X, Y and Z, as in "
-							"[0, 90, 0], or four, x, y, z and w, not {}",
-					asked->Name, value.DescribeValue())};
+			return Error{std::format("{} is a Quat: Value has to be three numbers, the degrees around X, Y and Z, such "
+									 "as [0, 90, 0], or four, x, y, z and w, not {}",
+				asked->Name, value.DescribeValue())};
 		animator->Set(name, *turn);
 		return {};
 	}
@@ -1066,15 +1063,14 @@ Result<void> Session::CheckNotPlaying(std::string_view before) const
 {
 	if (m_Game)
 		return Error{std::format(
-			"the game is being played, and what is changed now would be gone with it. Play.Stop has to come before {}",
-			before)};
+			"the game is running, and changes made now would be lost when it stops. Use Play.Stop before {}", before)};
 	return {};
 }
 
 Result<void> Session::CheckPlaying() const
 {
 	if (!m_Game)
-		return Error{"no game is being played. Play.Start starts it"};
+		return Error{"no game is running. Play.Start starts one"};
 	return {};
 }
 

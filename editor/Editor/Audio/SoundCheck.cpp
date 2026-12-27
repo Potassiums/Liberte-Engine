@@ -240,11 +240,12 @@ private:
 				if (!source.Group.empty() && source.Group != s_MasterGroup &&
 					std::ranges::find(m_Groups, source.Group) == m_Groups.end())
 					warnings.Append(
-						std::format("\"{}\" is in the group \"{}\", which the project's Audio.Groups do not have", name,
-							source.Group));
+						std::format("\"{}\" is in the group \"{}\", which is not one of the project's Audio.Groups",
+							name, source.Group));
 			});
 		if (m_Played.empty())
-			warnings.Append("Nothing was played. A SoundSource begins with the game if its IsPlaying is set");
+			warnings.Append(
+				"No sound was played. A SoundSource plays from the start of the game if its IsPlaying is set");
 		bool isAnyInSpace = false;
 		size_t leftOut = 0;
 		for (const auto& [_, played] : m_Played)
@@ -252,28 +253,25 @@ private:
 			isAnyInSpace |= std::isfinite(played.Nearest);
 			leftOut += played.WasLeftOut;
 			if (played.Loudest == 0 && played.Far > 0 && played.Nearest >= played.Far)
-				warnings.Append(
-					std::format("\"{}\" was never nearer than {:.1f} m to where the game is heard from, and is "
-								"heard up to {:.1f} m",
-						played.OwnerName, played.Nearest, played.Far));
+				warnings.Append(std::format(
+					"\"{}\" was never closer than {:.1f} m to the listener, but can only be heard up to {:.1f} m away",
+					played.OwnerName, played.Nearest, played.Far));
 		}
 		if (isAnyInSpace && m_Ears.At == Entity::None)
 			warnings.Append(
-				"There is neither a SoundListener nor a Camera, so it is heard from the middle of the world");
+				"There is neither a SoundListener nor a Camera, so the origin of the world is used as the listener");
 		if (m_AreSeveralListeners)
-			warnings.Append("There are several SoundListeners. The first in the outliner counts");
+			warnings.Append("There are several SoundListeners. Only the first one in the Outliner is used");
 		if (leftOut > 0)
-			warnings.Append(
-				std::format("{} sounds were left out at times: there were more than the {} of the project's "
-							"Audio.MostSounds",
-					leftOut, m_MostSounds));
+			warnings.Append(std::format("{} sounds were skipped at times: more than the {} allowed by the project's "
+										"Audio.MostSounds were playing",
+				leftOut, m_MostSounds));
 		if (limit < 1)
-			warnings.Append(
-				std::format("Together it was too loud, so everything was turned down by up to {:.1f} dB. Make some of "
-							"it softer: the project's Audio.Volume does that for all",
-					-Decibels(limit)));
+			warnings.Append(std::format("The mix was too loud, so everything was turned down by up to {:.1f} dB. Make "
+										"some sounds quieter, or lower the project's Audio.Volume for all of them",
+				-Decibels(limit)));
 		else if (!m_Played.empty() && peak > 0 && Decibels(peak) < -40)
-			warnings.Append("All of it is very soft");
+			warnings.Append("The whole mix is very quiet");
 		return warnings;
 	}
 

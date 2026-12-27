@@ -72,7 +72,7 @@ TEST_CASE_FIXTURE(FileFixture, "Folders are made and moved, and what is in them 
 {
 	Run("File.MakeFolder", R"({"Path": "Things/Red"})");
 	CHECK(IsThere("Things/Red"));
-	CHECK(FailureOf("File.MakeFolder", R"({"Path": "Things/Red"})").find("there already") != std::string::npos);
+	CHECK(FailureOf("File.MakeFolder", R"({"Path": "Things/Red"})").find("already exists") != std::string::npos);
 
 	const std::string red = Make("Things/Red/Paint.material");
 	Run("File.Move", R"({"Path": "Things/Red/Paint.material", "To": "Things/Red/Rust.material"})");

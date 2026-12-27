@@ -28,18 +28,19 @@ Result<GreyImage> ReadRaw(std::span<const std::byte> bytes, const HeightPictureO
 	GreyImage picture{.Width = options.RawWidth ? options.RawWidth : SideOfSquare(count), .Depth = 16};
 	if (bytes.empty() || bytes.size() % 2 != 0 || picture.Width == 0 || count % picture.Width != 0)
 	{
-		std::string message = std::format("has {} bytes, which are no numbers of 16 bits ", bytes.size());
+		std::string message = std::format("has {} bytes, which are not 16-bit numbers ", bytes.size());
 		message += options.RawWidth ? std::format("in rows of {}", options.RawWidth) : "in a square";
 		if (const uint32_t side = SideOfSquare(bytes.size()); side && !bytes.empty())
-			message += std::format(". It may have 8 bits for each of {0} x {0}, which are too few for hills", side);
+			message +=
+				std::format(". It may have 8 bits for each of {0} x {0} heights, which is too few for terrain", side);
 		else if (!options.RawWidth && bytes.size() % 2 == 0)
-			message += ". Width says how many of them make a row";
+			message += ". Width sets how many of them are in one row";
 		return Error{message};
 	}
 	const size_t height = count / picture.Width;
 	if (picture.Width > s_MostSide || height > s_MostSide)
-		return Error{
-			std::format("has {} x {} heights, which are more than {} to a side", picture.Width, height, s_MostSide)};
+		return Error{std::format(
+			"has {} x {} heights, but at most {} are allowed on each side", picture.Width, height, s_MostSide)};
 	picture.Height = static_cast<uint32_t>(height);
 	picture.Pixels.reserve(count);
 	for (size_t i = 0; i < count; i++)
@@ -89,7 +90,8 @@ Result<GreyImage> ReadHeightPicture(const std::filesystem::path& path, const Hei
 	const std::string ending = PathToUtf8(path.extension());
 	const bool isRaw = IsSameName(ending, ".raw") || IsSameName(ending, ".r16");
 	if (!isRaw && !IsSameName(ending, ".png"))
-		return Error{"heights are read from a .png or from a .raw or .r16 with 16 bits for each", PathToUtf8(path)};
+		return Error{
+			"heights are read from a .png file, or from a .raw or .r16 file with 16 bits per height", PathToUtf8(path)};
 	const Result<std::vector<std::byte>> bytes = ReadFile(path);
 	if (!bytes)
 		return bytes.GetError();

@@ -119,7 +119,7 @@ TEST_CASE_FIXTURE(BounceFixture, "A box is told of although its file cannot be r
 		Put("Light", R"({"Transform": {}, "GlobalIllumination": {"Baked": ")" + entry->Id.ToText() + "\"}}");
 	const Json read = Read(box);
 	CHECK(read.Find("Baked")->IsNull());
-	CHECK_NE(read.Find("Problem")->AsString().find("is no baked light"), std::string::npos);
+	CHECK_NE(read.Find("Problem")->AsString().find("is not a baked light file"), std::string::npos);
 	CHECK_GT(read.Find("Live")->Find("Probes")->AsInteger(), 0);
 }
 
@@ -328,7 +328,8 @@ TEST_CASE_FIXTURE(BounceFixture, "Where the ground of a terrain is missing that 
 {
 	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
 	Put("Land", R"({"Transform": {}, "Terrain": {}})");
-	CHECK_NE(FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box})).find("\"Land\" has no ground"),
+	CHECK_NE(FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box}))
+				 .find("the terrain of \"Land\" cannot be read"),
 		std::string::npos);
 }
 
@@ -361,7 +362,9 @@ TEST_CASE_FIXTURE(BounceFixture, "What cannot be baked is refused with what woul
 		"");
 	const std::string one = Put("One", R"({"Transform": {}, "GlobalIllumination": {}})");
 	const std::string other = Put("Other", R"({"Transform": {}, "GlobalIllumination": {}})");
-	CHECK_EQ(has(FailureOf("GlobalIllumination.Bake", R"({"Path": "Light.bakedlight"})"), "there are 2 to bake"), "");
+	CHECK_EQ(
+		has(FailureOf("GlobalIllumination.Bake", R"({"Path": "Light.bakedlight"})"), "there are 2 entities to bake"),
+		"");
 	CHECK_EQ(has(FailureOf("GlobalIllumination.Bake", With(R"({"Entities": [$1], "Path": "Light.png"})", {one})),
 				 "has to end in .bakedlight"),
 		"");

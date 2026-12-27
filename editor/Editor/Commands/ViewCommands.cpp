@@ -39,8 +39,8 @@ void Describe(StructBuilder<SelectArguments>& type)
 {
 	type.Name("SelectArguments");
 	type.Field("Entities", &SelectArguments::Entities,
-		{.Note = "The last one becomes the main one, whose components are shown", .IsRequired = true});
-	type.Field("Change", &SelectArguments::Change, {.Note = "Replace: only these are selected then"});
+		{.Note = "The last one becomes the main one, whose components are shown in Details", .IsRequired = true});
+	type.Field("Change", &SelectArguments::Change, {.Note = "Replace: only these are then selected"});
 }
 
 struct ViewArguments
@@ -55,11 +55,11 @@ void Describe(StructBuilder<ViewArguments>& type)
 	type.Name("ViewArguments");
 	type.Field("From", &ViewArguments::From, {.Unit = "m", .IsRequired = true});
 	type.Field("At", &ViewArguments::At,
-		{.Note = "In the middle of the picture, and what the view is turned around", .Unit = "m", .IsRequired = true});
+		{.Note = "The centre of the view, which it orbits around", .Unit = "m", .IsRequired = true});
 	type.Field("FieldOfView", &ViewArguments::FieldOfView,
-		{.Note = "From the lower to the upper edge", .Unit = "degrees", .Min = 1, .Max = 170});
+		{.Note = "The vertical field of view", .Unit = "degrees", .Min = 1, .Max = 170});
 	type.Field("IsOrthographic", &ViewArguments::IsOrthographic,
-		{.Note = "True: without perspective. What is at At is as large as it would be with it"});
+		{.Note = "True: orthographic, without perspective. An item at At keeps the same size as in perspective"});
 }
 
 struct FrameArguments
@@ -70,8 +70,9 @@ struct FrameArguments
 void Describe(StructBuilder<FrameArguments>& type)
 {
 	type.Name("FrameArguments");
-	type.Field("Entities", &FrameArguments::Entities, {.Note = "With what is below them. Empty: everything"});
-	type.Field("Aspect", &FrameArguments::Aspect, {.Note = "The width of the picture by its height", .Min = 0.01});
+	type.Field("Entities", &FrameArguments::Entities, {.Note = "Including their children. Empty: everything"});
+	type.Field(
+		"Aspect", &FrameArguments::Aspect, {.Note = "The width of the image divided by its height", .Min = 0.01});
 }
 
 struct HideArguments
@@ -96,8 +97,8 @@ void Describe(StructBuilder<PickArguments>& type)
 {
 	type.Name("PickArguments");
 	type.Field("At", &PickArguments::At,
-		{.Note = "To the right and down from the upper left corner", .Unit = "pixels", .IsRequired = true});
-	type.Field("Width", &PickArguments::Width, {.Note = "Of the whole picture", .Unit = "pixels", .Min = 1});
+		{.Note = "To the right and down from the top left corner", .Unit = "pixels", .IsRequired = true});
+	type.Field("Width", &PickArguments::Width, {.Note = "The size of the whole image", .Unit = "pixels", .Min = 1});
 	type.Field("Height", &PickArguments::Height, {.Unit = "pixels", .Min = 1});
 }
 
@@ -164,7 +165,7 @@ Result<Json> SetView(Session& session, const ViewArguments& arguments)
 {
 	ViewCamera& view = session.View();
 	if (arguments.From == arguments.At)
-		return Error{"From and At are the same place, so there is no direction to look along"};
+		return Error{"From and At are the same position, so there is no direction to look in"};
 	view.LookAt(arguments.From, arguments.At);
 	view.FieldOfView = arguments.FieldOfView;
 	view.IsOrthographic = arguments.IsOrthographic;
@@ -235,34 +236,34 @@ Json Pick(Session& session, const PickArguments& arguments)
 void AddViewCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<NoArguments>(
-		{"Selection.Read", "Selection", "What is selected in the editor, the main one last."},
+		{"Selection.Read", "Selection", "Returns what is selected in the editor, the main item last."},
 		[&](const NoArguments&) -> Result<Json> { return ReadSelection(session); });
 	commands.AddAction<SelectArguments>(
 		{"Selection.Set", "Select",
-			"Selects entities, as a click on them does, and returns what is selected then. The user sees it; commands "
-			"never need it, because they are told which entities they are for."},
+			"Selects entities, like a click on them, and returns the new selection. This is visible to the user; "
+			"commands do not need it, because they are given their entities directly."},
 		[&](const SelectArguments& arguments) { return ChangeSelection(session, arguments); });
 	commands.AddQuery<NoArguments>(
 		{"View.Read", "View",
-			"Where the user looks at the scene from. Render.Screenshot with OfView draws what they see. Degrees: "
-			"pitch, yaw and roll. Hidden: entities that are left out, with everything below them."},
+			"Returns the user's current view of the scene. Render.Screenshot with OfView renders it. Degrees: pitch, "
+			"yaw and roll. Hidden: entities that are hidden in the view, with all their children."},
 		[&](const NoArguments&) -> Result<Json> { return ReadView(session); });
-	commands.AddAction<ViewArguments>({"View.Set", "Look from", "Moves the view, and returns it as View.Read does."},
+	commands.AddAction<ViewArguments>(
+		{"View.Set", "Set view", "Moves the user's view, and returns it as View.Read does."},
 		[&](const ViewArguments& arguments) { return SetView(session, arguments); });
 	commands.AddAction<HideArguments>(
 		{"View.Hide", "Hide or show",
-			"Leaves entities out of the user's view, with everything below them, or shows them again. That is neither "
-			"in the scene's file nor in the game. Returns the view as View.Read does."},
+			"Hides entities in the user's view, with all their children, or shows them again. This is not saved in the "
+			"scene and has no effect in the game. Returns the view as View.Read does."},
 		[&](const HideArguments& arguments) { return HideEntities(session, arguments); });
-	commands.AddAction<FrameArguments>(
-		{"View.Frame", "Show all of it",
-			"Moves the view, without turning it, so that all of the entities is in the picture. Returns it as "
-			"View.Read does."},
+	commands.AddAction<FrameArguments>({"View.Frame", "Frame in view",
+										   "Moves the view, without rotating it, so that all of the entities are "
+										   "visible. Returns it as View.Read does."},
 		[&](const FrameArguments& arguments) { return FrameEntities(session, arguments); });
 	commands.AddQuery<PickArguments>(
-		{"View.Pick", "What is there",
-			"Which entity's surface is at a place of the picture that Render.Screenshot with OfView draws, and where "
-			"that is in the world. Entity is null where nothing is."},
+		{"View.Pick", "Pick entity",
+			"Returns the entity at a position of the image that Render.Screenshot with OfView renders, and that point "
+			"in the world. Entity is null where there is nothing."},
 		[&](const PickArguments& arguments) -> Result<Json> { return Pick(session, arguments); });
 }
 

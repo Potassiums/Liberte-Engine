@@ -28,10 +28,10 @@ void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
 	type.Field("Name", &CreateArguments::Name);
-	type.Field("Parent", &CreateArguments::Parent, {.Note = "Null: at the top"});
+	type.Field("Parent", &CreateArguments::Parent, {.Note = "Null: at the top level"});
 	type.Field("Index", &CreateArguments::Index, {.Note = s_IndexNote, .Min = -1});
 	type.Field("Components", &CreateArguments::Components,
-		{.Note = "An object: each component's name with its fields. Without it the entity gets a Transform"});
+		{.Note = "An object: each component's name with its fields. If left out, the entity gets a Transform"});
 }
 
 struct EntitiesArguments
@@ -66,11 +66,11 @@ void Describe(StructBuilder<ReparentArguments>& type)
 {
 	type.Name("ReparentArguments");
 	type.Field("Entities", &ReparentArguments::Entities, {.IsRequired = true});
-	type.Field("Parent", &ReparentArguments::Parent, {.Note = "Null: to the top", .IsRequired = true});
+	type.Field("Parent", &ReparentArguments::Parent, {.Note = "Null: to the top level", .IsRequired = true});
 	type.Field("Index", &ReparentArguments::Index, {.Note = s_IndexNote, .Min = -1});
 	type.Field("KeepPlace", &ReparentArguments::KeepPlace,
-		{.Note = "True: it stays where it is in the world, or on the screen, and its Transform or Box changes. False: "
-				 "the other way round"});
+		{.Note = "True: it keeps its place in the world, or on the screen, and its Transform or Box changes. False: it "
+				 "keeps its Transform or Box, and its place changes"});
 }
 
 struct ComponentArguments
@@ -139,9 +139,10 @@ void Describe(StructBuilder<PlaceArguments>& type)
 {
 	type.Name("PlaceArguments");
 	type.Field("Entities", &PlaceArguments::Entities,
-		{.Note = "Each with what is to change; what is left out or null stays as it is", .IsRequired = true});
+		{.Note = "The entities with their new values; everything that is left out or null stays as it is",
+			.IsRequired = true});
 	type.Field("InWorld", &PlaceArguments::InWorld,
-		{.Note = "True: as seen from the world, whatever their parents are. False: relative to the parent"});
+		{.Note = "True: relative to the world, whatever their parents are. False: relative to the parent"});
 }
 
 size_t ToIndex(int index)
@@ -276,8 +277,8 @@ Result<Json> Reparent(EditContext& edit, const ReparentArguments& arguments, Ani
 		if (!arguments.KeepPlace || isSameParent || !world.Has<Transform>(entity))
 			continue;
 		if (isFlat)
-			return Error{std::format("\"{}\" cannot keep its place, because \"{}\" is scaled to nothing. With "
-									 "KeepPlace false it can go there",
+			return Error{std::format("\"{}\" cannot keep its place, because \"{}\" has a scale of 0. Set KeepPlace to "
+									 "false to move it there anyway",
 				world.NameOf(entity), world.NameOf(*parent))};
 		const Placement local = FromMatrix(glm::inverse(toWorld) * before);
 		edit.SetComponent(entity, Transform{local.Position, local.Rotation, local.Scale});
@@ -318,16 +319,17 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments, Animation
 		if (animations.FindJoint(world, *entity, joint) != Entity::None)
 		{
 			if (!world.TryGet<JointAttachment>(*entity)->SkipRotation)
-				return Error{std::format("\"{}\" hangs on a joint and is where that is, whatever its Transform says. "
-										 "What is below it can be placed",
+				return Error{std::format("\"{}\" is attached to a joint, which decides its position regardless of its "
+										 "Transform. Its children can be placed",
 					world.NameOf(*entity))};
 			if (!placement.Position.IsNull())
-				return Error{std::format("\"{}\" hangs on a joint and is where that is, whatever its Transform says. "
-										 "With SkipRotation its Rotation and Scale can be set, but no Position",
-					world.NameOf(*entity))};
+				return Error{
+					std::format("\"{}\" is attached to a joint, which decides its position regardless of its "
+								"Transform. With SkipRotation its Rotation and Scale can be set, but not its Position",
+						world.NameOf(*entity))};
 		}
 		if (!wanted.emplace(*entity, &placement).second)
-			return Error{std::format("\"{}\" is named twice", world.NameOf(*entity))};
+			return Error{std::format("\"{}\" is listed twice", world.NameOf(*entity))};
 	}
 	for (const Entity entity : world.InOrder()) // Parents first: where the others are depends on them.
 	{
@@ -339,7 +341,7 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments, Animation
 		const Entity parent = arguments.InWorld ? world.ParentOf(entity) : Entity::None;
 		const mat4 toWorld = parent == Entity::None ? mat4(1.0f) : WorldMatrix(world, parent, animations);
 		if (glm::determinant(mat3(toWorld)) == 0)
-			return Error{std::format("\"{}\" cannot be placed in the world, because \"{}\" is scaled to nothing",
+			return Error{std::format("\"{}\" cannot be placed in the world, because \"{}\" has a scale of 0",
 				world.NameOf(entity), world.NameOf(parent))};
 		const mat4 matrix = MultiplyPlaces(toWorld, LocalMatrix(local));
 		const Placement before =
@@ -404,27 +406,28 @@ Result<Json> Set(EditContext& edit, const SetArguments& arguments)
 void AddEntityCommands(CommandRegistry& commands, AnimationPlayer& animations)
 {
 	commands.AddEdit<CreateArguments>(
-		{"Entity.Create", "Create entity", "Adds an entity and returns its id as Entity."}, Create);
+		{"Entity.Create", "Create entity", "Creates an entity and returns its id as Entity."}, Create);
 	commands.AddEdit<EntitiesArguments>(
-		{"Entity.Delete", "Delete", "Removes entities with everything below them."}, Delete);
-	commands.AddEdit<RenameArguments>({"Entity.Rename", "Rename", "Gives an entity another name."}, Rename);
+		{"Entity.Delete", "Delete", "Deletes entities with all their children."}, Delete);
+	commands.AddEdit<RenameArguments>({"Entity.Rename", "Rename", "Renames an entity."}, Rename);
 	commands.AddEdit<ReparentArguments>(
-		{"Entity.Reparent", "Move in the tree",
-			"Puts entities below another one, or to another place among their siblings."},
+		{"Entity.Reparent", "Change parent",
+			"Moves entities to another parent, or to another place among their siblings."},
 		[&](EditContext& edit, const ReparentArguments& arguments) { return Reparent(edit, arguments, animations); });
 	commands.AddEdit<PlaceArguments>(
 		{"Entity.Place", "Place",
-			"Moves, turns and scales entities, each in its own way. For the same change to all of them there is "
-			"Component.Set. Entity.Read says as InWorld where they are."},
+			"Moves, rotates and scales entities, each with its own values. To apply the same change to all of them, "
+			"use Component.Set. Entity.Read returns their place in the world as InWorld."},
 		[&](EditContext& edit, const PlaceArguments& arguments) { return Place(edit, arguments, animations); });
 	commands.AddEdit<EntitiesArguments>(
 		{"Entity.Duplicate", "Duplicate",
-			"Copies entities with everything below them, each copy right after its original, and returns the copies' "
-			"ids as Entities. References among what is copied lead to the copies."},
+			"Duplicates entities with all their children, each copy right after its original, and returns the copies' "
+			"ids as Entities. References between the copied entities point to the copies."},
 		Duplicate);
-	commands.AddEdit<AddArguments>({"Component.Add", "Add component", "Gives each of the entities a component."}, Add);
+	commands.AddEdit<AddArguments>(
+		{"Component.Add", "Add component", "Adds a component to each of the entities."}, Add);
 	commands.AddEdit<ComponentArguments>(
-		{"Component.Remove", "Remove component", "Takes a component off each of the entities."}, Remove);
+		{"Component.Remove", "Remove component", "Removes a component from each of the entities."}, Remove);
 	commands.AddEdit<SetArguments>(
 		{"Component.Set", "Change component", "Changes fields of a component on each of the entities, all or none."},
 		Set);

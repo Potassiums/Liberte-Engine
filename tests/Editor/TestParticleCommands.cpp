@@ -98,7 +98,7 @@ TEST_CASE_FIXTURE(EffectFixture, "What makes no sense is refused, with what woul
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountan", "In": "Update", "Kind": "Drag"})",
 		"Did you mean 'Fountain'?");
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Start", "Kind": "Drag"})",
-		"that belongs into Update");
+		"that belongs in Update");
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Update", "Kind": "Drag", "At": 99})",
 		"at most");
 	fails("Particles.SetModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Start", "Index": 40, "Values": {}})",
@@ -450,7 +450,7 @@ TEST_CASE_FIXTURE(EffectFixture, "A new effect goes to the source that has none 
 
 	// Put into the scene it plays there as well.
 	const size_t count = world.Count();
-	Click("Put into Scene");
+	Click("Add to Scene");
 	Rest();
 	CHECK_EQ(world.Count(), count + 1);
 }

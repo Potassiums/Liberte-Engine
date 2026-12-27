@@ -66,8 +66,7 @@ Result<LightBaking::Job> LightBaking::Plan(EntityId box, const std::string& path
 			return place.GetError();
 		file = place.Take();
 		if (file.extension() != s_BakedLightExtension)
-			return Error{
-				std::format("the name of a file with baked light has to end in {}", s_BakedLightExtension), wanted};
+			return Error{std::format("the name of a baked light file has to end in {}", s_BakedLightExtension), wanted};
 		if (isTaken(file))
 			return Error{"another box is being baked into this file", wanted};
 	}
@@ -168,7 +167,7 @@ Result<bool> LightBaking::Step()
 		const World& world = m_Session.Scene();
 		const Entity entity = world.Find(job.Box);
 		if (entity == Entity::None || !world.Has<GlobalIllumination>(entity))
-			return Error{"the box is not there any more"};
+			return Error{"the box no longer exists"};
 		// Materials are to be what they will be.
 		m_Session.Shaders().Poll();
 		if (m_Session.Shaders().IsBusy())
@@ -196,7 +195,7 @@ Result<void> LightBaking::Keep(const std::vector<std::byte>& bytes)
 	const World& world = m_Session.Scene();
 	const Entity entity = world.Find(job.Box);
 	if (entity == Entity::None || !world.Has<GlobalIllumination>(entity))
-		return Error{"the box is not there any more"};
+		return Error{"the box no longer exists"};
 	std::filesystem::path file = job.File;
 	if (const AssetEntry* shown = job.Shown ? m_Session.Assets().Find(job.Shown) : nullptr)
 		if (const Result<std::filesystem::path> place = m_Session.PlaceOfFile(shown->Path); place)
@@ -207,7 +206,7 @@ Result<void> LightBaking::Keep(const std::vector<std::byte>& bytes)
 	m_Session.Assets().Refresh();
 	const AssetEntry* const entry = m_Session.Assets().FindFile(path);
 	if (!entry)
-		return Error{"was written, but is no asset", path};
+		return Error{"was written, but is not a valid asset", path};
 	Log::Info("Light", "Baked the light of \"{}\" into {}", world.NameOf(entity), path);
 	if (world.TryGet<GlobalIllumination>(entity)->Baked == entry->Id)
 		return {}; // The same file with something else in it.

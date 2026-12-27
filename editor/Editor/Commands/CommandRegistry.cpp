@@ -42,15 +42,15 @@ Result<void> CommandRegistry::AddOf(std::string_view owner, const CommandText& t
 {
 	const std::string id = std::format("{}/{}", owner, text.Id);
 	if (!IsGoodName(text.Id))
-		return Error{
-			std::format("'{}' is no name for a command: it takes letters and digits, a letter first", text.Id)};
+		return Error{std::format(
+			"'{}' is not a valid name for a command: use letters and digits, starting with a letter", text.Id)};
 	if (id.size() > s_LongestToolName)
-		return Error{std::format("'{}' is too long: the names of tools end at {} letters", id, s_LongestToolName)};
+		return Error{std::format("'{}' is too long: tool names can have at most {} letters", id, s_LongestToolName)};
 	if (text.Label.empty() || text.Note.empty())
 		return Error{std::format("{} needs a Label and a Note", id)};
 	for (const auto& other : m_Commands)
 		if (ToolNameOf(other->Id) == ToolNameOf(id))
-			return Error{std::format("there already is a command '{}'", other->Id)};
+			return Error{std::format("there is already a command '{}'", other->Id)};
 	if (const Result<void> good = CheckType(arguments); !good)
 		return Error{std::format("{}: {}", id, good.GetError().Message)};
 	m_Commands.push_back(std::make_unique<Command>(Command{id, std::string(text.Label), std::string(text.Note),
@@ -84,7 +84,7 @@ std::string CommandRegistry::DescribeUnknown(std::string_view id) const
 	std::vector<std::string> ids;
 	for (const auto& command : m_Commands)
 		ids.push_back(command->Id);
-	return std::format("unknown command '{}'.{} There are {}", id, Suggest(id, ids), JoinWords(ids));
+	return std::format("unknown command '{}'.{} The commands are {}", id, Suggest(id, ids), JoinWords(ids));
 }
 
 } // namespace Engine::Editor

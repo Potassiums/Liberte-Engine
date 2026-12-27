@@ -219,12 +219,12 @@ TEST_CASE_FIXTURE(SessionFixture, "A command that fails halfway changes nothing"
 	Run("Component.Add", With(R"({"Entities": [$2], "Component": "Health"})", {a, b}));
 	const size_t steps = Editor->GetHistory().Steps().size();
 	CHECK_EQ(FailureOf("Component.Add", With(R"({"Entities": [$1, $2], "Component": "Health"})", {a, b})),
-		"\"b\" already has a Health");
+		"\"b\" already has the component Health");
 	CHECK_EQ(FailureOf("Component.Set",
 				 With(R"({"Entities": [$2], "Component": "Health", "Values": {"Points": 1, "Most": -1}})", {a, b})),
 		"Health.Most has to be a whole number of at least 1, not the number -1");
 	const std::string unknown = FailureOf("Entity.Create", R"({"Components": {"Health": {}, "Halth": {}}})");
-	CHECK(unknown.starts_with("unknown component 'Halth'. Did you mean 'Health'? There are Animator, "));
+	CHECK(unknown.starts_with("unknown component 'Halth'. Did you mean 'Health'? The components are Animator, "));
 	CHECK_EQ(Editor->GetHistory().Steps().size(), steps);
 }
 
@@ -246,7 +246,8 @@ TEST_CASE_FIXTURE(SessionFixture, "A command that throws changes nothing, and th
 		});
 	Create("a");
 	for (const char* command : {"Test.Edit", "Test.Query"})
-		CHECK_EQ(FailureOf(command), std::string(command) + " failed by a mistake in its code: the ink has run out");
+		CHECK_EQ(
+			FailureOf(command), std::string(command) + " failed because of an error in its code: the ink has run out");
 	CHECK_EQ(Editor->GetHistory().Steps().size(), 1);
 	Create("b");
 	CHECK_EQ(Tree(), "a b");
@@ -268,8 +269,8 @@ TEST_CASE_FIXTURE(SessionFixture, "Wrong commands and arguments are explained")
 {
 	const std::string a = Create("a"), b = Create("b", a);
 	CHECK(FailureOf("Entity.Crate")
-			.starts_with("unknown command 'Entity.Crate'. Did you mean 'Entity.Create'? There are Entity.Create, "
-						 "Entity.Delete,"));
+			.starts_with("unknown command 'Entity.Crate'. Did you mean 'Entity.Create'? The commands are "
+						 "Entity.Create, Entity.Delete,"));
 	CHECK_EQ(FailureOf("Entity.Delete"), "Entity.Delete.Entities is missing. It has to be a list, each element the id "
 										 "of an entity (16 hexadecimal digits) or null");
 	CHECK_EQ(FailureOf("Entity.Create", R"({"Nmae": "x"})"),
@@ -281,7 +282,7 @@ TEST_CASE_FIXTURE(SessionFixture, "Wrong commands and arguments are explained")
 		"there is no entity with the id 00000000000000ff");
 	CHECK_EQ(FailureOf("Entity.Delete", R"({"Entities": [null]})"), "an entity is needed, not null");
 	CHECK_EQ(FailureOf("Entity.Reparent", With(R"({"Entities": [$1], "Parent": $2})", {a, b})),
-		"\"a\" cannot go into \"b\", which is inside it");
+		"\"a\" cannot be moved into \"b\", which is inside it");
 	CHECK_EQ(FailureOf("Entity.Reparent", With(R"({"Entities": [$1], "Parent": $1})", {a, b})),
 		"\"a\" cannot be its own parent");
 	CHECK_EQ(FailureOf("Component.Set", With(R"({"Entities": [$1], "Component": "Health", "Values": {}})", {a, b})),
@@ -317,8 +318,8 @@ TEST_CASE_FIXTURE(SessionFixture, "An entity put below another stays where it is
 
 	Run("Component.Set", With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale.x": 0}})", {parent}));
 	CHECK_EQ(FailureOf("Entity.Reparent", With(R"({"Entities": [$2], "Parent": $1})", {parent, child})),
-		"\"child\" cannot keep its place, because \"parent\" is scaled to nothing. With KeepPlace false it can go "
-		"there");
+		"\"child\" cannot keep its place, because \"parent\" has a scale of 0. Set KeepPlace to false to move it there "
+		"anyway");
 }
 
 TEST_CASE_FIXTURE(SessionFixture, "Several entities land together, at the place asked for")
@@ -374,7 +375,7 @@ TEST_CASE_FIXTURE(SessionFixture, "Unsaved work is not thrown away by accident")
 	Create("a");
 	CHECK(Editor->IsModified());
 	CHECK_EQ(FailureOf("Scene.New"),
-		"the scene has unsaved changes. Save it with Scene.Save, or give Scene.New DiscardChanges: true");
+		"the scene has unsaved changes. Save it with Scene.Save, or call Scene.New with DiscardChanges: true");
 	Run("Scene.Save", withPath);
 	CHECK_FALSE(Editor->IsModified());
 
@@ -387,7 +388,7 @@ TEST_CASE_FIXTURE(SessionFixture, "Unsaved work is not thrown away by accident")
 	Create("c"); // What was saved cannot be reached any more, though as many steps are done as then.
 	CHECK(Editor->IsModified());
 	CHECK_EQ(FailureOf("Scene.Open", withPath),
-		"the scene has unsaved changes. Save it with Scene.Save, or give Scene.Open DiscardChanges: true");
+		"the scene has unsaved changes. Save it with Scene.Save, or call Scene.Open with DiscardChanges: true");
 
 	Run("Scene.Save");
 	const std::string saved = Text();

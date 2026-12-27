@@ -23,7 +23,7 @@ enum class ModuleList : uint8_t
 void Describe(EnumBuilder<ModuleList>& type)
 {
 	type.Name("ModuleList");
-	type.Value("Start", ModuleList::Start, "Once, when a particle begins");
+	type.Value("Start", ModuleList::Start, "Once, when a particle is spawned");
 	type.Value("Update", ModuleList::Update, "In every step");
 }
 
@@ -47,9 +47,9 @@ void Describe(StructBuilder<AddEmitterArguments>& type)
 {
 	type.Name("AddEmitterArguments");
 	type.Field("Effect", &AddEmitterArguments::Effect, {.IsRequired = true, .AssetKind = ParticleEffect::s_AssetKind});
-	type.Field("From", &AddEmitterArguments::From, {.Note = "One that works, to go on from", .IsRequired = true});
+	type.Field("From", &AddEmitterArguments::From, {.Note = "With useful default settings", .IsRequired = true});
 	type.Field("Name", &AddEmitterArguments::Name,
-		{.Note = "Empty: that of what it is made from. One that is taken gets a number"});
+		{.Note = "Empty: the name of what it is made from. A number is added if the name is already used"});
 }
 
 struct AddModuleArguments
@@ -65,12 +65,12 @@ void Describe(StructBuilder<AddModuleArguments>& type)
 {
 	type.Name("AddModuleArguments");
 	type.Field("Effect", &AddModuleArguments::Effect, {.IsRequired = true, .AssetKind = ParticleEffect::s_AssetKind});
-	type.Field("Emitter", &AddModuleArguments::Emitter, {.Note = "Its Name", .IsRequired = true});
+	type.Field("Emitter", &AddModuleArguments::Emitter, {.Note = "The emitter's Name", .IsRequired = true});
 	type.Field("In", &AddModuleArguments::In, {.IsRequired = true});
 	type.Field("Kind", &AddModuleArguments::Kind, {.IsRequired = true});
 	type.Field("Values", &AddModuleArguments::Values,
-		{.Note = "What is not to be as the module comes: {\"Strength\": {\"Value\": 4}, \"Swirls\": 2}"});
-	type.Field("At", &AddModuleArguments::At, {.Note = "Its index in the list. -1: at the end", .Min = -1});
+		{.Note = "The values that differ from the module's defaults: {\"Strength\": {\"Value\": 4}, \"Swirls\": 2}"});
+	type.Field("At", &AddModuleArguments::At, {.Note = "The index in the list. -1: at the end", .Min = -1});
 }
 
 struct SetModuleArguments
@@ -85,12 +85,13 @@ void Describe(StructBuilder<SetModuleArguments>& type)
 {
 	type.Name("SetModuleArguments");
 	type.Field("Effect", &SetModuleArguments::Effect, {.IsRequired = true, .AssetKind = ParticleEffect::s_AssetKind});
-	type.Field("Emitter", &SetModuleArguments::Emitter, {.Note = "Its Name", .IsRequired = true});
+	type.Field("Emitter", &SetModuleArguments::Emitter, {.Note = "The emitter's Name", .IsRequired = true});
 	type.Field("In", &SetModuleArguments::In, {.IsRequired = true});
-	type.Field("Index", &SetModuleArguments::Index, {.Note = "In that list, from 0", .Min = 0, .IsRequired = true});
+	type.Field(
+		"Index", &SetModuleArguments::Index, {.Note = "The index in that list, from 0", .Min = 0, .IsRequired = true});
 	type.Field("Values", &SetModuleArguments::Values,
-		{.Note = "The paths of what is to change, with their new values: {\"Seconds.Kind\": \"Random\", "
-				 "\"Seconds.Value\": 1, \"Seconds.Most\": 2}. The rest stays",
+		{.Note = "The paths of the values to change, with their new values: {\"Seconds.Kind\": \"Random\", "
+				 "\"Seconds.Value\": 1, \"Seconds.Most\": 2}. All others stay as they are",
 			.IsRequired = true});
 }
 
@@ -137,7 +138,7 @@ Result<void> ChangeEmitter(EditContext& edit, AssetId effect, const std::string&
 				for (const ParticleEmitter& emitter : whole.Emitters)
 					known.push_back(emitter.Name);
 				return Error{std::format("there is no emitter '{}'.{}{}", name, Suggest(name, known),
-					known.empty() ? " The effect has none" : " There are " + JoinWords(known))};
+					known.empty() ? " The effect has none" : " The emitters are " + JoinWords(known))};
 			}
 			if (const Result<void> good = change(*found); !good)
 				return good;
@@ -192,7 +193,7 @@ Result<Json> AddModule(EditContext& edit, const AddModuleArguments& arguments)
 			const int count = static_cast<int>(list.size());
 			if (index > count)
 				return Error{
-					std::format("At can be {} at most: that is the end of {}", count, EntryOf(arguments.In).Name)};
+					std::format("At can be at most {}: that is the end of {}", count, EntryOf(arguments.In).Name)};
 			if (index < 0)
 				index = count;
 			ParticleModule module{.Kind = arguments.Kind};
@@ -213,7 +214,7 @@ Result<Json> SetModule(EditContext& edit, const SetModuleArguments& arguments)
 		{
 			std::vector<ParticleModule>& list = ListIn(emitter, arguments.In);
 			if (static_cast<size_t>(arguments.Index) >= list.size())
-				return Error{std::format("there is no module {} in {}, which has {}. They are counted from 0",
+				return Error{std::format("there is no module {} in {}, which has {}. The index starts at 0",
 					arguments.Index, EntryOf(arguments.In).Name, list.size())};
 			return SetValues(list[static_cast<size_t>(arguments.Index)], arguments.Values);
 		}));
@@ -224,23 +225,23 @@ Result<Json> SetModule(EditContext& edit, const SetModuleArguments& arguments)
 void AddParticleCommands(CommandRegistry& commands)
 {
 	commands.AddQuery<ModulesArguments>(
-		{"Particles.Modules", "Kinds of modules",
-			"What can be done to the particles of an effect: the Kinds of modules, whether they stand In the Start or "
-			"the Update list of an emitter, and the Values they take. Of a number, vector or colour, Kind Constant "
-			"takes Value; Random lies between Value and Most; Curve goes through Keys over the particle's life (in "
-			"Start and for Rate: over the emitter's Duration); Parameter is one of the effect's Parameters."},
+		{"Particles.Modules", "List particle modules",
+			"Returns the Kinds of particle modules, whether they belong In the Start or the Update list of an emitter, "
+			"and their Values. For a number, vector or colour, Kind Constant uses Value; Random is between Value and "
+			"Most; Curve follows Keys over the particle's lifetime (in Start and for Rate: over the emitter's "
+			"Duration); Parameter is one of the effect's Parameters."},
 		ListModules);
 	commands.AddEdit<AddEmitterArguments>(
 		{"Particles.AddEmitter", "Add emitter",
-			"Gives an effect another emitter that works, and returns its name as Emitter. Asset.Create with a Path "
-			"that ends in .particles makes an effect, with a Fountain in it. Asset.Read shows all of it, and Asset.Set "
-			"changes it by paths: {\"Emitters[0].Rate.Value\": 50, \"Emitters[0].Look.Blend\": \"Added\"}; an emitter "
-			"or a module is taken away, moved or switched off by setting the list or its IsOn. A ParticleSource shows "
-			"the effect in a scene."},
+			"Adds a working emitter to an effect, and returns its name as Emitter. Asset.Create with a Path that ends "
+			"in .particles creates an effect with a Fountain in it. Asset.Read returns all of it, and Asset.Set "
+			"changes it by paths: {\"Emitters[0].Rate.Value\": 50, \"Emitters[0].Look.Blend\": \"Added\"}. To remove, "
+			"reorder or disable an emitter or a module, set the list or its IsOn. A ParticleSource shows the effect in "
+			"a scene."},
 		AddEmitter);
 	commands.AddEdit<AddModuleArguments>({"Particles.AddModule", "Add module",
-											 "Puts a module into an emitter, and returns its Index. They work from the "
-											 "first to the last. Particles.Modules says which there are."},
+											 "Adds a module to an emitter, and returns its Index. Modules are executed "
+											 "from first to last. Particles.Modules lists them."},
 		AddModule);
 	commands.AddEdit<SetModuleArguments>(
 		{"Particles.SetModule", "Change module", "Changes values of a module of an emitter."}, SetModule);

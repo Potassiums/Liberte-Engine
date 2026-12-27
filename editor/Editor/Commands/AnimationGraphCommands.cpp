@@ -39,10 +39,10 @@ void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "From the project's folder: Characters/Hero.animationgraph", .IsRequired = true});
+		{.Note = "Relative to the project's folder: Characters/Hero.animationgraph", .IsRequired = true});
 	type.Field("From", &CreateArguments::From,
-		{.Note = "An entity with an Animator: begins with a state for each of its motions, to go on from there. Null: "
-				 "only the Output"});
+		{.Note = "An entity with an Animator: the graph starts with a state for each of its motions. Null: only the "
+				 "Output"});
 }
 
 struct ReadArguments
@@ -69,12 +69,12 @@ void Describe(StructBuilder<NewState>& type)
 	type.Name("NewState");
 	type.Field("Machine", &NewState::Machine, {.Note = "The Id of a StateMachine", .IsRequired = true});
 	type.Field("Name", &NewState::Name, {.IsRequired = true});
-	type.Field("Id", &NewState::Id, {.Note = "0: a free one"});
+	type.Field("Id", &NewState::Id, {.Note = "0: a free Id"});
 	type.Field("Clip", &NewState::Clip,
-		{.Note = "Puts a Clip node with this animation into the state and joins it with its Output",
+		{.Note = "Adds a Clip node with this animation to the state and connects it to its Output",
 			.AssetKind = Animation::s_AssetKind});
 	type.Field("StartsAgain", &NewState::StartsAgain,
-		{.Note = "Its clips begin anew when it is entered. Else they go on where they were left"});
+		{.Note = "Its clips restart when the state is entered. Otherwise they continue where they stopped"});
 	type.Field("Position", &NewState::Position, {.Note = "On the canvas, y downwards", .Unit = "points"});
 }
 
@@ -93,13 +93,13 @@ void Describe(StructBuilder<AddArguments>& type)
 	type.Field("Graph", &AddArguments::Graph, {.IsRequired = true, .AssetKind = AnimationGraph::s_AssetKind});
 	type.Field("Parameters", &AddArguments::Parameters);
 	type.Field("Nodes", &AddArguments::Nodes,
-		{.Note = "Only Kind is needed. What Values leaves out gets its standard. State says whose nodes it belongs to; "
-				 "0: those of the graph itself. An Id that is taken is replaced by a free one"});
+		{.Note = "Only Kind is required. Values that are not given get their default. State is the state that the "
+				 "nodes belong to; 0: the graph itself. An Id that is already used is replaced by a free one"});
 	type.Field("States", &AddArguments::States,
-		{.Note = "Each gets an Output of its own. The first one of a machine is the one it begins with"});
+		{.Note = "Each gets its own Output. The first state of a machine is its entry state"});
 	type.Field("Transitions", &AddArguments::Transitions);
 	type.Field("Wires", &AddArguments::Wires,
-		{.Note = "All these may name each other by the Ids they are given here, and what is there already"});
+		{.Note = "All of these can refer to each other by the Ids given here, and to existing items"});
 }
 
 struct SetArguments
@@ -112,9 +112,9 @@ void Describe(StructBuilder<SetArguments>& type)
 	type.Name("SetArguments");
 	type.Field("Graph", &SetArguments::Graph, {.IsRequired = true, .AssetKind = AnimationGraph::s_AssetKind});
 	type.Field("Parts", &SetArguments::Parts,
-		{.Note = "A list of objects, each with the Id of a node, a state or a transition and what is to change of it, "
-				 "named as AnimationGraph.Read names it: [{\"Id\": 3, \"Values\": {\"Speed\": 1.2}}, {\"Id\": 9, "
-				 "\"Condition\": \"Speed > 2\"}]. What is left out stays, also in Values",
+		{.Note = "A list of objects, each with the Id of a node, a state or a transition and its changes, using the "
+				 "names from AnimationGraph.Read: [{\"Id\": 3, \"Values\": {\"Speed\": 1.2}}, {\"Id\": 9, "
+				 "\"Condition\": \"Speed > 2\"}]. Everything that is left out stays unchanged, also in Values",
 			.IsRequired = true});
 }
 
@@ -128,10 +128,9 @@ void Describe(StructBuilder<SetParametersArguments>& type)
 	type.Name("SetParametersArguments");
 	type.Field("Graph", &SetParametersArguments::Graph, {.IsRequired = true, .AssetKind = AnimationGraph::s_AssetKind});
 	type.Field("Parameters", &SetParametersArguments::Parameters,
-		{.Note = "A list of objects, each with the Name of a parameter and what is to change of it: [{\"Name\": "
-				 "\"Speed\", \"Start\": 1.4, \"Max\": 6}]. NewName renames it. A Vec3 begins "
-				 "with StartVec3, as in [0, 1.6, 2], and a Quat with StartQuat, as degrees around X, Y and Z, [0, 90, "
-				 "0], or as x, y, z and w",
+		{.Note = "A list of objects, each with the Name of a parameter and its changes: [{\"Name\": \"Speed\", "
+				 "\"Start\": 1.4, \"Max\": 6}]. NewName renames it. The default of a Vec3 is StartVec3, as in [0, 1.6, "
+				 "2], and of a Quat StartQuat, as degrees around X, Y and Z, [0, 90, 0], or as x, y, z and w",
 			.IsRequired = true});
 }
 
@@ -149,7 +148,7 @@ void Describe(StructBuilder<RemoveArguments>& type)
 	type.Field("Parts", &RemoveArguments::Parts, {.Note = "The Ids of nodes, states and transitions"});
 	type.Field("Parameters", &RemoveArguments::Parameters, {.Note = "Their names"});
 	type.Field("JoinWires", &RemoveArguments::JoinWires,
-		{.Note = "The first pose that came into a node goes on to where the node led"});
+		{.Note = "Reconnects the first pose input of a removed node to the nodes that used its output"});
 }
 
 struct ConnectArguments
@@ -185,7 +184,8 @@ void Describe(StructBuilder<DisconnectArguments>& type)
 {
 	type.Name("DisconnectArguments");
 	type.Field("Graph", &DisconnectArguments::Graph, {.IsRequired = true, .AssetKind = AnimationGraph::s_AssetKind});
-	type.Field("Inputs", &DisconnectArguments::Inputs, {.Note = "Those that the wires go into", .IsRequired = true});
+	type.Field(
+		"Inputs", &DisconnectArguments::Inputs, {.Note = "The inputs whose wires are removed", .IsRequired = true});
 }
 
 struct ArrangeArguments
@@ -198,8 +198,8 @@ void Describe(StructBuilder<ArrangeArguments>& type)
 	type.Name("ArrangeArguments");
 	type.Field("Graph", &ArrangeArguments::Graph, {.IsRequired = true, .AssetKind = AnimationGraph::s_AssetKind});
 	type.Field("Parts", &ArrangeArguments::Parts,
-		{.Note = "The Id of a state: its nodes. Of a machine: its states. 0: the nodes of the graph itself. Empty: "
-				 "everything"});
+		{.Note = "The Id of a state: arranges its nodes. Of a machine: its states. 0: the nodes of the graph itself. "
+				 "Empty: everything"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -354,8 +354,8 @@ Error Unknown(uint32_t id, const char* what, const Lists&... lists)
 	std::vector<std::string> known;
 	for (const uint32_t one : ids)
 		known.push_back(std::to_string(one));
-	return Error{known.empty() ? std::format("there is no {} {}, nor any other", what, id)
-							   : std::format("there is no {} {}. There are {}", what, id, JoinWords(known))};
+	return Error{known.empty() ? std::format("there is no {} {}, and there are no others", what, id)
+							   : std::format("there is no {} {}. The valid ones are {}", what, id, JoinWords(known))};
 }
 
 Error UnknownPart(const AnimationGraph& graph, uint32_t id)
@@ -373,7 +373,7 @@ Result<GraphParameter*> FindParameter(AnimationGraph& graph, const std::string& 
 		known.push_back(parameter.Name);
 	}
 	return Error{std::format("there is no parameter '{}'.{}{}", name, Suggest(name, known),
-		known.empty() ? " There are none yet" : " There are " + JoinWords(known))};
+		known.empty() ? " The graph has none yet" : " The parameters are " + JoinWords(known))};
 }
 
 Result<void> Connect(AnimationGraph& graph, const std::vector<GraphWire>& wires)
@@ -405,7 +405,7 @@ public:
 	Result<uint32_t> Take(uint32_t wanted)
 	{
 		if (wanted && m_Given.contains(wanted))
-			return Error{std::format("two of those that are added have the Id {}", wanted)};
+			return Error{std::format("two of the added items have the Id {}", wanted)};
 		const bool isFree = wanted && !m_Graph.Find(wanted) && !m_Graph.FindState(wanted) &&
 							!m_Graph.FindTransition(wanted) && !m_Taken.contains(wanted);
 		const uint32_t id = isFree ? wanted : m_Next++;
@@ -467,7 +467,7 @@ Result<void> AddParts(AnimationGraph& graph, const AddArguments& arguments, Json
 		if (node.Code.empty())
 			node.Code = standard.Code;
 		if (node.Kind == GraphNodeKind::Output && std::ranges::find(stateIds, node.State) == stateIds.end())
-			return Error{"every graph and every state has an Output already, and there cannot be two"};
+			return Error{"every graph and every state already has an Output, and there can only be one"};
 		graph.Nodes.push_back(std::move(node));
 	}
 	for (size_t i = 0; i < arguments.States.size(); i++)
@@ -547,8 +547,8 @@ Result<void> SetPart(AnimationGraph& graph, const Json& fields)
 	if (const Json* kind = fields.Find("Kind"))
 	{
 		if (*kind != Json(Engine::NameOf(node->Kind)))
-			return Error{std::format(
-				"node {} is a {} and stays one: add another in its place", *number, Engine::NameOf(node->Kind))};
+			return Error{std::format("the Kind of node {} is {} and cannot be changed: add another node instead",
+				*number, Engine::NameOf(node->Kind))};
 		others.Remove("Kind");
 	}
 	if (const Json* values = fields.Find("Values"))
@@ -598,7 +598,7 @@ Result<void> SetParameter(AnimationGraph& graph, const Json& fields)
 	if (const Result<void> good = CheckFormulaName(now->AsString()); !good)
 		return good;
 	if (const GraphParameter* other = graph.FindParameter(now->AsString()); other && other != *parameter)
-		return Error{std::format("there is a parameter '{}' already", other->Name)};
+		return Error{std::format("there is already a parameter '{}'", other->Name)};
 	graph.RenameParameter((*parameter)->Name, now->AsString());
 	return {};
 }
@@ -629,7 +629,7 @@ Result<Json> Remove(EditContext& edit, const RemoveArguments& arguments)
 				if (!node && !graph.FindState(id) && !graph.FindTransition(id))
 					return UnknownPart(graph, id);
 				if (node && node->Kind == GraphNodeKind::Output)
-					return Error{std::format("node {} is an Output, which has to stay", id)};
+					return Error{std::format("node {} is an Output, which cannot be removed", id)};
 			}
 			graph.Remove(arguments.Parts, arguments.JoinWires);
 			for (const std::string& name : arguments.Parameters)
@@ -653,7 +653,7 @@ Result<Json> Disconnect(EditContext& edit, const DisconnectArguments& arguments)
 				if (!graph.Find(input.Node))
 					return Unknown(input.Node, "node", graph.Nodes);
 				if (!graph.Disconnect(input.Node, input.Input))
-					return Error{std::format("no wire goes into '{}' of node {}", input.Input, input.Node)};
+					return Error{std::format("input '{}' of node {} is not connected", input.Input, input.Node)};
 			}
 			return {};
 		}));
@@ -674,7 +674,7 @@ Result<Json> Arrange(EditContext& edit, const ArrangeArguments& arguments)
 				else if (id == 0 || graph.FindState(id))
 					ArrangeNodes(graph, id);
 				else
-					return Error{std::format("{} is no state, no StateMachine and not 0", id)};
+					return Error{std::format("{} is not a state, not a StateMachine and not 0", id)};
 			}
 			return {};
 		}));
@@ -685,68 +685,66 @@ Result<Json> Arrange(EditContext& edit, const ArrangeArguments& arguments)
 void AddAnimationGraphCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<KindsArguments>(
-		{"AnimationGraph.Kinds", "Kinds of nodes",
-			"The nodes that an animation graph can be made of: their Inputs, with the Standard that counts as long "
-			"as no wire comes in, and their Choices, the first of which is the standard. One thing comes out of "
-			"each, a pose, a number, a Vec3 or a Quat. With HasPoints the poses that come in are called 1, 2, ... "
-			"and the node's Points say where on the line or the plane each is played alone; with HasCount, "
-			"Values.Count says how many there are. With HasMask the node's Mask names the joints that Over counts for, "
-			"each with all below it, as in [{\"Joint\": \"Spine\"}, {\"Joint\": \"Head\", \"Weight\": 0}]. "
-			"FormulaFunctions is what conditions and Expressions can use "
-			"besides + - * / % ^, == ~= < <= > >=, and, or, not and if ... then ... else ...; angles are in degrees."},
+		{"AnimationGraph.Kinds", "Animation graph node types",
+			"Returns the node types for animation graphs: their Inputs, with the default Standard that is used while "
+			"an input is not connected, and their Choices, the first of which is the default. Each node has one "
+			"output: a pose, a number, a Vec3 or a Quat. With HasPoints the pose inputs are called 1, 2, ... and the "
+			"node's Points set the position on the line or plane at which each pose is played alone; with HasCount, "
+			"Values.Count sets their number. With HasMask the node's Mask names the joints that Over affects, each "
+			"with everything below it, as in [{\"Joint\": \"Spine\"}, {\"Joint\": \"Head\", \"Weight\": 0}]. "
+			"FormulaFunctions lists what conditions and Expressions can use besides + - * / % ^, == ~= < <= > >=, and, "
+			"or, not and if ... then ... else ...; angles are in degrees."},
 		ListKinds);
 	commands.AddAction<CreateArguments>(
 		{"AnimationGraph.Create", "New animation graph",
-			"Makes a graph, a file of its own, and returns its id as Asset. It is played by every Animator that has "
-			"it: Component.Set with {\"Component\": \"Animator\", \"Values\": {\"Graph\": id}}. Its motions do not "
-			"count then; a game sets the parameters of the graph instead, in Animator.Parameters."},
+			"Creates an animation graph as a new file and returns its id as Asset. Every Animator that uses it plays "
+			"it: Component.Set with {\"Component\": \"Animator\", \"Values\": {\"Graph\": id}}. The Animator's Motions "
+			"are then ignored; a game sets the parameters of the graph instead, in Animator.Parameters."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"AnimationGraph.Read", "Read animation graph",
-			"The Nodes, Wires, States, Transitions and Parameters of a graph, the Entities that play it, and the "
-			"Problems, each with the Id of what it is about: that part does not work, the rest does. Animator.Read "
-			"tells what a character does at the moment."},
+			"Returns the Nodes, Wires, States, Transitions and Parameters of a graph, the Entities that play it, and "
+			"the Problems, each with the Id of the item it is about: that item does not work, the rest does. "
+			"Animator.Read shows what a character is currently playing."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 	commands.AddEdit<AddArguments>(
 		{"AnimationGraph.Add", "Add to graph",
-			"Puts nodes, states, transitions and parameters into a graph and returns their Ids. As in "
+			"Adds nodes, states, transitions and parameters to a graph and returns their Ids. Example: "
 			"{\"Parameters\": [{\"Name\": \"Speed\"}], \"Nodes\": [{\"Id\": 10, \"Kind\": \"StateMachine\"}], "
-			"\"States\": [{\"Id\": 20, \"Machine\": 10, \"Name\": \"Stand\", \"Clip\": id}, {\"Id\": 21, "
-			"\"Machine\": 10, \"Name\": \"Walk\", \"Clip\": id}], \"Transitions\": [{\"Machine\": 10, \"From\": 20, "
-			"\"To\": 21, \"Condition\": \"Speed > 0.1\"}, {\"Machine\": 10, \"From\": 21, \"To\": 20, \"Condition\": "
-			"\"Speed <= 0.1\"}], \"Wires\": [[10, 1, \"Pose\"]]}. The Output of a new graph is node 1. "
-			"AnimationGraph.Arrange puts all of it where people can read it."},
+			"\"States\": [{\"Id\": 20, \"Machine\": 10, \"Name\": \"Stand\", \"Clip\": id}, {\"Id\": 21, \"Machine\": "
+			"10, \"Name\": \"Walk\", \"Clip\": id}], \"Transitions\": [{\"Machine\": 10, \"From\": 20, \"To\": 21, "
+			"\"Condition\": \"Speed > 0.1\"}, {\"Machine\": 10, \"From\": 21, \"To\": 20, \"Condition\": \"Speed <= "
+			"0.1\"}], \"Wires\": [[10, 1, \"Pose\"]]}. The Output of a new graph is node 1. AnimationGraph.Arrange "
+			"lays everything out so that it is easy to read."},
 		Add);
 	commands.AddEdit<SetArguments>(
 		{"AnimationGraph.Set", "Change graph",
-			"Changes nodes, states and transitions: values, clips, names, conditions, where they are."},
+			"Changes nodes, states and transitions: values, clips, names, conditions, positions."},
 		Set);
 	commands.AddEdit<SetParametersArguments>(
 		{"AnimationGraph.SetParameters", "Change parameters",
-			"Changes parameters of a graph: their Start, their limits, their names. One that is renamed is renamed "
-			"in every node and condition as well, but not in Animators or a game's code. For a game that is played "
-			"there is Play.SetParameter."},
+			"Changes parameters of a graph: their default Start, limits and names. Renaming one also renames it in "
+			"every node and condition, but not in Animators or a game's code. For a running game use "
+			"Play.SetParameter."},
 		SetParameters);
-	commands.AddEdit<RemoveArguments>(
-		{"AnimationGraph.Remove", "Remove from graph",
-			"Takes nodes, states, transitions and parameters out of a graph, with their wires and all that is in "
-			"them. An Output stays as long as its state."},
+	commands.AddEdit<RemoveArguments>({"AnimationGraph.Remove", "Remove from graph",
+										  "Removes nodes, states, transitions and parameters from a graph, with their "
+										  "wires and contents. An Output cannot be removed on its own."},
 		Remove);
 	commands.AddEdit<ConnectArguments>(
 		{"AnimationGraph.Connect", "Connect nodes",
-			"Lays wires, each as [from, to, input]. One that came into the same input before is replaced. None may "
-			"lead back to where it comes from, nor from one state's nodes to those of another."},
+			"Adds wires, each as [from, to, input]. An existing wire to the same input is replaced. Wires cannot form "
+			"a loop or connect nodes of different states."},
 		[](EditContext& edit, const ConnectArguments& arguments)
 		{
 			return EmptyOr(ChangeGraph(
 				edit, arguments.Graph, [&](AnimationGraph& graph) { return Connect(graph, arguments.Wires); }));
 		});
 	commands.AddEdit<DisconnectArguments>(
-		{"AnimationGraph.Disconnect", "Disconnect inputs", "Takes the wires out of inputs of nodes."}, Disconnect);
-	commands.AddEdit<ArrangeArguments>(
-		{"AnimationGraph.Arrange", "Arrange graph",
-			"Puts nodes in order on the canvas, in columns that lead to the Output from the left, and states by how "
-			"far they are from the first one."},
+		{"AnimationGraph.Disconnect", "Disconnect inputs", "Removes the wires from inputs of nodes."}, Disconnect);
+	commands.AddEdit<ArrangeArguments>({"AnimationGraph.Arrange", "Arrange graph",
+										   "Arranges nodes on the canvas in columns that lead to the Output from the "
+										   "left, and states by their distance from the entry state."},
 		Arrange);
 }
 

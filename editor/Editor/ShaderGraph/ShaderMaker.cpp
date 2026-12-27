@@ -94,7 +94,7 @@ void ShaderMaker::Collect()
 			{
 				entry.Shader = std::make_shared<const CompiledShader>(std::move(job->Made));
 				if (const Result<void> good = SaveCompiledShader(job->Path, *entry.Shader); !good)
-					Log::Warning("Shader", "A compiled shader cannot be kept: {}", good.GetError().Describe());
+					Log::Warning("Shader", "A compiled shader could not be cached: {}", good.GetError().Describe());
 			}
 		}
 		job = m_Jobs.erase(job);

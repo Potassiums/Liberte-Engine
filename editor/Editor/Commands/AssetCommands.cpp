@@ -36,11 +36,11 @@ void Describe(StructBuilder<ListArguments>& type)
 {
 	type.Name("ListArguments");
 	type.Field("Name", &ListArguments::Name, {.Note = "* stands for any text: Crate*"});
-	type.Field("Path", &ListArguments::Path, {.Note = "Of the file, from the project's folder: Models/*"});
+	type.Field("Path", &ListArguments::Path, {.Note = "Path of the file, relative to the project's folder: Models/*"});
 	type.Field("Kind", &ListArguments::Kind,
 		{.Note = "Prefab, Model, Mesh, Material, Shader, Texture, Skeleton, Animation, Sound, ParticleEffect. Empty: "
 				 "all"});
-	type.Field("Most", &ListArguments::Most, {.Note = "At most so many are returned", .Min = 1});
+	type.Field("Most", &ListArguments::Most, {.Note = "The maximum number of assets to return", .Min = 1});
 }
 
 struct ReadArguments
@@ -61,11 +61,12 @@ struct ImportArguments
 void Describe(StructBuilder<ImportArguments>& type)
 {
 	type.Name("ImportArguments");
-	type.Field("Files", &ImportArguments::Files, {.Note = "Their whole paths", .IsRequired = true});
+	type.Field("Files", &ImportArguments::Files, {.Note = "Their full paths", .IsRequired = true});
 	type.Field("Folder", &ImportArguments::Folder,
-		{.Note = "Where they go in the project: Models/Crate. Made if need be. Empty: the project's folder itself"});
+		{.Note = "The destination folder in the project: Models/Crate. Created if needed. Empty: the project's folder "
+				 "itself"});
 	type.Field("Overwrite", &ImportArguments::Overwrite,
-		{.Note = "True: other files of these names may be replaced. They keep their ids"});
+		{.Note = "True: files with the same names are replaced. They keep their ids"});
 }
 
 struct CreateArguments
@@ -78,11 +79,11 @@ void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "From the project's folder. Its ending says what is made: Materials/Red.material or "
-				 "Clips/Walk.animation",
+		{.Note = "Relative to the project's folder. The file extension decides what is created: Materials/Red.material "
+				 "or Clips/Walk.animation",
 			.IsRequired = true});
 	type.Field("From", &CreateArguments::From,
-		{.Note = "Begins as a copy of this one, which may be a part of a model's file. Null: with default values",
+		{.Note = "Starts as a copy of this asset, which can be part of a model's file. Null: with default values",
 			.AssetKind = AnyAssetKind});
 	type.Field("Values", &CreateArguments::Values,
 		{.Note = "An object: the path of each field with its value, as in {\"Color\": [1, 0, 0, 1], \"Roughness\": "
@@ -113,7 +114,7 @@ void Describe(StructBuilder<MoveArguments>& type)
 	type.Name("MoveArguments");
 	type.Field("Asset", &MoveArguments::Asset, {.IsRequired = true, .AssetKind = AnyAssetKind});
 	type.Field("Path", &MoveArguments::Path,
-		{.Note = "The new one, with the file's name, from the project's folder", .IsRequired = true});
+		{.Note = "The new path with the file's name, relative to the project's folder", .IsRequired = true});
 }
 
 struct PlaceArguments
@@ -129,8 +130,8 @@ void Describe(StructBuilder<PlaceArguments>& type)
 {
 	type.Name("PlaceArguments");
 	type.Field("Model", &PlaceArguments::Model, {.IsRequired = true, .AssetKind = "Model"});
-	type.Field("Name", &PlaceArguments::Name, {.Note = "Empty: the model's"});
-	type.Field("Parent", &PlaceArguments::Parent, {.Note = "Null: at the top"});
+	type.Field("Name", &PlaceArguments::Name, {.Note = "Empty: the model's name"});
+	type.Field("Parent", &PlaceArguments::Parent, {.Note = "Null: at the top level"});
 	type.Field("Position", &PlaceArguments::Position, {.Unit = "m"});
 	type.Field("Rotation", &PlaceArguments::Rotation);
 	type.Field("Scale", &PlaceArguments::Scale);
@@ -172,19 +173,19 @@ Result<const AssetEntry*> FindAsset(const AssetDatabase& assets, AssetId id)
 {
 	if (const AssetEntry* entry = assets.Find(id))
 		return entry;
-	return Error{std::format("there is no asset {}. Asset.List lists those there are", id.ToText())};
+	return Error{std::format("there is no asset {}. Asset.List lists the assets", id.ToText())};
 }
 
 Result<const AssetEntry*> FindWholeFile(const AssetDatabase& assets, AssetId id)
 {
 	const Result<const AssetEntry*> entry = FindAsset(assets, id);
 	if (entry && (*entry)->Path.empty())
-		return Error{std::format("the {} '{}' belongs to the engine", (*entry)->Kind, (*entry)->Name)};
+		return Error{std::format("the {} '{}' is built into the engine", (*entry)->Kind, (*entry)->Name)};
 	if (entry && !(*entry)->Provider.empty())
-		return Error{std::format("the {} '{}' lies outside of the project and comes from {}", (*entry)->Kind,
-			(*entry)->Name, (*entry)->Provider)};
+		return Error{std::format("the {} '{}' is outside the project and comes from {}", (*entry)->Kind, (*entry)->Name,
+			(*entry)->Provider)};
 	if (entry && (*entry)->Whole)
-		return Error{std::format("the {} '{}' is only a part of {}, which is {}", (*entry)->Kind, (*entry)->Name,
+		return Error{std::format("the {} '{}' is part of {}, which is {}", (*entry)->Kind, (*entry)->Name,
 			(*entry)->Path, (*entry)->Whole.ToText())};
 	return entry;
 }
@@ -211,7 +212,7 @@ Result<Json> ListAssets(const AssetDatabase& assets, const ListArguments& argume
 	if (!arguments.Kind.empty() && !kinds.contains(arguments.Kind))
 	{
 		const std::vector<std::string> known(kinds.begin(), kinds.end());
-		return Error{std::format("there is no kind of assets '{}'. There are {}", arguments.Kind, JoinWords(known))};
+		return Error{std::format("there is no asset type '{}'. The types are {}", arguments.Kind, JoinWords(known))};
 	}
 	Json list = Json::MakeArray();
 	int count = 0;
@@ -385,7 +386,7 @@ struct Copies
 	{
 		const auto [there, isNew] = FromByTo.emplace(to, from);
 		if (!isNew && there->second != from)
-			return Error{std::format("{} and {} would both become the same file. Import them into different folders",
+			return Error{std::format("{} and {} would become the same file. Import them into different folders",
 				PathToUtf8(there->second), PathToUtf8(from))};
 		return {};
 	}
@@ -398,11 +399,12 @@ Result<void> PlanImport(const Session& session, const std::string& name, const s
 	if (name.empty() || code || !std::filesystem::is_regular_file(from, code))
 		return Error{"there is no such file", name};
 	if (FindInside(session.ProjectFolder(), from))
-		return Error{"is in the project already. Asset.Refresh finds what was put there", name};
+		return Error{"is already in the project. Asset.Refresh finds files that were added there", name};
 	const AssetImporter* importer = session.Assets().ImporterFor(from);
 	if (!importer)
 		return Error{
-			std::format("cannot be imported: it has to end in {}", NameExtensions(session.Assets(), false)), name};
+			std::format("cannot be imported: its name has to end in {}", NameExtensions(session.Assets(), false)),
+			name};
 	const Result<std::filesystem::path> to =
 		session.Assets().PlaceOf(PathToUtf8(PathFromUtf8(folder) / from.filename()));
 	if (!to)
@@ -420,15 +422,16 @@ Result<void> PlanImport(const Session& session, const std::string& name, const s
 		const std::filesystem::path source = (from.parent_path() / PathFromUtf8(companion)).lexically_normal();
 		if (!std::filesystem::is_regular_file(source, code))
 		{
-			copies.Problems.push_back({std::format("needs {}, which is not there", companion), name});
+			copies.Problems.push_back({std::format("needs {}, which was not found", companion), name});
 			continue;
 		}
 		const Result<std::filesystem::path> target =
 			FindInside(session.ProjectFolder(), (to->parent_path() / PathFromUtf8(companion)).lexically_normal());
 		if (!target)
-			return Error{std::format("uses {}, which would lie outside of the project. A Folder further down inside of "
-									 "it leaves room for that",
-							 companion),
+			return Error{
+				std::format(
+					"uses {}, which would end up outside the project. Choose a Folder deeper inside the project",
+					companion),
 				name};
 		if (const Result<void> good = copies.Add(source, *target); !good)
 			return good;
@@ -464,7 +467,7 @@ Result<Json> Import(Session& session, const ImportArguments& arguments)
 			continue;
 		}
 		if (!arguments.Overwrite)
-			return Error{"is there already and is another file. Overwrite: true replaces it", session.NameFile(to)};
+			return Error{"already exists and is a different file. Overwrite: true replaces it", session.NameFile(to)};
 		++copy;
 	}
 	AssetDatabase& assets = session.Assets();
@@ -495,10 +498,11 @@ Result<Json> Create(Session& session, const CreateArguments& arguments)
 	AssetDatabase& assets = session.Assets();
 	const AssetImporter* importer = assets.ImporterFor(PathFromUtf8(arguments.Path));
 	if (!importer || !importer->Content)
-		return Error{std::format("'{}' has to end in {}: other kinds of files are not made here", arguments.Path,
+		return Error{std::format("'{}' has to end in {}: other types of files cannot be created here", arguments.Path,
 			NameExtensions(assets, true))};
 	if (importer->Kind == Prefab::s_AssetKind && arguments.Values != Json::MakeObject())
-		return Error{"a prefab is made without Values. Prefab.Create makes one of an entity, and Scene.Open opens it"};
+		return Error{
+			"a prefab is created without Values. Prefab.Create makes one from an entity, and Scene.Open opens it"};
 	const Type& type = *importer->Content;
 	AnyValue content(type);
 	if (arguments.From)
@@ -575,55 +579,51 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments)
 
 void AddAssetCommands(CommandRegistry& commands, Session& session)
 {
-	commands.AddQuery<ListArguments>({"Asset.List", "Assets there are",
-										 "The project's models, materials, textures and animations, and the shapes "
-										 "the engine brings (Path null). A model's file has meshes, materials, "
-										 "textures, animations and their skeleton as its parts. Everything names an "
-										 "asset by its id, which stays the same when the file is moved."},
+	commands.AddQuery<ListArguments>(
+		{"Asset.List", "List assets",
+			"Returns the project's models, materials, textures and animations, and the engine's built-in shapes (Path "
+			"null). A model's file contains its meshes, materials, textures, animations and their skeleton as parts. "
+			"Assets are always referred to by their id, which stays the same when the file is moved."},
 		[&](const ListArguments& arguments) { return ListAssets(session.Assets(), arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"Asset.Read", "Read assets",
-			"Everything about assets: Values, which Asset.Set changes; the parts of a file; and Facts, such as the "
-			"size of a picture in pixels, the box around a model in metres or the joints of a skeleton. Problem says "
-			"why one cannot be read. Animation.Read tells the keys of an animation."},
+			"Returns everything about assets: Values, which Asset.Set changes; the parts of a file; and Facts, such as "
+			"the size of an image in pixels, the bounding box of a model in metres or the joints of a skeleton. "
+			"Problem is the reason why an asset cannot be read. Animation.Read returns the keys of an animation."},
 		[&](const ReadArguments& arguments) { return ReadAssets(session.Assets(), arguments); });
-	commands.AddQuery<NoArguments>(
-		{"Asset.Kinds", "Kinds of assets",
-			"Which files can be assets, which of them Asset.Create makes, and what can be set in each, as a JSON "
-			"Schema."},
+	commands.AddQuery<NoArguments>({"Asset.Kinds", "Asset types",
+									   "Returns the file types that can be assets, which of them Asset.Create makes, "
+									   "and the settings of each as a JSON Schema."},
 		[&](const NoArguments&) { return ListKinds(session.Assets()); });
 	commands.AddAction<ImportArguments>(
 		{"Asset.Import", "Import",
-			"Copies files into the project, with those they do not work without: glTF 2.0 models (.gltf, .glb), "
-			"pictures (.png, .jpg) and skies (.hdr). Returns them with their parts. Model.Place puts a model into the "
-			"scene."},
+			"Copies files into the project, with the files they depend on: glTF 2.0 models (.gltf, .glb), images "
+			"(.png, .jpg) and skies (.hdr). Returns them with their parts. Model.Place adds a model to the scene."},
 		[&](const ImportArguments& arguments) { return Import(session, arguments); });
-	commands.AddAction<NoArguments>(
-		{"Asset.Refresh", "Look for changed files",
-			"Finds what was added to the project's folder, changed, moved or deleted by other programs. Problems names "
-			"what is wrong."},
+	commands.AddAction<NoArguments>({"Asset.Refresh", "Refresh assets",
+										"Finds files in the project's folder that other programs have added, changed, "
+										"moved or deleted. Problems lists the errors."},
 		[&](const NoArguments&) -> Result<Json>
 		{ return Json::MakeObject({{"Problems", ToAnswer(session.Assets().Refresh())}}); });
-	commands.AddAction<CreateArguments>({"Asset.Create", "New asset",
-											"Makes a file such as a material or an animation and returns its id as "
-											"Asset. MeshRenderer.Materials puts a material on a mesh, Animator.Motions "
-											"lets a character play an animation."},
+	commands.AddAction<CreateArguments>(
+		{"Asset.Create", "New asset",
+			"Creates a file such as a material or an animation and returns its id as Asset. MeshRenderer.Materials "
+			"assigns a material to a mesh, Animator.Motions gives a character its animations."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });
 	commands.AddEdit<SetArguments>({"Asset.Set", "Change asset",
-									   "Changes what is in a material, or how a picture is imported. The file is "
-									   "written at once. Asset.Kinds says "
-									   "what there is to set."},
+									   "Changes the settings of a material, or how an image is imported. The file is "
+									   "saved at once. Asset.Kinds lists the settings."},
 		[](EditContext& edit, const SetArguments& arguments)
 		{ return EmptyOr(edit.SetAsset(arguments.Asset, arguments.Values)); });
 	commands.AddAction<MoveArguments>(
 		{"Asset.Move", "Move or rename asset",
-			"Moves a file inside the project or gives it another name. Whatever uses it goes on finding it."},
+			"Moves a file inside the project or renames it. All references to it stay valid."},
 		[&](const MoveArguments& arguments) { return Move(session, arguments); });
 	commands.AddEdit<PlaceArguments>(
 		{"Model.Place", "Place model",
-			"Puts a model into the scene: an entity with the model's name and below it one for each of its nodes, with "
-			"their meshes, lights and cameras. One with a skeleton gets an Animator with a motion for each of its "
-			"animations. Returns the first as Entity."},
+			"Adds a model to the scene: an entity with the model's name and a child for each of its nodes, with their "
+			"meshes, lights and cameras. A model with a skeleton gets an Animator with a motion for each of its "
+			"animations. Returns the top entity as Entity."},
 		Place);
 }
 

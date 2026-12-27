@@ -39,10 +39,10 @@ void Describe(StructBuilder<GroupArguments>& type)
 {
 	type.Name("GroupArguments");
 	type.Field("Group", &GroupArguments::Group,
-		{.Note = "One of the project's Audio.Groups, or Master: everything", .IsRequired = true});
+		{.Note = "One of the project's Audio.Groups, or Master for everything", .IsRequired = true});
 	type.Field("Volume", &GroupArguments::Volume, {.Min = 0, .Max = 100, .IsRequired = true});
 	type.Field("FadeSeconds", &GroupArguments::FadeSeconds,
-		{.Note = "How long it takes, by the game's time", .Unit = "s", .Min = 0});
+		{.Note = "The duration of the change, in game time", .Unit = "s", .Min = 0});
 }
 
 struct LevelArguments
@@ -54,9 +54,12 @@ void Describe(StructBuilder<LevelArguments>& type)
 {
 	type.Name("LevelArguments");
 	type.Field("Seconds", &LevelArguments::Seconds,
-		{.Note = "The last ones that were mixed", .Unit = "s", .Min = 0.05, .Max = 60});
+		{.Note = "How much of the most recent sound to return", .Unit = "s", .Min = 0.05, .Max = 60});
 	type.Field("Window", &LevelArguments::Window,
-		{.Note = "Of each line. In a longer one short sounds are lost", .Unit = "s", .Min = 0.05, .Max = 60});
+		{.Note = "The duration of each line. Short sounds are lost in long lines",
+			.Unit = "s",
+			.Min = 0.05,
+			.Max = 60});
 }
 
 struct CreateArguments
@@ -69,10 +72,10 @@ void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateSoundArguments");
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "A file that ends in .wav, from the project's folder: Sounds/Coin.wav", .IsRequired = true});
+		{.Note = "A file that ends in .wav, relative to the project's folder: Sounds/Coin.wav", .IsRequired = true});
 	type.Field("Tones", &CreateArguments::Tones,
-		{.Note = "They may begin one after the other, or together: a tune with its chords", .IsRequired = true});
-	type.Field("Overwrite", &CreateArguments::Overwrite, {.Note = "True: a file at Path may be replaced"});
+		{.Note = "They can start one after the other, or together: a tune with chords", .IsRequired = true});
+	type.Field("Overwrite", &CreateArguments::Overwrite, {.Note = "True: a file at Path is replaced"});
 }
 
 struct CheckArguments
@@ -86,13 +89,13 @@ void Describe(StructBuilder<CheckArguments>& type)
 {
 	type.Name("CheckArguments");
 	type.Field("Seconds", &CheckArguments::Seconds,
-		{.Note = "So much of the game is played, as fast as it goes", .Unit = "s", .Min = 0.05, .Max = 300});
+		{.Note = "How much of the game is played, as fast as possible", .Unit = "s", .Min = 0.05, .Max = 300});
 	type.Field("Window", &CheckArguments::Window,
-		{.Note = "Of each line of the Levels", .Unit = "s", .Min = 0.05, .Max = 300});
+		{.Note = "The duration of each line of the Levels", .Unit = "s", .Min = 0.05, .Max = 300});
 	type.Field("Path", &CheckArguments::Path,
-		{.Note = "Where to save what is heard, for somebody who can listen to it: a file that ends in .wav, from the "
-				 "project's folder. In that folder it becomes an asset. Empty: it is not saved"});
-	type.Field("Overwrite", &CheckArguments::Overwrite, {.Note = "True: a file at Path may be replaced"});
+		{.Note = "Where to save the sound, for somebody who can listen to it: a file that ends in .wav, relative to "
+				 "the project's folder. In that folder it becomes an asset. Empty: it is not saved"});
+	type.Field("Overwrite", &CheckArguments::Overwrite, {.Note = "True: a file at Path is replaced"});
 }
 
 double Hundredths(float value)
@@ -190,7 +193,7 @@ Result<void> CheckIsPlayed(const Session& session)
 {
 	if (session.Game())
 		return {};
-	return Error{"no game is played. Play.Start begins one, and Sound.Check needs none"};
+	return Error{"no game is running. Play.Start starts one, but Sound.Check does not need one"};
 }
 
 Result<Json> SetGroup(Session& session, const GroupArguments& arguments)
@@ -208,7 +211,7 @@ Result<Json> SetGroup(Session& session, const GroupArguments& arguments)
 		}
 		names += (names.empty() ? "" : ", ") + group.Name;
 	}
-	return Error{std::format("there is no volume group \"{}\". There are {}", arguments.Group, names)};
+	return Error{std::format("there is no volume group \"{}\". The groups are {}", arguments.Group, names)};
 }
 
 Result<Json> ReadLevels(const Session& session, const LevelArguments& arguments)
@@ -238,10 +241,10 @@ Result<Json> Check(Session& session, const CheckArguments& arguments)
 		if (!path)
 			return path.GetError();
 		if (path->extension() != ".wav")
-			return Error{"the name of the sound's file has to end in .wav", arguments.Path};
+			return Error{"the name of the sound file has to end in .wav", arguments.Path};
 		std::error_code code;
 		if (!arguments.Overwrite && std::filesystem::exists(*path, code))
-			return Error{"is there already. Overwrite: true replaces it", session.NameFile(*path)};
+			return Error{"already exists. Overwrite: true replaces it", session.NameFile(*path)};
 		how.File = path.Take();
 	}
 	return CheckSound(session, how);
@@ -255,15 +258,15 @@ Result<Json> Create(Session& session, const CreateArguments& arguments)
 	if (!path)
 		return path.GetError();
 	if (path->extension() != ".wav")
-		return Error{"the name of the sound's file has to end in .wav", arguments.Path};
+		return Error{"the name of the sound file has to end in .wav", arguments.Path};
 	std::error_code code;
 	if (!arguments.Overwrite && std::filesystem::exists(*path, code))
-		return Error{"is there already. Overwrite: true replaces it", session.NameFile(*path)};
+		return Error{"already exists. Overwrite: true replaces it", session.NameFile(*path)};
 	if (arguments.Tones.empty())
-		return Error{"there are no Tones. A short one: [{\"Frequency\": 660, \"Seconds\": 0.1}]"};
+		return Error{"there are no Tones. A short example: [{\"Frequency\": 660, \"Seconds\": 0.1}]"};
 	for (const Tone& tone : arguments.Tones)
 		if (tone.Start + tone.Seconds > MostSecondsOfTones)
-			return Error{std::format("a tone ends after {:g} s. A sound made of tones can have {:g} s",
+			return Error{std::format("a tone ends after {:g} s, but a sound made of tones can be at most {:g} s long",
 				tone.Start + tone.Seconds, MostSecondsOfTones)};
 	std::vector<float> samples = MakeSound(arguments.Tones);
 	float loudest = 0;
@@ -277,13 +280,13 @@ Result<Json> Create(Session& session, const CreateArguments& arguments)
 	session.Assets().Refresh();
 	const AssetEntry* const entry = session.Assets().FindFile(session.NameFile(*path));
 	if (!entry)
-		return Error{"was written, but is no asset", session.NameFile(*path)};
+		return Error{"was written, but is not a valid asset", session.NameFile(*path)};
 	Json out = Json::MakeObject({{"Asset", entry->Id.ToText()}, {"Path", entry->Path},
 		{"Seconds", std::round(double(samples.size()) / AudioMixer::Rate * 1000) / 1000},
 		{"Loudest", std::round(std::min(loudest, 1.0f) * 1000) / 1000}});
 	if (loudest > 1)
-		out.Set("Warning", std::format("Together the tones were {:.2f} times as loud as can be, so all of it was made "
-									   "softer. Lower Volumes keep them as they are",
+		out.Set("Warning", std::format("The tones together were {:.2f} times too loud, so all of them were made "
+									   "quieter. Lower Volumes avoid this",
 							   loudest));
 	return out;
 }
@@ -296,7 +299,8 @@ void Describe(StructBuilder<SoundDesk::How>& type)
 	type.Field("Volume", &SoundDesk::How::Volume, {.Min = 0, .Max = 4});
 	type.Field("Pitch", &SoundDesk::How::Pitch, {.Note = "As in a SoundSource", .Min = 0.05, .Max = 16});
 	type.Field("Loops", &SoundDesk::How::Loops);
-	type.Field("Start", &SoundDesk::How::Start, {.Note = "How far into it", .Unit = "s", .Min = 0});
+	type.Field("Start", &SoundDesk::How::Start,
+		{.Note = "The position in the sound at which it starts", .Unit = "s", .Min = 0});
 }
 
 Json DescribeSound(const Sound& sound)
@@ -321,50 +325,51 @@ void AddSoundCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddAction<CreateArguments>(
 		{"Sound.Create", "New sound",
-			"Makes a sound out of tones and writes it into the project as an asset: a beep, a jump, a crash, a small "
-			"tune. A jump is one that glides up, an explosion Noise that glides down with a long Release, a coin two "
-			"short ones after each other. Tones that sound together add up, and more than 1 is too loud. The answer "
-			"has the Asset, for a SoundSource or for Sound.Play in a script."},
+			"Creates a sound from tones and writes it to the project as an asset: a beep, a jump, a crash, a short "
+			"tune. A jump is a tone that glides up, an explosion is Noise that glides down with a long Release, a coin "
+			"is two short tones after each other. The volumes of simultaneous tones add up, and more than 1 is too "
+			"loud. Returns the Asset, for a SoundSource or for Sound.Play in a script."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });
-	commands.AddAction<ListenArguments>({"Sound.Play", "Listen",
-											"Plays one sound aloud as its file is, for whoever sits at the computer, "
-											"in place of the one that was played like this before. An editor without a "
-											"window that is seen refuses that unless it was started with --sound."},
+	commands.AddAction<ListenArguments>(
+		{"Sound.Play", "Listen",
+			"Plays a single sound file for the user at the computer. It replaces the previous one. An editor without a "
+			"visible window refuses this unless it was started with --sound."},
 		[&](const ListenArguments& arguments)
 		{ return EmptyOr(session.Sounds().Listen(arguments.Sound, arguments.How)); });
-	commands.AddAction<NoArguments>({"Sound.Stop", "Stop listening", "Ends what Sound.Play has begun."},
+	commands.AddAction<NoArguments>(
+		{"Sound.Stop", "Stop sound preview", "Stops the sound that Sound.Play has started."},
 		[&](const NoArguments&)
 		{
 			session.Sounds().StopListening();
 			return Json::MakeObject();
 		});
 	commands.AddQuery<NoArguments>(
-		{"Sound.Read", "What is played",
-			"All sounds of the game that is played, also those that are not heard at the moment (Unheard says why: "
-			"TooSoft, which is mostly too far away, or TooMany), how loud each volume group is, where the game is "
-			"heard from, and what Sound.Play plays. Volume is what is left of a sound's own loudness after its fade, "
-			"its group and its distance; Level is what comes out. Both are in decibels: 0 is all, -6 half, -100 "
-			"nothing."},
+		{"Sound.Read", "Read sounds",
+			"Returns all sounds of the running game, including those that cannot be heard at the moment (Unheard gives "
+			"the reason: TooSoft, usually because it is too far away, or TooMany), the volume of each group, the "
+			"position of the listener, and the sound that Sound.Play is playing. Volume is the loudness of a sound "
+			"after fade, group and distance; Level is the actual output. Both are in decibels: 0 is full volume, -6 "
+			"half, -100 silence."},
 		[&](const NoArguments&) { return Result<Json>(ReadSounds(session)); });
 	commands.AddAction<GroupArguments>(
-		{"Sound.SetGroup", "Set a volume group",
-			"Changes how loud a volume group of the running game is, as its own code can. The next game begins with "
-			"what the project's Audio says again, which Project.Set changes."},
+		{"Sound.SetGroup", "Set group volume",
+			"Changes the volume of a group in the running game, as the game's own code can. The next game starts with "
+			"the project's Audio settings again, which Project.Set changes."},
 		[&](const GroupArguments& arguments) { return SetGroup(session, arguments); });
 	commands.AddQuery<LevelArguments>(
 		{"Sound.Levels", "Levels",
-			"How loud the running game was in its last seconds, line by line, the last one last. In decibels: 0 is as "
-			"loud as can be, -100 silence. Left, Right and Groups are the root of the mean square, which is close to "
-			"how loud it seems. TurnedDown is there when it was too loud and by how much it had to be turned down."},
+			"Returns the loudness of the last seconds of the running game, line by line, the most recent last. In "
+			"decibels: 0 is the maximum, -100 silence. Left, Right and Groups are RMS values, which are close to the "
+			"perceived loudness. TurnedDown is included when the mix was too loud, and is the amount by which it was "
+			"turned down."},
 		[&](const LevelArguments& arguments) { return ReadLevels(session, arguments); });
 	commands.AddAction<CheckArguments>(
-		{"Sound.Check", "Check the sound",
-			"Says what the open scene sounds like when it is played, without playing anything aloud: it runs a copy of "
-			"it from the beginning and measures what comes out. Nobody presses any keys in it. Levels is as in "
-			"Sound.Levels, by the game's seconds. Sounds has everything that was played: when it Begins and Ends "
-			"(null: not in this time), its highest Volume in decibels (-100: never heard) and how near it came. "
-			"Warnings says what is probably not as it was meant. Music should stay well below 0 at its Peak, so that "
-			"there is room for the rest."},
+		{"Sound.Check", "Check scene sound",
+			"Analyses what the open scene sounds like when it is played, without playing it aloud: it runs a copy of "
+			"the scene from the start, without any player input, and measures the output. Levels is as in "
+			"Sound.Levels, by game time. Sounds lists everything that was played: when it Begins and Ends (null: not "
+			"in this time), its highest Volume in decibels (-100: never heard) and its smallest distance. Warnings "
+			"lists probable mistakes. The Peak of music should stay well below 0 to leave headroom for other sounds."},
 		[&](const CheckArguments& arguments) { return Check(session, arguments); });
 }
 

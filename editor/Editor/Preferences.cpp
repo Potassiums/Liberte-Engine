@@ -16,19 +16,19 @@ void Describe(StructBuilder<ViewportOverlays>& type)
 {
 	type.Name("ViewportOverlays");
 	type.Field("Handles", &ViewportOverlays::Handles,
-		{.Note = "The handles and outlines of what is selected, and icons for what has no surface"});
+		{.Note = "The gizmos and outlines of the selection, and icons for items without a surface"});
 	type.Field("Grid", &ViewportOverlays::Grid);
-	type.Field("Colliders", &ViewportOverlays::Colliders, {.Note = "Green for what is solid, yellow for triggers"});
+	type.Field("Colliders", &ViewportOverlays::Colliders, {.Note = "Green for solid colliders, yellow for triggers"});
 	type.Field("NavigationGizmo", &ViewportOverlays::NavigationGizmo);
 	type.Field("Compass", &ViewportOverlays::Compass);
 	type.Field("CameraPreview", &ViewportOverlays::CameraPreview,
-		{.Note = "In a corner of the viewport, what the selected camera sees"});
+		{.Note = "The view of the selected camera, in a corner of the viewport"});
 	type.Field("CameraPreviewWidth", &ViewportOverlays::CameraPreviewWidth,
-		{.Note = "The share of the viewport's width it takes, as far as there is room. 0: the usual size",
+		{.Note = "Its share of the viewport's width, if there is enough space. 0: the default size",
 			.Min = 0,
 			.Max = 0.7}); // WidestCameraPreview, as it is written in a file.
 	type.Field("CameraPreviewShape", &ViewportOverlays::CameraPreviewShape,
-		{.Note = "Its width by its height, such as 1.33 for 4:3. 0: 16:9, as most screens",
+		{.Note = "Its width divided by its height, such as 1.33 for 4:3. 0: 16:9",
 			.Min = 0,
 			.Max = ViewportOverlays::LongestCameraPreview});
 	type.Field("FrameTime", &ViewportOverlays::FrameTime);
@@ -42,18 +42,19 @@ float ViewportOverlays::ShapeOfCameras() const
 void Describe(EnumBuilder<EditMode>& type)
 {
 	type.Name("EditMode")
-		.Value("Selection", EditMode::Selection, "One clicks on what is there and changes it")
-		.Value("Modelling", EditMode::Modelling, "With the tools that make shapes")
-		.Value("Tiles", EditMode::Tiles, "Maps of tiles are painted")
-		.Value("Terrain", EditMode::Terrain, "Hills and valleys are shaped and painted. Not in a flat scene");
+		.Value("Selection", EditMode::Selection, "For selecting and changing what is there")
+		.Value("Modelling", EditMode::Modelling, "For making shapes and meshes")
+		.Value("Tiles", EditMode::Tiles, "For painting tile maps")
+		.Value("Terrain", EditMode::Terrain, "For sculpting and painting terrain. Not available in a flat scene");
 }
 
 void Describe(EnumBuilder<PlayMode>& type)
 {
 	type.Name("PlayMode")
-		.Value("Viewport", PlayMode::Viewport, "As the game's camera sees it, and it gets the keys and the mouse")
-		.Value("Window", PlayMode::Window, "The same in a window of its own, as large as the project's settings say")
-		.Value("Simulate", PlayMode::Simulate, "The game goes on, but nobody plays: one flies around in it");
+		.Value("Viewport", PlayMode::Viewport,
+			"Through the game's camera, with the keyboard and the mouse controlling the game")
+		.Value("Window", PlayMode::Window, "The same in a separate window, whose size is in the project's settings")
+		.Value("Simulate", PlayMode::Simulate, "The game runs without a player, while the user flies around in it");
 }
 
 void Describe(EnumBuilder<WindowPage>& type)
@@ -62,92 +63,95 @@ void Describe(EnumBuilder<WindowPage>& type)
 		.Value("General", WindowPage::General, "The Content Browser, the Output Log and the History")
 		.Value("Shader", WindowPage::Shader, "The Shader Editor")
 		.Value("Animation", WindowPage::Animation, "The Timeline, the Animation Graph and the State Machine")
-		.Value("Interface", WindowPage::Interface, "What a game shows on the screen: menus, bars and texts")
-		.Value("Effects", WindowPage::Effects, "VFX: effects made of particles");
+		.Value("Interface", WindowPage::Interface, "What the game shows on the screen: menus, bars and texts")
+		.Value("Effects", WindowPage::Effects, "VFX: particle effects");
 }
 
 void Describe(EnumBuilder<TextEditor>& type)
 {
 	type.Name("TextEditor")
-		.Value("Automatic", TextEditor::Automatic, "What this computer has for .lua files, else one that is known")
+		.Value("Automatic", TextEditor::Automatic,
+			"The program that this computer uses for .lua files, otherwise a known editor")
 		.Value("VisualStudioCode", TextEditor::VisualStudioCode)
 		.Value("VisualStudio", TextEditor::VisualStudio)
 		.Value("Rider", TextEditor::Rider)
-		.Value("Other", TextEditor::Other, "The one that ScriptProgram names");
+		.Value("Other", TextEditor::Other, "The program that ScriptProgram names");
 }
 
 void Describe(StructBuilder<CanvasSettings>& type)
 {
 	type.Name("CanvasSettings");
 	type.Field("Grid", &CanvasSettings::Grid);
-	type.Field("Snap", &CanvasSettings::Snap, {.Note = "Nodes that are moved stop on the grid"});
+	type.Field("Snap", &CanvasSettings::Snap, {.Note = "Snaps nodes to the grid while they are moved"});
 	type.Field("Step", &CanvasSettings::Step,
-		{.Note = "From one line of the grid to the next", .Unit = "points", .Min = 5, .Max = 100});
+		{.Note = "The distance between two grid lines", .Unit = "points", .Min = 5, .Max = 100});
 	type.Field("Minimap", &CanvasSettings::Minimap);
 	type.Field("Side", &CanvasSettings::Side, {.Note = "The preview and the parameters beside the nodes"});
-	type.Field("Code", &CanvasSettings::Code, {.Note = "The HLSL that is made of the nodes"});
+	type.Field("Code", &CanvasSettings::Code, {.Note = "The HLSL that is generated from the nodes"});
 }
 
 void Describe(StructBuilder<InterfaceSettings>& type)
 {
 	type.Name("InterfaceSettings");
-	type.Field("Snap", &InterfaceSettings::Snap, {.Note = "What is moved, pulled or drawn stops at what follows"});
-	type.Field("SnapItems", &InterfaceSettings::SnapItems, {.Note = "Where it is in line with other items"});
-	type.Field("SnapCanvas", &InterfaceSettings::SnapCanvas, {.Note = "At the edges and the middle of the Canvas"});
-	type.Field("SnapGrid", &InterfaceSettings::SnapGrid, {.Note = "On a grid, where nothing else is near"});
+	type.Field("Snap", &InterfaceSettings::Snap,
+		{.Note = "Snaps items to the following targets while they are moved, resized or drawn"});
+	type.Field("SnapItems", &InterfaceSettings::SnapItems, {.Note = "The edges and centres of other items"});
+	type.Field("SnapCanvas", &InterfaceSettings::SnapCanvas, {.Note = "The edges and the centre of the Canvas"});
+	type.Field("SnapGrid", &InterfaceSettings::SnapGrid, {.Note = "A grid, where no other target is near"});
 	type.Field("GridStep", &InterfaceSettings::GridStep,
-		{.Note = "From one line of that grid to the next, in units of the Canvas", .Min = 1, .Max = 1000});
+		{.Note = "The distance between two lines of that grid, in units of the Canvas", .Min = 1, .Max = 1000});
 }
 
 void Describe(StructBuilder<EffectSettings>& type)
 {
 	type.Name("EffectSettings");
-	type.Field("Side", &EffectSettings::Side, {.Note = "The values of what is chosen, beside the emitters"});
+	type.Field("Side", &EffectSettings::Side, {.Note = "The properties of the selection, beside the emitters"});
 }
 
 void Describe(StructBuilder<TerrainSettings>& type)
 {
 	type.Name("TerrainSettings");
 	type.Field("Size", &TerrainSettings::Size,
-		{.Note = "Of the brush, from its middle to its edge",
+		{.Note = "The radius of the brush",
 			.Unit = "m",
 			.Min = TerrainSettings::SmallestSize,
 			.Max = TerrainSettings::LargestSize});
 	type.Field("Falloff", &TerrainSettings::Falloff,
-		{.Note = "The share of its size over which it fades, from the edge inwards", .Min = 0, .Max = 1});
-	type.Field(
-		"Strength", &TerrainSettings::Strength, {.Note = "How quickly it changes heights", .Min = 0.01, .Max = 1});
+		{.Note = "The share of the brush over which it fades out, from the edge inwards", .Min = 0, .Max = 1});
+	type.Field("Strength", &TerrainSettings::Strength,
+		{.Note = "How quickly the brush changes heights", .Min = 0.01, .Max = 1});
 	type.Field("PaintStrength", &TerrainSettings::PaintStrength,
-		{.Note = "How quickly it paints a layer", .Min = 0.01, .Max = 1});
+		{.Note = "How quickly the brush paints a layer", .Min = 0.01, .Max = 1});
 	type.Field("SmoothScale", &TerrainSettings::SmoothScale,
-		{.Note = "Smoothing takes away bumps that are narrower than this. 0: than a quarter of the brush",
+		{.Note = "Smooth removes bumps that are narrower than this. 0: narrower than a quarter of the brush",
 			.Unit = "m",
 			.Min = 0});
 	type.Field("NoiseScale", &TerrainSettings::NoiseScale,
-		{.Note = "How wide the bumps are that Noise makes", .Unit = "m", .Min = 0.1});
+		{.Note = "The width of the bumps that Noise makes", .Unit = "m", .Min = 0.1});
 }
 
 void Describe(StructBuilder<TimelineSettings>& type)
 {
 	type.Name("TimelineSettings");
-	type.Field("Clips", &TimelineSettings::Clips, {.Note = "The list of clips at the left"});
-	type.Field("Side", &TimelineSettings::Side, {.Note = "The character and the numbers of the joint at the right"});
-	type.Field("Snap", &TimelineSettings::Snap, {.Note = "Keys that are moved stop at what the three say"});
+	type.Field("Clips", &TimelineSettings::Clips, {.Note = "The list of clips on the left"});
+	type.Field("Side", &TimelineSettings::Side, {.Note = "The character and the values of the joint on the right"});
+	type.Field(
+		"Snap", &TimelineSettings::Snap, {.Note = "Snaps keys to the following three targets while they are moved"});
 	type.Field("SnapFrames", &TimelineSettings::SnapFrames, {.Note = "Whole frames"});
 	type.Field("SnapKeys", &TimelineSettings::SnapKeys, {.Note = "The times of other keys"});
 	type.Field("SnapValues", &TimelineSettings::SnapValues, {.Note = "The values of the keys beside them"});
 	type.Field("Keys", &TimelineSettings::Keys,
-		{.Note = "How high the keys above the curves are", .Unit = "points", .Min = 60});
+		{.Note = "The height of the keyframe area above the curves", .Unit = "points", .Min = 60});
 }
 
 void Describe(StructBuilder<GraphSettings>& type)
 {
 	type.Name("GraphSettings");
 	type.Field("GraphSide", &GraphSettings::GraphSide,
-		{.Note = "The character and what can be set of a node, beside the Animation Graph"});
+		{.Note = "The character and the settings of a node, beside the Animation Graph"});
 	type.Field("StatesSide", &GraphSettings::StatesSide,
-		{.Note = "The same for a state or a transition, beside the State Machine"});
-	type.Field("Parameters", &GraphSettings::Parameters, {.Note = "The box with the parameters is unfolded"});
+		{.Note = "The character and the settings of a state or a transition, beside the State Machine"});
+	type.Field("Parameters", &GraphSettings::Parameters, {.Note = "Whether the box with the parameters is expanded"});
 }
 
 void Describe(StructBuilder<WindowPlace>& type)
@@ -163,7 +167,7 @@ void Describe(StructBuilder<WindowPlace>& type)
 void Describe(StructBuilder<FolderMark>& type)
 {
 	type.Name("FolderMark");
-	type.Field("Folder", &FolderMark::Folder, {.Note = "From the project's folder"});
+	type.Field("Folder", &FolderMark::Folder, {.Note = "Relative to the project's folder"});
 	type.Field("Icon", &FolderMark::Icon);
 	type.Field("Color", &FolderMark::Color, {.Note = "#c86432. Empty: grey"});
 }
@@ -171,12 +175,13 @@ void Describe(StructBuilder<FolderMark>& type)
 void Describe(StructBuilder<KnownProject>& type)
 {
 	type.Name("KnownProject");
-	type.Field("Folder", &KnownProject::Folder, {.Note = "Its whole path"});
+	type.Field("Folder", &KnownProject::Folder, {.Note = "The full path"});
 	type.Field("Name", &KnownProject::Name);
-	type.Field("LastScene", &KnownProject::LastScene, {.Note = "From its folder"});
-	type.Field("ExportFolder", &KnownProject::ExportFolder, {.Note = "Of its game, the last time: the whole path"});
-	type.Field("Opened", &KnownProject::Opened, {.Note = "The last time, in seconds since 1970", .Min = 0});
-	type.Field("Marks", &KnownProject::Marks, {.Note = "How its folders look in the Content Browser"});
+	type.Field("LastScene", &KnownProject::LastScene, {.Note = "Relative to the project's folder"});
+	type.Field("ExportFolder", &KnownProject::ExportFolder,
+		{.Note = "The last folder that the game was exported to, as a full path"});
+	type.Field("Opened", &KnownProject::Opened, {.Note = "When it was last opened, in seconds since 1970", .Min = 0});
+	type.Field("Marks", &KnownProject::Marks, {.Note = "How the project's folders look in the Content Browser"});
 	type.Field("Favorites", &KnownProject::Favorites, {.AssetKind = AnyAssetKind});
 	type.Field("RecentAssets", &KnownProject::RecentAssets, {.AssetKind = AnyAssetKind});
 }
@@ -184,7 +189,7 @@ void Describe(StructBuilder<KnownProject>& type)
 void Describe(StructBuilder<LockedClip>& type)
 {
 	type.Name("LockedClip");
-	type.Field("Folder", &LockedClip::Folder, {.Note = "Of its project, the whole path"});
+	type.Field("Folder", &LockedClip::Folder, {.Note = "The full path of the project's folder"});
 	type.Field("Clip", &LockedClip::Clip, {.AssetKind = Animation::s_AssetKind});
 }
 
@@ -192,48 +197,49 @@ void Describe(StructBuilder<Preferences>& type)
 {
 	type.Name("Preferences");
 	type.Field("InterfaceSize", &Preferences::InterfaceSize,
-		{.Note = "How large the interface is, times what fits the screen", .Min = 0.5, .Max = 3});
-	type.Field("Mode", &Preferences::Mode, {.Note = "What the window is set up for"});
-	type.Field("Tool", &Preferences::Tool, {.Note = "What the handles in the viewport do"});
-	type.Field("Axes", &Preferences::Axes, {.Note = "Which way they point"});
-	type.Field("Pivot", &Preferences::Pivot, {.Note = "What several items are turned and scaled around"});
+		{.Note = "The size of the interface, relative to the size that suits the screen", .Min = 0.5, .Max = 3});
+	type.Field("Mode", &Preferences::Mode, {.Note = "The current editor mode"});
+	type.Field("Tool", &Preferences::Tool, {.Note = "The current gizmo tool in the viewport"});
+	type.Field("Axes", &Preferences::Axes, {.Note = "The directions of the gizmo's axes"});
+	type.Field("Pivot", &Preferences::Pivot, {.Note = "The point that several items are rotated and scaled around"});
 	type.Field("Snapping", &Preferences::Snapping);
 	type.Field("AllLighting", &Preferences::AllLighting);
 	type.Field("FlightSpeed", &Preferences::FlightSpeed,
-		{.Note = "How fast one flies through the scene",
+		{.Note = "How fast the camera flies through the scene",
 			.Unit = "m/s",
 			.Min = Preferences::SlowestFlight,
 			.Max = Preferences::FastestFlight});
 	type.Field("Overlays", &Preferences::Overlays);
 	type.Field("Play", &Preferences::Play);
 	type.Field("MutesGames", &Preferences::MutesGames,
-		{.Note = "Games that are played in the editor are not heard. A sound that is listened to is"});
+		{.Note = "Mutes games that are played in the editor. Sounds that are previewed can still be heard"});
 	type.Field("BadNetwork", &Preferences::BadNetwork,
-		{.Note = "How bad the way is that games in the editor send on. Network.SetConditions sets it"});
-	type.Field("ScriptEditor", &Preferences::ScriptEditor, {.Note = "The program that scripts are opened in"});
+		{.Note = "The network problems that are simulated for games in the editor. Network.SetConditions sets them"});
+	type.Field("ScriptEditor", &Preferences::ScriptEditor, {.Note = "The program that scripts are opened with"});
 	type.Field("ScriptProgram", &Preferences::ScriptProgram,
-		{.Note = "The whole path of a program. It counts if ScriptEditor is Other"});
+		{.Note = "The full path of a program. Only used if ScriptEditor is Other"});
 	type.Field("TileSize", &Preferences::TileSize,
-		{.Note = "Of the pictures in the Content Browser", .Unit = "points", .Min = 48, .Max = 256});
-	type.Field("HasTiles", &Preferences::HasTiles, {.Note = "Pictures in the Content Browser, not a list"});
+		{.Note = "The size of the thumbnails in the Content Browser", .Unit = "points", .Min = 48, .Max = 256});
+	type.Field(
+		"HasTiles", &Preferences::HasTiles, {.Note = "Whether the Content Browser shows thumbnails instead of a list"});
 	type.Field("FoldersWidth", &Preferences::FoldersWidth,
-		{.Note = "Of the tree in the Content Browser", .Unit = "points", .Min = 80, .Max = 800});
+		{.Note = "The width of the folder tree in the Content Browser", .Unit = "points", .Min = 80, .Max = 800});
 	type.Field("NamesWidth", &Preferences::NamesWidth,
-		{.Note = "The share that the names of properties take of their panel", .Min = 0.15, .Max = 0.8});
-	type.Field("Page", &Preferences::Page, {.Note = "What lies below the viewport"});
-	type.Field("Canvas", &Preferences::Canvas, {.Note = "Of every canvas with nodes or states on it"});
+		{.Note = "The share of a panel's width that property names take up", .Min = 0.15, .Max = 0.8});
+	type.Field("Page", &Preferences::Page, {.Note = "The height of the panels below the viewport"});
+	type.Field("Canvas", &Preferences::Canvas, {.Note = "The view settings of every canvas with nodes or states"});
 	type.Field("Interface", &Preferences::Interface);
 	type.Field("Effects", &Preferences::Effects);
 	type.Field("Terrain", &Preferences::Terrain);
 	type.Field("Timeline", &Preferences::Timeline);
 	type.Field("Graph", &Preferences::Graph);
 	type.Field("Window", &Preferences::Window);
-	type.Field("Layout", &Preferences::Layout, {.Note = "Where the panels are. Empty: as they come"});
+	type.Field("Layout", &Preferences::Layout, {.Note = "Where the panels are. Empty: the default layout"});
 	type.Field("ClosedPanels", &Preferences::ClosedPanels,
-		{.Note = "Of plugins, each as <plugin>/<Panel>. All others are open"});
-	type.Field("Projects", &Preferences::Projects, {.Note = "The one that was open last first"});
-	type.Field("LockedClips", &Preferences::LockedClips,
-		{.Note = "Those in models' files that the Timeline changes nothing of"});
+		{.Note = "Closed plugin panels, each as <plugin>/<Panel>. All others are open"});
+	type.Field("Projects", &Preferences::Projects, {.Note = "The most recent one first"});
+	type.Field(
+		"LockedClips", &Preferences::LockedClips, {.Note = "Clips in model files that the Timeline leaves unchanged"});
 }
 
 KnownProject& Preferences::Remember(const std::filesystem::path& folder, const std::string& name)
@@ -281,7 +287,7 @@ Preferences LoadPreferences(const std::filesystem::path& path)
 	if (!json)
 	{
 		Log::Warning(
-			"Editor", "Your settings could not be read, so they are as they come. {}", json.GetError().Describe());
+			"Editor", "Your settings could not be read, so the defaults are used. {}", json.GetError().Describe());
 		return preferences;
 	}
 	if (!json->IsObject())
@@ -293,7 +299,7 @@ Preferences LoadPreferences(const std::filesystem::path& path)
 	{
 		if (const Result<void> good = SetFields(type, &preferences, Json::MakeObject({{name, value}}), "Preferences");
 			!good)
-			Log::Warning("Editor", "One of your settings was left out: {}", good.GetError().Describe());
+			Log::Warning("Editor", "One of your settings was ignored: {}", good.GetError().Describe());
 	};
 	for (const Json::Member& member : json->AsObject())
 	{
@@ -310,7 +316,7 @@ Preferences LoadPreferences(const std::filesystem::path& path)
 					preferences.Projects.push_back(project.Take());
 				else
 					Log::Warning(
-						"Editor", "One of the projects you had open was left out: {}", project.GetError().Describe());
+						"Editor", "One of your recent projects was ignored: {}", project.GetError().Describe());
 			}
 			continue;
 		}

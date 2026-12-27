@@ -100,7 +100,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Every kind of part can be made, and lies in
 		CAPTURE(kind);
 		const std::string id = Make(R"({"Kind": ")" + std::string(kind) + "\"}");
 		CHECK_NE(Where(id), "nowhere");
-		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind);
+		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind == std::string("Picture") ? "Image" : kind);
 	}
 	// One for pixel art has units of its own, and what is put on it fits.
 	const std::string small = Make(R"({"Kind": "Canvas", "Size": [320, 180], "Name": "Small"})");
@@ -111,10 +111,10 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Every kind of part can be made, and lies in
 TEST_CASE_FIXTURE(InterfaceFixture, "What is wrong about a new part is said")
 {
 	CHECK_EQ(FailureOf("Interface.Create", R"({"Kind": "Panel", "Size": [-10, 20]})"),
-		"a Box cannot be smaller than nothing");
+		"the size of a Box cannot be negative");
 	const std::string canvas = Make(R"({"Kind": "Canvas"})");
 	CHECK_EQ(FailureOf("Interface.Create", With(R"({"Kind": "Canvas", "Parent": $1})", {canvas})),
-		"a Canvas goes into a Folder or to the top, and \"Canvas\" is no Folder. Leave out Parent");
+		"a Canvas can only be in a Folder or at the top level, and \"Canvas\" is not a Folder. Leave out Parent");
 	CHECK_EQ(FailureOf("Interface.Create", R"({"Kind": "Canvas", "Size": [4, 4]})"),
 		"the Size of a Canvas has to be from 16 to 16384 units");
 	CHECK_NE(FailureOf("Interface.Create", R"({"Kind": "Panel", "Low": "left"})").find("Interface.Create.Low"),
@@ -129,7 +129,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "The Box of a Canvas lies nowhere, and that 
 	const std::string canvas = Make(R"({"Kind": "Canvas"})");
 	const std::string panel = Make(R"({"Kind": "Panel"})");
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Box"})", {canvas}));
-	const std::string why = "\"Canvas\" has a Canvas and is as large as the picture: its Box does not count";
+	const std::string why = "\"Canvas\" has a Canvas and fills the whole screen: its Box is ignored";
 	CHECK_EQ(FailureOf("Interface.Anchor", With(R"({"Entities": [$1], "Anchor": "Top"})", {canvas})), why);
 	CHECK_EQ(FailureOf("Interface.Align", With(R"({"Entities": [$2, $1], "To": "Left"})", {canvas, panel})), why);
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1]})", {canvas})), why);
@@ -157,7 +157,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Canvases have a place on the paper, which i
 	for (const char* low : {"[1e30, 0]", "[0, -2e6]"})
 		CHECK_EQ(FailureOf("Interface.Place",
 					 With(R"({"Entities": [{"Entity": $1, "Low": )" + std::string(low) + "}]}", {second})),
-			"a Canvas lies at most a million units away from the middle of the paper");
+			"a Canvas can be at most a million units from the origin of the Interface page");
 	CHECK(FailureOf("Component.Set",
 			  With(R"({"Entities": [$1], "Component": "Canvas", "Values": {"Place": [1e30, 0]}})", {second}))
 			  .find("Place") != std::string::npos);
@@ -187,8 +187,8 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Folders keep Canvases together")
 	const std::string inner = Make(R"({"Kind": "Folder", "Parent": $1, "Name": "Inner"})", {folder});
 	CHECK_EQ(Tree(), "Menus(A(Panel) B D Inner) C");
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1], "Kind": "Folder"})", {panel})),
-		"a Folder keeps Canvases, and \"Panel\" is none");
-	CHECK_NE(FailureOf("Interface.Create", With(R"({"Kind": "Folder", "Parent": $1})", {a})).find("is no Folder"),
+		"a Folder can only contain Canvases, and \"Panel\" is not one");
+	CHECK_NE(FailureOf("Interface.Create", With(R"({"Kind": "Folder", "Parent": $1})", {a})).find("is not a Folder"),
 		std::string::npos);
 	CHECK_EQ(Editor->Scene().Has<CanvasFolder>(Find(folder)), true);
 	CHECK_NE(Where(panel), "nowhere"); // To the game it is as if there were no folder.
@@ -236,9 +236,9 @@ TEST_CASE_FIXTURE(InterfaceFixture, "A Canvas is linked to another one with all 
 	{ return FailureOf("Interface.Link", With(arguments, ids)); };
 	CHECK_EQ(failure(R"({"From": $1, "To": $1})", {main}), "a Canvas cannot open itself");
 	CHECK_EQ(failure(R"({"From": $1, "To": $2})", {main, play}), "\"Play\" has no Canvas");
-	CHECK_EQ(failure(R"({"From": $1, "To": $2, "By": $3})", {main, hud, back}), "\"Back\" does not lie on \"Main\"");
+	CHECK_EQ(failure(R"({"From": $1, "To": $2, "By": $3})", {main, hud, back}), "\"Back\" is not on \"Main\"");
 	CHECK_EQ(failure(R"({"From": $1, "Index": 0, "By": $2})", {main, play}),
-		"\"Play\" opens \"Hud\" already, and one item opens one Canvas");
+		"\"Play\" already opens \"Hud\", and one item can only open one Canvas");
 	CHECK_EQ(failure(R"({"From": $1, "Index": 2})", {main}), "\"Main\" has no link with the Index 2: its Canvas has 2");
 	Do("Interface.Unlink", R"({"From": $1, "Index": 0})", {main});
 	CHECK_EQ(links(main), "Play: Hud InItsPlace");
@@ -350,11 +350,11 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Boxes are moved in units of the Canvas, wha
 
 	const std::string plain = Create("Plain");
 	CHECK_EQ(FailureOf("Interface.Place", With(R"({"Entities": [{"Entity": $1, "Low": [0, 0]}]})", {plain})),
-		"\"Plain\" has no Box, so it lies nowhere on a screen");
+		"\"Plain\" has no Box, so it has no place on a screen");
 	CHECK_EQ(FailureOf("Interface.Place", With(R"({"Entities": [{"Entity": $1}, {"Entity": $1}]})", {bar})),
-		"\"Bar\" is named twice");
+		"\"Bar\" is listed twice");
 	CHECK_EQ(FailureOf("Interface.Place", With(R"({"Entities": [{"Entity": $1, "Size": [-1, 5]}]})", {bar})),
-		"a Box cannot be smaller than nothing");
+		"the size of a Box cannot be negative");
 }
 
 TEST_CASE_FIXTURE(InterfaceFixture, "A text that is given a size no longer has its own")
@@ -380,9 +380,9 @@ TEST_CASE_FIXTURE(InterfaceFixture, "What a Stack lines up is moved by its order
 	CHECK_EQ(Where(first), "100 100 300 50");
 	CHECK_EQ(Where(second), "100 166 300 50");
 	CHECK_EQ(FailureOf("Interface.Place", With(R"({"Entities": [{"Entity": $1, "Low": [0, 0]}]})", {second})),
-		"\"Panel 2\" lies in the Stack of \"Column\", which decides where it is. Entity.Reparent changes the order");
+		"\"Panel 2\" is in the Stack of \"Column\", which decides its position. Entity.Reparent changes the order");
 	CHECK_EQ(FailureOf("Interface.Align", With(R"({"Entities": [$1, $2], "To": "Left"})", {first, second})),
-		"\"Panel\" lies in the Stack of \"Column\": its Align and Spread say where it is");
+		"\"Panel\" is in the Stack of \"Column\", whose Align and Spread decide its position");
 	Do("Interface.Place", R"({"Entities": [{"Entity": $1, "Size": [100, 80]}]})", {first});
 	CHECK_EQ(Where(second), "100 196 300 50");
 	Do("Entity.Reparent", R"({"Entities": [$1], "Parent": $2, "Index": 0})", {second, column});
@@ -421,7 +421,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Boxes are put into line and spread")
 	Do("Interface.Align", R"({"Entities": [$1], "To": "Bottom"})", {a}); // Alone: to the edge of the Canvas.
 	CHECK_EQ(Where(a), "300 1030 100 50");
 	CHECK_EQ(FailureOf("Interface.Align", With(R"({"Entities": [$1, $2], "To": "SpreadX"})", {a, b})),
-		"it takes three or more to spread them");
+		"at least three items are needed to distribute them");
 	CHECK_EQ(FailureOf("Interface.Align", R"({"Entities": [], "To": "Left"})"), "Entities is empty");
 }
 
@@ -490,16 +490,16 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Several are put into something new without 
 
 	const std::string canvas = Editor->Scene().IdOf(Editor->Scene().ChildrenOf(Entity::None)[0]).ToText();
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1, $2]})", {a, column})),
-		"\"A\" and \"Column\" do not lie in the same item");
+		"\"A\" and \"Column\" do not have the same parent");
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1], "Kind": "Text"})", {a})),
-		"Interface.Wrap makes a Box, a Panel, a Row, a Column or a Folder");
+		"Interface.Wrap creates a Box, a Panel, a Row, a Column or a Folder");
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1]})", {canvas})),
-		"\"Canvas\" has no Box, so it lies nowhere on a screen");
+		"\"Canvas\" has no Box, so it has no place on a screen");
 
 	const std::string loose =
 		Run("Entity.Create", R"({"Name": "Loose", "Components": {"Box": {}}})").Find("Entity")->AsString();
 	CHECK_EQ(FailureOf("Interface.Wrap", With(R"({"Entities": [$1]})", {loose})),
-		"\"Loose\" lies at the top, where there is nothing to put them into");
+		"\"Loose\" is at the top level, where it cannot be wrapped");
 
 	// On a small Canvas, as for pixel art, there is less room around them.
 	const std::string small = Make(R"({"Kind": "Canvas", "Size": [320, 180]})");

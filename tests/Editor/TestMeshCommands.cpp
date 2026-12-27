@@ -88,7 +88,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Every form is made by its measures, as one step"
 
 	const auto failure = [&](const char* arguments) { return FailureOf("Mesh.MakeForm", arguments); };
 	CHECK_EQ(failure(R"({"Form": "Disc", "Measures": {"Width": 2}})"),
-		"a Disc has no measure 'Width'. It has Radius, Slices, Rings, HoleRadius");
+		"a Disc has no dimension 'Width'. It has Radius, Slices, Rings, HoleRadius");
 	CHECK_EQ(failure(R"({"Form": "Cone", "Measures": {"Slices": 2}})"),
 		"Slices has to be a whole number from 3 to 256, not the number 2");
 	CHECK_EQ(failure(R"({"Form": "Box", "Measures": {"Width": "2"}})"),
@@ -130,7 +130,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Outlines are turned, and lines filled, where the
 		Make("Mesh.Revolve", With(R"({"Spline": $1, "Position": [2, 0, 0], "Turning": {"Steps": 64}})", {outline}));
 	CHECK(IsNear(VolumeOf(other), sector * (4 - 1)));
 	CHECK_NE(FailureOf("Mesh.Revolve", With(R"({"Spline": $1, "Points": [[1, 0], [2, 0]]})", {outline}))
-				 .find("cannot both be given"),
+				 .find("cannot be used together"),
 		std::string::npos);
 
 	const std::string plate =
@@ -143,7 +143,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Outlines are turned, and lines filled, where the
 	CHECK(IsNear(VolumeOf(tube), 1)); // A square with half a metre from the middle to each corner.
 	CHECK_NE(FailureOf("Mesh.FromSplines", With(R"({"Splines": [$1]})", {tube})).find("has no line in Splines"),
 		std::string::npos);
-	CHECK_EQ(FailureOf("Spline.Draw", R"({"Points": [[0, 0, 0]]})"), "a line needs two points at least, not 1");
+	CHECK_EQ(FailureOf("Spline.Draw", R"({"Points": [[0, 0, 0]]})"), "a line needs at least two points, but has 1");
 }
 
 TEST_CASE_FIXTURE(MeshFixture, "Whole lines with their handles are put down at once, turned as one likes")
@@ -163,10 +163,10 @@ TEST_CASE_FIXTURE(MeshFixture, "Whole lines with their handles are put down at o
 
 	CHECK_EQ(FailureOf("Spline.Draw", R"({"Points": [[0, 0, 0], [1, 0, 0]],
 		"Lines": [{"Knots": [{"At": [0, 0, 0]}, {"At": [1, 0, 0]}]}]})"),
-		"a line is either drawn through Points or given in Lines, not both at once");
+		"a line needs either Points or Lines, not both");
 	CHECK_EQ(FailureOf("Spline.Draw", R"({"Lines": [{"Knots": [{"At": [0, 0, 0]}]}]})"),
-		"a line needs two points at least, not 1");
-	CHECK_EQ(FailureOf("Spline.Draw", "{}"), "a line needs two points at least, not 0");
+		"a line needs at least two points, but has 1");
+	CHECK_EQ(FailureOf("Spline.Draw", "{}"), "a line needs at least two points, but has 0");
 }
 
 TEST_CASE_FIXTURE(MeshFixture, "Rooms with doors and ramps are built of cubes")
@@ -213,13 +213,13 @@ TEST_CASE_FIXTURE(MeshFixture, "Rooms with doors and ramps are built of cubes")
 	const auto failure = [&](const char* blocks)
 	{ return FailureOf("Mesh.PutCubes", std::string(R"({"Blocks": [)") + blocks + "]}"); };
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 0, 1]})"),
-		"Blocks[0].To has to be above From on each axis, and is not on Y");
+		"Blocks[0].To has to be higher than From on each axis, but is not on Y");
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "Corners": [1, 2]})"),
-		"Blocks[0].Corners needs four numbers, one for each corner, not 2");
+		"Blocks[0].Corners needs four numbers, one for each corner, but has 2");
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "Corners": [0, 0, 0, 0]})"),
-		"Blocks[0].Corners are all 0, so there is nothing between them and the other side");
+		"Blocks[0].Corners are all 0, so the block would have no volume");
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "IsTaken": true})"),
-		"nothing is left of it. Blocks that are not IsTaken add something");
+		"nothing would be left of the mesh. Blocks without IsTaken add to it");
 }
 
 TEST_CASE_FIXTURE(MeshFixture, "Bodies are combined where they stand in the world")
@@ -252,7 +252,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Bodies are combined where they stand in the worl
 	const std::string flat = Make("Mesh.MakeForm", R"({"Form": "Disc"})"), empty = Create("Empty");
 	CHECK_NE(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$2]})", {block, flat})).find("\"Disc\""),
 		std::string::npos);
-	CHECK_EQ(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$1]})", {block})), "\"Box\" is named twice");
+	CHECK_EQ(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$1]})", {block})), "\"Box\" is listed twice");
 	CHECK_NE(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$2]})", {empty, block}))
 				 .find("\"Empty\" has no EditableMesh"),
 		std::string::npos);
@@ -324,7 +324,7 @@ TEST_CASE_FIXTURE(MeshFixture, "A mesh is written whole, saved with the scene an
 	Run("Edit.Undo");
 	CHECK_EQ(Text(), text);
 	CHECK_NE(FailureOf("Mesh.Write", R"({"Mesh": {"Points": [[0, 0, 0]], "Triangles": [[0, 1, 2]]}})")
-				 .find("Triangles[0] has a corner at the point 1, but there are 1"),
+				 .find("Triangles[0] uses the point 1, but there are only 1"),
 		std::string::npos);
 	CHECK_NE(
 		FailureOf("Mesh.Write", R"({"Mesh": {"Points": [[0, 0, 0], [1, 0, 0], [2, 0, 0]], "Triangles": [[0, 1, 2]]}})")
@@ -347,7 +347,7 @@ TEST_CASE_FIXTURE(MeshFixture, "The borders of faces become lines")
 	CHECK(one[0].IsClosed);
 	CHECK_EQ(one[0].Knots.size(), 4);
 	CHECK_NE(FailureOf("Spline.FromMesh", With(R"({"Entity": $1, "Look": {"Between": false}})", {box}))
-				 .find("has no such lines"),
+				 .find("has no lines of this type"),
 		std::string::npos);
 	const std::string round = Make("Spline.Draw", R"({"Points": [[0, 0, 0], [1, 0, 1], [2, 0, 0]]})");
 	CHECK_NE(Get<Splines>(round).Lines[0].Knots[1].Out, dvec3(0.0));

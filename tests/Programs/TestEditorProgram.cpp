@@ -539,7 +539,7 @@ void MatchFixture::PlayExported(const std::string& address, const std::string& s
 
 	// Who only tries it is alone, and the game is told so.
 	const auto alone = start("Ann", "H", false);
-	CHECK_EQ(end(*alone).second, "the game is only tried out, without other players ");
+	CHECK_EQ(end(*alone).second, "the game is only being tested, without other players ");
 }
 
 TEST_CASE_FIXTURE(MatchFixture, "Two exported games find each other by a code and play a match")

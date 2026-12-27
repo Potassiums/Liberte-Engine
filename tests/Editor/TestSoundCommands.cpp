@@ -186,11 +186,11 @@ TEST_CASE_FIXTURE(
 
 TEST_CASE_FIXTURE(SoundFixture, "The check says what is probably not as it was meant")
 {
-	CHECK(Warns(Run("Sound.Check", R"({"Seconds": 0.1})"), "Nothing was played"));
+	CHECK(Warns(Run("Sound.Check", R"({"Seconds": 0.1})"), "No sound was played"));
 
 	Put("Far", R"({"Transform": {"Position": [0, 0, -50]}, "SoundSource": {"Sound": $1, "Loops": true}})", {"Hum"});
 	Json check = Run("Sound.Check", R"({"Seconds": 0.1})");
-	CHECK(Warns(check, "\"Far\" was never nearer than 50.0 m"));
+	CHECK(Warns(check, "\"Far\" was never closer than 50.0 m"));
 	CHECK(Warns(check, "neither a SoundListener nor a Camera"));
 	CHECK(check.Find("Listener")->IsNull());
 	CHECK_EQ(Number(check, "Peak"), -100);
@@ -210,7 +210,7 @@ TEST_CASE_FIXTURE(SoundFixture, "The check says what is probably not as it was m
 	CHECK(Warns(check, "\"Damaged\" cannot be heard"));
 	CHECK(Warns(check, "group \"Birds\""));
 	CHECK(Warns(check, "too loud"));
-	CHECK(Warns(check, "left out at times"));
+	CHECK(Warns(check, "skipped at times"));
 	CHECK_LE(Number(check, "Peak"), 0);
 }
 
@@ -359,7 +359,7 @@ TEST_CASE_FIXTURE(SoundWindow, "A sound is listened to from the Content Browser 
 	Click("Content Browser/Music");
 	Rest();
 	CHECK_EQ(Heard(), ""); // Only selected.
-	Click("Details/Listen");
+	Click("Details/Play");
 	CHECK_EQ(Heard(), "Music");
 	Rest();
 	Click("Details/Stop");
@@ -400,7 +400,7 @@ TEST_CASE_FIXTURE(SoundWindow, "Sounds are put into the scene from the menu and 
 	CHECK_FALSE(source.IsInSpace);
 	CHECK(source.Loops);
 	CHECK_EQ(source.Group, "Music");
-	CHECK(Has("Details/Listen")); // Also with the component.
+	CHECK(Has("Details/Play")); // Also with the component.
 }
 
 TEST_CASE_FIXTURE(SoundWindow, "A sound that is shown is not read again for every picture")
@@ -412,7 +412,7 @@ TEST_CASE_FIXTURE(SoundWindow, "A sound that is shown is not read again for ever
 							   ->AsString();
 	Run("Selection.Set", With(R"({"Entities": [$1]})", {id}));
 	Rest();
-	CHECK(Has("Details/Listen"));
+	CHECK(Has("Details/Play"));
 	const int before = counted->Reads;
 	CHECK_GT(before, 0);
 	Rest();

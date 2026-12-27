@@ -124,21 +124,20 @@ TEST_CASE_FIXTURE(PlayFixture, "A running game takes the time that passes")
 TEST_CASE_FIXTURE(PlayFixture, "What would be lost with the game is refused while it is played")
 {
 	const std::string refused =
-		"the game is being played, and what is changed now would be gone with it. Play.Stop has "
-		"to come before ";
-	CHECK_EQ(FailureOf("Play.Step"), "no game is being played. Play.Start starts it");
-	CHECK_EQ(FailureOf("Play.Press", R"({"Controls": [{"Control": "W"}]})"),
-		"no game is being played. Play.Start starts it");
+		"the game is running, and changes made now would be lost when it stops. Use Play.Stop before ";
+	CHECK_EQ(FailureOf("Play.Step"), "no game is running. Play.Start starts one");
+	CHECK_EQ(
+		FailureOf("Play.Press", R"({"Controls": [{"Control": "W"}]})"), "no game is running. Play.Start starts one");
 	Run("Edit.BeginGroup", R"({"Label": "Forest"})");
 	CHECK_EQ(FailureOf("Play.Start"),
 		"the group \"Forest\" is still open. Close it with Edit.EndGroup or Edit.CancelGroup before playing");
 	Run("Edit.EndGroup");
 	Run("Play.Start");
-	CHECK_EQ(FailureOf("Play.Start"), "the game is already being played. Play.Stop ends it");
+	CHECK_EQ(FailureOf("Play.Start"), "the game is already running. Play.Stop stops it");
 	CHECK_EQ(FailureOf("Entity.Create"), refused + "Entity.Create");
 	CHECK_EQ(FailureOf("Project.Set", R"({"Values": {}})"), refused + "Project.Set");
 	CHECK_EQ(FailureOf("Edit.Undo"), refused + "undoing");
-	CHECK_EQ(FailureOf("Scene.New", R"({"DiscardChanges": true})"), refused + "beginning a new scene");
+	CHECK_EQ(FailureOf("Scene.New", R"({"DiscardChanges": true})"), refused + "creating a scene");
 	CHECK_EQ(FailureOf("Play.Press", R"({"Controls": [{"Control": "Spase"}]})").substr(0, 40),
 		"Play.Press.Controls[0].Control has to be");
 	Run("Scene.Save", R"({"Path": "Main.scene"})"); // Harmless: it is the scene that is saved, not the game.
@@ -150,12 +149,12 @@ TEST_CASE_FIXTURE(PlayFixture, "What would be lost with the game is refused whil
 TEST_CASE_FIXTURE(NetworkFixture, "An agent lets a game host and join, and makes the way bad")
 {
 	CHECK_EQ(FailureOf("Network.Host", R"({"Address": "memory:a"})"),
-		"a session belongs to a game, and none is being played. Play.Start starts one");
+		"a session needs a running game. Play.Start starts one");
 	CHECK_EQ(Run("Network.Read").Find("IsPlaying")->AsBool(), false);
 	Run("Project.Set", R"({"Values": {"Network.Game": "test.duel", "Network.MostMembers": 2}})");
 	Run("Play.Start", R"({"Paused": true})");
 	CHECK(
-		Contains(FailureOf("Network.Host", R"({"Address": "steam:1"})"), "An address begins with 'memory:' or 'udp:'"));
+		Contains(FailureOf("Network.Host", R"({"Address": "steam:1"})"), "An address starts with 'memory:' or 'udp:'"));
 	CHECK_EQ(Run("Network.Read").Find("State")->AsString(), "Idle");
 	Run("Network.Host", R"({"Address": "memory:a", "Name": "Ann"})");
 	const auto connect = [&]
@@ -210,20 +209,20 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent lets a game host and join, and makes
 	CHECK_EQ(Run("Network.Read").Find("State")->AsString(), "Ended");
 	CHECK(guest->State() == SessionState::Ended);
 	Run("Play.Stop");
-	CHECK_EQ(FailureOf("Network.Leave"), "no game is being played, so there is no session");
+	CHECK_EQ(FailureOf("Network.Leave"), "no game is running, so there is no session");
 }
 
 TEST_CASE_FIXTURE(NetworkFixture, "An agent lets others find a game in the local network, and finds one")
 {
-	CHECK_EQ(FailureOf("Network.OpenLobby"), "no game is being played, so there is no session to find");
+	CHECK_EQ(FailureOf("Network.OpenLobby"), "no game is running, so there is no session to find");
 	Run("Project.Set", R"({"Values": {"Network.Game": "test.duel", "Network.Port": 0}})");
 	Run("Play.Start", R"({"Paused": true})");
-	CHECK(Contains(FailureOf("Network.OpenLobby"), "only its host can have one"));
+	CHECK(Contains(FailureOf("Network.OpenLobby"), "only the host of a session can open one"));
 	Run("Network.Host", R"({"Address": "udp:", "Name": "Ann"})");
 	const std::string address = Run("Network.Read").Find("Address")->AsString();
 	CHECK(Contains(address, "udp:127.0.0.1:"));
 	CHECK(Contains(FailureOf("Network.OpenLobby", R"({"Texts": {"code": 5}})"), "an object of texts"));
-	CHECK(Contains(FailureOf("Network.OpenLobby", R"({"Service": "steam"})"), "There is 'local'"));
+	CHECK(Contains(FailureOf("Network.OpenLobby", R"({"Service": "steam"})"), "The services are 'local'"));
 	const std::string texts = R"({"Texts": {"code": ")" + EntityId::Make().ToText() + "\"}}";
 	Run("Network.OpenLobby", texts);
 	CHECK_EQ(Run("Network.Read").Find("Lobby")->Find("Service")->AsString(), "local");
@@ -258,17 +257,17 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent tries what a game does with an invit
 {
 	const char* local = R"({"Service": "local"})";
 	for (const char* command : {"Network.ConnectLobbies", "Network.ReadFriends"})
-		CHECK(Contains(FailureOf(command, local), "none is being played"));
-	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no game is being played"));
-	CHECK(Contains(FailureOf("Network.BeInvited", R"({"Address": "memory:a"})"), "none is being played"));
+		CHECK(Contains(FailureOf(command, local), "needs a running game"));
+	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no game is running"));
+	CHECK(Contains(FailureOf("Network.BeInvited", R"({"Address": "memory:a"})"), "needs a running game"));
 	Run("Play.Start", R"({"Paused": true})");
-	CHECK(Contains(FailureOf("Network.ConnectLobbies", R"({"Service": "steam"})"), "There is 'local'"));
+	CHECK(Contains(FailureOf("Network.ConnectLobbies", R"({"Service": "steam"})"), "The services are 'local'"));
 	Run("Network.ConnectLobbies", local);
 	CHECK_EQ(WriteJson(Run("Network.ReadFriends", local), JsonStyle::Compact), R"({"Name":null,"Friends":[]})");
 	Run("Network.Host", R"({"Address": "memory:a"})");
-	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no lobby open in 'local'"));
+	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no open lobby in 'local'"));
 	Run("Network.OpenLobby");
-	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "knows no friends"));
+	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "has no friends list"));
 	CHECK(Contains(FailureOf("Network.BeInvited", R"({"Address": "memory:a", "Texts": []})"), "an object of texts"));
 
 	Run("Network.BeInvited", R"({"Address": "memory:b", "Name": "Ann", "Texts": {"map": "Harbour"}})");

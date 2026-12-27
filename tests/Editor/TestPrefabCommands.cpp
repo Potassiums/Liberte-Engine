@@ -154,13 +154,13 @@ TEST_CASE_FIXTURE(PrefabFixture, "An entity becomes a prefab, and the first copy
 	CHECK_EQ(Tree(), "Lamp(Bulb Shade(Screw)) Table Lamp 2(Bulb Shade(Screw))");
 
 	CHECK_EQ(FailureOf("Prefab.Create", With(R"({"Entity": $1, "Path": "A.scene"})", {table})),
-		"A.scene: the name of a prefab's file has to end in .prefab");
+		"A.scene: the name of a prefab file has to end in .prefab");
 	CHECK_EQ(FailureOf("Prefab.Create", With(R"({"Entity": $1, "Path": "A.prefab"})", {Part(lamp, "Bulb")})),
-		"\"Bulb\" is only a part of \"Lamp\", which is the copy of a prefab");
+		"\"Bulb\" is only a part of \"Lamp\", which is an instance of a prefab");
 	CHECK_NE(FailureOf("Prefab.Create", With(R"({"Entity": $1, "Path": "Prefabs/Lamp.prefab"})", {table})), "no error");
 	CHECK_NE(
 		FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Versions": {}}})", {made.Find("Prefab")->AsString()}))
-			.find("is changed by opening it"),
+			.find("open it with Scene.Open"),
 		std::string::npos);
 }
 
@@ -200,16 +200,16 @@ TEST_CASE_FIXTURE(PrefabFixture, "What is different about a copy goes into its p
 	CHECK_EQ(All(), after);
 
 	CHECK_EQ(FailureOf("Prefab.Apply", With(R"({"Entity": $1, "Component": "Everything", "Field": "Real"})", {bulb})),
-		"Everything.Real of \"Bulb\" is as in the prefab. Prefab.Changes lists what is not");
+		"Everything.Real of \"Bulb\" is the same as in the prefab. Prefab.Changes lists the overrides");
 	CHECK_EQ(FailureOf("Prefab.Revert", With(R"({"Entity": $1, "Field": "Real"})", {bulb})),
-		"with a Field its Component has to be named");
+		"with a Field, its Component is required as well");
 	Do("Component.Add", R"({"Entities": [$1], "Component": "Health"})", {bulb});
 	CHECK_EQ(FailureOf("Prefab.Revert", With(R"({"Entity": $1, "Component": "Health", "Field": "Points"})", {bulb})),
-		"the Health of \"Bulb\" is all its own, so no field of it can be chosen. Leave out Field");
+		"the Health of \"Bulb\" does not exist in the prefab, so no single field can be selected. Leave out Field");
 	Do("Prefab.Apply", R"({"Entity": $1, "Component": "Health"})", {bulb});
 	CHECK(Editor->Scene().Has<Health>(Find(firstBulb)));
 	CHECK_EQ(FailureOf("Prefab.Revert", With(R"({"Entity": $1})", {Create("Alone")})),
-		"\"Alone\" belongs to no copy of a prefab");
+		"\"Alone\" is not part of a prefab instance");
 }
 
 TEST_CASE_FIXTURE(PrefabFixture, "A whole copy goes into its prefab, with what is below it")
@@ -253,7 +253,7 @@ TEST_CASE_FIXTURE(PrefabFixture, "A whole copy goes into its prefab, with what i
 	Do("Prefab.Apply", R"({"Entity": $1})", {moth});
 	CHECK_EQ(Tree(), "Lamp(Bulb(Moth(Wing)) Shade(Screw)) Lamp 2(Bulb(Moth(Wing)) Hat) Table");
 	CHECK_EQ(FailureOf("Prefab.Apply", With(R"({"Entity": $1, "Field": "Name"})", {second})),
-		"the name of a copy's first entity is always its own");
+		"the name of an instance's top entity always belongs to the instance");
 	Do("Prefab.Apply", R"({"Entity": $1, "Field": "Name"})", {shade});
 	CHECK_EQ(Changes(second), "Value Bulb Everything Target, Value Wing Everything Target, Deleted Screw");
 	Run("Edit.Undo");
@@ -266,7 +266,7 @@ TEST_CASE_FIXTURE(PrefabFixture, "A whole copy goes into its prefab, with what i
 	CHECK_EQ(Tree(), "Lamp(Bulb(Moth(Wing)) Shade(Screw)) Lamp 2(Bulb(Moth(Wing)) Hat(Screw)) Table");
 	const std::string leaf = Create("Leaf", shade);
 	CHECK_EQ(FailureOf("Prefab.Revert", With(R"({"Entity": $1})", {leaf})),
-		"\"Leaf\" was put there by the scene, so the prefab has nothing in its place. Entity.Delete removes it");
+		"\"Leaf\" was added in the scene and does not exist in the prefab. Entity.Delete removes it");
 }
 
 TEST_CASE_FIXTURE(
@@ -306,8 +306,8 @@ TEST_CASE_FIXTURE(
 	CHECK_EQ(Tree(), "Lamp(Bulb(Moth) Shade(Screw) Table First Bulb 2(Moth)) Lamp 2(Bulb(Moth) Shade(Screw))");
 	CHECK_EQ(Reloaded(), Text());
 	CHECK_EQ(FailureOf("Entity.Reparent", With(R"({"Entities": [$1], "Parent": null})", {bulb})),
-		"\"Bulb\" is a part of \"Lamp\", a copy of a prefab, and stays where the prefab has it. Prefab.Unpack makes "
-		"ordinary entities of them, and Scene.Open opens the prefab");
+		"\"Bulb\" is part of \"Lamp\", an instance of a prefab, and cannot be moved out of its place in the prefab. "
+		"Prefab.Unpack turns the instance into ordinary entities, and Scene.Open opens the prefab");
 	Do("Entity.Reparent", R"({"Entities": [$1], "Parent": $2})", {second, table});
 	CHECK_EQ(Tree(), "Lamp(Bulb(Moth) Shade(Screw) Table(Lamp 2(Bulb(Moth) Shade(Screw))) First Bulb 2(Moth))");
 	CHECK_EQ(Reloaded(), Text());
@@ -356,7 +356,8 @@ TEST_CASE_FIXTURE(PrefabFixture, "Unpacked entities stay as they are, and prefab
 	Do("Prefab.Unpack", R"({"Entity": $1, "All": true})", {copy});
 	CHECK_FALSE(world.LinkOf(Find(inner)));
 
-	CHECK_EQ(FailureOf("Prefab.Unpack", With(R"({"Entity": $1})", {copy})), "\"Room 2\" is no copy of a prefab");
+	CHECK_EQ(
+		FailureOf("Prefab.Unpack", With(R"({"Entity": $1})", {copy})), "\"Room 2\" is not an instance of a prefab");
 	// A copy whose first entity becomes a prefab of its own is a copy of that, which is one of the first.
 	SetText(Part(lamp, "Bulb"), "red");
 	Create("Moth", Part(lamp, "Bulb"));
@@ -400,7 +401,7 @@ TEST_CASE_FIXTURE(PrefabFixture, "A prefab is opened, changed and saved like a s
 	CHECK_EQ(FailureOf("Prefab.Place", With(R"({"Prefab": $1, "Parent": $2})", {roomPrefab, top})),
 		"the prefab Lamp would contain itself");
 	const std::string beside = Create("Beside");
-	CHECK_NE(FailureOf("Scene.Save").find("here \"Lamp\" and \"Beside\" stand side by side"), std::string::npos);
+	CHECK_NE(FailureOf("Scene.Save").find("\"Lamp\" and \"Beside\" are both at the top level"), std::string::npos);
 	Do("Entity.Reparent", R"({"Entities": [$1], "Parent": $2})", {beside, top});
 	Run("Scene.Save");
 	CHECK_FALSE(Editor->IsModified());
@@ -416,7 +417,7 @@ TEST_CASE_FIXTURE(PrefabFixture, "A prefab is opened, changed and saved like a s
 	Run("Scene.Save", R"({"Path": "Prefabs/Torch.prefab"})");
 	CHECK_NE(Editor->OpenPrefab().ToText(), prefab);
 	CHECK_EQ(FailureOf("Scene.Save", R"({"Path": "Torch.txt"})"),
-		"Torch.txt: the name of a scene's file has to end in .scene, that of a prefab's in .prefab");
+		"Torch.txt: the name of a scene file has to end in .scene, that of a prefab in .prefab");
 	CHECK_EQ(FailureOf("Scene.Open", R"({"Path": "Prefabs/None.prefab", "DiscardChanges": true})")
 				 .find("there is no such prefab"),
 		FailureOf("Scene.Open", R"({"Path": "Prefabs/None.prefab", "DiscardChanges": true})").size() -

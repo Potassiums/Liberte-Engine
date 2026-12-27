@@ -91,7 +91,7 @@ TEST_CASE_FIXTURE(SessionFixture, "An agent sees the scene, from a camera, from 
 	CHECK_GE(onCube, 8);
 	CHECK_LE(onEdge, 2);
 	CHECK_EQ(FailureOf("Render.Screenshot", With(R"({"OfView": true, "Camera": $1})", {cube})),
-		"only one of these can be given: a Camera, OfView, or From and At");
+		"only one of these can be used: a Camera, OfView, or From and At");
 	const std::string camera =
 		Run("Entity.Create", R"({"Name": "Eye", "Components": {"Transform": {"Position": [0, 0, 5]}, "Camera": {}}})")
 			.Find("Entity")
@@ -119,8 +119,8 @@ TEST_CASE_FIXTURE(SessionFixture, "An agent sees the scene, from a camera, from 
 				 ->AsString(),
 		".Pictures/Red.png");
 	CHECK_EQ(LoadPng(folder / "Game/.Pictures/Red.png")->Width, 32);
-	CHECK(FailureOf("Render.Screenshot", R"({"Path": ".Pictures/Red.png"})").find("is there already") !=
-		  std::string::npos);
+	CHECK(
+		FailureOf("Render.Screenshot", R"({"Path": ".Pictures/Red.png"})").find("already exists") != std::string::npos);
 	CHECK(FailureOf("Render.Screenshot", R"({"Path": "Red.jpg"})").find("has to end in .png") != std::string::npos);
 	CHECK_EQ(FailureOf("Render.Screenshot", With(R"({"Camera": $1})", {cube})), "\"Cube\" has no Camera");
 	CHECK(FailureOf("Render.Screenshot", R"({"Width": -1})").starts_with("Render.Screenshot.Width has to be"));

@@ -30,10 +30,11 @@ TEST_CASE_FIXTURE(FigureFixture, "What is in a model with a skeleton is told")
 	CHECK_GT(read.Find("Count")->AsInteger(), 40);
 	CHECK_NE(FailureOf("Animation.SetKeys",
 				 With(R"({"Animation": $1, "Keys": [["Head", "Rotation.X", 0, 10]]})", {Parts.at("Animation Walk")}))
-				 .find("the Animation 'Walk' is a part of Mannequin.glb and changes with that file only. Asset.Create"),
+				 .find("the Animation 'Walk' is part of Mannequin.glb and can only be changed through that file. "
+					   "Asset.Create"),
 		std::string::npos);
-	CHECK_NE(FailureOf("Animation.Read", With(R"({"Animation": $1})", {Model})).find("of the kind Model"),
-		std::string::npos);
+	CHECK_NE(
+		FailureOf("Animation.Read", With(R"({"Animation": $1})", {Model})).find("of type Model"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(FigureFixture, "A clip of a model becomes a file whose keys are changed and undone")
@@ -165,7 +166,7 @@ TEST_CASE_FIXTURE(FigureFixture, "Whole curves are put in place of others, with 
 		failure(R"({"Joint": "Head", "Curve": "Bend.X", "Keys": []})").find("Curves[0]: there is no curve 'Bend.X'"),
 		std::string::npos);
 	CHECK_NE(failure(R"({"Joint": "Head", "Curve": "Rotation.X", "Keys": [[0.5, 1], [0.2, 1]]})")
-				 .find("Keys[1] at 0.2 s has to come after the one before it"),
+				 .find("Keys[1] at 0.2 s has to be at least"),
 		std::string::npos);
 	CHECK_NE(failure(R"({"Joint": "Head", "Curve": "Position.X", "Keys": [[0.5, 1, "Turn"]]})").find("only a Rotation"),
 		std::string::npos);

@@ -29,9 +29,9 @@ constexpr float s_LongestSide = 32'768;      // Metres. Farther out places are n
 constexpr double s_MostWork = 2'000'000'000; // Of a brush: see WorkOf.
 constexpr int s_MostCells = Ground::MostBlocks * Ground::BlockCells;
 
-constexpr std::string_view s_EntityNote = "The one with the Terrain";
-constexpr std::string_view s_SlopeNote =
-	"Degrees: 0 is flat, 90 a wall. Only where it is between SlopeFrom and SlopeTo, with a soft edge of 4 degrees";
+constexpr std::string_view s_EntityNote = "The entity with the Terrain";
+constexpr std::string_view s_SlopeNote = "In degrees: 0 is flat, 90 is vertical. Only where the slope is between "
+										 "SlopeFrom and SlopeTo, with a soft edge of 4 degrees";
 
 struct CreateArguments
 {
@@ -50,22 +50,24 @@ void Describe(StructBuilder<CreateArguments>& type)
 	type.Name("CreateArguments");
 	type.Field("Name", &CreateArguments::Name);
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "Of its new file, from the project's folder. Empty: Terrains/Terrain.terrain, or one with a number"});
+		{.Note = "The path of its new file, relative to the project's folder. Empty: Terrains/Terrain.terrain, or the "
+				 "same with a number"});
 	type.Field("Ground", &CreateArguments::Ground,
-		{.Note = "Shows this one instead of making a new file. Width and Depth do not count then",
+		{.Note = "Uses this one instead of creating a new file. Width and Depth are then ignored",
 			.AssetKind = Ground::s_AssetKind});
 	type.Field("Width", &CreateArguments::Width,
 		{.Note = "Cells along X, a multiple of 128", .Min = Ground::BlockCells, .Max = s_MostCells});
 	type.Field("Depth", &CreateArguments::Depth,
 		{.Note = "Cells along Z, a multiple of 128", .Min = Ground::BlockCells, .Max = s_MostCells});
 	type.Field("Spacing", &CreateArguments::Spacing,
-		{.Note = "How wide a cell is. Nothing narrower than two of them can be shaped",
+		{.Note = "The width of a cell. The smallest possible detail is two cells wide",
 			.Unit = "m",
 			.Min = 0.05,
 			.Max = 100});
-	type.Field("Position", &CreateArguments::Position, {.Note = "Of its middle, in the world", .Unit = "m"});
-	type.Field("Parent", &CreateArguments::Parent, {.Note = "Null: at the top"});
-	type.Field("IsSolid", &CreateArguments::IsSolid, {.Note = "Gives it a Collider of the shape Terrain"});
+	type.Field(
+		"Position", &CreateArguments::Position, {.Note = "The centre of the terrain, in the world", .Unit = "m"});
+	type.Field("Parent", &CreateArguments::Parent, {.Note = "Null: at the top level"});
+	type.Field("IsSolid", &CreateArguments::IsSolid, {.Note = "Adds a Collider with the Shape Terrain"});
 }
 
 // What all brushes have.
@@ -86,17 +88,17 @@ void DescribeWay(StructBuilder<T>& type)
 	type.Field(
 		"Entity", static_cast<EntityId T::*>(&BrushArguments::Entity), {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("Points", static_cast<std::vector<vec3> T::*>(&BrushArguments::Points),
-		{.Note = "[x, y, z] in the world. The brush goes along the line through them, or stays at a single one. Only "
-				 "where they are over the terrain counts, not how high",
+		{.Note = "[x, y, z] in the world. The brush follows the line through these points, or stays at a single one. "
+				 "Only their position above the terrain matters, not their height",
 			.Unit = "m",
 			.IsRequired = true});
 	type.Field("Radius", static_cast<float T::*>(&BrushArguments::Radius), {.Unit = "m", .Min = 0.01});
 	type.Field("Falloff", static_cast<float T::*>(&BrushArguments::Falloff),
-		{.Note = "0: as strong up to its edge. 1: it gets weaker from its middle on", .Min = 0, .Max = 1});
+		{.Note = "0: full strength up to its edge. 1: fades out from its centre", .Min = 0, .Max = 1});
 	type.Field("IsSpray", static_cast<bool T::*>(&BrushArguments::IsSpray),
-		{.Note = "False: each place changes once, by how near the line comes to it. True: each point is a place where "
-				 "the brush stood for an equal part of the time, as in a drag of the mouse. If the terrain is tilted, "
-				 "such points have to lie on it"});
+		{.Note = "False: each place changes once, depending on its distance from the line. True: each point counts as "
+				 "an equal part of the time that the brush was there, as when dragging the mouse. If the terrain is "
+				 "tilted, such points have to be on its surface"});
 }
 
 struct SculptArguments : BrushArguments
@@ -112,15 +114,16 @@ void Describe(StructBuilder<SculptArguments>& type)
 	DescribeWay(type);
 	type.Field("Tool", &SculptArguments::Tool, {.IsRequired = true});
 	type.Field("Amount", &SculptArguments::Amount,
-		{.Note = "Raise, Lower and Noise: metres. The others: how much of the way they go, 0 to 1", .Min = 0});
+		{.Note = "For Raise, Lower and Noise: metres. For the others: the strength, 0 to 1", .Min = 0});
 	type.Field("Height", &SculptArguments::Height,
-		{.Note = "Of Flatten, a number: metres in the world. Without it: as high as it is at the first point"});
+		{.Note = "For Flatten, a number: the height in the world. If left out: the height at the first point"});
 	type.Field("Scale", &SculptArguments::Scale,
-		{.Note = "Noise: how wide its bumps are. Smooth: bumps that are narrower go. 0: a quarter of the Radius",
+		{.Note = "For Noise: the width of the bumps. For Smooth: bumps that are narrower are removed. 0: a quarter of "
+				 "the Radius",
 			.Unit = "m",
 			.Min = 0});
 	type.Field("Seed", static_cast<int SculptArguments::*>(&BrushArguments::Seed),
-		{.Note = "Of Noise: another number makes other bumps"});
+		{.Note = "For Noise: another number makes other bumps"});
 }
 
 struct PaintArguments : BrushArguments
@@ -136,16 +139,17 @@ void Describe(StructBuilder<PaintArguments>& type)
 	type.Name("PaintArguments");
 	DescribeWay(type);
 	type.Field("Layer", &PaintArguments::Layer,
-		{.Note = "1 to 4: Layer1 to Layer4 of the Terrain say what each looks like",
+		{.Note = "1 to 4: Layer1 to Layer4 of the Terrain, which define how each looks",
 			.Min = 1,
 			.Max = Ground::Layers,
 			.IsRequired = true});
-	type.Field("Amount", &PaintArguments::Amount, {.Note = "1: nothing but this layer", .Min = 0, .Max = 1});
-	type.Field("Erases", &PaintArguments::Erases, {.Note = "Takes the layer away instead"});
+	type.Field("Amount", &PaintArguments::Amount, {.Note = "1: this layer covers everything", .Min = 0, .Max = 1});
+	type.Field("Erases", &PaintArguments::Erases, {.Note = "Removes the layer instead"});
 	type.Field("SlopeFrom", &PaintArguments::SlopeFrom, {.Note = s_SlopeNote, .Min = 0, .Max = 90});
 	type.Field("SlopeTo", &PaintArguments::SlopeTo, {.Min = 0, .Max = 90});
 	type.Field("Seed", static_cast<int PaintArguments::*>(&BrushArguments::Seed),
-		{.Note = "For many weak strokes over each other: another number each time, or they are lost in rounding"});
+		{.Note = "For many weak overlapping strokes: use a different number for each, otherwise they are lost to "
+				 "rounding"});
 }
 
 struct FillArguments
@@ -165,9 +169,9 @@ void Describe(StructBuilder<FillArguments>& type)
 	type.Field("SlopeFrom", &FillArguments::SlopeFrom, {.Note = s_SlopeNote, .Min = 0, .Max = 90});
 	type.Field("SlopeTo", &FillArguments::SlopeTo, {.Min = 0, .Max = 90});
 	type.Field("HeightFrom", &FillArguments::HeightFrom,
-		{.Note = "A number: only from this height in the world on, with a soft edge of a metre"});
-	type.Field("HeightTo", &FillArguments::HeightTo, {.Note = "A number: only up to this height"});
-	type.Field("Amount", &FillArguments::Amount, {.Note = "1: nothing but this layer", .Min = 0, .Max = 1});
+		{.Note = "A number: only above this height in the world, with a soft edge of one metre"});
+	type.Field("HeightTo", &FillArguments::HeightTo, {.Note = "A number: only below this height"});
+	type.Field("Amount", &FillArguments::Amount, {.Note = "1: this layer covers everything", .Min = 0, .Max = 1});
 }
 
 struct LevelArguments
@@ -179,7 +183,7 @@ void Describe(StructBuilder<LevelArguments>& type)
 {
 	type.Name("LevelArguments");
 	type.Field("Entity", &LevelArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
-	type.Field("Height", &LevelArguments::Height, {.Note = "In the world", .Unit = "m"});
+	type.Field("Height", &LevelArguments::Height, {.Note = "The height in the world", .Unit = "m"});
 }
 
 struct SmoothArguments
@@ -191,7 +195,8 @@ void Describe(StructBuilder<SmoothArguments>& type)
 {
 	type.Name("SmoothArguments");
 	type.Field("Entity", &SmoothArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
-	type.Field("Scale", &SmoothArguments::Scale, {.Note = "Bumps that are narrower go", .Unit = "m", .Min = 0});
+	type.Field(
+		"Scale", &SmoothArguments::Scale, {.Note = "Bumps that are narrower are removed", .Unit = "m", .Min = 0});
 }
 
 struct GenerateArguments
@@ -208,20 +213,20 @@ void Describe(StructBuilder<GenerateArguments>& type)
 {
 	type.Name("GenerateArguments");
 	type.Field("Entity", &GenerateArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
-	type.Field("Seed", &GenerateArguments::Seed, {.Note = "Another number makes another land"});
+	type.Field("Seed", &GenerateArguments::Seed, {.Note = "Another number makes a different landscape"});
 	type.Field("Height", &GenerateArguments::Height,
-		{.Note = "From the lowest valley, which is as high as the entity, to the highest hill",
+		{.Note = "From the lowest valley, which is at the height of the entity, to the highest hill",
 			.Unit = "m",
 			.Min = 0,
 			.Max = Ground::Farthest});
 	type.Field("Scale", &GenerateArguments::Scale,
-		{.Note = "How wide the largest hills are. Four times the Height or more is land one can walk on",
+		{.Note = "The width of the largest hills. With four times the Height or more, the terrain can be walked on",
 			.Unit = "m",
 			.Min = 1});
 	type.Field("Roughness", &GenerateArguments::Roughness,
-		{.Note = "0: smooth as dunes. 1: full of rocks", .Min = 0, .Max = 1});
-	type.Field("Ridges", &GenerateArguments::Ridges, {.Note = "0: round hills. 1: sharp crests", .Min = 0, .Max = 1});
-	type.Field("Adds", &GenerateArguments::Adds, {.Note = "True: on top of what is there. False: in place of it"});
+		{.Note = "0: smooth like dunes. 1: very rocky", .Min = 0, .Max = 1});
+	type.Field("Ridges", &GenerateArguments::Ridges, {.Note = "0: round hills. 1: sharp ridges", .Min = 0, .Max = 1});
+	type.Field("Adds", &GenerateArguments::Adds, {.Note = "True: added to the existing heights. False: replaces them"});
 }
 
 struct ImportArguments
@@ -240,24 +245,21 @@ void Describe(StructBuilder<ImportArguments>& type)
 	type.Name("ImportArguments");
 	type.Field("Entity", &ImportArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("File", &ImportArguments::File,
-		{.Note = "A .png, or a .raw or .r16 with 16 bits for each height. Anywhere on the disk, or from the project's "
-				 "folder. It is not copied into the project",
+		{.Note = "A .png, or a .raw or .r16 with 16 bits per height. A full path, or relative to the project's folder. "
+				 "It is not copied into the project",
 			.IsRequired = true});
-	type.Field("Lowest", &ImportArguments::Lowest, {.Note = "How high black is in the world", .Unit = "m"});
-	type.Field("Highest", &ImportArguments::Highest, {.Note = "How high white is in the world", .Unit = "m"});
+	type.Field("Lowest", &ImportArguments::Lowest, {.Note = "The height of black in the world", .Unit = "m"});
+	type.Field("Highest", &ImportArguments::Highest, {.Note = "The height of white in the world", .Unit = "m"});
 	type.Field("Resizes", &ImportArguments::Resizes,
-		{.Note =
-				"True: the terrain gets as many cells as the picture has pixels, rounded to 128 and at most 4096 along "
-				"its longer side. If that is another size, all of it is of the first layer again. False: the picture "
-				"is "
-				"stretched over it"});
+		{.Note = "True: the terrain gets as many cells as the image has pixels, rounded to 128 and at most 4096 along "
+				 "its longer side. If this changes its size, everything is reset to the first layer. False: the image "
+				 "is stretched to fit the terrain"});
 	type.Field("FlipsZ", &ImportArguments::FlipsZ,
-		{.Note = "False: the picture's upper edge lies at -Z. True: at +Z, as some programs save them"});
+		{.Note = "False: the top edge of the image is at -Z. True: at +Z, for programs that save it this way"});
 	type.Field("Width", &ImportArguments::Width,
-		{.Note = "Of a .raw that is not square: how many heights make a row", .Min = 0});
+		{.Note = "For a .raw that is not square: the number of heights in a row", .Min = 0});
 	type.Field("IsBigEndian", &ImportArguments::IsBigEndian,
-		{.Note = "Of a .raw from a program for the Mac: the larger byte comes first. If it is wrong, the land is full "
-				 "of spikes"});
+		{.Note = "For a .raw with Mac byte order (big-endian). If this is wrong, the terrain is full of spikes"});
 }
 
 struct ResizeArguments
@@ -273,7 +275,7 @@ void Describe(StructBuilder<ResizeArguments>& type)
 	type.Name("ResizeArguments");
 	type.Field("Entity", &ResizeArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("West", &ResizeArguments::West,
-		{.Note = "Cells that are added at -X, or with less than 0 cut off. All four are multiples of 128"});
+		{.Note = "The number of cells to add at -X; negative numbers remove cells. All four are multiples of 128"});
 	type.Field("East", &ResizeArguments::East, {.Note = "At +X"});
 	type.Field("North", &ResizeArguments::North, {.Note = "At -Z"});
 	type.Field("South", &ResizeArguments::South, {.Note = "At +Z"});
@@ -292,17 +294,15 @@ void Describe(StructBuilder<SetHeightsArguments>& type)
 	type.Name("SetHeightsArguments");
 	type.Field("Entity", &SetHeightsArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("From", &SetHeightsArguments::From,
-		{.Note = "[x, y, z] in the world: a corner of a rectangle seen from above. Its y does not count",
+		{.Note = "[x, y, z] in the world: a corner of a rectangle seen from above. Its y is ignored",
 			.Unit = "m",
 			.IsRequired = true});
 	type.Field("To", &SetHeightsArguments::To, {.Note = "The opposite corner", .Unit = "m", .IsRequired = true});
 	type.Field("Columns", &SetHeightsArguments::Columns,
-		{.Note = "How many heights lie along X, the first and the last on the rectangle's edges",
-			.Min = 1,
-			.IsRequired = true});
+		{.Note = "The number of heights along X, including both edges of the rectangle", .Min = 1, .IsRequired = true});
 	type.Field("Heights", &SetHeightsArguments::Heights,
-		{.Note = "In the world. Row by row, the first at the smallest Z, each from the smallest X on. At most 65536, "
-				 "and all of them numbers: Terrain.Read has null beside the ground",
+		{.Note = "In the world, row by row: the first row at the smallest Z, each row starting at the smallest X. At "
+				 "most 65536, and all of them have to be numbers: Terrain.Read returns null outside the terrain",
 			.Unit = "m",
 			.IsRequired = true});
 }
@@ -320,13 +320,13 @@ void Describe(StructBuilder<ReadArguments>& type)
 	type.Name("ReadArguments");
 	type.Field("Entity", &ReadArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("Points", &ReadArguments::Points,
-		{.Note = "[x, y, z] in the world: what the ground is like straight below or above each", .Unit = "m"});
+		{.Note = "[x, y, z] in the world: returns the ground directly below or above each point", .Unit = "m"});
 	type.Field("From", &ReadArguments::From,
-		{.Note = "[x, y, z] in the world: a corner of a rectangle whose Heights are wanted, in the order in which "
-				 "Terrain.SetHeights takes them. With To, Columns and Rows"});
+		{.Note = "[x, y, z] in the world: a corner of the rectangle whose Heights are returned, in the same order as "
+				 "for Terrain.SetHeights. With To, Columns and Rows"});
 	type.Field("To", &ReadArguments::To, {.Note = "The opposite corner"});
-	type.Field("Columns", &ReadArguments::Columns, {.Note = "How many heights along X", .Min = 0});
-	type.Field("Rows", &ReadArguments::Rows, {.Note = "How many heights along Z", .Min = 0});
+	type.Field("Columns", &ReadArguments::Columns, {.Note = "The number of heights along X", .Min = 0});
+	type.Field("Rows", &ReadArguments::Rows, {.Note = "The number of heights along Z", .Min = 0});
 }
 
 struct MakeOwnArguments
@@ -339,8 +339,8 @@ void Describe(StructBuilder<MakeOwnArguments>& type)
 	type.Name("MakeOwnArguments");
 	type.Field("Entity", &MakeOwnArguments::Entity, {.Note = s_EntityNote, .IsRequired = true});
 	type.Field("Path", &MakeOwnArguments::Path,
-		{.Note = "Of the new file, from the project's folder: Terrains/Island.terrain. Empty: as the old one, with a "
-				 "number"});
+		{.Note = "The path of the new file, relative to the project's folder: Terrains/Island.terrain. Empty: the old "
+				 "name with a number"});
 }
 
 struct PlaceOnGroundArguments
@@ -354,11 +354,11 @@ void Describe(StructBuilder<PlaceOnGroundArguments>& type)
 	type.Name("PlaceOnGroundArguments");
 	type.Field("Entities", &PlaceOnGroundArguments::Entities, {.IsRequired = true});
 	type.Field("Offset", &PlaceOnGroundArguments::Offset,
-		{.Note =
-				"How high above the ground its Position is: 0.5 for a cube of a metre, whose Position is in its middle",
+		{.Note = "The height of its Position above the ground: 0.5 for a cube of one metre, whose Position is at its "
+				 "centre",
 			.Unit = "m"});
 	type.Field("Aligns", &PlaceOnGroundArguments::Aligns,
-		{.Note = "True: it is turned so that it stands upright on the slope, as grass or a rock does"});
+		{.Note = "True: it is rotated to match the slope, as for grass or a rock"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -388,12 +388,12 @@ Result<PlacedGround> FindPlaced(Session& session, const World& world, Entity ent
 	const Terrain* terrain = world.TryGet<Terrain>(entity);
 	if (!terrain)
 		return Error{
-			std::format("\"{}\" has no Terrain. Terrain.Create makes an entity with one", world.NameOf(entity))};
+			std::format("\"{}\" has no Terrain. Terrain.Create creates an entity with one", world.NameOf(entity))};
 	if (!terrain->Dug)
 	{
 		if (!terrain->Ground)
-			return Error{std::format("the Terrain of \"{}\" has no Ground. Component.Set gives it a .terrain file, and "
-									 "Terrain.Create makes a new one",
+			return Error{std::format("the Terrain of \"{}\" has no Ground. Component.Set assigns a .terrain file, and "
+									 "Terrain.Create creates a new one",
 				world.NameOf(entity))};
 		if (const auto ground = session.Assets().Kept<GroundBook>().Load(terrain->Ground); !ground)
 			return ground.GetError();
@@ -401,7 +401,7 @@ Result<PlacedGround> FindPlaced(Session& session, const World& world, Entity ent
 	std::optional<PlacedGround> placed =
 		PlaceGround(*terrain, session.Assets(), WorldMatrix(world, entity, session.Animations()));
 	if (!placed)
-		return Error{std::format("\"{}\" is scaled to nothing", world.NameOf(entity))};
+		return Error{std::format("\"{}\" has a scale of 0", world.NameOf(entity))};
 	return std::move(*placed);
 }
 
@@ -439,10 +439,9 @@ Result<void> CheckNoWall(const EditContext& edit, const Target& target)
 {
 	if (!GroundScale(target.Placed).IsWall())
 		return {};
-	return Error{
-		std::format("\"{}\" stands upright like a wall, so its ground cannot be brought to a height in the world. "
-					"Turn it so that it lies",
-			edit.Scene().NameOf(target.At))};
+	return Error{std::format("\"{}\" is rotated to be vertical, so its ground cannot be set to a height in the world. "
+							 "Rotate it so that it is horizontal",
+		edit.Scene().NameOf(target.At))};
 }
 
 Result<void> CheckSides(ivec2 cells, float spacing)
@@ -450,8 +449,8 @@ Result<void> CheckSides(ivec2 cells, float spacing)
 	const float longest = static_cast<float>(std::max(cells.x, cells.y)) * spacing;
 	if (longest <= s_LongestSide)
 		return {};
-	return Error{std::format("{} x {} cells of {} m are {} m to a side, and {} are the most", cells.x, cells.y, spacing,
-		longest, s_LongestSide)};
+	return Error{std::format("{} x {} cells of {} m are {} m on a side, but the maximum is {}", cells.x, cells.y,
+		spacing, longest, s_LongestSide)};
 }
 
 // An error if one of those that show a ground would get too wide with so many cells.
@@ -461,8 +460,8 @@ Result<void> CheckAllSides(const World& world, const Target& target, ivec2 cells
 		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->Ground == target.Id)
 			if (const Result<void> good = CheckSides(cells, terrain->Spacing); !good)
 				return entity == target.At ? good.GetError()
-										   : Error{std::format("\"{}\" shows the same ground: {}", world.NameOf(entity),
-												 good.GetError().Message)};
+										   : Error{std::format("\"{}\" uses the same terrain file: {}",
+												 world.NameOf(entity), good.GetError().Message)};
 	return {};
 }
 
@@ -471,7 +470,7 @@ Result<void> CheckMultiple(const char* name, int cells)
 	if (cells % Ground::BlockCells == 0)
 		return {};
 	const int below = (cells / Ground::BlockCells - (cells < 0 ? 1 : 0)) * Ground::BlockCells;
-	return Error{std::format("{} has to be a multiple of {}, as {} or {}, not {}", name, Ground::BlockCells, below,
+	return Error{std::format("{} has to be a multiple of {}, such as {} or {}, not {}", name, Ground::BlockCells, below,
 		below + Ground::BlockCells, cells)};
 }
 
@@ -480,7 +479,7 @@ Result<AssetId> CreateFile(
 	Session& session, const std::string& path, const std::string& folder, const std::string& name, const Ground& ground)
 {
 	if (!path.empty() && PathFromUtf8(path).extension() != ".terrain")
-		return Error{"the name of a terrain's file has to end in .terrain", path};
+		return Error{"the name of a terrain file has to end in .terrain", path};
 	return session.Assets().Create(
 		path.empty() ? FreePath(session.ProjectFolder(), folder, name) : path, PackGround(ground));
 }
@@ -493,7 +492,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 	if (arguments.Ground)
 	{
 		if (!arguments.Path.empty())
-			return Error{"Path names a new file, and Ground one that is there: only one of them can be given"};
+			return Error{"Path names a new file, and Ground an existing one: only one of them can be used"};
 		const Result<std::shared_ptr<const Ground>> ground = assets.Kept<GroundBook>().Load(arguments.Ground);
 		if (!ground)
 			return ground.GetError();
@@ -520,7 +519,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 		const mat4 toWorld = WorldMatrix(world, parent, session.Animations());
 		if (glm::determinant(mat3(toWorld)) == 0)
 			return Error{
-				std::format("nothing can be placed below \"{}\", which is scaled to nothing", world.NameOf(parent))};
+				std::format("nothing can be placed under \"{}\", which has a scale of 0", world.NameOf(parent))};
 		position = vec3(glm::inverse(toWorld) * vec4(position, 1));
 	}
 	position -= vec3(middle.x, 0, middle.y) * arguments.Spacing;
@@ -554,15 +553,15 @@ Result<void> CheckWay(const BrushWay& way, const PlacedGround& ground)
 {
 	const size_t count = way.Points.size();
 	if (count == 0)
-		return Error{"Points is empty. The brush needs at least one place to go to"};
+		return Error{"Points is empty. The brush needs at least one point"};
 	if (count > s_MostPoints)
-		return Error{std::format("{} points are more than the {} that one stroke can have. Split it, or leave some out",
-			count, s_MostPoints)};
-	if (WorkOf(ground, way) > s_MostWork)
 		return Error{
-			std::format("a brush with {} points and a Radius of {} m takes too long. Give it fewer points, or a "
-						"smaller Radius",
-				count, way.Radius)};
+			std::format("{} points are too many. One stroke can have at most {}. Split it, or use fewer points", count,
+				s_MostPoints)};
+	if (WorkOf(ground, way) > s_MostWork)
+		return Error{std::format(
+			"a brush with {} points and a Radius of {} m takes too long. Use fewer points or a smaller Radius", count,
+			way.Radius)};
 	return {};
 }
 
@@ -570,7 +569,7 @@ Result<void> CheckSlopes(float from, float to)
 {
 	if (from <= to)
 		return {};
-	return Error{std::format("SlopeFrom is {} and SlopeTo {}: nothing is between them", from, to)};
+	return Error{std::format("SlopeFrom is {} and SlopeTo {}: there is nothing between them", from, to)};
 }
 
 const char* StepNameOf(TerrainTool tool)
@@ -586,9 +585,9 @@ const char* StepNameOf(TerrainTool tool)
 	case TerrainTool::Flatten:
 		return "Flatten terrain";
 	case TerrainTool::Noise:
-		return "Roughen terrain";
+		return "Add noise to terrain";
 	case TerrainTool::Ramp:
-		return "Ramp on terrain";
+		return "Add ramp to terrain";
 	}
 	return "Sculpt terrain";
 }
@@ -605,11 +604,11 @@ Result<Json> SculptGround(Session& session, EditContext& edit, const SculptArgum
 		return good.GetError();
 	const bool isInMetres = tool == TerrainTool::Raise || tool == TerrainTool::Lower || tool == TerrainTool::Noise;
 	if (!isInMetres && arguments.Amount > 1)
-		return Error{std::format("Amount is {}, but for this Tool it says how much of the way it goes: 0 to 1. Only "
-								 "Raise, Lower and Noise take metres",
+		return Error{std::format(
+			"Amount is {}, but for this Tool it is a strength from 0 to 1. Only Raise, Lower and Noise use metres",
 			arguments.Amount)};
 	if (tool == TerrainTool::Ramp && arguments.Points.size() < 2)
-		return Error{"a Ramp needs at least two points: where it begins and where it ends"};
+		return Error{"a Ramp needs at least two points: its start and its end"};
 	const Result<std::optional<float>> height = ReadOptional(arguments.Height, "Terrain.Sculpt.Height");
 	if (!height)
 		return height.GetError();
@@ -656,7 +655,7 @@ Result<Json> Fill(Session& session, EditContext& edit, const FillArguments& argu
 	if (!from || !to)
 		return from ? to.GetError() : from.GetError();
 	if (*from && *to && **from > **to)
-		return Error{std::format("HeightFrom is {} and HeightTo {}: nothing is between them", **from, **to)};
+		return Error{std::format("HeightFrom is {} and HeightTo {}: there is nothing between them", **from, **to)};
 	return Put(edit, *target,
 		FillLayer(target->Placed, arguments.Layer - 1, arguments.Amount,
 			{.SlopeFrom = arguments.SlopeFrom, .SlopeTo = arguments.SlopeTo, .HeightFrom = *from, .HeightTo = *to}));
@@ -704,7 +703,7 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	if (const Result<void> good = CheckNoWall(edit, *target); !good)
 		return good.GetError();
 	if (arguments.File.empty())
-		return Error{"File is empty. It names a picture of heights"};
+		return Error{"File is empty. It has to name an image of heights"};
 	const Result<GreyImage> picture = ReadHeightPicture(session.ProjectFolder() / PathFromUtf8(arguments.File),
 		{.RawWidth = static_cast<uint32_t>(arguments.Width), .IsBigEndian = arguments.IsBigEndian});
 	if (!picture)
@@ -715,7 +714,7 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	if (arguments.Resizes && wanted != placed.Cells->Cells())
 	{
 		if (const Result<void> good = CheckAllSides(edit.Scene(), *target, wanted); !good)
-			return Error{good.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
+			return Error{good.GetError().Message + ". Use a smaller Spacing, or set Resizes to false"};
 		Terrain terrain = *edit.Scene().TryGet<Terrain>(target->At);
 		// The middle of the land stays where it is.
 		const Ground& old = *placed.Cells;
@@ -753,15 +752,14 @@ Result<Json> Resize(Session& session, EditContext& edit, const ResizeArguments& 
 	const ivec2 blocks = margins.Blocks(before);
 	if (glm::any(glm::lessThan(blocks, ivec2(1))) || glm::any(glm::greaterThan(blocks, ivec2(Ground::MostBlocks))))
 		return Error{
-			std::format("the terrain has {} x {} cells, and with this it would have less than {} or more than {} "
-						"to a side",
+			std::format("the terrain has {} x {} cells, and would then have less than {} or more than {} on one side",
 				before.Cells().x, before.Cells().y, Each, s_MostCells)};
 	const ivec2 has = before.Blocks();
 	if (has.x + std::min(margins.West, margins.East) <= 0 || has.y + std::min(margins.North, margins.South) <= 0)
-		return Error{"nothing of the old land would be left"};
+		return Error{"nothing of the old terrain would be left"};
 	if (glm::any(glm::greaterThan(glm::abs(margins.Origin(before)), ivec2(Ground::FarthestOrigin))))
 		return Error{
-			std::format("the land would begin more than {} cells away from its entity", Ground::FarthestOrigin)};
+			std::format("the terrain would start more than {} cells away from its entity", Ground::FarthestOrigin)};
 	if (const Result<void> good = CheckAllSides(edit.Scene(), *target, blocks * Each); !good)
 		return good.GetError();
 	Result<Json> answer = Put(edit, *target, Resized(before, margins));
@@ -785,14 +783,16 @@ Result<Json> SetHeights(Session& session, EditContext& edit, const SetHeightsArg
 		return good.GetError();
 	const size_t count = arguments.Heights.size();
 	if (count > s_MostHeights)
-		return Error{std::format("{} heights are more than the {} that can be set at once. Fewer of them are stretched "
-								 "smoothly over the rectangle",
+		return Error{std::format("{} heights are too many. At most {} can be set at once. With fewer, the heights "
+								 "between them are interpolated smoothly",
 			count, s_MostHeights)};
 	if (count == 0 || count % static_cast<size_t>(arguments.Columns) != 0)
-		return Error{std::format("Heights has {} numbers, which make no whole rows of {}", count, arguments.Columns)};
+		return Error{
+			std::format("Heights has {} numbers, which do not make complete rows of {}", count, arguments.Columns)};
 	const auto [low, high] = RectangleOf(arguments.From, arguments.To);
 	if (!(low.x < high.x && low.y < high.y))
-		return Error{"From and To are opposite corners of a rectangle seen from above: both x and z have to differ"};
+		return Error{
+			"From and To have to be opposite corners of a rectangle seen from above: both x and z have to differ"};
 	return Put(edit, *target, PutHeights(target->Placed, HeightGrid{arguments.Columns, arguments.Heights}, low, high));
 }
 
@@ -858,11 +858,11 @@ Result<Json> Read(Session& session, const ReadArguments& arguments)
 	const int given =
 		!arguments.From.IsNull() + !arguments.To.IsNull() + (arguments.Columns > 0) + (arguments.Rows > 0);
 	if (given != 0 && given != 4)
-		return Error{"From, To, Columns and Rows are needed all four for Heights, or none of them"};
+		return Error{"Heights needs all four of From, To, Columns and Rows"};
 	const size_t count = static_cast<size_t>(arguments.Columns) * static_cast<size_t>(arguments.Rows);
 	if (count > s_MostHeights || arguments.Points.size() > s_MostHeights)
-		return Error{std::format("{} places are more than the {} that can be read at once. Fewer of them over the same "
-								 "rectangle show its hills as well",
+		return Error{std::format("{} places are too many. At most {} can be read at once. Fewer of them over the same "
+								 "rectangle also show its hills",
 			std::max(count, arguments.Points.size()), s_MostHeights)};
 
 	const Ground& ground = *placed->Cells;
@@ -958,8 +958,9 @@ Result<Json> PlaceOnGround(Session& session, EditContext& edit, const PlaceOnGro
 			return Error{std::format("\"{}\" has no Transform. Component.Add gives it one", world.NameOf(*entity))};
 		mat4 joint;
 		if (animations.FindJoint(world, *entity, joint) != Entity::None)
-			return Error{std::format(
-				"\"{}\" hangs on a joint and is where that is, whatever its Transform says", world.NameOf(*entity))};
+			return Error{
+				std::format("\"{}\" is attached to a joint, which decides its position regardless of its Transform",
+					world.NameOf(*entity))};
 		wanted.insert(*entity);
 	}
 	for (const Entity entity : world.InOrder()) // Parents first: where the others are depends on them.
@@ -969,7 +970,7 @@ Result<Json> PlaceOnGround(Session& session, EditContext& edit, const PlaceOnGro
 		const Entity parent = world.ParentOf(entity);
 		const mat4 toWorld = parent == Entity::None ? mat4(1.0f) : WorldMatrix(world, parent, animations);
 		if (glm::determinant(mat3(toWorld)) == 0)
-			return Error{std::format("\"{}\" cannot be placed in the world, because \"{}\" is scaled to nothing",
+			return Error{std::format("\"{}\" cannot be placed in the world, because \"{}\" has a scale of 0",
 				world.NameOf(entity), world.NameOf(parent))};
 		Transform local = *world.TryGet<Transform>(entity);
 		const mat4 matrix = MultiplyPlaces(toWorld, LocalMatrix(local));
@@ -1004,70 +1005,70 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 
 	commands.AddEdit<CreateArguments>(
 		{"Terrain.Create", "Create terrain",
-			"Adds a flat terrain with a new .terrain file, all of its first layer, and returns Entity, Ground (the "
-			"file as an asset) and Path. It lies around its Position. Next: Terrain.Generate for hills, "
-			"Terrain.Sculpt, Terrain.FillLayer and Terrain.Paint. When this is undone the file stays."},
+			"Creates a flat terrain with a new .terrain file, covered with its first layer, and returns Entity, Ground "
+			"(the file as an asset) and Path. Its Position is at its centre. Next: Terrain.Generate for hills, "
+			"Terrain.Sculpt, Terrain.FillLayer and Terrain.Paint. Undoing this does not delete the file."},
 		run(Create));
 	commands.AddEdit<SculptArguments>(
 		{"Terrain.Sculpt", "Sculpt terrain",
-			"Shapes the ground with a round brush along a line. Radius and heights are metres in the world, however "
-			"the entity is scaled. Raise with a line is an even ridge, Lower a river bed, Ramp a road. Changed is "
-			"false if the brush reached nothing."},
+			"Shapes the terrain with a round brush along a line. Radius and heights are in metres in the world, "
+			"regardless of the entity's scale. Raise with a line makes an even ridge, Lower a river bed, Ramp a road. "
+			"Changed is false if the brush did not touch the terrain."},
 		run(SculptGround));
 	commands.AddEdit<PaintArguments>(
 		{"Terrain.Paint", "Paint terrain",
-			"Paints one of the terrain's four layers with a round brush along a line. A layer looks like nothing but a "
-			"color until Component.Set gives the Terrain a Material for it, as in {\"Layer2.Material\": ...}."},
+			"Paints one of the terrain's four layers with a round brush along a line. A layer is only a plain colour "
+			"until Component.Set assigns the Terrain a Material for it, as in {\"Layer2.Material\": ...}."},
 		run(PaintGround));
 	commands.AddEdit<FillArguments>(
-		{"Terrain.FillLayer", "Fill layer of terrain",
-			"Paints a layer everywhere at once, or only where it is as steep and as high as said. For natural land: "
+		{"Terrain.FillLayer", "Fill terrain layer",
+			"Paints a layer everywhere at once, or only within a range of slopes and heights. For natural terrain: "
 			"grass everywhere, then rock with SlopeFrom 30, then sand with HeightTo a little above the water."},
 		run(Fill));
 	commands.AddEdit<LevelArguments>(
-		{"Terrain.Level", "Level terrain", "Makes all of a terrain flat. What is painted stays."}, run(LevelGround));
+		{"Terrain.Level", "Flatten whole terrain", "Makes the whole terrain flat. Painted layers are kept."},
+		run(LevelGround));
 	commands.AddEdit<SmoothArguments>(
-		{"Terrain.Smooth", "Smooth terrain",
-			"Takes small bumps away everywhere, for example the steps that a height picture with 8 bits leaves."},
+		{"Terrain.Smooth", "Smooth whole terrain",
+			"Removes small bumps everywhere, for example the steps from a height image with 8 bits."},
 		run(SmoothGround));
 	commands.AddEdit<GenerateArguments>(
 		{"Terrain.Generate", "Generate terrain",
-			"Makes hills and valleys everywhere. The same numbers make the same land again. What is painted stays: "
-			"Terrain.FillLayer afterwards puts rock on what is steep."},
+			"Creates hills and valleys everywhere. The same numbers always make the same terrain. Painted layers are "
+			"kept: use Terrain.FillLayer afterwards to put rock on steep slopes."},
 		run(GenerateGround));
 	commands.AddEdit<ImportArguments>(
 		{"Terrain.Import", "Import heights",
-			"Takes the heights from a picture that another program has made: black is Lowest, white Highest. Returns "
-			"Cells, the picture's Pixels and its Bits. With 8 bits there are only 256 heights, which look like steps: "
-			"Terrain.Smooth takes them away."},
+			"Reads the heights from an image that was made in another program: black is Lowest, white Highest. Returns "
+			"Cells, the image's Pixels and its Bits. With 8 bits there are only 256 heights, which look like steps: "
+			"Terrain.Smooth removes them."},
 		run(Import));
-	commands.AddEdit<ResizeArguments>(
-		{"Terrain.Resize", "Resize terrain",
-			"Adds cells at the sides of a terrain, as high as its edge is, or cuts some off. The land and its entity "
-			"stay where they are, so that is not in the middle any more if one side gets more than the other."},
+	commands.AddEdit<ResizeArguments>({"Terrain.Resize", "Resize terrain",
+										  "Adds cells at the sides of a terrain, at the height of its edge, or removes "
+										  "some. The terrain and its entity stay where they are, so the entity is no "
+										  "longer at the centre if one side gets more than the other."},
 		run(Resize));
 	commands.AddEdit<SetHeightsArguments>(
-		{"Terrain.SetHeights", "Set heights of terrain",
-			"Lays a grid of heights over a rectangle of the terrain, smoothly from one to the next. A few numbers are "
-			"enough for wide land. The rest of the terrain stays, so there may be a cliff at the rectangle's edge."},
+		{"Terrain.SetHeights", "Set terrain heights",
+			"Sets a grid of heights over a rectangle of the terrain, with smooth transitions between them. A few "
+			"numbers are enough for a wide landscape. The rest of the terrain is unchanged, so there may be a cliff at "
+			"the edge of the rectangle."},
 		run(SetHeights));
 	commands.AddQuery<ReadArguments>(
 		{"Terrain.Read", "Read terrain",
-			"Tells how large a terrain is, where the Middle of its ground is, between what heights it lies and how "
-			"much "
-			"of it each layer covers (Shares, 0 to 1). For each of Points: Height, Slope in degrees, Normal, Layer (1 "
-			"to 4, the strongest) and Shares, "
-			"or null if it is not over the terrain. With From, To, Columns and Rows: Heights row by row, null beside "
-			"the terrain. While a game is played: as it is there."},
+			"Returns the size of a terrain, the Middle of its ground, its lowest and highest points and how much of it "
+			"each layer covers (Shares, 0 to 1). For each of the Points: Height, Slope in degrees, Normal, Layer (1 to "
+			"4, the strongest) and Shares, or null if it is not over the terrain. With From, To, Columns and Rows: "
+			"Heights row by row, null outside the terrain. While the game is running, its terrain is read."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 	commands.AddEdit<MakeOwnArguments>(
-		{"Terrain.MakeOwn", "Give terrain its own file",
-			"Copies the ground of a terrain into a new file and uses that from now on. For a copy of a terrain that "
-			"shall become different: until then both show the same ground and change together."},
+		{"Terrain.MakeOwn", "Make terrain file unique",
+			"Copies the ground of a terrain to a new file and uses that from now on. For a duplicated terrain that is "
+			"meant to become different: until then both use the same file and change together."},
 		run(MakeOwn));
-	commands.AddEdit<PlaceOnGroundArguments>({"Entity.PlaceOnGround", "Place on ground",
+	commands.AddEdit<PlaceOnGroundArguments>({"Entity.PlaceOnGround", "Snap to terrain",
 												 "Moves each entity straight down or up onto the terrain. Its Position "
-												 "comes to lie on the ground, not its lower edge: see Offset."},
+												 "is then on the ground, not its lower edge: see Offset."},
 		run(PlaceOnGround));
 }
 

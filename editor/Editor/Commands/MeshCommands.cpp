@@ -45,7 +45,7 @@ Result<const EditableMesh*> MeshOf(const World& world, Entity entity)
 	if (const EditableMesh* mesh = world.TryGet<EditableMesh>(entity))
 		return mesh;
 	return Error{std::format(
-		"\"{}\" has no EditableMesh. Mesh.MakeForm and the other Mesh commands make one", world.NameOf(entity))};
+		"\"{}\" has no EditableMesh. Mesh.MakeForm and other Mesh commands create one", world.NameOf(entity))};
 }
 
 Result<Entity> FindMesh(const EditContext& edit, EntityId id)
@@ -76,7 +76,7 @@ Result<uint16_t> MaterialNumber(std::vector<AssetId>& materials, const EditMesh&
 			return static_cast<uint16_t>(i);
 	const size_t number = std::max(used, materials.size());
 	if (number >= EditMesh::MostMaterials)
-		return Error{std::format("a mesh can have {} materials at most", EditMesh::MostMaterials)};
+		return Error{std::format("a mesh can have at most {} materials", EditMesh::MostMaterials)};
 	materials.resize(number + 1);
 	materials[number] = material;
 	return static_cast<uint16_t>(number);
@@ -149,7 +149,7 @@ Result<std::vector<double>> ReadMeasures(Form form, const Json& json)
 			for (const Measure& measure : measures)
 				names += std::string(names.empty() ? "" : ", ") + measure.Name;
 			return member.Value.ErrorHere(
-				std::format("a {} has no measure '{}'. It has {}", ToJson(form).AsString(), member.Name, names));
+				std::format("a {} has no dimension '{}'. It has {}", ToJson(form).AsString(), member.Name, names));
 		}
 		double& value = values[static_cast<size_t>(found - measures.begin())];
 		const auto wrong = [&](std::string_view valid)
@@ -206,8 +206,8 @@ Result<std::vector<Spline>> LinesIn(const EditContext& edit, EntityId id, const 
 		return entity.GetError();
 	const Splines* splines = edit.Scene().TryGet<Splines>(*entity);
 	if (!splines || splines->Lines.empty())
-		return Error{std::format(
-			"\"{}\" has no line in Splines. Spline.Draw and Spline.FromMesh make some", edit.Scene().NameOf(*entity))};
+		return Error{std::format("\"{}\" has no line in Splines. Spline.Draw and Spline.FromMesh create lines",
+			edit.Scene().NameOf(*entity))};
 	const dmat4 way = toSpace * ExactWorldMatrix(edit.Scene(), *entity);
 	std::vector<Spline> lines = splines->Lines;
 	for (Spline& line : lines)
@@ -243,7 +243,7 @@ Result<Json> TurnOutline(EditContext& edit, const RevolveArguments& arguments)
 	if (arguments.Spline)
 	{
 		if (!arguments.Points.empty())
-			return Error{"Points and Spline cannot both be given: one of them is the outline"};
+			return Error{"Points and Spline cannot be used together: each of them sets the outline"};
 		const Result<dmat4> toSpace = ToPlace(edit, arguments);
 		if (!toSpace)
 			return toSpace.GetError();
@@ -285,12 +285,13 @@ Result<void> Push(EditMesh& mesh, const Block& block, const std::string& name, f
 	const bool isPositive = static_cast<size_t>(block.Side) % 2 == 0;
 	for (size_t i = 0; i < 3; i++)
 		if (to[i] <= from[i])
-			return Error{std::format("{}.To has to be above From on each axis, and is not on {}", name, "XYZ"[i])};
+			return Error{
+				std::format("{}.To has to be higher than From on each axis, but is not on {}", name, "XYZ"[i])};
 	if (!block.Corners.empty() && block.Corners.size() != 4)
 		return Error{
-			std::format("{}.Corners needs four numbers, one for each corner, not {}", name, block.Corners.size())};
+			std::format("{}.Corners needs four numbers, one for each corner, but has {}", name, block.Corners.size())};
 	if (!block.Corners.empty() && std::ranges::all_of(block.Corners, [](int corner) { return corner == 0; }))
-		return Error{std::format("{}.Corners are all 0, so there is nothing between them and the other side", name)};
+		return Error{std::format("{}.Corners are all 0, so the block would have no volume", name)};
 
 	Patch patch{.Axis = static_cast<int>(axis), .Positive = isPositive};
 	for (size_t i = 0; i < 2; i++)
@@ -355,7 +356,7 @@ Result<Json> PutCubes(EditContext& edit, const CubesArguments& arguments)
 	if (entity == Entity::None)
 	{
 		if (mesh.IsEmpty())
-			return Error{"nothing is left of it. Blocks that are not IsTaken add something"};
+			return Error{"nothing would be left of the mesh. Blocks without IsTaken add to it"};
 		const Result<Entity> made = MakeWithMesh(edit, arguments, "Cubes", std::move(mesh), std::move(materials));
 		if (!made)
 			return made.GetError();
@@ -389,7 +390,7 @@ Result<Json> CombineAll(EditContext& edit, const CombineArguments& arguments)
 		if (!other)
 			return other.GetError();
 		if (*other == *entity || std::ranges::find(others, *other) != others.end())
-			return Error{std::format("\"{}\" is named twice", world.NameOf(*other))};
+			return Error{std::format("\"{}\" is listed twice", world.NameOf(*other))};
 		others.push_back(*other);
 		EditMesh added = *world.TryGet<EditableMesh>(*other)->Content;
 		Move(added, toSpace * ExactWorldMatrix(world, *other));
@@ -446,8 +447,7 @@ Result<std::vector<uint32_t>> FacesOf(const World& world, Entity entity, std::sp
 		return all;
 	for (const uint32_t face : wanted)
 		if (!std::ranges::binary_search(all, face))
-			return Error{
-				std::format("\"{}\" has no face {}. Mesh.Read tells which there are", world.NameOf(entity), face)};
+			return Error{std::format("\"{}\" has no face {}. Mesh.Read lists its faces", world.NameOf(entity), face)};
 	std::vector<uint32_t> sorted(wanted.begin(), wanted.end());
 	std::ranges::sort(sorted);
 	return sorted;
@@ -587,7 +587,7 @@ Result<Json> Draw(EditContext& edit, const DrawArguments& arguments)
 {
 	std::vector<Spline> lines = arguments.Lines;
 	if (!lines.empty() && !arguments.Points.empty())
-		return Error{"a line is either drawn through Points or given in Lines, not both at once"};
+		return Error{"a line needs either Points or Lines, not both"};
 	if (lines.empty())
 	{
 		Spline line{.IsClosed = arguments.IsClosed};
@@ -599,7 +599,7 @@ Result<Json> Draw(EditContext& edit, const DrawArguments& arguments)
 	}
 	for (const Spline& line : lines)
 		if (line.Knots.size() < 2)
-			return Error{std::format("a line needs two points at least, not {}", line.Knots.size())};
+			return Error{std::format("a line needs at least two points, but has {}", line.Knots.size())};
 	Placing placing;
 	placing.Name = arguments.Name;
 	placing.Parent = arguments.Parent;
@@ -620,7 +620,7 @@ Result<Json> TakeLines(EditContext& edit, const LinesArguments& arguments)
 	std::vector<Spline> lines = LinesOf(*world.TryGet<EditableMesh>(*entity)->Content, arguments.Look,
 		arguments.Faces.empty() ? std::span<const uint32_t>() : *faces);
 	if (lines.empty())
-		return Error{std::format("\"{}\" has no such lines there", world.NameOf(*entity))};
+		return Error{std::format("\"{}\" has no lines of this type", world.NameOf(*entity))};
 	// Beside the mesh and just where it is.
 	Placing placing;
 	placing.Name = world.NameOf(*entity) + " lines";
@@ -638,12 +638,13 @@ Result<Json> TakeLines(EditContext& edit, const LinesArguments& arguments)
 void AddMeshCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddEdit<FormArguments>(
-		{"Mesh.MakeForm", "Make form",
-			"Makes a body by its measures: a box, stairs, an arrow ... The new Entity has an EditableMesh, which the "
-			"other Mesh commands can change, combine and cut. A Remark says what one should know about it."},
+		{"Mesh.MakeForm", "Create shape",
+			"Creates a mesh from a shape and its dimensions: a box, stairs, an arrow ... The new Entity has an "
+			"EditableMesh, which the other Mesh commands can change, combine and cut. Remark contains a warning about "
+			"the result, if there is one."},
 		MakeForm);
 	commands.AddEdit<ExtrudeArguments>({"Mesh.Extrude", "Extrude outline",
-										   "Pulls an outline on the ground up into a body: a plate, a house, a floor."},
+										   "Extrudes an outline on the ground into a mesh: a plate, a house, a floor."},
 		[](EditContext& edit, const ExtrudeArguments& arguments)
 		{
 			return Put(edit, arguments, "Extruded",
@@ -651,48 +652,48 @@ void AddMeshCommands(CommandRegistry& commands, Session& session)
 					{arguments.Points, arguments.Holes, arguments.RoundBelow}, arguments.Height, arguments.Options()));
 		});
 	commands.AddEdit<PathArguments>(
-		{"Mesh.ExtrudePath", "Extrude path", "Makes a wall, a road or a ramp along a path on the ground."},
+		{"Mesh.ExtrudePath", "Extrude path", "Creates a wall, a road or a ramp along a path on the ground."},
 		[](EditContext& edit, const PathArguments& arguments)
 		{ return Put(edit, arguments, "Path", ExtrudePath(arguments.Points, arguments.Look, arguments.Options())); });
 	commands.AddEdit<RevolveArguments>(
 		{"Mesh.Revolve", "Revolve outline",
-			"Turns an outline round an axis: a vase, a column, a dome, with Rise a screw or a winding ramp."},
+			"Revolves an outline around an axis: a vase, a column, a dome, or, with Rise, a screw or a spiral ramp."},
 		TurnOutline);
 	commands.AddEdit<FillArguments>(
-		{"Mesh.FromSplines", "Mesh splines", "Makes a plate, tubes or ribbons of lines: pipes, cables, rails."},
+		{"Mesh.FromSplines", "Mesh splines", "Creates a plate, tubes or ribbons from lines: pipes, cables, rails."},
 		FillLines);
-	commands.AddEdit<CubesArguments>(
-		{"Mesh.PutCubes", "Put cubes",
-			"Builds with blocks on a grid, as the CubeGrid tool does: adds them to a mesh or takes them out of it. The "
-			"quickest way to rooms, doorways, ramps and whole levels. Where walls go on in one plane they become one "
-			"face."},
+	commands.AddEdit<CubesArguments>({"Mesh.PutCubes", "Edit cube grid",
+										 "Builds with blocks on a grid, like the CubeGrid tool: adds them to a mesh or "
+										 "removes them from it. The quickest way to make rooms, doorways, ramps and "
+										 "whole levels. Walls that continue in one plane become one face."},
 		PutCubes);
 	commands.AddEdit<CombineArguments>(
 		{"Mesh.Combine", "Combine meshes",
-			"Unites closed bodies with one, cuts them out of it, or leaves only what they have in common."},
+			"Merges closed meshes into one, cuts them out of it, or keeps only what they have in common."},
 		CombineAll);
-	commands.AddEdit<UvArguments>({"Mesh.MapUv", "Map texture",
-									  "Lays the texture anew onto faces, from the side each of them looks to, "
-									  "UvMetres to one picture."},
+	commands.AddEdit<UvArguments>({"Mesh.MapUv", "Project UVs",
+									  "Projects new UVs onto faces, each from the direction it faces. One repetition "
+									  "of the texture is UvMetres wide."},
 		LayUv);
 	commands.AddEdit<PaintArguments>(
-		{"Mesh.Paint", "Paint faces", "Gives faces another material, which is added to the MeshRenderer's Materials."},
+		{"Mesh.Paint", "Paint faces", "Assigns another material to faces and adds it to the MeshRenderer's Materials."},
 		PaintFaces);
 	commands.AddEdit<WriteArguments>(
 		{"Mesh.Write", "Write mesh",
-			"Puts a whole mesh into an entity, corner by corner. For shapes that no other command makes."},
+			"Writes a complete mesh to an entity, vertex by vertex. For shapes that no other command can make."},
 		Write);
 	commands.AddQuery<ReadArguments>(
 		{"Mesh.Read", "Read mesh",
-			"What an EditableMesh is like, in its own space: how large, whether it is closed, and its Faces with the "
-			"Group numbers other commands ask for, 200 at most. Entity.Read tells every triangle."},
+			"Returns the properties of an EditableMesh in its local space: its size, whether it is closed, and its "
+			"Faces with the Group numbers that other commands use, 200 at most. Entity.Read returns every triangle."},
 		[&](const ReadArguments& arguments) { return ReadMesh(session, arguments); });
 	commands.AddEdit<DrawArguments>(
-		{"Spline.Draw", "Draw spline", "Makes an entity with a line through points, for Mesh.FromSplines and others."},
+		{"Spline.Draw", "Draw spline",
+			"Creates an entity with a line through points, for Mesh.FromSplines and other commands."},
 		Draw);
-	commands.AddEdit<LinesArguments>(
-		{"Spline.FromMesh", "Extract splines",
-			"Makes lines of the borders between the faces of a mesh, joined where they go on without branching."},
+	commands.AddEdit<LinesArguments>({"Spline.FromMesh", "Extract splines",
+										 "Creates lines from the borders between the faces of a mesh, joined wherever "
+										 "they continue without branching."},
 		TakeLines);
 }
 
