@@ -17,6 +17,7 @@ namespace Engine
 
 class World;
 struct EditableMesh;
+struct Terrain;
 struct Texture;
 
 struct RenderThing
@@ -36,6 +37,14 @@ struct RenderFlat // One of the two.
 	const SpriteRenderer* Sprite = nullptr; // In the world, as above.
 	const TileMap* Map = nullptr;
 	uint32_t Order = 0;
+};
+
+struct RenderTerrain
+{
+	Entity Source = Entity::None;
+	uint64_t World = 0; // Its number: the renderer keeps the ground by it and by the entity.
+	mat4 WorldFromLocal{1.0f};
+	const Terrain* Component = nullptr; // In the world, as above.
 };
 
 struct RenderParticles
@@ -86,6 +95,7 @@ struct RenderScene
 	std::vector<RenderThing> Things;
 	std::vector<RenderFlat> Flats;          // In their order in the outliner, as the things.
 	std::vector<RenderParticles> Particles; // The same.
+	std::vector<RenderTerrain> Terrains;
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	Sky Background;

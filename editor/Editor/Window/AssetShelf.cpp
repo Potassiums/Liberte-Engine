@@ -6,6 +6,7 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Core/Log.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <algorithm>
 #include <cassert>
@@ -27,7 +28,7 @@ constexpr auto s_Turn = std::chrono::milliseconds(15);
 
 bool HasPicture(const std::string& kind)
 {
-	return kind == Texture::s_AssetKind || kind == Font::s_AssetKind;
+	return kind == Texture::s_AssetKind || kind == Font::s_AssetKind || kind == Ground::s_AssetKind;
 }
 
 bool IsBuiltIn(const AssetEntry& entry)
@@ -71,6 +72,12 @@ std::shared_ptr<const Image> AssetShelf::PictureOf(AssetId id) const
 {
 	const Thing* thing = Get(id);
 	return thing ? thing->Picture : nullptr;
+}
+
+std::weak_ptr<const void> AssetShelf::GroundOf(AssetId id) const
+{
+	const Thing* thing = Get(id);
+	return thing ? thing->Ground : std::weak_ptr<const void>();
 }
 
 const AssetEntry* AssetShelf::Find(AssetId id) const
@@ -161,8 +168,11 @@ bool AssetShelf::Has(AssetId id)
 	const AssetEntry* entry = m_Assets.Find(id);
 	if (!entry)
 		return true;
+	const std::shared_ptr<const void> held =
+		entry->Kind == Ground::s_AssetKind ? m_Assets.Kept<GroundBook>().Held(id) : nullptr;
 	if (const auto found = m_Things.find(id); found != m_Things.end() && found->second.Version == entry->Version &&
-											  !(found->second.IsTooLarge && m_Assets.WasRead(id)))
+											  !(found->second.IsTooLarge && m_Assets.WasRead(id)) &&
+											  (!held || found->second.Ground.lock() == held))
 	{
 		found->second.LastUse = m_Round;
 		return true;
@@ -179,7 +189,7 @@ bool AssetShelf::Has(AssetId id)
 		wish.Data = *data;
 	}
 	else
-		wish.Data = m_Assets.Held(id);
+		wish.Data = held ? held : m_Assets.Held(id);
 	if (wish.Data && !NeedsWork(wish))
 	{
 		Put(Bring(wish, nullptr));
@@ -225,6 +235,17 @@ AssetShelf::Thing AssetShelf::Bring(const Wish& wish, AssetFile* file)
 			std::make_shared<const Image>(PictureOfFont(*static_cast<const Font*>(thing.Data->get()), PictureSide));
 		thing.Bytes = thing.Picture->Pixels.size();
 		thing.Data = std::shared_ptr<const void>(); // Nobody writes with it here.
+	}
+	else if (wish.Part.Kind == Ground::s_AssetKind)
+	{
+		thing.Ground = *thing.Data;
+		const auto& ground = *static_cast<const Ground*>(thing.Data->get());
+		thing.Picture = std::make_shared<const Image>(PictureOfGround(ground, PictureSide));
+		thing.Bytes = thing.Picture->Pixels.size();
+		if (ground.HeightBlocks().size() <= MostBlocks) // Twice, because it lies on the graphics card as well.
+			thing.Bytes += 2 * ground.BytesBeside(Ground());
+		else
+			thing.Data = std::shared_ptr<const void>();
 	}
 	else if (wish.Part.Kind == Mesh::s_AssetKind)
 	{

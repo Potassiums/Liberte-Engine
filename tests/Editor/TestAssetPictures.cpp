@@ -8,6 +8,8 @@
 #include "Engine/Assets/Model.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Terrain/GroundFile.h"
+#include "Engine/Terrain/Terrain.h"
 #include "TemporaryFolder.h"
 
 #include <doctest/doctest.h>
@@ -357,6 +359,30 @@ TEST_CASE("The picture of a texture shows where one sees through it, and pixels 
 	CHECK(Ui::PictureOfTexture(texture, 256).Pixels.empty());
 }
 
+TEST_CASE("The picture of a terrain shows it from above, with its layers and with light from the upper left")
+{
+	const Ground flat({2, 1});
+	const Image plain = Ui::PictureOfGround(flat, 256);
+	REQUIRE_EQ(uvec2(plain.Width, plain.Height), uvec2(256, 128));
+	CHECK_EQ(PixelOf(plain, 0, 0), PixelOf(plain, 255, 127));
+	CHECK(int(PixelOf(plain, 0, 0)[1]) > int(PixelOf(plain, 0, 0)[0])); // Green.
+
+	// A round hill in the left half, and sand in the lower right quarter.
+	const Ground made =
+		flat.WithHeights({0, 0}, flat.Cells(),
+				[](ivec2 corner, float) { return std::max(40 - glm::distance(vec2(corner), vec2(64)), 0.0f); })
+			.WithShares({192, 64}, {256, 128}, [](ivec2, LayerShares) { return LayerShares{0, 0, 0, 255}; });
+	const Image picture = Ui::PictureOfGround(made, 256);
+	const Pixel ground = PixelOf(plain, 0, 0);
+	CHECK_EQ(PixelOf(picture, 2, 2), ground);
+	CHECK(int(PixelOf(picture, 48, 48)[1]) > int(ground[1]) + 5);
+	CHECK(int(PixelOf(picture, 80, 80)[1]) < int(ground[1]) - 20);
+	CHECK_EQ(PixelOf(picture, 200, 30), ground);
+	CHECK(int(PixelOf(picture, 200, 100)[0]) > int(PixelOf(picture, 200, 100)[1])); // Yellow.
+
+	CHECK(Ui::PictureOfGround(Ground(), 256).Pixels.empty());
+}
+
 TEST_CASE("A font is shown in its own letters")
 {
 	const Result<std::vector<std::byte>> bytes =
@@ -422,6 +448,36 @@ TEST_CASE("What pictures are made of is read by other threads, and is there late
 	project.Assets.Refresh();
 	CHECK(project.Round({wall})); // There is nothing to wait for.
 	CHECK_FALSE(project.Shelf.Find(wall));
+}
+
+TEST_CASE("The ground of a terrain is there as a picture, and as a whole only if it is small")
+{
+	ShelfFixture project;
+	project.Assets.Open(project.Folder.Path());
+	const Result<AssetId> small = project.Assets.Create("Small.terrain", PackGround(Ground({2, 1}))),
+						  large = project.Assets.Create("Large.terrain", PackGround(Ground({9, 8})));
+	REQUIRE(small);
+	REQUIRE(large);
+	CHECK_FALSE(project.Round({*small, *large}));
+	project.Bring({*small, *large});
+	REQUIRE(project.Shelf.PictureOf(*small));
+	CHECK_EQ(project.Shelf.PictureOf(*small)->Height, 128);
+	CHECK(project.Shelf.PictureOf(*large));
+	const uint64_t before = Log::LastNumber();
+	GroundBook& grounds = project.Shelf.Kept<GroundBook>();
+	CHECK(grounds.Find(*small));
+	CHECK_FALSE(grounds.Find(*large));
+	CHECK_EQ(Log::LastNumber(), before);
+
+	// Somebody works on it, which its asset does not show.
+	const auto hill = std::make_shared<const Ground>(
+		Ground({2, 1}).WithHeights({9, 9}, {99, 99}, [](ivec2, float) { return 30.0f; }));
+	project.Assets.Kept<GroundBook>().Put(*small, hill);
+	const std::shared_ptr<const Image> old = project.Shelf.PictureOf(*small);
+	CHECK_FALSE(project.Round({*small}));
+	project.Bring({*small});
+	CHECK_EQ(project.Shelf.GroundOf(*small).lock(), hill);
+	CHECK_NE(project.Shelf.PictureOf(*small)->Pixels, old->Pixels);
 }
 
 TEST_CASE("What is quick to have for a picture is there at once")

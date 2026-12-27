@@ -65,6 +65,7 @@ public:
 	bool IsQuiet = false; // Then nothing is written to the log.
 	// Meshes, materials and textures are asked for there from now on.
 	void TakeFrom(AssetView& source) { m_Source = &source; }
+	AssetView& Source() { return *m_Source; }
 
 	// Between these two anything may be asked for; `commands` takes it to the card. Returns whether assets have changed
 	// since the last time: what was remembered of a mesh may be of one that is gone.

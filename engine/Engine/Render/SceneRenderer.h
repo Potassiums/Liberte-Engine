@@ -83,6 +83,7 @@ struct RenderStatistics
 	uint32_t TileSquares = 0; // Of 16 x 16 tiles.
 	uint32_t Particles = 0;
 	uint32_t ParticleEmitters = 0;
+	uint32_t TerrainPatches = 0; // Squares of 32 x 32 cells, whatever their size.
 	uint64_t Triangles = 0;
 	uint32_t Skinned = 0;        // Meshes that were moved with the joints of a character.
 	uint32_t InterfaceItems = 0; // Areas, shadows and letters.

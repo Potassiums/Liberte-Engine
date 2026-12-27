@@ -7,6 +7,7 @@
 #include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Render/Stage.h"
 
 #include <doctest/doctest.h>
@@ -395,6 +396,59 @@ TEST_CASE("How long 100,000 particles take" * doctest::skip())
 	measure("With turbulence, collision and soft edges");
 	emitter.Look = {.Kind = ParticleDrawKind::Mesh, .Mesh = BuiltInMesh("Cube")};
 	measure("Cubes with shadows");
+}
+
+TEST_CASE("How long terrain takes" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	const auto hill = [](ivec2 corner, float)
+	{
+		const vec2 at = vec2(corner) * 0.004f;
+		return 60 * std::sin(at.x) * std::cos(at.y * 1.3f) + 9 * std::sin(at.x * 7 + at.y * 5) +
+			   0.4f * std::sin(at.x * 90) * std::sin(at.y * 80);
+	};
+	Terrain& terrain = stage.Scene->Add<Terrain>(stage.Put("Terrain", vec3(0)));
+	const Material stones{.ColorTexture = stage.Id("Showcase/TileColor.png"),
+		.MetalRoughTexture = stage.Id("Showcase/TileOrm.png"),
+		.NormalTexture = stage.Id("Showcase/TileNormal.png"),
+		.OcclusionTexture = stage.Id("Showcase/TileOrm.png")};
+	const char* const names[] = {"One", "Two", "Three", "Four"};
+	for (int i = 0; TerrainLayer* const layer : {&terrain.Layer1, &terrain.Layer2, &terrain.Layer3, &terrain.Layer4})
+		layer->Material = stage.Add(names[i++], stones);
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-35, 40, 0)), {.Intensity = 3});
+	stage.SetSky({.Color = {0.32f, 0.45f, 0.7f}});
+	stage.Look({0, 25, 0}, {100, 0, -100}, 60);
+	const auto timed = [&](const char* what)
+	{
+		const auto begin = std::chrono::steady_clock::now();
+		stage.Picture({1920, 1080});
+		std::cout << std::format("  {}: {:.1f} ms\n", what,
+			std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - begin).count());
+	};
+	for (const int blocks : {4, 32})
+	{
+		const Ground flat{ivec2(blocks)};
+		terrain.Dug = std::make_shared<const Ground>(flat.WithHeights({0, 0}, flat.Cells(), hill)
+				.WithShares({0, 0}, flat.Cells(),
+					[](ivec2 cell, LayerShares)
+					{
+						return MixLayer(
+							MixLayer(MixLayer({255, 0, 0, 0}, 1, 0.5f), 2, static_cast<float>(cell.x % 100) / 200), 3,
+							static_cast<float>(cell.y % 100) / 200);
+					}));
+		timed("the first picture and reading it back");
+		timed("the next one");
+		for (const int reach : {10, 200})
+		{
+			const ivec2 middle = flat.Cells() / 2;
+			terrain.Dug = std::make_shared<const Ground>(terrain.Dug->WithHeights(
+				middle - reach, middle + reach, [](ivec2, float height) { return height + 1; }));
+			timed(reach == 10 ? "with a stroke of 10 m" : "with a stroke of 200 m");
+		}
+		Measure(stage, blocks == 4 ? "512 x 512 cells" : "4096 x 4096 cells", {1920, 1080});
+		std::cout << "  " << stage.Renderer->Statistics().TerrainPatches << " squares\n";
+	}
 }
 
 TEST_SUITE_END();

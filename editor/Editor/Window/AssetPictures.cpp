@@ -14,6 +14,7 @@
 #include "Engine/Render/Mips.h"
 #include "Engine/Render/PlaceModel.h"
 #include "Engine/ShaderGraph/ShaderWriter.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 #include "Shaders/ShrinkAverageMain.h"
@@ -30,10 +31,11 @@ namespace Engine::Editor::Ui
 namespace
 {
 
-constexpr int s_MostAtOnce = 2;    // Pictures between two of the window. One that has to be drawn counts for two.
-constexpr int s_MostWaiting = 8;   // Whose assets are being read, so that those do not pile up.
-constexpr size_t s_MostKept = 256; // Pictures, or as many as can be seen at a time: 350 kB each.
-constexpr double s_Between = 0.02; // Seconds until the window looks for the next ones, if nothing else moves in it.
+constexpr int s_MostAtOnce = 2;      // Pictures between two of the window. One that has to be drawn counts for two.
+constexpr int s_MostWaiting = 8;     // Whose assets are being read, so that those do not pile up.
+constexpr size_t s_MostKept = 256;   // Pictures, or as many as can be seen at a time: 350 kB each.
+constexpr double s_Between = 0.02;   // Seconds until the window looks for the next ones, if nothing else moves in it.
+constexpr double s_UntilQuiet = 0.5; // And whether a terrain is still being worked on.
 constexpr uintmax_t s_LargestPrefab = 2 << 20; // With all that are in it. The window waits while one is read.
 constexpr uint64_t s_LooksKept = 100;          // Pictures of the window: whoever changes a colour changes it further.
 constexpr uint32_t s_Mips = 6;                 // Down to 8 pixels: in lists they are that small.
@@ -48,7 +50,7 @@ struct ShrinkPush // As in Shrink.hlsl.
 
 bool IsFlat(const std::string& kind)
 {
-	return kind == Texture::s_AssetKind || kind == Font::s_AssetKind;
+	return kind == Texture::s_AssetKind || kind == Font::s_AssetKind || kind == Ground::s_AssetKind;
 }
 
 bool IsSurface(const std::string& kind)
@@ -87,6 +89,7 @@ std::vector<AssetId> NamedIn(const World& world) // By what can be seen of it.
 	world.Each<SpriteRenderer>([&](Entity, const SpriteRenderer& sprite) { AddNamed(sprite, named); });
 	world.Each<TileMap>([&](Entity, const TileMap& map) { named.push_back(map.Texture); });
 	world.Each<Animator>([&](Entity, const Animator& animator) { named.push_back(animator.Skeleton); });
+	world.Each<Terrain>([&](Entity, const Terrain& terrain) { AddNamed(terrain, named); });
 	return named;
 }
 
@@ -181,6 +184,18 @@ bool AssetPictures::IsFresh(Entry& entry)
 	return entry.IsDone;
 }
 
+// Not while somebody works on it: it would be made anew all the time.
+void AssetPictures::WatchGround(AssetId id, Entry& entry)
+{
+	const std::shared_ptr<const void> newest = m_Workspace.Edited.Assets().Kept<GroundBook>().Held(id);
+	if (!entry.IsDone || !newest || entry.Ground.lock() == newest)
+		return;
+	if (m_Workspace.Edited.HasUnsavedGrounds())
+		m_Workspace.DrawAgainIn(s_UntilQuiet);
+	else
+		entry.IsDone = false;
+}
+
 AssetPicture AssetPictures::Find(AssetId id)
 {
 	const AssetEntry* asset = m_Workspace.Edited.Assets().Find(id);
@@ -188,6 +203,8 @@ AssetPicture AssetPictures::Find(AssetId id)
 		return {};
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
+	if (asset->Kind == Ground::s_AssetKind)
+		WatchGround(id, entry);
 	if (!IsFresh(entry) && std::exchange(entry.LastWish, m_Now) != m_Now)
 	{
 		m_Wishes.push_back(id);
@@ -369,6 +386,7 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		entry.Texture = Copied(*picture, commands);
 		entry.Shape = size / std::max(size.x, size.y);
 		entry.HasGround = asset->Kind == Font::s_AssetKind;
+		entry.Ground = m_Shelf.GroundOf(id);
 		return Outcome::Copied;
 	}
 	const std::unique_ptr<World> world = Prepare() ? Arrange(*asset, prefab.get()) : nullptr;
@@ -461,13 +479,15 @@ bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* c
 		thing.WorldFromLocal = toBall * thing.WorldFromLocal;
 	for (RenderFlat& flat : scene.Flats)
 		flat.WorldFromLocal = toBall * flat.WorldFromLocal;
+	for (RenderTerrain& terrain : scene.Terrains)
+		terrain.WorldFromLocal = toBall * terrain.WorldFromLocal;
 	for (RenderCharacter& character : scene.Characters)
 		character.WorldFromModel = toBall * character.WorldFromModel;
 
 	const vec3 half = box.HalfSize() * size;
-	const RenderCamera eye = scene.Things.empty() ? CameraBefore({-half, half}, 1)
-							 : isBall             ? EyeOnBall(half.x)
-												  : EyeOn(half);
+	const RenderCamera eye = scene.Things.empty() && scene.Terrains.empty() ? CameraBefore({-half, half}, 1)
+							 : isBall                                       ? EyeOnBall(half.x)
+																			: EyeOn(half);
 	const float farAway = glm::length(eye.Position) + 4;
 	scene.Flats.push_back(
 		{.WorldFromLocal = glm::translate(mat4(1.0f), eye.Position) * glm::mat4_cast(eye.Rotation) *

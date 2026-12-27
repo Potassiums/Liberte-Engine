@@ -71,13 +71,14 @@ Result<std::shared_ptr<const Ground>> GroundBook::Load(AssetId id)
 	const bool isNews = entry.Version != asset->Version;
 	entry = {.Version = asset->Version, .Revision = m_Assets.Revision()};
 	Result<std::shared_ptr<const Ground>> loaded = m_Assets.Load<Ground>(id);
-	if (loaded)
+	if (loaded && *loaded)
 	{
 		entry.Loaded = loaded.Take();
 		return entry.Loaded;
 	}
-	entry.Problem = loaded.GetError();
-	if (isNews)
+	// Whoever gives out assets for small pictures leaves out what is large.
+	entry.Problem = loaded ? Error{"is not there as a whole"} : loaded.GetError();
+	if (isNews && !loaded)
 		Log::Error("Terrain", "{}", entry.Problem.Describe());
 	return entry.Problem;
 }
@@ -88,6 +89,14 @@ std::shared_ptr<const Ground> GroundBook::Find(AssetId id)
 		return nullptr;
 	const Result<std::shared_ptr<const Ground>> ground = Load(id);
 	return ground && !(*ground)->IsEmpty() ? *ground : nullptr;
+}
+
+std::shared_ptr<const Ground> GroundBook::Held(AssetId id) const
+{
+	const AssetEntry* asset = m_Assets.Find(id);
+	const auto found = m_Entries.find(id);
+	return asset && found != m_Entries.end() && found->second.Version == asset->Version ? found->second.Loaded
+																						: nullptr;
 }
 
 void GroundBook::Put(AssetId id, std::shared_ptr<const Ground> ground)

@@ -4,6 +4,7 @@
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Render/Shaders/SharedTypes.hlsli"
+#include "Engine/Terrain/Terrain.h"
 
 #include <algorithm>
 
@@ -142,6 +143,13 @@ Bounds SceneShapes::BoundsOf(const RenderFlat& flat)
 	return box;
 }
 
+Bounds SceneShapes::BoundsOf(const RenderTerrain& terrain, const mat4& toSpace)
+{
+	const std::optional<PlacedGround> placed =
+		PlaceGround(*terrain.Component, m_Assets, toSpace * terrain.WorldFromLocal);
+	return placed ? placed->Box() : Bounds();
+}
+
 Bounds SceneShapes::BoundsOf(const RenderScene& scene)
 {
 	Bounds all;
@@ -150,6 +158,9 @@ Bounds SceneShapes::BoundsOf(const RenderScene& scene)
 			all.Add(box);
 	for (const RenderFlat& flat : scene.Flats)
 		if (const Bounds box = BoundsOf(flat); !box.IsEmpty())
+			all.Add(box);
+	for (const RenderTerrain& terrain : scene.Terrains)
+		if (const Bounds box = BoundsOf(terrain); !box.IsEmpty())
 			all.Add(box);
 	return all;
 }
@@ -231,6 +242,17 @@ std::optional<SurfaceHit> SceneShapes::Hit(
 			if (length > 0)
 				best->Normal = normal / (glm::dot(normal, ray.Direction) > 0 ? -length : length);
 		}
+	}
+	for (const RenderTerrain& terrain : scene.Terrains)
+	{
+		if (isIn && !isIn(terrain.Source))
+			continue;
+		const std::optional<PlacedGround> placed = PlaceGround(*terrain.Component, m_Assets, terrain.WorldFromLocal);
+		const std::optional<GroundHit> hit = placed ? placed->CastRay(ray, farthest) : std::nullopt;
+		if (!hit || hit->Distance >= farthest)
+			continue;
+		farthest = hit->Distance;
+		best = SurfaceHit{terrain.Source, hit->Place, placed->NormalAt(hit->Place).value_or(vec3(0, 1, 0)), farthest};
 	}
 	HitFlats(scene, ray, eye, isIn, best);
 	return best;

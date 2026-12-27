@@ -158,6 +158,7 @@ public:
 	// The files of terrains that were changed follow by themselves after a moment: Poll. This is for whoever needs them
 	// at once.
 	Result<void> SaveGrounds() { return m_Grounds.Write(); }
+	bool HasUnsavedGrounds() const { return m_Grounds.HasUnwritten(); }
 	// Loads a plugin anew, with those that need it, and whatever else the project uses and could not be loaded before.
 	Result<std::vector<Error>> ReloadPlugin(const std::string& id);
 	Result<void> NewScene(SceneStart start = SceneStart::Empty);

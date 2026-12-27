@@ -3,6 +3,7 @@
 #include "Editor/Window/Theme.h"
 #include "Engine/Interface/GlyphPicture.h"
 #include "Engine/Math/Color.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <algorithm>
 #include <cassert>
@@ -172,6 +173,40 @@ Image PictureOfFont(const Font& font, uint32_t side)
 			}
 		at.x += step * size;
 	}
+	return picture;
+}
+
+Image PictureOfGround(const Ground& ground, uint32_t side)
+{
+	if (ground.IsEmpty())
+		return {};
+	const vec2 cells(ground.Cells());
+	const uvec2 size = Fitted(uvec2(ground.Cells()), side);
+	const vec2 step = cells / vec2(size); // How many of them a pixel is wide.
+	const Terrain look;
+	const vec3 toLight = glm::normalize(vec3(-1, 1.6f, -1));
+	Image picture(size.x, size.y);
+	for (uint32_t y = 0; y < size.y; y++)
+		for (uint32_t x = 0; x < size.x; x++)
+		{
+			const vec2 corner = vec2(x, y) * step;
+			const auto height = [&](float dx, float dy)
+			{ return ground.HeightAt(glm::clamp(corner + vec2(dx, dy) * step, vec2(0), cells)).value_or(0.0f); };
+			// Of ground whose cells are a metre wide.
+			const vec3 up = glm::normalize(
+				vec3((height(0, 0.5f) - height(1, 0.5f)) / step.x, 1, (height(0.5f, 0) - height(0.5f, 1)) / step.y));
+			vec4 shares(0);
+			for (int i = 0; i < 4; i++)
+			{
+				const LayerShares one = ground.SharesIn(ivec2(corner + (vec2(i % 2, i / 2) * 0.5f + 0.25f) * step));
+				shares += vec4(one[0], one[1], one[2], one[3]) / (4 * 255.0f);
+			}
+			vec3 color(0);
+			for (int i = 0; i < Ground::Layers; i++)
+				color += look.Layer(i).Color * shares[i];
+			const float light = 0.35f + 1.5f * std::max(glm::dot(up, toLight), 0.0f);
+			Put(picture.At(x, y), ToSrgb(glm::min(color * light, vec3(1))) * 255.0f);
+		}
 	return picture;
 }
 

@@ -1,8 +1,8 @@
 #pragma once
 // Small pictures of assets, for the Content Browser and wherever one is chosen: a texture as it is, a material on a
-// ball, the whole of a mesh, a model or a prefab, a font in its own letters. They are made between two pictures of the
-// window, one after the other and only of what can be seen, and made anew when anything of it changes. Until then the
-// icon is shown, or how it was before.
+// ball, the whole of a mesh, a model or a prefab, a font in its own letters, a terrain from above. They are made
+// between two pictures of the window, one after the other and only of what can be seen, and made anew when anything of
+// it changes. Until then the icon is shown, or how it was before.
 #include "Editor/Window/AssetPicture.h"
 #include "Editor/Window/AssetShelf.h"
 #include "Editor/Window/Workspace.h"
@@ -36,10 +36,11 @@ private:
 		bool HasGround = false;
 		bool IsDone = false; // It is what comes of these:
 		std::vector<Use> Uses;
-		std::vector<Use> Prefabs;      // If it is one: itself and all that are in it, as they were read.
-		bool IsLargePrefab = false;    // Together they are too much to be read.
-		std::vector<AssetId> TooLarge; // Of what it needs. So there is no picture until somebody has read them.
-		uint64_t SeenAssets = 0;       // Their revision when that was last known.
+		std::weak_ptr<const void> Ground; // The one of a terrain, which changes without its asset.
+		std::vector<Use> Prefabs;         // If it is one: itself and all that are in it, as they were read.
+		bool IsLargePrefab = false;       // Together they are too much to be read.
+		std::vector<AssetId> TooLarge;    // Of what it needs. So there is no picture until somebody has read them.
+		uint64_t SeenAssets = 0;          // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
 	};
@@ -55,6 +56,7 @@ private:
 	bool IsGameRunning() const;
 	bool AreSame(const std::vector<Use>& uses) const;
 	bool IsFresh(Entry& entry);
+	void WatchGround(AssetId id, Entry& entry);
 	void ReadPrefab(AssetId id, Entry& entry);
 	bool HasAll(Entry& entry, std::vector<AssetId> assets);
 	Outcome Make(AssetId id, Entry& entry, nvrhi::ICommandList* commands);

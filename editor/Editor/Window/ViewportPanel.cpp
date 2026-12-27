@@ -215,6 +215,9 @@ Bounds ViewportPanel::BoundsOfAll(Workspace& workspace, std::span<const Entity> 
 	for (const RenderFlat& flat : scene.Flats)
 		if (wanted.contains(flat.Source))
 			bounds.Add(workspace.Edited.Shapes().BoundsOf(flat));
+	for (const RenderTerrain& terrain : scene.Terrains)
+		if (wanted.contains(terrain.Source))
+			bounds.Add(workspace.Edited.Shapes().BoundsOf(terrain));
 	return bounds;
 }
 

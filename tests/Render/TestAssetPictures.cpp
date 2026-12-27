@@ -2,6 +2,8 @@
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
+#include "Engine/Terrain/GroundFile.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/PrefabAsset.h"
 #include "Render/ReferenceImage.h"
 #include "Render/WindowStage.h"
@@ -308,6 +310,33 @@ TEST_CASE("A picture is made again when its asset changes, or one that it is mad
 	const ImTextureID same = pictures.Find(lamp).Texture;
 	stage.Rest();
 	CHECK_EQ(pictures.Find(lamp).Texture, same);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The picture of a terrain follows when nobody works on it any more, and a prefab shows the terrain in it")
+{
+	PictureStage stage;
+	AssetDatabase& assets = stage.Editor->Assets();
+	const Result<AssetId> land = assets.Create("Land.terrain", PackGround(Ground({2, 1})));
+	REQUIRE(land);
+	const Image flat = stage.PictureOf(*land);
+	REQUIRE_EQ(uvec2(flat.Width, flat.Height), uvec2(256, 128));
+	assets.Kept<GroundBook>().Put(
+		*land, std::make_shared<const Ground>(Ground({2, 1}).WithHeights({40, 30}, {120, 100}, [](ivec2 corner, float)
+				   { return 20 * std::sin(vec2(corner).x * 0.2f) * std::cos(vec2(corner).y * 0.15f); })));
+	const Image hills = stage.PictureOf(*land);
+	CHECK(Differences(flat, hills) > 1000);
+	const ImTextureID same = stage.Shared().Pictures().Find(*land).Texture;
+	stage.Rest();
+	CHECK_EQ(stage.Shared().Pictures().Find(*land).Texture, same);
+
+	const AssetId place = stage.MakePrefab("Place.prefab",
+		std::format(R"({{"Transform": {{}}, "Terrain": {{"Ground": "{}", "Layer1": {{"Color": [0.6, 0.02, 0.02]}}}}}})",
+			land->ToText()));
+	const Image prefab = stage.PictureOf(place);
+	REQUIRE_FALSE(prefab.Pixels.empty());
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "TerrainPrefab.png", prefab).IsOk());
+	CHECK(ColorAt(prefab, 0.5f, 0.5f).x > ColorAt(prefab, 0.5f, 0.5f).y + 60);
 	CHECK_EQ(stage.Complaints(), "");
 }
 

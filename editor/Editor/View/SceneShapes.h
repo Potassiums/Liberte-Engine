@@ -44,6 +44,7 @@ public:
 	// The box is along the axes of the world, or of whatever `toSpace` leads to from there.
 	Bounds BoundsOf(const RenderScene& scene, const RenderThing& thing, const mat4& toSpace = mat4(1.0f));
 	Bounds BoundsOf(const RenderFlat& flat);
+	Bounds BoundsOf(const RenderTerrain& terrain, const mat4& toSpace = mat4(1.0f));
 	Bounds BoundsOf(const RenderScene& scene); // Around everything.
 	// What of the scene the renderer would show there to an eye with this rotation. `isIn` leaves things out: what is
 	// dragged is not in its own way.

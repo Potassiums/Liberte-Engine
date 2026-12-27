@@ -19,6 +19,7 @@ public:
 	static constexpr uint32_t PictureSide = 256; // Pixels.
 
 	static constexpr size_t MostCorners = 60000; // Of a mesh.
+	static constexpr size_t MostBlocks = 64;     // Of a terrain's ground. A larger one is only there as a picture.
 
 	// A file is not read for a picture if it is larger than that, together with those that it needs. `room` is for what
 	// was used before, in bytes.
@@ -40,8 +41,11 @@ public:
 
 	// Its file was not read because of its size. That changes once somebody else has read it (AssetDatabase::WasRead).
 	bool IsTooLarge(AssetId id) const;
-	// How a texture or a font looks by itself. Null: it is neither, or cannot be read.
+	// How a texture, a font or a ground looks by itself. Null: it is none of these, or cannot be read.
 	std::shared_ptr<const Image> PictureOf(AssetId id) const;
+	// The ground of a terrain changes without its asset changing. Which one its picture was made of. Gone: one that was
+	// read for that alone.
+	std::weak_ptr<const void> GroundOf(AssetId id) const;
 
 	// --- as the renderer sees it ---
 	const AssetEntry* Find(AssetId id) const override;
@@ -60,6 +64,7 @@ private:
 		std::shared_ptr<const Image> Picture = nullptr;
 		bool IsTooLarge = false;
 		size_t Bytes = 0; // About, and on the graphics card as well.
+		std::weak_ptr<const void> Ground = {};
 		uint64_t LastUse = 0;
 	};
 	struct Wish

@@ -94,7 +94,7 @@ Result<RenderCamera> ChooseCamera(
 	{
 		if (const Entity found = FindCamera(world); found != Entity::None)
 			return CameraOf(world, found, session.Animations());
-		const bool isFlat = scene.Things.empty() && !scene.Flats.empty() &&
+		const bool isFlat = scene.Things.empty() && scene.Terrains.empty() && !scene.Flats.empty() &&
 							std::ranges::all_of(scene.Flats, [](const RenderFlat& flat)
 								{ return flat.WorldFromLocal[0].z == 0 && flat.WorldFromLocal[1].z == 0; });
 		return (isFlat ? CameraBefore : CameraAround)(
@@ -175,7 +175,8 @@ Result<Json> TakeScreenshot(Session& session, const ScreenshotArguments& argumen
 	Json out = Json::MakeObject({{"Width", size.x}, {"Height", size.y}, {"From", ToJson(camera->Position)},
 		{"Degrees", ToJson(ToEulerDegrees(camera->Rotation))}, {"MeshParts", statistics.Parts},
 		{"Sprites", statistics.Sprites}, {"TileSquares", statistics.TileSquares}, {"Particles", statistics.Particles},
-		{"DrawCalls", statistics.DrawCalls}, {"Triangles", statistics.Triangles}, {"Lamps", statistics.Lamps},
+		{"TerrainPatches", statistics.TerrainPatches}, {"DrawCalls", statistics.DrawCalls},
+		{"Triangles", statistics.Triangles}, {"Lamps", statistics.Lamps},
 		{"LampsWithoutTheirShadow", statistics.LampsWithoutTheirShadow}});
 	const std::vector<std::byte> png = EncodePng(*image);
 	if (path.empty())

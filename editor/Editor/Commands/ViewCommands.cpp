@@ -196,6 +196,10 @@ Result<Json> FrameEntities(Session& session, const FrameArguments& arguments)
 		if (wanted.contains(flat.Source))
 			if (const Bounds box = session.Shapes().BoundsOf(flat); !box.IsEmpty())
 				bounds.Add(box);
+	for (const RenderTerrain& terrain : scene.Terrains)
+		if (wanted.contains(terrain.Source))
+			if (const Bounds box = session.Shapes().BoundsOf(terrain); !box.IsEmpty())
+				bounds.Add(box);
 	for (const Entity entity : wanted)
 		if (const Bounds box = BoundsOfSplines(world, entity); !box.IsEmpty())
 			bounds.Add(box);

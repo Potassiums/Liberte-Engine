@@ -11,6 +11,7 @@
 #include "Engine/Render/ParticlePainter.h"
 #include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/SkyMaps.h"
+#include "Engine/Render/TerrainPainter.h"
 #include "Engine/Sky/Daylight.h"
 
 #include <nvrhi/utils.h>
@@ -274,6 +275,12 @@ enum class DrawPass : uint8_t
 	FlatMask,
 	Wires,     // The edges of all triangles,
 	FlatWires, // and of the squares of sprites and tiles.
+	TerrainSunShadow,
+	TerrainLampShadow,
+	TerrainPrepass,
+	Terrain,
+	TerrainMask,
+	TerrainWires,
 };
 
 struct PipelineKey
@@ -298,16 +305,20 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 	switch (key.Pass)
 	{
 	case DrawPass::SunShadow:
+	case DrawPass::TerrainSunShadow:
 		raster.setDepthClipEnable(false); // What stands nearer to the sun is pressed onto the near side.
 		[[fallthrough]];
 	case DrawPass::LampShadow:
+	case DrawPass::TerrainLampShadow:
 		depth.setDepthWriteEnable(true).setDepthFunc(nvrhi::ComparisonFunc::LessOrEqual);
 		raster.setDepthBias(1).setSlopeScaleDepthBias(1.5f);
 		break;
 	case DrawPass::Prepass:
+	case DrawPass::TerrainPrepass:
 		depth.setDepthWriteEnable(true);
 		break;
 	case DrawPass::Surface:
+	case DrawPass::Terrain:
 		depth.setDepthFunc(nvrhi::ComparisonFunc::Equal);
 		break;
 	case DrawPass::TransparentBack:
@@ -325,6 +336,7 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 		raster.setCullMode(nvrhi::RasterCullMode::None).setDepthClipEnable(false);
 		break;
 	case DrawPass::Wires:
+	case DrawPass::TerrainWires:
 		raster.setFillWireframe();
 		[[fallthrough]];
 	case DrawPass::FlatWires:
@@ -332,6 +344,7 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 		depth.setDepthTestEnable(false);
 		break;
 	case DrawPass::Mask:
+	case DrawPass::TerrainMask:
 	case DrawPass::FlatMask: // All of it, whatever hides it. The shaders of the masks ask for the depth.
 		raster.setCullMode(nvrhi::RasterCullMode::None);
 		depth.setDepthTestEnable(false);
@@ -345,7 +358,8 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 	if (key.Pass == DrawPass::FlatWires)
 		desc.setPrimType(nvrhi::PrimitiveType::LineList);
 	if (key.Pass == DrawPass::Transparent || key.Pass == DrawPass::TransparentBack || key.Pass == DrawPass::Flat ||
-		key.Pass == DrawPass::Particles || key.Pass == DrawPass::Wires || key.Pass == DrawPass::FlatWires)
+		key.Pass == DrawPass::Particles || key.Pass == DrawPass::Wires || key.Pass == DrawPass::FlatWires ||
+		key.Pass == DrawPass::TerrainWires)
 		desc.renderState.blendState.targets[0]
 			.enableBlend()
 			.setDestBlend(nvrhi::BlendFactor::InvSrcAlpha)
@@ -396,6 +410,7 @@ struct SceneRenderer::Parts
 	AtmosphereMaps Air;
 	DaylightMaker Day;
 	FlatPainter Flats;
+	TerrainPainter Terrains;
 	ParticlePainter Particles;
 	NodePictures Nodes;
 	InterfacePainter Interface;
@@ -445,7 +460,7 @@ struct SceneRenderer::Parts
 		const PipelineKey& key, nvrhi::IFramebuffer* target, const GraphOnCard* shader = nullptr);
 	void UseGraph(nvrhi::GraphicsPipelineDesc& desc, DrawPass pass, const GraphOnCard& shader) const;
 	// Fills Items, Places and Skins.
-	void Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye, float aspect,
+	void Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye, vec2 size,
 		bool haveChanged, bool isWireframe);
 	// Which joints of the skeleton those of the mesh are; -1: it has none of that name.
 	const std::vector<int>& JointsOf(const MeshOnCard& mesh, const std::shared_ptr<const Skeleton>& skeleton);
@@ -509,6 +524,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Sky.Create(Device),
 			 Air.Create(Device),
 			 Flats.Create(Device),
+			 Terrains.Create(Device),
 			 Particles.Create(Device),
 			 Nodes.Create(Device),
 			 Interface.Create(Device),
@@ -683,6 +699,32 @@ nvrhi::IGraphicsPipeline* SceneRenderer::Parts::Pipeline(
 		desc.setVertexShader(SquareWireVertex).setPixelShader(WirePixel);
 		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(Flats.Layout());
 		break;
+	case DrawPass::TerrainSunShadow:
+	case DrawPass::TerrainLampShadow:
+		desc.setVertexShader(Terrains.ShadowVertex);
+		desc.addBindingLayout(ShadowLayout).addBindingLayout(Assets.TextureLayout());
+		desc.addBindingLayout(Terrains.Layout());
+		break;
+	case DrawPass::TerrainPrepass:
+		desc.setVertexShader(Terrains.PrepassVertex).setPixelShader(Terrains.PrepassPixel);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout());
+		desc.addBindingLayout(Terrains.Layout());
+		break;
+	case DrawPass::Terrain:
+		desc.setVertexShader(Terrains.SurfaceVertex).setPixelShader(Terrains.SurfacePixel);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(LightingLayout);
+		desc.addBindingLayout(Terrains.Layout());
+		break;
+	case DrawPass::TerrainMask:
+		desc.setVertexShader(Terrains.SurfaceVertex).setPixelShader(Terrains.MaskPixel);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(MaskLayout);
+		desc.addBindingLayout(Terrains.Layout());
+		break;
+	case DrawPass::TerrainWires:
+		desc.setVertexShader(Terrains.WireVertex).setPixelShader(WirePixel);
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout());
+		desc.addBindingLayout(Terrains.Layout());
+		break;
 	case DrawPass::Atmosphere:
 		desc.setVertexShader(SkyVertex).setPixelShader(AtmospherePixel);
 		desc.addBindingLayout(SceneLayout).addBindingLayout(Air.SkyLayout());
@@ -701,8 +743,9 @@ nvrhi::IGraphicsPipeline* SceneRenderer::Parts::Pipeline(
 }
 
 void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye,
-	float aspect, bool haveChanged, bool isWireframe)
+	vec2 size, bool haveChanged, bool isWireframe)
 {
+	const float aspect = size.x / size.y;
 	std::unordered_map<Entity, uint8_t> outlined;
 	for (const Entity entity : overlay.Outlined)
 		outlined[entity] = 1;
@@ -791,6 +834,7 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 	for (const auto& [_, index] : Order)
 		Items.push_back(Unsorted[index]);
 	Flats.Gather(scene, outlined, Assets, eye, aspect);
+	Terrains.Gather(scene, outlined, Assets, eye, size.y);
 }
 
 const std::vector<int>& SceneRenderer::Parts::JointsOf(
@@ -975,7 +1019,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	// --- what there is ---
 
 	const bool haveChanged = parts.BeginAssets(commands);
-	parts.Gather(scene, view.Overlay, eye, aspect, haveChanged, isWireframe);
+	parts.Gather(scene, view.Overlay, eye, vec2(size), haveChanged, isWireframe);
 	const std::vector<DrawItem>& items = parts.Items;
 	const Daylight* day = scene.Air ? &parts.Day.Of(*scene.Air) : nullptr;
 	const SkyPicture sky = day                  ? SkyPicture{}
@@ -1006,7 +1050,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		if (item.Particles == 0)
 			farthest = std::max(farthest,
 				glm::dot(item.Box.Center() - eye.Position, forward) + glm::dot(item.Box.HalfSize(), glm::abs(forward)));
-	farthest = std::max({farthest, parts.Flats.Farthest(), parts.Particles.Farthest()});
+	farthest = std::max({farthest, parts.Flats.Farthest(), parts.Particles.Farthest(), parts.Terrains.Farthest()});
 	const mat4 viewFromWorld = ViewMatrix(eye), clipFromView = ProjectionMatrix(lens, aspect, farthest * 1.001f);
 	const mat4 clipFromWorld = clipFromView * viewFromWorld;
 	const Frustum seen = FrustumOf(clipFromWorld);
@@ -1141,8 +1185,13 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			solidItems.push_back(&item);
 	}
 	std::vector<std::vector<Batch>> shadowBatches(maps.size());
+	std::vector<std::vector<TerrainPainter::Run>> shadowGround(maps.size());
 	for (size_t i = 0; i < s_CascadeCount && shadowedSun >= 0 && isPicture; i++)
-		shadowBatches[i] = collect(shadowCasters, FrustumOfSun(maps[i].ClipFromWorld));
+	{
+		const Frustum frustum = FrustumOfSun(maps[i].ClipFromWorld);
+		shadowBatches[i] = collect(shadowCasters, frustum);
+		shadowGround[i] = parts.Terrains.Choose(frustum);
+	}
 	for (size_t lamp = 0; lamp < lamps.size(); lamp++)
 	{
 		const int first = lights[suns.size() + lamp].FirstShadow;
@@ -1160,14 +1209,20 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		}
 		const int sides = lamps[lamp].Kind == RenderLight::LightKind::Spot ? 1 : 6;
 		for (auto i = static_cast<size_t>(first); i < static_cast<size_t>(first + sides); i++)
-			shadowBatches[i] = collect(nearLamp, FrustumOf(maps[i].ClipFromWorld));
+		{
+			const Frustum frustum = FrustumOf(maps[i].ClipFromWorld);
+			shadowBatches[i] = collect(nearLamp, frustum);
+			shadowGround[i] = parts.Terrains.Choose(frustum);
+		}
 	}
 	const std::vector<Batch> solid = collect(solidItems, seen);
+	const std::vector<TerrainPainter::Run> ground = parts.Terrains.Choose(seen);
 	std::vector<const DrawItem*> outlinedItems;
 	for (const DrawItem& item : items)
 		if (item.Outline > 0)
 			outlinedItems.push_back(&item);
 	const std::vector<Batch> outlined = collect(outlinedItems, seen);
+	const std::vector<TerrainPainter::Run> outlinedGround = parts.Terrains.Choose(seen, true);
 	// In the order of the outliner until something says otherwise: that is how they were gathered.
 	struct SeeThrough
 	{
@@ -1202,6 +1257,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		m_Statistics.Parts += batch.Count;
 	m_Statistics.Sprites = parts.Flats.Sprites();
 	m_Statistics.TileSquares = parts.Flats.TileSquares();
+	for (const TerrainPainter::Run& run : ground)
+		m_Statistics.TerrainPatches += run.Count;
 	m_Statistics.Skinned =
 		static_cast<uint32_t>(std::ranges::count(parts.Skins, true, [](const Skin& skin) { return skin.IsSeen; }));
 	m_Statistics.Lamps = static_cast<uint32_t>(lamps.size());
@@ -1257,6 +1314,9 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	parts.ClusterLights.Write(device, commands, clusterLights.data(), clusterLights.size());
 	parts.ShadowViews.Write(device, commands, shadowViews.data(), shadowViews.size());
 	parts.Flats.Write(device, commands);
+	buffers.Timer.Begin(commands, "TerrainBlocks");
+	parts.Terrains.Write(device, commands, parts.Assets.IsQuiet);
+	buffers.Timer.End(commands);
 
 	buffers.Timer.Begin(commands, "Skins");
 	parts.MoveSeenSkins(commands);
@@ -1344,6 +1404,37 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		m_Statistics.DrawCalls++;
 		m_Statistics.Triangles += uint64_t(run.Count) * 2;
 	};
+	// `extra`: what this pass needs between the textures and the terrain's own.
+	const auto drawGround = [&](DrawPass pass, nvrhi::IFramebuffer* into, std::span<const TerrainPainter::Run> runs,
+								const Shaders::ShadowPush* push = nullptr, nvrhi::IBindingSet* extra = nullptr)
+	{
+		const bool isSided = pass == DrawPass::TerrainPrepass || pass == DrawPass::Terrain;
+		for (const TerrainPainter::Run& run : runs)
+		{
+			nvrhi::IBindingSet* resources = parts.Terrains.Resources(device, run);
+			if (!resources) // There was no memory for it.
+				continue;
+			const PipelineKey key{pass, false, !isSided, isSided && parts.Terrains.IsMirrored(run)};
+			nvrhi::GraphicsState state;
+			state.setPipeline(parts.Pipeline(key, into)).setFramebuffer(into);
+			state.addBindingSet(push ? shadowSet : sceneSet).addBindingSet(parts.Assets.Textures());
+			if (extra)
+				state.addBindingSet(extra);
+			state.addBindingSet(resources);
+			state.setIndexBuffer(
+				nvrhi::IndexBufferBinding().setBuffer(parts.Terrains.Corners()).setFormat(Format::R16_UINT));
+			state.viewport.addViewportAndScissorRect(into->getFramebufferInfo().getViewport());
+			commands->setGraphicsState(state);
+			if (push)
+				commands->setPushConstants(push, sizeof(*push));
+			commands->drawIndexed(nvrhi::DrawArguments()
+					.setVertexCount(TerrainPainter::CornerCount)
+					.setInstanceCount(run.Count)
+					.setStartInstanceLocation(run.First));
+			m_Statistics.DrawCalls++;
+			m_Statistics.Triangles += uint64_t(TerrainPainter::CornerCount) / 3 * run.Count;
+		}
+	};
 	const auto drawParticles = [&](const ParticlePainter::Flat& flat)
 	{
 		if (parts.Particles.Emitters() == 0) // There was no memory for them.
@@ -1375,6 +1466,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			isSun ? parts.SunShadows : parts.LampShadows, TextureSubresourceSet(0, 1, slice, 1), true, 1, false, 0);
 		const Shaders::ShadowPush push{maps[map].ClipFromWorld, eye.Position, frame.Clock};
 		draw(isSun ? DrawPass::SunShadow : DrawPass::LampShadow, into, shadowBatches[map], &push);
+		drawGround(isSun ? DrawPass::TerrainSunShadow : DrawPass::TerrainLampShadow, into, shadowGround[map], &push);
 	};
 	// NVRHI keeps what is drawn with until the card has finished, but not what is only cleared. The next picture may
 	// be of another size and let go of it before that. Naming its state keeps it as well.
@@ -1396,6 +1488,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	{
 		clear(buffers.Normals, nvrhi::Color(0));
 		draw(DrawPass::Prepass, buffers.PrepassTarget, solidThings);
+		drawGround(DrawPass::TerrainPrepass, buffers.PrepassTarget, ground);
 	}
 	buffers.Timer.End(commands);
 	if (parts.Particles.Emitters() > 0)
@@ -1530,6 +1623,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	{
 		clear(buffers.Light, nvrhi::Color(0, 0, 0, 1));
 		draw(DrawPass::Surface, buffers.SurfaceTarget, solid);
+		drawGround(DrawPass::Terrain, buffers.SurfaceTarget, ground, nullptr, lightingSet);
 	}
 	buffers.Timer.End(commands);
 	if (isPicture && (day || scene.Background.IsVisible))
@@ -1639,6 +1733,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	{
 		buffers.Timer.Begin(commands, "Wires");
 		clear(buffers.Wires, nvrhi::Color(33 / 255.0f, 35 / 255.0f, 39 / 255.0f, 1));
+		drawGround(DrawPass::TerrainWires, buffers.WireTarget, ground);
 		draw(DrawPass::Wires, buffers.WireTarget, solid);
 		if (const std::vector<nvrhi::DrawArguments> squares = parts.Flats.Edges(); !squares.empty())
 		{
@@ -1694,7 +1789,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	}
 
 	const RenderOverlay& overlay = view.Overlay;
-	const bool hasOutlines = !outlined.empty() || !parts.Flats.Outlined().empty();
+	const bool hasOutlines = !outlined.empty() || !parts.Flats.Outlined().empty() || !outlinedGround.empty();
 	Shaders::OverlayPush push{};
 	push.Outline = overlay.OutlineColor;
 	push.MainOutline = overlay.MainOutlineColor;
@@ -1720,6 +1815,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		if (hasOutlines)
 		{
 			clear(buffers.Mask, nvrhi::Color(0));
+			drawGround(DrawPass::TerrainMask, buffers.MaskTarget, outlinedGround, nullptr, maskSet());
 			draw(DrawPass::Mask, buffers.MaskTarget, outlined);
 			for (const FlatPainter::Run& run : parts.Flats.Outlined())
 				drawFlat(DrawPass::FlatMask, buffers.MaskTarget, run);

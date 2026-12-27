@@ -1,0 +1,126 @@
+// Draws terrain with its four layers and all light.
+#define TerrainSpace space3
+#include "ShownSurface.hlsli"
+#include "Terrain.hlsli"
+
+Texture2D<float> g_SceneDepth : register(t20, space2); // Only for the mask.
+
+struct Drawn
+{
+	precise float4 Position : SV_Position;
+	float3 World : WORLD;
+	float2 Place : PLACE; // In cells.
+	nointerpolation uint Terrain : TERRAIN;
+};
+
+Drawn GroundVertex(uint vertex : SV_VertexID, uint index : SV_InstanceID)
+{
+	const TerrainPatch square = g_Patches[index];
+	const TerrainData terrain = g_Terrains[square.Terrain];
+	precise const float3 place = PlaceOnTerrain(terrain, square, vertex);
+	Drawn output;
+	output.World = TerrainToWorld(terrain, place);
+	output.Position = mul(g_Frame.ClipFromWorld, float4(TerrainToWorld(terrain, place), 1));
+	output.Place = place.xz;
+	output.Terrain = square.Terrain;
+	return output;
+}
+
+struct Footing // Where a pixel is in the pictures of a material, and how far it is to the next ones.
+{
+	float2 Uv;
+	float2 AcrossX;
+	float2 AcrossY;
+};
+
+float4 SampleAt(uint texture, Footing at)
+{
+	const uint place = NonUniformResourceIndex(texture & 0xffffff), sampler = NonUniformResourceIndex(texture >> 24);
+	return g_Textures[place].SampleGrad(g_Samplers[sampler], at.Uv, at.AcrossX, at.AcrossY);
+}
+
+struct Ground // What all layers together come to.
+{
+	float3 Color;
+	float2 Bumps; // How much it rises there over a metre along x and z.
+	float Metalness;
+	float Roughness;
+	float Occlusion;
+	float Missing;
+};
+
+void AddLayer(inout Ground sum, TerrainLayerData layer, float share, float2 place, float2 acrossX, float2 acrossY)
+{
+	if (layer.Material == NoMaterial)
+	{
+		sum.Color += layer.Color * share;
+		sum.Roughness += layer.Roughness * share;
+		sum.Occlusion += share;
+		return;
+	}
+	const MaterialData material = g_Materials[layer.Material];
+	Footing at;
+	at.Uv = PlaceUv(material, place * layer.Repeats);
+	at.AcrossX = PlaceUv(material, acrossX * layer.Repeats) - material.UvOffset;
+	at.AcrossY = PlaceUv(material, acrossY * layer.Repeats) - material.UvOffset;
+	float3 color = material.Color.rgb;
+	if (material.ColorTexture != NoTexture)
+		color *= SampleAt(material.ColorTexture, at).rgb;
+	float2 metalRough = float2(material.Metalness, material.Roughness);
+	if (material.MetalRoughTexture != NoTexture)
+		metalRough *= SampleAt(material.MetalRoughTexture, at).bg;
+	float occlusion = 1;
+	if (material.OcclusionTexture != NoTexture)
+		occlusion += material.OcclusionStrength * (SampleAt(material.OcclusionTexture, at).r - 1);
+	if (material.NormalTexture != NoTexture)
+	{
+		float3 bent;
+		bent.xy = (SampleAt(material.NormalTexture, at).xy * 2 - 1) * material.NormalStrength;
+		bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
+		// Up in a picture is towards -Z on the ground.
+		sum.Bumps += float2(-bent.x, bent.y) / max(bent.z, 0.05) * share;
+	}
+	sum.Color += color * share;
+	sum.Metalness += metalRough.x * share;
+	sum.Roughness += metalRough.y * share;
+	sum.Occlusion += occlusion * share;
+	sum.Missing += material.Flags & MaterialIsMissing ? share : 0;
+}
+
+float4 GroundPixel(Drawn input) : SV_Target
+{
+	const TerrainData terrain = g_Terrains[input.Terrain];
+	const float2 slopes = SlopesAt(terrain, input.Place);
+	const float2 acrossX = ddx(input.Place), acrossY = ddy(input.Place);
+	const float4 shares = g_Shares.Sample(g_Samplers[SmoothClampedSampler], input.Place / terrain.Cells);
+	Ground ground = (Ground)0;
+	float all = 0;
+	[loop] for (uint i = 0; i < TerrainLayers; i++)
+		if (shares[i] > 0.004)
+		{
+			AddLayer(ground, terrain.Layers[i], shares[i], input.Place, acrossX, acrossY);
+			all += shares[i];
+		}
+	const float part = 1 / max(all, 0.004);
+
+	Surface surface;
+	surface.Color = ground.Color * part;
+	surface.Opacity = 1;
+	surface.FlatNormal = TerrainNormal(terrain, slopes);
+	surface.Normal = TerrainNormal(terrain, slopes + ground.Bumps * part * terrain.Spacing);
+	surface.Metalness = ground.Metalness * part;
+	surface.Roughness = ground.Roughness * part;
+	surface.Occlusion = ground.Occlusion * part;
+	surface.Emission = 0;
+	surface.Roughness = RoughnessAcrossPixel(surface);
+	MaterialData material = (MaterialData)0;
+	material.Flags = ground.Missing * part > 0.5 ? MaterialIsMissing : 0;
+	return ShowSurface(surface, material, input.World, input.Position.xy);
+}
+
+// As MaskPixel in Overlay.hlsl.
+float2 GroundMaskPixel(Drawn input) : SV_Target
+{
+	const bool isSeen = input.Position.z >= g_SceneDepth.Load(int3(input.Position.xy, 0)) * 0.999;
+	return float2(g_Terrains[input.Terrain].Outline * 0.5, isSeen ? 1 : 0);
+}

@@ -55,6 +55,8 @@ public:
 	Result<std::shared_ptr<const Ground>> Load(AssetId id);
 	// Null: there is none, or it cannot be read. Never one without cells.
 	std::shared_ptr<const Ground> Find(AssetId id);
+	// The same without reading anything. Null: nobody has asked for it yet.
+	std::shared_ptr<const Ground> Held(AssetId id) const;
 	// The editor has changed it: from now on it is this one. Until its file is changed by somebody else.
 	void Put(AssetId id, std::shared_ptr<const Ground> ground);
 

@@ -1,6 +1,7 @@
 #include "Engine/Render/RenderScene.h"
 
 #include "Engine/Modelling/ModellingComponents.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 
@@ -29,6 +30,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Things.clear();
 	scene.Flats.clear();
 	scene.Particles.clear();
+	scene.Terrains.clear();
 	scene.Characters.clear();
 	scene.Lights.clear();
 	scene.Background = {};
@@ -52,6 +54,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	const World::Lookup<TileMap> maps(world);
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const World::Lookup<ParticleSource> particles(world);
+	const World::Lookup<Terrain> terrains(world);
 	const World::Lookup<Sky> skies(world);
 	const World::Lookup<Atmosphere> atmospheres(world);
 	const World::Lookup<PostEffects> allEffects(world);
@@ -141,6 +144,9 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				.Seconds = source->Seconds,
 				.Seed = source->Seed != 0 ? static_cast<uint64_t>(source->Seed) : world.IdOf(entity).Value,
 				.Order = order++});
+		if (const auto* terrain = terrains.TryGet(entity))
+			scene.Terrains.push_back(
+				{.Source = entity, .World = world.Number(), .WorldFromLocal = here.Place, .Component = terrain});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)
 		{
 			scene.Background = *sky;

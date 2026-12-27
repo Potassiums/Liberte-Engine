@@ -12,6 +12,7 @@ one for each viewport.
 | 1 | Assets | `RenderAssets` | Takes meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded is checkered in magenta and said once in the log |
 | 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky is another one: a cube, six blurred ones for rough reflections, one for matt surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
 | 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
+| 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and takes the blocks of the ground that are new to the card (see below). Its squares are then part of steps 4, 5, 7 and 13 |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
 | 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colours each pixel once |
 | 5a | Particles | `ParticlePainter`, `Particle….hlsl` | Moves them, now that there is a depth to collide with, sorts them, and writes those that are bodies as instances. Their depth is added to step 5, and their shadows make step 4 wait until here (`PARTICLES.md`) |
@@ -43,6 +44,32 @@ is written, nothing hides what the overlay shows either. The lines of what is se
 the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): else a
 ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
 lines and given back when it shows something else. Particles are left out, and are afterwards where they would have been.
+
+## Terrain
+
+`TERRAIN.md` says what a terrain is; here is how it is drawn. The ground is never made into a mesh. It lies on the card as three
+textures: heights (32 bits, one for each corner), slopes and the shares of the four layers (one for each cell, with mips). One
+square of 32 x 32 cells is all the geometry there is, a list of indices without a vertex buffer, and `PlaceOnTerrain`
+(`Terrain.hlsli`) reads from the heights where its corners are.
+
+- **Levels.** A square of level *l* has cells 2^*l* times as wide as the terrain's. `TerrainLevels` starts with one that has
+  all of the terrain in it and divides each that is nearer than six times the width of its quarters (times `Terrain::Detail`). So
+  the squares are about equally large in the picture, and there are about as many for a small terrain as for a large one: of 4096
+  x 4096 cells some 300 are seen, of which each has 2,048 triangles.
+- **No holes and no jumps.** Before the next level begins, each corner that it does not have moves onto one that it has. The
+  processor chooses by `TerrainDistance` and the shader moves by it, so both have to come to the same: it is one function in a
+  header that both include, and the shader gets the eye as the processor reckoned with it, also for shadows. The distance is counted
+  in cells and never grows by more than one from a cell to the next, whatever the terrain's scale. That is what keeps two squares
+  beside each other from being more than one level apart. A test goes along all edges of all squares for hundreds of eyes and
+  looks for one that has no other beside it.
+- **Without a perspective** all squares are of one level, whose cells are at least four pixels wide.
+- **Light** comes from slopes and not from normals. The mean of slopes is the slope of the ground as a whole, which is what a
+  mip should be, and they stay the same when the spacing or the scale change.
+- **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter holds the ground that lies on
+  the card and takes only those blocks there that are others now: a stroke costs the same on a large terrain as on a small one.
+  When the same entity has quite another ground its textures are used again if the size is the same. What nobody has drawn for
+  300 pictures is let go.
+- **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
 ## Light
 
@@ -84,7 +111,7 @@ Global illumination is milestone 9, ray tracing 10 (`DECISIONS.md`, 12).
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
 
-Characters, the atmosphere, sprites and particles have their own (`ANIMATION.md`, `ATMOSPHERE.md`, `2D.md`, `PARTICLES.md`).
+Characters, the atmosphere, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
 
 `tests/Assets/Showcase` has every feature of a glTF material and light once. `tools/MakeShowcase.py` makes it.
 

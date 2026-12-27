@@ -3,6 +3,8 @@
 #include "Engine/Animation/Animator.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
+#include "Engine/Terrain/GroundFile.h"
+#include "Engine/Terrain/Terrain.h"
 #include "TemporaryFolder.h"
 
 using namespace Engine;
@@ -338,6 +340,42 @@ TEST_CASE_FIXTURE(ViewFixture, "What is made in the editor is hit, framed and me
 	Run("View.Set", R"({"From": [0, 0, 10], "At": [0, 0, 0]})");
 	Run("Mesh.Write", With(R"({"Entity": $1, "Mesh": {}})", {box}));
 	CHECK_FALSE(hit());
+}
+
+TEST_CASE_FIXTURE(ViewFixture, "The ground of a terrain is hit from above, framed as high as it is, and can be hidden")
+{
+	const Tests::TemporaryFolder folder;
+	Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}})));
+	const Result<AssetId> land = Editor->Assets().Create("Land.terrain",
+		PackGround(
+			Ground({2, 1}).WithHeights({130, 0}, {200, 128}, [](ivec2 corner, float) { return corner.x - 130.0f; })));
+	REQUIRE(land);
+	const std::string terrain = Run("Entity.Create",
+		With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, 5, 0]}, "Terrain": {"Ground": $1}}})",
+			{land->ToText()}))
+									.Find("Entity")
+									->AsString();
+	const auto pick = [&] { return Run("View.Pick", R"({"At": [640, 360]})"); };
+	Run("View.Set", R"({"From": [32, 60, 0], "At": [32, 0, 0.001]})"); // Over the ramp, that begins at x = 2.
+	const Json hit = pick();
+	CHECK_EQ(hit.Find("Entity")->AsString(), terrain);
+	CheckNear(*FromJson<vec3>(*hit.Find("Position"), "Position"), {32, 35, 0}, 0.01f);
+	CheckNear(*FromJson<vec3>(*hit.Find("Normal"), "Normal"), glm::normalize(vec3(-1, 1, 0)), 1e-3f);
+	const std::string cube = Place("Cube", R"({"Position": [32, 45, 0]})");
+	CHECK_EQ(pick().Find("Entity")->AsString(), cube);
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {cube}));
+	Run("View.Set", R"({"From": [32, -60, 0], "At": [32, 0, 0.001]})"); // From below there is nothing to be seen.
+	CHECK(pick().Find("Entity")->IsNull());
+
+	CheckNear(
+		*FromJson<vec3>(*Run("View.Frame", With(R"({"Entities": [$1]})", {terrain})).Find("At"), "At"), {0, 40, 0});
+	CheckNear(*FromJson<vec3>(*Run("View.Frame").Find("At"), "At"), {0, 40, 0});
+	Run("View.Hide", With(R"({"Entities": [$1]})", {terrain}));
+	RenderScene scene;
+	Editor->GatherShown(scene);
+	CHECK(scene.Terrains.empty());
+	Run("View.Set", R"({"From": [32, 60, 0], "At": [32, 0, 0.001]})");
+	CHECK(pick().Find("Entity")->IsNull());
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "Both sides of a surface are hit if its material shows both")

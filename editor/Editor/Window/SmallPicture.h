@@ -1,7 +1,9 @@
 #pragma once
-// How a texture or a font looks as a small picture, in the screen's numbers. Any thread may make one.
+// How a texture, a font or the ground of a terrain looks as a small picture, in the screen's numbers. Any thread may
+// make one.
 #include "Engine/Assets/Texture.h"
 #include "Engine/Interface/Font.h"
+#include "Engine/Terrain/Ground.h"
 
 #include <memory>
 
@@ -16,5 +18,7 @@ std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, ui
 Image PictureOfTexture(const Texture& texture, uint32_t side);
 // "Aa" in its letters. Nothing if it has none for that.
 Image PictureOfFont(const Font& font, uint32_t side);
+// Seen from above with -Z up, in the colours that a new terrain has and with light from the upper left.
+Image PictureOfGround(const Ground& ground, uint32_t side);
 
 } // namespace Engine::Editor::Ui
