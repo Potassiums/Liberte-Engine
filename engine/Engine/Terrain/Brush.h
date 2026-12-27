@@ -69,4 +69,63 @@ Ground Paint(const PlacedGround& ground, const PaintStroke& stroke);
 // Everywhere at once.
 Ground FillLayer(const PlacedGround& ground, int layer, float amount, const GroundFilter& where);
 
+// --- all of it ---
+Ground Level(const PlacedGround& ground, float height);    // Flat, at a height in the world.
+Ground SmoothAll(const PlacedGround& ground, float scale); // As SculptStroke's Scale.
+
+// Heights at evenly spaced places, row by row, and what lies between them.
+struct HeightGrid
+{
+	int Columns = 0;
+	std::vector<float> Heights;
+
+	int Rows() const { return Columns > 0 ? static_cast<int>(Heights.size() / static_cast<size_t>(Columns)) : 0; }
+	// Smooth, but never higher or lower than the heights around it, so what is level stays level. The first one is at
+	// 0, 0 and the last one at Columns - 1, Rows - 1. Beyond the edge: as at the edge.
+	float At(vec2 place) const;
+};
+// Heights in the world, stretched over an upright rectangle from one place in the world to another. The first row is
+// that at -Z, and the first column that at -X.
+Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights, vec2 from, vec2 to);
+// The same from edge to edge of the ground, along its own sides.
+Ground PutHeights(const PlacedGround& ground, const HeightGrid& heights);
+
+// How cells and metres go together where a ground lies turned, tilted, mirrored or stretched. Only for as long as the
+// ground it is made for.
+class GroundScale
+{
+public:
+	explicit GroundScale(const PlacedGround& ground);
+
+	// From one place on the ground to another, along its own plane. As long as it is in the world.
+	vec2 ToMetres(vec2 cells) const { return {m_XX * cells.x + m_XZ * cells.y, m_ZZ * cells.y}; }
+	// The same from where the world has its middle: another one for each place, wherever the ground begins.
+	vec2 FromMiddleOfWorld(vec2 cells) const { return m_Origin + ToMetres(cells); }
+	vec2 CellSize() const; // Metres along x and along z.
+	// By how many cells along x and along z a place can be away that is so many metres away.
+	vec2 Reach(float metres) const;
+	// What has to be added to a height of the ground so that it lies so many metres higher.
+	float ToHeight(float metres) const { return metres * m_HeightPerMetre; }
+	// How high a height of the ground at a place in cells is in the world, and the other way round. No number if the
+	// ground stands like a wall.
+	float InWorld(vec2 cells, float height) const { return Plane(cells) + m_Up * height; }
+	float FromWorld(vec2 cells, float height) const { return (height - Plane(cells)) / m_Up; }
+	bool IsLevel() const { return m_IsLevel; } // Not tilted.
+	// Degrees where the ground rises by so many of its metres over a cell along x and along z.
+	float Steepness(vec2 slope) const;
+	// Over or below which place in cells one in the world is. It may be beside the edge.
+	vec2 CellsAt(vec3 world) const;
+
+private:
+	float Plane(vec2 cells) const { return m_XUp * cells.x + m_ZUp * cells.y + m_Base; }
+
+	const PlacedGround& m_Ground;
+	float m_XX, m_XZ, m_ZZ;
+	vec2 m_Origin;
+	float m_HeightPerMetre;
+	float m_XUp, m_ZUp, m_Up, m_Base; // What a height in the world is made of.
+	bool m_IsLevel;
+	mat3 m_Normals;
+};
+
 } // namespace Engine

@@ -25,6 +25,7 @@
 #include "Editor/Commands/ShaderCommands.h"
 #include "Editor/Commands/SoundCommands.h"
 #include "Editor/Commands/SpriteCommands.h"
+#include "Editor/Commands/TerrainCommands.h"
 #include "Editor/Commands/ViewCommands.h"
 #include "Editor/Desktop.h"
 #include "Engine/Animation/AnimationGraph.h"
@@ -70,6 +71,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddShaderCommands(m_Commands, *this);
 	AddAtmosphereCommands(m_Commands, *this);
 	AddSpriteCommands(m_Commands, *this);
+	AddTerrainCommands(m_Commands, *this);
 	AddMeshCommands(m_Commands, *this);
 	AddPhysicsCommands(m_Commands, *this);
 	AddInterfaceCommands(m_Commands, *this);
@@ -191,8 +193,10 @@ Result<Json> Session::RunEdit(const Command& command, const AnyValue& arguments,
 	if (m_OpenGroups > 0)
 		m_GroupChanges.Append(edit.TakeChanges());
 	else
-		AddStep(
-			options.Label.empty() ? command.Label : options.Label, edit.TakeChanges(), options.MergeKey, m_Selected);
+	{
+		const std::string& label = edit.Label().empty() ? command.Label : edit.Label();
+		AddStep(options.Label.empty() ? label : options.Label, edit.TakeChanges(), options.MergeKey, m_Selected);
+	}
 	return result;
 }
 

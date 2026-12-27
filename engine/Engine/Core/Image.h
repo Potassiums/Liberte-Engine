@@ -31,6 +31,15 @@ std::vector<std::byte> EncodePng(const Image& image);
 // Any PNG but interlaced ones. Sixteen bits become eight.
 Result<Image> DecodePng(std::span<const std::byte> bytes);
 
+struct GreyImage // Sixteen bits for each pixel, the top row first: for pictures that mean something else than light.
+{
+	uint32_t Width = 0, Height = 0;
+	uint32_t Depth = 0; // How many bits the file had for each. They are stretched to sixteen.
+	std::vector<uint16_t> Pixels;
+};
+// Of a coloured one the mean of its colours. What is transparent counts as well.
+Result<GreyImage> DecodeGreyPng(std::span<const std::byte> bytes);
+
 bool IsJpeg(std::span<const std::byte> bytes); // By how it begins.
 // Of one that was cut short, the missing part may come out grey instead of as an error.
 Result<Image> DecodeJpeg(std::span<const std::byte> bytes);

@@ -1,5 +1,6 @@
 #include "Editor/Window/Workspace.h"
 
+#include "Editor/Commands/Names.h"
 #include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/Modelling/Modeller.h"
 #include "Editor/Window/Tiles/SheetPictures.h"
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <format>
 
 namespace Engine::Editor::Ui
 {
@@ -119,14 +119,7 @@ Workspace::NewPlace Workspace::PlaceOfNew(const Transform& inWorld) const
 
 std::string FreePath(const Session& session, const std::string& folder, const std::string& name)
 {
-	const std::filesystem::path file = PathFromUtf8(name);
-	const std::string stem = PathToUtf8(file.stem()), ending = PathToUtf8(file.extension()),
-					  before = folder.empty() ? "" : folder + "/";
-	std::string path = before + name;
-	std::error_code code;
-	for (int i = 2; std::filesystem::exists(session.ProjectFolder() / PathFromUtf8(path), code); i++)
-		path = std::format("{}{} {}{}", before, stem, i, ending);
-	return path;
+	return Editor::FreePath(session.ProjectFolder(), folder, name);
 }
 
 bool IsFileName(Workspace& workspace, const std::string& name)

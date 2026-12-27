@@ -132,6 +132,33 @@ TEST_CASE("PNG pictures of other kinds are read")
 	}
 }
 
+TEST_CASE("A grey picture has sixteen bits, whatever the PNG has")
+{
+	for (const Tests::PngSample& sample : Tests::PngSamples)
+	{
+		INFO("sample: ", std::string(sample.Name));
+		std::vector<std::byte> bytes = FromHex(sample.Hex);
+		const auto grey = DecodeGreyPng(bytes);
+		REQUIRE_MESSAGE(grey.IsOk(), grey.GetError().Describe());
+		REQUIRE_EQ(grey->Pixels.size(), 4);
+		const auto mean = [](const uint8_t* pixel) { return 257 * (pixel[0] + pixel[1] + pixel[2]) / 3.0; };
+		if (sample.Name == std::string_view("rgb, 16 bit"))
+		{
+			CHECK_EQ(grey->Depth, 16);
+			CHECK_EQ(grey->Pixels[0], 0x0304); // Of 0x0102, 0x0304 and 0x0506: nothing is lost.
+			CHECK_EQ(grey->Pixels[3], 0x1d1e);
+		}
+		else
+		{
+			CHECK_LE(grey->Depth, 8);
+			CHECK_LE(std::abs(grey->Pixels[0] - mean(sample.First)), 0.5);
+			CHECK_LE(std::abs(grey->Pixels[3] - mean(sample.Last)), 0.5);
+		}
+		bytes.resize(bytes.size() / 2);
+		CHECK_FALSE(DecodeGreyPng(bytes).IsOk());
+	}
+}
+
 TEST_CASE("JPEG pictures of each kind are read")
 {
 	for (const Tests::JpegSample& sample : Tests::JpegSamples)

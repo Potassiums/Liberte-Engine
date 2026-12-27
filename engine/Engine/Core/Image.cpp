@@ -91,37 +91,28 @@ Result<Image> Load(const std::filesystem::path& path, Result<Image> (*decode)(st
 	return image;
 }
 
-} // namespace
-
-std::vector<std::byte> EncodePng(const Image& image)
+// The numbers of a PNG as they are stored.
+struct PngRows
 {
-	std::vector<std::byte> rows;
-	rows.reserve((size_t(image.Width) * 4 + 1) * image.Height);
-	for (uint32_t y = 0; y < image.Height; ++y)
+	uint32_t Width = 0, Height = 0;
+	uint32_t Depth = 0; // Bits for each number.
+	uint32_t Kind = 0;  // As in the file: 3 means that the numbers are places in the palette.
+	uint32_t Channels = 0;
+	size_t RowBytes = 0;
+	std::vector<std::byte> Rows;
+	std::span<const std::byte> Palette, Transparency; // In the bytes that were read.
+
+	uint32_t At(uint32_t x, uint32_t y, uint32_t channel) const
 	{
-		rows.push_back(std::byte{2}); // Each row as its difference to the one above: renders compress well so.
-		for (size_t x = 0; x < size_t(image.Width) * 4; ++x)
-		{
-			const uint8_t above = y > 0 ? image.At(0, y - 1)[x] : uint8_t(0);
-			rows.push_back(std::byte(uint8_t(image.At(0, y)[x] - above)));
-		}
+		const size_t bit = (size_t(x) * Channels + channel) * Depth;
+		const std::byte* at = &Rows[y * (RowBytes + 1) + 1 + bit / 8];
+		if (Depth == 16)
+			return uint32_t(at[0]) << 8 | uint32_t(at[1]);
+		return uint32_t(at[0]) >> (8 - Depth - bit % 8) & ((1u << Depth) - 1);
 	}
+};
 
-	std::vector<std::byte> out;
-	for (const uint8_t byte : Signature)
-		out.push_back(std::byte(byte));
-	std::vector<std::byte> header;
-	PutBig(header, image.Width);
-	PutBig(header, image.Height);
-	for (const int value : {8, 6, 0, 0, 0}) // Eight bits, colour with alpha, and the only methods there are.
-		header.push_back(std::byte(value));
-	PutChunk(out, "IHDR", header);
-	PutChunk(out, "IDAT", ZlibCompress(rows));
-	PutChunk(out, "IEND", {});
-	return out;
-}
-
-Result<Image> DecodePng(std::span<const std::byte> bytes)
+Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 {
 	if (!IsPng(bytes))
 		return Error{"this is not a PNG picture"};
@@ -180,30 +171,62 @@ Result<Image> DecodePng(std::span<const std::byte> bytes)
 	if (rows->size() != (rowBytes + 1) * height ||
 		!Unfilter(*rows, rowBytes, height, std::max<size_t>(1, size_t(channels) * depth / 8)))
 		return Error{"the picture is damaged"};
+	return PngRows{width, height, depth, kind, channels, rowBytes, rows.Take(), palette, transparency};
+}
 
-	Image image(width, height);
-	const uint32_t most = (1u << std::min(depth, 8u)) - 1;
-	for (uint32_t y = 0; y < height; ++y)
+} // namespace
+
+std::vector<std::byte> EncodePng(const Image& image)
+{
+	std::vector<std::byte> rows;
+	rows.reserve((size_t(image.Width) * 4 + 1) * image.Height);
+	for (uint32_t y = 0; y < image.Height; ++y)
 	{
-		const std::byte* row = &(*rows)[y * (rowBytes + 1) + 1];
-		for (uint32_t x = 0; x < width; ++x)
+		rows.push_back(std::byte{2}); // Each row as its difference to the one above: renders compress well so.
+		for (size_t x = 0; x < size_t(image.Width) * 4; ++x)
 		{
-			std::array<uint32_t, 4> sample{}; // As stored, the upper eight bits of sixteen.
+			const uint8_t above = y > 0 ? image.At(0, y - 1)[x] : uint8_t(0);
+			rows.push_back(std::byte(uint8_t(image.At(0, y)[x] - above)));
+		}
+	}
+
+	std::vector<std::byte> out;
+	for (const uint8_t byte : Signature)
+		out.push_back(std::byte(byte));
+	std::vector<std::byte> header;
+	PutBig(header, image.Width);
+	PutBig(header, image.Height);
+	for (const int value : {8, 6, 0, 0, 0}) // Eight bits, colour with alpha, and the only methods there are.
+		header.push_back(std::byte(value));
+	PutChunk(out, "IHDR", header);
+	PutChunk(out, "IDAT", ZlibCompress(rows));
+	PutChunk(out, "IEND", {});
+	return out;
+}
+
+Result<Image> DecodePng(std::span<const std::byte> bytes)
+{
+	const Result<PngRows> png = ReadPng(bytes);
+	if (!png)
+		return png.GetError();
+	const uint32_t channels = png->Channels;
+	const std::span<const std::byte> palette = png->Palette, transparency = png->Transparency;
+	Image image(png->Width, png->Height);
+	const uint32_t most = (1u << std::min(png->Depth, 8u)) - 1;
+	for (uint32_t y = 0; y < png->Height; ++y)
+	{
+		for (uint32_t x = 0; x < png->Width; ++x)
+		{
 			std::array<uint32_t, 4> whole{};
+			std::array<uint32_t, 4> sample{}; // As stored, the upper eight bits of sixteen.
 			for (uint32_t c = 0; c < channels; ++c)
 			{
-				const size_t bit = (size_t(x) * channels + c) * depth;
-				if (depth == 16)
-				{
-					sample[c] = uint32_t(row[bit / 8]);
-					whole[c] = sample[c] << 8 | uint32_t(row[bit / 8 + 1]);
-				}
-				else
-					whole[c] = sample[c] = uint32_t(row[bit / 8]) >> (8 - depth - bit % 8) & most;
+				whole[c] = png->At(x, y, c);
+				sample[c] = png->Depth == 16 ? whole[c] >> 8 : whole[c];
 			}
 			uint8_t* pixel = image.At(x, y);
 			pixel[3] = 255;
-			if (kind == 3)
+			if (png->Kind == 3)
 			{
 				if ((sample[0] + 1) * 3 > palette.size())
 					return Error{"the picture is damaged"};
@@ -227,6 +250,34 @@ Result<Image> DecodePng(std::span<const std::byte> bytes)
 			}
 		}
 	}
+	return image;
+}
+
+Result<GreyImage> DecodeGreyPng(std::span<const std::byte> bytes)
+{
+	const Result<PngRows> png = ReadPng(bytes);
+	if (!png)
+		return png.GetError();
+	GreyImage image{.Width = png->Width, .Height = png->Height, .Depth = png->Kind == 3 ? 8 : png->Depth};
+	image.Pixels.reserve(size_t(image.Width) * image.Height);
+	const uint32_t most = (1u << image.Depth) - 1, colors = png->Channels < 3 ? 1 : 3;
+	for (uint32_t y = 0; y < image.Height; ++y)
+		for (uint32_t x = 0; x < image.Width; ++x)
+		{
+			uint32_t sum = 0, count = colors;
+			for (uint32_t c = 0; c < colors; ++c)
+				sum += png->At(x, y, c);
+			if (png->Kind == 3)
+			{
+				if ((sum + 1) * 3 > png->Palette.size())
+					return Error{"the picture is damaged"};
+				const std::span<const std::byte> color = png->Palette.subspan(sum * 3, 3);
+				sum = uint32_t(color[0]) + uint32_t(color[1]) + uint32_t(color[2]);
+				count = 3;
+			}
+			// All the numbers there can be fit into 64 bits, not into 32.
+			image.Pixels.push_back(uint16_t((uint64_t(sum) * 65535 + most * count / 2) / (most * count)));
+		}
 	return image;
 }
 

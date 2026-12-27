@@ -84,6 +84,11 @@ public:
 	// Only after ReadGround.
 	void SetGround(AssetId terrain, std::shared_ptr<const Ground> ground);
 
+	// What the step is called in the history, for a command that does one of several things. Without it: as the
+	// command.
+	void SetLabel(std::string label) { m_Label = std::move(label); }
+	const std::string& Label() const { return m_Label; }
+
 	void Rollback();
 	ChangeList TakeChanges() { return std::exchange(m_Changes, {}); }
 
@@ -104,6 +109,7 @@ private:
 	GroundKeeper& m_Grounds;
 	ProjectSettings* m_Project;
 	ChangeList m_Changes;
+	std::string m_Label;
 };
 
 } // namespace Engine::Editor
