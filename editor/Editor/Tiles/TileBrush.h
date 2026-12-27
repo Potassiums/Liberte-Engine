@@ -2,6 +2,7 @@
 // What is painted on a map of tiles: a brush of one or several tiles, and which cells a stroke, a rectangle or an area
 // is made of. Nothing here changes a map; the commands do that.
 #include "Engine/Core/Result.h"
+#include "Engine/Render/AutoTileRules.h"
 #include "Engine/Render/SpriteComponents.h"
 
 #include <utility>
@@ -10,7 +11,7 @@
 namespace Engine::Editor
 {
 
-using CellTiles = std::vector<std::pair<ivec2, int>>; // Cells, and the number of the tile that goes there.
+using CellTiles = std::vector<CellTile>; // Also with choices of AutoTileRules.
 
 struct TileBrush
 {
@@ -43,8 +44,8 @@ CellTiles FillCells(const TileBrush& brush, const std::vector<ivec2>& cells, ive
 std::vector<ivec2> CellsBetween(ivec2 from, ivec2 to); // Of the rectangle with these corners.
 
 inline constexpr int s_MostCellsAtOnce = 1 << 18; // More would be a slip, and would take seconds.
-// All cells with the same tile that hang together with this one by their sides. Around a place without a tile there
-// have to be tiles.
-Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start);
+// All cells with the same tile, or with any of the same auto tile, that hang together with this one by their sides.
+// Around a place without a tile there have to be tiles.
+Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start, const AutoTileRules& rules = {});
 
 } // namespace Engine::Editor

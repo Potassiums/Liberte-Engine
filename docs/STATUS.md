@@ -40,7 +40,7 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 194 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+- 195 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
   terrains, particles, colliders, ragdolls, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere,
   global illumination, history, playing, physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema.
   The parity test asks for every one of them over the wire.
@@ -232,6 +232,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Clips of a sheet are played in a game, loop and follow each other. Water and torches move in a map by themselves.
 - Tile maps without edges, written and read by an agent as rows of letters, painted, filled and flooded. A stroke is one step of
   the history.
+- Auto tiles choose the edges and corners by themselves, for what is painted and for its neighbors: the sheet says once what
+  belongs beside which tile. The usual layouts are recognized from the pixels, several may share a sheet and meet, and a middle
+  may have variants. Brush, rectangle, fill, eraser, commands and scripts all use them.
 - The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the picture,
   flipped and turned. The first stroke makes the map. Pictures are cut into frames by hand in Details, over the picture.
 - One rule says what covers what, for sprites, tiles and transparent meshes. A click finds what is seen there.
@@ -443,7 +446,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   them as limits.
 - **Of global illumination**: characters that throw light back, glass that colours what goes through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
-- **Of 2D**: brushes that choose the tiles at edges and corners by themselves, clips that are put together over the picture.
+- **Of 2D**: clips that are put together over the picture.
   Normal maps on sprites and shadows from them are limits, not plans.
 - **Of a game's interface**: lists that scroll, fields to type into, sliders ready made, words of another colour in a text,
   writing from right to left (`INTERFACE.md`). The brief asks for none of them.

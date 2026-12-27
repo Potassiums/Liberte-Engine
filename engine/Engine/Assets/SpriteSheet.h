@@ -5,6 +5,7 @@
 // Everything in it is counted in the picture's pixels, to the right and down from its upper left corner.
 #include "Engine/Reflect/Type.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -49,6 +50,42 @@ struct TileShape
 };
 void Describe(StructBuilder<TileShape>& type);
 
+// One tile of an auto tile, and which of the eight cells around it belong to the same auto tile where it fits: three
+// rows of three letters from the upper left one, "#" for those that do.
+struct AutoTileFrame
+{
+	int Frame = 0;
+	std::string Around = "### ### ###";
+	float Weight = 1;
+	std::string Against;
+
+	bool operator==(const AutoTileFrame&) const = default;
+};
+void Describe(StructBuilder<AutoTileFrame>& type);
+
+// Ground or a wall that is painted as one thing: which of its tiles goes into a cell follows from the cells around it
+// (Engine/Render/AutoTileRules.h).
+struct AutoTile
+{
+	std::string Name;
+	std::vector<AutoTileFrame> Frames; // Those that are in the same place are variants.
+	std::vector<std::string> JoinsWith;
+
+	bool operator==(const AutoTile&) const = default;
+};
+void Describe(StructBuilder<AutoTile>& type);
+
+// What AutoTileFrame::Around says as eight bits, in the order in which one reads, without the cell itself.
+namespace TileSide
+{
+inline constexpr int UpLeft = 0, Up = 1, UpRight = 2, Left = 3, Right = 4, DownLeft = 5, Down = 6, DownRight = 7;
+inline constexpr uint8_t All = 255;
+} // namespace TileSide
+std::optional<uint8_t> ReadSides(std::string_view around); // None: it is written wrong.
+std::string WriteSides(uint8_t sides);
+// A corner is only seen where both sides next to it join as well.
+uint8_t DropLooseCorners(uint8_t sides);
+
 struct SpriteSheet
 {
 	float PixelsPerMetre = 100;
@@ -60,6 +97,7 @@ struct SpriteSheet
 	std::vector<SpriteFrame> Frames;
 	std::vector<SpriteClip> Clips;
 	std::vector<TileShape> TileShapes;
+	std::vector<AutoTile> AutoTiles;
 
 	const SpriteClip* Find(std::string_view clip) const; // Null: there is none.
 	// How many cells fit beside and below each other. The whole picture is one.

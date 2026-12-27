@@ -1,3 +1,4 @@
+#include "AutoTilePicture.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/Texture.h"
@@ -107,6 +108,69 @@ struct TileFixture : WindowFixture
 		Drag(at(from), at(to));
 	}
 	float SheetZoom = 4;
+};
+// Another sheet: 3 x 3 tiles of grass with corners and edges, and as many of sand beside them. Then an empty column.
+struct AutoTileFixture : TileFixture
+{
+	AutoTileFixture()
+	{
+		Image image(7 * 16, 3 * 16);
+		const std::vector<uint8_t> looks = Tests::BlockLooks();
+		for (uint32_t i = 0; i < 9; i++)
+		{
+			Tests::DrawAutoTile(image, uvec2(i % 3, i / 3) * 16u, 16, looks[i]);
+			Tests::DrawAutoTile(
+				image, uvec2(3 + i % 3, i / 3) * 16u, 16, looks[i], {.Fill = {200, 180, 120, 255}, .Uneven = 6});
+		}
+		REQUIRE(SavePng(Folder / "Courtyard/Beach.png", image).IsOk());
+		Run("Asset.Refresh");
+		Beach = Editor->Assets().FindFile("Beach.png")->Id;
+		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16}})",
+							 {Beach.ToText()}));
+		Tools().SetSheet(Beach);
+		Rest();
+		const ImRect sheet = Item("Tiles/sheet").Place;
+		Zoom = 1;
+		for (const float step : {2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f})
+			if (step <= std::min(sheet.GetWidth() / 112, sheet.GetHeight() / 48))
+				Zoom = step;
+	}
+	ImVec2 OnSheet(vec2 cell) // 0.5, 0.5 is the center of the first tile. The picture is in the middle, at the top.
+	{
+		const ImRect sheet = Item("Tiles/sheet").Place;
+		const float left = std::floor(sheet.GetCenter().x) - 56 * Zoom;
+		return {left + cell.x * 16 * Zoom, sheet.Min.y + cell.y * 16 * Zoom};
+	}
+	void ChooseOnSheet(ivec2 from, ivec2 to) { Drag(OnSheet(vec2(from) + 0.5f), OnSheet(vec2(to) + 0.5f)); }
+	void Make(ivec2 from, ivec2 to)
+	{
+		ChooseOnSheet(from, to);
+		Click("Tiles/Auto Tile###make auto tile");
+		Rest();
+	}
+	std::vector<AutoTile> AutoTiles() { return (*Editor->Assets().Load<Texture>(Beach))->Settings.Sheet.AutoTiles; }
+	std::string AroundOf(int frame, size_t autoTile = 0)
+	{
+		const AutoTile shown = AutoTiles().at(autoTile);
+		for (const AutoTileFrame& one : shown.Frames)
+			if (one.Frame == frame)
+				return one.Around;
+		return "none";
+	}
+	std::string Rows(ivec2 low, ivec2 high) // The frames, from above.
+	{
+		std::string out;
+		for (int y = high.y; y >= low.y; y--)
+		{
+			for (int x = low.x; x <= high.x; x++)
+				out += (x > low.x ? " " : "") + (At(x, y) == N ? "." : std::to_string(At(x, y)));
+			out += y > low.y ? "/" : "";
+		}
+		return out;
+	}
+
+	AssetId Beach;
+	float Zoom = 1;
 };
 struct UncutFixture : TileFixture
 {
@@ -478,6 +542,183 @@ TEST_CASE_FIXTURE(TileFixture, "The panel stands where that of the Modelling Mod
 	REQUIRE(book.Find("Tiles/sheet"));
 	CHECK_EQ(book.Find("Viewport/picture")->Place.Min.x, picture.Min.x);
 	CHECK_EQ(book.Find("Tiles/sheet")->Place.Min.x, tiles.Min.x);
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "An auto tile is made by a drag and a click, and every tool paints with it")
+{
+	CHECK_FALSE(Has("Tiles/##edit auto tile"));
+	const size_t before = StepsDone();
+	Make({0, 0}, {2, 2});
+	REQUIRE_EQ(AutoTiles().size(), 1);
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(AutoTiles()[0].Name, "Auto Tile");
+	CHECK_EQ(AroundOf(0), "... .## .##");
+	CHECK_EQ(AroundOf(8), "### ### ###");      // Its number in a sheet of seven columns.
+	CHECK(Has("Tiles/auto tile Auto Tile"));   // In the strip.
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile"); // It is in the hand.
+	CHECK_FALSE(Tools().EditsAutoTile());
+
+	AddMap("Ground");
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "TileMap", "Values": {"Texture": $2}})",
+							 {Tools().Map().ToText(), Beach.ToText()}));
+	Rest();
+	const size_t steps = StepsDone();
+	Drag(CellAt(0, 0), CellAt(2, 0));
+	Drag(CellAt(0, 1), CellAt(2, 1));
+	CHECK_EQ(StepsDone(), steps + 2);
+	Press(ImGuiKey_R);
+	Drag(CellAt(0, 2), CellAt(2, 2));
+	CHECK_EQ(Rows({0, 0}, {2, 2}), "0 1 2/7 8 9/14 15 16");
+	Drag(CellAt(3, 0), CellAt(3, 2));
+	CHECK_EQ(Rows({0, 0}, {3, 2}), "0 1 1 2/7 8 8 9/14 15 15 16");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(Rows({0, 0}, {3, 2}), "0 1 2 ./7 8 9 ./14 15 16 .");
+	// The eraser, Shift and Del leave edges behind as well.
+	HoldChord(ImGuiMod_Shift, true);
+	Drag(CellAt(2, 0), CellAt(2, 2));
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK_EQ(Rows({0, 0}, {2, 2}), "0 2 ./7 9 ./14 16 .");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	// All of it is one area, whichever tiles are in it.
+	Press(ImGuiKey_G);
+	HoldChord(ImGuiMod_Shift, true);
+	ClickCell(1, 1);
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK(Map().IsEmpty());
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+
+	// The picker takes the auto tile from one cell, and tiles as they are from several.
+	ChooseOnSheet({3, 1}, {3, 1});
+	CHECK_EQ(Tools().AutoTile(), "");
+	CHECK_EQ(Tools().Brush().At({0, 0}), 10);
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickCell(1, 2);
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile");
+	Drag(CellAt(0, 2), CellAt(1, 2));
+	HoldChord(ImGuiMod_Ctrl, false);
+	CHECK_EQ(Tools().AutoTile(), "");
+	CHECK(Tools().Brush().Tiles == std::vector<int>{0, 1});
+	Click("Tiles/auto tile Auto Tile");
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile");
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "Where the tiles of an auto tile go on is marked over the sheet")
+{
+	Make({0, 0}, {2, 2});
+	Click("Tiles/##edit auto tile");
+	Rest();
+	CHECK(Tools().EditsAutoTile());
+	const size_t before = StepsDone();
+	// One drag over the upper marks of three tiles is one step.
+	Drag(OnSheet({0.5f, 0.15f}), OnSheet({2.5f, 0.15f}));
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(AroundOf(0), ".## .## .##"); // Its upper right corner was on the way.
+	CHECK_EQ(AroundOf(1), "### ### ###");
+	CHECK_EQ(AroundOf(2), "##. ##. ##.");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	CHECK_EQ(AroundOf(1), "... ### ###");
+	ClickAt(OnSheet({1.15f, 1.15f})); // The upper left corner of the center.
+	Rest();
+	CHECK_EQ(AroundOf(8), ".## ### ###");
+	ClickAt(OnSheet({1.15f, 1.15f}));
+	Rest();
+	CHECK_EQ(AroundOf(8), "### ### ###");
+
+	// Esc leaves everything as it was.
+	const size_t steps = StepsDone();
+	MoveTo(OnSheet({1.5f, 1.15f}));
+	Button(true);
+	MoveTo(OnSheet({2.5f, 1.15f}));
+	Press(ImGuiKey_Escape);
+	Button(false);
+	Rest();
+	CHECK_EQ(StepsDone(), steps);
+	CHECK_EQ(AroundOf(8), "### ### ###");
+
+	// Tiles that are not in it are added by a click or a drag, and Shift takes them out.
+	ClickAt(OnSheet({4.5f, 1.5f}));
+	Rest();
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 10);
+	CHECK_NE(AroundOf(11), "none");
+	HoldChord(ImGuiMod_Shift, true);
+	Drag(OnSheet({4.5f, 1.5f}), OnSheet({2.5f, 1.5f}));
+	HoldChord(ImGuiMod_Shift, false);
+	Rest();
+	CHECK_EQ(AroundOf(11), "none");
+	CHECK_EQ(AroundOf(9), "none");
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 8);
+	// Or Del, those that were clicked in their centers.
+	ClickAt(OnSheet({0.5f, 0.5f}));
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickAt(OnSheet({1.5f, 0.5f}));
+	HoldChord(ImGuiMod_Ctrl, false);
+	MoveTo(OnSheet({6.5f, 1.5f}));
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 6);
+	CHECK_EQ(AroundOf(0), "none");
+	CHECK_EQ(Tree(), "");
+
+	Click("Tiles/##edit auto tile");
+	Rest();
+	CHECK_FALSE(Tools().EditsAutoTile());
+	ChooseOnSheet({1, 1}, {1, 1}); // Tiles are chosen again.
+	CHECK_EQ(Tools().Brush().At({0, 0}), 8);
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "Auto tiles are named, joined and removed in the panel")
+{
+	Make({0, 0}, {2, 2});
+	Make({3, 0}, {5, 2});
+	REQUIRE_EQ(AutoTiles().size(), 2);
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile 2");
+	Click("Tiles/##edit auto tile");
+	Rest();
+	const auto type = [&](const char* row, const char* text)
+	{
+		DoubleClick(row);
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Type(text);
+		Press(ImGuiKey_Enter);
+		Rest();
+	};
+	type("Tiles/###Name", "Auto Tile"); // There is one.
+	CHECK_EQ(AutoTiles()[1].Name, "Auto Tile 2");
+	type("Tiles/###Name", "Sand");
+	CHECK_EQ(AutoTiles()[1].Name, "Sand");
+	CHECK_EQ(Tools().AutoTile(), "Sand");
+	Click("Tiles/###Joins Auto Tile");
+	Rest();
+	CHECK(AutoTiles()[1].JoinsWith == std::vector<std::string>{"Auto Tile"});
+	ClickAt(OnSheet({4.5f, 1.5f}));
+	type("Tiles/###Weight", "3");
+	CHECK_EQ(AutoTiles()[1].Frames[4].Weight, 3);
+	CHECK_EQ(AutoTiles()[1].Frames[0].Weight, 1);
+
+	// The other one is renamed and removed, and what this one says about it goes along.
+	Click("Tiles/auto tile Auto Tile");
+	Rest();
+	CHECK(Tools().EditsAutoTile());
+	type("Tiles/###Name", "Grass");
+	CHECK(AutoTiles()[1].JoinsWith == std::vector<std::string>{"Grass"});
+	Click("Tiles/auto tile Grass", 1);
+	Rest();
+	Click("Remove");
+	Rest();
+	REQUIRE_EQ(AutoTiles().size(), 1);
+	CHECK_EQ(AutoTiles()[0].Name, "Sand");
+	CHECK(AutoTiles()[0].JoinsWith.empty());
+	CHECK_EQ(Tools().AutoTile(), "");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(AutoTiles().size(), 2);
+	// A sheet that has some is ready to be painted with the first of them.
+	Tools().SetSheet({});
+	Rest();
+	CHECK_EQ(Tools().AutoTile(), "");
+	Tools().SetSheet(Beach);
+	Rest();
+	CHECK_EQ(Tools().AutoTile(), "Grass");
 }
 
 TEST_CASE_FIXTURE(TileFixture, "While a game is played nothing is painted")

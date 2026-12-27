@@ -1,10 +1,12 @@
 #include "Engine/Script/ScriptGame.h"
 
 #include "Engine/Animation/Animator.h"
+#include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Text.h"
 #include "Engine/Interface/InterfacePlay.h"
+#include "Engine/Render/SpriteShape.h"
 #include "Engine/Script/ScriptEvents.h"
 #include "Engine/Script/ScriptMessage.h"
 #include "Engine/World/Scene.h"
@@ -1236,6 +1238,17 @@ void ScriptGame::RemoveScript(Entity entity, std::string_view name)
 					return;
 				}
 		}
+}
+
+const ScriptGame::TileSheet& ScriptGame::TilesOf(AssetId texture)
+{
+	if (std::exchange(m_TileSheetsRevision, Assets().Revision()) != Assets().Revision())
+		m_TileSheets.clear();
+	const auto [found, isNew] = m_TileSheets.try_emplace(texture);
+	if (isNew && texture)
+		if (const Result<std::shared_ptr<const Texture>> loaded = Assets().Load<Texture>(texture))
+			found->second = {ShownShape(ShapesOf(**loaded), 0).Size, AutoTileRules((*loaded)->Settings.Sheet)};
+	return found->second;
 }
 
 EntityId ScriptGame::NewId()

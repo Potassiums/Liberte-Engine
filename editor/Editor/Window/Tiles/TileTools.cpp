@@ -57,7 +57,11 @@ bool TileTools::IsInUse() const
 
 const char* TileTools::Help() const
 {
-	return IsInUse() ? "Ctrl: take tiles from the map     Shift: erase     X, Y: flip     Z: turn" : "";
+	if (!IsInUse())
+		return "";
+	if (EditsAutoTile())
+		return "Drag over the marks: where the tile continues     Center: choose     Shift: remove from the auto tile";
+	return "Ctrl: take tiles from the map     Shift: erase     X, Y: flip     Z: turn";
 }
 
 void TileTools::Take(TileBrush brush)
@@ -65,6 +69,29 @@ void TileTools::Take(TileBrush brush)
 	if (m_Tool == TileToolId::Eraser || m_Tool == TileToolId::Picker)
 		m_Tool = TileToolId::Brush;
 	m_Brush = std::move(brush);
+	m_AutoTile.clear();
+}
+
+void TileTools::TakeAutoTile(std::string name)
+{
+	if (m_Tool == TileToolId::Eraser || m_Tool == TileToolId::Picker)
+		m_Tool = TileToolId::Brush;
+	m_AutoTile = std::move(name);
+}
+
+TileBrush TileTools::Hand() const
+{
+	const int autoTile = m_AutoTile.empty() ? AutoTileRules::None : Rules().Find(m_AutoTile);
+	return autoTile == AutoTileRules::None ? m_Brush
+										   : TileBrush{.Size = ivec2(1), .Tiles = {AutoTileRules::Choice(autoTile)}};
+}
+
+const TileMap& TileTools::MapNow() const
+{
+	static const TileMap s_None;
+	const World& world = m_Workspace.Edited.Scene();
+	const EntityId map = Map();
+	return map ? *world.TryGet<TileMap>(world.Find(map)) : s_None;
 }
 
 void TileTools::Turn(int quarters)
@@ -160,10 +187,15 @@ void TileTools::Update()
 			break;
 		}
 	const AssetId sheet = Sheet();
-	if (std::exchange(m_Looked, sheet) == sheet && !isOld)
+	const bool isOther = std::exchange(m_Looked, sheet) != sheet;
+	if (!isOther && !isOld)
 		return;
-	// What is in the hand may not be in another sheet.
+	// What is in the hand may not be in another sheet. Of one with auto tiles these are what is painted most.
 	const SheetShape& shape = m_Workspace.Edited.Shapes().SheetOf(sheet);
+	if (isOther)
+		m_AutoTile = shape.Sheet.AutoTiles.empty() ? "" : shape.Sheet.AutoTiles.front().Name;
+	else if (shape.AutoTiles.Find(m_AutoTile) == AutoTileRules::None)
+		m_AutoTile.clear();
 	const int count = shape.IsPlain() ? 1 : static_cast<int>(shape.Frames.size());
 	if (std::ranges::any_of(
 			m_Brush.Tiles, [&](int tile) { return tile != Tile::Nothing && Tile::Unpack(tile).Frame >= count; }))
@@ -217,7 +249,7 @@ bool TileTools::Erases() const
 
 TileBrush TileTools::BrushOf(TileToolId tool) const
 {
-	return tool == TileToolId::Eraser || tool == TileToolId::Picker ? TileBrush() : m_Brush;
+	return tool == TileToolId::Eraser || tool == TileToolId::Picker ? TileBrush() : Hand();
 }
 
 TileTools::Plane TileTools::PlaneNow() const
@@ -341,11 +373,15 @@ void TileTools::EndStroke()
 
 void TileTools::Pick(ivec2 from, ivec2 to)
 {
-	const World& world = m_Workspace.Edited.Scene();
-	const EntityId map = Map();
-	if (!map)
+	const TileMap& map = MapNow();
+	// Of a single cell the auto tile is meant, and of several what is there.
+	if (const int autoTile = from == to ? Rules().Of(map.At(from)) : AutoTileRules::None;
+		autoTile != AutoTileRules::None)
+	{
+		TakeAutoTile(Rules().NameOf(autoTile));
 		return;
-	Result<TileBrush> picked = PickTiles(*world.TryGet<TileMap>(world.Find(map)), from, to);
+	}
+	Result<TileBrush> picked = PickTiles(map, from, to);
 	if (!picked)
 		m_Workspace.Say(Sentence(picked.GetError().Message), LogLevel::Warning);
 	else if (picked->IsEmpty()) // To paint with nothing is to erase.
@@ -356,40 +392,38 @@ void TileTools::Pick(ivec2 from, ivec2 to)
 
 void TileTools::FillArea(ivec2 cell, bool erases)
 {
-	const World& world = m_Workspace.Edited.Scene();
-	const EntityId id = Map();
-	const TileMap none;
-	const TileMap& map = id ? *world.TryGet<TileMap>(world.Find(id)) : none;
 	const char* label = LabelOf(TileToolId::Fill, erases);
-	const Result<std::vector<ivec2>> area = AreaAround(map, cell);
+	const Result<std::vector<ivec2>> area = AreaAround(MapNow(), cell, Rules());
+	const TileBrush hand = Hand();
 	if (!area)
 		m_Workspace.Say(Sentence(area.GetError().Message), LogLevel::Warning);
-	else if (erases || m_Brush.IsOne())
+	else if (erases || hand.IsOne())
 	{
 		if (HasMap(label))
-			PutOne("TileMap.Flood", Json::MakeObject({{"At", ToCell(cell)}}),
-				erases ? Tile::Nothing : m_Brush.At({0, 0}), label);
+			PutOne("TileMap.Flood", Json::MakeObject({{"At", ToCell(cell)}}), erases ? Tile::Nothing : hand.At({0, 0}),
+				label);
 	}
 	else
-		Put(FillCells(m_Brush, *area, m_Brush.CornerAt(cell), false), label);
+		Put(FillCells(hand, *area, hand.CornerAt(cell), false), label);
 }
 
 void TileTools::FillRectangle(ivec2 from, ivec2 to, bool erases)
 {
 	const ivec2 low = glm::min(from, to), size = glm::max(from, to) - low + 1;
 	const char* label = LabelOf(TileToolId::Rectangle, erases);
+	const TileBrush hand = Hand();
 	if (int64_t(size.x) * size.y > s_MostCellsAtOnce)
 		m_Workspace.Say(std::format("{} x {} cells are more than the {} that can be filled at once", size.x, size.y,
 							s_MostCellsAtOnce),
 			LogLevel::Warning);
-	else if (erases || m_Brush.IsOne())
+	else if (erases || hand.IsOne())
 	{
 		if (HasMap(label))
 			PutOne("TileMap.Fill", Json::MakeObject({{"From", ToCell(from)}, {"To", ToCell(to)}}),
-				erases ? Tile::Nothing : m_Brush.At({0, 0}), label);
+				erases ? Tile::Nothing : hand.At({0, 0}), label);
 	}
 	else
-		Put(FillCells(m_Brush, CellsBetween(from, to), low, false), label);
+		Put(FillCells(hand, CellsBetween(from, to), low, false), label);
 }
 
 // --- the commands ---
@@ -420,6 +454,12 @@ bool TileTools::HasMap(const char* label)
 bool TileTools::PutOne(const char* command, Json arguments, int tile, const char* label)
 {
 	arguments.Set("Entity", m_Map.ToText());
+	const RunOptions options{.MergeKey = m_Workspace.DragKey(), .Label = label};
+	if (tile < Tile::Nothing)
+	{
+		arguments.Set("AutoTile", m_AutoTile);
+		return m_Workspace.Run(command, arguments, options).has_value();
+	}
 	const Tile shown = tile == Tile::Nothing ? Tile{.Frame = Tile::Nothing} : Tile::Unpack(tile);
 	arguments.Set("Frame", shown.Frame);
 	if (shown.IsFlippedX)
@@ -428,7 +468,7 @@ bool TileTools::PutOne(const char* command, Json arguments, int tile, const char
 		arguments.Set("IsFlippedY", true);
 	if (shown.IsTurned)
 		arguments.Set("IsTurned", true);
-	return m_Workspace.Run(command, arguments, {.MergeKey = m_Workspace.DragKey(), .Label = label}).has_value();
+	return m_Workspace.Run(command, arguments, options).has_value();
 }
 
 bool TileTools::Put(const CellTiles& tiles, const char* label)
@@ -554,29 +594,38 @@ void TileTools::DrawBrush(ImDrawList* list, const Look& look, const Plane& plane
 		const Result<std::shared_ptr<const Texture>> texture = session.Assets().Load<Texture>(sheetId);
 		const ImTextureID picture =
 			m_Workspace.Sheets().Find(sheetId, texture && (*texture)->Settings.Filter == TextureFilter::Smooth);
-		for (int y = 0; y < size.y && picture != ImTextureID_Invalid; y++)
+		const TileBrush hand = Hand();
+		CellTiles tiles;
+		for (int y = 0; y < size.y; y++)
 			for (int x = 0; x < size.x; x++)
 			{
-				const int number = tool == TileToolId::Fill                        ? m_Brush.At((m_Brush.Size - 1) / 2)
-								   : tool == TileToolId::Rectangle && !isRectangle ? m_Brush.At({0, 0})
+				const int number = tool == TileToolId::Fill                        ? hand.At((hand.Size - 1) / 2)
+								   : tool == TileToolId::Rectangle && !isRectangle ? hand.At({0, 0})
 																				   : brush.At({x, y});
-				if (number == Tile::Nothing)
-					continue;
-				const Tile tile = Tile::Unpack(number);
-				const std::optional<SpriteFrame> frame = sheet.Sheet.FrameAt(tile.Frame, sheet.Picture);
-				ImVec2 places[4];
-				const vec2 at(low + ivec2(x, y));
-				if (!frame || !cornersOf(at, at + 1.0f, places))
-					continue;
-				const auto within = [&](vec2 place)
-				{
-					const vec2 part = PlaceInFrame(tile, place),
-							   pixel = frame->At + vec2(part.x, 1 - part.y) * frame->Size;
-					return ImVec2(pixel.x / float(sheet.Picture.x), pixel.y / float(sheet.Picture.y));
-				};
-				list->AddImageQuad(ImTextureRef(picture), places[0], places[1], places[2], places[3], within({0, 0}),
-					within({1, 0}), within({1, 1}), within({0, 1}), color);
+				if (number != Tile::Nothing)
+					tiles.push_back({low + ivec2(x, y), number});
 			}
+		if (hand.At({0, 0}) < Tile::Nothing) // With those beside it, which change as well.
+		{
+			tiles = sheet.AutoTiles.Choose(MapNow(), tiles);
+			if (tool == TileToolId::Fill) // Nobody knows yet what is beside the area.
+				tiles.resize(1);
+		}
+		for (const auto& [cell, number] : tiles)
+		{
+			const Tile tile = Tile::Unpack(number);
+			const std::optional<SpriteFrame> frame = sheet.Sheet.FrameAt(tile.Frame, sheet.Picture);
+			ImVec2 places[4];
+			if (!frame || picture == ImTextureID_Invalid || !cornersOf(vec2(cell), vec2(cell + 1), places))
+				continue;
+			const auto within = [&](vec2 place)
+			{
+				const vec2 part = PlaceInFrame(tile, place), pixel = frame->At + vec2(part.x, 1 - part.y) * frame->Size;
+				return ImVec2(pixel.x / float(sheet.Picture.x), pixel.y / float(sheet.Picture.y));
+			};
+			list->AddImageQuad(ImTextureRef(picture), places[0], places[1], places[2], places[3], within({0, 0}),
+				within({1, 0}), within({1, 1}), within({0, 1}), color);
+		}
 	}
 
 	ImVec2 around[4];

@@ -1,4 +1,5 @@
 // What the editor's window is made of, drawn into a texture.
+#include "AutoTilePicture.h"
 #include "Editor/CountedAssets.h"
 #include "Editor/WalkingGraph.h"
 #include "Editor/Window/InterfaceRenderer.h"
@@ -1612,6 +1613,86 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	stage.ClickAt({sheet.GetCenter().x, sheet.Min.y + 25});
 	stage.MoveTo({sheet.GetCenter().x, sheet.Max.y - 40});
 	CHECK(Tests::CheckAgainstReference("WindowSheet", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Two auto tiles with a level that is painted with them, and the sheet while one is edited")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	// Grass with all 47 tiles, and stone with nine and two more for its center.
+	constexpr uint32_t Size = 16, Columns = 12;
+	const std::vector<uint8_t> grass = Tests::AllLooks(), stone = Tests::BlockLooks();
+	const Tests::AutoTileLook gray{.Fill = {120, 124, 134, 255}, .Edge = {70, 72, 84, 255}, .Uneven = 5};
+	Image picture(Columns * Size, 7 * Size);
+	Json grassFrames = Json::MakeArray(), stoneFrames = Json::MakeArray();
+	for (uint32_t i = 0; i < grass.size(); i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i % Columns, i / Columns) * Size, Size, grass[i]);
+		grassFrames.Append(i);
+	}
+	for (uint32_t i = 0; i < 11; i++)
+	{
+		const uvec2 cell(i < 9 ? i % 3 : i - 6, 4 + (i < 9 ? i / 3 : 1));
+		Tests::DrawAutoTile(picture, cell * Size, Size, i < 9 ? stone[i] : uint8_t(TileSide::All), gray);
+		for (uint32_t y = 4; i >= 9 && y < 12; y++) // A crack.
+			picture.At(cell.x * Size + (i == 9 ? y : 15 - y), cell.y * Size + y)[0] = 40;
+		stoneFrames.Append(cell.y * Columns + cell.x);
+	}
+	const std::string source = PathToUtf8(stage.Folder / "Meadow.png");
+	REQUIRE(SavePng(stage.Folder / "Meadow.png", picture).IsOk());
+	stage.Run("Asset.Import", WriteJson(Json::MakeObject({{"Files", Json::MakeArray({source})}})));
+	const AssetId sheet = stage.Editor->Assets().FindFile("Meadow.png")->Id;
+	stage.Run("Asset.Set", WriteJson(Json::MakeObject({{"Asset", sheet.ToText()},
+							   {"Values", *ReadJson(R"({"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16,
+		"Filter": "Pixelated"})")}})));
+	const auto add = [&](const char* name, const Json& frames)
+	{
+		const Json made = stage.Run("Sheet.AddAutoTile",
+			WriteJson(Json::MakeObject({{"Texture", sheet.ToText()}, {"Name", name}, {"Frames", frames}})));
+		CHECK(made.Find("IsSure")->AsBool());
+	};
+	add("Grass", grassFrames);
+	add("Stone", stoneFrames);
+
+	stage.Press(ImGuiMod_Shift | ImGuiKey_4);
+	stage.Rest();
+	const auto at = [&](float x, float y)
+	{
+		const ImRect seenIn = stage.Item("Viewport/picture").Place;
+		const ViewPicture seen{stage.Editor->View().Eye({}), {seenIn.GetWidth(), seenIn.GetHeight()}};
+		const std::optional<vec2> point = seen.PointOf({x + 0.5f, y + 0.5f, 0});
+		REQUIRE(point);
+		return ImVec2(seenIn.Min.x + point->x, seenIn.Min.y + point->y);
+	};
+	stage.Shared().TilePainter().SetSheet(sheet);
+	stage.Rest();
+	const auto fill = [&](float left, float low, float right, float high)
+	{
+		stage.Press(ImGuiKey_R);
+		stage.Drag(at(left, low), at(right, high));
+	};
+	CHECK_EQ(stage.Shared().TilePainter().AutoTile(), "Grass");
+	fill(-7, -4, 5, -2);
+	fill(-7, -1, -5, 1);
+	fill(-1, 1, 2, 1);
+	fill(0, 2, 0, 2);
+	stage.Press(ImGuiKey_E);
+	stage.Drag(at(-3, -3), at(-1, -3)); // A tunnel with a way in.
+	stage.Click("Tiles/auto tile Stone");
+	fill(3, -1, 5, 2);
+	stage.Press(ImGuiKey_B);
+	stage.Drag(at(-4, -1), at(-3, -1));
+	CHECK(Tests::CheckAgainstReference("WindowAutoTiles", stage.Picture()) == "");
+
+	stage.Click("Tiles/auto tile Grass");
+	stage.Click("Tiles/##edit auto tile");
+	stage.Rest();
+	const ImRect paper = stage.Item("Tiles/sheet").Place; // Closer, so that the marks are seen.
+	for (int i = 0; i < 2; i++)
+		stage.Wheel({paper.Min.x + paper.GetWidth() * 0.3f, paper.Min.y + paper.GetHeight() * 0.4f}, 1);
+	CHECK(Tests::CheckAgainstReference("WindowAutoTileEdited", stage.Picture()) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }
 

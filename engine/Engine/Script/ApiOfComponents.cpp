@@ -14,6 +14,7 @@
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <span>
 
@@ -400,24 +401,51 @@ void AddComponentApi(ApiBuilder& api)
 			const int tile = self->At(CellOf(x, y));
 			return tile == Tile::Nothing ? std::nullopt : std::optional(Tile::Unpack(tile).Frame);
 		});
-	api.Function("Put", {"x", "y", "tile"}, "Puts a picture into a cell, by its number from 0. Nil empties it.",
-		[](PartOf<TileMap> self, int x, int y, std::optional<int> tile)
+	api.Function("Put", {"x", "y", "tile"},
+		"Puts a picture into a cell, by its number from 0, or an auto tile of the texture's Sheet, by its name. Nil "
+		"empties it. The edges of auto tiles beside it follow, but not when a number is put there.",
+		[](ScriptCall& call, PartOf<TileMap> self, int x, int y, std::optional<LuaAnything> tile)
 		{
-			if (tile && (*tile < 0 || *tile >= Tile::MostFrames))
-				FailScript(std::format("there is no picture {}: they are counted from 0", *tile));
-			self->Put(CellOf(x, y), tile.value_or(Tile::Nothing));
-			if (!tile)
+			const ivec2 cell = CellOf(x, y);
+			const AutoTileRules& rules = call.Game().TilesOf(self->Texture).Rules;
+			int number = Tile::Nothing;
+			if (tile && Detail::LuaType<std::string>::Is(call.L, tile->Index))
+			{
+				const std::string name = Detail::LuaType<std::string>::Get(call.L, tile->Index, {"tile"});
+				const int found = rules.Find(name);
+				if (found == AutoTileRules::None)
+					FailScript(std::format("the Sheet of its texture has no auto tile named \"{}\"", name));
+				number = AutoTileRules::Choice(found);
+			}
+			else if (tile)
+			{
+				if (!Detail::LuaType<int>::Is(call.L, tile->Index))
+					FailScript(std::format("tile is {}, not a number from 0, the name of an auto tile or nil",
+						DescribeAt(call.L, tile->Index)));
+				number = Detail::LuaType<int>::Get(call.L, tile->Index, {"tile"});
+				if (number < 0 || number >= Tile::MostFrames)
+					FailScript(std::format("there is no picture {}: they are counted from 0", number));
+			}
+			for (const auto& [place, now] : rules.Choose(*self.Is, std::array{CellTile(cell, number)}))
+				self->Put(place, now);
+			if (number == Tile::Nothing)
 				self->DropEmpty();
+		});
+	api.Function("GetAutoTile", {"x", "y"}, "The name of the auto tile that a cell belongs to, or nil if it is none.",
+		[](ScriptCall& call, PartOf<TileMap> self, int x, int y) -> std::optional<std::string>
+		{
+			const AutoTileRules& rules = call.Game().TilesOf(self->Texture).Rules;
+			const int found = rules.Of(self->At(CellOf(x, y)));
+			return found == AutoTileRules::None ? std::nullopt : std::optional(rules.NameOf(found));
 		});
 	api.Function("CellAt", {"place"}, "The two numbers of the cell in which a place in the world lies.",
 		   [](ScriptCall& call, LuaPart* self, const vec3& place)
 		   {
-			   const ScriptGame& game = call.Game();
+			   ScriptGame& game = call.Game();
 			   const TileMap* map = game.Content().TryGet<TileMap>(self->At);
 			   if (!map)
 				   FailScript("it is no TileMap");
-			   const Result<std::shared_ptr<const Texture>> texture = game.Assets().Load<Texture>(map->Texture);
-			   const vec2 size = CellSizeOf(*map, texture ? ShownShape(ShapesOf(**texture), 0) : FrameShape());
+			   const vec2 size = CellSizeOf(*map, {.Size = game.TilesOf(map->Texture).FirstFrame});
 			   const vec3 local = vec3(glm::inverse(WorldMatrix(game.Content(), self->At)) * vec4(place, 1));
 			   lua_pushinteger(call.L, static_cast<lua_Integer>(std::floor(local.x / size.x)));
 			   lua_pushinteger(call.L, static_cast<lua_Integer>(std::floor(local.y / size.y)));

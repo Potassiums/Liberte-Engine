@@ -2,6 +2,7 @@
 
 #include "Editor/Commands/Answers.h"
 #include "Editor/Session.h"
+#include "Editor/Tiles/AutoTileFinder.h"
 #include "Editor/Tiles/TileBrush.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Text.h"
@@ -37,22 +38,26 @@ void Describe(StructBuilder<Cell>& type)
 
 struct TileFields
 {
+	static constexpr int NotGiven = Tile::Nothing - 1;
+
 	EntityId Entity;
-	int Frame = 0;
+	int Frame = NotGiven;
+	std::string AutoTile;
 	bool IsFlippedX = false;
 	bool IsFlippedY = false;
 	bool IsTurned = false;
-
-	int Pack() const { return Frame < 0 ? Tile::Nothing : Tile{Frame, IsFlippedX, IsFlippedY, IsTurned}.Pack(); }
 };
 template <class T>
 void DescribeTile(StructBuilder<T>& type)
 {
 	type.Field("Frame", static_cast<int T::*>(&TileFields::Frame),
-		{.Note = "Its number in the Sheet of the map's texture. -1: nothing, so what is there is taken away",
-			.Min = Tile::Nothing,
-			.Max = Tile::MostFrames - 1,
-			.IsRequired = true});
+		{.Note = "Its number in the Sheet of the map's texture. -1: nothing, so what is there is removed. -2: AutoTile "
+				 "says what",
+			.Min = TileFields::NotGiven,
+			.Max = Tile::MostFrames - 1});
+	type.Field("AutoTile", static_cast<std::string T::*>(&TileFields::AutoTile),
+		{.Note = "In place of a Frame: the name of one of the Sheet's AutoTiles. Its edges, corners and centers are "
+				 "chosen by what is around each cell"});
 	type.Field("IsFlippedX", static_cast<bool T::*>(&TileFields::IsFlippedX));
 	type.Field("IsFlippedY", static_cast<bool T::*>(&TileFields::IsFlippedY));
 	type.Field("IsTurned", static_cast<bool T::*>(&TileFields::IsTurned),
@@ -121,8 +126,8 @@ void Describe(StructBuilder<WriteArguments>& type)
 			.IsRequired = true});
 	type.Field("Legend", &WriteArguments::Legend,
 		{.Note =
-				"What each letter stands for, a frame's number or a tile that is flipped or turned: {\"#\": 12, \"/\": "
-				"{\"Frame\": 3, \"IsFlippedX\": true}}",
+				"What each letter stands for, a frame's number, the name of an auto tile, or a tile that is flipped or "
+				"turned: {\"#\": 12, \"g\": \"Grass\", \"/\": {\"Frame\": 3, \"IsFlippedX\": true}}",
 			.IsRequired = true});
 }
 
@@ -132,6 +137,7 @@ struct ReadArguments
 	Cell At;
 	int Width = 0;
 	int Height = 0;
+	bool AutoTiles = false;
 };
 void Describe(StructBuilder<ReadArguments>& type)
 {
@@ -141,6 +147,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 	type.Field("Width", &ReadArguments::Width,
 		{.Note = "In cells. Without Width and Height all of the map is read, wherever it is", .Min = 0});
 	type.Field("Height", &ReadArguments::Height, {.Note = "In cells, downwards", .Min = 0});
+	type.Field("AutoTiles", &ReadArguments::AutoTiles,
+		{.Note = "True: one letter for all tiles of an auto tile, which the Legend gives by its name"});
 }
 
 struct LegendTile // As TileFields, for one letter.
@@ -176,6 +184,25 @@ void Describe(StructBuilder<CutArguments>& type)
 		{.Note = "What is smaller than this both ways is left out", .Unit = "pixels", .Min = 1});
 	type.Field("Pivot", &CutArguments::Pivot,
 		{.Note = "Of all frames: 0.5, 0 is the middle of the lower side, for figures that stand on the ground"});
+}
+
+struct AutoTileArguments
+{
+	AssetId Texture;
+	std::string Name;
+	std::vector<int> Frames;
+};
+void Describe(StructBuilder<AutoTileArguments>& type)
+{
+	type.Name("AutoTileArguments");
+	type.Field("Texture", &AutoTileArguments::Texture, {.IsRequired = true, .AssetKind = Texture::s_AssetKind});
+	type.Field("Name", &AutoTileArguments::Name,
+		{.Note = "One that the Sheet has already gets these frames in addition", .IsRequired = true});
+	type.Field("Frames", &AutoTileArguments::Frames,
+		{.Note = "The numbers of its tiles in any order, edges, corners, centers and variants. A tile with nothing in "
+				 "it is left out",
+			.Min = 0,
+			.IsRequired = true});
 }
 
 struct DrawnFrame
@@ -261,9 +288,51 @@ Result<void> CheckTile(Session& session, const TileMap& map, int tile)
 	return CheckFrame(sheet.Frames, Tile::Unpack(tile).Frame, session.Assets().Find(map.Texture)->Name);
 }
 
-Result<Json> Put(EditContext& edit, EntityId entity, const Tiles& tiles)
+// As AutoTileRules::Choose takes it.
+Result<int> ReadAutoTile(Session& session, const TileMap& map, const std::string& name)
 {
-	const Result<size_t> changed = edit.PutTiles(edit.Scene().Find(entity), tiles);
+	const SpriteSheet& sheet = session.Shapes().SheetOf(map.Texture).Sheet;
+	const auto found = std::ranges::find(sheet.AutoTiles, name, &AutoTile::Name);
+	if (found == sheet.AutoTiles.end())
+	{
+		std::string names;
+		for (const AutoTile& tile : sheet.AutoTiles)
+			names += (names.empty() ? "" : ", ") + tile.Name;
+		return Error{std::format("the Sheet of the map's texture has no auto tile named \"{}\". {}", name,
+			names.empty() ? "Sheet.AddAutoTile makes one" : "It has: " + names)};
+	}
+	if (found->Frames.empty())
+		return Error{std::format("the auto tile \"{}\" has no Frames", name)};
+	for (const AutoTileFrame& frame : found->Frames)
+		if (const Result<void> good = CheckTile(session, map, frame.Frame); !good)
+			return Error{std::format("the auto tile \"{}\" cannot be used: {}", name, good.GetError().Message)};
+	return AutoTileRules::Choice(static_cast<int>(found - sheet.AutoTiles.begin()));
+}
+
+Result<int> ReadTile(Session& session, const TileMap& map, const TileFields& fields)
+{
+	if ((fields.Frame == TileFields::NotGiven) == fields.AutoTile.empty())
+		return Error{"one of Frame and AutoTile is needed, and not both"};
+	if (!fields.AutoTile.empty())
+	{
+		if (fields.IsFlippedX || fields.IsFlippedY || fields.IsTurned)
+			return Error{"an AutoTile chooses its frames itself and cannot be flipped or turned"};
+		return ReadAutoTile(session, map, fields.AutoTile);
+	}
+	const int tile = fields.Frame < 0
+						 ? Tile::Nothing
+						 : Tile{fields.Frame, fields.IsFlippedX, fields.IsFlippedY, fields.IsTurned}.Pack();
+	if (const Result<void> good = CheckTile(session, map, tile); !good)
+		return good.GetError();
+	return tile;
+}
+
+Result<Json> Put(Session& session, EditContext& edit, EntityId id, const Tiles& tiles)
+{
+	const Entity entity = edit.Scene().Find(id);
+	const TileMap& map = *edit.Scene().TryGet<TileMap>(entity);
+	const AutoTileRules& rules = session.Shapes().SheetOf(map.Texture).AutoTiles;
+	const Result<size_t> changed = edit.PutTiles(entity, rules.IsEmpty() ? tiles : rules.Choose(map, tiles));
 	if (!changed)
 		return changed.GetError();
 	return Json::MakeObject({{"Changed", *changed}});
@@ -274,12 +343,13 @@ Result<Json> Paint(Session& session, EditContext& edit, const PaintArguments& ar
 	const Result<const TileMap*> map = MapOf(edit.Scene(), arguments.Entity);
 	if (!map)
 		return map.GetError();
-	if (const Result<void> good = CheckTile(session, **map, arguments.Pack()); !good)
-		return good.GetError();
+	const Result<int> tile = ReadTile(session, **map, arguments);
+	if (!tile)
+		return tile.GetError();
 	Tiles tiles;
 	for (const Cell& cell : arguments.Cells)
-		tiles.push_back({PlaceOf(cell), arguments.Pack()});
-	return Put(edit, arguments.Entity, tiles);
+		tiles.push_back({PlaceOf(cell), *tile});
+	return Put(session, edit, arguments.Entity, tiles);
 }
 
 Result<Json> Fill(Session& session, EditContext& edit, const FillArguments& arguments)
@@ -287,8 +357,9 @@ Result<Json> Fill(Session& session, EditContext& edit, const FillArguments& argu
 	const Result<const TileMap*> map = MapOf(edit.Scene(), arguments.Entity);
 	if (!map)
 		return map.GetError();
-	if (const Result<void> good = CheckTile(session, **map, arguments.Pack()); !good)
-		return good.GetError();
+	const Result<int> tile = ReadTile(session, **map, arguments);
+	if (!tile)
+		return tile.GetError();
 	const ivec2 first = glm::min(PlaceOf(arguments.From), PlaceOf(arguments.To));
 	const ivec2 last = glm::max(PlaceOf(arguments.From), PlaceOf(arguments.To));
 	const int64_t width = last.x - first.x + 1, height = last.y - first.y + 1;
@@ -298,8 +369,8 @@ Result<Json> Fill(Session& session, EditContext& edit, const FillArguments& argu
 	Tiles tiles;
 	for (int y = first.y; y <= last.y; y++)
 		for (int x = first.x; x <= last.x; x++)
-			tiles.push_back({ivec2(x, y), arguments.Pack()});
-	return Put(edit, arguments.Entity, tiles);
+			tiles.push_back({ivec2(x, y), *tile});
+	return Put(session, edit, arguments.Entity, tiles);
 }
 
 Result<Json> Flood(Session& session, EditContext& edit, const FloodArguments& arguments)
@@ -308,16 +379,17 @@ Result<Json> Flood(Session& session, EditContext& edit, const FloodArguments& ar
 	if (!found)
 		return found.GetError();
 	const TileMap& map = **found;
-	if (const Result<void> good = CheckTile(session, map, arguments.Pack()); !good)
-		return good.GetError();
+	const Result<int> tile = ReadTile(session, map, arguments);
+	if (!tile)
+		return tile.GetError();
 	const ivec2 start = PlaceOf(arguments.At);
-	const Result<std::vector<ivec2>> area = AreaAround(map, start);
+	const Result<std::vector<ivec2>> area = AreaAround(map, start, session.Shapes().SheetOf(map.Texture).AutoTiles);
 	if (!area)
 		return Error{area.GetError().Message + ". TileMap.Fill fills a rectangle"};
 	Tiles tiles;
 	for (const ivec2 cell : *area)
-		tiles.push_back({cell, arguments.Pack()});
-	return Put(edit, arguments.Entity, tiles);
+		tiles.push_back({cell, *tile});
+	return Put(session, edit, arguments.Entity, tiles);
 }
 
 // The text has been checked: it came from JSON.
@@ -341,6 +413,14 @@ Result<std::map<std::string, int>> ReadLegend(Session& session, const TileMap& m
 	{
 		if (LettersOf(letter).size() != 1 || letter == " ")
 			return Error{std::format("Legend names \"{}\", but each of its names is one letter and no space", letter)};
+		if (meaning.IsString())
+		{
+			const Result<int> tile = ReadAutoTile(session, map, meaning.AsString());
+			if (!tile)
+				return Error{std::format("Legend.{}: {}", letter, tile.GetError().Message)};
+			tiles[letter] = *tile;
+			continue;
+		}
 		const Json whole = meaning.IsObject() ? meaning : Json::MakeObject({{"Frame", meaning}});
 		LegendTile tile;
 		if (const Result<void> good = FromJson(TypeOf<LegendTile>(), &tile, whole, "Legend." + letter); !good)
@@ -377,7 +457,7 @@ Result<Json> Write(Session& session, EditContext& edit, const WriteArguments& ar
 				{PlaceOf(arguments.At) + ivec2(static_cast<int>(column), -static_cast<int>(row)), found->second});
 		}
 	}
-	return Put(edit, arguments.Entity, tiles);
+	return Put(session, edit, arguments.Entity, tiles);
 }
 
 // Letters that can be told apart and need no \ in JSON: first those one sees best, then more than any map needs.
@@ -426,6 +506,7 @@ Result<Json> ReadMap(Session& session, const ReadArguments& arguments)
 								 "Width and Height read a part",
 			width, height, corner.x, corner.y, s_MostCellsRead)};
 
+	const AutoTileRules rules = arguments.AutoTiles ? session.Shapes().SheetOf(map.Texture).AutoTiles : AutoTileRules();
 	std::map<int, std::string> letters{{Tile::Nothing, "."}};
 	Json rows = Json::MakeArray(), legend = Json::MakeObject();
 	for (int64_t row = 0; row < height; row++)
@@ -433,15 +514,20 @@ Result<Json> ReadMap(Session& session, const ReadArguments& arguments)
 		std::string text;
 		for (int64_t column = 0; column < width; column++)
 		{
-			const int packed = map.At(corner + ivec2(column, -row));
+			int packed = map.At(corner + ivec2(column, -row));
+			if (const int autoTile = rules.Of(packed); autoTile != AutoTileRules::None)
+				packed = AutoTileRules::Choice(autoTile);
 			const auto [letter, isNew] = letters.try_emplace(packed);
 			if (isNew)
 			{
 				letter->second = LetterOf(letters.size() - 2);
-				const Tile tile = Tile::Unpack(packed);
-				Json meaning = tile.Frame;
-				if (packed != tile.Frame)
+				Json meaning;
+				if (packed < Tile::Nothing)
+					meaning = rules.NameOf(AutoTileRules::Choice(packed));
+				else if (const Tile tile = Tile::Unpack(packed); packed != tile.Frame)
 					meaning = ToJson(LegendTile{tile.Frame, tile.IsFlippedX, tile.IsFlippedY, tile.IsTurned});
+				else
+					meaning = tile.Frame;
 				legend.AsObject().push_back({letter->second, std::move(meaning)}); // Set would look for it first.
 			}
 			text += letter->second;
@@ -477,6 +563,84 @@ Result<Json> Cut(EditContext& edit, const CutArguments& arguments)
 	if (!good)
 		return good.GetError();
 	return Json::MakeObject({{"Count", count}});
+}
+
+Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
+{
+	const Result<std::shared_ptr<const Texture>> texture = edit.Assets().Load<Texture>(arguments.Texture);
+	if (!texture)
+		return texture.GetError();
+	const std::string& name = edit.Assets().Find(arguments.Texture)->Name;
+	if ((*texture)->IsHdr())
+		return Error{std::format("the texture '{}' has no Sheet", name)};
+	const Image& picture = (*texture)->Picture;
+	SpriteSheet sheet = (*texture)->Settings.Sheet;
+	std::vector<int> frames;
+	const auto isGiven = [&](int frame) { return std::ranges::find(frames, frame) != frames.end(); };
+	for (const int frame : arguments.Frames)
+		if (!sheet.FrameAt(frame, (*texture)->Size()))
+			return Error{std::format("the texture '{}' has no frame {}. By its Sheet it has {}, counted from 0", name,
+				frame, sheet.CountFrames((*texture)->Size()))};
+		else if (!isGiven(frame))
+			frames.push_back(frame);
+	if (frames.size() > s_MostAutoTileFrames)
+		return Error{std::format(
+			"{} frames are more than the {} that can be added at once", frames.size(), s_MostAutoTileFrames)};
+	const auto same = std::ranges::find(sheet.AutoTiles, arguments.Name, &AutoTile::Name);
+	FoundAutoTile found = FindAutoTile(picture, sheet, frames);
+	if (same != sheet.AutoTiles.end())
+	{
+		// Together with those that it has more can be told.
+		std::vector<int> all;
+		for (const AutoTileFrame& frame : same->Frames)
+			if (!isGiven(frame.Frame))
+				all.push_back(frame.Frame);
+		all.insert(all.end(), frames.begin(), frames.end());
+		if (FoundAutoTile whole = FindAutoTile(picture, sheet, all); whole.IsSure)
+		{
+			std::erase_if(whole.Frames, [&](const AutoTileFrame& frame) { return !isGiven(frame.Frame); });
+			found = std::move(whole);
+		}
+	}
+	if (found.Frames.empty())
+		return Error{"none of the Frames has anything in it"};
+
+	AutoTile added{.Name = arguments.Name, .Frames = found.Frames, .JoinsWith = {}};
+	const std::string against = FindAgainst(picture, sheet, added);
+	Json rows = Json::MakeArray();
+	for (AutoTileFrame& frame : added.Frames)
+	{
+		if (ReadSides(frame.Around) != TileSide::All)
+			frame.Against = against;
+		rows.Append(ToJson(frame));
+	}
+	// A frame belongs to one auto tile only: to the last one it was given to.
+	for (AutoTile& tile : sheet.AutoTiles)
+		std::erase_if(tile.Frames, [&](const AutoTileFrame& frame) { return isGiven(frame.Frame); });
+	if (same == sheet.AutoTiles.end())
+		sheet.AutoTiles.push_back(added);
+	else
+		same->Frames.insert(same->Frames.end(), added.Frames.begin(), added.Frames.end());
+	// Those that were there first could not know that this is what they show beyond their edges.
+	for (AutoTile& tile : sheet.AutoTiles)
+		if (tile.Name != added.Name &&
+			std::ranges::all_of(tile.Frames, [](const AutoTileFrame& frame) { return frame.Against.empty(); }) &&
+			FindAgainst(picture, sheet, tile) == added.Name)
+			for (AutoTileFrame& frame : tile.Frames)
+				if (ReadSides(frame.Around) != TileSide::All)
+					frame.Against = added.Name;
+
+	const Result<void> good = edit.ChangeAsset(arguments.Texture, Texture::s_AssetKind,
+		[&](const Type& type, void* content) -> Result<void>
+		{
+			if (type.Key != TypeKey<TextureSettings>)
+				return Error{std::format("the texture '{}' has no Sheet", name)};
+			static_cast<TextureSettings*>(content)->Sheet.AutoTiles = sheet.AutoTiles;
+			return {};
+		});
+	if (!good)
+		return good.GetError();
+	return Json::MakeObject({{"Name", arguments.Name}, {"Frames", std::move(rows)}, {"IsSure", found.IsSure}});
 }
 
 using Pixel = std::array<uint8_t, 4>;
@@ -636,6 +800,10 @@ Result<Json> ReadSheet(Session& session, const SheetArguments& arguments)
 	for (const SpriteClip& clip : sheet.Clips)
 		clips.Append(ToJson(clip));
 	out.Set("Clips", std::move(clips));
+	Json autoTiles = Json::MakeArray();
+	for (const AutoTile& tile : sheet.AutoTiles)
+		autoTiles.Append(ToJson(tile));
+	out.Set("AutoTiles", std::move(autoTiles));
 	return out;
 }
 
@@ -645,9 +813,10 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<SheetArguments>(
 		{"Sheet.Read", "Read sheet",
-			"The frames of a texture, which sprites and tiles name by their numbers, and its clips. Cells are numbered "
-			"row by row from the upper left one. How it is cut is changed by Asset.Set, as in {\"Sheet.CellSize\": "
-			"[16, 16], \"Sheet.PixelsPerMetre\": 16, \"Filter\": \"Pixelated\"}, or by Sheet.Cut."},
+			"The frames of a texture, which sprites and tiles name by their numbers, its clips and its auto tiles. "
+			"Cells are numbered row by row from the upper left one. How it is cut is changed by Asset.Set, as in "
+			"{\"Sheet.CellSize\": [16, 16], \"Sheet.PixelsPerMetre\": 16, \"Filter\": \"Pixelated\"}, or by "
+			"Sheet.Cut."},
 		[&](const SheetArguments& arguments) { return ReadSheet(session, arguments); });
 	commands.AddAction<DrawArguments>(
 		{"Sheet.Draw", "Draw a picture",
@@ -662,6 +831,16 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 			"row. For pictures of different sizes in one; where all are of one size, Sheet.CellSize is better. Returns "
 			"their Count, and Sheet.Read where they are."},
 		Cut);
+	commands.AddEdit<AutoTileArguments>(
+		{"Sheet.AddAutoTile", "Add auto tile",
+			"Makes ground or walls out of tiles in a texture's Sheet, whose edges and corners are then chosen "
+			"while a TileMap is painted: TileMap.Paint, Fill, Flood and Write take its Name, and so does Put in Lua. "
+			"Which tile is what is found out from the pixels at the borders, whatever the order of the 9, 13, 16 or 47 "
+			"of them, and from their arrangement where these do not tell. Returns for each of the Frames its number "
+			"and Around: three rows, # where the auto tile continues. IsSure false: look at them. They are changed by "
+			"Asset.Set, as in {\"Sheet.AutoTiles[Grass].Frames\": [[12, \"... .## .##\"], [13, \"### ### ###\"]]}; "
+			"frames with the same Around are variants."},
+		AddAutoTile);
 
 	commands.AddQuery<ReadArguments>(
 		{"TileMap.Read", "Read tiles",
@@ -673,16 +852,19 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 										 "Puts tiles into a TileMap as one writes a text, for whole levels at once. "
 										 "Returns how many cells Changed."},
 		[&](EditContext& edit, const WriteArguments& arguments) { return Write(session, edit, arguments); });
-	commands.AddEdit<PaintArguments>(
-		{"TileMap.Paint", "Paint tiles", "Puts one tile into each of the Cells. Returns how many Changed."},
+	commands.AddEdit<PaintArguments>({"TileMap.Paint", "Paint tiles",
+										 "Puts one tile or auto tile into each of the Cells. Returns how many Changed. "
+										 "Where an auto tile is added or removed, those beside it change as well."},
 		[&](EditContext& edit, const PaintArguments& arguments) { return Paint(session, edit, arguments); });
 	commands.AddEdit<FillArguments>(
-		{"TileMap.Fill", "Fill with tiles", "Fills a rectangle with one tile. Returns how many cells Changed."},
+		{"TileMap.Fill", "Fill with tiles",
+			"Fills a rectangle with one tile or auto tile. Returns how many cells Changed."},
 		[&](EditContext& edit, const FillArguments& arguments) { return Fill(session, edit, arguments); });
 	commands.AddEdit<FloodArguments>(
 		{"TileMap.Flood", "Flood with tiles",
 			"Puts another tile into the cell At and all that are beside it, and beside those, with the same in them. "
-			"Empty cells only if tiles enclose them. Returns how many Changed."},
+			"All tiles of an auto tile count as the same. Empty cells only if tiles enclose them. Returns how many "
+			"Changed."},
 		[&](EditContext& edit, const FloodArguments& arguments) { return Flood(session, edit, arguments); });
 }
 

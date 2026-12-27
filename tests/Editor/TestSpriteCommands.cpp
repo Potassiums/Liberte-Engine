@@ -1,3 +1,4 @@
+#include "AutoTilePicture.h"
 #include "Editor/SessionFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
@@ -130,12 +131,144 @@ TEST_CASE_FIXTURE(SpriteFixture, "A level is written as a text, read again and t
 		"Legend.#: the texture 'Sheet' has no frame 8. By its Sheet it has 8, counted from 0");
 	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"##": 1})"),
 		"Legend names \"##\", but each of its names is one letter and no space");
-	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": "one"})"),
+	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": {"Frame": "one"}})"),
 		"Legend.#.Frame has to be a whole number from -1 to 16777215, not the text \"one\"");
+	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": "one"})"),
+		"Legend.#: the Sheet of the map's texture has no auto tile named \"one\". Sheet.AddAutoTile makes one");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1, "Width": 3})", {map})),
 		"Width and Height are needed both, or none of them for all of the map");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1})", {Create("Tree")})),
 		"\"Tree\" has no TileMap. Component.Add gives it one");
+}
+
+TEST_CASE_FIXTURE(
+	SpriteFixture, "An auto tile is made from a sheet once, and its edges are right wherever it is painted")
+{
+	const std::vector<uint8_t> looks = Tests::BlockLooks();
+	const auto add = [&](const char* name, const Tests::AutoTileLook& look, std::vector<uint8_t> tiles)
+	{
+		REQUIRE(SavePng(Folder / "Game" / name, Tests::DrawAutoTiles(tiles, 3, 16, look)).IsOk());
+		Run("Asset.Refresh");
+		const std::string id = Editor->Assets().FindFile(name)->Id.ToText();
+		Run("Asset.Set",
+			With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16}})", {id}));
+		return id;
+	};
+	const std::string ground = add("Ground.png", {}, looks);
+	const std::string map = Run("Entity.Create",
+		With(R"({"Name": "Map", "Components": {"Transform": {}, "TileMap": {"Texture": $1}}})", {ground}))
+								.Find("Entity")
+								->AsString();
+	CHECK_EQ(FailureOf("TileMap.Paint", With(R"({"Entity": $1, "Cells": [[0, 0]], "AutoTile": "Grass"})", {map})),
+		"the Sheet of the map's texture has no auto tile named \"Grass\". Sheet.AddAutoTile makes one");
+
+	const Json made = Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8]})", {ground}));
+	CHECK_EQ(WriteJson(made, JsonStyle::Compact),
+		R"({"Name":"Grass","Frames":[[0,"... .## .##"],[1,"... ### ###"],[2,"... ##. ##."],[3,".## .## .##"],[4],)"
+		R"([5,"##. ##. ##."],[6,".## .## ..."],[7,"### ### ..."],[8,"##. ##. ..."]],"IsSure":true})");
+	CHECK_EQ(Run("Sheet.Read", With(R"({"Texture": $1})", {ground})).Find("AutoTiles")->AsArray().size(), 1);
+
+	const auto names = [&] { return Rows(map, R"(, "AutoTiles": true)"); };
+	const auto frames = [&](ivec2 low, ivec2 high)
+	{
+		std::string out;
+		for (int y = high.y; y >= low.y; y--)
+		{
+			for (int x = low.x; x <= high.x; x++)
+				out +=
+					Get<TileMap>(map).At({x, y}) == Tile::Nothing ? "." : std::to_string(Get<TileMap>(map).At({x, y}));
+			out += y > low.y ? "/" : "";
+		}
+		return out;
+	};
+	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [0, 0], "To": [2, 2], "AutoTile": "Grass")"), 9);
+	CHECK_EQ(frames({0, 0}, {2, 2}), "012/345/678");
+	const std::string before = Text();
+	const size_t steps = Editor->GetHistory().Steps().size();
+	CHECK_EQ(Changed("TileMap.Paint", map, R"("Cells": [[3, 0], [3, 1], [3, 2]], "AutoTile": "Grass")"), 6);
+	CHECK_EQ(frames({0, 0}, {3, 2}), "0112/3445/6778");
+	CHECK_EQ(Editor->GetHistory().Steps().size(), steps + 1); // With those beside it.
+	Run("Edit.Undo");
+	CHECK_EQ(Text(), before);
+	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [2, 0], "To": [2, 2], "Frame": -1)"), 6);
+	CHECK_EQ(frames({0, 0}, {2, 2}), "02./35./68.");
+	// As a level is written, and read again.
+	Run("TileMap.Write",
+		With(R"({"Entity": $1, "At": [0, 2], "Rows": ["ggg.", "gggg", "ggg."], "Legend": {"g": "Grass"}})", {map}));
+	CHECK_EQ(frames({0, 0}, {3, 2}), "012./3442/678.");
+	CHECK_EQ(names(), "###./####/###.");
+	const Json read = Run("TileMap.Read", With(R"({"Entity": $1, "AutoTiles": true})", {map}));
+	CHECK_EQ(WriteJson(*read.Find("Legend"), JsonStyle::Compact), R"({"#":"Grass"})");
+	// All of an auto tile is the same for Flood.
+	CHECK_EQ(Changed("TileMap.Flood", map, R"("At": [1, 1], "Frame": -1)"), 10);
+	CHECK(Get<TileMap>(map).IsEmpty());
+
+	const auto refuse = [&](const char* arguments)
+	{
+		return FailureOf(
+			"TileMap.Paint", With("{\"Entity\": $1, \"Cells\": [[0, 0]]" + std::string(arguments) + "}", {map}));
+	};
+	CHECK_EQ(refuse(R"(, "AutoTile": "Gras")"),
+		"the Sheet of the map's texture has no auto tile named \"Gras\". It has: Grass");
+	CHECK_EQ(refuse(""), "one of Frame and AutoTile is needed, and not both");
+	CHECK_EQ(refuse(R"(, "AutoTile": "Grass", "Frame": 1)"), "one of Frame and AutoTile is needed, and not both");
+	CHECK_EQ(refuse(R"(, "AutoTile": "Grass", "IsTurned": true)"),
+		"an AutoTile chooses its frames itself and cannot be flipped or turned");
+	CHECK_EQ(FailureOf("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [8, 9]})", {ground})),
+		"the texture 'Ground' has no frame 9. By its Sheet it has 9, counted from 0");
+	// Cut into other cells, the frames that the auto tile names are gone.
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [48, 48]}})", {ground}));
+	CHECK_NE(refuse(R"(, "AutoTile": "Grass")").find("the auto tile \"Grass\" cannot be used"), std::string::npos);
+	Run("Edit.Undo");
+
+	// A frame moves to the auto tile it is given to last, and more can be added to one that is there.
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [3, 4]})", {ground}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [5]})", {ground}));
+	const Json sheet = Run("Sheet.Read", With(R"({"Texture": $1})", {ground}));
+	const Json::Array& tiles = sheet.Find("AutoTiles")->AsArray();
+	REQUIRE_EQ(tiles.size(), 2);
+	CHECK_EQ(tiles[0].Find("Frames")->AsArray().size(), 6);
+	CHECK_EQ(tiles[1].Find("Frames")->AsArray().size(), 3);
+}
+
+TEST_CASE_FIXTURE(
+	SpriteFixture, "Auto tiles that show each other beyond their edges meet by themselves, whichever came first")
+{
+	constexpr std::array<uint8_t, 4> Sand = {200, 180, 120, 255};
+	std::vector<uint8_t> looks = Tests::BlockLooks();
+	Image picture(48, 96);
+	for (uint32_t i = 0; i < 9; i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i % 3, i / 3) * 16u, 16, looks[i], {.Beyond = Sand});
+		Tests::DrawAutoTile(picture, uvec2(i % 3, 3 + i / 3) * 16u, 16, looks[i], {.Fill = Sand, .Uneven = 6});
+	}
+	REQUIRE(SavePng(Folder / "Game/Beach.png", picture).IsOk());
+	Run("Asset.Refresh");
+	const std::string id = Editor->Assets().FindFile("Beach.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {id}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8]})", {id}));
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Sand", "Frames": [9, 10, 11, 12, 13, 14, 15, 16, 17]})", {id}));
+	const SpriteSheet sheet =
+		(*Editor->Assets().Load<Texture>(Editor->Assets().FindFile("Beach.png")->Id))->Settings.Sheet;
+	CHECK_EQ(sheet.AutoTiles[0].Frames[0].Against, "Sand");
+	CHECK_EQ(sheet.AutoTiles[0].Frames[4].Against, "");
+	CHECK_EQ(sheet.AutoTiles[1].Frames[0].Against, "");
+
+	const std::string map = Run(
+		"Entity.Create", With(R"({"Name": "Map", "Components": {"Transform": {}, "TileMap": {"Texture": $1}}})", {id}))
+								.Find("Entity")
+								->AsString();
+	Run("TileMap.Write", With(R"({"Entity": $1, "At": [0, 4], "Legend": {"g": "Grass", "s": "Sand"},
+		"Rows": ["sssss", "sgggs", "sgggs", "sgggs", "sssss"]})",
+							 {map}));
+	const TileMap& tiles = Get<TileMap>(map);
+	CHECK_EQ(tiles.At({1, 3}), 0);
+	CHECK_EQ(tiles.At({3, 1}), 8);
+	CHECK_EQ(tiles.At({0, 4}), 9);
+	CHECK_EQ(tiles.At({0, 2}), 12); // The sand has edges where nothing is, and none to the grass that lies in it.
+	CHECK_EQ(tiles.At({1, 0}), 16);
 }
 
 TEST_CASE_FIXTURE(SpriteFixture, "A map in which every tile is another one can be read and written")
@@ -248,7 +381,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 	{ return Run("Sheet.Read", With("{\"Texture\": $1" + std::string(more) + "}", {Sheet()})); };
 	CHECK_EQ(WriteJson(sheet(), JsonStyle::Compact),
 		R"({"Picture":[16,8],"PixelsPerMetre":100,"Count":1,"Columns":1,"Rows":1,)"
-		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMetres":[0.16,0.08]}],"Clips":[]})");
+		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMetres":[0.16,0.08]}],"Clips":[],"AutoTiles":[]})");
 	CHECK_EQ(Run("Sheet.Cut", With(R"({"Texture": $1, "Pivot": [0.5, 0]})", {Sheet()})).Find("Count")->AsInteger(), 3);
 	Json cut = sheet(R"(, "First": 1, "Most": 1)");
 	CHECK_EQ(cut.Find("Count")->AsInteger(), 3);

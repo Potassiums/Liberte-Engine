@@ -6,6 +6,7 @@
 #include "Engine/Input/PlayerInput.h"
 #include "Engine/Network/GameNetwork.h"
 #include "Engine/Physics/PhysicsWorld.h"
+#include "Engine/Render/AutoTileRules.h"
 #include "Engine/Script/ScriptClass.h"
 #include "Engine/Script/ScriptConvert.h"
 #include "Engine/Script/ScriptWorld.h"
@@ -103,6 +104,14 @@ public:
 	// Another number for each stroke of a brush, the same in every run. Weak ones that round alike would leave
 	// speckles.
 	int NextStroke() { return m_Strokes = (m_Strokes + 1) % 1'000'000; }
+	// How the tiles of a map with this texture are cut and chosen. A game that digs asks for each cell, so it is kept:
+	// nobody else may hold the texture, and then its file would be read again each time.
+	struct TileSheet
+	{
+		vec2 FirstFrame{1.0f}; // Metres.
+		AutoTileRules Rules;
+	};
+	const TileSheet& TilesOf(AssetId texture);
 	void Quit() { m_WantsToQuit = true; }
 	bool WantsToQuit() const { return m_WantsToQuit; }
 
@@ -195,7 +204,9 @@ private:
 	std::vector<std::unique_ptr<Instance>> m_Instances; // In the order in which they are called.
 	std::unordered_map<Entity, std::vector<Instance*>> m_ByEntity;
 	std::unordered_map<const void*, Instance*> m_ByAddress;
-	std::vector<Instance*> m_New; // Whose Create is still to be called.
+	std::unordered_map<AssetId, TileSheet> m_TileSheets;
+	uint64_t m_TileSheetsRevision = 0; // Of the assets.
+	std::vector<Instance*> m_New;      // Whose Create is still to be called.
 	bool m_HasGone = false;
 	int m_Running = 0;
 

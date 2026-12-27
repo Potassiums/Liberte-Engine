@@ -36,6 +36,39 @@ Result<void> CheckFrame(const std::string& name, vec2 size, const vec4& border)
 	return {};
 }
 
+Result<void> CheckAutoTiles(const std::vector<AutoTile>& tiles)
+{
+	const auto isThere = [&](const std::string& name)
+	{ return std::ranges::find(tiles, name, &AutoTile::Name) != tiles.end(); };
+	std::vector<std::pair<int, const AutoTile*>> owners;
+	for (size_t i = 0; i < tiles.size(); i++)
+	{
+		const AutoTile& tile = tiles[i];
+		if (std::ranges::find(tiles, tile.Name, &AutoTile::Name) != tiles.begin() + static_cast<std::ptrdiff_t>(i))
+			return Error{std::format("two auto tiles are named \"{}\"", tile.Name)};
+		for (const std::string& other : tile.JoinsWith)
+			if (other == tile.Name || !isThere(other))
+				return Error{
+					std::format("the auto tile \"{}\" joins with \"{}\", which is no other auto tile of this sheet",
+						tile.Name, other)};
+		for (const AutoTileFrame& frame : tile.Frames)
+		{
+			if (!frame.Against.empty() && (frame.Against == tile.Name || !isThere(frame.Against)))
+				return Error{
+					std::format("frame {} of the auto tile \"{}\" is against \"{}\", which is no other auto tile "
+								"of this sheet",
+						frame.Frame, tile.Name, frame.Against)};
+			owners.push_back({frame.Frame, &tile});
+		}
+	}
+	std::ranges::stable_sort(owners, {}, &std::pair<int, const AutoTile*>::first);
+	for (size_t i = 1; i < owners.size(); i++)
+		if (owners[i].first == owners[i - 1].first)
+			return Error{std::format("the frame {} is in two auto tiles or twice in one: \"{}\" and \"{}\"",
+				owners[i].first, owners[i - 1].second->Name, owners[i].second->Name)};
+	return {};
+}
+
 } // namespace
 
 void Describe(StructBuilder<SpriteFrame>& type)
@@ -98,6 +131,92 @@ void Describe(StructBuilder<TileShape>& type)
 		});
 }
 
+std::optional<uint8_t> ReadSides(std::string_view around)
+{
+	if (around.size() != 11 || around[3] != ' ' || around[7] != ' ' || around[5] != '#')
+		return {};
+	uint8_t sides = 0;
+	int bit = 0;
+	for (const size_t at : {0, 1, 2, 4, 6, 8, 9, 10})
+	{
+		if (around[at] != '#' && around[at] != '.')
+			return {};
+		sides |= static_cast<uint8_t>((around[at] == '#' ? 1 : 0) << bit++);
+	}
+	return sides;
+}
+
+std::string WriteSides(uint8_t sides)
+{
+	std::string around = "... .#. ...";
+	int bit = 0;
+	for (const size_t at : {0, 1, 2, 4, 6, 8, 9, 10})
+		if (sides >> bit++ & 1)
+			around[at] = '#';
+	return around;
+}
+
+uint8_t DropLooseCorners(uint8_t sides)
+{
+	using namespace TileSide;
+	const auto has = [&](int side) { return (sides >> side & 1) != 0; };
+	const auto drop = [&](int corner, int a, int b)
+	{
+		if (!has(a) || !has(b))
+			sides &= static_cast<uint8_t>(~(1 << corner));
+	};
+	drop(UpLeft, Up, Left);
+	drop(UpRight, Up, Right);
+	drop(DownLeft, Down, Left);
+	drop(DownRight, Down, Right);
+	return sides;
+}
+
+void Describe(StructBuilder<AutoTileFrame>& type)
+{
+	type.Name("AutoTileFrame").Row();
+	type.Field("Frame", &AutoTileFrame::Frame, {.Note = "Its number", .Min = 0, .IsRequired = true});
+	type.Field("Around", &AutoTileFrame::Around,
+		{.Note = "Where it fits: the cell and the eight around it, in three rows from the upper left one. # belongs to "
+				 "the same auto tile, a point does not: \"... .## .##\" is the upper left corner, \"### ### ###\" the "
+				 "center. A corner counts only where both sides next to it join. If no frame fits, the closest one is "
+				 "used"});
+	type.Field("Weight", &AutoTileFrame::Weight,
+		{.Note = "Of frames with the same Around one is chosen at random, one with a Weight of 2 twice as often. 0: "
+				 "only by hand",
+			.Min = 0});
+	type.Field("Against", &AutoTileFrame::Against,
+		{.Note = "The name of another auto tile that this frame shows beyond its edges, for a transition to that one. "
+				 "Empty: it fits next to anything"});
+	type.Check(
+		[](const AutoTileFrame& frame) -> Result<void>
+		{
+			if (!ReadSides(frame.Around))
+				return Error{
+					std::format("Around is \"{}\", and has to be three rows of three with # and points, with a # "
+								"in the center: \"... .## .##\"",
+						frame.Around)};
+			return {};
+		});
+}
+
+void Describe(StructBuilder<AutoTile>& type)
+{
+	type.Name("AutoTile");
+	type.Field("Name", &AutoTile::Name, {.Note = "What TileMap.Paint and scripts call it", .IsRequired = true});
+	type.Field("Frames", &AutoTile::Frames,
+		{.Note = "Its tiles, each in one auto tile only. Sheet.AddAutoTile finds out what they are"});
+	type.Field("JoinsWith", &AutoTile::JoinsWith,
+		{.Note = "The names of other auto tiles that it has no edge to, and they none to it"});
+	type.Check(
+		[](const AutoTile& tile) -> Result<void>
+		{
+			if (tile.Name.empty())
+				return Error{"an auto tile needs a Name"};
+			return {};
+		});
+}
+
 void Describe(StructBuilder<SpriteSheet>& type)
 {
 	type.Name("SpriteSheet");
@@ -121,6 +240,8 @@ void Describe(StructBuilder<SpriteSheet>& type)
 	type.Field("TileShapes", &SpriteSheet::TileShapes,
 		{.Note = "What of a tile is solid where that is not the whole cell, for slopes, half blocks and grass. It "
 				 "counts for a TileMap with a Collider of the Shape Tiles"});
+	type.Field("AutoTiles", &SpriteSheet::AutoTiles,
+		{.Note = "Ground and walls whose edges and corners are chosen while they are painted", .KeyedBy = "Name"});
 	type.Check(
 		[](const SpriteSheet& sheet) -> Result<void>
 		{
@@ -138,6 +259,8 @@ void Describe(StructBuilder<SpriteSheet>& type)
 			std::ranges::sort(shaped);
 			if (const auto twice = std::ranges::adjacent_find(shaped); twice != shaped.end())
 				return Error{std::format("TileShapes gives the frame {} two shapes", *twice)};
+			if (const Result<void> good = CheckAutoTiles(sheet.AutoTiles); !good)
+				return good;
 			return sheet.CellSize.x > 0 ? CheckFrame("a cell", sheet.CellSize, sheet.Border) : Result<void>();
 		});
 }

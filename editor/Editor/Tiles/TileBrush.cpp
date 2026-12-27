@@ -148,9 +148,14 @@ std::vector<ivec2> CellsBetween(ivec2 from, ivec2 to)
 	return cells;
 }
 
-Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start)
+Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start, const AutoTileRules& rules)
 {
-	const int before = map.At(start);
+	const auto whatIsAt = [&](ivec2 cell)
+	{
+		const int tile = map.At(cell), autoTile = rules.Of(tile);
+		return autoTile == AutoTileRules::None ? tile : AutoTileRules::Choice(autoTile);
+	};
+	const int before = whatIsAt(start);
 	const auto [first, last] = map.Extent();
 	const auto numberOf = [](ivec2 cell) { return uint64_t(uint32_t(cell.y)) << 32 | uint32_t(cell.x); };
 	std::vector<ivec2> cells{start};
@@ -166,7 +171,7 @@ Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start)
 			return Error{std::format("the area around {}, {} has more than the {} cells that can be filled at once",
 				start.x, start.y, s_MostCellsAtOnce)};
 		for (const ivec2 way : {ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1)})
-			if (map.At(cell + way) == before && seen.insert(numberOf(cell + way)).second)
+			if (whatIsAt(cell + way) == before && seen.insert(numberOf(cell + way)).second)
 				cells.push_back(cell + way);
 	}
 	return cells;

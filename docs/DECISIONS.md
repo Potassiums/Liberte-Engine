@@ -1458,3 +1458,22 @@ rays far away from the surface, which lets light creep under everything that sta
 
 **336. Surfaces up to a roughness of 0.4 mirror by rays, from 0.6 on none do.** What is rougher blurs its surroundings so much that the sky and the probes
 say as much, and rays would only bring unrest. In a mirror image a mirror shows the sky and the probes and no further image.
+
+## 2D extras
+
+**360. Tiles that find their edges are called auto tiles, and their rules lie with the sheet.** Unity says Rule Tile and Godot Terrain; Terrain
+is the ground of three dimensions here, and the tiles themselves are called auto tiles nearly everywhere. A map holds plain numbers of tiles
+as before. Rejected: the auto tile's name in each cell of the map. It would make two truths about one cell, every reader of maps would have
+to know the rules, and a map painted by hand could never join in. The price: a frame can be in one auto tile only.
+
+**361. One description for all layouts, and the closest tile where none fits.** Godot asks for a mode (sides, corners, or both) and Unity for a
+rule for each neighbor with three states. Here each tile says which of the eight cells around it are its own, and what is missing is
+filled in by likeness. A block of 3 x 3, 13, 16 and 47 tiles all work without being named, and a set can grow tile by tile. Rejected:
+finding tiles that fit by turning others, which looks wrong with light from one side; it can be added as a switch.
+
+**362. Which tile is which is read off the pixels.** Marking 47 tiles by hand is what people like least about the others. The marks can be
+corrected over the sheet, but mostly nobody has to. Rejected: templates to choose from, because sheets put their tiles in dozens of orders.
+
+**363. A tile that is put by its number changes nothing beside it.** Whoever takes a single tile wants just that one, and an agent that writes
+a level by numbers must get what it wrote. Erasing does change what is beside it, because a hole without edges is never what is wanted;
+it does so only beside auto tiles.

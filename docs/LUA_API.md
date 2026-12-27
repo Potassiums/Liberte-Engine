@@ -1144,7 +1144,8 @@ While a game is played:
 | | |
 |---|---|
 | `tileMap:Get(x: integer, y: integer): integer?` | The number of the picture in a cell, from 0, or nil for an empty one. Cell 0, 0 lies right above and to the right of the entity. |
-| `tileMap:Put(x: integer, y: integer, tile?: integer)` | Puts a picture into a cell, by its number from 0. Nil empties it. |
+| `tileMap:Put(x: integer, y: integer, tile?: any)` | Puts a picture into a cell, by its number from 0, or an auto tile of the texture's Sheet, by its name. Nil empties it. The edges of auto tiles beside it follow, but not when a number is put there. |
+| `tileMap:GetAutoTile(x: integer, y: integer): string?` | The name of the auto tile that a cell belongs to, or nil if it is none. |
 | `tileMap:CellAt(place: Vec3): integer, integer` | The two numbers of the cell in which a place in the world lies. |
 
 ### Transform

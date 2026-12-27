@@ -1,6 +1,9 @@
 // What scripts can do: every group of functions, and what is said about mistakes.
+#include "AutoTilePicture.h"
 #include "Engine/Animation/Animator.h"
 #include "Engine/Animation/SpriteAnimator.h"
+#include "Engine/Assets/Texture.h"
+#include "Engine/Core/Image.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/ScriptApi.h"
 #include "Unit/ScriptFixture.h"
@@ -353,6 +356,45 @@ TEST_CASE("Tile maps are read and changed, and know their cells")
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3, 4, -7)"), "counted from 0");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3000000, 4, 1)"), "too far away");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3.5, 4, 1)"), "x has to be an integer");
+}
+
+TEST_CASE("A game that digs changes the edges of auto tiles")
+{
+	Asked stage;
+	REQUIRE(SavePng(stage.Folder / "Ground.png", Tests::DrawAutoTiles(Tests::BlockLooks(), 3, 8)));
+	stage.Assets.Refresh();
+	const AssetId ground = stage.Assets.FindFile("Ground.png")->Id;
+	AnyValue settings = stage.Assets.ReadValues(ground).Take();
+	SpriteSheet& sheet = static_cast<TextureSettings*>(settings.Data())->Sheet;
+	sheet.CellSize = {8, 8};
+	sheet.AutoTiles = {{.Name = "Grass"}};
+	for (const uint8_t sides : Tests::BlockLooks())
+		sheet.AutoTiles[0].Frames.push_back(
+			{.Frame = static_cast<int>(sheet.AutoTiles[0].Frames.size()), .Around = WriteSides(sides)});
+	REQUIRE(stage.Assets.WriteValues(ground, settings));
+	stage.Scene.Add(stage.Thing, TileMap{.Texture = ground, .CellSize = {1, 1}});
+	stage.Begin();
+	stage.Ask("for y = 0, 2 do for x = 0, 3 do entity.TileMap:Put(x, y, 'Grass') end end");
+	const auto rows = [&]
+	{
+		std::string out;
+		for (int y = 2; y >= 0; y--)
+			for (int x = 0; x < 4; x++)
+			{
+				const int tile = stage.Its<TileMap>().At({x, y});
+				out += tile == Tile::Nothing ? "." : std::to_string(tile);
+			}
+		return out;
+	};
+	CHECK_EQ(rows(), "011234456778");
+	stage.Ask("entity.TileMap:Put(3, 0) entity.TileMap:Put(3, 1) entity.TileMap:Put(3, 2)");
+	CHECK_EQ(rows(), "012.345.678.");
+	CHECK_TRUE("entity.TileMap:GetAutoTile(1, 1) == 'Grass' and entity.TileMap:GetAutoTile(3, 1) == nil");
+	stage.Ask("entity.TileMap:Put(1, 1, 0)"); // By its number it is put as it is.
+	CHECK_EQ(rows(), "012.305.678.");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(1, 1, 'Gras')"), "no auto tile named \"Gras\"");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(1, 1, {})"), "the name of an auto tile or nil");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(1, 1, 1.5)"), "not a number from 0, the name of an auto tile or nil");
 }
 
 TEST_CASE("Animators are told what to do")
