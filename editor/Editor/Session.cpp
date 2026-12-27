@@ -1088,7 +1088,7 @@ Result<void> Session::SavePreferences()
 	Json now = ToJson(m_Preferences);
 	if (m_PreferencesFile.empty() || now == m_SavedPreferences)
 		return {};
-	if (const Result<void> good = Editor::SavePreferences(m_PreferencesFile, m_Preferences); !good)
+	if (const Result<void> good = SaveChangedPreferences(m_PreferencesFile, now, m_SavedPreferences); !good)
 		return good;
 	m_SavedPreferences = std::move(now);
 	return {};

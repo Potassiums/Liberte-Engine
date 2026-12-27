@@ -214,5 +214,8 @@ void Describe(StructBuilder<Preferences>& type);
 // nobody should be kept from their work by it.
 Preferences LoadPreferences(const std::filesystem::path& path);
 Result<void> SavePreferences(const std::filesystem::path& path, const Preferences& preferences);
+// Writes only what is not as it was `before`. Several editors may be open, each with all of the settings, and what one
+// of them has set must not be undone by the next one that saves.
+Result<void> SaveChangedPreferences(const std::filesystem::path& path, const Json& now, const Json& before);
 
 } // namespace Engine::Editor

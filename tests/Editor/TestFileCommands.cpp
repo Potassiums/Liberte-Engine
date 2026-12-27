@@ -158,6 +158,47 @@ TEST_CASE_FIXTURE(FileFixture, "What is deleted can be taken back, and the scene
 	CHECK(std::filesystem::exists(Folder / "Trash/Things/Blue.material"));
 }
 
+TEST_CASE("Editors that are open at the same time leave alone what another one has set")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	REQUIRE(WriteTextFile(file, R"({"TileSize": 100, "Future": 1, "Interface": {"Later": 2}})").IsOk());
+	SessionFixture one, other;
+	Preferences &first = one.Editor->UserPreferences(), &second = other.Editor->UserPreferences();
+	const auto save = [](const SessionFixture& editor) { REQUIRE(editor.Editor->SavePreferences().IsOk()); };
+	one.Editor->LoadPreferencesFrom(file);
+	other.Editor->LoadPreferencesFrom(file);
+	first.MutesGames = true;
+	first.Overlays.Grid = false;
+	first.Remember(folder / "A", "First");
+	save(one);
+	second.TileSize = 120;
+	second.Overlays.Compass = false;
+	second.Remember(folder / "B", "Second");
+	save(other);
+	first.Remember(folder / "A", "First").LastScene = "Scenes/Main.scene";
+	save(one);
+	Preferences read = LoadPreferences(file);
+	CHECK(read.MutesGames);
+	CHECK_FALSE(read.Overlays.Grid);
+	CHECK(read.TileSize == 120);
+	CHECK_FALSE(read.Overlays.Compass);
+	REQUIRE(read.Projects.size() == 2);
+	CHECK(std::ranges::count(read.Projects, "Scenes/Main.scene", &KnownProject::LastScene) == 1);
+	// Nor what only a newer editor knows.
+	const Json text = ReadJsonFile(file).Value();
+	CHECK(text.Find("Future"));
+	CHECK(text.Find("Interface")->Find("Later"));
+
+	first.MutesGames = false; // What is set back is a change, too, and so is what is taken off the list.
+	std::erase_if(first.Projects, [](const KnownProject& project) { return project.Name == "First"; });
+	save(one);
+	read = LoadPreferences(file);
+	CHECK_FALSE(read.MutesGames);
+	REQUIRE(read.Projects.size() == 1);
+	CHECK(read.Projects[0].Name == "Second");
+}
+
 TEST_CASE("What a user has set is kept, and one setting that is wrong takes no other with it")
 {
 	Log::SetEcho(false);

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 
 namespace Engine::Editor
 {
@@ -334,6 +335,69 @@ Preferences LoadPreferences(const std::filesystem::path& path)
 Result<void> SavePreferences(const std::filesystem::path& path, const Preferences& preferences)
 {
 	return WriteJsonFile(path, ToJson(preferences));
+}
+
+// The list of projects as this editor and the others have changed it.
+static Json JoinProjects(const Json& file, const Json& now, const Json& before)
+{
+	const auto find = [](const Json& list, const Json& project) -> const Json*
+	{
+		const Json* folder = project.Find("Folder");
+		const auto found = std::ranges::find_if(list.AsArray(),
+			[&](const Json& one)
+			{
+				const Json* own = one.Find("Folder");
+				return folder && own && *own == *folder;
+			});
+		return found == list.AsArray().end() ? nullptr : &*found;
+	};
+	Json out = Json::MakeArray();
+	for (const Json& project : now.AsArray())
+	{
+		const Json *was = find(before, project), *other = find(file, project);
+		if (!was || *was != project)
+			out.Append(project);
+		else if (other) // Else another editor has taken it off the list.
+			out.Append(*other);
+	}
+	for (const Json& project : file.AsArray())
+		if (!find(before, project) && !find(now, project))
+			out.Append(project);
+	std::ranges::stable_sort(out.AsArray(), std::greater(),
+		[](const Json& project)
+		{
+			const Json* opened = project.Find("Opened");
+			return opened && opened->IsInteger() ? opened->AsInteger() : int64_t(0);
+		});
+	return out;
+}
+
+static void TakeChanges(Json& file, const Json& now, const Json& before)
+{
+	for (const Json::Member& member : now.AsObject())
+	{
+		const Json* was = before.Find(member.Name);
+		Json* there = file.Find(member.Name);
+		if (!was || !there)
+			file.Set(member.Name, member.Value);
+		else if (*was == member.Value)
+			continue;
+		else if (member.Name == "Projects" && there->IsArray())
+			*there = JoinProjects(*there, member.Value, *was);
+		else if (member.Value.IsObject() && there->IsObject())
+			TakeChanges(*there, member.Value, *was);
+		else
+			*there = member.Value;
+	}
+}
+
+Result<void> SaveChangedPreferences(const std::filesystem::path& path, const Json& now, const Json& before)
+{
+	Result<Json> file = ReadJsonFile(path);
+	if (!file || !file->IsObject()) // There is none yet, or nobody can read it.
+		return WriteJsonFile(path, now);
+	TakeChanges(*file, now, before);
+	return WriteJsonFile(path, *file);
 }
 
 } // namespace Engine::Editor

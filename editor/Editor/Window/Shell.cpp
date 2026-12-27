@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <tuple>
 
 namespace Engine::Editor::Ui
 {
@@ -548,7 +549,14 @@ void Shell::AddActions()
 	all[ActionId::PlaySounds] = {.Name = "Play with Sound",
 		.Look = Icon::Sound,
 		.Note = "Off: a game that is played in the editor is silent",
-		.Run = [&] { shared.Settings().MutesGames = !shared.Settings().MutesGames; },
+		.Run =
+			[&]
+		{
+			shared.Settings().MutesGames = !shared.Settings().MutesGames;
+			// At once, because a game that is played next may bring the editor down. If it fails, the window tries
+			// again with all the other settings, and tells why.
+			std::ignore = shared.Edited.SavePreferences();
+		},
 		.IsOn = [&] { return !shared.Settings().MutesGames; }};
 }
 

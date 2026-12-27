@@ -38,6 +38,16 @@ TEST_CASE_FIXTURE(EditorWindowFixture, "The window goes on until it is closed, a
 	CHECK(Frame().Title == "Untitled - Game");
 }
 
+TEST_CASE_FIXTURE(EditorWindowFixture, "A game is as silent as before when the editor is opened again")
+{
+	const std::filesystem::path file = Folder / "Editor.json";
+	Shared().Actions.Run(Ui::ActionId::PlaySounds);
+	CHECK(LoadPreferences(file).MutesGames); // Also if the editor does not get to its end.
+	Rounds();
+	Window.reset();
+	CHECK(LoadPreferences(file).MutesGames);
+}
+
 TEST_CASE_FIXTURE(EditorWindowFixture, "What is not saved is asked about before the window closes")
 {
 	Create("Crate");

@@ -52,6 +52,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 
 What the user has set for themself, among it where the panels and the window are, is in `Preferences`, in the file `Editor.json` of
 the user's folder (`README.md`). It belongs to no project. An agent reads and changes it with `Preferences.Read` and `.Set`.
+Several editors may be open: each writes only what was changed in it, so none undoes what another one has set.
 
 ## The start
 
