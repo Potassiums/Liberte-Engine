@@ -8,6 +8,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 
@@ -232,8 +233,18 @@ bool TerrainTools::UseKeys()
 	else if (isPressed(ImGuiKey_Escape))
 		m_Workspace.Actions.Run(ActionId::SelectionMode);
 	else if (isPressed(ImGuiKey_Delete))
-		// Not the whole terrain, which is what is selected, while one works on it.
-		return m_Workspace.InUse == PanelId::Viewport || m_Workspace.InUse == PanelId::Terrain;
+	{
+		// Not the whole terrain, which is what is selected, while one works on it. In the Outliner one has clicked it.
+		const World& world = m_Workspace.Edited.Scene();
+		const bool isTerrain = std::ranges::any_of(m_Workspace.Selected(),
+			[&](EntityId id)
+			{
+				const Entity entity = world.Find(id);
+				return entity != Entity::None && world.Has<Terrain>(entity);
+			});
+		return m_Workspace.InUse == PanelId::Viewport || m_Workspace.InUse == PanelId::Terrain ||
+			   (m_Workspace.InUse != PanelId::Outliner && isTerrain);
+	}
 	else
 		return false;
 	return true;
@@ -280,10 +291,10 @@ std::optional<TerrainTools::Target> TerrainTools::TargetAt(const Look& look, ImV
 	bool isAny = false;
 	for (const EntityId id : Terrains(false))
 	{
+		isAny = true; // Also one whose file cannot be read: another one on top of it would help nobody.
 		const std::optional<PlacedGround> ground = PlacedNow(id);
 		if (!ground)
 			continue;
-		isAny = true;
 		const std::optional<GroundHit> hit = ground->CastRay(ray);
 		const bool isSelected = !selected.empty() && id == selected.back();
 		if (!hit || (hit->Distance >= distance && !isSelected))
@@ -329,11 +340,34 @@ void TerrainTools::WorkOn(EntityId terrain)
 		m_Workspace.Select({terrain});
 }
 
+std::string TerrainTools::WhatIsMissing() const
+{
+	Session& session = m_Workspace.Edited;
+	const World& world = session.Scene();
+	std::string first;
+	for (const EntityId id : Terrains(false))
+	{
+		if (PlacedNow(id))
+			return {};
+		if (!first.empty())
+			continue;
+		const Entity entity = world.Find(id);
+		const Result<std::shared_ptr<const Ground>> ground =
+			session.Assets().Kept<GroundBook>().Load(world.TryGet<Terrain>(entity)->Ground);
+		first = std::format("Nothing can be done to \"{}\": {}", world.NameOf(entity),
+			ground ? "it is flattened to nothing" : ground.GetError().Describe());
+	}
+	return first;
+}
+
 void TerrainTools::Begin()
 {
 	if (!m_Pointed)
 	{
-		if (Terrains(false).empty())
+		const std::string missing = WhatIsMissing();
+		if (!missing.empty())
+			m_Workspace.Say(missing, LogLevel::Warning);
+		else if (Terrains(false).empty())
 			m_Workspace.Say(Terrains(true).empty()
 								? "A terrain is made on the ground, and there is none where that points"
 								: "The terrain is hidden, so nothing can be done to it",
@@ -375,16 +409,15 @@ void TerrainTools::GoOn()
 		TakeBack();
 		return;
 	}
-	if (m_Stroke->IsLine && m_Pointed)
+	// Also in the picture in which the button is let go: the pointer may have come a long way since the last one.
+	if (m_Pointed && m_Stroke->IsLine)
 		m_Stroke->Last = m_Pointed->Place;
-	if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
-		Finish();
-	else if (m_Stroke->IsLine)
-		return;
-	else if (!m_Pointed)
-		m_Stroke->Last.reset(); // It comes back somewhere else, and nothing is wanted in between.
-	else
+	else if (m_Pointed)
 		Dab(m_Pointed->Place, std::min(ImGui::GetIO().DeltaTime, LongestDab));
+	else if (!m_Stroke->IsLine)
+		m_Stroke->Last.reset(); // It comes back somewhere else, and nothing is wanted in between.
+	if (m_Stroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		Finish();
 }
 
 void TerrainTools::Finish()
@@ -535,21 +568,75 @@ AssetId TerrainTools::GroundToUseAgain() const
 	return now && *now == *m_Made->AsMade ? m_Made->Id : AssetId();
 }
 
+// The nearest place where land of this size does not lie in, over or under land that is there already, and as high as
+// that.
+vec3 TerrainTools::BesideOthers(vec3 middle, vec2 size) const
+{
+	struct Land
+	{
+		vec2 Low, High;
+		float Height;
+	};
+	std::vector<Land> others;
+	const World& world = m_Workspace.Edited.Scene();
+	for (const bool isHidden : {false, true})
+		for (const EntityId id : Terrains(isHidden))
+			if (const std::optional<PlacedGround> ground = PlacedNow(id); ground && others.size() < MostAsked)
+			{
+				const Bounds box = ground->Box();
+				others.push_back({{box.Min.x, box.Min.z}, {box.Max.x, box.Max.z},
+					WorldMatrix(world, world.Find(id), m_Workspace.Edited.Animations())[3].y});
+			}
+	const auto isIn = [&](const Land& land, vec2 at)
+	{
+		return glm::all(glm::lessThan(at - size / 2.0f + Skin, land.High)) &&
+			   glm::all(glm::greaterThan(at + size / 2.0f - Skin, land.Low));
+	};
+	const vec2 wanted(middle.x, middle.z);
+	const auto under = std::ranges::find_if(others, [&](const Land& land) { return isIn(land, wanted); });
+	if (under == others.end())
+		return middle;
+	std::array<std::vector<float>, 2> along{std::vector{wanted.x}, std::vector{wanted.y}};
+	for (const Land& land : others)
+		for (int axis = 0; axis < 2; axis++)
+		{
+			along[size_t(axis)].push_back(land.Low[axis] - size[axis] / 2);
+			along[size_t(axis)].push_back(land.High[axis] + size[axis] / 2);
+		}
+	vec2 best = wanted;
+	float nearest = std::numeric_limits<float>::infinity();
+	for (const float x : along[0])
+		for (const float z : along[1])
+			if (const float far = glm::distance(vec2(x, z), wanted);
+				far < nearest && std::ranges::none_of(others, [&](const Land& land) { return isIn(land, {x, z}); }))
+			{
+				nearest = far;
+				best = {x, z};
+			}
+	return {best.x, under->Height, best.y};
+}
+
 EntityId TerrainTools::Make(const char* label, vec3 place, AssetId ground)
 {
 	Session& session = m_Workspace.Edited;
-	// Around the middle of the world as long as one works there, which is where one looks for it.
-	vec3 middle(0);
-	if (glm::length(vec2(place.x, place.z)) >= FarFromMiddle)
-		middle = vec3(std::round(place.x / NewStep), 0, std::round(place.z / NewStep)) * NewStep;
-	if (!ground && IsCovered(place, middle)) // An old one lies as high as it was made.
-		middle.y = -0.1f;
-	Transform at;
-	at.Position = middle;
-	const Workspace::NewPlace there = m_Workspace.PlaceOfNew(at);
+	vec3 middle = vec3(std::round(place.x / NewStep), 0, std::round(place.z / NewStep)) * NewStep;
+	middle.y = place.y;
+	const bool isFirst = Terrains(false).empty() && Terrains(true).empty();
+	if (!isFirst)
+	{
+		const std::shared_ptr<const Ground> given = ground ? session.Assets().Kept<GroundBook>().Find(ground) : nullptr;
+		middle = BesideOthers(middle, given ? vec2(given->Cells()) : vec2(NewWidth));
+	}
+	else if (!ground)
+	{
+		// Around the middle of the world as long as one works there, which is where one looks for it.
+		if (glm::length(vec2(place.x, place.z)) < FarFromMiddle)
+			middle = vec3(0);
+		middle.y = IsCovered(place, middle) ? -0.1f : 0.0f; // An old one lies as high as it was made.
+	}
 	const AssetEntry* given = session.Assets().Find(ground);
 	Json arguments = Json::MakeObject({{"Name", FreeName(session.Scene(), given ? given->Name : "Terrain")},
-		{"Position", ToJson(there.At.Position)}, {"Parent", ToJson(there.Parent)}});
+		{"Position", ToJson(middle)}, {"Parent", ToJson(m_Workspace.PlaceOfNew({}).Parent)}});
 	if (const AssetId used = ground ? ground : GroundToUseAgain())
 		arguments.Set("Ground", ToJson(used));
 	else

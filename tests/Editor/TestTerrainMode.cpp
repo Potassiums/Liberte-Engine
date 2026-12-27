@@ -314,18 +314,83 @@ TEST_CASE_FIXTURE(LandFixture, "A stroke has no gaps and is one step, and Esc ta
 	Button(false);
 }
 
+TEST_CASE_FIXTURE(LandFixture, "A stroke goes as far as the pointer had come when the button was let go")
+{
+	MoveTo(OnScreen({-20, 0, 0}));
+	Button(true);
+	// A quick hand: both come in one picture.
+	const ImVec2 end = OnScreen({20, 0, 0});
+	Interface.MakeCurrent();
+	ImGui::GetIO().AddMousePosEvent(end.x, end.y);
+	ImGui::GetIO().AddMouseButtonEvent(0, false);
+	Step();
+	Step();
+	for (int x = -20; x <= 20; x += 4)
+		CHECK_GT(HeightAt(float(x), 0), 0.01f);
+
+	// However many pictures there were on the way, it is there all the way.
+	const auto swipe = [&](float z, int pictures)
+	{
+		const ImVec2 from = OnScreen({-20, 0, z}), to = OnScreen({20, 0, z});
+		MoveTo(from);
+		Seconds = 0.2f / float(pictures);
+		Button(true);
+		for (int i = 1; i < pictures; i++)
+			MoveTo({from.x + (to.x - from.x) * float(i) / float(pictures), from.y});
+		Interface.MakeCurrent();
+		ImGui::GetIO().AddMousePosEvent(to.x, to.y);
+		ImGui::GetIO().AddMouseButtonEvent(0, false);
+		Step();
+		Step();
+	};
+	swipe(20, 12);
+	swipe(-20, 4);
+	CHECK_EQ(HeightAt(18, 20), doctest::Approx(HeightAt(18, -20)).epsilon(0.1));
+	CHECK_GT(HeightAt(18, -20), 0.02f);
+}
+
+TEST_CASE_FIXTURE(LandFixture, "The gizmo does not stand in the way of the brush")
+{
+	Editor->UserPreferences().Tool = GizmoTool::Move;
+	Shared().Select(All());
+	Rest();
+	const size_t before = StepsDone();
+	Drag(OnScreen({0, 0, 0}), OnScreen({10, 0, 0}));
+	CHECK(PositionOf(All()[0]) == vec3(0));
+	CHECK_GT(HeightAt(10, 0), 0.02f);
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(LastStep(), "Raise terrain");
+}
+
+TEST_CASE_FIXTURE(
+	TerrainFixture, "A terrain without a ground is not hidden below another one, but it is said what is wrong")
+{
+	Run("Entity.Create", R"({"Name": "Lost", "Components": {"Transform": {}, "Terrain": {}}})");
+	Rest();
+	Stay({0, 0, 0}, 3);
+	CHECK_EQ(All().size(), 1);
+	CHECK_EQ(CountGrounds(), 0);
+	CHECK(Shared().LastRemark.Text.find("Nothing can be done to \"Lost\": ") != std::string::npos);
+	// While there is another one, that is worked on.
+	Run("Terrain.Create");
+	Shared().Select({});
+	Rest();
+	Stay({0, 0, 0}, 5);
+	CHECK_GT(HeightAt(Placed(All()[1]), 0, 0), 0.05f);
+}
+
 TEST_CASE_FIXTURE(LandFixture, "How much a stroke does depends on the time, not on the pictures a second")
 {
-	Stay({-20, 0, 0}, 30); // Half a second,
+	Stay({-20, 0, 0}, 29); // Half a second until the picture in which it is let go,
 	Seconds = 1.0f / 20;
-	Stay({20, 0, 0}, 10); // and once more.
+	Stay({20, 0, 0}, 9); // and once more.
 	CHECK_EQ(HeightAt(-20, 0), doctest::Approx(HeightAt(20, 0)).epsilon(0.02));
 	CHECK_GT(HeightAt(20, 0), 1);
 
 	Press(ImGuiKey_3);
-	Stay({20, 0, 20}, 10);
+	Stay({20, 0, 20}, 9);
 	Seconds = 1.0f / 60;
-	Stay({-20, 0, 20}, 30);
+	Stay({-20, 0, 20}, 29);
 	const int left = (*Placed().SharesAt({-20, 0, 20}))[2], right = (*Placed().SharesAt({20, 0, 20}))[2];
 	CHECK_GT(left, 180);
 	CHECK_LT(left, 250);                  // Not all of it, or the two could not differ.
@@ -545,6 +610,7 @@ TEST_CASE_FIXTURE(
 {
 	Pile({0, 5, 0}, 12);
 	MoveTo(OnScreen({0, 5, 0}));
+	Step(); // What may lie below something else knows a picture later that the pointer is on it.
 	const PlacedGround ground = Placed();
 	const std::vector<RenderLine> lines = Tools().Lines(Seen());
 	REQUIRE_GT(lines.size(), 100);
@@ -614,6 +680,14 @@ TEST_CASE_FIXTURE(LandFixture, "While the mode is on Del keeps the terrain, and 
 	Shared().Select(All());
 	Press(ImGuiKey_Delete);
 	CHECK_EQ(Tree(), "Terrain");
+	// Nor when the sun was just turned lower, or a layer was looked at.
+	for (const Ui::PanelId panel : {Ui::PanelId::Lighting, Ui::PanelId::Details})
+	{
+		Shared().InUse = panel;
+		Press(ImGuiKey_Delete);
+		CHECK_EQ(Tree(), "Terrain");
+	}
+	Shared().InUse = Ui::PanelId::Viewport;
 	for (const ImGuiKey key : {ImGuiKey_Q, ImGuiKey_W, ImGuiKey_E, ImGuiKey_R})
 		Press(key);
 	CHECK(Editor->UserPreferences().Tool == GizmoTool::Select);
@@ -741,7 +815,7 @@ TEST_CASE_FIXTURE(LandFixture, "A ground from the Content Browser makes another 
 	Rest();
 	REQUIRE_EQ(All().size(), 2);
 	CHECK(Of(All()[1]).Ground == ground);
-	CHECK(PositionOf(All()[1]) == vec3(304, 0, 0)); // 37.5 steps of 8 m are rounded up.
+	CHECK(PositionOf(All()[1]) == vec3(512, 0, 0)); // Beside the first one, and not halfway in it.
 	CHECK_EQ(CountGrounds(), 1);
 	const std::string name = Editor->Scene().NameOf(Editor->Scene().Find(All()[1]));
 	Click("Outliner/" + name, 1);
@@ -751,6 +825,48 @@ TEST_CASE_FIXTURE(LandFixture, "A ground from the Content Browser makes another 
 	CHECK_FALSE(Of(All()[1]).Ground == ground);
 	CHECK(Of(All()[0]).Ground == ground);
 	CHECK_EQ(CountGrounds(), 2);
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "A ground lands where it is dropped, and beside the land that is there")
+{
+	Run("Terrain.Create", R"({"Name": "Small", "Width": 128, "Depth": 256})");
+	const AssetId ground = Only().Ground;
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {All()[0].ToText()}));
+	Ui::PlaceAsset(Shared(), ground, {.Position = {121, 3, -80}});
+	Rest();
+	CHECK(PositionOf(Of(All()[0]).Ground == ground ? All()[0] : EntityId()) == vec3(120, 3, -80)); // On a grid of 8 m.
+	Ui::PlaceAsset(Shared(), ground, {.Position = {190, 40, -80}}); // On top of the first one, near its edge.
+	Rest();
+	REQUIRE_EQ(All().size(), 2);
+	CHECK(PositionOf(All()[1]) == vec3(120 + 128, 3, -80));
+	Ui::PlaceAsset(Shared(), ground, {.Position = {184, 0, -80}}); // Both sides are taken.
+	Rest();
+	REQUIRE_EQ(All().size(), 3);
+	const vec3 third = PositionOf(All()[2]);
+	CHECK_EQ(third.y, 3);
+	for (int i = 0; i < 2; i++)
+	{
+		const vec3 other = PositionOf(All()[size_t(i)]);
+		CHECK((std::abs(third.x - other.x) >= 128 || std::abs(third.z - other.z) >= 256));
+	}
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "In a prefab a terrain comes to lie where one points as well")
+{
+	const EntityId top = Editor->Scene().IdOf(Editor->Scene().Find(*EntityId::Parse(Run("Entity.Create",
+		R"({"Name": "Island", "Components": {"Transform": {"Position": [30, 5, 10], "Scale": [2, 2, 2]}}})")
+			.Find("Entity")
+			->AsString())));
+	Run("Prefab.Create", With(R"({"Entity": $1, "Path": "Prefabs/Island.prefab"})", {top.ToText()}));
+	Run("Scene.Open", R"({"Path": "Prefabs/Island.prefab", "DiscardChanges": true})");
+	Rest();
+	REQUIRE(Editor->OpenPrefab());
+	const EntityId made = Tools().Make("Make", vec3(300, 0, -400));
+	Shared().EndDrag();
+	REQUIRE(made);
+	const World& world = Editor->Scene();
+	CHECK(world.ParentOf(world.Find(made)) == world.ChildrenOf(Entity::None)[0]);
+	CHECK(glm::distance(vec3(WorldMatrix(world, world.Find(made))[3]), vec3(304, 0, -400)) < 1e-3f);
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "The Create menu makes a terrain and goes on in its mode")
@@ -767,6 +883,15 @@ TEST_CASE_FIXTURE(TerrainFixture, "The Create menu makes a terrain and goes on i
 	CHECK(Shared().Selected() == All());
 	CHECK_EQ(StepsDone(), before + 1);
 	CHECK_EQ(LastStep(), "Create terrain");
+	// Another one goes beside it, where it can be seen.
+	Shared().Actions.Run(Ui::ActionId::Create);
+	Rest();
+	Type("terr");
+	Press(ImGuiKey_Enter);
+	Rest();
+	REQUIRE_EQ(All().size(), 2);
+	const vec3 between = PositionOf(All()[1]) - PositionOf(All()[0]);
+	CHECK_EQ(std::max(std::abs(between.x), std::abs(between.z)), 512);
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "The panel stands where those of the other modes do, also in a layout without it")

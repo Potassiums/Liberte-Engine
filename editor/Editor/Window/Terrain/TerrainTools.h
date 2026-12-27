@@ -64,7 +64,8 @@ public:
 	// The one that the panel is about: the one that is selected, or was worked on last, or the first. Null: there is
 	// none, and the first stroke makes one.
 	EntityId Painted() const;
-	// For this place, with this ground or a new one. Null: it was refused, which has been said then.
+	// For this place, with this ground or a new one, and beside those that are there already. Null: it was refused,
+	// which has been said then.
 	EntityId Make(const char* label, vec3 place, AssetId ground = {});
 	EntityId PaintedOrNew(const char* label); // In one step with what follows until Workspace::EndDrag.
 	void SetMaterial(int layer, AssetId material);
@@ -94,6 +95,8 @@ private:
 	std::optional<PlacedGround> PlacedNow(EntityId terrain) const;
 	std::optional<Target> TargetAt(const Look& look, ImVec2 pointer) const;
 	bool IsCovered(vec3 place, vec3 middle) const; // By something that is drawn at the same height.
+	vec3 BesideOthers(vec3 middle, vec2 size) const;
+	std::string WhatIsMissing() const; // From the terrains that are shown, if nothing can be done to any of them.
 	AssetId GroundToUseAgain() const;
 
 	TerrainToolId ToolNow() const; // With what is held.

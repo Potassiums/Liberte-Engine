@@ -489,7 +489,8 @@ bool ViewportPanel::UseGizmo(Workspace& workspace, bool isHovered)
 std::optional<GizmoStand> ViewportPanel::FindGizmo(Workspace& workspace, std::vector<GizmoThing>& things)
 {
 	const Preferences& settings = workspace.Settings();
-	if (!workspace.IsEditing() || !settings.Overlays.Handles || workspace.TilePainter().IsInUse())
+	if (!workspace.IsEditing() || !settings.Overlays.Handles || workspace.TilePainter().IsInUse() ||
+		workspace.TerrainPainter().IsInUse())
 		return {};
 	if (workspace.ModelTools().InUse() != ToolId::None)
 	{
