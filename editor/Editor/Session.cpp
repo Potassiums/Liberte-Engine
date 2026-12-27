@@ -819,11 +819,14 @@ Result<void> Session::StartGame(bool isPaused, uint64_t seed)
 	if (const Result<void> good = CheckNoGroupIsOpen("playing"); !good)
 		return good;
 	const ProjectSettings settings = m_Project.value_or(ProjectSettings());
-	const ScriptOptions options = OptionsOfScripts(seed);
+	ScriptOptions options = OptionsOfScripts(seed);
 	std::filesystem::path inputFile;
 	if (!m_PreferencesFile.empty() && !m_ProjectFolder.empty())
-		inputFile = m_PreferencesFile.parent_path() / "PlayInput" /
-					std::format("{:016x}.json", HashText(PathToUtf8(m_ProjectFolder)));
+	{
+		const std::string game = std::format("{:016x}", HashText(PathToUtf8(m_ProjectFolder)));
+		inputFile = m_PreferencesFile.parent_path() / "PlayInput" / (game + ".json");
+		options.Saves = m_PreferencesFile.parent_path() / "PlaySaves" / game;
+	}
 	m_Game = std::make_unique<Simulation>(m_World->Copy(), m_Assets, settings, m_Systems, options, inputFile,
 		NetworkOptions{
 			.Kinds = m_Transports, .Lobbies = m_Lobbies, .Conditions = m_Preferences.BadNetwork, .Seed = options.Seed});

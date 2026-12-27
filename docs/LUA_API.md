@@ -152,6 +152,8 @@ The game as a whole.
 | `Game.Step(): integer` | Which step this is, from 1. |
 | `Game.StepSeconds(): number` | How long a step is. It is always the same. |
 | `Game.IsPaused(): boolean` | Whether it stands still because a Canvas with the Purpose PauseMenu is open. Until that is closed only the scripts on the open menu go on, and all others hear of nothing but clicks. |
+| `Game.Save(name: string, values: table): string` | Keeps a table for the next time this game is played on this computer: Game.Save("Settings", { Speed = 2 }). It may have numbers, texts, true and false, lists and tables with names; a vector becomes a list of its numbers. It takes the place of what had this name, and writes a file, so not in every step. An empty text, or why it was not possible. |
+| `Game.Load(name: string): table\|nil` | What Game.Save has kept under this name, or nil. A player can change the file, so look at what is in it before it is used. |
 | `Game.Quit()` | Ends the game after this step. |
 
 ## Log

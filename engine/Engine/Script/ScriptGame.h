@@ -92,6 +92,7 @@ public:
 	// At the end of the step. An empty path: the scene that is played, from its beginning.
 	void LoadScene(const std::string& path);
 	const std::string& Scene() const { return m_Options.Scene; }
+	const std::filesystem::path& Saves() const { return m_Options.Saves; }
 	uint64_t ScenesBegun() const { return m_ScenesBegun; }
 
 	// For an entity that a script makes. It comes from the seed, so that it is the same in every run.

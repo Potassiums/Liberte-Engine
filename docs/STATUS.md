@@ -266,6 +266,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   is a test.
 - `tests/Projects/Lanterns`, a small game of scripts alone, is played, lost and begun again. `tests/Projects/Features` uses every
   component and every function; its test names whatever is not reached.
+- What a script saves is there the next time the game is played, such as settings or how far a player has come. Where a game
+  is only tried out nothing is written.
 - 1000 things that a script moves take 0.5 ms a step. A game without scripts pays nothing.
 - 96 tests; four new reference pictures were looked at before they were accepted. 15 of them play scripts that mean harm:
   endless loops inside Lua's own functions, all memory taken, tables that refuse to be read. The program goes on after each of
@@ -387,9 +389,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   The brief asks for none of them.
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
-- **Of exported games**: pictures in a form for graphics cards, which would take less memory and load faster; an installer; a
-  place where scripts can keep how far a player has come. The brief asks for none of them. Exporting for Linux and macOS waits
-  for the engine there.
+- **Of exported games**: pictures in a form for graphics cards, which would take less memory and load faster; an installer. The
+  brief asks for neither. Exporting for Linux and macOS waits for the engine there.
 - UndefinedBehaviorSanitizer: MSVC has none. It waits for Linux.
 - **A real gamepad** has not been tried. The conversion of what GLFW reports is tested, reading it from GLFW is only
   compiled.

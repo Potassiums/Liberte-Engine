@@ -1,4 +1,5 @@
 // The player's input, the game's time, the log, assets, and what every script has.
+#include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Text.h"
 #include "Engine/Interface/InterfacePlay.h"
@@ -7,6 +8,7 @@
 #include "Engine/Script/ScriptEvents.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace Engine
@@ -45,6 +47,61 @@ void WriteLog(ScriptCall& call, LogLevel level, LuaAnything what)
 	size_t length = 0;
 	const char* text = luaL_tolstring(call.L, what.Index, &length);
 	Log::Write(level, "Script", ShownText({text, length}));
+}
+
+std::filesystem::path PlaceOfSave(ScriptCall& call, const std::string& name)
+{
+	// It is the name of a file, on every system that the game is made for.
+	if (name.empty() || FileNameFrom(name, "") != name)
+		FailScript(std::format(
+			"\"{}\" cannot be the name of what is saved. It becomes the name of a file: \"Settings\"", name));
+	return call.Game().Saves() / PathFromUtf8(name + ".json");
+}
+
+// Whether all of it comes back as what it was: of anything else only a text about it would be kept.
+void ExpectSaveable(lua_State* L, int index, const std::string& where)
+{
+	index = lua_absindex(L, index);
+	luaL_checkstack(L, 8, nullptr);
+	switch (lua_type(L, index))
+	{
+	case LUA_TBOOLEAN:
+	case LUA_TSTRING:
+		return;
+	case LUA_TNUMBER:
+		if (!std::isfinite(lua_tonumber(L, index)))
+			FailScript(
+				std::format("{} has to be a number that can be written down, not {}", where, lua_tonumber(L, index)));
+		return;
+	case LUA_TUSERDATA:
+		if (ObjectAt<LuaVector>(L, index, ObjectKind::Vector) || ObjectAt<LuaRotation>(L, index, ObjectKind::Rotation))
+			return;
+		break;
+	case LUA_TTABLE:
+	{
+		// World, or the self of a script. Those look empty, or are full of what is of no use later.
+		if (luaL_getmetafield(L, index, "__metatable") != LUA_TNIL)
+			FailScript(where + " belongs to the engine, or is a script. What can be saved are tables of your own");
+		const auto count = static_cast<lua_Integer>(lua_rawlen(L, index));
+		lua_pushnil(L);
+		while (lua_next(L, index))
+		{
+			const bool isName = lua_type(L, -2) == LUA_TSTRING;
+			const lua_Integer number = lua_isinteger(L, -2) ? lua_tointeger(L, -2) : 0;
+			if (count > 0 ? number < 1 || number > count : !isName)
+				FailScript(where + " is a list with gaps or with names in it, or has other names than texts. A table "
+								   "that is saved is either a list or has texts for names");
+			ExpectSaveable(L, -1, isName ? where + "." + lua_tostring(L, -2) : std::format("{}[{}]", where, number));
+			lua_pop(L, 1);
+		}
+		return;
+	}
+	default:
+		break;
+	}
+	FailScript(std::format("{} is {}. What can be saved are numbers, texts, true and false, vectors, rotations, and "
+						   "tables of these",
+		where, DescribeAt(L, index)));
 }
 
 } // namespace
@@ -176,6 +233,41 @@ void AddGameApi(ApiBuilder& api)
 		"Whether it stands still because a Canvas with the Purpose PauseMenu is open. Until that is closed only the "
 		"scripts on the open menu go on, and all others hear of nothing but clicks.",
 		[](ScriptCall& call) { return call.Game().Interface().IsPaused(); });
+	api.Function("Save", {"name", "values"},
+		"Keeps a table for the next time this game is played on this computer: Game.Save(\"Settings\", { Speed = 2 }). "
+		"It may have numbers, texts, true and false, lists and tables with names; a vector becomes a list of its "
+		"numbers. It takes the place of what had this name, and writes a file, so not in every step. An empty text, or "
+		"why it was not possible.",
+		[](ScriptCall& call, const std::string& name, LuaTable values)
+		{
+			const std::filesystem::path place = PlaceOfSave(call, name);
+			// This first: it ends when a table contains itself.
+			const Json json = ToJson(call.L, values.Index, nullptr, nullptr, {"values"});
+			ExpectSaveable(call.L, values.Index, "values");
+			if (call.Game().Saves().empty())
+				return std::string("nothing is kept while the game is only tried out");
+			return Problem(WriteJsonFile(place, json));
+		});
+	api.Function("Load", {"name"},
+		   "What Game.Save has kept under this name, or nil. A player can change the file, so look at what is in it "
+		   "before it is used.",
+		   [](ScriptCall& call, const std::string& name)
+		   {
+			   const std::filesystem::path place = PlaceOfSave(call, name);
+			   std::error_code code;
+			   if (call.Game().Saves().empty() || !std::filesystem::exists(place, code))
+				   return Results{0};
+			   const Result<Json> json = ReadJsonFile(place);
+			   if (!json || !(json->IsObject() || json->IsArray()))
+			   {
+				   Log::Warning("Script", "What was saved as \"{}\" cannot be used: {}", name,
+					   json ? "it is no table" : json.GetError().Describe());
+				   return Results{0};
+			   }
+			   PushJson(call.L, *json);
+			   return Results{1};
+		   })
+		.Returns = "table|nil";
 	api.Function("Quit", {}, "Ends the game after this step.", [](ScriptCall& call) { call.Game().Quit(); });
 
 	api.Table("Log", "Lines for the Output Log. print(...) writes there too");

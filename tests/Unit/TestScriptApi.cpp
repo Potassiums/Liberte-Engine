@@ -430,6 +430,54 @@ TEST_CASE("The log, the game and the assets")
 	CHECK_TRUE("Sound.GroupVolume('Music') == 0.5");
 }
 
+TEST_CASE("What a game saves is there the next time")
+{
+	Asked stage;
+	const std::filesystem::path saves = stage.Folder / "Player/Saves";
+	stage.Begin();
+	// A game that is only tried out leaves nothing behind.
+	CHECK_TRUE("Game.Save('Settings', { Speed = 2 }) ~= '' and Game.Load('Settings') == nil");
+
+	stage.Play({.Saves = saves});
+	stage.Step();
+	CHECK_TRUE("Game.Load('Settings') == nil");
+	CHECK_TRUE(
+		"Game.Save('Settings', { Speed = 2.5, Name = 'Ünï', Best = { 3, 1 }, IsLoud = false, At = Vec2(1, 2) }) == ''");
+	CHECK_TRUE("Game.Save('Nothing', {}) == '' and Game.Save('List', { 'a', 'b' }) == ''");
+	stage.Play({.Saves = saves});
+	stage.Step();
+	stage.Ask("Shared.Was = Game.Load('Settings')");
+	CHECK_TRUE("Shared.Was.Speed == 2.5 and Shared.Was.Name == 'Ünï' and Shared.Was.IsLoud == false");
+	CHECK_TRUE("#Shared.Was.Best == 2 and Shared.Was.Best[1] == 3 and math.type(Shared.Was.Best[1]) == 'integer'");
+	CHECK_TRUE("#Shared.Was.At == 2 and Shared.Was.At[2] == 2");
+	CHECK_TRUE("next(Game.Load('Nothing')) == nil and Game.Load('List')[2] == 'b'");
+	CHECK_TRUE("Game.Save('Settings', { Speed = 3 }) == '' and Game.Load('Settings').Name == nil");
+
+	// Nothing outside the folder, and no name that some system does not know.
+	for (const char* const name : {"", "../Settings", "a/b", "a\\\\b", "C:x", "NUL", "Settings "})
+		CHECK_CONTAINS(stage.Deny(std::format("Game.Load('{}')", name)), "cannot be the name");
+	CHECK_CONTAINS(stage.Deny("Game.Save('../Settings', {})"), "cannot be the name");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Run = print })"), "values.Run is a function");
+	CHECK_CONTAINS(
+		stage.Deny("Game.Save('Settings', { Best = { 1, { Who = World.Create('Ann') } } })"), "values.Best[2].Who is");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Speed = 1 / 0 })"), "values.Speed has to be a number");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Game = Game })"), "values.Game belongs to the engine");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { 1, 2, Name = 'Ann' })"), "values is a list with gaps");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { [3.5] = 1 })"), "values is a list with gaps");
+	CHECK_CONTAINS(stage.Deny("local all = {} all.Again = all Game.Save('Settings', all)"), "contains itself");
+	CHECK_TRUE("Game.Load('Settings').Speed == 3");
+
+	// Somebody has had their hands in it.
+	for (const char* const text : {"", "{ \"Speed\": ", "5", "null"})
+	{
+		REQUIRE(WriteTextFile(saves / "Settings.json", text));
+		const uint64_t before = Log::LastNumber();
+		CHECK_TRUE("Game.Load('Settings') == nil");
+		CHECK_EQ(Log::ReadAfter(before).size(), 1);
+	}
+	CHECK_TRUE("Game.Save('Settings', { Speed = 4 }) == '' and Game.Load('Settings').Speed == 4");
+}
+
 namespace
 {
 

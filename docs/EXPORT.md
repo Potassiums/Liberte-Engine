@@ -70,8 +70,8 @@ window (`WINDOW.md`).
 - A game whose window is put away waits, unless others play in it or may ask it in (`NETWORKING.md`). One that only lost the focus goes
   on, with all keys let go.
 - Plugins that connect it to other players do so before the graphics card is opened: Steam's overlay needs that order.
-- What belongs to the player lies in their own folder, `%LOCALAPPDATA%/My Game`: `Log.txt` (and that of the time before), and
-  `Input.json` with the keys they chose.
+- What belongs to the player lies in their own folder, `%LOCALAPPDATA%/My Game`: `Log.txt` (and that of the time before),
+  `Input.json` with the keys they chose, and in `Saves` what scripts keep with `Game.Save`.
 - If it cannot be played it says why in a message box.
 
 ```

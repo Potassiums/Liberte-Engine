@@ -1122,7 +1122,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			// The order alone has no room for every number.
 			const DrawItem* last = batches.empty() ? nullptr : batches.back().Item;
 			if (!last || last->Order != item.Order || last->Shader != item.Shader || last->Part != item.Part ||
-				item.Skin >= 0 || last->Particles > 0)
+				item.Skin >= 0 || last->Skin >= 0 || last->Particles > 0)
 				batches.push_back({&item, static_cast<uint32_t>(drawn.size()), 0});
 			batches.back().Count++;
 			drawn.push_back(item.Instance);
