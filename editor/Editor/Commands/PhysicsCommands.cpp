@@ -115,7 +115,9 @@ void Describe(StructBuilder<FitArguments>& type)
 	type.Field("EachPart", &FitArguments::EachPart,
 		{.Note =
 				"True: instead of one Collider for the whole each entity below that shows something gets its own. So a "
-				"table keeps the room between its legs, also when one Body above all of them lets it fall"});
+				"table keeps the room between its legs, also when one Body above all of them lets it fall. Terrain "
+				"gets the "
+				"Shape Terrain, whatever the others get"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -295,7 +297,7 @@ struct Extent
 {
 	Bounds Box;
 	std::vector<vec2> Edges; // Of its sprites.
-	bool HasMesh = false;
+	bool HasDepth = false;
 };
 
 // It, and all below it that is not solid in a way of its own. Parents come first.
@@ -325,7 +327,14 @@ Result<Extent> ExtentOf(
 			if (const Bounds box = shapes.BoundsOf(scene, thing, toEntity); !box.IsEmpty())
 			{
 				extent.Box.Add(box);
-				extent.HasMesh = true;
+				extent.HasDepth = true;
+			}
+	for (const RenderTerrain& terrain : scene.Terrains)
+		if (own.contains(terrain.Source))
+			if (const Bounds box = shapes.BoundsOf(terrain, toEntity); !box.IsEmpty())
+			{
+				extent.Box.Add(box);
+				extent.HasDepth = true;
 			}
 	for (const RenderFlat& flat : scene.Flats)
 	{
@@ -424,7 +433,7 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 	switch (collider.Shape)
 	{
 	case ColliderShape::Box:
-		collider.Size = glm::max(vec3(vec2(half) * 2.0f, extent->HasMesh ? half.z * 2 : collider.Size.z), Least);
+		collider.Size = glm::max(vec3(vec2(half) * 2.0f, extent->HasDepth ? half.z * 2 : collider.Size.z), Least);
 		break;
 	case ColliderShape::Sphere:
 		collider.Radius = std::max(std::max(width, half.y * scale.y) / std::max(across, scale.y), Least);
@@ -535,9 +544,11 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 			showing.insert(thing.Source);
 		for (const RenderFlat& flat : scene.Flats)
 			showing.insert(flat.Source);
-		const auto fit = [&](Entity entity, const std::vector<Entity>& parts) -> Result<void>
+		for (const RenderTerrain& terrain : scene.Terrains)
+			showing.insert(terrain.Source);
+		const auto fit = [&](Entity entity, const std::vector<Entity>& parts, FitShape shape) -> Result<void>
 		{
-			Result<Collider> collider = Fit(session, world, scene, entity, parts, arguments.Shape);
+			Result<Collider> collider = Fit(session, world, scene, entity, parts, shape);
 			session.Assets().CloseFiles();
 			if (!collider)
 				return collider.GetError();
@@ -552,15 +563,19 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 			const std::vector<Entity> own = OwnOf(world, *entity);
 			if (!arguments.EachPart)
 			{
-				if (const Result<void> good = fit(*entity, own); !good)
+				if (const Result<void> good = fit(*entity, own, arguments.Shape); !good)
 					return good.GetError();
 				continue;
 			}
 			const size_t before = fitted.size();
 			for (const Entity part : own)
+			{
+				// Ground is of no other shape, whatever the things on it get.
+				const FitShape shape = world.Has<Terrain>(part) ? FitShape::Automatic : arguments.Shape;
 				if (showing.contains(part))
-					if (const Result<void> good = fit(part, {part}); !good)
+					if (const Result<void> good = fit(part, {part}, shape); !good)
 						return good.GetError();
+			}
 			if (fitted.size() == before)
 				return Error{std::format("\"{}\" has no part that shows anything", world.NameOf(*entity))};
 		}

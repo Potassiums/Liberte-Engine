@@ -165,6 +165,7 @@ void AssetShelf::Take()
 		if (wasMoved)
 			source.File.reset();
 	}
+	Kept<GroundBook>().DropWhatIsGone();
 }
 
 bool AssetShelf::Has(AssetId id)

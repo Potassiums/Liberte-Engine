@@ -231,6 +231,26 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by p
 	CHECK_FALSE(Editor->Scene().Has<Collider>(Find(table)));
 }
 
+TEST_CASE_FIXTURE(PhysicsFixture, "What is fitted to a group counts the land in it")
+{
+	REQUIRE(SaveGroundFile(Folder / "Game/Plain.terrain", Ground({2, 1}, 3)).IsOk());
+	Run("Asset.Refresh");
+	const std::string plain = Editor->Assets().FindFile("Plain.terrain")->Id.ToText();
+	const std::string village = Make("Village", R"({"Transform": {}})");
+	const std::string land =
+		Make("Land", With(R"({"Transform": {}, "Terrain": {"Ground": $1}})", {plain}), With("$1", {village}));
+	const std::string hut = Make("Hut",
+		With(R"({"Transform": {"Position": [0, 4, 0]}, "MeshRenderer": {"Mesh": $1}})", {BuiltInMesh("Cube").ToText()}),
+		With("$1", {village}));
+	Run("Collider.Fit", With(R"({"Entities": [$1], "Shape": "Convex", "EachPart": true})", {village}));
+	CHECK_EQ(Get<Collider>(land).Shape, ColliderShape::Terrain);
+	CHECK_EQ(Get<Collider>(hut).Shape, ColliderShape::Convex);
+	Run("Edit.Undo");
+	Run("Collider.Fit", With(R"({"Entities": [$1], "Shape": "Box"})", {village}));
+	CheckNear(Get<Collider>(village).Size, {256, 1.5f, 128});
+	CheckNear(Get<Collider>(village).Center, {0, 3.75f, 0});
+}
+
 TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once when it cannot be")
 {
 	REQUIRE(SaveGroundFile(Folder / "Game/Hills.terrain", Ground({3, 1})).IsOk());
