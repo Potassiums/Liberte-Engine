@@ -1000,6 +1000,24 @@ TEST_CASE_FIXTURE(BrowserFixture, "Files are found, renamed, copied and thrown a
 	CHECK(Has("Content Browser/Rust")); // Also in the folders below.
 }
 
+TEST_CASE_FIXTURE(BrowserFixture, "The edge between folders and files can be taken from both sides")
+{
+	const char* edge = "Content Browser/folders width";
+	const float& width = Shared().Settings().FoldersWidth;
+	for (const float beside : {-2.0f, 2.0f})
+	{
+		const float before = width;
+		const ImVec2 at = PlaceOf(edge);
+		Drag({at.x + beside, at.y}, {at.x + beside + 40, at.y});
+		CHECK_EQ(PlaceOf(edge).x, at.x + 40);
+		CHECK_EQ(width, before + 40);
+	}
+	Drag(PlaceOf(edge), {Size.x, PlaceOf(edge).y}); // Files keep their room.
+	CHECK_LT(PlaceOf(edge).x, Size.x * 0.7f);
+	Drag(PlaceOf(edge), {0, PlaceOf(edge).y});
+	CHECK_EQ(width, 80);
+}
+
 TEST_CASE_FIXTURE(BrowserFixture, "What is selected in the Content Browser is shown and changed in Details")
 {
 	DoubleClick("Content Browser/Materials");

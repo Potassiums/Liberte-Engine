@@ -591,6 +591,54 @@ TEST_CASE_FIXTURE(SheetFixture, "Names are given in the page's outliner, and wit
 	CHECK_EQ(Tree(), "Menu(Health)");
 }
 
+TEST_CASE_FIXTURE(SheetFixture, "The page's outliner is as wide as somebody pulls it")
+{
+	const char* edge = "Interface/outliner width";
+	Put("Panel", "Life", {20, 30}, {100, 60});
+	const float& width = Shared().Settings().Interface.OutlinerWidth;
+	const size_t steps = Steps();
+	const std::string selected = Selected();
+	const float usual = width, begin = PlaceOf(edge).x, canvas = PlaceOf("Interface/sheet Canvas").x;
+	for (const float beside : {-2.0f, 2.0f}) // On the list as well as on the paper.
+	{
+		const ImVec2 at = PlaceOf(edge);
+		MoveTo({at.x + beside, at.y});
+		CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeEW);
+		Drag({at.x + beside, at.y}, {at.x + beside + 60, at.y});
+		CHECK_EQ(PlaceOf(edge).x, at.x + 60);
+	}
+	CHECK_EQ(width, usual + 120);
+	CHECK_EQ(PlaceOf(edge).x, begin + 120);
+	CHECK_GT(PlaceOf("Interface/sheet Canvas").x, canvas); // It stays in the middle of what is left of the paper.
+	CHECK_EQ(Steps(), steps);
+	CHECK_EQ(Selected(), selected);
+	REQUIRE(SavePreferences(Folder / "Editor.json", Shared().Settings()).IsOk());
+	CHECK_EQ(LoadPreferences(Folder / "Editor.json").Interface.OutlinerWidth, usual + 120);
+
+	// As far as there is room, on the paper for its tools and in the list for names.
+	Drag(PlaceOf(edge), {Size.x, PlaceOf(edge).y});
+	CHECK_GT(width, usual + 120);
+	CHECK(Has("Interface/page view"));
+	const ImVec2 size = Size;
+	const float widest = width, wide = PlaceOf(edge).x;
+	while (PlaceOf(edge).x == wide) // A list that is wider than usual gives way before it goes.
+	{
+		Size.x -= 100;
+		Rest();
+		REQUIRE(Has(edge));
+	}
+	CHECK_LT(PlaceOf(edge).x, wide);
+	CHECK(Has("Interface/Life"));
+	CHECK_EQ(width, widest);
+	Size = size;
+	Rest();
+	CHECK_EQ(PlaceOf(edge).x, wide);
+	Drag(PlaceOf(edge), {0, PlaceOf(edge).y});
+	CHECK_EQ(width, InterfaceSettings::LeastOutliner);
+	Click("Interface/Life");
+	CHECK_EQ(Selected(), "Life");
+}
+
 TEST_CASE_FIXTURE(SheetFixture, "What is hidden in the outliner is not on the paper either")
 {
 	MakeOther();

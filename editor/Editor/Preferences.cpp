@@ -103,6 +103,11 @@ void Describe(StructBuilder<InterfaceSettings>& type)
 	type.Field("SnapGrid", &InterfaceSettings::SnapGrid, {.Note = "On a grid, where nothing else is near"});
 	type.Field("GridStep", &InterfaceSettings::GridStep,
 		{.Note = "From one line of that grid to the next, in units of the Canvas", .Min = 1, .Max = 1000});
+	type.Field("OutlinerWidth", &InterfaceSettings::OutlinerWidth,
+		{.Note = "Of the page's own outliner",
+			.Unit = "points",
+			.Min = InterfaceSettings::LeastOutliner,
+			.Max = InterfaceSettings::MostOutliner});
 }
 
 void Describe(StructBuilder<EffectSettings>& type)

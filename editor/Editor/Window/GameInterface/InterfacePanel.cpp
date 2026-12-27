@@ -15,7 +15,6 @@ namespace Engine::Editor::Ui
 namespace
 {
 
-constexpr float s_OutlineWidth = 204;
 constexpr float s_LeastPaper = 340; // So wide the paper stays, with room for all tools, or the list beside it goes.
 
 struct SizeChoice
@@ -199,8 +198,10 @@ void InterfacePanel::Draw(Workspace&)
 		m_Written = {};
 	}
 	const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
-	m_HasOutline = room.x > Pixels(s_OutlineWidth + s_LeastPaper);
-	const float outline = m_HasOutline ? Pixels(s_OutlineWidth) : 0;
+	// When the page gets narrow a wide list gives way first, down to the usual width.
+	float& own = m_Workspace.Settings().Interface.OutlinerWidth;
+	m_HasOutline = room.x > Pixels(std::min(own, InterfaceSettings().OutlinerWidth) + s_LeastPaper);
+	const float outline = m_HasOutline ? std::min(Pixels(own), room.x - Pixels(s_LeastPaper)) : 0;
 	if (room.y > Pixels(20) && room.x > Pixels(40))
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -224,6 +225,9 @@ void InterfacePanel::Draw(Workspace&)
 			FollowSelection();
 		ImGui::SetCursorScreenPos({at.x + outline, at.y});
 		DrawPaper({room.x - outline, room.y});
+		if (m_HasOutline)
+			DragListWidth("outliner width", own, at, {at.x + outline, at.y + room.y}, InterfaceSettings::LeastOutliner,
+				std::min(room.x / ThemeScale() - s_LeastPaper, InterfaceSettings::MostOutliner));
 		ImGui::PopStyleVar();
 	}
 	if (m_Workspace.WantsToRename && !m_HasOutline)

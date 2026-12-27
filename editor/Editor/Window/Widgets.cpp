@@ -937,6 +937,34 @@ void DragNamesWidth(float& share, float top)
 		share = std::clamp((ImGui::GetIO().MousePos.x - room.Min.x) / room.GetWidth(), 0.15f, 0.8f);
 }
 
+void DragListWidth(const char* id, float& width, ImVec2 low, ImVec2 high, float least, float most)
+{
+	const float beside = Pixels(3);
+	const ImVec2 size(2 * beside, high.y - low.y), after = ImGui::GetCursorScreenPos();
+	if (size.y < 1)
+		return;
+	ImGui::SetCursorScreenPos({high.x - beside, low.y});
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::BeginChild(id, size, 0,
+		ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+			ImGuiWindowFlags_NoNav);
+	ImGui::PopStyleVar();
+	ImGui::InvisibleButton(id, size);
+	const bool isHeld = ImGui::IsItemActive();
+	if (isHeld || ImGui::IsItemHovered())
+	{
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+		ImGui::GetWindowDrawList()->AddRectFilled({high.x - 1, low.y}, high, s_Colors.Accent);
+	}
+	if (isHeld) // It stays under the pointer where it was taken.
+	{
+		const float edge = ImGui::GetIO().MousePos.x - ImGui::GetCurrentContext()->ActiveIdClickOffset.x + beside;
+		width = std::clamp((edge - low.x) / ThemeScale(), least, std::max(least, most));
+	}
+	ImGui::EndChild();
+	ImGui::SetCursorScreenPos(after);
+}
+
 bool Section(const char* label, bool& isOpen, Icon icon, std::string_view remark, float reservedAtRight)
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();

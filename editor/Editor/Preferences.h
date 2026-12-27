@@ -80,11 +80,14 @@ void Describe(StructBuilder<CanvasSettings>& type);
 
 struct InterfaceSettings // Of the page on which a game's interface is made.
 {
+	static constexpr float LeastOutliner = 140, MostOutliner = 800;
+
 	bool Snap = true;       // What is moved, pulled or drawn stops at these:
 	bool SnapItems = true;  // the edges and middles of what lies there,
 	bool SnapCanvas = true; // those of the Canvases,
 	bool SnapGrid = false;  // and lines that are so many units apart.
 	float GridStep = 8;
+	float OutlinerWidth = 204; // In points.
 };
 void Describe(StructBuilder<InterfaceSettings>& type);
 

@@ -35,8 +35,9 @@ The tab **Interface** below the viewport (`Shift+F4`) shows every Canvas of the 
 with the right button to move the paper, turn the wheel to zoom. In a scene without a Canvas it is empty paper: a click with the right
 button has **New Canvas**, and so has the bar.
 
-- **At the left** is an outliner of its own, for Canvases, folders and what lies on them, as long as the page has room for it. The
-  Outliner of the world leaves those out, and has a line at its end that leads here.
+- **At the left** is an outliner of its own, for Canvases, folders and what lies on them, as long as the page has room for it. Its
+  right edge can be dragged, and the editor remembers how wide it is. The Outliner of the world leaves those out, and has a line at
+  its end that leads here.
 - **In the lower middle** is the bar with the tools. Tools that are alike share a button: the arrow beside it has the others, and it
   shows the one that was used last. After them comes the magnet, which turns all snapping on and off. The arrow beside it says at
   what one stops: other items, the edges and the middle of the Canvas, a grid of 4 to 32 units. The grid counts where nothing else

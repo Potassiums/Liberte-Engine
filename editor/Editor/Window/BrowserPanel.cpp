@@ -1052,15 +1052,6 @@ void BrowserPanel::Draw(Workspace& workspace)
 				top = ImGui::GetCursorScreenPos().y;
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 	DrawTree(workspace, width);
-	ImGui::SetCursorScreenPos({left + width - Pixels(2), top});
-	ImGui::InvisibleButton("folders' width", {Pixels(5), std::max(1.0f, bottom - top)});
-	if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-	{
-		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-		window->DrawList->AddRectFilled({left + width, top}, {left + width + 1, bottom}, s_Colors.Accent);
-	}
-	if (ImGui::IsItemActive())
-		settings.FoldersWidth = std::clamp((ImGui::GetIO().MousePos.x - left) / ThemeScale(), 80.0f, 800.0f);
 
 	const float x = left + width + Pixels(8), entries = top + FieldHeight() + Pixels(6);
 	const float foot = bottom - entries >= Pixels(60) ? Pixels(24) : 0;
@@ -1105,6 +1096,8 @@ void BrowserPanel::Draw(Workspace& workspace)
 	}
 	ImGui::EndChild();
 	AcceptThings(workspace, m_Here);
+	DragListWidth("folders width", settings.FoldersWidth, {left, top}, {left + width, bottom}, 80,
+		std::min((right - left) * 0.6f / ThemeScale(), 800.0f));
 	ImGui::PopStyleVar();
 	// Whoever went to another folder has left the field, as with a click beside it.
 	if (!std::exchange(m_IsNameDrawn, false) && m_Unmade && !m_IsNamingNew)
