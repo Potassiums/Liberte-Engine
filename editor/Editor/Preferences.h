@@ -32,6 +32,7 @@ enum class EditMode : uint8_t
 	Selection, // One clicks on what is there and changes it.
 	Modelling, // With the tools that make shapes.
 	Tiles,     // Maps of tiles are painted.
+	Terrain,   // The ground is shaped and painted.
 };
 void Describe(EnumBuilder<EditMode>& type);
 
@@ -90,6 +91,19 @@ struct EffectSettings
 	bool Side = true; // The values of what is chosen.
 };
 void Describe(StructBuilder<EffectSettings>& type);
+
+struct TerrainSettings // Of the brush of the Terrain Mode.
+{
+	static constexpr float SmallestSize = 0.5f, LargestSize = 500;
+
+	float Size = 10;            // Metres, from its middle to its edge.
+	float Falloff = 0.5f;       // The share of that over which it fades.
+	float Strength = 0.5f;      // Of all that changes heights, from 0 to 1,
+	float PaintStrength = 0.5f; // and of painting, which wants another one.
+	float SmoothScale = 0;      // Bumps narrower than so many metres go. 0: what fits its size.
+	float NoiseScale = 20;      // How wide the bumps are that it makes.
+};
+void Describe(StructBuilder<TerrainSettings>& type);
 
 struct TimelineSettings
 {
@@ -178,6 +192,7 @@ struct Preferences
 	CanvasSettings Canvas;
 	InterfaceSettings Interface;
 	EffectSettings Effects;
+	TerrainSettings Terrain;
 	TimelineSettings Timeline;
 	GraphSettings Graph;
 	WindowPlace Window;

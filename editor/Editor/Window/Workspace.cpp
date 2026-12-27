@@ -3,6 +3,7 @@
 #include "Editor/Commands/Names.h"
 #include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/Modelling/Modeller.h"
+#include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Tiles/SheetPictures.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Engine/Core/File.h"
@@ -20,6 +21,7 @@ Workspace::Workspace(Session& session)
 	: Edited(session),
 	  m_Modeller(std::make_unique<Modeller>(*this)),
 	  m_TileTools(std::make_unique<TileTools>(*this)),
+	  m_TerrainTools(std::make_unique<TerrainTools>(*this)),
 	  m_Sheets(std::make_unique<SheetPictures>(session)),
 	  m_Pictures(std::make_unique<AssetPictures>(*this))
 {
@@ -187,6 +189,7 @@ constexpr AssetLook s_AssetLooks[] = {
 	{"AnimationGraph", Icon::States, IM_COL32(196, 118, 150, 255)},
 	{"Sound", Icon::Sound, IM_COL32(201, 176, 85, 255)},
 	{"ParticleEffect", Icon::Effect, IM_COL32(206, 112, 76, 255)},
+	{"Terrain", Icon::Terrain, IM_COL32(168, 146, 104, 255)},
 	{"Script", Icon::Script, IM_COL32(147, 174, 88, 255)},
 	{"Scene", Icon::World, IM_COL32(140, 121, 206, 255)},
 	{"Prefab", Icon::Prefab, IM_COL32(186, 122, 198, 255)},
@@ -233,6 +236,7 @@ constexpr Telling s_Tellings[] = {
 	{"Animator", Icon::Animation, "Animated"},
 	{"Character", Icon::Person, "Character"},
 	{"TileMap", Icon::Grid, "Tile Map"},
+	{"Terrain", Icon::Terrain, "Terrain"},
 	{"SpriteAnimator", Icon::Film, "Animated Sprite"},
 	{"SpriteRenderer", Icon::Picture, "Sprite"},
 	{"MeshRenderer", Icon::Mesh, "Mesh"},

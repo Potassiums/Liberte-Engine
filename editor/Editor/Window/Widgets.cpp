@@ -134,6 +134,14 @@ void EmptyNote(Icon icon, const char* text, const char* more, float button)
 			{std::floor(at.x + (room.x - button) / 2), y + line * (more ? 2.0f : 1.0f) + Pixels(12)});
 }
 
+void LabelAtPointer(ImDrawList* list, std::string_view text)
+{
+	const ImVec2 mouse = ImGui::GetIO().MousePos, at(mouse.x + Pixels(14), mouse.y + Pixels(14)),
+				 end(at.x + TextWidth(text) + Pixels(12), at.y + Pixels(22));
+	list->AddRectFilled(at, end, s_Colors.Glass, Pixels(5));
+	TextIn(list, {at.x + Pixels(6), at.y}, end, text, s_Colors.Bright);
+}
+
 void Hint(std::string_view text, const char* keys)
 {
 	if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))

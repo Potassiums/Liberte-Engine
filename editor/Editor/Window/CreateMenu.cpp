@@ -1,6 +1,7 @@
 #include "Editor/Window/CreateMenu.h"
 
 #include "Editor/Window/Modelling/Modeller.h"
+#include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Mesh.h"
@@ -29,6 +30,7 @@ struct Creation
 	bool HasPlace;
 	Json (*Components)(); // Besides Transform. Null: it lies on the screen, and Interface.Create makes it.
 	vec3 Degrees{0.0f};   // Lamps shine along -Z, which would be along the ground.
+	void (*Other)(Workspace& workspace, const ScenePlace& place) = nullptr; // Makes it in a way of its own.
 };
 
 Json MeshOf(const char* shape)
@@ -45,6 +47,16 @@ Json MusicOf(AssetId sound)
 {
 	return Json::MakeObject(
 		{{"Sound", ToJson(sound)}, {"Loops", true}, {"Group", "Music"}, {"IsInSpace", false}, {"Priority", 100}});
+}
+
+// Where the first stroke of its mode would make one, ready to be worked on.
+void MakeTerrain(Workspace& workspace, const ScenePlace& place)
+{
+	workspace.EndDrag();
+	if (workspace.TerrainPainter().Make("Create terrain", place.Position))
+		workspace.Actions.Run(ActionId::TerrainMode);
+	workspace.EndDrag();
+	workspace.Show(PanelId::Viewport);
 }
 
 const Creation s_Creations[] = {
@@ -72,6 +84,8 @@ const Creation s_Creations[] = {
 		[] { return MeshOf("Cone"); }},
 	{"Plane", Icon::SolidPlane, "Shapes", "Flat, one metre each way", "floor ground square primitive", 0, true,
 		[] { return MeshOf("Plane"); }},
+	{"Terrain", Icon::Terrain, "Shapes", "Ground with hills and valleys, as wide as a level",
+		"landscape ground hills mountains heightmap", 0, true, nullptr, vec3(0), MakeTerrain},
 	{"Sprite", Icon::Picture, "2D", "A flat picture", "image", 0, true, [] { return Only("SpriteRenderer"); }},
 	{"Tile Map", Icon::Tiles, "2D", "A plane of cells that are filled with tiles", "grid level", 0, true,
 		[] { return Only("TileMap"); }},
@@ -175,7 +189,9 @@ void MakeOnCanvas(Workspace& workspace, const char* kind)
 void Make(Workspace& workspace, const Creation& what)
 {
 	workspace.ModelTools().Begin(ToolId::None); // One selects what is new now.
-	if (!what.Components)
+	if (what.Other)
+		what.Other(workspace, PlaceFor(s_Menu.Pointer));
+	else if (!what.Components)
 		MakeOnCanvas(workspace, what.Name);
 	else
 	{
@@ -338,7 +354,7 @@ bool CanPlaceAsset(const Workspace& workspace, AssetId asset)
 	if (!entry || !workspace.IsEditing())
 		return false;
 	for (const std::string_view kind :
-		{"Prefab", "Model", "Mesh", "Texture", "Material", "Sound", "Script", "ParticleEffect"})
+		{"Prefab", "Model", "Mesh", "Texture", "Material", "Sound", "Script", "ParticleEffect", "Terrain"})
 		if (entry->Kind == kind)
 			return true;
 	return false;
@@ -435,6 +451,23 @@ void PlaceAsset(Workspace& workspace, AssetId asset, const ScenePlace& place, En
 		const EntityId id = world.IdOf(thing);
 		GiveScript(workspace, {id}, asset);
 		workspace.Select({id});
+	}
+	else if (entry.Kind == "Terrain")
+	{
+		workspace.EndDrag();
+		workspace.TerrainPainter().Make("Create terrain", place.Position, asset);
+		workspace.EndDrag();
+		workspace.Show(PanelId::Viewport);
+	}
+	else if (entry.Kind == "Material" && thing != Entity::None && world.Has<Terrain>(thing))
+	{
+		// It becomes that of the layer that is seen there most.
+		Session& session = workspace.Edited;
+		const std::optional<PlacedGround> ground = PlaceGround(
+			*world.TryGet<Terrain>(thing), session.Assets(), WorldMatrix(world, thing, session.Animations()));
+		const std::optional<LayerShares> shares = ground ? ground->SharesAt(place.Position) : std::nullopt;
+		workspace.Select({world.IdOf(thing)});
+		workspace.TerrainPainter().SetMaterial(shares ? StrongestLayer(*shares) : 0, asset);
 	}
 	else if (entry.Kind == "Material")
 	{

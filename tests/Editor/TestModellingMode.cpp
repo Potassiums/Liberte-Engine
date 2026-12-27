@@ -122,7 +122,7 @@ TEST_CASE_FIXTURE(SessionFixture, "A layout from before there was such a panel g
 	}
 	// As such a file is: nothing in it has the name of such a panel.
 	std::string& layout = Editor->UserPreferences().Layout;
-	for (const char* name : {"[Window][Modelling]", "[Window][Tiles]"}) // They share a place.
+	for (const char* name : {"[Window][Modelling]", "[Window][Tiles]", "[Window][Terrain]"}) // They share a place.
 	{
 		const size_t at = layout.find(name);
 		REQUIRE(at != std::string::npos);

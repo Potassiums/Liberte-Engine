@@ -4,6 +4,7 @@
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/Widgets.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -550,6 +551,19 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 					workspace.WantsToRename = true;
 				}
 			});
+	const Terrain* const terrain = selected.size() == 1 ? world.TryGet<Terrain>(world.Find(selected[0])) : nullptr;
+	const auto isShared = [&](const World::OutlineEntry& entry)
+	{
+		const Terrain* other = world.TryGet<Terrain>(entry.At);
+		return other && other != terrain && other->Ground == terrain->Ground;
+	};
+	if (terrain && terrain->Ground && std::ranges::any_of(world.Outline(), isShared))
+	{
+		if (MenuItem("Make Its Own Ground", Icon::Terrain, nullptr, false, workspace.IsEditing()))
+			m_Later.push_back([&workspace, id = selected[0]]
+				{ workspace.Run("Terrain.MakeOwn", Json::MakeObject({{"Entity", id.ToText()}})); });
+		Hint("Another terrain has the same one: what is done to one of them is done to both");
+	}
 	if (selected.size() == 1)
 	{
 		const std::string kind = KindOfEntity(world, world.Find(selected[0]));

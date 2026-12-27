@@ -13,6 +13,12 @@ struct AssetFieldLook
 	bool HasNone = true;       // Whether that can be chosen.
 };
 
+// The two halves of the field, for whatever else says which asset is meant. Both are about the last item, and true if
+// another one was chosen: one from the Content Browser that is dropped on it, and the list that opens below it.
+bool DropAsset(Workspace& workspace, AssetId& asset, std::string_view kind);
+bool PickAsset(Workspace& workspace, AssetId& asset, std::string_view kind, bool isPressed, std::string& words,
+	float width, const AssetFieldLook& look = {});
+
 class AssetField
 {
 public:

@@ -581,13 +581,8 @@ void TileTools::DrawBrush(ImDrawList* list, const Look& look, const Plane& plane
 	list->AddQuad(around[0], around[1], around[2], around[3], IM_COL32(0, 0, 0, 120), Pixels(3));
 	list->AddQuad(around[0], around[1], around[2], around[3], line, Pixels(1.5f));
 	NamePlace({(around[0].x + around[2].x) / 2, (around[0].y + around[2].y) / 2}, "tile brush");
-	if (!isRectangle)
-		return;
-	const std::string text = std::format("{} \xC3\x97 {}", size.x, size.y);
-	const ImVec2 mouse = ImGui::GetIO().MousePos, at(mouse.x + Pixels(14), mouse.y + Pixels(14)),
-				 end(at.x + TextWidth(text) + Pixels(12), at.y + Pixels(22));
-	list->AddRectFilled(at, end, s_Colors.Glass, Pixels(5));
-	TextIn(list, {at.x + Pixels(6), at.y}, end, text, s_Colors.Bright);
+	if (isRectangle)
+		LabelAtPointer(list, std::format("{} \xC3\x97 {}", size.x, size.y));
 }
 
 } // namespace Engine::Editor::Ui

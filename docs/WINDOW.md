@@ -22,6 +22,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `SoundPlayer` | The row in Details with which a sound is listened to (`AUDIO.md`) |
 | `Modelling` | The Modelling Mode: its panel and its tools (`MODELLING.md`) |
 | `Tiles/` | The Tile Mode: its panel, its tools, and the cutting of pictures in Details (`2D.md`). `SheetView` shows a picture with its frames |
+| `Terrain/` | The Terrain Mode (below): `TerrainTools` is what the mouse and the keys do, `TerrainPanel` its panel, `TerrainQuestion` what is asked before the whole terrain is changed |
 | `PropertyRows` | A row for each field of any described type. Details, Lighting and materials are made of them |
 | `PrefabParts` | The row in Details that says what something is a copy of, the list of what is different about it, and the menu Prefab (`PREFABS.md`) |
 | `ScriptRows` | The scripts of an entity in Details, with the values each wants to be given (`LUA.md`) |
@@ -176,6 +177,23 @@ what the gizmo does with it. Moving moves the icon and nothing else. Turning tur
 north change), and scaling is the sun's size. The icon stays as it is. A `DirectionalLight` turns as everything does, and its
 scale is how soft its shadows are.
 
+## The Terrain Mode
+
+Shift+2, or the menu of modes. Not in a flat scene (`PhysicsRules.IsFlat`), where it is grey and says why. The mouse shapes and
+paints the ground; `TerrainTools` turns that into `Terrain.Sculpt` and `Terrain.Paint`, so an agent can do the same.
+
+- **The first stroke makes the terrain** where there is none, and both are one step. The file stays when that is undone, so the
+  next first stroke takes it again, as long as nobody uses it and nothing is in it.
+- A stroke sends one command in each picture, with the places that the pointer has passed (`IsSpray`) and with an amount that
+  comes from the time, so that it does not matter how many pictures there are in a second. Ramps and lines are one command, when
+  the button is let go.
+- The pointer is always cast onto the ground **as it was when the stroke began**, or the brush would climb what it piles up.
+- The terrain under the pointer is the nearest one, but the selected one goes first.
+- Its keys are asked before those of the actions (`UseKeys`), because R is a tool here and the gizmo is not there. Del leaves the
+  terrain alone while one works on it. With Ctrl held the wheel belongs to the brush and not to the view (`TakesWheel`).
+- What the brush is like is in the preferences (`TerrainSettings`). Heights and slopes that were chosen are not: they belong to
+  what is being done just now.
+
 ## Binding a control by pressing it
 
 `Shell::SendToGame` hands what was pressed to the page Input as well as to the game. While the question "Press a Key or a Button" is
@@ -210,9 +228,9 @@ keeps the window awake, because nothing says when a gamepad is touched.
 
 - `WindowFixture` is the whole interface with a mouse and a keyboard that a test moves: `Click("Outliner/Crate")`,
   `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, for the other one
-  belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `SheetCutter`,
-  `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`, `PrefabWindow`,
-  `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels` and `AssetPictures`.
+  belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `TerrainMode`,
+  `SheetCutter`, `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`,
+  `PrefabWindow`, `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels` and `AssetPictures`.
 - `RenderTests`, suites `Interface`, `Workspaces` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
   `Picture` waits until all assets that are seen have theirs); suite `EditorWindow` makes the real window, which is never shown,
   and starts the whole program with `--hidden`.

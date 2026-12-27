@@ -61,6 +61,8 @@ const char* NameOfBearing(float degrees)
 
 ImVec2 ViewportPanel::SizeOfTools() const
 {
+	if (m_ToolCount == 0)
+		return {0, 0};
 	const float width = m_High.x - m_Low.x, height = m_High.y - m_Low.y, side = Pixels(ToolSide),
 				all = static_cast<float>(m_ToolCount) * side;
 	if (height >= Pixels(BarTop + 40) + all)

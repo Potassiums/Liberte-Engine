@@ -15,8 +15,9 @@ namespace Engine::Editor::Ui
 enum class PanelId : uint8_t
 {
 	Viewport,
-	Modelling, // Only seen in its mode, as the next.
+	Modelling, // Only seen in its mode, as the next two.
 	Tiles,
+	Terrain,
 	Outliner,
 	Details,
 	Lighting,
@@ -73,6 +74,7 @@ struct FileDialogs
 class AssetPictures;
 class Modeller;
 class SheetPictures;
+class TerrainTools;
 class TileTools;
 
 class Workspace
@@ -105,6 +107,8 @@ public:
 	const Modeller& ModelTools() const { return *m_Modeller; }
 	TileTools& TilePainter() { return *m_TileTools; }
 	const TileTools& TilePainter() const { return *m_TileTools; }
+	TerrainTools& TerrainPainter() { return *m_TerrainTools; }
+	const TerrainTools& TerrainPainter() const { return *m_TerrainTools; }
 	SheetPictures& Sheets() { return *m_Sheets; }
 	AssetPictures& Pictures() { return *m_Pictures; }
 	bool IsPlaying() const { return Edited.Game() != nullptr; }
@@ -138,7 +142,7 @@ public:
 	};
 	Remark LastRemark;
 
-	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true, true};
+	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true, true, true};
 	std::optional<PanelId> ToFront;
 	PanelId InUse = PanelId::Viewport; // Where was clicked last.
 	bool WantsToRename = false;        // What is selected, in the Outliner or on the Interface page.
@@ -165,6 +169,7 @@ private:
 	uint64_t m_Drag = 0;
 	std::unique_ptr<Modeller> m_Modeller;
 	std::unique_ptr<TileTools> m_TileTools;
+	std::unique_ptr<TerrainTools> m_TerrainTools;
 	std::unique_ptr<SheetPictures> m_Sheets;
 	std::unique_ptr<AssetPictures> m_Pictures;
 };

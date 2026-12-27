@@ -5,6 +5,7 @@
 #include "Editor/View/SplineLines.h"
 #include "Editor/View/SunHandle.h"
 #include "Editor/Window/ItemBook.h"
+#include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Audio/AudioComponents.h"
@@ -166,6 +167,8 @@ RenderOverlay ViewportPanel::OverlayOf(Workspace& workspace)
 		overlay.Faces = preview->Faces;
 		overlay.Lines.insert(overlay.Lines.end(), preview->Lines.begin(), preview->Lines.end());
 	}
+	const std::vector<RenderLine> brush = workspace.TerrainPainter().Lines(m_Seen);
+	overlay.Lines.insert(overlay.Lines.end(), brush.begin(), brush.end());
 	const std::vector<EntityId> selected = workspace.Selected();
 	for (const World::OutlineEntry& entry : world.Outline())
 		if (world.Has<Splines>(entry.At) && !session.IsHidden(entry.At))
@@ -181,7 +184,8 @@ RenderOverlay ViewportPanel::OverlayOf(Workspace& workspace)
 		if (preview && preview->Hidden == selected[i])
 			continue; // The tool shows what is done to it.
 		const Entity entity = world.Find(selected[i]);
-		if (world.Has<TileMap>(entity) && workspace.TilePainter().IsInUse())
+		if ((world.Has<TileMap>(entity) && workspace.TilePainter().IsInUse()) ||
+			(world.Has<Terrain>(entity) && workspace.TerrainPainter().IsInUse()))
 			continue; // One paints on it, and it is known which one it is.
 		std::vector<Entity>& outlined = i + 1 == selected.size() ? overlay.MainOutlined : overlay.Outlined;
 		const std::vector<Entity> below = world.InOrder(entity);
@@ -317,7 +321,8 @@ ScenePlace ViewportPanel::PlaceAt(Workspace& workspace, std::optional<ImVec2> po
 	const vec3 ahead = m_Seen.Eye.Rotation * vec3(0, 0, -1);
 	if (std::abs(ahead.z) > 0.999f && m_Seen.Eye.Lens.Kind == Projection::Orthographic) // A flat scene, from its front.
 		return {vec3(ray.From.x, ray.From.y, 0), vec3(0)};
-	if (const std::optional<SurfaceHit> hit = HitAt(workspace, at); hit && hit->Distance < 200)
+	if (const std::optional<SurfaceHit> hit = HitAt(workspace, at);
+		hit && (hit->Distance < 200 || workspace.Edited.Shown().Has<Terrain>(hit->Thing))) // Land goes on for further.
 		return {hit->Position, hit->Normal};
 	// On the ground, if that is not too far off.
 	const float down = -ray.From.y / ray.Direction.y;
@@ -346,7 +351,7 @@ void ViewportPanel::MoveView(Workspace& workspace, bool isHovered)
 	workspace.IsFlying = m_IsLooking || wasFlying; // A key that ends with the button is not for the editor either.
 	// What the mouse did before the button went down is new in the same picture, and would turn the view with a jerk.
 	const vec2 motion = hasBegun ? vec2(0) : workspace.Frame.Motion.value_or(vec2(io.MouseDelta.x, io.MouseDelta.y));
-	const float wheel = isHovered || m_IsLooking ? io.MouseWheel : 0;
+	const float wheel = (isHovered || m_IsLooking) && !workspace.TerrainPainter().TakesWheel() ? io.MouseWheel : 0;
 
 	if (m_IsLooking || m_IsSliding || m_IsOrbiting)
 	{
@@ -792,11 +797,12 @@ void ViewportPanel::Draw(Workspace& workspace)
 	else
 	{
 		tools.Use(look); // It knows then what one looks at when a tool begins.
-		if (!seesGame && !workspace.TilePainter().IsInUse())
+		if (!seesGame && !workspace.TilePainter().IsInUse() && !workspace.TerrainPainter().IsInUse())
 			Click(workspace, isHovered, !isOnGizmo);
 	}
 	TileTools& tiles = workspace.TilePainter();
-	const auto lookForTiles = [&]
+	TerrainTools& terrain = workspace.TerrainPainter();
+	const auto lookForBrush = [&]
 	{
 		return TileTools::Look{.Seen = m_Seen,
 			.Low = m_Low,
@@ -804,9 +810,12 @@ void ViewportPanel::Draw(Workspace& workspace)
 			.IsOver = isHovered,
 			.IsFree = !ImGui::GetIO().KeyAlt && !m_IsLooking && !m_IsSliding && !m_IsOrbiting};
 	};
-	if (tiles.IsInUse())
+	if (tiles.IsInUse() || terrain.IsInUse())
 	{
-		tiles.Use(lookForTiles());
+		if (tiles.IsInUse())
+			tiles.Use(lookForBrush());
+		else
+			terrain.Use(lookForBrush());
 		m_IsSceneOld = true;
 		m_IsPressed = false;
 	}
@@ -857,8 +866,9 @@ void ViewportPanel::Draw(Workspace& workspace)
 		DrawGizmo(
 			list, *m_Stand, m_Seen, {m_Low, m_IsOnRings ? GizmoPart::None : m_Hot, m_Drag ? &*m_Drag : nullptr, step});
 
-	tiles.DrawOver(lookForTiles());
-	m_ToolCount = tiles.IsInUse() ? static_cast<int>(s_TileToolCount) : 4;
+	tiles.DrawOver(lookForBrush());
+	terrain.DrawOver(lookForBrush());
+	m_ToolCount = tiles.IsInUse() ? static_cast<int>(s_TileToolCount) : terrain.IsInUse() ? 0 : 4;
 	DrawBars(workspace);
 	if (m_NavigationAt)
 		m_Navigation.Draw(workspace, m_Seen.Eye.Rotation, {m_Low.x + m_NavigationAt->x, m_Low.y + m_NavigationAt->y});
@@ -868,7 +878,7 @@ void ViewportPanel::Draw(Workspace& workspace)
 		DrawCameraPreview(workspace);
 	if (tiles.IsInUse())
 		DrawTileTools(workspace);
-	else if (workspace.IsEditing())
+	else if (workspace.IsEditing() && !terrain.IsInUse())
 		DrawTools(workspace);
 	look.Seen = m_Seen;
 	const float compass = Pixels(32); // From its middle to its edge.

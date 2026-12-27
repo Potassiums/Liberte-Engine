@@ -14,6 +14,8 @@
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/ShaderEditor/ShaderPanel.h"
 #include "Editor/Window/Start/Fulfil.h"
+#include "Editor/Window/Terrain/TerrainPanel.h"
+#include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Tiles/SheetPictures.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Tiles/TilesPanel.h"
@@ -42,6 +44,7 @@ constexpr PanelText s_PanelTexts[s_PanelCount] = {
 	{"Viewport", Icon::Perspective, ActionId::Viewport},
 	{"Modelling", Icon::ModellingMode, ActionId::Modelling},
 	{"Tiles", Icon::Tiles, ActionId::Tiles},
+	{"Terrain", Icon::Terrain, ActionId::Terrain},
 	{"Outliner", Icon::Outliner, ActionId::Outliner},
 	{"Details", Icon::Details, ActionId::Details},
 	{"Lighting", Icon::Sun, ActionId::Lighting},
@@ -122,6 +125,7 @@ Shell::Shell(Session& session)
 	put(PanelId::Viewport, std::move(viewport));
 	put(PanelId::Modelling, std::make_unique<ModellingPanel>());
 	put(PanelId::Tiles, std::make_unique<TilesPanel>());
+	put(PanelId::Terrain, std::make_unique<TerrainPanel>());
 	put(PanelId::Outliner, std::make_unique<OutlinerPanel>());
 	put(PanelId::Details, std::make_unique<DetailsPanel>(m_Workspace));
 	put(PanelId::Lighting, std::make_unique<LightingPanel>());
@@ -399,6 +403,9 @@ void Shell::AddActions()
 		"With the tools that make shapes");
 	mode(ActionId::TilesMode, "Tile Mode", Icon::Tiles, ImGuiKey_4, EditMode::Tiles,
 		"Levels of a flat game are painted with tiles");
+	mode(ActionId::TerrainMode, "Terrain Mode", Icon::Terrain, ImGuiKey_2, EditMode::Terrain,
+		"Hills and valleys are shaped and painted");
+	all[ActionId::TerrainMode].Can = [&] { return shared.IsEditing() && shared.TerrainPainter().CanBeUsed(); };
 
 	const auto tool = [&](ActionId id, const char* name, Icon look, ImGuiKey key, GizmoTool which, const char* note)
 	{
@@ -408,7 +415,8 @@ void Shell::AddActions()
 			.Note = note,
 			.IsForScene = true,
 			.Run = select(which),
-			.Can = [&shared] { return shared.ModeNow() != EditMode::Tiles; }, // Their keys and their place are taken.
+			.Can = // Elsewhere their keys and their place are taken.
+			[&shared] { return shared.ModeNow() != EditMode::Tiles && shared.ModeNow() != EditMode::Terrain; },
 			.IsOn = isSelected(which)};
 	};
 	tool(
@@ -550,6 +558,8 @@ void Shell::AddPanelActions()
 	all[ActionId::Modelling].Can = [this] { return m_Workspace.ModeNow() == EditMode::Modelling; };
 	panel(PanelId::Tiles, 0, "What is painted in the Tile Mode, and on which map");
 	all[ActionId::Tiles].Can = [this] { return m_Workspace.ModeNow() == EditMode::Tiles; };
+	panel(PanelId::Terrain, 0, "The tools and the layers of the Terrain Mode");
+	all[ActionId::Terrain].Can = [this] { return m_Workspace.ModeNow() == EditMode::Terrain; };
 	panel(PanelId::Outliner, 0, "Everything in the scene, as a tree");
 	panel(PanelId::Details, ImGuiKey_F4, "What is selected, with all its values");
 	panel(PanelId::Lighting, ImGuiMod_Ctrl | ImGuiKey_L, "Sun, sky, weather and how the picture is made");
@@ -625,7 +635,7 @@ void Shell::UpdateActions()
 	if (io.WantTextInput || shared.IsFlying || isPopupOpen || ImGui::GetDragDropPayload())
 		return;
 	if (shared.ModelTools().UseKeys() || ImGui::IsMouseDown(0) || ImGui::IsMouseReleased(0) ||
-		shared.TilePainter().UseKeys())
+		shared.TilePainter().UseKeys() || shared.TerrainPainter().UseKeys())
 		return;
 	shared.Actions.ReadKeys(m_KeysAreForScene);
 }
@@ -639,6 +649,8 @@ void Shell::SetMode(EditMode mode)
 		shared.IsOpen[static_cast<size_t>(PanelId::Modelling)] = true;
 	if (mode == EditMode::Tiles)
 		shared.IsOpen[static_cast<size_t>(PanelId::Tiles)] = true;
+	if (mode == EditMode::Terrain)
+		shared.IsOpen[static_cast<size_t>(PanelId::Terrain)] = true;
 }
 
 // --- the frame ---
@@ -660,6 +672,7 @@ void Shell::Draw()
 		shared.Actions.Run(ActionId::Exit);
 	shared.ModelTools().Update();
 	shared.TilePainter().Update();
+	shared.TerrainPainter().Update();
 	UpdateActions();
 	if (shared.HasGameInput && shared.IsPlaying() && !shared.Edited.IsPaused() && shared.Edited.Game()->HoldsPointer())
 		shared.Frame.WantsPointer = true;
@@ -737,6 +750,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	dock(PanelId::Viewport, middle);
 	dock(PanelId::Modelling, left);
 	dock(PanelId::Tiles, left);
+	dock(PanelId::Terrain, left);
 	dock(PanelId::Outliner, side);
 	dock(PanelId::Details, lowerSide);
 	dock(PanelId::Lighting, lowerSide);
@@ -761,7 +775,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 // never seen at the same time, or one at the left of the viewport.
 void Shell::PlaceModePanels()
 {
-	constexpr PanelId panels[] = {PanelId::Modelling, PanelId::Tiles};
+	constexpr PanelId panels[] = {PanelId::Modelling, PanelId::Tiles, PanelId::Terrain};
 	const auto nameOf = [](PanelId panel) { return PanelName(TextOf(panel).Name); };
 	const auto settingsOf = [&](PanelId panel)
 	{ return ImGui::FindWindowSettingsByID(ImHashStr(nameOf(panel).c_str())); };
@@ -792,7 +806,8 @@ bool Shell::IsPanelThere(PanelId panel) const
 	const EditMode mode = m_Workspace.ModeNow();
 	return m_Workspace.IsOpen[static_cast<size_t>(panel)] &&
 		   (panel != PanelId::Modelling || mode == EditMode::Modelling) &&
-		   (panel != PanelId::Tiles || mode == EditMode::Tiles);
+		   (panel != PanelId::Tiles || mode == EditMode::Tiles) &&
+		   (panel != PanelId::Terrain || mode == EditMode::Terrain);
 }
 
 void Shell::KeepLayout()
@@ -1115,7 +1130,8 @@ void Shell::DrawModeMenu(float y, bool hasName)
 {
 	Workspace& shared = m_Workspace;
 	const ActionTable& actions = shared.Actions;
-	constexpr ActionId modes[] = {ActionId::SelectionMode, ActionId::ModellingMode, ActionId::TilesMode};
+	constexpr ActionId modes[] = {
+		ActionId::SelectionMode, ActionId::TerrainMode, ActionId::TilesMode, ActionId::ModellingMode};
 	const Action& now = actions[*std::ranges::find_if(modes, [&](ActionId id) { return actions.IsOn(id); })];
 	if (Button(std::format("{}###mode", hasName ? now.Name : "").c_str(), now.Look,
 			{.IsEnabled = shared.IsEditing(),
@@ -1129,12 +1145,20 @@ void Shell::DrawModeMenu(float y, bool hasName)
 	{
 		MenuHeading("What the Window Is Set Up For");
 		for (const ActionId id : modes)
-			if (ChoiceRow(actions[id].Name, actions[id].Look, actions.IsOn(id), actions[id].Note, Pixels(230),
+		{
+			const bool can = actions.Can(id);
+			std::string note = actions[id].Note;
+			if (id == ActionId::TerrainMode && !can)
+				note += "\nNot in a flat game: the scene's Physics Rules say Flat";
+			ImGui::BeginDisabled(!can);
+			if (ChoiceRow(actions[id].Name, actions[id].Look, actions.IsOn(id), note, Pixels(230),
 					actions.KeysOf(id).c_str()))
 			{
 				actions.Run(id);
 				ImGui::CloseCurrentPopup();
 			}
+			ImGui::EndDisabled();
+		}
 		EndPopupMenu();
 	}
 }
@@ -1324,7 +1348,9 @@ void Shell::DrawStatusBar()
 	if (since > Stay)
 	{
 		// Without one, what the mouse and the keys do for the tool that is in use.
-		const char* help = shared.TilePainter().IsInUse() ? shared.TilePainter().Help() : shared.ModelTools().Help();
+		const char* help = shared.TilePainter().IsInUse()      ? shared.TilePainter().Help()
+						   : shared.TerrainPainter().IsInUse() ? shared.TerrainPainter().Help()
+															   : shared.ModelTools().Help();
 		if (*help && shared.IsEditing())
 			TextIn(list, {left, top}, {right, bottom}, help, s_Colors.Dim);
 		return;

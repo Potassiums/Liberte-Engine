@@ -126,7 +126,7 @@ private:
 	ImVec2 m_PressedAt;
 
 	RenderShow m_Show = RenderShow::Picture;
-	int m_ToolCount = 4; // At the left edge.
+	int m_ToolCount = 4; // At the left edge. 0: they are all in a panel.
 	float m_MiddleOfBar = 0;
 	float m_BarsEnd = 0;                                 // From the upper edge.
 	ImVec4 m_LeftBar, m_GizmoBar, m_RightBar, m_BackBar; // Of the picture's corner: low x and y, high x and y.

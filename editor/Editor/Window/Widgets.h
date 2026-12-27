@@ -37,6 +37,8 @@ ImU32 ColorOnScreen(vec3 light, float opacity = 1);                       // Of 
 void DrawWell(ImDrawList* list, ImVec2 low, ImVec2 high, bool isHovered); // Behind a field.
 // For an empty panel, in its middle. If a button is to be below it, that has its width and is drawn next.
 void EmptyNote(Icon icon, const char* text, const char* more = nullptr, float button = 0);
+// Over a picture: how large what is dragged is.
+void LabelAtPointer(ImDrawList* list, std::string_view text);
 // What hovering over the last item tells.
 void Hint(std::string_view text, const char* keys = nullptr);
 

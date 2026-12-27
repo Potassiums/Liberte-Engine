@@ -44,7 +44,8 @@ void Describe(EnumBuilder<EditMode>& type)
 	type.Name("EditMode")
 		.Value("Selection", EditMode::Selection, "One clicks on what is there and changes it")
 		.Value("Modelling", EditMode::Modelling, "With the tools that make shapes")
-		.Value("Tiles", EditMode::Tiles, "Maps of tiles are painted");
+		.Value("Tiles", EditMode::Tiles, "Maps of tiles are painted")
+		.Value("Terrain", EditMode::Terrain, "Hills and valleys are shaped and painted. Not in a flat scene");
 }
 
 void Describe(EnumBuilder<PlayMode>& type)
@@ -102,6 +103,28 @@ void Describe(StructBuilder<EffectSettings>& type)
 {
 	type.Name("EffectSettings");
 	type.Field("Side", &EffectSettings::Side, {.Note = "The values of what is chosen, beside the emitters"});
+}
+
+void Describe(StructBuilder<TerrainSettings>& type)
+{
+	type.Name("TerrainSettings");
+	type.Field("Size", &TerrainSettings::Size,
+		{.Note = "Of the brush, from its middle to its edge",
+			.Unit = "m",
+			.Min = TerrainSettings::SmallestSize,
+			.Max = TerrainSettings::LargestSize});
+	type.Field("Falloff", &TerrainSettings::Falloff,
+		{.Note = "The share of its size over which it fades, from the edge inwards", .Min = 0, .Max = 1});
+	type.Field(
+		"Strength", &TerrainSettings::Strength, {.Note = "How quickly it changes heights", .Min = 0.01, .Max = 1});
+	type.Field("PaintStrength", &TerrainSettings::PaintStrength,
+		{.Note = "How quickly it paints a layer", .Min = 0.01, .Max = 1});
+	type.Field("SmoothScale", &TerrainSettings::SmoothScale,
+		{.Note = "Smoothing takes away bumps that are narrower than this. 0: than a quarter of the brush",
+			.Unit = "m",
+			.Min = 0});
+	type.Field("NoiseScale", &TerrainSettings::NoiseScale,
+		{.Note = "How wide the bumps are that Noise makes", .Unit = "m", .Min = 0.1});
 }
 
 void Describe(StructBuilder<TimelineSettings>& type)
@@ -199,6 +222,7 @@ void Describe(StructBuilder<Preferences>& type)
 	type.Field("Canvas", &Preferences::Canvas, {.Note = "Of every canvas with nodes or states on it"});
 	type.Field("Interface", &Preferences::Interface);
 	type.Field("Effects", &Preferences::Effects);
+	type.Field("Terrain", &Preferences::Terrain);
 	type.Field("Timeline", &Preferences::Timeline);
 	type.Field("Graph", &Preferences::Graph);
 	type.Field("Window", &Preferences::Window);

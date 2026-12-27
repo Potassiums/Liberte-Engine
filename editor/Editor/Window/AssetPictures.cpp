@@ -88,6 +88,12 @@ std::vector<AssetId> NamedIn(const World& world) // By what can be seen of it.
 	world.Each<MeshRenderer>([&](Entity, const MeshRenderer& renderer) { AddNamed(renderer, named); });
 	world.Each<SpriteRenderer>([&](Entity, const SpriteRenderer& sprite) { AddNamed(sprite, named); });
 	world.Each<TileMap>([&](Entity, const TileMap& map) { named.push_back(map.Texture); });
+	world.Each<Terrain>(
+		[&](Entity, const Terrain& terrain)
+		{
+			for (int i = 0; i < Ground::Layers; i++) // Only GroundBook may load its ground.
+				named.push_back(terrain.Layer(i).Material);
+		});
 	world.Each<Animator>([&](Entity, const Animator& animator) { named.push_back(animator.Skeleton); });
 	world.Each<Terrain>([&](Entity, const Terrain& terrain) { AddNamed(terrain, named); });
 	return named;

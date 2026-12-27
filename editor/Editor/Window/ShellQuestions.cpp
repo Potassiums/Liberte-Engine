@@ -336,6 +336,13 @@ void Shell::DrawKeysWindow()
 	line("Enter", "Accepts it: then it is in the scene, in one step");
 	line("Esc", "Breaks off what is under way; again: throws it away");
 	line("Ctrl+Z, Ctrl+Y", "The tool's own steps, until it is accepted");
+	heading("In the Terrain Mode");
+	line("R  L  S  T  N  P  B", "Raise, Lower, Smooth, Flatten, Noise, Ramp, Paint");
+	line("1  2  3  4", "The layer to paint with");
+	line("[ and ], Ctrl + wheel", "Smaller and larger");
+	line("Shift + drag", "The opposite, or smooths");
+	line("Ctrl + click", "Takes the layer or the height that is there");
+	line("Esc", "Takes back the stroke that is under way; else: leaves the mode");
 	heading("While a game is played");
 	line("Esc", "Gives back the keys and the mouse; again: stops");
 	line("Click into the picture", "Gives them to the game again");
