@@ -24,10 +24,10 @@ static Result<void> ReadContent(const Json& json, std::string_view kind, const T
 	const auto member = [&](std::string_view name) { return json.Find(name) ? *json.Find(name) : Json(); };
 	const std::string name = InSmallLetters(kind);
 	if (!json.IsObject() || member("kind") != Json(std::string(kind)))
-		return json.ErrorHere(std::format("this is no {} file: \"kind\" has to be \"{}\"", name, kind));
+		return json.ErrorHere(std::format("this is not a {} file: \"kind\" has to be \"{}\"", name, kind));
 	const Json format = member("format"), version = member("version");
 	if (!format.IsInteger() || format.AsInteger() < 1 || format.AsInteger() > s_Format)
-		return json.ErrorHere(std::format("\"format\" has to be {}: this program reads no other", s_Format));
+		return json.ErrorHere(std::format("\"format\" has to be {}: this program cannot read others", s_Format));
 	if (!version.IsInteger() || version.AsInteger() < 1 || version.AsInteger() > 1'000'000)
 		return json.ErrorHere("\"version\" has to be a whole number of at least 1");
 	return FromVersionedJson(type, content, static_cast<int>(version.AsInteger()), member(name), name);

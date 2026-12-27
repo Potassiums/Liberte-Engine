@@ -56,12 +56,12 @@ void AddComponent(ScriptCall& call, Entity entity, const std::string& name, int 
 	World& world = call.Game().Content();
 	const ComponentType& type = TypeNamed(world, name);
 	if (world.TryGet(entity, type))
-		FailScript(std::format("\"{0}\" has a {1} already: entity.{1}", world.NameOf(entity), name));
+		FailScript(std::format("\"{0}\" already has the component {1}: entity.{1}", world.NameOf(entity), name));
 	AnyValue value(type.Description);
 	if (values)
 	{
 		if (lua_type(call.L, values) != LUA_TTABLE)
-			FailScript(std::format("what is in a {} has to be a table, not {}", name, DescribeAt(call.L, values)));
+			FailScript(std::format("the values of {} have to be a table, not {}", name, DescribeAt(call.L, values)));
 		const Json json = ToJson(call.L, values, &type.Description, nullptr, {name});
 		if (const Result<void> good = FromJson(type.Description, value.Data(), json, name); !good)
 			FailScript(good.GetError().Message);
@@ -95,46 +95,46 @@ std::optional<Entity> FindBelow(ScriptCall& call, Entity from, const std::string
 
 void AddWorldApi(ApiBuilder& api)
 {
-	api.Object("Entity",
-		"A thing in the scene. Its components are there by their names: entity.Body is nil if it has none, and what is "
-		"in it is read and set as entity.Body.Mass. Two of the same are ==, and an entity can be a key of a table");
+	api.Object("Entity", "An object in the scene. Its components are available by name: entity.Body is nil if it has "
+						 "none, and its fields are read and set like entity.Body.Mass. Two references to the same "
+						 "entity are ==, and an entity can be the key of a table");
 	api.Field(
-		"Name", "What the outliner calls it.",
+		"Name", "The name shown in the Outliner.",
 		[](ScriptCall& call, LivingEntity self) { return call.Game().Content().NameOf(self.At); },
 		[](ScriptCall& call, LivingEntity self, const std::string& name)
 		{ call.Game().Content().SetName(self.At, name); });
-	api.Field("Id", "Stays the same for life, as 16 digits.",
+	api.Field("Id", "A unique id of 16 digits that never changes.",
 		[](ScriptCall& call, LivingEntity self) { return call.Game().Content().IdOf(self.At).ToText(); });
 	api.Field(
-		"Parent", "What it moves along with; nil if nothing. Set to another one it keeps its own Transform.",
+		"Parent",
+		"The entity that it moves with, or nil. When it is changed, the entity keeps the values of its Transform.",
 		[](ScriptCall& call, LivingEntity self) { return Some(call.Game().Content().ParentOf(self.At)); },
 		[](ScriptCall& call, LivingEntity self, std::optional<LivingEntity> parent)
 		{
 			World& world = call.Game().Content();
 			if (parent && world.IsInside(parent->At, self.At))
-				FailScript("an entity cannot be below itself");
+				FailScript("an entity cannot be its own child");
 			world.SetParent(self.At, parent ? parent->At : Entity::None);
 		});
-	api.Field("Children", "A list of what lies directly below it.",
+	api.Field("Children", "A list of its direct children.",
 		[](ScriptCall& call, LivingEntity self) { return call.Game().Content().ChildrenOf(self.At); });
 	api.Field(
-		"WorldPosition", "Where it is in the world. entity.Transform.Position is where it is in its parent.",
+		"WorldPosition", "Its position in the world. entity.Transform.Position is the position relative to its parent.",
 		[](ScriptCall& call, LivingEntity self) { return vec3(WorldMatrix(call.Game().Content(), self.At)[3]); },
 		[](ScriptCall& call, LivingEntity self, const vec3& position)
 		{ PlaceInWorld(call.Game().Content(), self.At, position); });
 	api.Field(
-		"WorldRotation", "How it is turned in the world.",
+		"WorldRotation", "Its rotation in the world.",
 		[](ScriptCall& call, LivingEntity self) { return WorldRotation(call.Game().Content(), self.At); },
 		[](ScriptCall& call, LivingEntity self, const quat& rotation)
 		{ TurnInWorld(call.Game().Content(), self.At, rotation); });
-	api.Field("Forward", "The direction in the world that is ahead of it: its -z.",
-		[](ScriptCall& call, LivingEntity self)
+	api.Field("Forward", "Its forward direction in the world: -z.", [](ScriptCall& call, LivingEntity self)
 		{ return WorldRotation(call.Game().Content(), self.At) * vec3(0, 0, -1); });
-	api.Field("Right", "Its +x in the world.", [](ScriptCall& call, LivingEntity self)
+	api.Field("Right", "Its right direction in the world: +x.", [](ScriptCall& call, LivingEntity self)
 		{ return WorldRotation(call.Game().Content(), self.At) * vec3(1, 0, 0); });
-	api.Field("Up", "Its +y in the world.", [](ScriptCall& call, LivingEntity self)
+	api.Field("Up", "Its up direction in the world: +y.", [](ScriptCall& call, LivingEntity self)
 		{ return WorldRotation(call.Game().Content(), self.At) * vec3(0, 1, 0); });
-	api.Function("IsAlive", {}, "Whether it is still there. Nothing else may be asked of one that was destroyed.",
+	api.Function("IsAlive", {}, "Whether it still exists. Nothing else can be used on a destroyed entity.",
 		[](ScriptCall& call, Entity self)
 		{ return call.Game().Content().IsAlive(self) && !call.Game().IsGoing(self); });
 	api.Function("Has", {"component"}, "Whether it has this component.",
@@ -144,7 +144,7 @@ void AddWorldApi(ApiBuilder& api)
 			return world.TryGet(self.At, TypeNamed(world, component)) != nullptr;
 		});
 	api.Function("Add", {"component", "values"},
-		   "Gives it a component: entity:Add(\"Body\", { Mass = 5 }). What is not said has its usual value.",
+		   "Adds a component: entity:Add(\"Body\", { Mass = 5 }). Fields that are not given have their default value.",
 		   [](ScriptCall& call, LivingEntity self, const std::string& component, std::optional<LuaTable> values)
 		   {
 			   AddComponent(call, self.At, component, values ? values->Index : 0);
@@ -153,7 +153,7 @@ void AddWorldApi(ApiBuilder& api)
 			   return Results{1};
 		   })
 		.Returns = "Component";
-	api.Function("Remove", {"component"}, "Takes a component away. False: it had none.",
+	api.Function("Remove", {"component"}, "Removes a component. Returns false if it had none.",
 		[](ScriptCall& call, LivingEntity self, const std::string& component)
 		{
 			World& world = call.Game().Content();
@@ -164,26 +164,24 @@ void AddWorldApi(ApiBuilder& api)
 			return true;
 		});
 	api.Function("Destroy", {},
-		"Takes it out of the game with everything below it, once all scripts had their turn. Until then it is there, "
-		"but "
-		"IsAlive says false.",
+		"Removes it from the game with all its children, after all scripts have been updated. Until then it still "
+		"exists, but IsAlive returns false.",
 		[](ScriptCall& call, LivingEntity self) { call.Game().Destroy(self.At); });
 	api.Function("Copy", {"parent"},
-		"Makes another one like it, with everything below it and with its scripts, below the same parent or another "
-		"one.",
+		"Duplicates it with all its children and scripts, with the same parent or another one.",
 		[](ScriptCall& call, LivingEntity self, std::optional<LivingEntity> parent)
 		{
 			ScriptGame& game = call.Game();
 			if (parent && game.Content().IsInside(parent->At, self.At))
-				FailScript("a copy cannot be below what it is a copy of");
+				FailScript("a copy cannot be a child of its original");
 			return game.Copy(self.At, parent ? parent->At : game.Content().ParentOf(self.At));
 		});
-	api.Function("Find", {"name"}, "The first of this name anywhere below it, or nil.",
+	api.Function("Find", {"name"}, "Returns the first entity with this name anywhere below it, or nil.",
 		[](ScriptCall& call, LivingEntity self, const std::string& name) { return FindBelow(call, self.At, name); });
-	api.Function("IsInside", {"other"}, "Whether it lies somewhere below the other one, or is the same.",
+	api.Function("IsInside", {"other"}, "Whether it is anywhere below the other one, or the same.",
 		[](ScriptCall& call, LivingEntity self, LivingEntity other)
 		{ return call.Game().Content().IsInside(self.At, other.At); });
-	api.Function("LookAt", {"place"}, "Turns it so that a place in the world is ahead of it.",
+	api.Function("LookAt", {"place"}, "Rotates it to face a position in the world.",
 		[](ScriptCall& call, LivingEntity self, const vec3& place)
 		{
 			World& world = call.Game().Content();
@@ -191,13 +189,13 @@ void AddWorldApi(ApiBuilder& api)
 			if (glm::length(direction) > 1e-6f)
 				TurnInWorld(world, self.At, LookRotation(direction));
 		});
-	api.Function("ToWorld", {"place"}, "Where a place seen from this entity is in the world.",
+	api.Function("ToWorld", {"place"}, "Converts a position relative to this entity to a position in the world.",
 		[](ScriptCall& call, LivingEntity self, const vec3& place)
 		{ return vec3(WorldMatrix(call.Game().Content(), self.At) * vec4(place, 1)); });
-	api.Function("ToLocal", {"place"}, "The other way round: where a place in the world is, seen from this entity.",
+	api.Function("ToLocal", {"place"}, "Converts a position in the world to a position relative to this entity.",
 		[](ScriptCall& call, LivingEntity self, const vec3& place)
 		{ return vec3(glm::inverse(WorldMatrix(call.Game().Content(), self.At)) * vec4(place, 1)); });
-	api.Function("Touches", {}, "What touches it now, after the last step of the physics.",
+	api.Function("Touches", {}, "Everything that touches it now, as of the last physics step.",
 		[](ScriptCall& call, LivingEntity self)
 		{
 			std::vector<ScriptTouch> touches;
@@ -210,9 +208,8 @@ void AddWorldApi(ApiBuilder& api)
 			return touches;
 		});
 	api.Function("Script", {"name"},
-		   "The script of this name on it, as that one's self, or nil: door:Script(\"Door\"):Open(). Without a name "
-		   "its "
-		   "first.",
+		   "Returns the self of its script with this name, or nil: door:Script(\"Door\"):Open(). Without a name, the "
+		   "first one.",
 		   [](ScriptCall& call, LivingEntity self, const std::optional<std::string>& name)
 		   {
 			   call.Game().PushScript(call.L, self.At, name.value_or(""));
@@ -220,21 +217,20 @@ void AddWorldApi(ApiBuilder& api)
 		   })
 		.Returns = "Script?";
 	api.Function("AddScript", {"script", "values"},
-		   "Gives it a script and calls its Create at once: enemy:AddScript(\"Scripts/Enemy.lua\", { Speed = 3 }).",
+		   "Attaches a script and calls its Create at once: enemy:AddScript(\"Scripts/Enemy.lua\", { Speed = 3 }).",
 		   [](ScriptCall& call, LivingEntity self, AssetOf<Script> script, std::optional<LuaTable> values)
 		   {
 			   call.Game().AddScript(call.L, self.At, script.Id, values ? values->Index : 0);
 			   return Results{1};
 		   })
 		.Returns = "Script?";
-	api.Function("RemoveScript", {"name"}, "Takes a script away, at the end of this half of the step.",
+	api.Function("RemoveScript", {"name"}, "Removes a script, at the end of the current FixedUpdate or Update phase.",
 		[](ScriptCall& call, LivingEntity self, const std::string& name) { call.Game().RemoveScript(self.At, name); });
 
-	api.Table("World", "The scene that is played");
+	api.Table("World", "The scene that is being played");
 	api.Function("Create", {"name", "components", "parent"},
-		"Makes an entity: World.Create(\"Ball\", { Transform = { Position = Vec3(0, 5, 0) }, Body = {} }). It always "
-		"has "
-		"a Transform. Its scripts begin at once.",
+		"Creates an entity: World.Create(\"Ball\", { Transform = { Position = Vec3(0, 5, 0) }, Body = {} }). It always "
+		"has a Transform. Its scripts start at once.",
 		[](ScriptCall& call, const std::string& name, std::optional<LuaTable> components,
 			std::optional<LivingEntity> parent)
 		{
@@ -275,9 +271,9 @@ void AddWorldApi(ApiBuilder& api)
 			return made;
 		});
 	api.Function("Spawn", {"prefab", "position", "rotation", "parent"},
-		"Makes a copy of a prefab: World.Spawn(\"Prefabs/Shot.prefab\", self.Entity.WorldPosition). The place is one "
-		"in "
-		"the world; without it the copy is where its parent is. Its scripts begin at once.",
+		"Creates an instance of a prefab: World.Spawn(\"Prefabs/Shot.prefab\", self.Entity.WorldPosition). The "
+		"position is in the world; without it the instance is at the position of its parent. Its scripts start at "
+		"once.",
 		[](ScriptCall& call, AssetOf<Prefab> prefab, std::optional<vec3> position, std::optional<quat> rotation,
 			std::optional<LivingEntity> parent)
 		{
@@ -294,9 +290,10 @@ void AddWorldApi(ApiBuilder& api)
 						TurnInWorld(world, made, *rotation);
 				});
 		});
-	api.Function("Find", {"name"}, "The first entity of this name in the order of the outliner, or nil.",
+	api.Function("Find", {"name"}, "Returns the first entity with this name in the order of the Outliner, or nil.",
 		[](ScriptCall& call, const std::string& name) { return FindBelow(call, Entity::None, name); });
-	api.Function("FindAll", {"name"}, "All of this name, in which * stands for any text: World.FindAll(\"Coin*\").",
+	api.Function("FindAll", {"name"},
+		"Returns all entities with this name, in which * stands for any text: World.FindAll(\"Coin*\").",
 		[](ScriptCall& call, const std::string& name)
 		{
 			const ScriptGame& game = call.Game();
@@ -310,7 +307,7 @@ void AddWorldApi(ApiBuilder& api)
 				});
 			return found;
 		});
-	api.Function("With", {"component"}, "All entities that have this component, in the order of the outliner.",
+	api.Function("With", {"component"}, "Returns all entities that have this component, in the order of the Outliner.",
 		[](ScriptCall& call, const std::string& component)
 		{
 			const ScriptGame& game = call.Game();
@@ -321,18 +318,18 @@ void AddWorldApi(ApiBuilder& api)
 					found.push_back(entry.At);
 			return found;
 		});
-	api.Function("Roots", {}, "All entities that lie below no other.",
+	api.Function("Roots", {}, "Returns all entities without a parent.",
 		[](ScriptCall& call) { return call.Game().Content().ChildrenOf(Entity::None); });
 	api.Function("Load", {"path"},
-		"Goes to another scene once all scripts had their turn: World.Load(\"Scenes/Level2.scene\"). What is to stay "
-		"goes into the table Shared.",
+		"Loads another scene after all scripts have been updated: World.Load(\"Scenes/Level2.scene\"). Use the table "
+		"Shared for data that has to be kept.",
 		[](ScriptCall& call, const std::string& path)
 		{
 			if (path.empty())
-				FailScript("the path of a scene is needed: \"Scenes/Level2.scene\"");
+				FailScript("the path of a scene is required: \"Scenes/Level2.scene\"");
 			call.Game().LoadScene(path);
 		});
-	api.Function("Reload", {}, "Begins this scene again.", [](ScriptCall& call) { call.Game().LoadScene({}); });
+	api.Function("Reload", {}, "Restarts this scene.", [](ScriptCall& call) { call.Game().LoadScene({}); });
 	api.Function("Scene", {}, "The path of this scene.", [](ScriptCall& call) { return call.Game().Scene(); });
 }
 

@@ -548,7 +548,7 @@ TEST_CASE_FIXTURE(Joined, "In a flat scene joints hold in the plane")
 	Hold(wrong, {.Kind = JointKind::Slider, .Axis = {0, 0, 1}});
 	Step(30);
 	CHECK_LT(At(wrong).y, -0.5f);
-	CHECK_EQ(CountWarnings("Wrong: the Axis of its Joint has no length in the plane of X and Y"), 1);
+	CHECK_EQ(CountWarnings("Wrong: the Axis of its Joint has no length in the XY plane"), 1);
 }
 
 TEST_CASE_FIXTURE(Joined, "What is joined passes through each other, unless it is asked not to")
@@ -653,17 +653,19 @@ TEST_CASE_FIXTURE(Joined, "Joints that hold nothing say why, and what would be r
 	const Entity empty = Content.Create("Empty");
 	const Entity figure = MakeFigure({5, 2, 5});
 	const Entity still = MakeBody("Still", {0, 40, 0}, s_Box, {.Kind = BodyKind::Static});
-	told("A", {}, floor, false, "its Joint holds nothing, because neither it nor anything above it has a Body");
-	told("B", {}, empty, true, "its Joint cannot hold \"Empty\", which has neither a Body nor a Collider");
-	told("C", {}, figure, true, "its Joint cannot hold \"Figure\", because a Character goes where it is steered");
-	told("D", {.Other = {0x77}}, Entity::None, true, "its Joint holds nothing, because its Other is not there");
+	told("A", {}, floor, false, "its Joint has no effect, because neither it nor any of its parents has a Body");
+	told("B", {}, empty, true, "its Joint cannot connect to \"Empty\", which has neither a Body nor a Collider");
+	told("C", {}, figure, true, "its Joint cannot connect to \"Figure\", because a Character is moved by scripts");
+	told("D", {.Other = {0x77}}, Entity::None, true, "its Joint has no effect, because its Other does not exist");
 	Hold(still, {}, floor);
 	Step(2);
-	CHECK_EQ(CountWarnings("Still: its Joint does nothing, because none of those it holds has a Dynamic Body"), 1);
+	CHECK_EQ(
+		CountWarnings("Still: its Joint has no effect, because none of the entities it connects has a Dynamic Body"),
+		1);
 	const Entity own = MakeBody("Own", {0, 60, 0}, s_Box);
 	Hold(own, {}, Make("Part", {0, 1, 0}, s_Box, own));
 	Step(2);
-	CHECK_EQ(CountWarnings("Own: its Joint would hold \"Own\" to itself"), 1);
+	CHECK_EQ(CountWarnings("Own: its Joint would connect \"Own\" to itself"), 1);
 	BodyOf(still).Kind = BodyKind::Dynamic; // It holds as soon as it can.
 	Step(60);
 	CHECK_EQ(At(still).y, doctest::Approx(40).epsilon(0.001));
@@ -675,9 +677,9 @@ TEST_CASE_FIXTURE(Joined, "Joints that hold nothing say why, and what would be r
 	};
 	CHECK_EQ(refused({}), "nothing");
 	CHECK_EQ(refused({.HasLimits = true, .Least = 10, .Most = 40}),
-		"Least has to be 0 or below and Most 0 or above, because 0 is how the two stand when the game begins");
+		"Least has to be 0 or less and Most 0 or more, because 0 is the position of the two at the start of the game");
 	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Least = 3, .Most = 2}),
-		"the Least distance is above the Most");
+		"the Least distance is larger than the Most");
 	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Least = 3}), "nothing");
 	CHECK_EQ(refused({.Axis = vec3(0)}), "the Axis has no length");
 	CHECK_EQ(refused({.Kind = JointKind::Distance, .Axis = vec3(0)}), "nothing");

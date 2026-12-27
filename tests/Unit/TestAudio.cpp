@@ -140,14 +140,14 @@ TEST_CASE("What cannot be is refused with a reason")
 		const auto read = FromJson<std::remove_cvref_t<decltype(value)>>(ToJson(value), "value");
 		return read ? "" : read.GetError().Message;
 	};
-	CHECK_EQ(refused(SoundSource{.Near = 5, .Far = 5}), "value: Far (5 m) has to be more than Near (5 m)");
+	CHECK_EQ(refused(SoundSource{.Near = 5, .Far = 5}), "value: Far (5 m) has to be larger than Near (5 m)");
 	CHECK_EQ(refused(AudioSettings{}), "");
-	CHECK_EQ(refused(AudioSettings{.Groups = {{"Music"}, {"Music"}}}), "value: two Groups are named \"Music\"");
+	CHECK_EQ(refused(AudioSettings{.Groups = {{"Music"}, {"Music"}}}), "value: two Groups have the name \"Music\"");
 	CHECK_EQ(refused(AudioSettings{.Groups = {{""}}}), "value: Groups[0] needs a Name");
 	CHECK_EQ(refused(ProjectSettings{.Name = "A", .Audio = {.Groups = {{"Master"}}}}),
-		"value.Audio: no group can be named \"Master\": that is everything together, whose volume is Volume");
+		"value.Audio: a group cannot be named \"Master\": that is the overall volume, set by Volume");
 	CHECK_EQ(refused(AudioSettings{.Groups = std::vector<SoundGroup>(33, {"A"})}),
-		"value: there can be 32 Groups at most, not 33");
+		"value: there can be at most 32 Groups, not 33");
 }
 
 TEST_CASE("A sound in space is heard from where it is, by the camera")
@@ -587,7 +587,7 @@ TEST_CASE("Tests cannot open the speakers")
 {
 	const auto opened = AudioDevice::Open(AudioDeviceKind::Speakers, [](std::span<float>) {});
 	REQUIRE_FALSE(opened.IsOk());
-	CHECK_EQ(opened.GetError().Message, "The environment variable ENGINE_NO_SOUND is set, so nothing is played");
+	CHECK_EQ(opened.GetError().Message, "The environment variable ENGINE_NO_SOUND is set, so there is no sound");
 	Speakers speakers;
 	const auto mixer = std::make_shared<AudioMixer>();
 	std::vector<MixerChange> changes;

@@ -231,7 +231,7 @@ TEST_CASE("A rotation may be written in degrees")
 	CHECK_EQ(glm::length(FromJson<Everything>(*ReadJson(R"({"Turn": [0, 0, 3, 4]})"), "Everything")->Turn),
 		doctest::Approx(1));
 	CHECK_EQ(FailureOf(R"({"Turn": [0, 0, 0, 0]})"),
-		"A:1:10: Everything.Turn is no rotation: all four numbers are 0. No rotation is [0, 0, 0, 1]");
+		"A:1:10: Everything.Turn is not a rotation: all four numbers are 0. The default rotation is [0, 0, 0, 1]");
 }
 
 TEST_CASE("Wrong values are refused with what would be valid")
@@ -257,9 +257,8 @@ TEST_CASE("Wrong values are refused with what would be valid")
 												   "blue), each of at least 0, but its number 2 is the number -1");
 	CHECK_EQ(FailureOf(R"({"Target": "me"})"),
 		"A:1:12: Everything.Target has to be the id of an entity (16 hexadecimal digits) or null, not the text \"me\"");
-	CHECK_EQ(FailureOf(R"({"Pictures": [null, 3]})"),
-		"A:1:21: Everything.Pictures[1] has to be the id of an asset of the kind Texture (16 hexadecimal digits) or "
-		"null, not the number 3");
+	CHECK_EQ(FailureOf(R"({"Pictures": [null, 3]})"), "A:1:21: Everything.Pictures[1] has to be the id of an asset of "
+													  "type Texture (16 hexadecimal digits) or null, not the number 3");
 	CHECK_EQ(FailureOf(R"({"Feeling": "angri"})"), "A:1:13: Everything.Feeling has to be one of Calm, Angry or Sleepy, "
 												   "not the text \"angri\". Did you mean 'Angry'?");
 	CHECK_EQ(FailureOf(R"({"Keys": [{"Time": 1}, {"Time": -1}]})"),
@@ -328,8 +327,8 @@ TEST_CASE("Parts are found by their path")
 
 	CHECK_EQ(PathFailure("Nmuber").substr(0, 60), "Everything has no field 'Nmuber'. Did you mean 'Number'? It ");
 	CHECK_EQ(PathFailure("Keys[2]"), "Everything.Keys has 2 elements, so there is no [2]. The first is [0]");
-	CHECK_EQ(PathFailure("Keys[x]"), "'[x]' after Everything.Keys is no index. An index looks like [2]");
-	CHECK_EQ(PathFailure("Keys[1"), "'[1' after Everything.Keys is no index. An index looks like [2]");
+	CHECK_EQ(PathFailure("Keys[x]"), "'[x]' after Everything.Keys is not an index. An index looks like [2]");
+	CHECK_EQ(PathFailure("Keys[1"), "'[1' after Everything.Keys is not an index. An index looks like [2]");
 	CHECK_EQ(PathFailure("Keys[1]Time"), "'Time' after Everything.Keys[1] is neither .Name nor [index]");
 	CHECK_EQ(PathFailure("Number[0]"), "Everything.Number is not a list: it is a whole number from -10 to 10");
 	CHECK_EQ(PathFailure("Tint.x"), "Everything.Tint has no part 'x'. Its parts are rgb");
@@ -342,17 +341,17 @@ TEST_CASE("Descriptions that make no sense are refused")
 	CHECK(CheckType(TypeOf<Everything>()).IsOk());
 	CHECK_EQ(CheckType(TypeOf<Twice>()).GetError().Message, "Twice has 'A' twice");
 	CHECK_EQ(CheckType(TypeOf<NoKind>()).GetError().Message,
-		"NoKind.Picture has to name a kind of asset, and only a field for assets may");
-	CHECK_EQ(
-		CheckType(TypeOf<Borrowed>()).GetError().Message, "Borrowed.From is no entity, so it cannot have a component");
+		"NoKind.Picture needs an asset type, and only a field for assets can have one");
+	CHECK_EQ(CheckType(TypeOf<Borrowed>()).GetError().Message,
+		"Borrowed.From is not an entity, so it cannot have a component");
 	CHECK_EQ(CheckType(TypeOf<Unnamed>()).GetError().Message,
-		"'' is no name for a type: it takes letters and digits, a letter first");
+		"'' is not a valid name for a type: use letters and digits, starting with a letter");
 	CHECK_EQ(CheckType(TypeOf<NoWayUp>()).GetError().Message,
 		"NoWayUp is at version 3, but there is not exactly one upgrade from version 2");
 	CHECK_EQ(CheckType(TypeOf<LooksDown>()).GetError().Message,
-		"LooksDown.Size goes with 'Kind', which is no field above it");
+		"LooksDown.Size depends on 'Kind', which is not a field above it");
 	CHECK_EQ(
-		CheckType(TypeOf<LooksWrong>()).GetError().Message, "LooksWrong.Size goes with a value that Kind cannot have");
+		CheckType(TypeOf<LooksWrong>()).GetError().Message, "LooksWrong.Size depends on a value that Kind cannot have");
 }
 
 TEST_CASE("Some fields count only while others are set to something")
@@ -376,8 +375,8 @@ TEST_CASE("Some fields count only while others are set to something")
 	const Json schema = MakeSchema(type);
 	const auto noteOf = [&](const char* field)
 	{ return schema.Find("properties")->Find(field)->Find("description")->AsString(); };
-	CHECK_EQ(noteOf("Strength"), "How much of it. Counts only with Way Taste or Smell");
-	CHECK_EQ(noteOf("End"), "Counts only with Way Taste and with HasEnd true");
+	CHECK_EQ(noteOf("Strength"), "How much of it. Only used with Way Taste or Smell");
+	CHECK_EQ(noteOf("End"), "Only used with Way Taste and with HasEnd true");
 }
 
 TEST_CASE("Rows are written as lists, without what has its default at their end")
@@ -392,8 +391,7 @@ TEST_CASE("Rows are written as lists, without what has its default at their end"
 
 	const auto failure = [](const char* text) { return FromJson<Dot>(*ReadJson(text), "Dot").GetError().Message; };
 	CHECK_EQ(failure("[]"),
-		"Dot has 0 values. It has to be a list with At, Size and Name, in this order; those at its end "
-		"may be left out");
+		"Dot has 0 values. It has to be a list with At, Size and Name, in this order; the last ones are optional");
 	CHECK_NE(failure("[1, 2, \"A\", 4]").find("has 4 values"), std::string::npos);
 	CHECK_EQ(failure("[1, -2]"), "Dot.Size has to be a whole number of at least 0, not the number -2");
 	CHECK_FALSE(CheckType(TypeOf<WrongRow>()).IsOk());
@@ -423,10 +421,10 @@ TEST_CASE("What is shared is written as what is in it, and changed as a whole")
 	CHECK_EQ(FromJson<Holder>(*ReadJson(R"({"Held": {"Second": 11}})"), "Holder").GetError().Message,
 		"Holder.Held.Second has to be a number of at most 10, not the number 11");
 	CHECK_EQ(FindValue(TypeOf<Holder>(), &holder, "Held.First", "Holder").GetError().Message,
-		"Holder.Held can only be read and changed as a whole, so 'First' leads nowhere");
+		"Holder.Held can only be read and changed as a whole, so it has no 'First'");
 	CHECK(CheckType(TypeOf<Holder>()).IsOk());
 	CHECK_EQ(CheckType(TypeOf<Secretive>()).GetError().Message,
-		"NoKind is shared, so it may name neither entities nor assets");
+		"NoKind is shared, so it cannot refer to entities or assets");
 	const Json schema = MakeSchema(TypeOf<Holder>());
 	const Json* held = schema.Find("properties")->Find("Held");
 	CHECK_EQ(held->Find("description")->AsString(), "A crowd");
@@ -546,7 +544,7 @@ TEST_CASE("Changes of an older version become those of the present one")
 	CHECK_EQ(upgrade("{}", 1), "{}"); // What the upgrade gives to all was not changed here.
 	CHECK_EQ(upgrade(R"({"List[0].Name": 5})", 2), R"({"List[0].Name":5})");
 	CHECK_EQ(upgrade("5", 2), "Health has to be an object, not the number 5");
-	CHECK_EQ(upgrade("{}", 4), "Health was written by a newer version (4; this program knows up to 3)");
+	CHECK_EQ(upgrade("{}", 4), "Health was written by a newer version (4; this program supports up to 3)");
 }
 
 TEST_SUITE_END();

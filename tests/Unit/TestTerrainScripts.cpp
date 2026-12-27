@@ -201,13 +201,13 @@ TEST_CASE("Many heights go out and come in as numbers")
 
 	const std::string corners = "(Vec3(-10, 0, -10), Vec3(10, 0, 10), ";
 	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "3, { 1, 2 })"),
-		"heights has 2 numbers, which does not come out even with 3 in each row");
+		"heights has 2 numbers, which do not make complete rows of 3");
 	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "3, { 1, 2, 3, 'x', 5, 6 })"),
-		"heights[4] has to be a number, or false where the ground stays as it is, not the text \"x\"");
+		"heights[4] has to be a number, or false to leave the ground unchanged, not the text \"x\"");
 	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "2, { 1, 2, 3, 0 / 0 })"), "heights[4]");
 	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "2, 5)"), "heights has to be a list of number, not");
-	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "2, {})"), "2 columns and 2 rows or more");
-	CHECK_CONTAINS(stage.Deny("Terrain.Heights" + corners + "1, 5)"), "2 columns and 2 rows or more");
+	CHECK_CONTAINS(stage.Deny("Terrain.SetHeights" + corners + "2, {})"), "at least 2 columns and 2 rows");
+	CHECK_CONTAINS(stage.Deny("Terrain.Heights" + corners + "1, 5)"), "at least 2 columns and 2 rows");
 	CHECK_CONTAINS(stage.Deny("Terrain.Heights" + corners + "300, 300)"), "at most 65536 numbers");
 	CHECK_CONTAINS(stage.Deny("Terrain.Heights(Vec3(0), Vec3(0, 9, 5), 2, 2)"), "two corners of a rectangle");
 }

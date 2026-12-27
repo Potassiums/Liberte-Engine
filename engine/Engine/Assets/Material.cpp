@@ -24,35 +24,36 @@ void Describe(StructBuilder<Material>& type)
 	};
 	type.Name("Material");
 	type.Field("Mode", &Material::Mode,
-		{.Note = "Opaque; Cutout: nothing is there where the opacity is below CutoutLevel; Transparent: what is behind "
-				 "shows through by the opacity"});
+		{.Note = "Opaque; Cutout: parts with an opacity below CutoutLevel are invisible; Transparent: the background "
+				 "is visible through it, depending on the opacity"});
 	type.Field("CutoutLevel", &Material::CutoutLevel, share);
-	type.Field("IsTwoSided", &Material::IsTwoSided, {.Note = "Whether it is seen from behind as well"});
-	type.Field("IsUnlit", &Material::IsUnlit, {.Note = "Shows its colour as it is, whatever the light"});
+	type.Field("IsTwoSided", &Material::IsTwoSided, {.Note = "Whether it is also visible from behind"});
+	type.Field("IsUnlit", &Material::IsUnlit, {.Note = "Shows its colour unchanged, without any lighting"});
 	type.Field("Shader", &Material::Shader,
-		{.Note = "Nodes that say what the surface is like, in place of all colours, textures and numbers below. Null: "
-				 "none. A MaterialValues node gives them the ones of this material",
+		{.Note = "A shader that replaces all colours, textures and numbers below. Null: none. Its MaterialValues node "
+				 "gives it the values of this material",
 			.AssetKind = "Shader"});
 	type.Field("Color", &Material::Color,
-		{.Note = "Linear, with the opacity last. Multiplied with the texture", .Min = 0, .Max = 1, .IsColor = true});
-	type.Field("ColorTexture", &Material::ColorTexture, texture("Colour, and opacity in its alpha"));
-	type.Field("Metalness", &Material::Metalness, noted(share, "0: no metal; 1: metal. Multiplied with the texture"));
+		{.Note = "Linear, with the opacity last. Multiplied by the texture", .Min = 0, .Max = 1, .IsColor = true});
+	type.Field("ColorTexture", &Material::ColorTexture, texture("Colour, with the opacity in its alpha channel"));
+	type.Field("Metalness", &Material::Metalness, noted(share, "0: not a metal; 1: metal. Multiplied by the texture"));
 	type.Field(
-		"Roughness", &Material::Roughness, noted(share, "0: like a mirror; 1: matt. Multiplied with the texture"));
-	type.Field("MetalRoughTexture", &Material::MetalRoughTexture, texture("Roughness in green, metalness in blue"));
-	type.Field("NormalTexture", &Material::NormalTexture, texture("A normal map whose green points up"));
+		"Roughness", &Material::Roughness, noted(share, "0: smooth like a mirror; 1: matt. Multiplied by the texture"));
+	type.Field("MetalRoughTexture", &Material::MetalRoughTexture,
+		texture("Roughness in the green channel, metalness in the blue one"));
+	type.Field("NormalTexture", &Material::NormalTexture, texture("A normal map whose green channel points up"));
 	type.Field("NormalStrength", &Material::NormalStrength, {.Min = 0, .Max = 10});
-	type.Field("OcclusionTexture", &Material::OcclusionTexture, texture("Shade in corners, in red"));
+	type.Field("OcclusionTexture", &Material::OcclusionTexture, texture("Ambient occlusion, in the red channel"));
 	type.Field("OcclusionStrength", &Material::OcclusionStrength, share);
 	type.Field("OcclusionOnSecondUv", &Material::OcclusionOnSecondUv,
-		{.Note = "Whether the occlusion texture lies on the mesh's second set of texture coordinates"});
+		{.Note = "Whether the occlusion texture uses the mesh's second UV channel"});
 	type.Field("Emission", &Material::Emission,
-		{.Note = "Light of its own. Multiplied with the texture and the strength", .Min = 0, .IsColor = true});
+		{.Note = "Light that it emits itself. Multiplied by the texture and the strength", .Min = 0, .IsColor = true});
 	type.Field("EmissionStrength", &Material::EmissionStrength, {.Min = 0});
 	type.Field("EmissionTexture", &Material::EmissionTexture, texture(""));
 	type.Field("Tiling", &Material::Tiling, {.Note = "How often the textures repeat"});
 	type.Field("Offset", &Material::Offset);
-	type.Field("Turn", &Material::Turn, {.Note = "Of the textures, clockwise", .Unit = "degrees"});
+	type.Field("Turn", &Material::Turn, {.Note = "The rotation of the textures, clockwise", .Unit = "degrees"});
 }
 
 Result<Material> LoadMaterialFile(const std::filesystem::path& path, const FileSource* from)

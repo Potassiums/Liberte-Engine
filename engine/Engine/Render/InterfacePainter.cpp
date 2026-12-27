@@ -74,7 +74,7 @@ Result<void> InterfacePainter::Create(nvrhi::IDevice* device)
 			.addItem(Item::StructuredBuffer_SRV(4))
 			.addItem(Item::Sampler(0).setSize(Shaders::SamplerCount)));
 	if (!m_Vertex || !m_Pixel || !m_Layout)
-		return Error{"the shaders for the interface were refused"};
+		return Error{"the graphics card did not accept the shaders for the interface"};
 	return {};
 }
 

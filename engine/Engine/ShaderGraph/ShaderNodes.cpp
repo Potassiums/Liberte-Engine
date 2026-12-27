@@ -131,70 +131,71 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::Output,
 		.Title = "Material Output",
 		.Family = F::Output,
-		.Note = "What the surface is like. Whether it is transparent, has holes, or is seen from behind is set in the "
-				"material itself",
+		.Note = "The look of the surface. Transparency, cutouts and two-sided rendering are set in the material itself",
 		.Width = 226,
 		.Inputs = {Color("Base Colour", s_Light), Share("Metallic", 0),
-			Share("Roughness", 0.5f, "0: a mirror; 1: matt"),
-			Share("Alpha", 1, "Counts where the material's Mode is Cutout or Transparent"),
+			Share("Roughness", 0.5f, "0: smooth like a mirror; 1: matt"),
+			Share("Alpha", 1, "Used if the material's Mode is Cutout or Transparent"),
 			InGroup(1, Along("Normal", Source::Surface)),
-			InGroup(1, Share("Ambient Occlusion", 1, "How much of the light from all around reaches it")),
+			InGroup(1, Share("Ambient Occlusion", 1, "How much of the surrounding light reaches it")),
 			InGroup(2, Color("Emission Colour", s_White)), InGroup(2, Number("Emission Strength", 0, 0, 1000))},
 		.Groups = {"Normal and Occlusion", "Emission"}});
 
 	add({.Kind = K::TextureCoordinate,
 		.Title = "Texture Coordinate",
 		.Family = F::Input,
-		.Note = "Where on the thing, or in the world, a point is",
+		.Note = "Coordinates of a point on the object or in the world",
 		.Outputs = {Gives("UV", vector, "With the material's Tiling, Offset and Turn"), Gives("Second UV", vector),
-			Gives("Object", vector, "Metres, as the mesh was made"), Gives("World", vector, "Metres, in the scene")}});
+			Gives("Object", vector, "In metres, in the mesh's local space"),
+			Gives("World", vector, "In metres, in the scene")}});
 	add({.Kind = K::VertexColor,
 		.Title = "Vertex Colour",
 		.Family = F::Input,
-		.Note = "The colours painted on the mesh's corners, white where there are none. Of a particle also its own",
+		.Note =
+			"The colours painted on the mesh's vertices, white if there are none. For a particle also its own colour",
 		.Width = 150,
 		.Outputs = {Gives("Colour", color), Gives("Alpha", value)}});
 	add({.Kind = K::Geometry,
 		.Title = "Geometry",
 		.Family = F::Input,
-		.Note = "All of it in the world",
+		.Note = "All values are in world space",
 		.Width = 150,
 		.Outputs = {Gives("Position", vector), Gives("Normal", vector), Gives("Tangent", vector),
-			Gives("To Eye", vector), Gives("Backfacing", value, "1 where it is seen from behind")}});
+			Gives("To Eye", vector), Gives("Backfacing", value, "1 on the back of a face")}});
 	add({.Kind = K::Fresnel,
 		.Title = "Fresnel",
 		.Family = F::Input,
-		.Note = "More at grazing angles",
+		.Note = "Stronger at grazing angles",
 		.Width = 150,
 		.Inputs = {Number("IOR", 1.45f, 1, 4), Along("Normal", Source::Surface)},
 		.Outputs = {Gives("Factor", value)}});
 	add({.Kind = K::Time,
 		.Title = "Time",
 		.Family = F::Input,
-		.Note = "In a game, that of the game: it stands still while the game is paused",
+		.Note = "In a game, the game time: it stops while the game is paused",
 		.Width = 150,
 		.Inputs = {Number("Speed", 1)},
 		.Outputs = {Gives("Seconds", value), Gives("Sine", value, "-1 to 1 and back"),
-			Gives("Fraction", value, "0 to 1, over and over")}});
+			Gives("Fraction", value, "0 to 1, repeating")}});
 	add({.Kind = K::CameraData,
 		.Title = "Camera Data",
 		.Family = F::Input,
 		.Width = 160,
 		.Outputs = {
-			Gives("View Vector", vector, "From the eye to the surface"), Gives("View Distance", value, "Metres")}});
+			Gives("View Vector", vector, "From the eye to the surface"), Gives("View Distance", value, "In metres")}});
 	add({.Kind = K::ObjectInfo,
 		.Title = "Object Info",
 		.Family = F::Input,
 		.Width = 150,
-		.Outputs = {Gives("Location", vector),
-			Gives("Random", value, "0 to 1, another one for each place a thing stands at")}});
+		.Outputs = {Gives("Location", vector), Gives("Random", value, "0 to 1, different for each object position")}});
 	add({.Kind = K::MaterialValues,
 		.Title = "Material Values",
 		.Family = F::Input,
-		.Note = "What is set in the material itself, so that several materials can share these nodes and still differ",
+		.Note = "The values set in the material itself, so that several materials can share these nodes and still look "
+				"different",
 		.Width = 160,
 		.Outputs = {Gives("Colour", color), Gives("Alpha", value), Gives("Metallic", value), Gives("Roughness", value),
-			Gives("Emission", color, "With its strength")}});
+			Gives("Emission", color, "Multiplied by its strength")}});
 	add({.Kind = K::Value,
 		.Title = "Value",
 		.Family = F::Input,
@@ -217,7 +218,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::ImageTexture,
 		.Title = "Image Texture",
 		.Family = F::Texture,
-		.Note = "A picture of the project. How it is filtered and repeated is among its own settings",
+		.Note = "An image from the project. Filtering and repetition are set in the asset itself",
 		.Width = 196,
 		.Inputs = {alongUv},
 		.Outputs = {Gives("Colour", color), Gives("Alpha", value)},
@@ -233,7 +234,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Title = "Voronoi Texture",
 		.Family = F::Texture,
 		.Inputs = {alongUv, Number("Scale", 5, 0, 0, 0.1), Share("Randomness", 1)},
-		.Outputs = {Gives("Distance", value), Gives("Colour", color, "One for each cell")},
+		.Outputs = {Gives("Distance", value), Gives("Colour", color, "A random value for each cell")},
 		.Choices = {Choice("Feature", {"Cells", "Edges"}), Choice("Space", {"Flat", "Solid"})}});
 	add({.Kind = K::CheckerTexture,
 		.Title = "Checker Texture",
@@ -265,7 +266,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Title = "Hue and Saturation",
 		.Family = F::Color,
 		.Width = 186,
-		.Inputs = {Share("Hue", 0.5f, "0.5 leaves it as it is"), Number("Saturation", 1, 0, 2),
+		.Inputs = {Share("Hue", 0.5f, "0.5 leaves it unchanged"), Number("Saturation", 1, 0, 2),
 			Number("Brightness", 1, 0, 2), Share("Factor", 1), Color("Colour", s_Light)},
 		.Outputs = {Gives("Colour", color)}});
 	add({.Kind = K::BrightnessContrast,
@@ -316,7 +317,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::NormalMap,
 		.Title = "Normal Map",
 		.Family = F::Vector,
-		.Note = "Bumps from a picture of a surface's slopes, whose green points up",
+		.Note = "Bumps from a normal map whose green channel points up",
 		.Width = 196,
 		.Inputs = {Number("Strength", 1, 0, 10), alongUv},
 		.Outputs = {Gives("Normal", vector)},
@@ -325,7 +326,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::Bump,
 		.Title = "Bump",
 		.Family = F::Vector,
-		.Note = "Bumps from a height",
+		.Note = "Bumps from a height value",
 		.Inputs = {Share("Strength", 1), Number("Distance", 0.02f, 0, 10, 0.001, "m"), Number("Height", 0.5f),
 			Along("Normal", Source::Surface)},
 		.Outputs = {Gives("Normal", vector)},
@@ -333,7 +334,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::Mapping,
 		.Title = "Mapping",
 		.Family = F::Vector,
-		.Note = "Stretches, then turns around X, Y and Z, then moves",
+		.Note = "Scales, then rotates around X, Y and Z, then moves",
 		.Width = 200,
 		.Inputs = {alongUv, Vector("Location", s_Black), Vector("Rotation", s_Black, 1, "\xC2\xB0"),
 			Vector("Scale", s_White)},
@@ -341,7 +342,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::Scroll,
 		.Title = "Scroll",
 		.Family = F::Vector,
-		.Note = "Moves with the time: water, smoke, signs",
+		.Note = "Moves over time: water, smoke, signs",
 		.Width = 200,
 		.Inputs = {alongUv, Vector("Speed", vec3(0.1f, 0, 0))},
 		.Outputs = {Gives("Vector", vector)}});
@@ -395,11 +396,11 @@ std::vector<ShaderNodeInfo> MakeInfos()
 	add({.Kind = K::Expression,
 		.Title = "Expression",
 		.Family = F::Math,
-		.Note = "HLSL of your own that makes a float3 of a, b and c, as in a * sin(b.x), or whole lines that end with "
-				"return. at.World, at.Uv and the rest of ShaderPoint are there as well",
+		.Note = "Your own HLSL that returns a float3 from a, b and c, as in a * sin(b.x), or several lines that end "
+				"with return. at.World, at.Uv and the rest of ShaderPoint are available as well",
 		.Width = 236,
 		.Inputs = {Vector("A", s_Black), Vector("B", s_Black), Vector("C", s_Black)},
-		.Outputs = {Gives("Vector", vector), Gives("Value", value, "Its X")},
+		.Outputs = {Gives("Vector", vector), Gives("Value", value, "The X of the result")},
 		.HasCode = true});
 	return all;
 }
@@ -529,9 +530,9 @@ Result<void> CheckShaderValue(const ShaderNode& node, const std::string& name, c
 	for (const ShaderSwitch& one : info.Switches)
 		known.push_back(one.Name);
 	if (known.empty())
-		return Error{std::format("{} has nothing that can be set, so no '{}' either", NameOf(node.Kind), name)};
-	return Error{std::format(
-		"{} has no '{}' to set.{} It has {}", NameOf(node.Kind), name, Suggest(name, known), JoinWords(known))};
+		return Error{std::format("{} has no settings, so there is no '{}'", NameOf(node.Kind), name)};
+	return Error{std::format("{} has no setting '{}'.{} Its settings are {}", NameOf(node.Kind), name,
+		Suggest(name, known), JoinWords(known))};
 }
 
 bool UsesInput(const ShaderNode& node, size_t input)

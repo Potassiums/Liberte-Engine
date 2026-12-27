@@ -388,7 +388,7 @@ Type MakeType()
 	else if constexpr (IsList<T>::value)
 	{
 		using E = typename T::value_type;
-		static_assert(!std::same_as<E, bool>, "std::vector<bool> has no elements to point at: use uint8_t");
+		static_assert(!std::same_as<E, bool>, "the elements of std::vector<bool> cannot be referenced: use uint8_t");
 		type.Kind = TypeKind::List;
 		type.Element = &TypeOf<E>();
 		type.Name = "list of " + type.Element->Name;

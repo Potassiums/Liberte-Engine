@@ -454,13 +454,13 @@ double WorkOf(const PlacedGround& ground, const BrushWay& way)
 void Describe(EnumBuilder<TerrainTool>& type)
 {
 	type.Name("TerrainTool");
-	type.Value("Raise", TerrainTool::Raise, "By Amount metres");
-	type.Value("Lower", TerrainTool::Lower, "By Amount metres");
-	type.Value("Smooth", TerrainTool::Smooth, "Bumps that are narrower than Scale go");
-	type.Value("Flatten", TerrainTool::Flatten, "To the Height, for places to build on");
-	type.Value("Noise", TerrainTool::Noise, "Bumps as wide as Scale, up to about Amount metres up and down");
+	type.Value("Raise", TerrainTool::Raise, "By Amount in metres");
+	type.Value("Lower", TerrainTool::Lower, "By Amount in metres");
+	type.Value("Smooth", TerrainTool::Smooth, "Removes bumps that are narrower than Scale");
+	type.Value("Flatten", TerrainTool::Flatten, "Levels the ground at the Height, as a building site");
+	type.Value("Noise", TerrainTool::Noise, "Adds bumps as wide as Scale, up to about Amount metres up and down");
 	type.Value("Ramp", TerrainTool::Ramp,
-		"An even slope along the points, from the ground at the first to that at the last: for roads");
+		"An even slope along the points, from the height of the ground at the first to that at the last: for roads");
 }
 
 // --- GroundScale ---

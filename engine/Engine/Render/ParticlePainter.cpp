@@ -64,7 +64,7 @@ Result<void> ParticlePainter::Create(nvrhi::IDevice* device)
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(27))
 			.addItem(nvrhi::BindingLayoutItem::Texture_SRV(28)));
 	if (!m_Vertex || !m_Pixel || !m_Layout)
-		return Error{"the shaders for particles were refused"};
+		return Error{"the graphics card did not accept the shaders for particles"};
 	return {};
 }
 
@@ -100,7 +100,7 @@ void ParticlePainter::Gather(std::span<const RenderParticles> sources, RenderAss
 		if (!effect)
 		{
 			if (m_Missing.insert(source.Component->Effect).second && !assets.IsQuiet)
-				Log::Warning("Render", "An effect of particles cannot be shown: {}", effect.GetError().Describe());
+				Log::Warning("Render", "A particle effect cannot be shown: {}", effect.GetError().Describe());
 			continue;
 		}
 		// One that no game has begun yet: a scene that is being edited.
@@ -264,7 +264,7 @@ bool ParticlePainter::MakeRoom(State& state, uint32_t wanted, bool isExact, bool
 	{
 		if (!std::exchange(m_IsFull, true))
 			Log::Warning("Render",
-				"There are too many particles: {} have room at the same time. Some emitters are not shown",
+				"There are too many particles: at most {} are possible at the same time. Some emitters are not shown",
 				s_MostInPool);
 		return state.Capacity > 0; // Then it goes on with what it has.
 	}
@@ -467,7 +467,7 @@ void ParticlePainter::Simulate(
 		return;
 	if (!GrowPool(commands))
 	{
-		Log::Error("Render", "The graphics card has no memory left for {} particles", m_Room.Size());
+		Log::Error("Render", "The graphics card does not have enough memory for {} particles", m_Room.Size());
 		// All begin anew with less.
 		m_States.clear();
 		m_Room = {};

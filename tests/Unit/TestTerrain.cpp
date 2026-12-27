@@ -352,7 +352,7 @@ TEST_CASE("A damaged terrain file says so and is not used")
 	bad[0] = std::byte{'X'};
 	const Result<Ground> other = UnpackGround(bad);
 	REQUIRE_FALSE(other);
-	CHECK_NE(other.GetError().Message.find("no terrain"), std::string::npos);
+	CHECK_NE(other.GetError().Message.find("is not a terrain"), std::string::npos);
 	bad = good;
 	bad[4] = std::byte{9};
 	const Result<Ground> newer = UnpackGround(bad);

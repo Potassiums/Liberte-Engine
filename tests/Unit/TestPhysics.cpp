@@ -348,9 +348,9 @@ TEST_CASE("What makes no sense in layers and shapes is refused with the reason")
 	CHECK_EQ(
 		layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall"}, {"Name": "Ghost", "Ignores": ["Wall"]}]})"), "");
 	CHECK_EQ(layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall"}, {"Name": "Wall"}]})"),
-		"settings: two CollisionLayers are named \"Wall\"");
+		"settings: two CollisionLayers have the name \"Wall\"");
 	CHECK_EQ(layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall", "Ignores": ["Goast"]}]})"),
-		"settings: the CollisionLayer \"Wall\" ignores \"Goast\", which is not among them");
+		"settings: the CollisionLayer \"Wall\" ignores \"Goast\", which does not exist");
 	const auto collider = [](const char* text)
 	{
 		const Result<Collider> read = FromJson<Collider>(*ReadJson(text), "Collider");
@@ -358,11 +358,11 @@ TEST_CASE("What makes no sense in layers and shapes is refused with the reason")
 	};
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [1, 0], [0, 1]]})"), "");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [0, 1], [1, 0]]})"), ""); // The other way round.
-	CHECK_EQ(collider(R"({"Shape": "Polygon"})"), "Collider: the Polygon needs 3 to 32 points and has 0");
+	CHECK_EQ(collider(R"({"Shape": "Polygon"})"), "Collider: the Polygon needs 3 to 32 points, but has 0");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [2, 0], [2, 2], [1, 0.5], [0, 2]]})"),
-		"Collider: the Polygon has a dent at 1, 0.5. Make it of several without dents");
+		"Collider: the Polygon is not convex at 1, 0.5. Split it into several convex shapes");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [1, 1], [2, 2]]})"),
-		"Collider: the Polygon has no area: its points lie on one line");
+		"Collider: the Polygon has no area: its points are on one line");
 	CHECK_FALSE(collider(R"({"Shape": "Polygon", "Points": [[0, 2], [1, -1], [-1, 1], [1, 1], [-1, -1]]})").empty());
 }
 

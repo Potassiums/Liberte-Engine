@@ -40,7 +40,7 @@ ivec2 CellOf(int x, int y)
 {
 	if (std::max(std::abs(int64_t(x)), std::abs(int64_t(y))) >= Tile::FarthestCell)
 		FailScript(
-			std::format("{}, {} is too far away: a map reaches {} cells to each side", x, y, Tile::FarthestCell));
+			std::format("{}, {} is too far away: a tile map extends {} cells to each side", x, y, Tile::FarthestCell));
 	return {x, y};
 }
 
@@ -68,7 +68,7 @@ void CheckKind(ScriptCall& call, const Animator& animator, const std::string& na
 		FailScript(std::format(
 			"{} is a Quat in its Animation Graph: a Rotation, as in Rotation.Degrees(0, 90, 0)", parameter->Name));
 	if (!isVec3 && !isQuat && given != ParameterKind::Number)
-		FailScript(std::format("{} is no {} in its Animation Graph, but a number or a switch", parameter->Name,
+		FailScript(std::format("{} is not a {} in its Animation Graph, but a number or a switch", parameter->Name,
 			given == ParameterKind::Vec3 ? "Vec3" : "Quat"));
 }
 
@@ -93,7 +93,7 @@ vec4 ReadParticleValue(ScriptCall& call, const ParticleSource& source, const std
 		for (const ParticleParameter& each : (*effect)->Parameters)
 			known.push_back(each.Name);
 		FailScript(std::format("its effect has no parameter \"{}\".{}{}", name, Suggest(name, known),
-			known.empty() ? "" : " There are " + JoinWords(known)));
+			known.empty() ? "" : " The parameters are " + JoinWords(known)));
 	}
 	switch (parameter->Kind)
 	{
@@ -134,13 +134,12 @@ std::optional<float> ProgressInGraph(ScriptCall& call, const Animator& animator,
 
 void AddComponentApi(ApiBuilder& api)
 {
-	api.Object("Component", "A component of an entity, or a part of one. Its fields are there by their names. It is "
-							"the thing itself and no "
-							"copy, so body.Mass = 5 changes the body. pairs() goes through the fields");
+	api.Object("Component",
+		"A component of an entity, or a part of one. Its fields are available by name. This is a "
+		"reference and not a copy, so body.Mass = 5 changes the body. pairs() iterates over the fields");
 	api.Function("Change", {"values"},
-		"Sets several fields at once, all or none: joint:Change{ Least = 10, Most = 20 }. Parts are named by their "
-		"path: "
-		"[\"Position.y\"] = 2.",
+		"Sets several fields at once, all or none: joint:Change{ Least = 10, Most = 20 }. Parts are given by their "
+		"path: [\"Position.y\"] = 2.",
 		[](ScriptCall& call, LuaPart* self, LuaTable values)
 		{
 			ScriptGame& game = call.Game();
@@ -152,7 +151,7 @@ void AddComponentApi(ApiBuilder& api)
 				FailScript(good.GetError().Message);
 			game.Changed(*self);
 		});
-	api.Function("ToTable", {}, "A copy of everything in it as a plain table.",
+	api.Function("ToTable", {}, "Returns a copy of all its values as a plain table.",
 		   [](ScriptCall& call, LuaPart* self)
 		   {
 			   const ScriptGame::Place place = call.Game().Locate(*self);
@@ -161,9 +160,8 @@ void AddComponentApi(ApiBuilder& api)
 		   })
 		.Returns = "table";
 
-	api.Object("List",
-		"A list in a component, from 1 to #list. list[i] is the element itself and no copy; list[#list + 1] = value "
-		"adds one");
+	api.Object("List", "A list in a component, from 1 to #list. list[i] is a reference to the element and not a copy; "
+					   "list[#list + 1] = value appends an element");
 	api.Function("Add", {"value"}, "Adds an element at the end.",
 		[](ScriptCall& call, LuaPart* self, LuaAnything value)
 		{
@@ -175,7 +173,7 @@ void AddComponentApi(ApiBuilder& api)
 			list.ValueType->Element->MoveAssign(list.ValueType->ListAt(list.Value, count), made.Data());
 			call.Game().Changed(*self);
 		});
-	api.Function("Insert", {"index", "value"}, "Puts an element there, and moves on those that follow.",
+	api.Function("Insert", {"index", "value"}, "Inserts an element there, and moves the following ones up by one.",
 		[](ScriptCall& call, LuaPart* self, size_t index, LuaAnything value)
 		{
 			const ScriptGame::Place list = ListAt(call, *self);
@@ -191,7 +189,8 @@ void AddComponentApi(ApiBuilder& api)
 			list.ValueType->Element->MoveAssign(list.ValueType->ListAt(list.Value, index - 1), made.Data());
 			call.Game().Changed(*self);
 		});
-	api.Function("Remove", {"index"}, "Takes an element out; those that follow move up. Without an index the last one.",
+	api.Function("Remove", {"index"},
+		"Removes an element; the following ones move down by one. Without an index, the last one.",
 		[](ScriptCall& call, LuaPart* self, std::optional<size_t> index)
 		{
 			const ScriptGame::Place list = ListAt(call, *self);
@@ -206,14 +205,14 @@ void AddComponentApi(ApiBuilder& api)
 			list.ValueType->ListResize(list.Value, count - 1);
 			call.Game().Changed(*self);
 		});
-	api.Function("Clear", {}, "Takes all of them out.",
+	api.Function("Clear", {}, "Removes all elements.",
 		[](ScriptCall& call, LuaPart* self)
 		{
 			const ScriptGame::Place list = ListAt(call, *self);
 			list.ValueType->ListResize(list.Value, 0);
 			call.Game().Changed(*self);
 		});
-	api.Function("ToTable", {}, "A copy of everything in it as a plain table.",
+	api.Function("ToTable", {}, "Returns a copy of all its values as a plain table.",
 		   [](ScriptCall& call, LuaPart* self)
 		   {
 			   const ScriptGame::Place list = ListAt(call, *self);
@@ -224,32 +223,40 @@ void AddComponentApi(ApiBuilder& api)
 
 	api.Component("Body");
 	api.Function("Push", {"impulse"},
-		"A kick: changes its velocity at once, by impulse / Mass. In kg m/s, with the next step of the physics.",
+		"Applies an impulse, in kg m/s: changes the velocity at once, by impulse / Mass. Takes effect in the next "
+		"physics step.",
 		[](PartOf<Body> self, const vec3& impulse) { self->Push(impulse); });
-	api.Function("PushAt", {"impulse", "place"}, "The same at a place in the world, so that it also turns.",
+	api.Function("PushAt", {"impulse", "place"},
+		"Applies an impulse at a position in the world, which also makes the body rotate.",
 		[](PartOf<Body> self, const vec3& impulse, const vec3& place) { self->PushAt(impulse, place); });
-	api.Function("Force", {"force"}, "In newtons, for one step: an engine calls it in every FixedUpdate.",
+	api.Function("Force", {"force"},
+		"Applies a force in newtons for one step. For a continuous force, such as an engine, call it in every "
+		"FixedUpdate.",
 		[](PartOf<Body> self, const vec3& force) { self->Force(force); });
-	api.Function("ForceAt", {"force", "place"}, "The same at a place in the world.",
+	api.Function("ForceAt", {"force", "place"}, "Applies a force at a position in the world.",
 		[](PartOf<Body> self, const vec3& force, const vec3& place) { self->ForceAt(force, place); });
-	api.Function("Turn", {"impulse"}, "A kick around an axis: its length says how much, in kg m²/s.",
+	api.Function("Turn", {"impulse"},
+		"Applies an angular impulse around an axis, whose length is the strength, in kg m²/s.",
 		[](PartOf<Body> self, const vec3& impulse) { self->Turn(impulse); });
-	api.Field("IsAsleep", "It has come to rest, and costs nothing until something touches it.",
+	api.Field("IsAsleep", "Whether it has come to rest. It then costs nothing until something touches it.",
 		[](PartOf<Body> self) { return self->IsAsleep; });
 
 	api.Component("Character");
 	api.Field(
-		"FallsThrough", "While it is true it lets go of colliders that are IsOneWay.", [](PartOf<Character> self)
+		"FallsThrough", "While this is true, it falls through colliders that are IsOneWay.", [](PartOf<Character> self)
 		{ return self->FallsThrough; }, [](PartOf<Character> self, bool falls) { self->FallsThrough = falls; });
-	api.Field("IsOnGround", "It stands on something it can stand on.",
+	api.Field("IsOnGround", "Whether it is standing on ground that is not too steep.",
 		[](PartOf<Character> self) { return self->IsOnGround; });
-	api.Field("IsAtWall", "Something stops it at a side.", [](PartOf<Character> self) { return self->IsAtWall; });
-	api.Field("IsAtCeiling", "Something above stops it.", [](PartOf<Character> self) { return self->IsAtCeiling; });
-	api.Field("GroundNormal", "Of what is under it, even if that is too steep to stand on. All 0 in the air.",
+	api.Field("IsAtWall", "Whether something blocks it from the side.",
+		[](PartOf<Character> self) { return self->IsAtWall; });
+	api.Field("IsAtCeiling", "Whether something blocks it from above.",
+		[](PartOf<Character> self) { return self->IsAtCeiling; });
+	api.Field("GroundNormal",
+		"The normal of the surface under it, even if that is too steep to stand on. All 0 in the air.",
 		[](PartOf<Character> self) { return self->GroundNormal; });
-	api.Field("GroundVelocity", "What it stands on carries it along with this, in m/s.",
+	api.Field("GroundVelocity", "The velocity of the surface it stands on, in m/s.",
 		[](PartOf<Character> self) { return self->GroundVelocity; });
-	api.Field("Ground", "What it stands on, or nil.",
+	api.Field("Ground", "The entity it stands on, or nil.",
 		[](ScriptCall& call, PartOf<Character> self) -> std::optional<Entity>
 		{
 			const Entity ground = call.Game().Content().Find(self->Ground);
@@ -258,16 +265,18 @@ void AddComponentApi(ApiBuilder& api)
 
 	api.Component("Joint");
 	api.Field(
-		"IsBroken", "Set to true it lets go. Set back to false it holds again, as the two stand then.",
+		"IsBroken",
+		"Set it to true to release the joint. Set it back to false to connect the two again, in their current "
+		"positions.",
 		[](PartOf<Joint> self) { return self->IsBroken; },
 		[](PartOf<Joint> self, bool isBroken) { self->IsBroken = isBroken; });
-	api.Field("Travel", "How far it has turned or gone, in degrees or metres. Of a Distance how long it is.",
+	api.Field("Travel", "How far it has rotated or moved, in degrees or metres. For Distance: its length.",
 		[](PartOf<Joint> self) { return self->Travel; });
-	api.Field("Force", "With how much it holds, in N.", [](PartOf<Joint> self) { return self->Force; });
-	api.Field("Torque", "The same around its axes, in N m.", [](PartOf<Joint> self) { return self->Torque; });
+	api.Field("Force", "The force it holds with, in N.", [](PartOf<Joint> self) { return self->Force; });
+	api.Field("Torque", "The torque it holds with, in N m.", [](PartOf<Joint> self) { return self->Torque; });
 
 	api.Component("Animator");
-	api.Function("Play", {"motion"}, "One of its Motions from its beginning, also if it is being played already.",
+	api.Function("Play", {"motion"}, "Plays one of its Motions from the start, even if it is already playing.",
 		[](PartOf<Animator> self, const std::string& motion)
 		{
 			if (!self->Find(motion))
@@ -276,13 +285,13 @@ void AddComponentApi(ApiBuilder& api)
 				for (const Motion& each : self->Motions)
 					known.push_back(each.Name);
 				FailScript(std::format("it has no motion \"{}\".{}{}", motion, Suggest(motion, known),
-					known.empty() ? "" : " There are " + JoinWords(known)));
+					known.empty() ? "" : " The motions are " + JoinWords(known)));
 			}
 			self->Play(motion);
 		});
 	api.Function("Set", {"parameter", "value"},
-		"Sets a parameter of its Animation Graph: a number, true and false, a Vec3 such as the WorldPosition of what a "
-		"Look At follows, or for a Quat a Rotation such as the WorldRotation of what a foot stands on.",
+		"Sets a parameter of its Animation Graph: a number, true or false, a Vec3 such as the WorldPosition that a "
+		"Look At node follows, or for a Quat a Rotation such as the WorldRotation of the ground under a foot.",
 		[](ScriptCall& call, PartOf<Animator> self, const std::string& parameter, LuaAnything value)
 		{
 			const bool isVec3 = Detail::LuaType<vec3>::Is(call.L, value.Index),
@@ -303,11 +312,10 @@ void AddComponentApi(ApiBuilder& api)
 				FailScript(std::format("value has to be a number, true or false, a Vec3 or a Rotation, not {}",
 					DescribeAt(call.L, value.Index)));
 		});
-	api.Function("Fire", {"trigger"}, "Sets off a trigger of its Animation Graph.",
+	api.Function("Fire", {"trigger"}, "Activates a trigger of its Animation Graph.",
 		[](PartOf<Animator> self, const std::string& trigger) { self->Fire(trigger); });
 	api.Function("Progress", {"motion"},
-		"How far through a motion, or a state of its Animation Graph, it is: from 0 to 1, or nil if that is not "
-		"played now.",
+		"The progress of a motion, or of a state of its Animation Graph, from 0 to 1, or nil if it is not playing.",
 		[](ScriptCall& call, PartOf<Animator> self, const std::string& motion) -> std::optional<float>
 		{
 			if (self->Graph)
@@ -318,8 +326,8 @@ void AddComponentApi(ApiBuilder& api)
 			return std::nullopt;
 		});
 	api.Function("State", {"machine"},
-		"The name of the state that a State Machine of its Animation Graph is in. Without the machine's name the first "
-		"one.",
+		"The name of the current state of a State Machine in its Animation Graph. Without a machine name, the first "
+		"one is used.",
 		[](ScriptCall& call, PartOf<Animator> self,
 			const std::optional<std::string>& machine) -> std::optional<std::string>
 		{
@@ -336,54 +344,54 @@ void AddComponentApi(ApiBuilder& api)
 		});
 
 	api.Component("SpriteAnimator");
-	api.Function("Play", {"clip"}, "A clip of its texture from its beginning, also if it is being played already.",
+	api.Function("Play", {"clip"}, "Plays a clip of its texture from the start, even if it is already playing.",
 		[](PartOf<SpriteAnimator> self, const std::string& clip) { self->Play(clip); });
-	api.Field("HasEnded", "The clip came to its end: one that does not loop and has none to follow.",
+	api.Field("HasEnded", "Whether the clip has ended: only for clips that do not loop and have no clip to follow.",
 		[](PartOf<SpriteAnimator> self) { return self->HasEnded; });
-	api.Field("Seconds", "How far into the clip it is.", [](PartOf<SpriteAnimator> self) { return self->Seconds; });
+	api.Field("Seconds", "The current time in the clip.", [](PartOf<SpriteAnimator> self) { return self->Seconds; });
 
 	api.Component("ParticleSource");
 	api.Function("Play", {},
-		"From its beginning, also when it is being played already. What is still in the air from "
-		"before is gone. Setting IsPlaying keeps it.",
+		"Plays it from the start, even if it is already playing. This removes its existing particles; setting "
+		"IsPlaying keeps them.",
 		[](PartOf<ParticleSource> self) { self->Play(); });
 	api.Function("Set", {"parameter", "value"},
 		"Sets a parameter of its effect, for this source alone: a number, a Vec3 or a Color.",
 		[](ScriptCall& call, PartOf<ParticleSource> self, const std::string& parameter, LuaAnything value)
 		{ self->Set(parameter, ReadParticleValue(call, *self.Is, parameter, value)); });
-	api.Field("Seconds", "How long it has been playing, by its own time. Below 0: it has not begun.",
+	api.Field("Seconds", "How long it has been playing, in its own time. Negative: it has not started yet.",
 		[](PartOf<ParticleSource> self) { return self->Seconds; });
 
 	api.Component("SoundSource");
-	api.Function("Play", {}, "From its beginning, also when it is being played already.",
+	api.Function("Play", {}, "Plays it from the start, even if it is already playing.",
 		[](PartOf<SoundSource> self) { self->Play(); });
-	api.Field("Seconds", "How far into the sound it is.", [](PartOf<SoundSource> self) { return self->Seconds; });
+	api.Field("Seconds", "The current time in the sound.", [](PartOf<SoundSource> self) { return self->Seconds; });
 
 	api.Component("TileMap");
 	api.Function("Get", {"x", "y"},
-		"The number of the picture in a cell, from 0, or nil for an empty one. Cell 0, 0 lies right above and to the "
-		"right of the entity.",
+		"The frame number in a cell, from 0, or nil for an empty cell. Cell 0, 0 is directly above and to the right of "
+		"the entity.",
 		[](PartOf<TileMap> self, int x, int y) -> std::optional<int>
 		{
 			const int tile = self->At(CellOf(x, y));
 			return tile == Tile::Nothing ? std::nullopt : std::optional(Tile::Unpack(tile).Frame);
 		});
-	api.Function("Put", {"x", "y", "tile"}, "Puts a picture into a cell, by its number from 0. Nil empties it.",
+	api.Function("Put", {"x", "y", "tile"}, "Sets the frame number of a cell, from 0. nil empties it.",
 		[](PartOf<TileMap> self, int x, int y, std::optional<int> tile)
 		{
 			if (tile && (*tile < 0 || *tile >= Tile::MostFrames))
-				FailScript(std::format("there is no picture {}: they are counted from 0", *tile));
+				FailScript(std::format("there is no frame {}: frame numbers start at 0", *tile));
 			self->Put(CellOf(x, y), tile.value_or(Tile::Nothing));
 			if (!tile)
 				self->DropEmpty();
 		});
-	api.Function("CellAt", {"place"}, "The two numbers of the cell in which a place in the world lies.",
+	api.Function("CellAt", {"place"}, "Returns the two numbers of the cell at a position in the world.",
 		   [](ScriptCall& call, LuaPart* self, const vec3& place)
 		   {
 			   const ScriptGame& game = call.Game();
 			   const TileMap* map = game.Content().TryGet<TileMap>(self->At);
 			   if (!map)
-				   FailScript("it is no TileMap");
+				   FailScript("it is not a TileMap");
 			   const Result<std::shared_ptr<const Texture>> texture = game.Assets().Load<Texture>(map->Texture);
 			   const vec2 size = CellSizeOf(*map, texture ? ShownShape(ShapesOf(**texture), 0) : FrameShape());
 			   const vec3 local = vec3(glm::inverse(WorldMatrix(game.Content(), self->At)) * vec4(place, 1));

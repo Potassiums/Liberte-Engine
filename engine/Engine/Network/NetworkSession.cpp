@@ -60,7 +60,7 @@ NetworkSession::NetworkSession(std::unique_ptr<Transport> transport, SessionSett
 Result<void> NetworkSession::StartHosting(const std::string& address)
 {
 	if (m_State != SessionState::Idle)
-		return Error{"this session was begun already. Each one can be used once"};
+		return Error{"this session has already been started. Each one can only be used once"};
 	if (const Result<void> good = m_Transport->Listen(address); !good)
 		return good;
 	m_State = SessionState::Running;
@@ -74,7 +74,7 @@ Result<void> NetworkSession::StartHosting(const std::string& address)
 Result<void> NetworkSession::Join(const std::string& address)
 {
 	if (m_State != SessionState::Idle)
-		return Error{"this session was begun already. Each one can be used once"};
+		return Error{"this session has already been started. Each one can only be used once"};
 	const Result<ConnectionId> connection = m_Transport->Connect(address);
 	if (!connection)
 		return connection.GetError();
@@ -99,12 +99,12 @@ void NetworkSession::Leave()
 Result<void> NetworkSession::CheckMessage(std::span<const std::byte> bytes, uint8_t channel) const
 {
 	if (!HasSession())
-		return Error{"there is no session to send anything in"};
+		return Error{"messages can only be sent in a session"};
 	if (channel >= Channels)
-		return Error{std::format("there is no channel {}. They are 0 to {}", channel, Channels - 1)};
+		return Error{std::format("there is no channel {}. The channels are 0 to {}", channel, Channels - 1)};
 	if (bytes.size() > m_Settings.MostBytes)
-		return Error{
-			std::format("a message of {} bytes is too large. {} are allowed", bytes.size(), m_Settings.MostBytes)};
+		return Error{std::format(
+			"a message of {} bytes is too large. At most {} are allowed", bytes.size(), m_Settings.MostBytes)};
 	return {};
 }
 
@@ -113,9 +113,9 @@ Result<void> NetworkSession::Send(PeerId to, SendWay way, std::span<const std::b
 	if (const Result<void> good = CheckMessage(bytes, channel); !good)
 		return good;
 	if (to == m_Me)
-		return Error{std::format("the peer {} is oneself", to)};
+		return Error{std::format("the peer {} is this player", to)};
 	if (!FindMember(to))
-		return Error{std::format("nobody in the session has the number {}", to)};
+		return Error{std::format("no player in the session has the number {}", to)};
 	const uint32_t number = way == SendWay::Newest ? ++m_Sent[channel] : 0;
 	if (m_IsHost)
 		SendMessage(ConnectionOf(to), Host, way, channel, number, bytes);
@@ -242,7 +242,7 @@ void NetworkSession::RemoveMember(PeerId peer, EndCause cause, const std::string
 	m_Events.push_back({.What = SessionEvent::Kind::Left, .Peer = peer, .Cause = cause, .Text = text});
 	if (!m_IsHost)
 		return;
-	Log::Info("Network", "The peer {} is gone{}{}", peer, text.empty() ? "" : ": ", text);
+	Log::Info("Network", "The peer {} has left{}{}", peer, text.empty() ? "" : ": ", text);
 	PacketWriter packet;
 	packet.Bits(static_cast<uint64_t>(PacketKind::Left), s_KindBits);
 	packet.Unsigned(peer);
@@ -257,10 +257,10 @@ void NetworkSession::RemoveMember(PeerId peer, EndCause cause, const std::string
 Result<void> NetworkSession::Remove(PeerId peer, const std::string& text)
 {
 	if (!HasSession() || !m_IsHost)
-		return Error{"only the host of a session can remove somebody"};
+		return Error{"only the host of a session can remove a player"};
 	const ConnectionId connection = peer ? ConnectionOf(peer) : 0;
 	if (!connection)
-		return Error{std::format("no guest in the session has the number {}", peer)};
+		return Error{std::format("no client in the session has the number {}", peer)};
 	Part(connection, EndCause::Removed, text);
 	return {};
 }
@@ -277,14 +277,14 @@ void NetworkSession::Part(ConnectionId connection, EndCause cause, const std::st
 	if (peer)
 		RemoveMember(peer, cause, text);
 	else
-		Log::Debug("Network", "Somebody was not let in: {}", text);
+		Log::Debug("Network", "A player could not join: {}", text);
 }
 
 void NetworkSession::Break(ConnectionId connection, const std::string& what)
 {
 	const PeerId peer = m_Links.at(connection).Peer;
 	if (peer) // A stranger is told of by Part.
-		Log::Warning("Network", "The peer {} sent what makes no sense: {}", peer, what);
+		Log::Warning("Network", "The peer {} sent invalid data: {}", peer, what);
 	if (m_IsHost)
 	{
 		Part(connection, EndCause::Broken, what);
@@ -308,7 +308,7 @@ void NetworkSession::End(EndCause cause, const std::string& text)
 	m_IsHost = false;
 	m_Me = 0;
 	m_Events.push_back({.What = SessionEvent::Kind::Ended, .Cause = cause, .Text = text});
-	Log::Info("Network", "The session is over{}{}", text.empty() ? "" : ": ", text);
+	Log::Info("Network", "The session has ended{}{}", text.empty() ? "" : ": ", text);
 }
 
 // --- receiving -------------------------------------------------------------------------------------------------------
@@ -350,7 +350,7 @@ void NetworkSession::WatchTime(double seconds)
 		if (link.Peer == 0 && link.Age > m_Settings.SecondsToJoin)
 		{
 			if (m_IsHost)
-				Part(connection, EndCause::Unreachable, "nothing was heard of them");
+				Part(connection, EndCause::Unreachable, "there was no answer");
 			else
 				End(EndCause::Unreachable,
 					std::format("the host did not answer within {} seconds", m_Settings.SecondsToJoin));
@@ -358,7 +358,7 @@ void NetworkSession::WatchTime(double seconds)
 		}
 		if (link.Peer != 0 && link.Silence > m_Settings.SecondsOfSilence)
 		{
-			const std::string text = std::format("nothing was heard for {} seconds", m_Settings.SecondsOfSilence);
+			const std::string text = std::format("there was no message for {} seconds", m_Settings.SecondsOfSilence);
 			if (m_IsHost)
 				Part(connection, EndCause::Lost, text);
 			else
@@ -450,7 +450,7 @@ void NetworkSession::HandlePacket(ConnectionId connection, Link& link, const Tra
 	// Only guests are held to it: the host passes on what all others send, and a guest can go.
 	if (m_IsHost && (link.MessagesLeft < 0 || link.BytesLeft < 0))
 	{
-		Break(connection, "more messages than are allowed");
+		Break(connection, "too many messages");
 		return;
 	}
 
@@ -458,18 +458,18 @@ void NetworkSession::HandlePacket(ConnectionId connection, Link& link, const Tra
 	const uint64_t bits = packet.Bits(s_KindBits);
 	const auto kind = static_cast<PacketKind>(bits);
 	if (bits > static_cast<uint64_t>(PacketKind::Last))
-		packet.Fail("it is of no known kind");
+		packet.Fail("it has an unknown type");
 	else if ((kind == PacketKind::Message) != (event.Channel != s_OwnChannel))
-		packet.Fail("it came on the wrong channel");
+		packet.Fail("it arrived on the wrong channel");
 	else if (m_IsHost && link.Peer == 0 && kind != PacketKind::Hello && kind != PacketKind::Farewell)
-		packet.Fail("it came before they said who they are");
+		packet.Fail("it arrived before the player was identified");
 	else
 		switch (kind)
 		{
 		case PacketKind::Hello:
 			if (!m_IsHost || link.Peer != 0)
 			{
-				packet.Fail("nobody asked who they are");
+				packet.Fail("an unexpected identification");
 				break;
 			}
 			// It may end this connection, and has said so itself then.
@@ -479,13 +479,13 @@ void NetworkSession::HandlePacket(ConnectionId connection, Link& link, const Tra
 			break;
 		case PacketKind::Welcome:
 			if (m_IsHost || m_State != SessionState::Joining)
-				packet.Fail("nobody asked to be let in");
+				packet.Fail("an unexpected request to join");
 			else
 				HandleWelcome(packet);
 			break;
 		case PacketKind::Joined:
 			if (!HasSession() || m_IsHost)
-				packet.Fail("only a host says who has come");
+				packet.Fail("only the host can announce new players");
 			else
 				HandleJoined(packet);
 			break;
@@ -495,7 +495,7 @@ void NetworkSession::HandlePacket(ConnectionId connection, Link& link, const Tra
 			const auto cause = static_cast<EndCause>(packet.Ranged(0, static_cast<int64_t>(EndCause::Broken)));
 			const std::string text = packet.Text(s_LongestText);
 			if (!HasSession() || m_IsHost || peer == m_Me || peer == Host || peer > UINT32_MAX)
-				packet.Fail("they cannot say that somebody is gone");
+				packet.Fail("only the host can announce that a player has left");
 			if (packet.Finish())
 				RemoveMember(static_cast<PeerId>(peer), cause, CleanLine(text, s_LongestText));
 			break;
@@ -552,7 +552,7 @@ void NetworkSession::HandleHello(ConnectionId connection, Link& link, PacketRead
 	if (packet.IsGood() && !isKnown)
 	{
 		// Whatever comes after that may be written in another way.
-		Part(connection, EndCause::OtherVersion, "the host plays with another version of the engine");
+		Part(connection, EndCause::OtherVersion, "the host uses another version of the engine");
 		return;
 	}
 	const std::string game = packet.Text(s_LongestGame);
@@ -565,9 +565,9 @@ void NetworkSession::HandleHello(ConnectionId connection, Link& link, PacketRead
 		return Part(connection, EndCause::OtherGame, "the host plays another game");
 	if (version != m_Settings.Version)
 		return Part(connection, EndCause::OtherVersion,
-			std::format("the host has the version {} of the game, and this is {}", m_Settings.Version, version));
+			std::format("the host has version {} of the game, and this is version {}", m_Settings.Version, version));
 	if (content != m_Settings.Content)
-		return Part(connection, EndCause::OtherContent, "the host has other files of the game");
+		return Part(connection, EndCause::OtherContent, "the host has different game files");
 	if (m_Members.size() >= m_Settings.MostMembers)
 		return Part(connection, EndCause::Full, std::format("all {} places are taken", m_Settings.MostMembers));
 
@@ -601,7 +601,7 @@ void NetworkSession::HandleWelcome(PacketReader& packet)
 	{
 		const uint64_t peer = packet.Unsigned();
 		if (peer == 0 || peer > UINT32_MAX)
-			packet.Fail("a member has a number that nobody can have");
+			packet.Fail("a member has an invalid number");
 		return static_cast<PeerId>(peer);
 	};
 	const PeerId me = readPeer();
@@ -613,7 +613,7 @@ void NetworkSession::HandleWelcome(PacketReader& packet)
 		members.push_back({peer, CleanLine(packet.Text(s_LongestName), s_LongestName)});
 		// As they came, and all before this one.
 		if (peer >= me || (i == 0 ? peer != Host : peer <= members[i - 1].Id))
-			packet.Fail("the members are not in their order");
+			packet.Fail("the members are in the wrong order");
 	}
 	if (members.empty())
 		packet.Fail("the host is not among the members");
@@ -634,7 +634,7 @@ void NetworkSession::HandleJoined(PacketReader& packet)
 	const uint64_t peer = packet.Unsigned();
 	std::string name = CleanLine(packet.Text(s_LongestName), s_LongestName);
 	if (peer <= m_LastPeer || peer > UINT32_MAX)
-		packet.Fail("a new member has a number that was given already");
+		packet.Fail("a new member has a number that is already used");
 	if (packet.Finish())
 		AddMember({static_cast<PeerId>(peer), std::move(name)});
 }
@@ -647,9 +647,9 @@ void NetworkSession::HandleMessage(Link& link, const TransportEvent& event, Pack
 	const uint64_t number = way == SendWay::Newest ? packet.Unsigned() : 0;
 	const std::span<const std::byte> bytes = packet.Rest();
 	if (wayBits > static_cast<uint64_t>(SendWay::Newest) || name > UINT32_MAX || number > UINT32_MAX)
-		packet.Fail("a message is for nobody that can be");
+		packet.Fail("a message has an invalid recipient");
 	else if ((way == SendWay::Reliable) != (event.Way == Delivery::Reliable))
-		packet.Fail("a message came another way than it says");
+		packet.Fail("a message arrived with the wrong type of delivery");
 	else if (bytes.size() > m_Settings.MostBytes)
 		packet.Fail(std::format("a message is larger than {} bytes", m_Settings.MostBytes));
 	if (!packet.Finish())
@@ -688,7 +688,7 @@ void NetworkSession::Deliver(
 			return;
 		m_EarlyBytes += sizeof(event) + bytes.size();
 		if (m_EarlyBytes > s_MostEarlyBytes)
-			return End(EndCause::Broken, "the host sends messages of nobody");
+			return End(EndCause::Broken, "the host sent messages from an unknown player");
 		m_Early[from].push_back(std::move(event));
 		return;
 	}

@@ -12,7 +12,7 @@ namespace Engine
 std::vector<LobbyKind> MakeEngineLobbies()
 {
 	return {{.Name = "local",
-		.Note = "In the local network, and on this computer",
+		.Note = "On the local network, and on this computer",
 		.Open = [] { return Result(std::unique_ptr<LobbyService>(std::make_unique<LocalLobbies>())); }}};
 }
 
@@ -24,8 +24,8 @@ Result<std::unique_ptr<LobbyService>> OpenLobbies(const std::vector<LobbyKind>& 
 	std::vector<std::string> names;
 	for (const LobbyKind& kind : kinds)
 		names.push_back("'" + kind.Name + "'");
-	return Error{std::format("nothing here has lobbies called '{}'. {}", name,
-		names.empty() ? "There are none at all" : "There is " + JoinWords(names, "and"))};
+	return Error{std::format("there is no lobby service '{}'. {}", name,
+		names.empty() ? "There are none" : "The services are " + JoinWords(names, "and"))};
 }
 
 } // namespace Engine

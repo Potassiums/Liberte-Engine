@@ -96,7 +96,7 @@ TEST_CASE_FIXTURE(PackFixture, "Two files that Windows would not tell apart do n
 	CHECK_NE(Pack::KeyOf(PathFromUtf8("Grün.png")), Pack::KeyOf(PathFromUtf8("Grun.png")));
 	const auto second = (*writer)->Add("scenes/main.scene", BytesOf("[]"));
 	REQUIRE_FALSE(second);
-	CHECK_EQ(second.GetError().Describe(), "scenes/main.scene: is in the pack already");
+	CHECK_EQ(second.GetError().Describe(), "scenes/main.scene: is already in the pack");
 }
 
 TEST_CASE_FIXTURE(PackFixture, "Music can be read out of a pack little by little")
@@ -112,7 +112,7 @@ TEST_CASE_FIXTURE(PackFixture, "Music can be read out of a pack little by little
 	CHECK_EQ(stream.get(), 'b');
 	const Result<FilePart> small = pack->PlaceOf("Scripts/Long.lua");
 	REQUIRE_FALSE(small);
-	CHECK_EQ(small.GetError().Message, "is compressed in Game.pack, so it can only be read as a whole");
+	CHECK_EQ(small.GetError().Message, "is compressed in Game.pack, so it can only be read completely");
 }
 
 TEST_CASE_FIXTURE(PackFixture, "A damaged pack is told from a good one")
@@ -129,7 +129,7 @@ TEST_CASE_FIXTURE(PackFixture, "A damaged pack is told from a good one")
 	SUBCASE("in its list")
 	{
 		Change(-20, 'x');
-		CHECK(Pack::Open(Path).GetError().Message == "is damaged or not whole");
+		CHECK(Pack::Open(Path).GetError().Message == "is damaged or incomplete");
 	}
 	SUBCASE("cut off")
 	{
@@ -142,7 +142,7 @@ TEST_CASE_FIXTURE(PackFixture, "A damaged pack is told from a good one")
 	SUBCASE("something else")
 	{
 		REQUIRE(WriteTextFile(Path, std::string(200, 'x')));
-		CHECK_EQ(Pack::Open(Path).GetError().Message, "is no pack of files");
+		CHECK_EQ(Pack::Open(Path).GetError().Message, "is not a pack file");
 	}
 	SUBCASE("not there")
 	{

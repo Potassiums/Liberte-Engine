@@ -99,7 +99,7 @@ Result<void> SteamLobbies::Open(const LobbyGame& game, const Lobby& lobby)
 		return good;
 	if (!ReadAddress(lobby.Address))
 		return Error{
-			std::format("nobody who finds a lobby on Steam can join at '{}'. The session has to be hosted at '{}'",
+			std::format("players who find a lobby on Steam cannot join at '{}'. The session has to be hosted at '{}'",
 				lobby.Address, s_AddressStart)};
 	if (const Result<void> good = Connect(); !good)
 		return good;
@@ -130,7 +130,7 @@ void SteamLobbies::Show()
 		if (!Port().SetLobbyText(m_Lobby, key, text))
 		{
 			Port().LeaveLobby(m_Lobby);
-			Lose("Steam does not take what the lobby is to say");
+			Lose("Steam did not accept the lobby's data");
 			return;
 		}
 	}
@@ -143,7 +143,8 @@ void SteamLobbies::Lose(const std::string& problem)
 	m_Shown.clear();
 	m_SecondsToWait = SecondsToNextTry;
 	if (std::exchange(m_Problem, problem) != problem)
-		m_Client->m_Tell(std::format("Nobody can find this session on Steam: {}. It is tried again", problem));
+		m_Client->m_Tell(
+			std::format("Players cannot find this session on Steam: {}. The game will try again", problem));
 }
 
 void SteamLobbies::Close()
@@ -180,7 +181,7 @@ void SteamLobbies::TakeMade(uint64_t lobby, int why)
 void SteamLobbies::TakeLost(uint64_t lobby)
 {
 	if (m_Lobby != 0 && lobby == m_Lobby)
-		Lose("this computer has lost its connection to Steam for a while");
+		Lose("this computer has temporarily lost its connection to Steam");
 }
 
 // --- to find ---------------------------------------------------------------------------------------------------------
@@ -285,9 +286,9 @@ Result<void> SteamLobbies::Invite(const std::string& id)
 {
 	const std::optional<uint64_t> account = ReadAccount(id);
 	if (!account)
-		return Error{std::format("'{}' is nobody's Steam ID. Friends has those of the user's friends", id)};
+		return Error{std::format("'{}' is not a valid Steam ID. Friends lists those of the user's friends", id)};
 	if (m_Lobby == 0)
-		return Error{m_Problem.empty() ? "Steam has not made the lobby yet. It takes a moment" : m_Problem};
+		return Error{m_Problem.empty() ? "Steam has not created the lobby yet. Try again in a moment" : m_Problem};
 	if (!Port().InviteToLobby(m_Lobby, *account))
 		return Error{"Steam could not send the invitation: it is not connected"};
 	return {};
@@ -301,9 +302,9 @@ void SteamLobbies::TakeRead(uint64_t lobby, int why)
 	if (why == 0)
 		m_Invitation = Read(lobby);
 	if (why != 0)
-		m_Client->m_Tell("The lobby that the invitation leads to is not there any more");
+		m_Client->m_Tell("The lobby of this invitation no longer exists");
 	else if (!m_Invitation)
-		m_Client->m_Tell("The invitation leads to a lobby of another game");
+		m_Client->m_Tell("The invitation is for a lobby of another game");
 }
 
 std::optional<Lobby> SteamLobbies::TakeInvitation(const LobbyGame& game)
@@ -314,8 +315,8 @@ std::optional<Lobby> SteamLobbies::TakeInvitation(const LobbyGame& game)
 	// Another version is let through: joining says that it is one, which helps the player more than silence.
 	if (invitation->Game.Id == CleanLine(game.Id, LongestGame))
 		return invitation->Is;
-	m_Client->m_Tell(std::format(
-		"The invitation leads to another game, which calls itself '{}'", CleanLine(invitation->Game.Id, LongestGame)));
+	m_Client->m_Tell(
+		std::format("The invitation is for another game, '{}'", CleanLine(invitation->Game.Id, LongestGame)));
 	return {};
 }
 

@@ -15,22 +15,22 @@ static constexpr size_t s_MostClosing = 8;
 
 void Describe(StructBuilder<NetworkSettings>& type)
 {
-	type.Name("NetworkSettings").Note("Who can play together over the network");
+	type.Name("NetworkSettings").Note("Settings for playing together over the network");
 	type.Field("Game", &NetworkSettings::Game,
-		{.Note = "How the games of others know that it is the same one: \"com.example.duel\". It should stay as it "
-				 "is once players have the game. Empty: the project's Name"});
+		{.Note = "Identifies the game to other computers: \"com.example.duel\". It should not change once players have "
+				 "the game. Empty: the project's Name"});
 	type.Field("Version", &NetworkSettings::Version,
-		{.Note = "Only those with the same number get together. Raise it whenever the messages, or what follows from "
-				 "them, are not the same any more",
+		{.Note = "Only games with the same number can play together. Increase it whenever the messages, or their "
+				 "effects, have changed",
 			.Min = 1,
 			.Max = 1'000'000'000});
 	type.Field("MostMembers", &NetworkSettings::MostMembers,
-		{.Note = "How many can be in a session, with the host. A script can ask for another number",
+		{.Note = "The maximum number of players in a session, including the host. A script can set another number",
 			.Min = 1,
 			.Max = 1000});
 	type.Field("Port", &NetworkSettings::Port,
-		{.Note = "Where a game listens for others at \"udp:\", and where it looks for them when an address names no "
-				 "port. 0: any that is free, which is enough when they find it by a lobby"});
+		{.Note = "The port on which a game listens at \"udp:\", and the default port of an address without one. 0: any "
+				 "free port, which is enough when players use a lobby"});
 }
 
 GameNetwork::GameNetwork(const NetworkSettings& settings, const std::string& game, NetworkOptions options)
@@ -90,7 +90,7 @@ Result<void> GameNetwork::Begin(bool isHost, const std::string& address, const S
 static Result<void> CheckNone(SessionState state)
 {
 	if (state == SessionState::Joining || state == SessionState::Running)
-		return Error{"the game is in a session already, or about to be. It has to leave that first"};
+		return Error{"the game is already in a session, or is joining one. It has to leave that first"};
 	return {};
 }
 
@@ -102,8 +102,8 @@ Result<void> GameNetwork::Answer(Cause why, Do&& run)
 		const NetworkRecording::Entry* entry = NextEntry(why);
 		if (!entry)
 		{
-			GiveUpReplay("the game wants something of the network that it did not want when it was recorded");
-			return Error{"what is played again has no such session"};
+			GiveUpReplay("the game used the network in a way that it did not when it was recorded");
+			return Error{"the recording contains no such session"};
 		}
 		if (entry->View)
 			m_View = *entry->View;
@@ -154,7 +154,7 @@ void GameNetwork::Leave()
 Result<void> GameNetwork::BeginFromOutside(bool isHost, const std::string& address, const SessionOptions& options)
 {
 	if (m_Options.Replay)
-		return Error{"this game is played again from a recording, and has no network"};
+		return Error{"this game is replayed from a recording, and has no network"};
 	if (const Result<void> good = CheckNone(m_Session ? m_Session->State() : SessionState::Idle); !good)
 		return good;
 	return Begin(isHost, address, options);
@@ -216,7 +216,8 @@ Result<void> GameNetwork::ShowLobby(const std::string& service, const LobbyData&
 static Result<void> CheckHosting(SessionState state, bool isHost)
 {
 	if (state != SessionState::Running || !isHost)
-		return Error{"a lobby shows a session to others, and only its host can have one. Network.Host begins one"};
+		return Error{"a lobby shows a session to others, so only the host of a session can open one. Network.Host "
+					 "starts a session"};
 	return {};
 }
 
@@ -269,7 +270,7 @@ Result<void> GameNetwork::FindLobbies(const std::string& service, const LobbyDat
 Result<void> GameNetwork::FindLobbiesFromOutside(const std::string& service, const LobbyData& where)
 {
 	if (m_Options.Replay)
-		return Error{"this game is played again from a recording, and has no network"};
+		return Error{"this game is replayed from a recording, and has no network"};
 	return StartLooking(service, where);
 }
 
@@ -280,7 +281,7 @@ NetworkRecording::Entry GameNetwork::Learn(Cause why, Ask&& ask)
 	{
 		const NetworkRecording::Entry* entry = NextEntry(why);
 		if (!entry)
-			GiveUpReplay("the game wants to know something that it did not want to know when it was recorded");
+			GiveUpReplay("the game requested something that it did not when it was recorded");
 		return entry ? *entry : NetworkRecording::Entry();
 	}
 	NetworkRecording::Entry entry{.Why = why};
@@ -316,7 +317,7 @@ Result<void> GameNetwork::ConnectLobbies(const std::string& service)
 Result<void> GameNetwork::ConnectLobbiesFromOutside(const std::string& service)
 {
 	if (m_Options.Replay)
-		return Error{"this game is played again from a recording, and has no network"};
+		return Error{"this game is replayed from a recording, and has no network"};
 	return ConnectService(service);
 }
 
@@ -331,7 +332,7 @@ void GameNetwork::ConnectAtStart(const std::vector<std::string>& arguments)
 		else
 		{
 			// The game can be played without it, and says so itself once the player wants to go there.
-			Log::Info("Network", "'{}' is not there: {}", kind.Name, good.GetError().Message);
+			Log::Info("Network", "'{}' is not available: {}", kind.Name, good.GetError().Message);
 			m_Services.erase(kind.Name);
 		}
 	}
@@ -368,7 +369,7 @@ std::vector<LobbyFriend> GameNetwork::Friends(const std::string& service)
 Result<void> GameNetwork::SendInvitation(const std::string& service, const std::string& id)
 {
 	if (m_OpenIn.empty() || m_OpenIn != service)
-		return Error{std::format("there is no lobby open in '{}' that anybody could be asked into", service)};
+		return Error{std::format("there is no open lobby in '{}' for an invitation", service)};
 	return m_Services.at(service)->Invite(id);
 }
 
@@ -385,7 +386,7 @@ Result<void> GameNetwork::InviteFriendFromOutside(const std::string& service, co
 Result<void> GameNetwork::InviteFromOutside(const Lobby& lobby)
 {
 	if (m_Options.Replay)
-		return Error{"this game is played again from a recording, and has no network"};
+		return Error{"this game is replayed from a recording, and has no network"};
 	if (const Result<void> good = CheckLobbyData(lobby.Data); !good)
 		return good;
 	m_NextInvited = lobby;
@@ -400,7 +401,7 @@ void GameNetwork::UpdateLobbies(double seconds)
 	if (!m_OpenIn.empty() && LobbyOf(Look(), m_Shown.Most, m_LobbyData) != m_Shown)
 		if (const Result<void> good = ShowLobby(m_OpenIn, m_LobbyData); !good)
 		{
-			Log::Warning("Network", "The session cannot be found any more: {}", good.GetError().Message);
+			Log::Warning("Network", "The session can no longer be found: {}", good.GetError().Message);
 			CloseLobby();
 		}
 	m_Invited = std::exchange(m_NextInvited, {});
@@ -450,13 +451,14 @@ bool GameNetwork::HasMember(PeerId peer) const
 Result<void> GameNetwork::SendOn(uint8_t channel, PeerId to, SendWay way, std::span<const std::byte> bytes)
 {
 	if (m_View.State != SessionState::Running)
-		return Error{"there is no session to send anything in"};
+		return Error{"messages can only be sent in a session"};
 	if (bytes.size() > MostBytes)
-		return Error{std::format("a message of {} bytes is too large. {} are allowed", bytes.size(), MostBytes)};
+		return Error{
+			std::format("a message of {} bytes is too large. At most {} are allowed", bytes.size(), MostBytes)};
 	if (to != All && to == m_View.Me)
-		return Error{std::format("the peer {} is oneself", to)};
+		return Error{std::format("the peer {} is this player", to)};
 	if (to != All && !HasMember(to))
-		return Error{std::format("nobody in the session has the number {}", to)};
+		return Error{std::format("no player in the session has the number {}", to)};
 	// It may be over since the step began. The next one hears of that.
 	if (m_Session)
 		static_cast<void>(
@@ -467,7 +469,7 @@ Result<void> GameNetwork::SendOn(uint8_t channel, PeerId to, SendWay way, std::s
 Result<void> GameNetwork::Send(PeerId to, SendWay way, std::span<const std::byte> bytes, uint8_t channel)
 {
 	if (channel < FirstChannel || channel > LastChannel)
-		return Error{std::format("there is no channel {} to send on. They are {} to {}, and {} is that of scripts",
+		return Error{std::format("there is no channel {}. The channels are {} to {}, and {} is reserved for scripts",
 			channel, FirstChannel, LastChannel, ScriptChannel)};
 	return SendOn(channel, to, way, bytes);
 }
@@ -480,9 +482,9 @@ Result<void> GameNetwork::SendScript(PeerId to, SendWay way, std::span<const std
 Result<void> GameNetwork::Remove(PeerId peer, const std::string& text)
 {
 	if (m_View.State != SessionState::Running || !m_View.IsHost)
-		return Error{"only the host of a session can remove somebody"};
+		return Error{"only the host of a session can remove a player"};
 	if (peer == m_View.Me || !HasMember(peer))
-		return Error{std::format("no guest in the session has the number {}", peer)};
+		return Error{std::format("no client in the session has the number {}", peer)};
 	if (m_Session)
 		static_cast<void>(m_Session->Remove(peer, text));
 	return {};
@@ -568,7 +570,7 @@ const NetworkRecording::Entry* GameNetwork::NextEntry(Cause why)
 		return &next;
 	}
 	if (next.Step < m_Step)
-		GiveUpReplay("the game did not ask for something that it wanted when it was recorded");
+		GiveUpReplay("the game did not request something that it did when it was recorded");
 	return nullptr;
 }
 
@@ -576,7 +578,7 @@ void GameNetwork::GiveUpReplay(const std::string& what)
 {
 	const std::vector<NetworkRecording::Entry>& all = m_Options.Replay->Entries;
 	if (m_NextEntry < all.size())
-		Log::Warning("Network", "In step {} the recording does not fit any more: {}", m_Step, what);
+		Log::Warning("Network", "The recording no longer matches from step {} on: {}", m_Step, what);
 	m_NextEntry = all.size();
 	m_View = {.State = SessionState::Ended};
 }

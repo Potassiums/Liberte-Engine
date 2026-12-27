@@ -24,17 +24,19 @@ struct NetworkConditions
 };
 inline void Describe(StructBuilder<NetworkConditions>& type)
 {
-	type.Name("NetworkConditions").Note("How bad the way is that messages take, to see how a game bears it");
+	type.Name("NetworkConditions").Note("Simulated network problems, to test how a game copes with them");
 	type.Field("Delay", &NetworkConditions::Delay,
-		{.Note = "How long each message takes, in one direction", .Unit = "ms", .Min = 0, .Max = 5000});
+		{.Note = "The delay of each message, in one direction", .Unit = "ms", .Min = 0, .Max = 5000});
 	type.Field("Jitter", &NetworkConditions::Jitter,
-		{.Note = "How much longer it takes at most, each by chance", .Unit = "ms", .Min = 0, .Max = 5000});
+		{.Note = "The maximum random extra delay of a message", .Unit = "ms", .Min = 0, .Max = 5000});
 	type.Field("Loss", &NetworkConditions::Loss,
-		{.Note = "The share that is lost. A reliable message is sent again and arrives later", .Min = 0, .Max = 0.9});
+		{.Note = "The share of messages that are lost. A reliable message is sent again and arrives later",
+			.Min = 0,
+			.Max = 0.9});
 	type.Field("Doubled", &NetworkConditions::Doubled,
 		{.Note = "The share of unreliable messages that arrive twice", .Min = 0, .Max = 1});
 	type.Field("Swapped", &NetworkConditions::Swapped,
-		{.Note = "The share of unreliable messages that are overtaken by later ones", .Min = 0, .Max = 1});
+		{.Note = "The share of unreliable messages that arrive after later ones", .Min = 0, .Max = 1});
 }
 
 class BadNetwork final : public Transport

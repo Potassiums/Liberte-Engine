@@ -229,8 +229,8 @@ TEST_CASE("An input map is checked and survives being saved")
 	{ return FromJson<InputMap>(*ReadJson(text), "Input").GetError().Message; };
 	CHECK(failure(R"({"Actions": [{"Name": "Jump", "Bindings": [{"Control": "Spcae"}]}]})")
 			.ends_with("not the text \"Spcae\". Did you mean 'Space'?"));
-	CHECK_EQ(
-		failure(R"({"Actions": [{"Name": "Jump"}, {"Name": "Jump"}]})"), "Input: there are two actions called 'Jump'");
+	CHECK_EQ(failure(R"({"Actions": [{"Name": "Jump"}, {"Name": "Jump"}]})"),
+		"Input: there are two actions with the name 'Jump'");
 	CHECK(failure(R"({"Actions": [{"Name": "Jump", "Bindings": [{}]}]})")
 			.starts_with("Input.Actions[0].Bindings[0].Control is missing"));
 	CHECK_EQ(TypeOf<InputControl>().Values.size(), s_InputControlCount);

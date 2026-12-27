@@ -176,11 +176,11 @@ TEST_CASE("Whatever is wrong with a font, it is told")
 		std::ranges::transform(first, bytes.begin(), [](char letter) { return std::byte(letter); });
 		return problem(std::move(bytes));
 	};
-	CHECK_EQ(problem({}), "is no TrueType font");
-	CHECK_EQ(named("abcd"), "is no TrueType font");
-	CHECK(named("OTTO").find("Take the font as .ttf") != std::string::npos);
+	CHECK_EQ(problem({}), "is not a TrueType font");
+	CHECK_EQ(named("abcd"), "is not a TrueType font");
+	CHECK(named("OTTO").find("Use the .ttf version of the font") != std::string::npos);
 	CHECK(named("ttcf").find("is a collection") != std::string::npos);
-	CHECK(named("wOF2").find("web pages") != std::string::npos);
+	CHECK(named("wOF2").find("is a web font") != std::string::npos);
 	CHECK(named(std::string_view("\0\1\0\0", 4)).find("is damaged") != std::string::npos);
 }
 

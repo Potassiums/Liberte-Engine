@@ -19,8 +19,9 @@ void Describe(EnumBuilder<SoundFalloff>& type)
 {
 	type.Name("SoundFalloff");
 	type.Value("Natural", SoundFalloff::Natural,
-		"As in the open: half as loud at twice the distance, and gone at Far. Most of it is lost close by");
-	type.Value("Linear", SoundFalloff::Linear, "Evenly from Near to Far: it stays loud for longer");
+		"Realistic: half as loud at twice the distance, and silent at Far. Most of the volume is lost close to the "
+		"source");
+	type.Value("Linear", SoundFalloff::Linear, "Decreases evenly from Near to Far: stays loud for longer");
 }
 
 float FalloffAt(float distance, float near, float far, SoundFalloff falloff)
@@ -39,43 +40,41 @@ float FalloffAt(float distance, float near, float far, SoundFalloff falloff)
 
 void Describe(StructBuilder<SoundSource>& type)
 {
-	type.Name("SoundSource").Note("Plays a sound while the game is played, from where the entity is or everywhere");
+	type.Name("SoundSource").Note("Plays a sound while the game is running, from the entity's position or everywhere");
 	type.Field("Sound", &SoundSource::Sound, {.AssetKind = Sound::s_AssetKind});
 	type.Field("IsPlaying", &SoundSource::IsPlaying,
-		{.Note = "In a scene: it is played from the beginning of the game. In a game: setting it plays the sound, "
-				 "clearing it ends it, and when the sound is over it is cleared"});
-	type.Field("Loops", &SoundSource::Loops, {.Note = "Begins again without a gap whenever it is over"});
-	type.Field("Volume", &SoundSource::Volume, {.Note = "1: as loud as the file. 0.5 is 6 dB less", .Min = 0});
+		{.Note = "In a scene: it plays from the start of the game. In a game: turning it on plays the sound, turning "
+				 "it off stops it, and when the sound is over it turns itself off"});
+	type.Field("Loops", &SoundSource::Loops, {.Note = "Repeats without a gap"});
+	type.Field("Volume", &SoundSource::Volume, {.Note = "1: the original volume. 0.5 is 6 dB quieter", .Min = 0});
 	type.Field("Pitch", &SoundSource::Pitch,
-		{.Note = "2: twice as fast and an octave higher. 0.5: half as fast and an octave lower",
+		{.Note = "2: twice as fast and one octave higher. 0.5: half as fast and one octave lower",
 			.Min = LeastPitch,
 			.Max = MostPitch});
 	type.Field("Group", &SoundSource::Group,
-		{.Note = "One of the project's Audio.Groups, with which its volume is changed. Empty: only that of everything "
-				 "counts"});
+		{.Note = "One of the project's Audio.Groups, which control its volume. Empty: only the overall volume"});
 	type.Field("IsInSpace", &SoundSource::IsInSpace,
-		{.Note = "It comes from where the entity is and gets weaker with its distance. False: it is the same "
-				 "everywhere, for music, menus and games without places"});
+		{.Note = "True: it comes from the entity's position and gets quieter with distance. False: it is the same "
+				 "everywhere, for music, menus and games without positions"});
 	type.Field("Near", &SoundSource::Near,
-		{.Note = "Up to here it is at its full volume. Only if it IsInSpace", .Unit = "m", .Min = 0.01});
+		{.Note = "Up to this distance it has its full volume. Only if it IsInSpace", .Unit = "m", .Min = 0.01});
 	type.Field("Far", &SoundSource::Far,
-		{.Note = "From here on it is not heard any more. Only if it IsInSpace", .Unit = "m", .Min = 0.01});
-	type.Field("Falloff", &SoundSource::Falloff, {.Note = "How it gets weaker between Near and Far"});
+		{.Note = "Beyond this distance it cannot be heard. Only if it IsInSpace", .Unit = "m", .Min = 0.01});
+	type.Field("Falloff", &SoundSource::Falloff, {.Note = "How it gets quieter between Near and Far"});
 	type.Field("FadeSeconds", &SoundSource::FadeSeconds,
-		{.Note = "How long it takes to come and to go when IsPlaying is changed, and to go over into another Sound. 0: "
-				 "at once, without a click",
+		{.Note = "The duration of the fade when IsPlaying or the Sound is changed. 0: at once, without a click",
 			.Unit = "s",
 			.Min = 0});
 	type.Field("Start", &SoundSource::Start,
-		{.Note = "How far into the sound it begins, so that not all torches crackle alike", .Unit = "s", .Min = 0});
+		{.Note = "The start time in the sound, so that several torches do not crackle in sync", .Unit = "s", .Min = 0});
 	type.Field("Priority", &SoundSource::Priority,
-		{.Note = "When there are more sounds than the project's Audio.MostSounds, those with a lower one are left out "
-				 "first, and of equal ones the softest. Music wants a higher one"});
+		{.Note = "If there are more sounds than the project's Audio.MostSounds, those with a lower priority are "
+				 "skipped first, then the quietest. Give music a higher one"});
 	type.Check(
 		[](const SoundSource& source) -> Result<void>
 		{
 			if (source.Far <= source.Near)
-				return Error{std::format("Far ({} m) has to be more than Near ({} m)", source.Far, source.Near)};
+				return Error{std::format("Far ({} m) has to be larger than Near ({} m)", source.Far, source.Near)};
 			return {};
 		});
 }
@@ -83,27 +82,27 @@ void Describe(StructBuilder<SoundSource>& type)
 void Describe(StructBuilder<SoundListener>& type)
 {
 	type.Name("SoundListener")
-		.Note("The game is heard from here, facing along -Z. One is enough: of several the first in the outliner "
-			  "counts. Without one the game is heard from its camera");
+		.Note("The game is heard from here, facing along -Z. Only one is needed: if there are several, the first in "
+			  "the Outliner is used. Without one the game is heard from its camera");
 }
 
 void Describe(StructBuilder<SoundGroup>& type)
 {
 	type.Name("SoundGroup");
-	type.Field("Name", &SoundGroup::Name, {.Note = "What SoundSource.Group calls it", .IsRequired = true});
+	type.Field("Name", &SoundGroup::Name, {.Note = "The name that SoundSource.Group uses", .IsRequired = true});
 	type.Field("Volume", &SoundGroup::Volume,
-		{.Note = "What the game begins with. Everything in the group is multiplied by it", .Min = 0});
+		{.Note = "The volume at the start of the game. Everything in the group is multiplied by it", .Min = 0});
 }
 
 void Describe(StructBuilder<AudioSettings>& type)
 {
 	type.Name("AudioSettings");
-	type.Field("Volume", &AudioSettings::Volume, {.Note = "Of everything. A game calls it \"Master\"", .Min = 0});
+	type.Field("Volume", &AudioSettings::Volume, {.Note = "The overall volume. Scripts call it \"Master\"", .Min = 0});
 	type.Field("Groups", &AudioSettings::Groups,
-		{.Note = "What SoundSource.Group can name, so that players can turn down the music and leave the rest"});
+		{.Note = "The groups for SoundSource.Group, so that players can turn down the music separately, for example"});
 	type.Field("MostSounds", &AudioSettings::MostSounds,
-		{.Note = "So many are heard at once. Of more, the least important and then the softest are left out until "
-				 "there is room; they go on unheard meanwhile",
+		{.Note = "The maximum number of sounds at the same time. If there are more, those with the lowest priority and "
+				 "then the quietest are silent until there is space; they continue silently",
 			.Min = 1,
 			.Max = 256});
 	type.Check(
@@ -111,17 +110,16 @@ void Describe(StructBuilder<AudioSettings>& type)
 		{
 			const std::vector<SoundGroup>& groups = settings.Groups;
 			if (groups.size() > SoundGroup::Most)
-				return Error{std::format("there can be {} Groups at most, not {}", SoundGroup::Most, groups.size())};
+				return Error{std::format("there can be at most {} Groups, not {}", SoundGroup::Most, groups.size())};
 			for (auto at = groups.begin(); at != groups.end(); ++at)
 			{
 				if (at->Name.empty())
 					return Error{std::format("Groups[{}] needs a Name", at - groups.begin())};
 				if (at->Name == s_MasterGroup)
-					return Error{
-						std::format("no group can be named \"{}\": that is everything together, whose volume is Volume",
-							s_MasterGroup)};
+					return Error{std::format(
+						"a group cannot be named \"{}\": that is the overall volume, set by Volume", s_MasterGroup)};
 				if (std::ranges::find(groups.begin(), at, at->Name, &SoundGroup::Name) != at)
-					return Error{std::format("two Groups are named \"{}\"", at->Name)};
+					return Error{std::format("two Groups have the name \"{}\"", at->Name)};
 			}
 			return {};
 		});

@@ -60,8 +60,8 @@ const AnimationPlayer::BoundClip& AnimationPlayer::GetClip(AssetId clip, AssetId
 	}
 	found->second = {*loaded, BindTracks(**loaded, *skeleton)};
 	if (!(*loaded)->Tracks.empty() && std::ranges::all_of(found->second.Tracks, [](int track) { return track < 0; }))
-		SayOnce(std::format("The animation '{}' moves none of the joints of a skeleton it is played on: it was made "
-							"for one whose joints have other names",
+		SayOnce(std::format("The animation '{}' does not move any joint of a skeleton that it is used with: it was "
+							"made for a skeleton with other joint names",
 			m_Assets.Find(clip)->Name));
 	return found->second;
 }
@@ -113,7 +113,7 @@ void AnimationPlayer::Advance(Animator& animator, float seconds, uint64_t step)
 	if (!asked)
 	{
 		if (!animator.Playing.empty())
-			SayOnce(std::format("An Animator is to play '{}', but has no motion of that name", animator.Playing));
+			SayOnce(std::format("An Animator is set to play '{}', but has no motion with that name", animator.Playing));
 		animator.Tracks.clear();
 		return;
 	}
@@ -199,12 +199,13 @@ void AnimationPlayer::AdvanceGraph(Animator& animator, float seconds, uint64_t s
 			SayOnce(std::format("In the animation graph '{}', {}: {}", name, problem.Id, problem.Message));
 		for (const AnimatorParameter& each : animator.Parameters)
 			if (const GraphParameter* parameter = program->Source->FindParameter(each.Name); !parameter)
-				SayOnce(std::format("An Animator sets '{}', but its animation graph '{}' has no parameter of that name",
-					each.Name, name));
+				SayOnce(
+					std::format("An Animator sets '{}', but its animation graph '{}' has no parameter with that name",
+						each.Name, name));
 			else if (parameter->Kind == ParameterKind::Quat && std::abs(glm::length(each.AsVec4()) - 1) > 0.01f)
 				SayOnce(
-					std::format("An Animator sets '{}' to {}, {}, {}, {}, which is no rotation: a Quat is x, y, z and "
-								"w of the length 1, as in 0, 0.7071, 0, 0.7071 for 90 degrees to the left",
+					std::format("An Animator sets '{}' to {}, {}, {}, {}, which is not a rotation: a Quat is x, y, z "
+								"and w with a length of 1, such as 0, 0.7071, 0, 0.7071 for 90 degrees to the left",
 						each.Name, each.Value, each.Y, each.Z, each.W));
 	}
 	m_GraphPlayer.Advance(*program, animator, seconds, step, findClip);
@@ -236,8 +237,8 @@ AnimationPlayer::Masking AnimationPlayer::MaskOf(
 		if (const int joint = skeleton.Find(each.Joint); joint >= 0)
 			joints.push_back({joint, each.Weight * strength});
 		else if (!each.Joint.empty())
-			SayOnce(std::format("The mask of a {} of an animation graph names the joint '{}', which the skeleton it is "
-								"played on has not",
+			SayOnce(std::format("The mask of a {} in an animation graph contains the joint '{}', which does not exist "
+								"in the skeleton it is used with",
 				InfoOf(node.Kind).Title, each.Joint));
 	return {WeightsOf(skeleton, joints), isFree ? MaskTurn::AsInTheOther : MaskTurn::WithTheBody};
 }
@@ -255,8 +256,8 @@ AnimationPlayer::WayOfAim AnimationPlayer::HowOf(
 	const int joint = skeleton->Find(node->Joint);
 	const bool isLimb = node->Kind == GraphNodeKind::TwoBoneIK;
 	if (joint < 0)
-		SayOnce(std::format("A {} of an animation graph is to turn the joint '{}', which the skeleton it is played on "
-							"has not",
+		SayOnce(std::format("A {} in an animation graph is set to rotate the joint '{}', which does not exist in the "
+							"skeleton it is used with",
 			InfoOf(node->Kind).Title, node->Joint));
 	if (!isLimb)
 		return JointAim{
@@ -269,10 +270,10 @@ AnimationPlayer::WayOfAim AnimationPlayer::HowOf(
 	if (const std::optional<std::array<int, 3>> limb = joint < 0 ? std::nullopt : LimbFrom(*skeleton, joint))
 		reach.Joints = *limb;
 	else if (joint >= 0)
-		SayOnce(
-			std::format("A {} of an animation graph is to begin at the joint '{}', which has no two joints below it, "
-						"one after the other: it takes the first of three, such as a thigh with its calf and foot",
-				InfoOf(node->Kind).Title, node->Joint));
+		SayOnce(std::format(
+			"A {} in an animation graph is set to start at the joint '{}', which does not have two joints below it, "
+			"one after the other: it needs the first of three, such as a thigh with its calf and foot",
+			InfoOf(node->Kind).Title, node->Joint));
 	return reach;
 }
 
@@ -505,14 +506,14 @@ Entity AnimationPlayer::AnimatorOf(const World& world, Entity attached)
 		return above;
 	}
 	const Entity target = world.Find(attachment->Target);
-	const char* problem = target == Entity::None                 ? "which is not there"
+	const char* problem = target == Entity::None                 ? "which does not exist"
 						  : !world.Has<Animator>(target)         ? "which has no Animator"
-						  : MayDependOn(world, target, attached) ? "which itself goes where this one is"
+						  : MayDependOn(world, target, attached) ? "which itself moves with this one"
 																 : nullptr;
 	if (!problem)
 		return target;
 	if (!attachment->Joint.empty())
-		SayOnce(std::format("\"{}\" is to hang on a joint of its Target {}, {}", world.NameOf(attached),
+		SayOnce(std::format("\"{}\" is set to be attached to a joint of its Target {}, {}", world.NameOf(attached),
 			target == Entity::None ? attachment->Target.ToText() : std::format("\"{}\"", world.NameOf(target)),
 			problem));
 	return Entity::None;
@@ -525,7 +526,8 @@ int AnimationPlayer::JointOf(const World& world, Entity attached, const Skeleton
 		return -1;
 	const int joint = skeleton.Find(attachment->Joint);
 	if (joint < 0)
-		SayOnce(std::format("\"{}\" is to hang on the joint '{}', which the skeleton of its Animator has not",
+		SayOnce(std::format(
+			"\"{}\" is set to be attached to the joint '{}', which does not exist in the skeleton of its Animator",
 			world.NameOf(attached), attachment->Joint));
 	return joint;
 }

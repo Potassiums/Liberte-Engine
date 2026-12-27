@@ -138,7 +138,7 @@ TEST_CASE("What makes no sense in a graph is said")
 	CHECK(ProblemOf("[" + output + "]") == "none");
 	CHECK(Has(ProblemOf("[]"), "exactly one Output, not 0"));
 	CHECK(Has(ProblemOf("[" + output + R"(, {"Id": 1, "Kind": "Mix"}])"), "two nodes with the Id 1"));
-	CHECK(Has(ProblemOf("[" + output + R"(, {"Kind": "Mix"}])"), "a Mix has no Id"));
+	CHECK(Has(ProblemOf("[" + output + R"(, {"Kind": "Mix"}])"), "Mix has no Id"));
 	const auto with = [&](const std::string& node) { return ProblemOf("[" + output + ", {\"Id\": 2, " + node + "}]"); };
 	CHECK(Has(with(R"("Kind": "Mix", "Values": {"Factor": 2})"),
 		"node 2: Factor of Mix has to be a number from 0 to 1, not the number 2"));
@@ -147,18 +147,18 @@ TEST_CASE("What makes no sense in a graph is said")
 	CHECK(Has(with(R"("Kind": "Mix", "Values": {"A": [1, 0, -1]})"), "at least 0"));
 	CHECK(Has(with(R"("Kind": "Mix", "Values": {"Clamp": 1})"), "true or false"));
 	CHECK(Has(with(R"("Kind": "Mix", "Values": {"Facter": 1})"), "Did you mean 'Factor'?"));
-	CHECK(Has(with(R"("Kind": "Geometry", "Values": {"X": 1})"), "has nothing that can be set"));
-	CHECK(Has(with(R"("Kind": "ColorRamp")"), "from 1 to 12 Stops"));
-	CHECK(Has(with(R"("Kind": "Mix", "Code": "a")"), "takes no Code"));
+	CHECK(Has(with(R"("Kind": "Geometry", "Values": {"X": 1})"), "has no settings"));
+	CHECK(Has(with(R"("Kind": "ColorRamp")"), "it needs 1 to 12 Stops"));
+	CHECK(Has(with(R"("Kind": "Mix", "Code": "a")"), "has no Code"));
 	const auto wired = [&](const std::string& wires)
 	{ return ProblemOf("[" + output + R"(, {"Id": 2, "Kind": "Math"}, {"Id": 3, "Kind": "Math"}])", wires); };
 	CHECK(wired(R"([[2, "Value", 3, "A"], [3, "Value", 1, "Roughness"]])") == "none");
 	CHECK(Has(wired(R"([[2, "Value", 9, "A"]])"), "there is no node 9"));
 	CHECK(Has(wired(R"([[2, "Values", 3, "A"]])"), "has no output 'Values'. Did you mean 'Value'?"));
-	CHECK(Has(wired(R"([[1, "Value", 3, "A"]])"), "nothing comes out of node 1"));
-	CHECK(Has(wired(R"([[2, "Value", 3, "A"], [2, "Value", 3, "A"]])"), "two wires go into A of node 3"));
-	CHECK(Has(wired(R"([[2, "Value", 3, "A"], [3, "Value", 2, "B"]])"), "would close a circle"));
-	CHECK(Has(wired(R"([[2, "Value", 2, "A"]])"), "would close a circle"));
+	CHECK(Has(wired(R"([[1, "Value", 3, "A"]])"), "(Output) has no output"));
+	CHECK(Has(wired(R"([[2, "Value", 3, "A"], [2, "Value", 3, "A"]])"), "two wires lead to A of node 3"));
+	CHECK(Has(wired(R"([[2, "Value", 3, "A"], [3, "Value", 2, "B"]])"), "would form a loop"));
+	CHECK(Has(wired(R"([[2, "Value", 2, "A"]])"), "would form a loop"));
 }
 
 TEST_CASE("Wires are put in, replaced and taken out")
@@ -402,7 +402,7 @@ TEST_CASE("Compiled shaders are kept in the project")
 	std::string cut = *ReadTextFile(path);
 	cut.pop_back();
 	REQUIRE(WriteTextFile(path, cut).IsOk());
-	CHECK(Has(kept.Find(id, written).Problem, "not whole"));
+	CHECK(Has(kept.Find(id, written).Problem, "incomplete"));
 }
 
 TEST_SUITE_END();

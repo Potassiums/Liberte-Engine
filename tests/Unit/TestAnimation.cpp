@@ -185,10 +185,10 @@ TEST_CASE("What is wrong with a skin or an animation is said")
 		return Opened(maker.AsBinary()).Failure<T>(name);
 	};
 	CHECK_EQ(failure("skins", R"([{"joints": [1, 9], "inverseBindMatrices": 3}])", "Sleeve", Mesh()),
-		"a skin names the node 9, which is not in the scene");
+		"a skin uses the node 9, which is not in the scene");
 	CHECK_EQ(failure("skins", R"([{"joints": [1, 2, 0], "inverseBindMatrices": 3}])", "Sleeve", Mesh()),
-		"\"inverseBindMatrices\" has to have a matrix for each of the 3 joints");
-	CHECK_EQ(failure("skins", R"([{"joints": [1]}])", "Sleeve", Mesh()), "a vertex follows joint 1 of 1");
+		"\"inverseBindMatrices\" needs a matrix for each of the 3 joints");
+	CHECK_EQ(failure("skins", R"([{"joints": [1]}])", "Sleeve", Mesh()), "a vertex uses joint 1 of 1");
 	CHECK_EQ(failure("animations", R"([{"name": "Wave", "samplers": [{"input": 4, "output": 5}],
 		"channels": [{"sampler": 3, "target": {"node": 2, "path": "rotation"}}]}])",
 				 "Wave", Animation()),

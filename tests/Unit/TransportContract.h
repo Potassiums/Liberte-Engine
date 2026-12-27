@@ -152,7 +152,7 @@ inline void CheckContract(
 		REQUIRE(events.size() == 1);
 		CHECK(events[0].What == TransportEvent::Kind::Closed);
 		CHECK(events[0].Connection == *connection);
-		CHECK(events[0].Reason == "nobody answers at " + addresses.Nobody);
+		CHECK(events[0].Reason == "there is no answer from " + addresses.Nobody);
 	}
 	SUBCASE("Who stops listening keeps those who are there")
 	{

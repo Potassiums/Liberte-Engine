@@ -58,28 +58,28 @@ TEST_CASE("Formulas are worked out as one expects")
 TEST_CASE("A mistake in a formula is said with its place")
 {
 	for (const auto& [text, message] : std::initializer_list<std::pair<const char*, const char*>>{
-			 {"", "nothing is written here"}, {"   ", "nothing is written here"},
+			 {"", "the formula is empty"}, {"   ", "the formula is empty"},
 			 {"Sped > 1", "there is no parameter 'Sped'. Did you mean 'Speed'? (at character 1)"},
 			 {"1 + Height", "there is no parameter 'Height' (at character 5)"},
-			 {"Speed = 1", "to compare two things takes == (at character 7)"},
+			 {"Speed = 1", "use == to compare two values (at character 7)"},
 			 {"Speed + ", "something is missing at the end (at character 9)"},
-			 {"(Speed", "this ( has no ) (at character 1)"}, {"Speed)", "there is a ) without its ( (at character 6)"},
+			 {"(Speed", "this ( has no matching ) (at character 1)"},
+			 {"Speed)", "there is a ) without a matching ( (at character 6)"},
 			 {"Speed 2", "'2' cannot follow here (at character 7)"},
 			 {"* 2", "something is missing before '*' (at character 1)"},
-			 {"1.2.3", "'1.2.3' is no number (at character 1)"},
-			 {"Speed # 2", "'#' means nothing here (at character 7)"},
+			 {"1.2.3", "'1.2.3' is not a number (at character 1)"},
+			 {"Speed # 2", "'#' has no meaning here (at character 7)"},
 			 {"min 2", "min needs brackets: min(a, b) (at character 1)"},
-			 {"min(2)", "min takes min(a, b), not 1 of them (at character 1)"},
-			 {"if Speed > 1 then 2",
-				 "an if needs an else: what it is when the condition does not hold (at character 20)"},
-			 {"1 < Speed < 3", "only two things can be compared at a time: write a < b and b < c (at character 11)"}})
+			 {"min(2)", "min needs its values as in min(a, b), but was given 1 (at character 1)"},
+			 {"if Speed > 1 then 2", "an if needs an else: the value if the condition is false (at character 20)"},
+			 {"1 < Speed < 3", "only two values can be compared at a time: write a < b and b < c (at character 11)"}})
 		CHECK_EQ(MistakeIn(text), message);
 	CHECK_NE(MistakeIn("Speed and OnGround").find("compare it, as in Speed > 0"), std::string::npos);
 	CHECK_NE(MistakeIn("OnGround * 2").find("if ... then 1 else 0"), std::string::npos);
-	CHECK_NE(MistakeIn("if OnGround then 1 else false").find("has to be that too"), std::string::npos);
+	CHECK_NE(MistakeIn("if OnGround then 1 else false").find("has to be the same type"), std::string::npos);
 	CHECK_NE(MistakeIn("Speed == OnGround").find("is compared with"), std::string::npos);
 	CHECK_NE(MistakeIn("Geschwindigkeit \xC3\xA4").find("no parameter"), std::string::npos);
-	CHECK_NE(MistakeIn("\xC3\xA4").find("this letter means nothing here"), std::string::npos);
+	CHECK_NE(MistakeIn("\xC3\xA4").find("this character has no meaning here"), std::string::npos);
 
 	// However deep, it is a message and not a crash.
 	for (const char* piece : {"(", "-", "not ", "if ", "2 ^ ", "abs("})

@@ -29,7 +29,7 @@ Result<void> FlatPainter::Create(nvrhi::IDevice* device)
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(22))
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(23)));
 	if (!m_Vertex || !m_Pixel || !m_Mask || !m_Layout)
-		return Error{"the shaders for sprites were refused"};
+		return Error{"the graphics card did not accept the shaders for sprites"};
 	return {};
 }
 

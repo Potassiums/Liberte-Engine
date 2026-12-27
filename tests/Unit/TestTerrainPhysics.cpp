@@ -1010,7 +1010,7 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that comes later, changes or goes is noti
 	const Entity land = Make("Land", vec3(0), s_Land);
 	Step();
 	CHECK_FALSE(LookDown(50, 50));
-	CHECK_EQ(CountWarnings("Land: its Collider is made of a Terrain, but it has none"), 1);
+	CHECK_EQ(CountWarnings("Land: its Collider uses a Terrain, but the entity has none"), 1);
 	Content.Add(land, Terrain{.Dug = std::make_shared<const Ground>(ivec2(1, 1), 2.0f)});
 	Step();
 	REQUIRE(LookDown(50, 50));
@@ -1055,12 +1055,12 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that cannot be solid says what to do abou
 	}
 	CHECK_EQ(
 		CountWarnings("Falls: its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static"), 1);
-	CHECK_EQ(CountWarnings("Trigger: its Collider is a Terrain, which has no inside"), 1);
+	CHECK_EQ(CountWarnings("Trigger: its Collider is a Terrain, which has no volume"), 1);
 	CHECK_EQ(CountWarnings("Empty: its Terrain has no Ground"), 1);
 	CHECK_EQ(CountWarnings("Lost: the Ground of its Terrain cannot be used: "), 1);
-	CHECK_EQ(CountWarnings("Nothing: its Collider is scaled to nothing"), 1);
+	CHECK_EQ(CountWarnings("Nothing: its Collider has a scale of 0"), 1);
 	CHECK_EQ(CountWarnings("Skewed: its Terrain is skewed"), 1);
-	CHECK_EQ(CountWarnings("Wide: its Terrain is 38400 m wide, and it can only be solid up to 32768 m"), 1);
+	CHECK_EQ(CountWarnings("Wide: its Terrain is 38400 m wide, but a collider can be at most 32768 m wide"), 1);
 
 	BodyOf(falls).Kind = BodyKind::Kinematic; // As it was told.
 	BodyOf(falls).Velocity = vec3(0);
@@ -1070,7 +1070,7 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that cannot be solid says what to do abou
 	MakeFlat();
 	Step();
 	CHECK_FALSE(LookDown(0, 0));
-	CHECK_EQ(CountWarnings("Falls: its Collider is a Terrain, which has no place in a flat scene"), 1);
+	CHECK_EQ(CountWarnings("Falls: its Collider is a Terrain, which cannot be used in a flat scene"), 1);
 }
 
 TEST_CASE_FIXTURE(Grounded, "A large terrain has room for some other colliders in its body, and says when it is full")
@@ -1092,12 +1092,12 @@ TEST_CASE_FIXTURE(Grounded, "A large terrain has room for some other colliders i
 	CHECK_EQ(LookDown(-2000, 2000)->Part, land);
 	CHECK_EQ(LookDown(0, 0)->Position.y, doctest::Approx(1.5).epsilon(0.001));
 	CHECK_EQ(Kept().CountMade(), 1);
-	CHECK_EQ(CountWarnings("more pieces than one body can have"), 0);
+	CHECK_EQ(CountWarnings("more parts than one body can have"), 0);
 	add(1);
 	Step(2);
 	CHECK_FALSE(LookDown(1, 100));
 	CHECK_EQ(
-		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+		CountWarnings("World: its Terrain and the other Colliders of its Body have more parts than one body can"), 1);
 }
 
 TEST_CASE_FIXTURE(Grounded, "A body that has too much to be solid still moves, and is solid when it has less")
@@ -1113,7 +1113,7 @@ TEST_CASE_FIXTURE(Grounded, "A body that has too much to be solid still moves, a
 	CHECK_EQ(At(world).x, doctest::Approx(3));
 	CHECK_FALSE(LookDown(50, 50));
 	CHECK_EQ(
-		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+		CountWarnings("World: its Terrain and the other Colliders of its Body have more parts than one body can"), 1);
 	Content.Destroy(houses.back());
 	Step(60);
 	CHECK_EQ(At(world).x, doctest::Approx(6));

@@ -56,18 +56,18 @@ TEST_CASE("What is wrong with a project file is said with its place")
 		CHECK(message.starts_with(PathToUtf8(path)));
 		return message.substr(std::min(message.size(), PathToUtf8(path).size() + 1));
 	};
-	CHECK_EQ(failureOf("[]"), "1:1: this is no project file: \"kind\" has to be \"Project\"");
-	CHECK_EQ(
-		failureOf(R"({"kind": "Project", "format": 2})"), "1:31: the project has format 2; this program reads up to 1");
+	CHECK_EQ(failureOf("[]"), "1:1: this is not a project file: \"kind\" has to be \"Project\"");
+	CHECK_EQ(failureOf(R"({"kind": "Project", "format": 2})"),
+		"1:31: the project has format 2, but this program reads up to 1");
 	CHECK_EQ(failureOf(R"({"kind": "Project", "format": 1, "version": 9, "settings": {}})"),
-		"1:60: settings was written by a newer version (9; this program knows up to 1)");
+		"1:60: settings was written by a newer version (9; this program supports up to 1)");
 	CHECK_EQ(failureOf(R"({"kind": "Project", "format": 1, "version": 1, "settings": {}})"),
 		"1:60: settings.Name is missing. It has to be a text");
 	CHECK_EQ(failureOf("{\"kind\": \"Project\", \"format\": 1, \"version\": 1,\n"
 					   "\t\"settings\": {\"Name\": \"A\", \"StepsPerSecond\": 0}}"),
 		"2:46: settings.StepsPerSecond has to be a whole number from 1 to 1000, not the number 0");
 	CHECK_EQ(failureOf(R"({"kind": "Project", "format": 1, "version": 1, "settings": {"Name": "A"}, "extra": 1})"),
-		"1:84: \"extra\" does not belong here");
+		"1:84: \"extra\" is not allowed here");
 	CHECK_EQ(failureOf(R"({"kind": "Project", "format": 1, "engine": 3, "version": 1, "settings": {"Name": "A"}})"),
 		"1:44: \"engine\" has to be a text: the version that wrote the file");
 }

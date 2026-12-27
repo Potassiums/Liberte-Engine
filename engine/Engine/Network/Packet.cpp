@@ -235,7 +235,7 @@ float PacketReader::Float()
 	const float value = std::bit_cast<float>(static_cast<uint32_t>(Bits(32)));
 	if (std::isfinite(value))
 		return value;
-	Fail("a number is infinite or none");
+	Fail("a number is not finite");
 	return 0;
 }
 
@@ -244,7 +244,7 @@ double PacketReader::Double()
 	const double value = std::bit_cast<double>(Bits(64));
 	if (std::isfinite(value))
 		return value;
-	Fail("a number is infinite or none");
+	Fail("a number is not finite");
 	return 0;
 }
 
@@ -409,15 +409,15 @@ void PacketReader::Struct(const Type& type, void* value)
 	try // It may be a plugin's.
 	{
 		if (const Result<void> good = type.Check(value); !good)
-			Fail(std::format("a value of {} is wrong: {}", type.Name, good.GetError().Message));
+			Fail(std::format("a value of {} is not valid: {}", type.Name, good.GetError().Message));
 	}
 	catch (const std::exception& exception)
 	{
-		Fail(std::format("the check of {} failed by a mistake in its code: {}", type.Name, exception.what()));
+		Fail(std::format("the check of {} failed because of an error in its code: {}", type.Name, exception.what()));
 	}
 	catch (...)
 	{
-		Fail(std::format("the check of {} failed by a mistake in its code", type.Name));
+		Fail(std::format("the check of {} failed because of an error in its code", type.Name));
 	}
 }
 
@@ -425,9 +425,9 @@ Result<void> PacketReader::Finish()
 {
 	// What is left of the last byte was never written, so it is 0.
 	if (IsGood() && (BitsLeft() >= 8 || Bits(static_cast<int>(BitsLeft())) != 0))
-		Fail("there is more in it than was read");
+		Fail("it contains more data than expected");
 	if (!IsGood())
-		return Error{"the packet is wrong: " + m_Problem};
+		return Error{"the packet is not valid: " + m_Problem};
 	return {};
 }
 

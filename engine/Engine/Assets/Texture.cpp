@@ -19,11 +19,11 @@ void Describe(EnumBuilder<TextureWrap>& type)
 void Describe(StructBuilder<TextureSettings>& type)
 {
 	type.Name("TextureSettings");
-	type.Field("Filter", &TextureSettings::Filter,
-		{.Note = "How it looks from close by: Smooth, or Pixelated with a square for each pixel"});
-	type.Field("WrapU", &TextureSettings::WrapU, {.Note = "What is to the left and right of the picture"});
-	type.Field("WrapV", &TextureSettings::WrapV, {.Note = "What is above and below the picture"});
-	type.Field("Sheet", &TextureSettings::Sheet, {.Note = "How it is cut into frames, for sprites and tiles"});
+	type.Field(
+		"Filter", &TextureSettings::Filter, {.Note = "How it looks close up: Smooth, or Pixelated with sharp pixels"});
+	type.Field("WrapU", &TextureSettings::WrapU, {.Note = "How it continues to the left and right of the image"});
+	type.Field("WrapV", &TextureSettings::WrapV, {.Note = "How it continues above and below the image"});
+	type.Field("Sheet", &TextureSettings::Sheet, {.Note = "How it is sliced into frames, for sprites and tiles"});
 }
 
 namespace

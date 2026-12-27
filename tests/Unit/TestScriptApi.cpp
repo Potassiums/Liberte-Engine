@@ -77,7 +77,7 @@ TEST_CASE("Vectors and rotations are calculated with like numbers")
 	CHECK_TRUE("math.round(2.5) == 3 and math.round(-2.2) == -2 and math.type(math.round(2.2)) == 'integer'");
 	CHECK_TRUE("math.towards(0, 10, 4) == 4 and math.towards(0, -3, 4) == -3");
 
-	CHECK_CONTAINS(stage.Deny("Vec3(1, 2)"), "Vec3: wants 3 numbers, or one for all of them");
+	CHECK_CONTAINS(stage.Deny("Vec3(1, 2)"), "Vec3: needs 3 numbers, or one for all of them");
 	CHECK_CONTAINS(stage.Deny("Vec3('1', 2, 3)"), "Vec3: x has to be a number, not the text \"1\"");
 	CHECK_CONTAINS(stage.Deny("Vec3(1, 2, 3).w"), "has no 'w'");
 	CHECK_CONTAINS(stage.Deny("Vec3(1, 2, 3) + 1"), "the number 1 cannot be added to a Vec3");
@@ -110,7 +110,7 @@ TEST_CASE("Components are read and changed by the names of their fields")
 	CHECK_CONTAINS(stage.Deny("entity.Body.Mas = 5"), "Body has no 'Mas'. Did you mean 'Mass'?");
 	CHECK_CONTAINS(stage.Deny("entity.Bodi"), "Did you mean 'Body'?");
 	CHECK_CONTAINS(stage.Deny("entity.Body = 5"), "entity:Add(\"Body\")");
-	CHECK_CONTAINS(stage.Deny("entity.Speed = 5"), "belongs into self");
+	CHECK_CONTAINS(stage.Deny("entity.Speed = 5"), "Store the script's own data in self");
 	CHECK_CONTAINS(stage.Deny("entity.transform"), "Did you mean 'Transform'?");
 	CHECK_CONTAINS(stage.Deny("entity.Body:Push(5)"), "Body.Push: impulse has to be a Vec3, not the number 5");
 	CHECK_CONTAINS(stage.Deny("entity.Body.Push(Vec3(1))"), "colon");
@@ -123,7 +123,8 @@ TEST_CASE("Components are read and changed by the names of their fields")
 	stage.Ask("entity.Joint:Change{ Least = 20, Most = 30, ['Position.x'] = 4 }");
 	CHECK_EQ(stage.Its<Joint>().Least, 20);
 	CHECK_EQ(stage.Its<Joint>().Position.x, 4);
-	CHECK_CONTAINS(stage.Deny("entity.Joint:Change{ Least = 40 }"), "Joint: the Least distance is above the Most");
+	CHECK_CONTAINS(
+		stage.Deny("entity.Joint:Change{ Least = 40 }"), "Joint: the Least distance is larger than the Most");
 	CHECK_EQ(stage.Its<Joint>().Least, 20);
 }
 
@@ -133,7 +134,7 @@ TEST_CASE("Components come and go")
 	stage.Begin();
 	CHECK_TRUE("not entity:Has('Body') and entity:Add('Body', { Mass = 3 }).Mass == 3 and entity:Has('Body')");
 	CHECK_EQ(stage.Its<Body>().Mass, 3);
-	CHECK_CONTAINS(stage.Deny("entity:Add('Body')"), "has a Body already: entity.Body");
+	CHECK_CONTAINS(stage.Deny("entity:Add('Body')"), "already has the component Body: entity.Body");
 	CHECK_CONTAINS(stage.Deny("entity:Add('Colider')"), "Did you mean 'Collider'?");
 	CHECK_CONTAINS(stage.Deny("entity:Add('Collider', { Radios = 3 })"), "Radios");
 	CHECK_TRUE("entity.Collider == nil");
@@ -179,7 +180,7 @@ TEST_CASE("Lists in components")
 	CHECK_CONTAINS(stage.Deny("entity.Animator.Motions:Remove()"), "empty");
 
 	stage.Ask("local kept = entity.Animator.Motions kept:Add{ Name = 'Late' } Shared.Kept = kept[1] kept:Clear()");
-	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "number 1 is gone");
+	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "number 1 no longer exists");
 	stage.Ask("entity:Remove('Animator')");
 	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "Animator");
 }
@@ -211,7 +212,7 @@ TEST_CASE("Entities know where they are and what they belong to")
 		"local c = entity:Find('Child') c:LookAt(Vec3(0, 5, 7)) return c.Forward:Distance(Vec3(0, 0, 1)) < 1e-5");
 	CHECK_TRUE("local t = entity:Find('Tip') t.Parent = nil return t.Parent == nil and #World.Roots() == 3");
 	CHECK_TRUE("#World.With('Transform') == 4 and #World.FindAll('*') == 4 and #World.FindAll('T*') == 2");
-	CHECK_CONTAINS(stage.Deny("entity.Parent = entity:Find('Child')"), "below itself");
+	CHECK_CONTAINS(stage.Deny("entity.Parent = entity:Find('Child')"), "its own child");
 	CHECK_CONTAINS(stage.Deny("World.With('Transfrom')"), "Did you mean 'Transform'?");
 	CHECK_CONTAINS(stage.Deny("World.Create('Broken', { Body = { Mass = -1 } })"), "Mass");
 	CHECK_TRUE("World.Find('Broken') == nil");
@@ -262,7 +263,7 @@ return Shot
 	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Shot.prefab', 5)"), "position has to be a Vec3, not the number 5");
 	REQUIRE(WriteTextFile(stage.Folder / "Prefabs/Bad.prefab", "{\"format\": 1, \"kind\": \"Scene\"}"));
 	stage.Assets.Refresh();
-	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Bad.prefab')"), "this is no prefab");
+	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Bad.prefab')"), "this is not a prefab");
 	stage.ExpectNoProblems();
 }
 
@@ -350,7 +351,7 @@ TEST_CASE("Tile maps are read and changed, and know their cells")
 	CHECK_TRUE("local x, y = entity.TileMap:CellAt(Vec3(13.5, -3.5, 0)) return x == 3 and y == -4");
 	stage.Ask("entity.TileMap:Put(3, -4)");
 	CHECK_TRUE("entity.TileMap:Get(3, -4) == nil");
-	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3, 4, -7)"), "counted from 0");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3, 4, -7)"), "frame numbers start at 0");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3000000, 4, 1)"), "too far away");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3.5, 4, 1)"), "x has to be an integer");
 }
@@ -455,12 +456,12 @@ TEST_CASE("What a game saves is there the next time")
 
 	// Nothing outside the folder, and no name that some system does not know.
 	for (const char* const name : {"", "../Settings", "a/b", "a\\\\b", "C:x", "NUL", "Settings "})
-		CHECK_CONTAINS(stage.Deny(std::format("Game.Load('{}')", name)), "cannot be the name");
-	CHECK_CONTAINS(stage.Deny("Game.Save('../Settings', {})"), "cannot be the name");
+		CHECK_CONTAINS(stage.Deny(std::format("Game.Load('{}')", name)), "cannot be used as the name");
+	CHECK_CONTAINS(stage.Deny("Game.Save('../Settings', {})"), "cannot be used as the name");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Run = print })"), "values.Run is a function");
 	CHECK_CONTAINS(
 		stage.Deny("Game.Save('Settings', { Best = { 1, { Who = World.Create('Ann') } } })"), "values.Best[2].Who is");
-	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Speed = 1 / 0 })"), "values.Speed has to be a number");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Speed = 1 / 0 })"), "values.Speed has to be a finite number");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Game = Game })"), "values.Game belongs to the engine");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { 1, 2, Name = 'Ann' })"), "values is a list with gaps");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { [3.5] = 1 })"), "values is a list with gaps");
@@ -557,9 +558,9 @@ return Thing)");
 	CHECK_CONTAINS(refuse("Blow{ Strength = 60 }"),
 		"Plugins[\"example.wind\"].Blow: Blow.Strength has to be a number from 0 to 50 (m/s)");
 	CHECK_CONTAINS(refuse("Blow{ Strength = 45 }"), "Plugins[\"example.wind\"].Blow: nothing would be left standing");
-	CHECK_CONTAINS(refuse("Blow(3)"), "takes one table with names, Blow{ Strength = … }, not the number 3");
+	CHECK_CONTAINS(refuse("Blow(3)"), "takes one table with named arguments, Blow{ Strength = … }, not the number 3");
 	CHECK_CONTAINS(refuse("Blow({}, 1)"), "not 2 values");
-	CHECK_CONTAINS(refuse("Clear{}"), "takes nothing");
+	CHECK_CONTAINS(refuse("Clear{}"), "takes no arguments");
 	CHECK_CONTAINS(refuse("Blov()"), "example.wind has no 'Blov'. Did you mean 'Blow'?");
 	CHECK_CONTAINS(refuse("Blow = 3"), "cannot be changed");
 	CHECK_CONTAINS(stage.Refuse("Plugins['example.wnd'].Blow()"), "Did you mean 'example.wind'?");
@@ -573,8 +574,8 @@ return Thing)");
 
 	stage.Play();
 	stage.Step();
-	CHECK_CONTAINS(stage.Game->Scripts().Problems().at(0).What.Describe(),
-		"Plugins has no 'example.wind'. There is nothing in it");
+	CHECK_CONTAINS(
+		stage.Game->Scripts().Problems().at(0).What.Describe(), "Plugins has no 'example.wind'. It is empty");
 }
 
 TEST_CASE("Everything that scripts can do is described")

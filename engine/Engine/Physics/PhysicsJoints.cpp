@@ -222,8 +222,8 @@ void PhysicsJoints::Update(JPH::PhysicsSystem& system, bool isFlat, float second
 		Joint& joint = const_cast<Joint&>(*joints.TryGet(link.At));
 		if (const Result<void> good = CheckJoint(joint); !good)
 		{
-			m_Host.Say(link.At,
-				"its Joint was set to something that it cannot be, and has been put back: " + good.GetError().Message);
+			m_Host.Say(
+				link.At, "its Joint was set to an invalid value, and has been reset: " + good.GetError().Message);
 			const bool isBroken = joint.IsBroken || link.IsNew; // There is nothing to put back yet.
 			joint = link.Made;
 			joint.IsBroken = isBroken;

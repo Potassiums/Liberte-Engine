@@ -21,7 +21,7 @@ Result<void> ComputePass::Create(nvrhi::IDevice* device, const ShaderCode& code,
 	m_TextureLayout = textures;
 	m_Shader = MakeShader(device, nvrhi::ShaderType::Compute, code);
 	if (!m_Shader)
-		return Error{std::format("the shader {} was refused", code.Entry)};
+		return Error{std::format("the graphics card did not accept the shader {}", code.Entry)};
 	return {};
 }
 
@@ -74,7 +74,8 @@ Result<void> ScreenPass::Create(nvrhi::IDevice* device, const ShaderCode& vertex
 	m_Vertex = MakeShader(device, nvrhi::ShaderType::Vertex, vertex);
 	m_Pixel = MakeShader(device, nvrhi::ShaderType::Pixel, pixel);
 	if (!m_Vertex || !m_Pixel)
-		return Error{std::format("the shader {} was refused", m_Vertex ? pixel.Entry : vertex.Entry)};
+		return Error{
+			std::format("the graphics card did not accept the shader {}", m_Vertex ? pixel.Entry : vertex.Entry)};
 	return {};
 }
 

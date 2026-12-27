@@ -28,11 +28,11 @@ Result<void> Guard(const std::string& what, const std::function<Result<void>()>&
 	}
 	catch (const std::exception& exception)
 	{
-		return Error{std::format("{} failed by a mistake in its code: {}", what, exception.what())};
+		return Error{std::format("{} failed because of an error in its code: {}", what, exception.what())};
 	}
 	catch (...)
 	{
-		return Error{std::format("{} failed by a mistake in its code", what)};
+		return Error{std::format("{} failed because of an error in its code", what)};
 	}
 }
 
@@ -153,7 +153,7 @@ Result<void> ReadRotation(const Type& type, quat& out, const Json& json, const s
 	const float length = glm::length(q);
 	if (length < 1e-6f)
 		return json.ErrorHere(
-			std::format("{} is no rotation: all four numbers are 0. No rotation is [0, 0, 0, 1]", name));
+			std::format("{} is not a rotation: all four numbers are 0. The default rotation is [0, 0, 0, 1]", name));
 	// One that is as good as normalized stays as it is, so that saving what was loaded gives the same file.
 	if (std::abs(length - 1.0f) > 1e-5f)
 		q /= length;
@@ -296,7 +296,7 @@ std::string DescribeValid(const Type& type, const Field* field)
 		return "the id of an entity (16 hexadecimal digits) or null";
 	case TypeKind::Asset:
 		return std::format("the id of an asset{} (16 hexadecimal digits) or null",
-			field && field->AssetKind != AnyAssetKind ? " of the kind " + field->AssetKind : "");
+			field && field->AssetKind != AnyAssetKind ? " of type " + field->AssetKind : "");
 	case TypeKind::Any:
 		return "any value";
 	case TypeKind::Enum:
@@ -307,7 +307,7 @@ std::string DescribeValid(const Type& type, const Field* field)
 	{
 		const std::vector<std::string> names = NamesOf(type.Fields);
 		if (type.IsRow)
-			return std::format("a list with {}, in this order; those at its end may be left out", JoinWords(names));
+			return std::format("a list with {}, in this order; the last ones are optional", JoinWords(names));
 		return names.empty() ? "an empty object" : "an object with " + JoinWords(names);
 	}
 	case TypeKind::Shared:
@@ -520,7 +520,7 @@ static Result<Json> Upgraded(const Type& type, int version, const Json& json, co
 {
 	if (version > type.Version)
 		return json.ErrorHere(std::format(
-			"{} was written by a newer version ({}; this program knows up to {})", name, version, type.Version));
+			"{} was written by a newer version ({}; this program supports up to {})", name, version, type.Version));
 	if (version < 1 || !json.IsObject())
 		return json.ErrorHere(std::format("{} has version {} and is {}", name, version, json.DescribeValue()));
 	Json fields = json;
@@ -714,7 +714,7 @@ Result<ValueRef> FindValue(const Type& type, void* value, std::string_view path,
 			if (!index && HasKeys(at) && !inside.empty())
 				return Error{std::format("{} has no element with the {} '{}'", soFar, at.Limits->KeyedBy, inside)};
 			if (!index)
-				return Error{std::format("'{}' after {} is no index. An index looks like [2]", path, soFar)};
+				return Error{std::format("'{}' after {} is not an index. An index looks like [2]", path, soFar)};
 			if (at.ValueType->Kind != TypeKind::List)
 				return Error{std::format("{} is not a list: it is {}", soFar, DescribeValid(*at.ValueType, at.Limits))};
 			const size_t count = at.ValueType->ListCount(at.Value);
@@ -754,7 +754,7 @@ Result<ValueRef> FindValue(const Type& type, void* value, std::string_view path,
 			at = {&TypeOf<float>(), static_cast<float*>(at.Value) + index, at.Limits};
 		}
 		else if (at.ValueType->Kind == TypeKind::Shared)
-			return Error{std::format("{} can only be read and changed as a whole, so '{}' leads nowhere", soFar, part)};
+			return Error{std::format("{} can only be read and changed as a whole, so it has no '{}'", soFar, part)};
 		else
 			return Error{
 				std::format("{} has no part '{}': it is {}", soFar, part, DescribeValid(*at.ValueType, at.Limits))};

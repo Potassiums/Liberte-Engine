@@ -214,7 +214,7 @@ TEST_CASE("A path that leads out of its folder is refused")
 	CHECK_EQ(find("//server/share/Main.scene"), "refused");
 #endif
 	const Result<std::filesystem::path> refused = FindInside(inside, "../A.scene");
-	CHECK_EQ(refused.GetError().Describe(), "../A.scene: has to be something inside " + PathToUtf8(inside));
+	CHECK_EQ(refused.GetError().Describe(), "../A.scene: has to be inside " + PathToUtf8(inside));
 }
 
 TEST_CASE("Bytes survive as base64")

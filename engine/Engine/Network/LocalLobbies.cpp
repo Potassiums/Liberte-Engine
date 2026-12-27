@@ -60,7 +60,7 @@ LobbyData ReadData(PacketReader& packet)
 	LobbyData data;
 	const uint64_t count = packet.Unsigned();
 	if (count > LobbyService::MostTexts)
-		packet.Fail("it has too many texts");
+		packet.Fail("it contains too many texts");
 	for (uint64_t i = 0; i < count && packet.IsGood(); i++)
 	{
 		const std::string key = packet.Text(LobbyService::LongestKey);
@@ -80,7 +80,7 @@ Result<void> LocalLobbies::Open(const LobbyGame& game, const Lobby& lobby)
 	if (const Result<void> good = CheckLobbyData(lobby.Data); !good)
 		return good;
 	if (lobby.Address.empty() || lobby.Address.size() > s_LongestAddress)
-		return Error{std::format("'{}' is no address that a lobby can tell", lobby.Address)};
+		return Error{std::format("'{}' is not an address that a lobby can use", lobby.Address)};
 	// Others could do nothing with it, so they are not even heard.
 	const bool isForThisComputer =
 		IsOnlyThisComputer() || lobby.Address.starts_with("memory:") || lobby.Address.starts_with("udp:127.");
@@ -95,8 +95,9 @@ Result<void> LocalLobbies::Open(const LobbyGame& game, const Lobby& lobby)
 				m_Door = open.Take();
 		}
 		if (!m_Door)
-			return Error{std::format("the ports {} to {} are all taken on this computer, so nobody could ask for it",
-				FirstPort, FirstPort + PortCount - 1)};
+			return Error{
+				std::format("the ports {} to {} are all in use on this computer, so the lobby could not be found",
+					FirstPort, FirstPort + PortCount - 1)};
 		m_IsForThisComputer = isForThisComputer;
 		m_Id = RandomBits();
 	}

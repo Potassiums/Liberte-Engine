@@ -136,18 +136,18 @@ TEST_CASE("A long sound is streamed and a short one held, unless its settings sa
 	CHECK(files.Get("Brief.wav", brief, SoundReading::Streamed)->IsStreamed());
 	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::Held)->IsStreamed());
 	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::Held),
-		"is longer than 300 s, too long to be held in memory: set Reading to Streamed");
+		"is longer than 300 s, which is too long to be loaded into memory: set Reading to Streamed");
 }
 
 TEST_CASE("Files that are no sounds, or not whole, are told apart")
 {
 	Files files;
-	const std::string notUnderstood = "is no sound that can be read: it has to be a WAV, FLAC or MP3 file";
+	const std::string notUnderstood = "is not a supported sound file: it has to be a WAV, FLAC or MP3 file";
 	CHECK_EQ(files.Failure("Empty.wav", {}), notUnderstood);
 	CHECK_EQ(files.Failure("Text.mp3", Tests::FromHex("48656c6c6f")), notUnderstood);
-	CHECK_EQ(files.Failure("Silent.wav", Tests::MakeWav({})), "has no sound in it");
+	CHECK_EQ(files.Failure("Silent.wav", Tests::MakeWav({})), "contains no sound");
 	CHECK_EQ(files.Failure("Slow.wav", Tests::MakeWav(Tests::Steady(10), 1, 10)),
-		"has 10 samples in a second, which cannot be played: it has to be 1000 to 384000");
+		"has a sample rate of 10 Hz, which is not supported: it has to be 1000 to 384000");
 	// One that was cut off is as long as what is left of it.
 	CHECK_EQ(files.Get("Cut.wav", Tests::MakeWav(Tests::Steady(100), 1, 8000, 4000))->Frames, 100);
 	// What is no number at all is silence.

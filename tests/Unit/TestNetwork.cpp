@@ -287,7 +287,7 @@ TEST_CASE("Who does not fit is told why, and nobody else hears of them")
 	CHECK(gameText == "the host plays another game");
 	const auto [version, versionText] = refused([](SessionSettings& settings) { settings.Version = 2; });
 	CHECK(version == EndCause::OtherVersion);
-	CHECK(versionText == "the host has the version 3 of the game, and this is 2");
+	CHECK(versionText == "the host has version 3 of the game, and this is version 2");
 	const auto [content, contentText] = refused([](SessionSettings& settings) { settings.Content = 0; });
 	CHECK(content == EndCause::OtherContent);
 	CHECK(host.Story == "+1");
@@ -308,7 +308,7 @@ TEST_CASE("Who cannot be reached, is lost or falls silent is noticed")
 	Player& early = party.Guest();
 	party.Run(0.1);
 	CHECK(early.Last().Cause == EndCause::Unreachable);
-	CHECK(early.Last().Text == "nobody answers at memory:host");
+	CHECK(early.Last().Text == "there is no answer from memory:host");
 
 	Player& host = party.Host();
 	Player& anna = party.Guest();
@@ -327,7 +327,7 @@ TEST_CASE("Who cannot be reached, is lost or falls silent is noticed")
 	party.Run(2);
 	CHECK(host.Last().Peer == 3);
 	CHECK(host.Last().Cause == EndCause::Lost);
-	CHECK(host.Last().Text == "nothing was heard for 15 seconds");
+	CHECK(host.Last().Text == "there was no message for 15 seconds");
 
 	// One that is there and never answers.
 	MemoryTransport silent(party.Network);
@@ -481,7 +481,7 @@ TEST_CASE("Who sends too much has to go, but not because the host stood still")
 	CHECK(host.Last().Peer == 3);
 	CHECK(host.Last().Cause == EndCause::Broken);
 	CHECK(ben.Last().Cause == EndCause::Broken);
-	CHECK(ben.Last().Text == "more messages than are allowed");
+	CHECK(ben.Last().Text == "too many messages");
 	CHECK(anna.Last().Cause == EndCause::Broken);
 	CHECK(anna.Session->Members().size() == 2);
 }

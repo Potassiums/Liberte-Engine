@@ -156,7 +156,7 @@ TEST_CASE_FIXTURE(SteamFixture, "Steam starts when somebody wants it, once, and 
 	CHECK(steam.App == 480);
 	REQUIRE(person.Told.size() == 1);
 	CHECK(Contains(person.Told[0], person.Address));
-	CHECK(Contains(person.TryOpen(7).GetError().Message, "App ID 480 in this program, and the project says 7"));
+	CHECK(Contains(person.TryOpen(7).GetError().Message, "App ID 480 in this program, but the project now has 7"));
 
 	// The user closes Steam.
 	Person& other = Add();
@@ -175,10 +175,10 @@ TEST_CASE_FIXTURE(SteamFixture, "Steam starts when somebody wants it, once, and 
 	REQUIRE(events.size() == 1);
 	CHECK(events[0].What == TransportEvent::Kind::Closed);
 	CHECK(events[0].Connection == connection);
-	CHECK(events[0].Reason == "Steam has ended on this computer");
+	CHECK(events[0].Reason == "Steam was closed on this computer");
 	CHECK(one->Address() == "");
-	CHECK(Contains(one->Listen("steam:").GetError().Message, "has ended"));
-	CHECK(Contains(two->Connect(other.Address).GetError().Message, "has ended"));
+	CHECK(Contains(one->Listen("steam:").GetError().Message, "was closed"));
+	CHECK(Contains(two->Connect(other.Address).GetError().Message, "was closed"));
 	CHECK(two->Send(connection, 0, Delivery::Reliable, ToBytes("to nobody")).IsOk());
 	CHECK(Update(*host)[0].What == TransportEvent::Kind::Closed);
 
@@ -204,7 +204,7 @@ TEST_CASE_FIXTURE(SteamFixture, "A plugin that goes closes what others still hol
 	person.Client.reset();
 	const std::vector<TransportEvent> events = Update(*mine);
 	REQUIRE(events.size() == 1);
-	CHECK(events[0].Reason == "Steam was ended in this program");
+	CHECK(events[0].Reason == "Steam was shut down in this program");
 	CHECK(Update(*theirs)[0].Reason == "the other side closed the connection");
 }
 
@@ -227,9 +227,9 @@ TEST_CASE_FIXTURE(SteamFixture, "Addresses on Steam")
 	REQUIRE(!asOther.IsOk());
 	CHECK(Contains(asOther.GetError().Message, person.Address));
 	REQUIRE(transport->Listen(person.Address).IsOk());
-	CHECK(Contains(transport->Listen("steam:").GetError().Message, "it listens"));
+	CHECK(Contains(transport->Listen("steam:").GetError().Message, "it is already listening"));
 	const std::unique_ptr<Transport> second = person.Open();
-	CHECK(Contains(second->Listen("steam:").GetError().Message, "another one listens"));
+	CHECK(Contains(second->Listen("steam:").GetError().Message, "another one is already listening"));
 	transport->StopListening();
 	CHECK(second->Listen("steam:").IsOk());
 	CHECK(transport->Address() == "");
@@ -251,7 +251,7 @@ TEST_CASE_FIXTURE(SteamFixture, "Whoever comes when nobody hosts any more is tol
 	CHECK(Update(*host, 20).empty());
 	const std::vector<TransportEvent> events = Update(*late);
 	REQUIRE(events.size() == 1);
-	CHECK(events[0].Reason == "nobody hosts a game at " + person.Address);
+	CHECK(events[0].Reason == "no game is hosted at " + person.Address);
 	CHECK(Update(*guest, 20).empty()); // Who is there stays.
 }
 
@@ -284,7 +284,7 @@ TEST_CASE_FIXTURE(SteamFixture, "Those who give up, vanish or send what they mus
 		Net.Vanish(other.Id);
 		const std::vector<TransportEvent> events = Update(*host);
 		REQUIRE(events.size() == 1);
-		CHECK(events[0].Reason == "the other side does not answer any more");
+		CHECK(events[0].Reason == "the other side no longer answers");
 		// What is left of them knows nothing of it.
 		Net.Users[other.Id].IsStarted = true;
 		Net.Mistakes.clear();
@@ -316,7 +316,7 @@ TEST_CASE_FIXTURE(SteamFixture, "Those who give up, vanish or send what they mus
 		CHECK(guest->Send(connection, 0, Delivery::Reliable, half).IsOk());
 		CHECK(guest->Numbers(connection).BytesWaiting == 500);
 		CHECK(guest->Send(connection, 0, Delivery::Reliable, half).IsOk());
-		CHECK(Contains(guest->Send(connection, 0, Delivery::Reliable, half).GetError().Message, "slower than"));
+		CHECK(Contains(guest->Send(connection, 0, Delivery::Reliable, half).GetError().Message, "too slow for"));
 		CHECK(Update(*host).size() == 2);
 		CHECK(guest->Send(connection, 0, Delivery::Reliable, half).IsOk());
 	}
@@ -327,10 +327,10 @@ TEST_CASE("Why a connection ended is said in words")
 	const auto describe = [](int why, bool wasOpen) { return DescribeEnd(why, wasOpen, "steam:1"); };
 	CHECK(describe(Cause::Closed, true) == "the other side closed the connection");
 	CHECK(describe(Cause::Closed, false) == "steam:1 refused the connection");
-	CHECK(describe(Cause::NobodyHosts, false) == "nobody hosts a game at steam:1");
-	CHECK(describe(Cause::NoAnswer, false) == "nobody answers at steam:1");
+	CHECK(describe(Cause::NobodyHosts, false) == "no game is hosted at steam:1");
+	CHECK(describe(Cause::NoAnswer, false) == "there is no answer from steam:1");
 	CHECK(describe(Cause::Offline, false) == "Steam is in offline mode on this computer");
-	CHECK(Contains(describe(3004, false), "does not reach Steam's network"));
+	CHECK(Contains(describe(3004, false), "cannot reach Steam's network"));
 	CHECK(Contains(describe(3004, false), "3004"));
 	CHECK(Contains(describe(5008, false), "5008"));
 }
@@ -414,7 +414,7 @@ TEST_CASE_FIXTURE(LobbyFixture, "A lobby on Steam is found by those who play the
 	Run({guest.get()}, 30);
 
 	// What cannot be shown.
-	CHECK(Contains(ProblemOf(host->Open(s_Game, LobbyOf(ann, {{"", "a"}}))), "is no name for a text"));
+	CHECK(Contains(ProblemOf(host->Open(s_Game, LobbyOf(ann, {{"", "a"}}))), "is not a valid name for a text"));
 	CHECK(Contains(ProblemOf(guest->Find(s_Game, {{"a", std::string(200, 'x')}})), "at most 128 bytes"));
 	Lobby elsewhere = first;
 	elsewhere.Address = "udp:192.168.0.5:7777";
@@ -435,11 +435,11 @@ TEST_CASE_FIXTURE(LobbyFixture, "A lobby that Steam does not make, or takes away
 	steam.LobbyProblem = LobbyCause::NoAnswer;
 	REQUIRE(host->Open(s_Game, LobbyOf(ann, {})).IsOk());
 	const std::string friendId = std::to_string(FakeSteam::FirstUser + 1);
-	CHECK(Contains(ProblemOf(host->Invite(friendId)), "has not made the lobby yet"));
+	CHECK(Contains(ProblemOf(host->Invite(friendId)), "has not created the lobby yet"));
 	Run({host.get()}, 25);
 	CHECK(ProblemOf(host->Invite(friendId)) == "Steam does not answer");
 	REQUIRE(ann.Told.size() == 2); // That it was started, and this once.
-	CHECK(Contains(ann.Told[1], "Nobody can find this session on Steam: Steam does not answer"));
+	CHECK(Contains(ann.Told[1], "Players cannot find this session on Steam: Steam does not answer"));
 	steam.LobbyProblem = 0;
 	Run({host.get()}, 11);
 	CHECK(Net.Lobbies.size() == 1);
@@ -513,10 +513,10 @@ TEST_CASE_FIXTURE(LobbyFixture, "Nobody stays in a lobby that is made too late")
 		ann.Client->Stop();
 		const std::optional<LobbyAnswer> answer = host->Update(s_Step);
 		REQUIRE(answer);
-		CHECK(answer->Problem == "Steam was ended in this program");
+		CHECK(answer->Problem == "Steam was shut down in this program");
 		CHECK(host->MyName() == "");
 		CHECK(host->Friends().empty());
-		CHECK(Contains(ProblemOf(host->Invite(std::to_string(ann.Id))), "has not made the lobby yet"));
+		CHECK(Contains(ProblemOf(host->Invite(std::to_string(ann.Id))), "has not created the lobby yet"));
 		Run({host.get()}, 20);
 		CHECK(Net.Lobbies.empty());
 	}
@@ -559,7 +559,7 @@ TEST_CASE_FIXTURE(LobbyFixture, "Friends have names, and are asked in")
 	const Lobby lobby = LobbyOf(ann, {{"map", "Harbour"}});
 	REQUIRE(host->Open(s_Game, lobby).IsOk());
 	Run({host.get()}, 1);
-	CHECK(Contains(ProblemOf(host->Invite("Ben")), "nobody's Steam ID"));
+	CHECK(Contains(ProblemOf(host->Invite("Ben")), "is not a valid Steam ID"));
 	REQUIRE(ProblemOf(host->Invite(friends[0].Id)) == "");
 	CHECK(invited(s_Game) == lobby);
 	CHECK(!invited(s_Game)); // Once.
@@ -568,12 +568,12 @@ TEST_CASE_FIXTURE(LobbyFixture, "Friends have names, and are asked in")
 	CHECK(invited({s_Game.Id, 2}) == lobby);
 	REQUIRE(host->Invite(friends[0].Id).IsOk());
 	CHECK(!invited({"example.kick", 3}));
-	CHECK(Contains(ben.Told.back(), "another game, which calls itself 'example.punch'"));
+	CHECK(Contains(ben.Told.back(), "for another game, 'example.punch'"));
 
 	// The lobby is gone by the time that they say yes, or is none of this engine, or leads somewhere else.
 	Net.Accept(ben.Id, Net.Lobbies.begin()->first + 1000);
 	CHECK(!invited(s_Game));
-	CHECK(Contains(ben.Told.back(), "not there any more"));
+	CHECK(Contains(ben.Told.back(), "no longer exists"));
 	for (const LobbyTexts& texts : {LobbyTexts(), LobbyTexts{{"game", s_Game.Id}},
 			 LobbyTexts{{"game", s_Game.Id}, {"version", "3"}, {"members", "1"}, {"most", "2"}, {"texts", "{}"},
 				 {"address", "udp:1.2.3.4:5"}}})

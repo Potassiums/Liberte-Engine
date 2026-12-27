@@ -29,7 +29,7 @@ Result<std::string> ReadScriptFile(const std::filesystem::path& path)
 	if (const std::optional<size_t> wrong = FindInvalidUtf8(*text))
 	{
 		const std::string_view before = std::string_view(*text).substr(0, *wrong);
-		return Error{"is not UTF-8. A text editor can save it as that", PathToUtf8(path),
+		return Error{"is not UTF-8. Save it as UTF-8 in a text editor", PathToUtf8(path),
 			static_cast<int>(std::ranges::count(before, '\n')) + 1};
 	}
 	return text;
@@ -102,11 +102,11 @@ local {0} = {{}}
 {0}.Values = {{
 }}
 
--- Once, when the game begins or the entity is made.
+-- Called once, when the game starts or the entity is created.
 function {0}:Create()
 end
 
--- In every step of the game. seconds: how long the step is.
+-- Called in every step of the game. seconds: the duration of the step.
 function {0}:Update(seconds)
 end
 
@@ -131,9 +131,9 @@ void Describe(EnumBuilder<ScriptValueKind>& type)
 
 void Describe(StructBuilder<ScriptValue>& type)
 {
-	type.Name("ScriptValue").Note("Script.SetValues writes them");
-	type.Field("Name", &ScriptValue::Name, {.Note = "Of one of the script's Values", .IsRequired = true});
-	type.Field("Value", &ScriptValue::Value, {.Note = "Null, if it is an entity or an asset"});
+	type.Name("ScriptValue").Note("Set by Script.SetValues");
+	type.Field("Name", &ScriptValue::Name, {.Note = "The name of one of the script's Values", .IsRequired = true});
+	type.Field("Value", &ScriptValue::Value, {.Note = "Null for an entity or an asset"});
 	type.Field("Entity", &ScriptValue::Entity);
 	type.Field("Asset", &ScriptValue::Asset, {.AssetKind = AnyAssetKind});
 }
@@ -142,14 +142,14 @@ void Describe(StructBuilder<ScriptUse>& type)
 {
 	type.Name("ScriptUse");
 	type.Field("Script", &ScriptUse::Script, {.AssetKind = Script::s_AssetKind});
-	type.Field("IsOn", &ScriptUse::IsOn, {.Note = "False: as if it were not there"});
+	type.Field("IsOn", &ScriptUse::IsOn, {.Note = "False: the script is not called"});
 	type.Field("Values", &ScriptUse::Values,
-		{.Note = "Those that are something else than the script says", .KeyedBy = "Name", .IsSet = true});
+		{.Note = "The values that differ from the script's defaults", .KeyedBy = "Name", .IsSet = true});
 }
 
 void Describe(StructBuilder<Scripts>& type)
 {
-	type.Name("Scripts").Note("What the entity does while the game is played");
+	type.Name("Scripts").Note("What the entity does while the game is running");
 	type.Field("List", &Scripts::List, {.Note = "They are called in this order", .KeyedBy = "Script"});
 }
 

@@ -210,7 +210,7 @@ TEST_CASE("A picture's kind is told by its content")
 	CHECK(DecodeImage(EncodePng(Image(2, 3))).IsOk());
 	const auto neither = DecodeImage(Bytes("GIF89a, or anything else"));
 	REQUIRE_FALSE(neither.IsOk());
-	CHECK_EQ(neither.GetError().Message, "this is neither a PNG nor a JPEG picture");
+	CHECK_EQ(neither.GetError().Message, "this is neither a PNG nor a JPEG image");
 	CHECK_FALSE(DecodeImage({}).IsOk());
 	CHECK_FALSE(DecodeJpeg(EncodePng(Image(2, 3))).IsOk());
 }
@@ -352,13 +352,13 @@ TEST_CASE("Packed pictures of light are read")
 
 	const auto failure = [&](std::string_view first, std::string_view rows)
 	{ return read(first, rows).GetError().Message; };
-	CHECK_EQ(failure("GIF89a", ""), "this is not a Radiance picture (.hdr)");
+	CHECK_EQ(failure("GIF89a", ""), "this is not a Radiance image (.hdr)");
 	CHECK_EQ(failure("#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n", ""),
-		"the picture has the format 32-bit_rle_xyze; only 32-bit_rle_rgbe is supported");
+		"the image has the format 32-bit_rle_xyze; only 32-bit_rle_rgbe is supported");
 	CHECK_EQ(failure("#?RADIANCE\n\n+X 8 -Y 2\n", "").substr(0, 54),
-		"the picture's size is damaged or not supported: it has");
+		"the image's size is damaged or not supported: it has t");
 	CHECK_EQ(failure("#?RADIANCE\n\n-Y 1 +X 4\n", "\x01\x01\x01\x04"sv),
-		"the picture is damaged or cut short, in row 1 of 1");
+		"the image is damaged or incomplete, in row 1 of 1");
 }
 
 TEST_SUITE_END();

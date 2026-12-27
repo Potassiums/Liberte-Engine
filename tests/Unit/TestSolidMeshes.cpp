@@ -354,9 +354,9 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	};
 	const auto flat = [](float, float) { return 0.0f; };
 	CHECK_EQ(failureOf(MakeGrid(4, 1, flat), s_Hull),
-		"its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+		"its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 	CHECK_EQ(failureOf(MakeGrid(4, 1, [](float x, float z) { return x * 0.3f + z * 0.7f; }), s_Hull),
-		"its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+		"its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 	CHECK_EQ(failureOf(MakeGrid(4, 1, flat), s_Triangles), "nothing");
 	CHECK_EQ(failureOf({}, s_Hull), "its mesh is empty");
 	CHECK_EQ(failureOf({}, s_Triangles), "its mesh is empty");
@@ -370,20 +370,20 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	CHECK_EQ(failureOf(lost, s_Triangles), "nothing"); // Those that are left are there.
 	for (dvec3& point : lost.Points)
 		point.x = std::numeric_limits<double>::infinity();
-	CHECK_EQ(failureOf(lost, s_Triangles), "its mesh has no triangle whose corners are anywhere");
+	CHECK_EQ(failureOf(lost, s_Triangles), "its mesh has no triangle with valid corners");
 	CHECK_EQ(failureOf(MakeBox(vec3(0), vec3(1, 1, 1e-4f)), s_Hull), "its Collider is too small to be solid: 0.0001 m");
 
 	const Entity bare = Content.Create("Bare");
 	Content.Add(bare, s_Hull);
 	CHECK_EQ(FailureOf(bare),
-		"its Collider is made from a mesh, but it shows none. Name one in its Mesh, or take another Shape");
+		"its Collider is made from a mesh, but it has no visible mesh. Set its Mesh, or use another Shape");
 	const Entity gone = Content.Create("Gone");
 	Content.Add(gone, Collider{.Shape = ColliderShape::Mesh, .Mesh = {0x1234}});
-	CHECK_EQ(FailureOf(gone), "its mesh 0000000000001234 is not there any more");
+	CHECK_EQ(FailureOf(gone), "its mesh 0000000000001234 no longer exists");
 	const Entity nothing = Show("Nothing", vec3(0), BuiltInMesh("Cube"));
 	Content.TryGet<Transform>(nothing)->Scale = {1, 0, 1};
 	Content.Add(nothing, s_Triangles);
-	CHECK_EQ(FailureOf(nothing), "its Collider is scaled to nothing");
+	CHECK_EQ(FailureOf(nothing), "its Collider has a scale of 0");
 
 	Step(3); // None of them stops the game.
 	CHECK_EQ(CountWarnings("Bare: its Collider is made from a mesh"), 1);
@@ -403,7 +403,7 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	}
 	Step();
 	CHECK_EQ(HeightAt(20, 5), doctest::Approx(1));
-	CHECK_EQ(CountWarnings("2 of the 14 triangles of its modelled mesh have no area"), 1);
+	CHECK_EQ(CountWarnings("2 of the 14 triangles of its EditableMesh have no area"), 1);
 }
 
 TEST_CASE_FIXTURE(Meshed, "Triangles do not fall, and say what would")
@@ -414,7 +414,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles do not fall, and say what would")
 	Content.Add(rock, Body());
 	Step(30);
 	CHECK_LT(At(rock).y, 4.5f); // It falls, and is not solid.
-	CHECK_EQ(CountWarnings("Rock: its Collider is a Mesh, whose triangles cannot fall. Take a Convex"), 1);
+	CHECK_EQ(CountWarnings("Rock: its Collider is a Mesh, whose triangles cannot fall. Use Convex"), 1);
 	Step(60);
 	CHECK_LT(At(rock).y, -1);
 	*Content.TryGet<Transform>(rock) = {.Position = {0, 5, 0}};
@@ -611,11 +611,9 @@ TEST_CASE_FIXTURE(Meshed, "In a flat scene meshes are solid as one sees them fro
 
 	const Entity sheet = Show("Sheet", vec3(0, 20, 0), BuiltInMesh("Plane"));
 	Content.Add(sheet, s_Triangles);
-	CHECK_EQ(FailureOf(sheet),
-		"its mesh has no area when it is seen from the front, as everything in a flat scene is. Take a Box");
+	CHECK_EQ(FailureOf(sheet), "its mesh has no area when it is seen from the front, as in a flat scene. Use a Box");
 	Content.TryGet<Collider>(sheet)->Shape = ColliderShape::Convex;
-	CHECK_EQ(
-		FailureOf(sheet), "its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+	CHECK_EQ(FailureOf(sheet), "its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 
 	// What rolls about is made once.
 	const size_t made = Kept().CountMade();

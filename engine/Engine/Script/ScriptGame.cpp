@@ -74,7 +74,7 @@ bool ScriptGame::Try(const std::function<void()>& work)
 	catch (const ScriptBroken& broken)
 	{
 		m_IsBroken = true;
-		Tell({.What = {{"no script runs any more, because Lua gave up: " + broken.Message}, {}}, .Step = m_Step});
+		Tell({.What = {{"scripts no longer run, because Lua failed: " + broken.Message}, {}}, .Step = m_Step});
 	}
 	return !m_IsBroken;
 }
@@ -204,7 +204,7 @@ void ScriptGame::Tell(ScriptProblem problem)
 	std::string text = problem.What.Describe();
 	if (problem.Entity)
 		text += std::format(
-			"\n    {} of {}, on \"{}\". This script is stopped", problem.Function, problem.Path, problem.EntityName);
+			"\n    {} of {}, on \"{}\". This script was stopped", problem.Function, problem.Path, problem.EntityName);
 	Log::Write(LogLevel::Error, "Script", text);
 	m_Problems.push_back(std::move(problem));
 }
@@ -426,8 +426,8 @@ void ScriptGame::SendMessageOf(const SessionEvent& event)
 	if (!message)
 	{
 		if (m_Strange.insert(event.Peer).second)
-			Log::Warning("Script", "The peer {} sent a message that no script can have written: {}", event.Peer,
-				message.GetError().Message);
+			Log::Warning(
+				"Script", "The peer {} sent an invalid script message: {}", event.Peer, message.GetError().Message);
 		return;
 	}
 	if (message->Number > 0)
@@ -483,7 +483,8 @@ bool ScriptGame::Fill(Class& script)
 	};
 	const AssetEntry* entry = Assets().Find(script.File);
 	if (!entry || entry->Kind != Script::s_AssetKind)
-		return fail({{std::format("there is no script with the id {}: an entity uses it", script.File.ToText())}, {}});
+		return fail(
+			{{std::format("there is no script with the id {}, but an entity uses it", script.File.ToText())}, {}});
 	script.Version = entry->Version;
 	script.Path = entry->Path;
 	script.Name = PathToUtf8(PathFromUtf8(entry->Path).stem());
@@ -751,10 +752,9 @@ void ScriptGame::DestroyNow(Entity entity)
 void ScriptGame::ExpectRoom(size_t entities) const
 {
 	if (const size_t count = Content().Count(); count + entities > MostEntities)
-		FailScript(
-			std::format("there are {} entities already, and scripts can make no more than {}. Destroy those that "
-						"are not needed any more",
-				count, MostEntities));
+		FailScript(std::format("there are already {} entities, and scripts cannot create more than {}. Destroy those "
+							   "that are no longer needed",
+			count, MostEntities));
 }
 
 Entity ScriptGame::Copy(Entity entity, Entity parent)
@@ -863,7 +863,7 @@ void ScriptGame::ReloadChanged()
 			lua_pop(L, 2);
 		}
 		changed.insert(file);
-		Log::Info("Script", "Took over {}", path);
+		Log::Info("Script", "Reloaded {}", path);
 	}
 	std::unordered_set<AssetId> mended = changed;
 	for (size_t i = 0; i < m_Classes.size(); i++)
@@ -946,7 +946,7 @@ LuaTimer ScriptGame::AddTimer(lua_State* L, int self, double seconds, int functi
 {
 	constexpr size_t most = 1'000'000;
 	if (m_Timers.size() >= most)
-		FailScript(std::format("{} functions are waiting for their time already", most));
+		FailScript(std::format("{} timers are already waiting, which is the maximum", most));
 	Timer timer;
 	timer.Owner = &ExpectInstance(L, self);
 	timer.Function = LuaReference(L, function);
@@ -1056,9 +1056,10 @@ void ScriptGame::RunThread(lua_State* L, int self, int function)
 void ScriptGame::Wait(lua_State* L, double seconds, int until)
 {
 	if (L != m_Thread)
-		FailScript("works only in a function that was begun with self:Run(function() ... end)");
+		FailScript("only works in a function that was started with self:Run(function() ... end)");
 	if (!lua_isyieldable(L))
-		FailScript("cannot wait inside a function that one of Lua's own is calling, as table.sort and string.gsub do");
+		FailScript("cannot wait inside a function that was called by one of Lua's own functions, such as table.sort "
+				   "and string.gsub");
 	m_Waiting = {};
 	m_Waiting.At = static_cast<double>(m_Step) * m_SecondsPerStep + std::clamp(seconds, 0.0, 1e9);
 	if (until > 0)
@@ -1104,10 +1105,11 @@ void ScriptGame::Continue(Instance& instance, LuaReference kept)
 ScriptGame::Place ScriptGame::Locate(const LuaPart& part) const
 {
 	if (!Content().IsAlive(part.At))
-		FailScript("the entity is not there any more. entity:IsAlive() tells");
+		FailScript("the entity no longer exists. Check this with entity:IsAlive()");
 	Place place{&part.Component->Description, Content().TryGet(part.At, *part.Component)};
 	if (!place.Value)
-		FailScript(std::format("\"{}\" has no {} any more", Content().NameOf(part.At), part.Component->Name));
+		FailScript(
+			std::format("\"{}\" no longer has the component {}", Content().NameOf(part.At), part.Component->Name));
 	for (uint32_t i = 0; i < part.StepCount; i++)
 	{
 		const uint32_t step = part.Steps[i];
@@ -1115,7 +1117,7 @@ ScriptGame::Place ScriptGame::Locate(const LuaPart& part) const
 		{
 			const size_t count = place.ValueType->ListCount(place.Value);
 			if (step >= count)
-				FailScript(std::format("the list has {} elements now, so number {} is gone", count, step + 1));
+				FailScript(std::format("the list now has {} elements, so number {} no longer exists", count, step + 1));
 			place.Value = place.ValueType->ListAt(place.Value, step);
 			place.ValueType = place.ValueType->Element;
 			continue;
@@ -1172,10 +1174,10 @@ void ScriptGame::AddScript(lua_State* L, Entity entity, AssetId file, int values
 {
 	const AssetEntry* entry = Assets().Find(file);
 	if (!entry || entry->Kind != Script::s_AssetKind)
-		FailScript(std::format("{} is no script", entry ? entry->Path : file.ToText()));
+		FailScript(std::format("{} is not a script", entry ? entry->Path : file.ToText()));
 	Class& script = ClassOf(file);
 	if (!script.IsGood)
-		FailScript(std::format("{} has a mistake, which the log tells", entry->Path));
+		FailScript(std::format("{} has an error, which is shown in the log", entry->Path));
 	ScriptUse use{.Script = file};
 	if (values > 0)
 	{
@@ -1280,14 +1282,14 @@ void ScriptGame::ChangeScene()
 	m_Options.Scene = next.Path;
 	m_ScenesBegun++;
 	m_IsOld = true;
-	Log::Info("Script", "Began {}", next.Path.empty() ? "the scene anew" : next.Path);
+	Log::Info("Script", "Loaded {}", next.Path.empty() ? "the scene again" : next.Path);
 }
 
 ScriptWorld::Answer ScriptGame::Evaluate(const std::string& text, EntityId id)
 {
 	ScriptWorld::Answer answer;
 	if (!Try([&] { answer = Answer(text, id); }))
-		answer = {{}, {{{"no script runs any more, because Lua gave up. The game has to be begun anew"}, {}}}};
+		answer = {{}, {{{"scripts no longer run, because Lua failed. Restart the game"}, {}}}};
 	return answer;
 }
 

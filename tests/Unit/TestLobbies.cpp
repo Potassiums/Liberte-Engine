@@ -96,23 +96,25 @@ TEST_CASE("What a lobby cannot carry is refused with a reason")
 {
 	LocalLobbies lobbies;
 	const auto open = [&](LobbyData data) { return ProblemOf(lobbies.Open(s_Game, MakeLobby(std::move(data)))); };
-	CHECK(open({{"", "a"}}) == "'' is no name for a text of a lobby. It takes 1 to 32 bytes in one line");
-	CHECK(open({{"a\nb", "a"}}).find("in one line") != std::string::npos);
-	CHECK(open({{"a", std::string(129, 'x')}}) == "the text 'a' of a lobby has to be one line of at most 128 bytes");
-	CHECK(open({{"a", "\xFF"}}).find("one line") != std::string::npos);
+	CHECK(open({{"", "a"}}) ==
+		  "'' is not a valid name for a text of a lobby. It has to be 1 to 32 bytes long, without line breaks");
+	CHECK(open({{"a\nb", "a"}}).find("without line breaks") != std::string::npos);
+	CHECK(
+		open({{"a", std::string(129, 'x')}}) == "the text 'a' of a lobby has to be a single line of at most 128 bytes");
+	CHECK(open({{"a", "\xFF"}}).find("the text 'a' of a lobby has to be a single line") != std::string::npos);
 	LobbyData many;
 	for (int i = 0; i < 17; i++)
 		many[std::to_string(i)] = "x";
-	CHECK(open(many) == "a lobby takes 16 texts, and these are 17");
+	CHECK(open(many) == "a lobby can have at most 16 texts, not 17");
 	many.clear();
 	for (int i = 0; i < 6; i++)
 		many[std::to_string(i)] = std::string(128, 'x');
-	CHECK(open(many) == "the texts of a lobby have 774 bytes together, and 700 are allowed");
+	CHECK(open(many) == "the texts of a lobby have 774 bytes together, but at most 700 are allowed");
 	CHECK(ProblemOf(lobbies.Find(s_Game, many)) != "");
 	CHECK(ProblemOf(lobbies.Open(s_Game, MakeLobby({}, ""))) != "");
 	const Result<std::unique_ptr<LobbyService>> none = OpenLobbies(MakeEngineLobbies(), "steam");
 	REQUIRE(!none.IsOk());
-	CHECK(none.GetError().Message == "nothing here has lobbies called 'steam'. There is 'local'");
+	CHECK(none.GetError().Message == "there is no lobby service 'steam'. The services are 'local'");
 	CHECK(OpenLobbies(MakeEngineLobbies(), "local").IsOk());
 
 	// The largest that is allowed gets through.

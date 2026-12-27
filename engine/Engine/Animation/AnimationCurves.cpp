@@ -19,21 +19,21 @@ static constexpr float s_PieceSeconds = 1.0f / 60;
 void Describe(EnumBuilder<KeyWay>& type)
 {
 	type.Name("KeyWay");
-	type.Value("Linear", KeyWay::Linear, "straight to the next key");
-	type.Value("Constant", KeyWay::Constant, "stays until the next key and jumps there");
-	type.Value("Curve", KeyWay::Curve, "along the handles of both keys");
+	type.Value("Linear", KeyWay::Linear, "linear to the next key");
+	type.Value("Constant", KeyWay::Constant, "holds the value until the next key");
+	type.Value("Curve", KeyWay::Curve, "follows the tangent handles of both keys");
 	type.Value("Turn", KeyWay::Turn,
-		"of Rotation only, when X, Y and Z have their keys at the same times: the shortest way round, evenly");
-	type.Value("Sinusoidal", KeyWay::Sinusoidal, "eased a little; Ease says at which end it is slow");
-	type.Value("Quadratic", KeyWay::Quadratic, "eased, the more so from here down to Exponential");
+		"only for Rotation, when X, Y and Z have keys at the same times: rotates evenly the shortest way");
+	type.Value("Sinusoidal", KeyWay::Sinusoidal, "gentle easing; Ease sets the end that is slow");
+	type.Value("Quadratic", KeyWay::Quadratic, "easing, getting stronger from here down to Exponential");
 	type.Value("Cubic", KeyWay::Cubic);
 	type.Value("Quartic", KeyWay::Quartic);
 	type.Value("Quintic", KeyWay::Quintic);
 	type.Value("Exponential", KeyWay::Exponential);
-	type.Value("Circular", KeyWay::Circular, "eased, with a sudden start or end");
-	type.Value("Back", KeyWay::Back, "goes a little too far and comes back");
-	type.Value("Bounce", KeyWay::Bounce, "bounces like a ball that is dropped");
-	type.Value("Elastic", KeyWay::Elastic, "swings like a spring that is let go");
+	type.Value("Circular", KeyWay::Circular, "easing with a sudden start or end");
+	type.Value("Back", KeyWay::Back, "overshoots a little and comes back");
+	type.Value("Bounce", KeyWay::Bounce, "bounces like a dropped ball");
+	type.Value("Elastic", KeyWay::Elastic, "oscillates like a released spring");
 }
 
 void Describe(EnumBuilder<KeyEase>& type)
@@ -42,7 +42,7 @@ void Describe(EnumBuilder<KeyEase>& type)
 	type.Value("Automatic", KeyEase::Automatic, "Out for Back, Bounce and Elastic, In for the others");
 	type.Value("In", KeyEase::In, "slow at this key, or bounces there");
 	type.Value("Out", KeyEase::Out, "slow at the next key");
-	type.Value("InOut", KeyEase::InOut, "slow at both");
+	type.Value("InOut", KeyEase::InOut, "slow at both keys");
 }
 
 float Eased(KeyWay way, KeyEase ease, float share)
@@ -115,12 +115,12 @@ float Eased(KeyWay way, KeyEase ease, float share)
 void Describe(EnumBuilder<HandleKind>& type)
 {
 	type.Name("HandleKind");
-	type.Value("AutoClamped", HandleKind::AutoClamped, "smooth, and never beyond the keys beside it");
+	type.Value("AutoClamped", HandleKind::AutoClamped, "smooth, and never beyond the values of the neighbouring keys");
 	type.Value("Auto", HandleKind::Auto, "smooth");
-	type.Value("Vector", HandleKind::Vector, "points at the key beside it");
+	type.Value("Vector", HandleKind::Vector, "points at the neighbouring key");
 	type.Value("Flat", HandleKind::Flat, "level");
-	type.Value("Aligned", HandleKind::Aligned, "laid by hand, in one line with the other handle");
-	type.Value("Free", HandleKind::Free, "laid by hand");
+	type.Value("Aligned", HandleKind::Aligned, "set by hand, in line with the other handle");
+	type.Value("Free", HandleKind::Free, "set by hand");
 }
 
 void Describe(StructBuilder<CurveKey>& type)
@@ -128,15 +128,15 @@ void Describe(StructBuilder<CurveKey>& type)
 	type.Name("CurveKey").Note("A key, as in [0.5, 12] or [0.5, 12, \"Curve\"]").Row();
 	type.Field("Seconds", &CurveKey::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});
 	type.Field("Value", &CurveKey::Value, {.IsRequired = true});
-	type.Field("Way", &CurveKey::Way, {.Note = "How it goes on to the next key"});
-	type.Field("In", &CurveKey::In, {.Note = "The handle before the key; matters where a Curve reaches it"});
-	type.Field("Out", &CurveKey::Out, {.Note = "The handle after it; matters if its Way is Curve"});
+	type.Field("Way", &CurveKey::Way, {.Note = "The interpolation to the next key"});
+	type.Field("In", &CurveKey::In, {.Note = "The type of the handle before the key; used if a Curve ends at it"});
+	type.Field("Out", &CurveKey::Out, {.Note = "The type of the handle after the key; used if its Way is Curve"});
 	type.Field("InSeconds", &CurveKey::InSeconds,
-		{.Note = "Where the end of an Aligned or Free handle lies, counted from the key", .Unit = "s", .Max = 0});
+		{.Note = "The end of an Aligned or Free handle, relative to the key", .Unit = "s", .Max = 0});
 	type.Field("InValue", &CurveKey::InValue);
 	type.Field("OutSeconds", &CurveKey::OutSeconds, {.Unit = "s", .Min = 0});
 	type.Field("OutValue", &CurveKey::OutValue);
-	type.Field("Ease", &CurveKey::Ease, {.Note = "Matters where Way is one of the eased ones, Sinusoidal to Elastic"});
+	type.Field("Ease", &CurveKey::Ease, {.Note = "Only used if Way is one of the easings, Sinusoidal to Elastic"});
 }
 
 void Describe(StructBuilder<CurvesXyz>& type)
@@ -163,15 +163,16 @@ void Describe(StructBuilder<JointCurves>& type)
 	type.Name("JointCurves");
 	type.Field("Joint", &JointCurves::Joint, {.Note = "Its name in the skeleton", .IsRequired = true});
 	type.Field("RestPosition", &JointCurves::RestPosition,
-		{.Note = "How the joint stands without the animation. A curve without keys has this value, if another of the "
-				 "same three has some",
+		{.Note = "The joint without the animation. A curve without keys has this value, if one of the other two axes "
+				 "has keys",
 			.Unit = "m"});
-	type.Field("RestRotation", &JointCurves::RestRotation, {.Note = "What the angles of Rotation are counted from"});
+	type.Field("RestRotation", &JointCurves::RestRotation,
+		{.Note = "The rotation that the angles of Rotation are relative to"});
 	type.Field("RestScale", &JointCurves::RestScale);
 	type.Field("Position", &JointCurves::Position,
-		{.Note = "In metres from the joint above. Without any keys the joint stays where its skeleton has it"});
+		{.Note = "In metres from the parent joint. Without any keys the joint keeps the position from its skeleton"});
 	type.Field("Rotation", &JointCurves::Rotation,
-		{.Note = "In degrees around the joint's own axes from how it rests, first Z, then X, then Y"});
+		{.Note = "In degrees around the joint's own axes relative to its rest pose, first Z, then X, then Y"});
 	type.Field("Scale", &JointCurves::Scale);
 }
 
@@ -179,20 +180,21 @@ void Describe(StructBuilder<AnimationEvent>& type)
 {
 	type.Name("AnimationEvent");
 	type.Field("Seconds", &AnimationEvent::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});
-	type.Field("Name", &AnimationEvent::Name, {.Note = "What the game is told at that time", .IsRequired = true});
+	type.Field(
+		"Name", &AnimationEvent::Name, {.Note = "The name that the game receives at that time", .IsRequired = true});
 }
 
 void Describe(StructBuilder<AnimationCurves>& type)
 {
 	type.Name("AnimationCurves");
 	type.Field("Skeleton", &AnimationCurves::Skeleton,
-		{.Note = "What it was made for. It moves any other skeleton whose joints have the same names",
+		{.Note = "The skeleton it was made for. It also works with any other skeleton whose joints have the same names",
 			.AssetKind = Skeleton::s_AssetKind});
-	type.Field("Seconds", &AnimationCurves::Seconds, {.Note = "How long it is", .Unit = "s", .Min = 0});
+	type.Field("Seconds", &AnimationCurves::Seconds, {.Note = "Its duration", .Unit = "s", .Min = 0});
 	type.Field("FramesPerSecond", &AnimationCurves::FramesPerSecond,
 		{.Note = "Only for the editor, where keys snap to frames", .Min = 1, .Max = 1000});
 	type.Field("IsLocked", &AnimationCurves::IsLocked,
-		{.Note = "While it is, nothing else of the clip can be changed in the editor"});
+		{.Note = "While this is on, nothing else in the clip can be changed in the editor"});
 	type.Field("Joints", &AnimationCurves::Joints);
 	type.Field("Events", &AnimationCurves::Events);
 	type.Check(
@@ -201,11 +203,11 @@ void Describe(StructBuilder<AnimationCurves>& type)
 			std::set<std::string_view> names;
 			for (const JointCurves& joint : curves.Joints)
 				if (!names.insert(joint.Joint).second)
-					return Error{std::format("the joint '{}' is there twice", joint.Joint)};
+					return Error{std::format("the joint '{}' occurs twice", joint.Joint)};
 			for (const AnimationEvent& event : curves.Events)
 				if (event.Seconds > curves.Seconds)
-					return Error{std::format("the event '{}' at {} s comes after the end at {} s", event.Name,
-						event.Seconds, curves.Seconds)};
+					return Error{std::format(
+						"the event '{}' at {} s is after the end at {} s", event.Name, event.Seconds, curves.Seconds)};
 			return {};
 		});
 }

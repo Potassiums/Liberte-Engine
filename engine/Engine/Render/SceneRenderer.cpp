@@ -528,7 +528,7 @@ Result<void> SceneRenderer::Parts::Create()
 	{
 		shader.Handle = MakeShader(Device, shader.Stage, shader.Code);
 		if (!shader.Handle)
-			return Error{std::string("the shader ") + shader.Code.Entry + " was refused"};
+			return Error{std::string("the graphics card did not accept the shader ") + shader.Code.Entry};
 	}
 	const ShaderCode screen{"ScreenMain", s_FinishScreenMain};
 	for (const Result<void>& created : {
@@ -606,7 +606,7 @@ Result<void> SceneRenderer::Parts::Create()
 		Item::Sampler(18), Item::Sampler(19)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)
-		return Error{"the renderer's resources could not be laid out"};
+		return Error{"the renderer's resources could not be created"};
 
 	Smooth = Device->createSampler(nvrhi::SamplerDesc().setAllAddressModes(nvrhi::SamplerAddressMode::Clamp));
 	Compare = Device->createSampler(nvrhi::SamplerDesc()
@@ -860,7 +860,8 @@ const std::vector<int>& SceneRenderer::Parts::JointsOf(
 	for (size_t i = 0; i < binding.Numbers.size() && !Assets.IsQuiet; i++)
 		if (binding.Numbers[i] < 0)
 		{
-			Log::Warning("Render", "A mesh is bound to the joint '{}', which the skeleton of its Animator has not",
+			Log::Warning("Render",
+				"A mesh is bound to the joint '{}', which does not exist in the skeleton of its Animator",
 				mesh.SkinJoints[i].Name);
 			break;
 		}
@@ -1036,7 +1037,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	m_Statistics = {};
 	if (!buffers.Resize(device, size, view.Show))
 	{
-		Log::Error("Render", "The graphics card has no memory left for a picture of {} x {}", size.x, size.y);
+		Log::Error("Render", "The graphics card does not have enough memory for an image of {} x {}", size.x, size.y);
 		return;
 	}
 	buffers.Timer.BeginPicture(device);
@@ -1926,7 +1927,8 @@ Result<Image> SceneRenderer::Picture(const RenderScene& scene, const RenderView&
 			.enableAutomaticStateTracking(ResourceStates::RenderTarget));
 	const std::shared_ptr<ViewBuffers> buffers = MakeBuffers();
 	if (!picture || !buffers->Resize(device, size, view.Show))
-		return Error{std::format("the graphics card has no memory left for a picture of {} x {}", size.x, size.y)};
+		return Error{
+			std::format("the graphics card does not have enough memory for an image of {} x {}", size.x, size.y)};
 	const nvrhi::FramebufferHandle target =
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
 	// How bright a scene is only shows once it was drawn; and how exactly depends on that as well.

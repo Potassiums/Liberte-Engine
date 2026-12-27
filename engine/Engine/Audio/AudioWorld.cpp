@@ -137,7 +137,7 @@ void AudioWorld::Step()
 	bool areSeveral = false;
 	m_Ears = FindEars(m_World, &areSeveral);
 	if (areSeveral)
-		WarnOnce("several listeners", "There are several SoundListeners. The first in the outliner counts");
+		WarnOnce("several listeners", "There are several SoundListeners. Only the first one in the Outliner is used");
 
 	m_Master.Step(seconds);
 	for (Group& group : m_Groups)
@@ -378,8 +378,7 @@ AudioWorld::Voice* AudioWorld::Begin(const SoundPlay& how, Entity owner)
 		return nullptr;
 	if (m_Voices.size() >= s_MostVoices)
 	{
-		WarnOnce("too many",
-			std::format("More than {} sounds were begun and are not over yet. No more are begun", s_MostVoices));
+		WarnOnce("too many", std::format("There are already {} sounds. No more are started", s_MostVoices));
 		return nullptr;
 	}
 	Voice& voice = m_Voices.emplace_back();
@@ -501,8 +500,8 @@ int AudioWorld::FindGroup(std::string_view name)
 		return static_cast<int>(at - m_Groups.begin());
 	if (!name.empty() && name != s_MasterGroup)
 		WarnOnce(std::format("group {}", name),
-			std::format("There is no volume group \"{}\" in the project's Audio.Groups. What is in it is only made "
-						"louder and softer together with everything",
+			std::format(
+				"There is no volume group \"{}\" in the project's Audio.Groups. Its sounds only use the overall volume",
 				name));
 	return -1;
 }

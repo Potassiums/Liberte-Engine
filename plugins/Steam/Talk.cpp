@@ -25,11 +25,11 @@ constexpr double s_Seconds = 30;      // For which they talk.
 constexpr double s_Farewell = 1;      // Until the last word has arrived.
 constexpr size_t s_LargeOne = 60'000; // Bytes. One a second is so large, to see that it holds up nobody.
 
-constexpr const char* s_Usage = "SteamTalk host               waits for another, and says at which address\n"
-								"SteamTalk join <address>     talks to who waits there for 30 seconds\n"
-								"SteamTalk alone              tries this program itself, without Steam\n"
-								"  --app <number>             the App ID. Without it 480, Valve's example\n"
-								"Both need Steam running, each with an account of their own.\n";
+constexpr const char* s_Usage = "SteamTalk host               waits for another player and shows its address\n"
+								"SteamTalk join <address>     talks to the host at this address for 30 seconds\n"
+								"SteamTalk alone              tests this program itself, without Steam\n"
+								"  --app <number>             the App ID. 480, Valve's example, by default\n"
+								"Both need Steam to be running, each with its own account.\n";
 
 int Fail(const std::string& message)
 {
@@ -102,7 +102,7 @@ public:
 		const bool isGood = m_Problem.empty() && m_Other != 0 && m_Heard.IsInOrder && m_Sent > 0 &&
 							m_Heard.Reliable >= 0.9 * m_Sent && m_Heard.Large > 0;
 		std::printf("%s\n",
-			isGood ? "It works: everything reliable came, in order." : ("It does not work. " + m_Problem).c_str());
+			isGood ? "It works: all reliable messages arrived in order." : ("It does not work. " + m_Problem).c_str());
 		return isGood;
 	}
 
@@ -178,7 +178,7 @@ int TalkAlone()
 	Talk host(std::make_unique<MemoryTransport>(network), "Host", true);
 	Talk guest(std::make_unique<MemoryTransport>(network), "Guest", true);
 	if (!host.Session().StartHosting("memory:talk") || !guest.Session().Join("memory:talk"))
-		return Fail("the two do not come together");
+		return Fail("the two could not connect");
 	for (bool goesOn = true; goesOn;)
 	{
 		const bool hostGoesOn = host.Step(s_Step);

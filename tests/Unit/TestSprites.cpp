@@ -81,7 +81,7 @@ TEST_CASE("What makes no sense in a sheet is refused with the reason")
 	CHECK_EQ(ProblemOf(R"({"CellSize": [16, 16], "Border": [4, 4, 4, 4]})"), "");
 	CHECK(ProblemOf(R"({"CellSize": [16, 0]})").find("needs a width and a height") != std::string::npos);
 	CHECK(ProblemOf(R"({"CellSize": [16.5, 16]})").find("whole pixels") != std::string::npos);
-	CHECK(ProblemOf(R"({"CellSize": [16, 16], "Border": [9, 0, 9, 0]})").find("larger than it: 16 x 16") !=
+	CHECK(ProblemOf(R"({"CellSize": [16, 16], "Border": [9, 0, 9, 0]})").find("larger than the frame: 16 x 16") !=
 		  std::string::npos);
 	CHECK(
 		ProblemOf(R"({"Clips": [{"Name": "Run", "Frames": []}]})").find("\"Run\" has no Frames") != std::string::npos);
@@ -91,10 +91,10 @@ TEST_CASE("What makes no sense in a sheet is refused with the reason")
 	CHECK_EQ(ProblemOf(R"({"TileShapes": [{"Frames": [1, 2], "Points": []}, {"Frames": [3], "Points": [[0, 0], [8, 0],
 		[8, 8]]}]})"),
 		"");
-	CHECK(ProblemOf(R"({"TileShapes": [{"Frames": [1, 2]}, {"Frames": [2]}]})").find("gives the frame 2 two shapes") !=
+	CHECK(ProblemOf(R"({"TileShapes": [{"Frames": [1, 2]}, {"Frames": [2]}]})").find("contains the frame 2 twice") !=
 		  std::string::npos);
 	CHECK(ProblemOf(R"({"TileShapes": [{"Frames": [0], "Points": [[0, 0], [8, 0], [2, 2], [0, 8]]}]})")
-			  .find("has a dent at 2, 2") != std::string::npos);
+			  .find("is not convex at 2, 2") != std::string::npos);
 }
 
 TEST_CASE("Frames are found by the nothing around them, in the order in which one reads")
@@ -114,10 +114,10 @@ TEST_CASE("Frames are found by the nothing around them, in the order in which on
 	CHECK_EQ(Describe(*FindFrames(picture, 0, 3)), "10,1 1x3; 0,5 4x3; 8,5 3x3; ");
 	// Two pixels lie between the first two of the upper row and the third.
 	CHECK_EQ(Describe(*FindFrames(picture, 2, 1)), "0,0 11x8; ");
-	CHECK_EQ(FindFrames(Draw({"   ", "   "}), 1, 1).GetError().Message, "has nothing in it that is 1 pixels large");
+	CHECK_EQ(FindFrames(Draw({"   ", "   "}), 1, 1).GetError().Message,
+		"contains nothing that is at least 1 pixels in size");
 	CHECK_EQ(FindFrames(Draw({"##", "##"}), 1, 1).GetError().Message,
-		"has no transparent pixels, so nothing in it tells where a frame ends. Sheet.CellSize cuts it into cells of "
-		"one "
+		"has no transparent pixels, so its frames cannot be detected. Sheet.CellSize slices it into cells of the same "
 		"size");
 	// What lies inside another one is part of it.
 	CHECK_EQ(Describe(*FindFrames(Draw({"#####", "#   #", "# # #", "#   #", "#####"}), 0, 1)), "0,0 5x5; ");

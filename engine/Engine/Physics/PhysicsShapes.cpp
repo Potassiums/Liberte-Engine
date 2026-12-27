@@ -41,7 +41,7 @@ Result<JPH::Ref<JPH::ConvexShape>> MakeHull(std::span<const vec2> points, float 
 	const JPH::ConvexHullShapeSettings settings(corners, rounding);
 	const JPH::Shape::ShapeResult made = settings.Create();
 	if (made.HasError())
-		return Error{std::format("cannot be made solid: {}", std::string_view(made.GetError()))};
+		return Error{std::format("cannot get this collider: {}", std::string_view(made.GetError()))};
 	return JPH::Ref<JPH::ConvexShape>(static_cast<JPH::ConvexShape*>(made.Get().GetPtr()));
 }
 
@@ -206,7 +206,7 @@ Result<PlacedShape> TilesShape::Make(
 	m_Scale = place.Scale;
 	m_Squares.clear();
 	if (!IsSound(vec3(cell, depth)))
-		return Error{"the cells of its TileMap have a size that nothing can have"};
+		return Error{"the cells of its TileMap have an invalid size"};
 	if (std::min({std::abs(cell.x), std::abs(cell.y), depth}) < s_SmallestSolid)
 		return Error{std::format("the cells of its TileMap are too small to be solid: {:.4g} x {:.4g} m",
 			std::abs(cell.x), std::abs(cell.y))};

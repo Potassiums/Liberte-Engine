@@ -30,7 +30,7 @@ Result<PackNotes> PackNotes::Read(const Json& notes, const std::string& file)
 	const Json *const engine = notes.Find("engine"), *const assets = notes.Find("assets"),
 					  *const files = notes.Find("files");
 	if (!engine || !engine->IsString() || !assets || !assets->IsArray() || !files || !files->IsArray())
-		return Error{"is no pack of a game", file};
+		return Error{"is not the pack of a game", file};
 	PackNotes read{.EngineVersion = engine->AsString(), .Assets = *assets, .Files = {}, .Program = {}};
 	for (const Json& one : files->AsArray())
 		if (one.IsString())
@@ -72,7 +72,7 @@ Result<void> PackedGame::Read(const std::filesystem::path& folder, const std::fi
 		return notes.GetError();
 	// Its scripts and shaders are compiled for one version only.
 	if (notes->EngineVersion != ProductVersion)
-		return Error{std::format("belongs to version {} of the engine, and this program is version {}",
+		return Error{std::format("belongs to version {} of the engine, but this program is version {}",
 						 notes->EngineVersion, ProductVersion),
 			PathToUtf8(path)};
 	Result<ProjectFile> project = ReadProjectFile(s_ProjectFileName, m_Pack.get());
@@ -101,7 +101,7 @@ Result<void> PackedGame::Read(const std::filesystem::path& folder, const std::fi
 // All ways to others are there by name, so scripts do what they do without Steam: they tell the player.
 static NetworkOptions WithoutOthers(NetworkOptions network)
 {
-	const Error why{"the game is only tried out, without other players"};
+	const Error why{"the game is only being tested, without other players"};
 	for (TransportKind& kind : network.Kinds)
 		kind.Open = [why](uint16_t) -> Result<std::unique_ptr<Transport>> { return why; };
 	for (LobbyKind& kind : network.Lobbies)

@@ -27,10 +27,10 @@ std::vector<FrameShape> ShapesOf(const Texture& texture)
 Result<void> CheckFrame(std::span<const FrameShape> frames, int number, std::string_view texture)
 {
 	if (number < 0 || static_cast<size_t>(number) >= frames.size())
-		return Error{std::format("the texture '{}' has no frame {}. By its Sheet it has {}, counted from 0", texture,
-			number, frames.size())};
+		return Error{std::format(
+			"the texture '{}' has no frame {}. Its Sheet has {}, numbered from 0", texture, number, frames.size())};
 	if (frames[static_cast<size_t>(number)].Pixels.x <= 0)
-		return Error{std::format("frame {} of the texture '{}' reaches out of the picture", number, texture)};
+		return Error{std::format("frame {} of the texture '{}' extends beyond the image", number, texture)};
 	return {};
 }
 

@@ -253,7 +253,8 @@ protected:
 		const auto found = m_Plugin.Settings.find(scope);
 		const bool isRight = found != m_Plugin.Settings.end() && found->second.Value.GetType().Key == type;
 		if (!isRight)
-			throw std::logic_error("Settings was asked for something that AddSettings was not given for this scope");
+			throw std::logic_error(
+				"Settings was called with a type that was not registered with AddSettings for this scope");
 		return found->second.Value.Data();
 	}
 

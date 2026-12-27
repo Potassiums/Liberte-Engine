@@ -159,7 +159,7 @@ Candidate Examine(const VulkanFunctions& vk, VkPhysicalDevice device, bool prese
 	std::vector<VkExtensionProperties> extensions(count);
 	vk.vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
 	if (presents && !Has(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
-		info.Unusable = "it cannot show pictures in a window";
+		info.Unusable = "it cannot show images in a window";
 
 	const auto has = [&](auto name) { return Has(extensions, name); };
 	const bool rayExtensions = std::ranges::all_of(RayTracingExtensions, has),
@@ -182,7 +182,7 @@ Candidate Examine(const VulkanFunctions& vk, VkPhysicalDevice device, bool prese
 	const auto family =
 		std::ranges::find_if(families, [](const auto& f) { return (f.queueFlags & NeededFlags) == NeededFlags; });
 	if (family == families.end())
-		info.Unusable = "it cannot draw";
+		info.Unusable = "it cannot render graphics";
 	else
 		candidate.QueueFamily = uint32_t(family - families.begin());
 	return candidate;
@@ -268,7 +268,7 @@ Result<std::unique_ptr<GraphicsDevice>> GraphicsDevice::Create(const GraphicsDev
 	if (Result<void> made = device->MakeDevice(desc); !made)
 		return made.GetError();
 	const AdapterInfo& adapter = device->Adapter();
-	Log::Info("Render", "Drawing with {} ({} MB{}{})", adapter.Name, adapter.MemoryBytes >> 20,
+	Log::Info("Render", "Rendering with {} ({} MB{}{})", adapter.Name, adapter.MemoryBytes >> 20,
 		adapter.RayTracing ? ", ray tracing" : "", device->ValidationActive() ? ", validation layers on" : "");
 	if (!adapter.KeepsWhatIsNearer)
 		Log::Warning("Render",
@@ -303,7 +303,7 @@ Result<void> GraphicsDevice::MakeInstance(const GraphicsDeviceDesc& desc)
 		if (m_ValidationActive)
 			layers.push_back(ValidationLayer);
 		else
-			Log::Warning("Render", "Vulkan's validation layers are not installed: only NVRHI checks what is drawn");
+			Log::Warning("Render", "Vulkan's validation layers are not installed: only NVRHI validates the rendering");
 	}
 	vk.vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
 	std::vector<VkExtensionProperties> available(count);
@@ -382,8 +382,8 @@ Result<void> GraphicsDevice::ChooseAdapter(const GraphicsDeviceDesc& desc)
 			best = &candidate;
 	}
 	if (!best)
-		return Error{(wanted.empty() ? "no graphics card here can be used"
-									 : "no usable graphics card's name contains \"" + wanted + "\"") +
+		return Error{(wanted.empty() ? "no graphics card in this computer can be used"
+									 : "there is no usable graphics card whose name contains \"" + wanted + "\"") +
 					 ". Found: " + (all.empty() ? "none" : all)};
 	m_Handles->PhysicalDevice = best->Device;
 	m_Handles->QueueFamily = best->QueueFamily;
@@ -455,7 +455,7 @@ Result<void> GraphicsDevice::MakeDevice(const GraphicsDeviceDesc& desc)
 	FillNvrhiFunctions(vk, m_Handles->Instance, m_Handles->Device);
 	m_Handles->Nvrhi = nvrhi::vulkan::createDevice(device);
 	if (!m_Handles->Nvrhi)
-		return Error{"NVRHI could not take over the graphics device"};
+		return Error{"NVRHI could not use the graphics device"};
 	m_Device = desc.Validation ? nvrhi::validation::createValidationLayer(m_Handles->Nvrhi)
 							   : nvrhi::DeviceHandle(m_Handles->Nvrhi);
 	return {};
@@ -467,7 +467,7 @@ Result<Image> GraphicsDevice::ReadBack(nvrhi::ITexture* texture)
 	const bool blueFirst = source.format == nvrhi::Format::BGRA8_UNORM || source.format == nvrhi::Format::SBGRA8_UNORM;
 	if (!blueFirst && source.format != nvrhi::Format::RGBA8_UNORM && source.format != nvrhi::Format::SRGBA8_UNORM)
 		return Error{std::string("a texture of format ") + nvrhi::getFormatInfo(source.format).name +
-					 " cannot be read as a picture"};
+					 " cannot be read as an image"};
 
 	nvrhi::TextureDesc desc;
 	desc.width = source.width;
@@ -488,7 +488,7 @@ Result<Image> GraphicsDevice::ReadBack(nvrhi::ITexture* texture)
 	const auto* rows = static_cast<const uint8_t*>(
 		m_Device->mapStagingTexture(staging, nvrhi::TextureSlice(), nvrhi::CpuAccessMode::Read, &rowPitch));
 	if (!rows)
-		return Error{"the picture could not be read back from the graphics card"};
+		return Error{"the image could not be read back from the graphics card"};
 	Image image(source.width, source.height);
 	for (uint32_t y = 0; y < image.Height; ++y)
 		std::memcpy(image.At(0, y), rows + y * rowPitch, size_t(image.Width) * 4);

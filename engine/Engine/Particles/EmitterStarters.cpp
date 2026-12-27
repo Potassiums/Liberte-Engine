@@ -13,10 +13,10 @@ void Describe(EnumBuilder<EmitterStart>& type)
 	type.Value("Fire", EmitterStart::Fire, "Flames that rise and glow");
 	type.Value("Smoke", EmitterStart::Smoke, "Soft clouds that rise, spread and fade");
 	type.Value("Sparks", EmitterStart::Sparks, "Glowing streaks that bounce");
-	type.Value("Explosion", EmitterStart::Explosion, "One burst to all sides, over at once");
-	type.Value("Dust", EmitterStart::Dust, "Specks that hang in the air");
-	type.Value("Shards", EmitterStart::Shards, "One burst of small bodies that tumble and fall");
-	type.Value("Empty", EmitterStart::Empty, "Particles that stay where they begin");
+	type.Value("Explosion", EmitterStart::Explosion, "One burst in all directions");
+	type.Value("Dust", EmitterStart::Dust, "Specks that float in the air");
+	type.Value("Shards", EmitterStart::Shards, "One burst of small meshes that tumble and fall");
+	type.Value("Empty", EmitterStart::Empty, "Particles that stay where they are spawned");
 }
 
 ParticleEmitter MakeEmitter(EmitterStart start)

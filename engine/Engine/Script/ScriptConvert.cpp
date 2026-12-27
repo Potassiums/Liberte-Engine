@@ -85,7 +85,7 @@ Entity LivingEntityAt(lua_State* L, int index)
 {
 	const Entity entity = EntityAt(L, index);
 	if (!ScriptState::Of(L).Game().Content().IsAlive(entity))
-		FailScript("the entity is not there any more. entity:IsAlive() tells");
+		FailScript("the entity no longer exists. Check this with entity:IsAlive()");
 	return entity;
 }
 
@@ -136,7 +136,7 @@ std::string DescribeAt(lua_State* L, int index)
 
 void PushValue(lua_State* L, const Type& type, const void* value)
 {
-	luaL_checkstack(L, 8, "too much in one value");
+	luaL_checkstack(L, 8, "too much data in one value");
 	switch (type.Kind)
 	{
 	case TypeKind::Bool:
@@ -275,7 +275,7 @@ void ReadValue(lua_State* L, int index, const Type& type, void* value, const Fie
 
 void PushJson(lua_State* L, const Json& value)
 {
-	luaL_checkstack(L, 8, "too much in one value");
+	luaL_checkstack(L, 8, "too much data in one value");
 	switch (value.GetKind())
 	{
 	case Json::Kind::Null:
@@ -343,7 +343,7 @@ void ExpectText(std::string_view text, const ValueName& name)
 		FailScript(std::format(
 			"{} is too large: a text of {} bytes. At most {} can be used here", name.Text(), text.size(), most));
 	if (FindInvalidUtf8(text))
-		FailScript(name.Text() + " is no text: it is not UTF-8");
+		FailScript(name.Text() + " is not a valid text: it is not UTF-8");
 }
 
 // A small table that is in itself again and again would become more than the computer has room for.
@@ -355,7 +355,7 @@ struct RoomLeft
 	void Take(size_t bytes, const ValueName& name)
 	{
 		if (bytes > Bytes)
-			FailScript(std::format("{} is too large: written out it has more than {} MB", name.Text(), Most >> 20));
+			FailScript(std::format("{} is too large: it needs more than {} MB", name.Text(), Most >> 20));
 		Bytes -= bytes;
 	}
 };
@@ -364,7 +364,7 @@ static Json Convert(
 	lua_State* L, int index, const Type* type, const Field* field, const ValueName& name, RoomLeft& room, int depth)
 {
 	if (depth > 16 || !lua_checkstack(L, 8))
-		FailScript(name.Text() + " goes too deep, or contains itself");
+		FailScript(name.Text() + " is nested too deeply, or contains itself");
 	room.Take(sizeof(Json), name);
 	if (type && type->Kind == TypeKind::Shared)
 		type = type->Element;
@@ -453,7 +453,7 @@ static Json Convert(
 			keys.emplace_back(key, length);
 		}
 		else if (type)
-			FailScript(std::format("{} has {} as a name in it", name.Text(), DescribeAt(L, -2)));
+			FailScript(std::format("{} contains {} as a name", name.Text(), DescribeAt(L, -2)));
 		else
 			keys.emplace_back(); // Told below.
 		lua_pop(L, 1);
@@ -513,11 +513,11 @@ AssetId FindAsset(const AssetDatabase& assets, std::string_view text, std::strin
 		std::vector<std::string> names;
 		for (const AssetEntry* part : parts)
 			names.push_back(std::format("\"{}/{}\"", text, part->Name));
-		FailScript(std::format("{} has several of the kind {}: {}", text, kind, JoinWords(names, "or")));
+		FailScript(std::format("{} contains several assets of the type {}: {}", text, kind, JoinWords(names, "or")));
 	}
 	if (found)
 		ExpectKind(assets, found->Id, kind);
-	FailScript(std::format("there is no {} \"{}\" in the project.{} A path begins at the project's folder",
+	FailScript(std::format("there is no {} \"{}\" in the project.{} Paths are relative to the project's folder",
 		kind.empty() ? "asset" : std::string(kind), text, Suggest(text, known)));
 }
 

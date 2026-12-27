@@ -21,7 +21,7 @@ std::optional<GameTerrains::Found> GameTerrains::Find(const vec3& place, Entity 
 	{
 		// Of a plugin: its guard catches it. Scripts cannot get here with one.
 		if (!m_World.IsAlive(terrain))
-			throw std::logic_error("it used an entity that does not exist (any more)");
+			throw std::logic_error("it used an entity that does not exist, or no longer exists");
 		const Terrain* component = m_World.TryGet<Terrain>(terrain);
 		return component ? Place(terrain, *component) : std::nullopt;
 	}
@@ -94,7 +94,7 @@ bool GameTerrains::Paint(const PaintStroke& stroke, Entity terrain)
 {
 	if (stroke.Layer < 0 || stroke.Layer >= Ground::Layers)
 		throw std::logic_error(
-			std::format("a terrain has no layer {}: they go from 0 to {}", stroke.Layer, Ground::Layers - 1));
+			std::format("a terrain has no layer {}: the layers are 0 to {}", stroke.Layer, Ground::Layers - 1));
 	const std::optional<Found> found = FindUnder(stroke.Way, terrain);
 	return found && Put(*found, Engine::Paint(found->Placed, stroke));
 }

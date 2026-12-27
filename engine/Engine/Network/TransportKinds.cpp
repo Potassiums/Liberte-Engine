@@ -14,14 +14,13 @@ std::vector<TransportKind> MakeEngineTransports()
 {
 	std::vector<TransportKind> kinds;
 	kinds.push_back({.Name = "memory",
-		.Note = "Between games in this program. After the colon comes any name",
+		.Note = "Between games in this program. The colon is followed by any name",
 		.Open = [network = std::make_shared<MemoryNetwork>()](uint16_t)
 		{ return Result(std::unique_ptr<Transport>(std::make_unique<MemoryTransport>(network))); }});
 	// Nothing of the system is asked before somebody wants it.
 	kinds.push_back({.Name = "udp",
-		.Note =
-			"Straight to another computer, best in the local network: 'udp:' to host, 'udp:192.168.0.5:7777' to join. "
-			"Not encrypted",
+		.Note = "Directly to another computer, best on the local network: 'udp:' to host, 'udp:192.168.0.5:7777' to "
+				"join. Not encrypted",
 		.Open = [network = std::make_shared<std::weak_ptr<UdpNetwork>>()](
 					uint16_t port) -> Result<std::unique_ptr<Transport>>
 		{
@@ -49,9 +48,9 @@ Result<std::unique_ptr<Transport>> OpenTransport(
 	std::vector<std::string> names;
 	for (const TransportKind& kind : kinds)
 		names.push_back("'" + kind.Name + ":'");
-	return Error{std::format("nothing here can reach '{}'. {}", address,
-		names.empty() ? "There is no way to other computers at all: a plugin can bring one"
-					  : "An address begins with " + JoinWords(names, "or"))};
+	return Error{std::format("nothing can connect to '{}'. {}", address,
+		names.empty() ? "There are no transports: a plugin can add one"
+					  : "An address starts with " + JoinWords(names, "or"))};
 }
 
 } // namespace Engine

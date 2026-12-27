@@ -94,146 +94,146 @@ std::vector<GraphNodeInfo> MakeInfos()
 	using F = GraphFamily;
 	constexpr Range fade{0, 60, 0.01, "s"}, speed{-100, 100, 0.01, "x"};
 	const GraphChoice phase = Choice("Phase", {"Synced", "Free"},
-		"Synced: what is mixed goes through its round together, so that the feet stay in step, and the round takes as "
-		"long as the mixture of their lengths. Free: each takes its own time");
+		"Synced: the blended clips go through their cycles together, so that the feet stay in step, and the cycle has "
+		"the blended length. Free: each clip keeps its own timing");
 	std::vector<GraphNodeInfo> all;
 	const auto add = [&](GraphNodeInfo info) { all.push_back(std::move(info)); };
 
 	add({.Kind = K::Output,
 		.Title = "Output Pose",
 		.Family = F::Output,
-		.Note = "How the character stands in the end. Every graph and every state has exactly one",
+		.Note = "The final pose of the character. Every graph and every state has exactly one",
 		.Width = 150,
 		.Inputs = {Pose("Pose")},
 		.Gives = false});
 	add({.Kind = K::Clip,
 		.Title = "Clip",
 		.Family = F::Pose,
-		.Note = "Plays an animation. It begins anew whenever it comes in after it was not to be seen",
+		.Note = "Plays an animation. It restarts whenever it becomes visible again",
 		.Width = 210,
-		.Inputs = {Number("Speed", 1, "1: as fast as it was made. Below 0 it goes backwards", speed),
-			Fixed(Number("Offset", 0, "Where it begins, as a share of its length", {0, 1, 0.005}))},
-		.Choices = {Choice("Play", {"Loop", "Once"}, "Loop: round and round. Once: it stays as it ended")}});
+		.Inputs = {Number("Speed", 1, "1: the original speed. Negative: backwards", speed),
+			Fixed(Number("Offset", 0, "The start position, as a share of its length", {0, 1, 0.005}))},
+		.Choices = {Choice("Play", {"Loop", "Once"}, "Loop: repeats. Once: holds the last pose")}});
 	add({.Kind = K::Blend1D,
 		.Title = "Blend 1D",
 		.Family = F::Blend,
-		.Note = "Goes smoothly between poses along a line, by a number: from standing over walking to running by the "
-				"speed. Its inputs are called 1, 2, ..., and Points says where on the line each is played alone",
+		.Note = "Blends between poses along a line, by a number: from standing to walking to running by speed. Its "
+				"inputs are called 1, 2, ..., and Points sets where on the line each is played alone",
 		.Width = 230,
-		.Inputs = {Number("Position", 0, "Where on the line it is")},
+		.Inputs = {Number("Position", 0, "The position on the line")},
 		.Choices = {phase},
 		.HasPoints = true});
 	add({.Kind = K::Blend2D,
 		.Title = "Blend 2D",
 		.Family = F::Blend,
-		.Note = "Goes smoothly between poses on a plane, by two numbers: standing and walking to all sides by the "
-				"speed sideways and ahead. Its inputs are called 1, 2, ..., and Points says where each is played alone",
+		.Note = "Blends between poses on a plane, by two numbers: walking in all directions by the sideways and "
+				"forward speed. Its inputs are called 1, 2, ..., and Points sets where each is played alone",
 		.Width = 230,
-		.Inputs = {Number("X", 0, "Where on the plane it is, to the right"),
-			Number("Y", 0, "Where on the plane it is, upwards")},
+		.Inputs = {Number("X", 0, "The horizontal position on the plane"),
+			Number("Y", 0, "The vertical position on the plane")},
 		.Choices = {phase},
 		.HasPoints = true});
 	add({.Kind = K::MaskedBlend,
 		.Title = "Masked Blend",
 		.Family = F::Blend,
-		.Note = "Shows another pose on a part of the body: arms that aim while the legs run. Its Mask names the joints "
-				"on which Over is seen, each with all that is below it",
+		.Note = "Plays another pose on a part of the body: aiming arms while the legs run. Its Mask names the joints "
+				"that Over affects, each with everything below it",
 		.Width = 230,
-		.Inputs = {Pose("Pose", "Of the rest of the body"), Pose("Over", "Of the joints in the mask"),
+		.Inputs = {Pose("Pose", "The pose of the rest of the body"), Pose("Over", "The pose of the joints in the mask"),
 			Number(
-				"Weight", 1, "How much of Over is seen there. 0: nothing of it, and it does not go on", {0, 1, 0.005})},
+				"Weight", 1, "How strongly Over is blended in. 0: it has no effect, and it is paused", {0, 1, 0.005})},
 		.Choices = {Choice("Direction", {"Of Body", "Of Over"},
-			"Of Body: the joints of the mask turn along with what carries them. Of Over: they point where they do in "
-			"Over, so that a weapon keeps its direction while the hips turn under it")},
+			"Of Body: the joints of the mask rotate with their parent. Of Over: they keep their direction from Over, "
+			"so that a weapon keeps aiming while the hips rotate under it")},
 		.HasMask = true});
 	add({.Kind = K::StateMachine,
 		.Title = "State Machine",
 		.Family = F::Pose,
-		.Note = "Is in one of its states and goes to another when the condition of a transition holds. Each state has "
-				"nodes of its own",
+		.Note = "Is in one of its states and changes to another when the condition of a transition is true. Each state "
+				"has its own nodes",
 		.Width = 200});
 	add({.Kind = K::Switch,
 		.Title = "Switch",
 		.Family = F::Blend,
-		.Note = "One pose while something is off and another while it is on",
+		.Note = "Plays one pose while a switch is off and another while it is on",
 		.Inputs = {Pose("Off"), Pose("On"), OnOff("Switch", "On: the second pose"),
-			Fixed(Number("Fade", 0.2f, "How long the change takes", fade))}});
+			Fixed(Number("Fade", 0.2f, "The duration of the blend", fade))}});
 	add({.Kind = K::OneShot,
 		.Title = "One Shot",
 		.Family = F::Blend,
-		.Note = "Plays something once in place of the pose when a trigger tells it to, and then goes back",
-		.Inputs = {Pose("Pose", "What is seen all the other time"), Pose("Once"),
-			OnOff("Trigger", "Each time it goes on, Once is played from its beginning"),
-			Fixed(Number("Fade In", 0.1f, "How long it takes to come in", fade)),
-			Fixed(Number("Fade Out", 0.2f, "How long before its end the pose begins to come back", fade))}});
+		.Note = "Plays a pose once when a trigger is activated, and then returns to the base pose",
+		.Inputs = {Pose("Pose", "The pose that is played the rest of the time"), Pose("Once"),
+			OnOff("Trigger", "Each time this turns on, Once is played from the start"),
+			Fixed(Number("Fade In", 0.1f, "The duration of the fade in", fade)),
+			Fixed(Number("Fade Out", 0.2f, "How long before its end the fade out starts", fade))}});
 	add({.Kind = K::Sequence,
 		.Title = "Sequence",
 		.Family = F::Pose,
-		.Note = "Plays its poses one after the other. They are called 1, 2, ..., and Count says how many there are",
-		.Inputs = {Fixed(Number("Fade", 0.2f, "From each to the next", fade))},
-		.Choices = {Choice("Order", {"In Turn", "At Random"}, "At Random: never the same twice in a row"),
-			Choice("After the Last", {"Begin Again", "Hold"}, "Counts for In Turn only")},
+		.Note = "Plays its poses one after the other. They are called 1, 2, ..., and Count sets their number",
+		.Inputs = {Fixed(Number("Fade", 0.2f, "The duration of the blend between them", fade))},
+		.Choices = {Choice("Order", {"In Turn", "At Random"}, "At Random: never the same one twice in a row"),
+			Choice("After the Last", {"Begin Again", "Hold"}, "Only used for In Turn")},
 		.HasCount = true});
 	add({.Kind = K::Speed,
 		.Title = "Speed",
 		.Family = F::Pose,
-		.Note = "Makes everything that comes in go faster or slower",
+		.Note = "Speeds up or slows down its input",
 		.Width = 160,
-		.Inputs = {Pose("Pose"), Number("Factor", 1, "2: twice as fast. 0 holds it", speed)}});
+		.Inputs = {Pose("Pose"), Number("Factor", 1, "2: twice as fast. 0 pauses it", speed)}});
 	add({.Kind = K::LookAt,
 		.Title = "Look At",
 		.Family = F::Pose,
-		.Note =
-			"Turns one joint of the pose, the node's Joint, so that it points at a place in the world, and all that "
-			"hangs on it turns along: a head that follows somebody. Other joints stay as they are",
+		.Note = "Rotates one joint of the pose, the node's Joint, and everything attached to it, so that it points at "
+				"a position in the world: a head that follows a person. Other joints stay as they are",
 		.Width = 230,
 		.Inputs = {Pose("Pose"),
-			Three("Look At Target", "Where it looks: a place in the world, as the WorldPosition of an entity"),
-			Number("Weight", 1, "How much of the turn is made. 0: the pose stays as it is. 1: it points at the target",
+			Three("Look At Target", "The target: a position in the world, such as the WorldPosition of an entity"),
+			Number("Weight", 1,
+				"How much of the rotation is applied. 0: the pose stays as it is. 1: it points at the target",
 				{0, 1, 0.005})},
-		.Choices = {Choice("Aim Axis", {"+Z", "-Z", "+X", "-X", "+Y", "-Y"},
-						"The axis of the joint that points at the target: of a head the one that comes out of its "
-						"face"),
-			Choice("Up Axis", {"+Y", "-Y", "+Z", "-Z", "+X", "-X"},
-				"The axis of the joint that points upwards, as far as the target lets it: of a head the one that comes "
-				"out of its top")},
+		.Choices =
+			{Choice("Aim Axis", {"+Z", "-Z", "+X", "-X", "+Y", "-Y"},
+				 "The axis of the joint that points at the target: for a head the one that points out of its face"),
+				Choice("Up Axis", {"+Y", "-Y", "+Z", "-Z", "+X", "-X"},
+					"The axis of the joint that points upwards, as far as the target allows: for a head the one that "
+					"points out of its top")},
 		.JointTitle = "Joint",
-		.JointNote = "The joint that is turned. What hangs on it turns along"});
+		.JointNote = "The joint that is rotated, with everything attached to it"});
 	add({.Kind = K::TwoBoneIK,
 		.Title = "Two Bone IK",
 		.Family = F::Pose,
-		.Note =
-			"Bends a leg or an arm of the pose so that its end is at a place in the world: a foot on a step, a hand "
-			"on a railing. The node's Joint is the one that the limb begins with, a thigh or an upper arm. The two "
-			"below it follow from that: where it bends, and its end. The bones keep their lengths",
+		.Note = "Bends a leg or an arm of the pose so that its end reaches a position in the world: a foot on a step, "
+				"a hand on a railing. The node's Joint is the one where the limb starts, a thigh or an upper arm. The "
+				"next two joints below it are where it bends, and its end. The bones keep their lengths",
 		.Width = 250,
 		.Inputs = {Pose("Pose"),
 			Three("Target Position",
-				"Where the end of the limb is to be: a place in the world, as the WorldPosition of "
-				"an entity. If it is too far away the limb is stretched out towards it"),
+				"The target of the end of the limb: a position in the world, such as the WorldPosition of an entity. "
+				"If it is too far away, the limb is stretched out towards it"),
 			Turn("Target Rotation",
-				"How the last joint is to be turned in the world, as the WorldRotation of an entity"),
-			Three("Pole Target", "Where the knee or the elbow points: a place in the world, best well in front of the "
-								 "knee or behind the elbow"),
+				"The rotation of the last joint in the world, such as the WorldRotation of an entity"),
+			Three("Pole Target", "The direction of the knee or the elbow: a position in the world, ideally well in "
+								 "front of the knee or behind the elbow"),
 			Number("Position Weight", 1,
-				"How far the end goes to Target Position. 0: it stays where the pose has it. 1: it is there",
+				"How far the end moves to the Target Position. 0: it stays where the pose has it. 1: it reaches the "
+				"target",
 				{0, 1, 0.005}),
 			Number("Rotation Weight", 1,
-				"How far the last joint is turned to Target Rotation. 0: it stays on the limb as the pose has it. 1: "
-				"it is turned like that",
+				"How far the last joint is rotated to the Target Rotation. 0: it keeps its rotation from the pose. 1: "
+				"it has the target's rotation",
 				{0, 1, 0.005})},
 		.JointTitle = "Start Bone",
 		.JointNote =
-			"The joint that the limb begins with, such as a thigh or an upper arm. The two below it bend with it"});
+			"The joint where the limb starts, such as a thigh or an upper arm. The two joints below it bend with it"});
 	add({.Kind = K::Parameter,
 		.Title = "Parameter",
 		.Family = F::Value,
-		.Note = "Gives what a parameter of the graph is now",
+		.Note = "Returns the current value of a parameter of the graph",
 		.Width = 150});
 	add({.Kind = K::Expression,
 		.Title = "Expression",
 		.Family = F::Value,
-		.Note = "Gives what its formula says. That can name every parameter of the graph, as in Speed * 2 or in "
+		.Note = "Returns the result of its formula, which can use every parameter of the graph, as in Speed * 2 or in "
 				"Speed > 1 and OnGround",
 		.Width = 210});
 	return all;
@@ -430,9 +430,9 @@ Result<void> CheckGraphValue(const GraphNode& node, const std::string& name, con
 	if (info.HasCount)
 		known.push_back("Count");
 	if (known.empty())
-		return Error{std::format("{} has no Values, so no '{}' either", NameOf(node.Kind), name)};
+		return Error{std::format("{} has no Values, so there is no '{}'", NameOf(node.Kind), name)};
 	return Error{std::format(
-		"{} has no '{}' to set.{} It has {}", NameOf(node.Kind), name, Suggest(name, known), JoinWords(known))};
+		"{} has no value '{}'.{} Its values are {}", NameOf(node.Kind), name, Suggest(name, known), JoinWords(known))};
 }
 
 } // namespace Engine
