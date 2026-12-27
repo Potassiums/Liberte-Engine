@@ -624,9 +624,13 @@ return Guest
 	}
 	const auto wait = [](const auto& isSo)
 	{
-		for (int i = 0; i < 500 && !isSo(); i++)
+		for (int i = 0; i < 500; i++)
+		{
+			if (isSo()) // Not asked again once it is: an invitation would be sent twice.
+				return true;
 			std::this_thread::sleep_for(std::chrono::milliseconds(20));
-		return isSo();
+		}
+		return false;
 	};
 	std::string friendsId;
 	CHECK(wait(
@@ -643,7 +647,8 @@ return Guest
 	const std::string invitation = std::format(R"({{"Service":"steam","Friend":"{}"}})", friendsId);
 	CHECK(wait([&] { return ann->Use("Network_Invite", invitation).IsObject(); })); // Steam makes the lobby first.
 	CHECK(wait([&] { return ann->Use("Network_Read").Find("Members")->AsArray().size() == 2; }));
-	CHECK_EQ(*ben->Use("Script_Run", R"({"Text":"return Shared.Log"})").Find("Value"), Json("AnnHarbour"));
+	const Json log = ben->Use("Script_Run", R"({"Text":"return Shared.Log"})");
+	CHECK_EQ(WriteJson(*log.Find("Value"), JsonStyle::Compact), "\"AnnHarbour\"");
 	for (Agent* agent : agents)
 	{
 		agent->Use("Editor_Quit", R"({"DiscardChanges":true})");
