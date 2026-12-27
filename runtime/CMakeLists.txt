@@ -62,9 +62,11 @@ if(MSVC)
 	list(APPEND files "$<$<NOT:$<CONFIG:Debug>>:${libraries}>")
 endif()
 
-# A target of its own, so that a changed file is copied also when the program itself is not linked again.
+# A target of its own, so that a changed file is copied also when the program itself is not linked again. Licences.txt is what
+# Licenses.txt was called before. An export takes along whatever lies in the folder, so one from an older build has to go.
 add_custom_target(player_files
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${folder}
+	COMMAND ${CMAKE_COMMAND} -E rm -f ${folder}/Licences.txt
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different "${files}" ${folder}
 	COMMENT "Copying what goes along with exported games" COMMAND_EXPAND_LISTS VERBATIM)
 add_dependencies(runtime player_files)
