@@ -15,7 +15,7 @@ EmbedFile(editor_core ${PROJECT_SOURCE_DIR}/engine/Fonts/Inter-Medium.ttf InterM
 EmbedFile(editor_core ${PROJECT_SOURCE_DIR}/engine/Fonts/Inter-SemiBold.ttf InterSemiBold)
 # Shaders that are made in the editor are compiled there, with the sources, the options and the compiler of the engine's.
 set(shaders ${PROJECT_SOURCE_DIR}/engine/Engine/Render/Shaders)
-foreach(name Common SharedTypes Scene Surface Lighting ProbeTypes Probes ShownSurface)
+foreach(name Common SharedTypes Scene Surface Lighting ProbeTypes Probes Reflect Clusters ShownSurface)
 	EmbedFile(editor_core ${shaders}/${name}.hlsli ${name})
 endforeach()
 EmbedFile(editor_core ${shaders}/Graph.hlsli GraphParts)

@@ -92,6 +92,7 @@ struct FeatureChain
 			{"depthClamp", &Core.features.depthClamp},
 			{"depthBiasClamp", &Core.features.depthBiasClamp},
 			{"fillModeNonSolid", &Core.features.fillModeNonSolid},
+			{"fragmentStoresAndAtomics", &Core.features.fragmentStoresAndAtomics},
 			{"imageCubeArray", &Core.features.imageCubeArray},
 			{"shaderImageGatherExtended", &Core.features.shaderImageGatherExtended},
 			{"shaderStorageImageExtendedFormats", &Core.features.shaderStorageImageExtendedFormats},

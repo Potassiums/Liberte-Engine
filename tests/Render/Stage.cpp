@@ -109,7 +109,8 @@ void Stage::Look(vec3 from, vec3 at, float fieldOfView)
 
 Image Stage::Picture(uvec2 size, RenderShow show)
 {
-	Result<Image> image = Renderer->Picture(GatherScene(*Scene, Renderer->Animations()), Eye, size, show);
+	Result<Image> image = Renderer->Picture(GatherScene(*Scene, Renderer->Animations()),
+		RenderView{.Eye = Eye, .Show = show, .Graphics = Graphics, .Dither = false}, size);
 	REQUIRE_MESSAGE(image.IsOk(), image.GetError().Describe());
 	return image.Take();
 }

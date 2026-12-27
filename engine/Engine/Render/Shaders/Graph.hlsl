@@ -22,6 +22,7 @@ void CutOutBy(ShaderPoint at)
 		discard;
 }
 
+[earlydepthstencil] // What is hidden writes nothing, also not beside the picture (Lighting.hlsli).
 float4 SurfacePixel(GraphDrawn input, bool isFront : SV_IsFrontFace) : SV_Target
 {
 	const ShaderPoint at = SeenPoint(input, isFront);

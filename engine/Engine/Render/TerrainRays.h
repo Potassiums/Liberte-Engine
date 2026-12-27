@@ -1,13 +1,16 @@
 #pragma once
-// The terrains of a scene for rays. What is drawn of them follows the eye; for rays that would change the light
-// whenever somebody looks around, so here it follows the boxes in which light bounces (Terrain/GroundMesh.h).
+// The terrains of a scene for rays (Terrain/GroundMesh.h). What is drawn of them follows the eye; for light that
+// bounces that would change it whenever somebody looks around, so there it follows the boxes in which it does. For the
+// shadows and the mirror images of a view it follows the eye here too, but by steps.
 #include "Engine/Render/ProbeGrid.h"
 #include "Engine/Render/RayScene.h"
 #include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/RenderScene.h"
 #include "Engine/Terrain/GroundMesh.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <map>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -16,6 +19,10 @@ namespace Engine
 
 // Where a ground has to be exact for this box, and how exact, however either is turned.
 std::vector<GroundPlace> PlacesOf(const ProbeGrid& box, const mat4& cellsFromWorld);
+// The same for what somebody sees in a picture that is `aspect` times as wide as high. `before`: what this said when
+// the ground was cut the last time, null for never.
+std::vector<GroundPlace> PlacesOf(
+	const RenderCamera& eye, float aspect, const GroundPlace* before, const PlacedGround& ground, vec2 cellSize);
 
 class TerrainRays
 {
@@ -27,6 +34,9 @@ public:
 
 	// Between the two of RenderAssets and those of the scene for rays. `boxes`: where probes send rays from.
 	void Add(const RenderScene& scene, std::span<const ProbeGrid> boxes, RenderAssets& assets, RayScene& rays);
+	// The same for what somebody sees.
+	void AddAround(
+		const RenderCamera& eye, float aspect, const RenderScene& scene, RenderAssets& assets, RayScene& rays);
 	// Before the end of the scene for rays: takes to the card what is new.
 	void Write(nvrhi::ICommandList* commands);
 	void Forget(); // Nobody asks for rays any more.
@@ -63,6 +73,8 @@ private:
 		std::vector<std::byte> Content;
 	};
 
+	template <class PlacesFor>
+	void AddAll(const RenderScene& scene, RenderAssets& assets, RayScene& rays, PlacesFor&& placesFor);
 	void Update(
 		Land& land, const std::shared_ptr<const Ground>& ground, vec2 cellSize, std::vector<GroundPlace> places);
 	nvrhi::BufferHandle Make(const char* name, std::vector<std::byte> content);

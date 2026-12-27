@@ -759,6 +759,7 @@ A sun: shines along -Z, everywhere alike.
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
 | `ShadowDistance` | number, 1 to 10000 m | No shadows farther from the camera than this. The shorter, the sharper they are |
+| `Size` | number, 0 to 90 degrees | How wide it is in the sky. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### EditableMesh
 
@@ -926,6 +927,7 @@ Shines in all directions.
 | `Range` | number, at least 0.01 m | It fades to nothing at this distance |
 | `CastsShadows` | boolean | Costs as much as six spot lights with shadows |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### PostEffects
 
@@ -1016,6 +1018,7 @@ Shines along -Z, in a cone.
 | `OuterAngle` | number, 0.1 to 89 degrees | From the middle to where nothing of it is left |
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### SpriteAnimator
 

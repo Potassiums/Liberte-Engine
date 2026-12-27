@@ -13,7 +13,7 @@ Texture2D<float> g_Noisy : register(t3, space0);
 [[vk::image_format("r32f")]] RWTexture2D<float> g_DistancesOut : register(u0, space0);
 [[vk::image_format("r8")]] RWTexture2D<float> g_Out : register(u1, space0);
 
-static const float Nothing = 1e6; // The distance of the sky.
+#include "SeenPlace.hlsli"
 
 [numthreads(8, 8, 1)] void DistanceMain(uint3 at : SV_DispatchThreadID)
 {
@@ -32,19 +32,6 @@ static const float Nothing = 1e6; // The distance of the sky.
 	g_Distances.GetDimensions(g_Push.Mip - 1, size.x, size.y, levels);
 	const uint2 from = min(at.xy * 2 + uint2(at.y & 1, at.x & 1), size - 1);
 	g_DistancesOut[at.xy] = g_Distances.Load(int3(from, g_Push.Mip - 1));
-}
-
-// In view space with depth going forward: right, down, ahead. That is how the picture lies.
-float3 PlaceAt(float2 pixel, float distance)
-{
-	const float2 clip = pixel * g_Frame.PixelSize * 2 - 1;
-	return float3(clip * g_Frame.ViewScale * (g_Frame.IsOrthographic ? 1.0 : distance), distance);
-}
-
-float3 NormalAt(uint2 pixel)
-{
-	const float3 normal = mul((float3x3)g_Frame.ViewFromWorld, UnpackNormal(g_Normals.Load(int3(pixel, 0))));
-	return float3(normal.x, -normal.y, -normal.z);
 }
 
 static const uint Planes = 3;

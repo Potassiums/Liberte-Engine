@@ -10,7 +10,7 @@ is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250
 | | Where | |
 |---|---|---|
 | `GlobalIllumination` | `Render/GlobalIllumination.h` | The component |
-| `RayScene` | `Render/RayScene.h`, `Rays.hlsli`, `RayTypes.hlsli` | The scene as rays meet it. Knows nothing of light or probes; milestone 10 uses it too |
+| `RayScene` | `Render/RayScene.h`, `Rays.hlsli`, `RayTypes.hlsli` | The scene as rays meet it. Knows nothing of light or probes; shadows and mirror images use it too (`RAYTRACING.md`) |
 | `AddThings` | `Render/SceneRays.h` | Puts the meshes of a `RenderScene` into it |
 | `TerrainRays`, `GroundCut` | `Render/TerrainRays.h`, `Terrain/GroundMesh.h` | The same for its terrains |
 | `MaterialPictures` | `Render/MaterialPictures.h`, `NodePicture.hlsl` | What materials made of nodes look like, for rays |
@@ -152,7 +152,7 @@ same buffers. Other attributes with the same positions are the same shape, and o
 | "Fit to Scene" | A box on an entity that cannot be moved, because there is more to it than the box, grows to both sides alike. Hills on the side where nothing stands may then reach out of its top, where one sees its edge. An entity of its own for the light has no such case |
 | Memory of the card | A card that has no room left for what rays need of the shapes ends the program: NVRHI does not say so in time |
 
-Mirror images of what is in the scene are for ray-traced reflections (milestone 10).
+Mirror images of what is in the scene are for ray-traced reflections (`RAYTRACING.md`).
 
 ## Tests
 

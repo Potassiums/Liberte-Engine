@@ -112,6 +112,7 @@ const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 	const auto looks = [](float height) { return 1 + 0.7f * std::exp(-std::max(height, 0.0f) / 7); };
 	moment.SunRadius = glm::radians(0.2666f) * atmosphere.SunSize * looks(at.SunHeight);
 	moment.MoonRadius = glm::radians(0.2590f) * atmosphere.MoonSize * looks(at.MoonHeight);
+	light.LightRadius = isSun ? moment.SunRadius : moment.MoonRadius;
 	moment.Starlight = std::clamp(gain / 4.5e4f, 0.0f, 1.0f);
 	moment.NightGlow = s_NightGlow * s_GlowInAir * drawn;
 	moment.Shown = shown * atmosphere.SunIntensity / 4;

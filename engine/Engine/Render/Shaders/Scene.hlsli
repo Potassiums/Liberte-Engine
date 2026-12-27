@@ -40,12 +40,14 @@ float3 TurnNormalToWorld(Instance instance, float3 normal)
 }
 
 // Of particles: seven bits for each colour, three for how often they are doubled, and eight for the opacity.
+float3 ColorOfTint(uint tint) // Its first 24 bits are enough.
+{
+	return (uint3(tint, tint >> 7, tint >> 14) & 127) / 127.0 * (1u << (tint >> 21 & 7));
+}
+
 float4 TintOf(Instance instance)
 {
-	if (instance.Tint == 0)
-		return 1;
-	const uint3 parts = uint3(instance.Tint, instance.Tint >> 7, instance.Tint >> 14) & 127;
-	return float4(parts / 127.0 * (1u << (instance.Tint >> 21 & 7)), (instance.Tint >> 24) / 255.0);
+	return instance.Tint == 0 ? 1 : float4(ColorOfTint(instance.Tint), (instance.Tint >> 24) / 255.0);
 }
 
 float2 PlaceUv(MaterialData material, float2 uv)

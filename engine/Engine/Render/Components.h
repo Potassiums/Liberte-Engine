@@ -48,6 +48,7 @@ struct DirectionalLight // Shines along -Z, everywhere.
 	bool CastsShadows = true;
 	float ShadowSoftness = 0.03f;
 	float ShadowDistance = 100;
+	float Size = 0.53f; // Degrees.
 };
 void Describe(StructBuilder<DirectionalLight>& type);
 
@@ -58,6 +59,7 @@ struct PointLight
 	float Range = 10;
 	bool CastsShadows = false;
 	float ShadowSoftness = 0.03f;
+	float Size = 0.1f; // Metres.
 };
 void Describe(StructBuilder<PointLight>& type);
 
@@ -70,6 +72,7 @@ struct SpotLight // Shines along -Z.
 	float OuterAngle = 30;
 	bool CastsShadows = true;
 	float ShadowSoftness = 0.03f;
+	float Size = 0.1f; // Metres.
 };
 void Describe(StructBuilder<SpotLight>& type);
 

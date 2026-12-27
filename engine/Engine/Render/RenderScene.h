@@ -89,6 +89,7 @@ struct RenderLight
 	bool CastsShadows = false;
 	float ShadowSoftness = 0;
 	float ShadowDistance = 0;
+	float Size = 0; // Its width: of a sun the angle in radians, of a lamp metres.
 };
 
 struct RenderBounces // A box in which light bounces.

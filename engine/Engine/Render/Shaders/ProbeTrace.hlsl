@@ -20,7 +20,6 @@ RWStructuredBuffer<uint2> g_Slots : register(u0); // PackLight, for each probe, 
 [[vk::image_format("r8")]] RWTexture3D<float> g_SightOut : register(u2);
 RWStructuredBuffer<float4> g_PlacesOut : register(u3);
 
-static const float Farthest = 1e5;
 static const float Brightest = 1e8;
 
 struct Probe
@@ -162,87 +161,13 @@ float3 TurnToSky(float3 direction)
 	return float3(dot(g_Push.SkyTurnX, direction), direction.y, dot(g_Push.SkyTurnZ, direction));
 }
 
-// All light that a place gets from suns and lamps, as if it were white and threw it in every direction.
-float3 LightOfLamps(RayPoint found, float3 from, float chance)
+// Of light from there, as if the place were white and threw it in every direction.
+float3 SentOn(RayPoint found, float3 toward)
 {
-	float3 light = 0;
-	for (uint i = 0; i < g_Push.SunCount; i++)
-	{
-		const float cosine = dot(found.Normal, -g_Lights[i].Direction);
-		if (cosine > 0 && (g_Lights[i].FirstShadow < 0 || DoesLightArrive(from, -g_Lights[i].Direction, Farthest)))
-			light += g_Lights[i].Color * cosine;
-	}
-	// The strongest ones ask whether anything is in their way, and of all the others only one, by chance.
-	static const uint Exact = 3;
-	uint strongest[Exact] = {NoTexture, NoTexture, NoTexture};
-	float3 theirs[Exact] = {(float3)0, (float3)0, (float3)0};
-	float strengths[Exact] = {0.0, 0.0, 0.0};
-	float all = 0;
-	uint chosen = NoTexture;
-	float3 chosenLight = 0;
-	float chosenStrength = 0;
-	for (uint j = g_Push.SunCount; j < g_Push.LightCount; j++)
-	{
-		const LightData lamp = g_Lights[j];
-		const float3 between = lamp.Position - found.Position;
-		const float squared = max(dot(between, between), 1e-4);
-		const float end = saturate(1 - Square(squared * lamp.InverseRangeSquared));
-		if (end <= 0)
-			continue;
-		const float3 toward = between / sqrt(squared);
-		float strength = end / squared * saturate(dot(found.Normal, toward));
-		if (lamp.Kind == LightIsSpot)
-			strength *= Square(saturate(dot(-toward, lamp.Direction) * lamp.ConeScale + lamp.ConeOffset));
-		if (strength <= 0)
-			continue;
-		float3 one = lamp.Color * strength;
-		if (lamp.FirstShadow < 0)
-		{
-			light += one;
-			continue;
-		}
-		uint number = j;
-		float bright = Luminance(one);
-		for (uint k = 0; k < Exact; k++)
-			if (bright > strengths[k])
-			{
-				const uint lastNumber = strongest[k];
-				const float3 lastLight = theirs[k];
-				const float lastBright = strengths[k];
-				strongest[k] = number;
-				theirs[k] = one;
-				strengths[k] = bright;
-				number = lastNumber;
-				one = lastLight;
-				bright = lastBright;
-			}
-		if (bright <= 0)
-			continue;
-		all += bright;
-		const float share = bright / all;
-		if (chance < share)
-		{
-			chosen = number;
-			chosenLight = one;
-			chosenStrength = bright;
-			chance /= share;
-		}
-		else
-			chance = (chance - share) / (1 - share);
-	}
-	for (uint l = 0; l <= Exact; l++)
-	{
-		const uint number = l < Exact ? strongest[l] : chosen;
-		if (number == NoTexture)
-			continue;
-		const float3 between = g_Lights[number].Position - from;
-		const float distance = length(between);
-		// Not quite to the end: a lamp may stand right on a floor.
-		if (DoesLightArrive(from, between / distance, max(distance - length(from - found.Position), 0)))
-			light += l < Exact ? theirs[l] : chosenLight * (all / chosenStrength);
-	}
-	return light;
+	return saturate(dot(found.Normal, toward));
 }
+#define ExactLamps 3
+#include "LampsForRays.hlsli"
 
 // What the probes knew after the last round, and the sky where there are none.
 float3 LightAround(float3 position, float3 normal, float3 flatNormal)
@@ -286,11 +211,9 @@ float4 LightAlong(Probe probe, float3 from, uint index)
 		return 0; // From behind there is nothing to see of it.
 	const float width = hit.Distance * 0.15; // Of a ray among 512 that share the sphere.
 	const RayPoint found = ReadPoint(hit, from, direction, width);
-	const float3 size = abs(found.Position);
-	// Far from the middle of the world places are known less exactly.
-	const float3 lifted = found.Position + found.FlatNormal * (1e-3 + 1e-5 * max(size.x, max(size.y, size.z)));
+	const float3 lifted = found.Position + found.FlatNormal * LeastLift(found.Position);
 	const float chance = frac(PointOf(index, probe.Own).x * 61.8033988749895 + probe.Own * 0.61803398875);
-	const float3 arriving = LightOfLamps(found, lifted, chance) / Pi +
+	const float3 arriving = LightOfLamps(found, lifted, chance, g_Push.SunCount, g_Push.LightCount) / Pi +
 							LightAround(found.Position, found.Normal, found.FlatNormal);
 	return float4(clamp(found.Emission + arriving * SentBack(found), 0, Brightest), 0);
 }

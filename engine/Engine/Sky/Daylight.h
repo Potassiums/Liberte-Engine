@@ -16,6 +16,7 @@ struct Daylight
 	// The one of them that lights the scene and casts shadows. While one takes over from the other there is none.
 	vec3 ToLight{0, 1, 0};
 	vec3 Light{0.0f};
+	float LightRadius = 0; // Radians.
 	// The eye's work: how many times brighter it all is than it would be if noon were always the measure.
 	float Gain = 1;
 	// The sky's pictures are made as for an Adaptation of 1, because a real night would be too dark for their numbers.

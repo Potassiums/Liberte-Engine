@@ -122,6 +122,7 @@ float3 GroundForProbes(ProbeVolume volume)
 	return TerrainToWorld(terrain, float3(s_Place.x, height, s_Place.y));
 }
 
+[earlydepthstencil] // What is hidden writes nothing, also not beside the picture (Lighting.hlsli).
 float4 GroundPixel(Drawn input) : SV_Target
 {
 	s_Terrain = input.Terrain;
