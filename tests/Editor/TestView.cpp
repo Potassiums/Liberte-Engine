@@ -497,6 +497,16 @@ TEST_CASE_FIXTURE(ViewFixture, "Entities are placed in the world, each in its ow
 	Run("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [1, 0, 0]}], "InWorld": false})", {child}));
 	CHECK_EQ(Get<Transform>(child).Position, vec3(1, 0, 0));
 
+	// One that is mirrored turns no further than it is told to.
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "Transform", "Values":
+			{"Rotation": [10, 20, 30], "Scale": [1, -3, 1]}})",
+							 {child}));
+	const quat turned = Get<Transform>(child).Rotation;
+	Run("Entity.Place",
+		With(R"({"Entities": [{"Entity": $1, "Rotation": )" + WriteJson(ToJson(InWorld(child, "Degrees"))) + "}]}",
+			{child}));
+	CHECK_GT(std::abs(glm::dot(Get<Transform>(child).Rotation, turned)), 1 - 1e-6f);
+
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [1, 0]}]})", {child})),
 		"Entity.Place.Entities.Position has to be a list of 3 numbers, not a list of 2");
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1}, {"Entity": $1}]})", {child})),

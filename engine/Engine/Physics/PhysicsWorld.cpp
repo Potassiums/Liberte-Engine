@@ -258,15 +258,6 @@ vec3 MiddleOf(const PlacedShape& shape)
 	return shape.Position + shape.Rotation * FromJolt(shape.Shape->GetCenterOfMass());
 }
 
-// Which way is up from a place on the ground, with a length of 1. PlacedGround::NormalAt first looks for the ground
-// straight below or above in the world, and where that is turned far, that is another place.
-vec3 UpFrom(const PlacedGround& ground, const vec3& place)
-{
-	const vec3 inCells(ground.CellsFromWorld * vec4(place, 1));
-	const vec2 at = glm::clamp(vec2(inCells.x, inCells.z), vec2(0), vec2(ground.Cells->Cells()));
-	const vec2 slope = ground.Cells->SlopeAt(at).value_or(vec2(0));
-	return glm::normalize(glm::transpose(mat3(ground.CellsFromWorld)) * vec3(-slope.x, 1, -slope.y));
-}
 // How far a shape reaches down from its middle.
 float ReachOf(const JPH::Shape& shape, const quat& rotation, const vec3& up)
 {
@@ -1713,7 +1704,7 @@ float PhysicsWorld::Bodies::LiftOf(Thing& thing, const Part& ground, const Place
 			continue;
 		// As high above the ground as it was, so that what lay on each other does so still. Where that has become
 		// steeper this may be too little: it must not reach into it. Beside a cliff that counts only up to 60 degrees.
-		const vec3 up = UpFrom(now, middle - axis * height);
+		const vec3 up = now.NormalOn(middle - axis * height);
 		const float reach = ReachOf(*part->Solid.Shape, place.Rotation * part->Solid.Rotation, up);
 		const float least = reach / std::max(glm::dot(up, axis / size), 0.5f);
 		lift = std::max(lift, std::max(before * size, least) - height * size);
@@ -1853,7 +1844,7 @@ void PhysicsWorld::Bodies::PutBack()
 			continue;
 		const vec3 axis(ground.WorldFromCells[1]);
 		const vec3 at = hit ? hit->Place : middle - axis * *height; // It was exactly on it.
-		const vec3 up = UpFrom(ground, at);
+		const vec3 up = ground.NormalOn(at);
 		const JPH::Body& solid = *above.What->Whole->Solid;
 		const PlacedShape& shape = above.What->Solid;
 		const float reach = ReachOf(*shape.Shape, FromJolt(solid.GetRotation()) * shape.Rotation, up);

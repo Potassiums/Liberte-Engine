@@ -101,17 +101,17 @@ Result<GreyImage> ReadHeightPicture(const std::filesystem::path& path, const Hei
 	return picture;
 }
 
-ivec2 CellsFor(const GreyImage& picture)
+ivec2 CellsFor(uvec2 pixels)
 {
 	// Heights lie at the corners of cells, of which there is one more. Many pictures leave that one out.
-	const double longest = std::max(picture.Width, picture.Height) - 1.0;
+	const double longest = std::max(std::max(pixels.x, pixels.y) - 1.0, 1.0);
 	const double scale = std::min(1.0, Ground::MostBlocks * Ground::BlockCells / longest);
-	const auto cells = [&](uint32_t pixels)
+	const auto cells = [&](uint32_t side)
 	{
-		const long blocks = std::lround((pixels - 1.0) * scale / Ground::BlockCells);
+		const long blocks = std::lround((side - 1.0) * scale / Ground::BlockCells);
 		return std::max(static_cast<int>(blocks), 1) * Ground::BlockCells;
 	};
-	return {cells(picture.Width), cells(picture.Height)};
+	return {cells(pixels.x), cells(pixels.y)};
 }
 
 HeightGrid HeightsOf(const GreyImage& picture, float lowest, float highest, ivec2 cells, bool flipsZ)

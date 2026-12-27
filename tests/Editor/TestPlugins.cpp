@@ -492,7 +492,7 @@ return Lifter)"));
 
 	Use(s_Buoys, false);
 	CHECK(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no 'example.buoys'"));
-	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "Raise"));
+	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "example.buoys"));
 }
 
 TEST_CASE_FIXTURE(PluginFixture, "A plugin plays sounds, and asks whether they are over")

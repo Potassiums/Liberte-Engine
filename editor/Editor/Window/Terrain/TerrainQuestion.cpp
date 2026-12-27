@@ -1,5 +1,6 @@
 #include "Editor/Window/Terrain/TerrainQuestion.h"
 
+#include "Editor/Terrain/HeightPicture.h"
 #include "Editor/Window/Terrain/TerrainTools.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Core/File.h"
@@ -38,12 +39,6 @@ constexpr const char* s_Sides[] = {"West", "East", "North", "South"};
 std::string SizeText(ivec2 cells, double spacing)
 {
 	return std::format("{:g} \xC3\x97 {:g} m", cells.x * spacing, cells.y * spacing);
-}
-
-int BlocksOf(uint32_t pixels)
-{
-	const double blocks = std::round(double(pixels) / Ground::BlockCells);
-	return static_cast<int>(std::clamp(blocks, 1.0, double(Ground::MostBlocks)));
 }
 
 } // namespace
@@ -108,7 +103,7 @@ void TerrainQuestion::MeasureFile(const Workspace& workspace)
 					 width = m_Form.RawWidth > 0 ? double(m_Form.RawWidth) : std::round(std::sqrt(samples)),
 					 height = samples / width;
 		if (height == std::round(height) && std::max(width, height) < 1e6)
-			m_FileCells = ivec2(BlocksOf(uint32_t(width)), BlocksOf(uint32_t(height))) * Ground::BlockCells;
+			m_FileCells = CellsFor(uvec2(width, height));
 		return;
 	}
 	std::array<unsigned char, 24> head{};
@@ -122,7 +117,7 @@ void TerrainQuestion::MeasureFile(const Workspace& workspace)
 		return uint32_t(head[at]) << 24 | uint32_t(head[at + 1]) << 16 | uint32_t(head[at + 2]) << 8 |
 			   uint32_t(head[at + 3]);
 	};
-	m_FileCells = ivec2(BlocksOf(number(16)), BlocksOf(number(20))) * Ground::BlockCells;
+	m_FileCells = CellsFor(uvec2(number(16), number(20)));
 }
 
 void TerrainQuestion::DrawImport(Workspace& workspace)

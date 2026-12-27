@@ -16,7 +16,11 @@ Result<GreyImage> ReadHeightPicture(const std::filesystem::path& path, const Hei
 
 // How many cells a terrain gets to show as much as there is in it. A picture that is larger than a terrain can be keeps
 // its form.
-ivec2 CellsFor(const GreyImage& picture);
+ivec2 CellsFor(uvec2 pixels);
+inline ivec2 CellsFor(const GreyImage& picture)
+{
+	return CellsFor(uvec2(picture.Width, picture.Height));
+}
 
 // Its heights between those of black and white for so many cells, from edge to edge. If it has more pixels than that,
 // each height is a mean of those around it.

@@ -357,7 +357,9 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments, Animation
 			const mat4 toLocal = glm::inverse(toWorld);
 			place.Position = vec3(toLocal * vec4(place.Position, 1));
 			const quat turn = place.Rotation * glm::conjugate(before.Rotation);
-			place.Rotation = FromMatrix(toLocal * glm::mat4_cast(turn) * mat4(mat3(matrix))).Rotation;
+			// A mirrored matrix does not say along which axis, so what comes out of two of them is only compared.
+			const quat now = FromMatrix(toLocal * glm::mat4_cast(turn) * mat4(mat3(matrix))).Rotation;
+			place.Rotation = now * glm::conjugate(FromMatrix(LocalMatrix(local)).Rotation) * local.Rotation;
 			for (int axis = 0; axis < 3; axis++)
 				place.Scale[axis] = before.Scale[axis] != 0
 										? local.Scale[axis] * (place.Scale[axis] / before.Scale[axis])

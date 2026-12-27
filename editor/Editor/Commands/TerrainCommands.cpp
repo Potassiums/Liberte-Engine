@@ -806,6 +806,8 @@ Result<Json> SetHeights(Session& session, EditContext& edit, const SetHeightsArg
 	const Result<Target> target = FindTarget(session, edit, arguments.Entity);
 	if (!target)
 		return target.GetError();
+	if (const Result<void> good = CheckNoWall(edit, *target); !good)
+		return good.GetError();
 	const size_t count = arguments.Heights.size();
 	if (count > s_MostHeights)
 		return Error{std::format("{} heights are more than the {} that can be set at once. Fewer of them are stretched "

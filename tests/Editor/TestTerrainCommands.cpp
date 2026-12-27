@@ -348,6 +348,9 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain that stands like a wall cannot be b
 		"world. Turn it so that it lies";
 	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1, "Height": 3})", {entity}), said);
 	CHECK_EQ(Refusal("Terrain.Import", R"({"Entity": $1, "File": "Hills.png"})", {entity}), said);
+	CHECK_EQ(Refusal("Terrain.SetHeights",
+				 R"({"Entity": $1, "From": [-9, 0, -9], "To": [9, 0, 9], "Columns": 1, "Heights": [5]})", {entity}),
+		said);
 	for (const char* tool : {"Flatten", "Ramp"})
 		CHECK_EQ(
 			Refusal("Terrain.Sculpt",

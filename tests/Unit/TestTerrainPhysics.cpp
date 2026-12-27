@@ -422,10 +422,11 @@ TEST_CASE_FIXTURE(Grounded, "How the ground holds comes from what is painted the
 		return crate;
 	};
 	const Entity held = put(-10), slides = put(10), other = put(-40);
+	const vec3 start = At(held);
 	Step(120);
-	CHECK_EQ(At(held).x, doctest::Approx(20).epsilon(0.003));
+	CHECK_LT(glm::distance(At(held), start), 0.001f);
 	// g sin(17°) t² / 2 along the slope.
-	CHECK_EQ(20 - At(slides).x, doctest::Approx(9.81 * rise / (1 + rise * rise) * 2).epsilon(0.05));
+	CHECK_EQ(start.x - At(slides).x, doctest::Approx(9.81 * rise / (1 + rise * rise) * 2).epsilon(0.03));
 	Step(180);
 	REQUIRE(BodyOf(held).IsAsleep);
 	REQUIRE(BodyOf(other).IsAsleep);
