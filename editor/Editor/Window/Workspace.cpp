@@ -156,7 +156,7 @@ constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"BrightestExposure", "Max Exposure"},
 	{"CanTurn", "Can Rotate"},
 	{"CastsShadows", "Cast Shadows"},
-	{"ChosenColor", "Highlighted Colour"},
+	{"ChosenColor", "Highlighted Color"},
 	{"ChosenFrame", "Highlighted Frame"},
 	{"ChosenScale", "Highlighted Scale"},
 	{"Collides", "Enable Collision"},
@@ -175,7 +175,7 @@ constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"Live", "Real-Time"},
 	{"LooksAhead", "Align to Velocity"},
 	{"Metalness", "Metallic"},
-	{"MiddleColumn", "Stretch Centre"},
+	{"MiddleColumn", "Stretch Center"},
 	{"MiddleRow", "Stretch Middle"},
 	{"MoonBehind", "Moon Angle"},
 	{"Most", "Max"},
@@ -227,10 +227,8 @@ std::string WordsOf(std::string_view name)
 			words += ' ';
 		words += name[i];
 	}
-	for (const auto& [plain, british] :
-		{std::pair("Color", "Colour"), {"Center", "Centre"}, {"Gray", "Grey"}, {"Meter", "Metre"}})
-		for (size_t at = words.find(plain); at != std::string::npos; at = words.find(plain, at + 1))
-			words.replace(at, std::string_view(plain).size(), british);
+	for (size_t at = words.find("Metre"); at != std::string::npos; at = words.find("Metre", at + 1))
+		words.replace(at, 5, "Meter");
 	return words;
 }
 

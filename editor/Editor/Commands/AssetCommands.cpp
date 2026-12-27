@@ -588,7 +588,7 @@ void AddAssetCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<ReadArguments>(
 		{"Asset.Read", "Read assets",
 			"Returns everything about assets: Values, which Asset.Set changes; the parts of a file; and Facts, such as "
-			"the size of an image in pixels, the bounding box of a model in metres or the joints of a skeleton. "
+			"the size of an image in pixels, the bounding box of a model in meters or the joints of a skeleton. "
 			"Problem is the reason why an asset cannot be read. Animation.Read returns the keys of an animation."},
 		[&](const ReadArguments& arguments) { return ReadAssets(session.Assets(), arguments); });
 	commands.AddQuery<NoArguments>({"Asset.Kinds", "Asset types",

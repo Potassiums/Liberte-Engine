@@ -163,7 +163,7 @@ void Describe(EnumBuilder<ParticleFacing>& type)
 	type.Name("ParticleFacing");
 	type.Value("Camera", ParticleFacing::Camera);
 	type.Value("Velocity", ParticleFacing::Velocity,
-		"Aligned with its direction of flight, and rotated towards the camera around it");
+		"Aligned with its direction of flight, and rotated toward the camera around it");
 	type.Value("Ground", ParticleFacing::Ground, "Horizontal: shock waves, puddles");
 }
 
@@ -175,7 +175,7 @@ void Describe(StructBuilder<ParticleLook>& type)
 		{.Note = "None: a soft round dot", .AssetKind = "Texture", .GoesWith = "Kind: Sprite"});
 	type.Field("Blend", &ParticleLook::Blend, {.GoesWith = "Kind: Sprite"});
 	type.Field("IsLit", &ParticleLook::IsLit,
-		{.Note = "Whether the lights of the scene affect it, as if it were round. If not, it keeps its own colour",
+		{.Note = "Whether the lights of the scene affect it, as if it were round. If not, it keeps its own color",
 			.GoesWith = "Kind: Sprite"});
 	type.Field("Facing", &ParticleLook::Facing, {.GoesWith = "Kind: Sprite"});
 	type.Field("Proportions", &ParticleLook::Proportions,
@@ -232,7 +232,7 @@ void Describe(StructBuilder<ParticleEmitter>& type)
 	type.Field("Loops", &ParticleEmitter::Loops, {.Note = "Starts again whenever its Duration is over"});
 	type.Field("Rate", &ParticleEmitter::Rate, {.Note = "Particles per second"});
 	type.Field("RatePerMetre", &ParticleEmitter::RatePerMetre,
-		{.Note = "Extra particles for each metre that the source moves, for trails", .Min = 0});
+		{.Note = "Extra particles for each meter that the source moves, for trails", .Min = 0});
 	type.Field("Bursts", &ParticleEmitter::Bursts, {.Note = "Many particles at once"});
 	type.Field("MostParticles", &ParticleEmitter::MostParticles,
 		{.Note = "The maximum number of particles at the same time; when there are more, the oldest are removed. 0: as "

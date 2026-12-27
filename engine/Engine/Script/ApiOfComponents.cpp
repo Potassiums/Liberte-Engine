@@ -270,7 +270,7 @@ void AddComponentApi(ApiBuilder& api)
 		"positions.",
 		[](PartOf<Joint> self) { return self->IsBroken; },
 		[](PartOf<Joint> self, bool isBroken) { self->IsBroken = isBroken; });
-	api.Field("Travel", "How far it has rotated or moved, in degrees or metres. For Distance: its length.",
+	api.Field("Travel", "How far it has rotated or moved, in degrees or meters. For Distance: its length.",
 		[](PartOf<Joint> self) { return self->Travel; });
 	api.Field("Force", "The force it holds with, in N.", [](PartOf<Joint> self) { return self->Force; });
 	api.Field("Torque", "The torque it holds with, in N m.", [](PartOf<Joint> self) { return self->Torque; });

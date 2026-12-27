@@ -19,7 +19,7 @@ using Look = ShaderSocket::FieldLook;
 using Source = ShaderSocket::Source;
 constexpr vec3 s_Black(0), s_White(1), s_Half(0.5f), s_Light(0.6f);
 
-// "Base Colour" is called BaseColor in files and commands, as everything there is in the spelling of the code.
+// "Base Color" is called BaseColor in files and commands.
 std::string NameOfTitle(std::string_view title)
 {
 	std::string name;
@@ -31,10 +31,6 @@ std::string NameOfTitle(std::string_view title)
 			name += isFirst ? static_cast<char>(std::toupper(letter)) : c;
 		isFirst = !std::isalnum(letter);
 	}
-	for (const auto& [british, plain] : {std::pair<std::string_view, std::string_view>{"Colour", "Color"},
-			 {"Normalise", "Normalize"}, {"Grey", "Gray"}})
-		for (size_t at = 0; (at = name.find(british, at)) != std::string::npos; at += plain.size())
-			name.replace(at, british.size(), plain);
 	return name;
 }
 
@@ -133,12 +129,12 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Family = F::Output,
 		.Note = "The look of the surface. Transparency, cutouts and two-sided rendering are set in the material itself",
 		.Width = 226,
-		.Inputs = {Color("Base Colour", s_Light), Share("Metallic", 0),
-			Share("Roughness", 0.5f, "0: smooth like a mirror; 1: matt"),
+		.Inputs = {Color("Base Color", s_Light), Share("Metallic", 0),
+			Share("Roughness", 0.5f, "0: smooth like a mirror; 1: matte"),
 			Share("Alpha", 1, "Used if the material's Mode is Cutout or Transparent"),
 			InGroup(1, Along("Normal", Source::Surface)),
 			InGroup(1, Share("Ambient Occlusion", 1, "How much of the surrounding light reaches it")),
-			InGroup(2, Color("Emission Colour", s_White)), InGroup(2, Number("Emission Strength", 0, 0, 1000))},
+			InGroup(2, Color("Emission Color", s_White)), InGroup(2, Number("Emission Strength", 0, 0, 1000))},
 		.Groups = {"Normal and Occlusion", "Emission"}});
 
 	add({.Kind = K::TextureCoordinate,
@@ -146,15 +142,14 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Family = F::Input,
 		.Note = "Coordinates of a point on the object or in the world",
 		.Outputs = {Gives("UV", vector, "With the material's Tiling, Offset and Turn"), Gives("Second UV", vector),
-			Gives("Object", vector, "In metres, in the mesh's local space"),
-			Gives("World", vector, "In metres, in the scene")}});
+			Gives("Object", vector, "In meters, in the mesh's local space"),
+			Gives("World", vector, "In meters, in the scene")}});
 	add({.Kind = K::VertexColor,
-		.Title = "Vertex Colour",
+		.Title = "Vertex Color",
 		.Family = F::Input,
-		.Note =
-			"The colours painted on the mesh's vertices, white if there are none. For a particle also its own colour",
+		.Note = "The colors painted on the mesh's vertices, white if there are none. For a particle also its own color",
 		.Width = 150,
-		.Outputs = {Gives("Colour", color), Gives("Alpha", value)}});
+		.Outputs = {Gives("Color", color), Gives("Alpha", value)}});
 	add({.Kind = K::Geometry,
 		.Title = "Geometry",
 		.Family = F::Input,
@@ -182,7 +177,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Family = F::Input,
 		.Width = 160,
 		.Outputs = {
-			Gives("View Vector", vector, "From the eye to the surface"), Gives("View Distance", value, "In metres")}});
+			Gives("View Vector", vector, "From the eye to the surface"), Gives("View Distance", value, "In meters")}});
 	add({.Kind = K::ObjectInfo,
 		.Title = "Object Info",
 		.Family = F::Input,
@@ -194,7 +189,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Note = "The values set in the material itself, so that several materials can share these nodes and still look "
 				"different",
 		.Width = 160,
-		.Outputs = {Gives("Colour", color), Gives("Alpha", value), Gives("Metallic", value), Gives("Roughness", value),
+		.Outputs = {Gives("Color", color), Gives("Alpha", value), Gives("Metallic", value), Gives("Roughness", value),
 			Gives("Emission", color, "Multiplied by its strength")}});
 	add({.Kind = K::Value,
 		.Title = "Value",
@@ -203,11 +198,11 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Inputs = {WithoutPin(Number("Value", 0.5f))},
 		.Outputs = {Gives("Value", value)}});
 	add({.Kind = K::Color,
-		.Title = "Colour",
+		.Title = "Color",
 		.Family = F::Input,
 		.Width = 170,
-		.Inputs = {WithoutPin(Color("Colour", s_Half))},
-		.Outputs = {Gives("Colour", color)}});
+		.Inputs = {WithoutPin(Color("Color", s_Half))},
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::Vector,
 		.Title = "Vector",
 		.Family = F::Input,
@@ -221,26 +216,26 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Note = "An image from the project. Filtering and repetition are set in the asset itself",
 		.Width = 196,
 		.Inputs = {alongUv},
-		.Outputs = {Gives("Colour", color), Gives("Alpha", value)},
-		.Choices = {Choice("Meaning", {"Colour", "Data"})},
+		.Outputs = {Gives("Color", color), Gives("Alpha", value)},
+		.Choices = {Choice("Meaning", {"Color", "Data"})},
 		.HasImage = true});
 	add({.Kind = K::NoiseTexture,
 		.Title = "Noise Texture",
 		.Family = F::Texture,
 		.Inputs = {alongUv, Number("Scale", 5, 0, 0, 0.1), Number("Detail", 2, 0, 8, 0.1), Share("Roughness", 0.5f),
 			Number("Distortion", 0)},
-		.Outputs = {Gives("Factor", value), Gives("Colour", color)}});
+		.Outputs = {Gives("Factor", value), Gives("Color", color)}});
 	add({.Kind = K::VoronoiTexture,
 		.Title = "Voronoi Texture",
 		.Family = F::Texture,
 		.Inputs = {alongUv, Number("Scale", 5, 0, 0, 0.1), Share("Randomness", 1)},
-		.Outputs = {Gives("Distance", value), Gives("Colour", color, "A random value for each cell")},
+		.Outputs = {Gives("Distance", value), Gives("Color", color, "A random value for each cell")},
 		.Choices = {Choice("Feature", {"Cells", "Edges"}), Choice("Space", {"Flat", "Solid"})}});
 	add({.Kind = K::CheckerTexture,
 		.Title = "Checker Texture",
 		.Family = F::Texture,
-		.Inputs = {alongUv, Color("Colour 1", s_Light), Color("Colour 2", vec3(0.03f)), Number("Scale", 5, 0, 0, 0.1)},
-		.Outputs = {Gives("Colour", color), Gives("Factor", value)}});
+		.Inputs = {alongUv, Color("Color 1", s_Light), Color("Color 2", vec3(0.03f)), Number("Scale", 5, 0, 0, 0.1)},
+		.Outputs = {Gives("Color", color), Gives("Factor", value)}});
 	add({.Kind = K::GradientTexture,
 		.Title = "Gradient Texture",
 		.Family = F::Texture,
@@ -258,60 +253,60 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Title = "Mix",
 		.Family = F::Color,
 		.Inputs = {Share("Factor", 0.5f), Color("A", s_Half), Color("B", s_Half)},
-		.Outputs = {Gives("Colour", color)},
+		.Outputs = {Gives("Color", color)},
 		.Choices = {Choice("Blend", {"Mix", "Multiply", "Add", "Subtract", "Soft Light", "Screen", "Overlay", "Darken",
-										"Lighten", "Colour Dodge", "Colour Burn", "Difference", "Divide"})},
+										"Lighten", "Color Dodge", "Color Burn", "Difference", "Divide"})},
 		.Switches = {Switch("Clamp"), Switch("As on Screen")}});
 	add({.Kind = K::HueSaturation,
 		.Title = "Hue and Saturation",
 		.Family = F::Color,
 		.Width = 186,
 		.Inputs = {Share("Hue", 0.5f, "0.5 leaves it unchanged"), Number("Saturation", 1, 0, 2),
-			Number("Brightness", 1, 0, 2), Share("Factor", 1), Color("Colour", s_Light)},
-		.Outputs = {Gives("Colour", color)}});
+			Number("Brightness", 1, 0, 2), Share("Factor", 1), Color("Color", s_Light)},
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::BrightnessContrast,
 		.Title = "Brightness and Contrast",
 		.Family = F::Color,
 		.Width = 196,
-		.Inputs = {Color("Colour", s_Light), Number("Brightness", 0), Number("Contrast", 0)},
-		.Outputs = {Gives("Colour", color)}});
+		.Inputs = {Color("Color", s_Light), Number("Brightness", 0), Number("Contrast", 0)},
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::Invert,
-		.Title = "Invert Colour",
+		.Title = "Invert Color",
 		.Family = F::Color,
 		.Width = 160,
-		.Inputs = {Share("Factor", 1), Color("Colour", s_Black)},
-		.Outputs = {Gives("Colour", color)}});
+		.Inputs = {Share("Factor", 1), Color("Color", s_Black)},
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::Gamma,
 		.Title = "Gamma",
 		.Family = F::Color,
 		.Width = 150,
-		.Inputs = {Color("Colour", s_White), Number("Gamma", 1, 0.001, 10)},
-		.Outputs = {Gives("Colour", color)}});
+		.Inputs = {Color("Color", s_White), Number("Gamma", 1, 0.001, 10)},
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::ColorRamp,
-		.Title = "Colour Ramp",
+		.Title = "Color Ramp",
 		.Family = F::Color,
 		.Width = 236,
 		.Inputs = {Share("Factor", 0.5f)},
-		.Outputs = {Gives("Colour", color), Gives("Alpha", value)},
+		.Outputs = {Gives("Color", color), Gives("Alpha", value)},
 		.Choices = {Choice("Between", {"Linear", "Eased", "Constant"})},
 		.HasStops = true});
 	add({.Kind = K::ToGray,
-		.Title = "Colour to Grey",
+		.Title = "Color to Gray",
 		.Family = F::Color,
 		.Width = 140,
-		.Inputs = {Color("Colour", s_Half)},
+		.Inputs = {Color("Color", s_Half)},
 		.Outputs = {Gives("Value", value)}});
 	add({.Kind = K::CombineColor,
-		.Title = "Combine Colour",
+		.Title = "Combine Color",
 		.Family = F::Color,
 		.Width = 150,
 		.Inputs = {Share("Red", 0), Share("Green", 0), Share("Blue", 0)},
-		.Outputs = {Gives("Colour", color)}});
+		.Outputs = {Gives("Color", color)}});
 	add({.Kind = K::SeparateColor,
-		.Title = "Separate Colour",
+		.Title = "Separate Color",
 		.Family = F::Color,
 		.Width = 150,
-		.Inputs = {Color("Colour", s_Light)},
+		.Inputs = {Color("Color", s_Light)},
 		.Outputs = {Gives("Red", value), Gives("Green", value), Gives("Blue", value)}});
 
 	add({.Kind = K::NormalMap,
@@ -347,14 +342,14 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Inputs = {alongUv, Vector("Speed", vec3(0.1f, 0, 0))},
 		.Outputs = {Gives("Vector", vector)}});
 	add({.Kind = K::VectorMath,
-		.Title = "Vector Maths",
+		.Title = "Vector Math",
 		.Family = F::Vector,
 		.Width = 200,
 		.Inputs = {Vector("A", s_Black), Vector("B", s_Black), Number("Scale", 1)},
 		.Outputs = {Gives("Vector", vector), Gives("Value", value)},
 		.Choices = {Choice("Operation",
 			{"Add", "Subtract", "Multiply", "Divide", "Scale", "Cross Product", "Dot Product", "Distance", "Length",
-				"Normalise", "Reflect", "Absolute", "Minimum", "Maximum", "Fraction", "Floor", "Sine"})}});
+				"Normalize", "Reflect", "Absolute", "Minimum", "Maximum", "Fraction", "Floor", "Sine"})}});
 	add({.Kind = K::CombineXyz,
 		.Title = "Combine XYZ",
 		.Family = F::Vector,
@@ -369,7 +364,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Outputs = {Gives("X", value), Gives("Y", value), Gives("Z", value)}});
 
 	add({.Kind = K::Math,
-		.Title = "Maths",
+		.Title = "Math",
 		.Family = F::Math,
 		.Width = 160,
 		.Inputs = {Number("A", 0.5f), Number("B", 0.5f), Number("C", 0.5f)},
@@ -420,7 +415,7 @@ bool IsFinite(const Json& value)
 
 const char* TitleOf(ShaderFamily family)
 {
-	constexpr const char* titles[] = {"Output", "Input", "Texture", "Colour", "Vector", "Maths"};
+	constexpr const char* titles[] = {"Output", "Input", "Texture", "Color", "Vector", "Math"};
 	return titles[static_cast<size_t>(family)];
 }
 

@@ -56,18 +56,18 @@ vec3 DirectionOf(const vec3& vector)
 
 void AddMathApi(ApiBuilder& api)
 {
-	api.Globals("These do not belong to a table. Vectors and colours are values like numbers: they are never changed, "
+	api.Globals("These do not belong to a table. Vectors and colors are values like numbers: they are never changed, "
 				"only replaced");
 	api.Function("Vec2", {"x", "y"}, "Two numbers. Vec2(1) is Vec2(1, 1), Vec2() is Vec2(0, 0).",
 		[](std::optional<float> x, std::optional<float> y) { return vec2(MakeVector<2>({x, y}).Value); });
-	api.Function("Vec3", {"x", "y", "z"}, "Three numbers: a position or a direction. +y is up, -z is forwards.",
+	api.Function("Vec3", {"x", "y", "z"}, "Three numbers: a position or a direction. +y is up, -z is forward.",
 		[](std::optional<float> x, std::optional<float> y, std::optional<float> z)
 		{ return vec3(MakeVector<3>({x, y, z}).Value); });
 	api.Function("Vec4", {"x", "y", "z", "w"}, "Four numbers.",
 		[](std::optional<float> x, std::optional<float> y, std::optional<float> z, std::optional<float> w)
 		{ return MakeVector<4>({x, y, z, w}).Value; });
 	api.Function("Color", {"r", "g", "b", "a"},
-		"Linear red, green and blue from 0 to 1, and optionally opacity: a Vec3 or a Vec4 that is shown as a colour in "
+		"Linear red, green and blue from 0 to 1, and optionally opacity: a Vec3 or a Vec4 that is shown as a color in "
 		"Details.",
 		[](float r, float g, float b, std::optional<float> a)
 		{
@@ -127,7 +127,7 @@ void AddMathApi(ApiBuilder& api)
 			ExpectSame(*self, *other);
 			return Like(*self, glm::mix(self->Value, other->Value, share));
 		});
-	api.Function("Towards", {"other", "step"}, "Moves by this distance towards the other, but not beyond it.",
+	api.Function("Towards", {"other", "step"}, "Moves by this distance toward the other, but not beyond it.",
 		[](LuaVector* self, LuaVector* other, float step)
 		{
 			ExpectSame(*self, *other);
@@ -153,7 +153,7 @@ void AddMathApi(ApiBuilder& api)
 			const vec3 direction = DirectionOf(axis);
 			return direction == vec3(0.0f) ? quat(1, 0, 0, 0) : glm::angleAxis(glm::radians(degrees), direction);
 		});
-	api.Static("Look", {"direction"}, "Creates a rotation that points forwards, -z, in this direction.",
+	api.Static("Look", {"direction"}, "Creates a rotation that points forward, -z, in this direction.",
 		[](const vec3& direction)
 		{ return DirectionOf(direction) == vec3(0.0f) ? quat(1, 0, 0, 0) : LookRotation(direction); });
 	api.Function("ToDegrees", {}, "The three angles, in the same format as for Rotation.Degrees.",
@@ -164,7 +164,7 @@ void AddMathApi(ApiBuilder& api)
 	api.Function("Mix", {"other", "share"},
 		"Interpolates between the two the shortest way: 0 is this one, 1 the other.",
 		[](const quat& self, const quat& other, float share) { return MixRotations(self, other, share); });
-	api.Function("Towards", {"other", "degrees"}, "Rotates by this angle towards the other, but not beyond it.",
+	api.Function("Towards", {"other", "degrees"}, "Rotates by this angle toward the other, but not beyond it.",
 		[](const quat& self, const quat& other, float degrees)
 		{
 			const float between = glm::degrees(2 * std::acos(std::min(std::abs(glm::dot(self, other)), 1.0f)));
@@ -177,7 +177,7 @@ void AddMathApi(ApiBuilder& api)
 		[](double value, double least, double most) { return std::max(least, std::min(value, most)); });
 	api.Function("mix", {"from", "to", "share"}, "Interpolates between the two: 0 is the first, 1 the second.",
 		[](double from, double to, double share) { return from + (to - from) * share; });
-	api.Function("towards", {"from", "to", "step"}, "Moves by this amount towards the second value, but not beyond it.",
+	api.Function("towards", {"from", "to", "step"}, "Moves by this amount toward the second value, but not beyond it.",
 		[](double from, double to, double step)
 		{ return std::abs(to - from) <= step ? to : from + (to > from ? step : -step); });
 	api.Function("round", {"value"}, "Rounds to the nearest whole number.",

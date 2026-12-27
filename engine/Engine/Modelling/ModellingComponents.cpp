@@ -27,7 +27,7 @@ void Describe(StructBuilder<EditTriangle>& type)
 {
 	type.Name("EditTriangle").Row();
 	type.Field("A", &EditTriangle::At, 0,
-		{.Note = "The indices of its corners in Points, from 0, counter-clockwise seen from outside",
+		{.Note = "The indices of its corners in Points, from 0, counterclockwise seen from outside",
 			.IsRequired = true});
 	type.Field("B", &EditTriangle::At, 1, {.IsRequired = true});
 	type.Field("C", &EditTriangle::At, 2, {.IsRequired = true});
@@ -37,7 +37,7 @@ void Describe(StructBuilder<EditTriangle>& type)
 	type.Field(
 		"Group", &EditTriangle::Group, {.Note = "Triangles with the same number belong to one face", .Max = 0xffffff});
 	type.Field("Smooth", &EditTriangle::Smooth,
-		{.Note = "The smoothing group. 0: flat. Neighbouring triangles with the same number are shaded as one smooth "
+		{.Note = "The smoothing group. 0: flat. Neighboring triangles with the same number are shaded as one smooth "
 				 "surface",
 			.Max = 0xffffff});
 	type.Field("Material", &EditTriangle::Material,
@@ -67,8 +67,8 @@ void Describe(StructBuilder<SplineKnot>& type)
 	type.Name("SplineKnot");
 	type.Field("At", &SplineKnot::At, {.IsRequired = true});
 	type.Field("In", &SplineKnot::In,
-		{.Note = "The handle towards the previous knot, relative to the knot. 0, 0, 0: the line is straight there"});
-	type.Field("Out", &SplineKnot::Out, {.Note = "The handle towards the next knot, relative to the knot"});
+		{.Note = "The handle toward the previous knot, relative to the knot. 0, 0, 0: the line is straight there"});
+	type.Field("Out", &SplineKnot::Out, {.Note = "The handle toward the next knot, relative to the knot"});
 	type.Field("Corner", &SplineKnot::Corner,
 		{.Note = "The line can have a corner here, even when the handles are recalculated to smooth it"});
 }
@@ -83,7 +83,7 @@ void Describe(StructBuilder<Spline>& type)
 void Describe(StructBuilder<EditableMesh>& type)
 {
 	type.Name("EditableMesh")
-		.Note("A mesh that was made in the editor's Modelling Mode. It is drawn by a MeshRenderer without a Mesh on "
+		.Note("A mesh that was made in the editor's Modeling Mode. It is drawn by a MeshRenderer without a Mesh on "
 			  "the same entity");
 	type.Field(
 		"Content", &EditableMesh::Content, {.Note = "Can only be changed as a whole, preferably by the Mesh commands"});

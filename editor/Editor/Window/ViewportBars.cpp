@@ -45,7 +45,7 @@ constexpr Choice s_Axes[] = {
 };
 constexpr Choice s_Pivots[] = {
 	{"Median Point", Icon::PivotMedian, "Around the average position of the selected items"},
-	{"Bounding Box Centre", Icon::Target, "Around the centre of the box that contains all of them"},
+	{"Bounding Box Center", Icon::Target, "Around the center of the box that contains all of them"},
 	{"Active Element", Icon::PivotMain, "Around the last selected item"},
 	{"Individual Origins", Icon::PivotEach, "Each around its own origin"},
 };

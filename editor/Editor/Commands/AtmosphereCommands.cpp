@@ -36,7 +36,7 @@ void Describe(StructBuilder<SetSunArguments>& type)
 	type.Name("SetSunArguments");
 	type.Field("Entity", &SetSunArguments::Entity, {.IsRequired = true});
 	type.Field("Height", &SetSunArguments::Height,
-		{.Note = "The height of its centre above the horizon. 60: high; 6: low and warm; 0: sunset; -5: dusk; -18: "
+		{.Note = "The height of its center above the horizon. 60: high; 6: low and warm; 0: sunset; -5: dusk; -18: "
 				 "night",
 			.Unit = "degrees",
 			.Min = -90,
@@ -47,7 +47,7 @@ void Describe(StructBuilder<SetSunArguments>& type)
 	type.Field("TurnsNorth", &SetSunArguments::TurnsNorth,
 		{.Note = "Also changes North, so that the sun is in the direction of Turn"});
 	type.Field("Turn", &SetSunArguments::Turn,
-		{.Note = "Only with TurnsNorth. The direction around the vertical axis, counter-clockwise from above. 0: along "
+		{.Note = "Only with TurnsNorth. The direction around the vertical axis, counterclockwise from above. 0: along "
 				 "-Z; 90: along -X",
 			.Unit = "degrees"});
 }
@@ -138,7 +138,7 @@ void AddAtmosphereCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<AtmosphereArguments>(
 		{"Atmosphere.Read", "Read atmosphere",
 			"Returns where the sun and the moon are at the atmosphere's time, and the light they give. Height is in "
-			"degrees above the horizon, Bearing in degrees clockwise from north, Direction points towards it in the "
+			"degrees above the horizon, Bearing in degrees clockwise from north, Direction points toward it in the "
 			"world. Lit is the share of the moon that is lit. Sunrise, Noon and Sunset are hours of that day, or null "
 			"if the sun does not rise or set. Light describes the light that casts shadows: From is Sun, Moon or null, "
 			"Color is in lux, and FromSky is the light of the sky on level ground."},

@@ -23,7 +23,7 @@ static void Describe(StructBuilder<ScriptHit>& type)
 		{.Note = "The entity with the Body or the Character; if there is neither, the one with the Collider"});
 	type.Field("Part", &ScriptHit::Part, {.Note = "The entity with the Collider"});
 	type.Field("Position", &ScriptHit::Position, {.Note = "The position of the hit, in the world"});
-	type.Field("Normal", &ScriptHit::Normal, {.Note = "The normal of the surface, towards the origin of the query"});
+	type.Field("Normal", &ScriptHit::Normal, {.Note = "The normal of the surface, toward the origin of the query"});
 	type.Field("Distance", &ScriptHit::Distance, {.Unit = "m"});
 }
 

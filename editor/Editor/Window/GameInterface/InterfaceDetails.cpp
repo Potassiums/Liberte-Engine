@@ -22,10 +22,10 @@ struct AlignButton
 };
 constexpr AlignButton s_Aligns[] = {
 	{"Left", Icon::AlignLeft, "Align left edges"},
-	{"MiddleX", Icon::AlignMiddleX, "Align horizontal centres"},
+	{"MiddleX", Icon::AlignMiddleX, "Align horizontal centers"},
 	{"Right", Icon::AlignRight, "Align right edges"},
 	{"Top", Icon::AlignTop, "Align top edges"},
-	{"MiddleY", Icon::AlignMiddleY, "Align vertical centres"},
+	{"MiddleY", Icon::AlignMiddleY, "Align vertical centers"},
 	{"Bottom", Icon::AlignBottom, "Align bottom edges"},
 	{"SpreadX", Icon::SpreadX, "Distribute with equal horizontal spacing"},
 	{"SpreadY", Icon::SpreadY, "Distribute with equal vertical spacing"},
@@ -59,7 +59,7 @@ struct FolderColor
 	ImU32 Color;
 };
 constexpr FolderColor s_FolderColors[] = {
-	{"Grey", IM_COL32(128, 137, 150, 255)},
+	{"Gray", IM_COL32(128, 137, 150, 255)},
 	{"Red", IM_COL32(214, 84, 80, 255)},
 	{"Orange", IM_COL32(222, 138, 62, 255)},
 	{"Yellow", IM_COL32(220, 188, 74, 255)},
@@ -373,7 +373,7 @@ void InterfaceDetails::DrawFolder(Rows& rows)
 {
 	const EntityId id = m_Ids.back();
 	const Entity entity = Scene().Find(id);
-	rows.Heading("Colour");
+	rows.Heading("Color");
 	const CanvasFolder* own = Scene().TryGet<CanvasFolder>(entity);
 	const vec3 now = (own ? *own : CanvasFolder()).Color;
 	const auto give = [&](const Edit& edit, vec3 color)

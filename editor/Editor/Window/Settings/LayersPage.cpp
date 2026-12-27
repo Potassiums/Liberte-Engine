@@ -41,7 +41,7 @@ void SetIgnored(CollisionLayer& one, CollisionLayer& other, bool isIgnored)
 void LayersPage::Draw()
 {
 	WrappedText("Each collider is on one of these layers. Everything collides with everything, except where it is "
-				"unticked here.",
+				"unchecked here.",
 		s_Colors.Dim);
 	for (size_t i = 0; i < Layers->size(); i++)
 		DrawLayer(i);

@@ -310,7 +310,7 @@ void EffectsPanel::DrawHeader()
 	ImGui::SetCursorScreenPos({right, y});
 	if (Button(std::format("{}###{}", hasWords ? place : "", place).c_str(), Icon::Upright,
 			{.IsEnabled = m_Effect && m_Workspace.IsEditing(), .Width = wide},
-			"Adds an item that plays this effect, in the centre of the viewport"))
+			"Adds an item that plays this effect, in the center of the viewport"))
 		m_Rows.Later([this] { m_Workspace.AssetToPlace = m_Asset; });
 	DrawSubject(x + Pixels(10), right - Pixels(10), y);
 	ImGui::SetCursorScreenPos({at.x, at.y + height});

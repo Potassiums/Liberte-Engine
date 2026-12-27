@@ -256,7 +256,7 @@ void InterfacePanel::DrawSnapMenu()
 			isOn = !isOn;
 	};
 	turn("Other Items", Icon::Layers, settings.SnapItems);
-	turn("Canvas Edges and Centre", Icon::Screen, settings.SnapCanvas);
+	turn("Canvas Edges and Center", Icon::Screen, settings.SnapCanvas);
 	turn("Grid", Icon::Grid, settings.SnapGrid);
 	ImGui::Separator();
 	for (const float step : s_Steps)

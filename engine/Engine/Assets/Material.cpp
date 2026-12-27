@@ -28,17 +28,17 @@ void Describe(StructBuilder<Material>& type)
 				 "is visible through it, depending on the opacity"});
 	type.Field("CutoutLevel", &Material::CutoutLevel, share);
 	type.Field("IsTwoSided", &Material::IsTwoSided, {.Note = "Whether it is also visible from behind"});
-	type.Field("IsUnlit", &Material::IsUnlit, {.Note = "Shows its colour unchanged, without any lighting"});
+	type.Field("IsUnlit", &Material::IsUnlit, {.Note = "Shows its color unchanged, without any lighting"});
 	type.Field("Shader", &Material::Shader,
-		{.Note = "A shader that replaces all colours, textures and numbers below. Null: none. Its MaterialValues node "
+		{.Note = "A shader that replaces all colors, textures and numbers below. Null: none. Its MaterialValues node "
 				 "gives it the values of this material",
 			.AssetKind = "Shader"});
 	type.Field("Color", &Material::Color,
 		{.Note = "Linear, with the opacity last. Multiplied by the texture", .Min = 0, .Max = 1, .IsColor = true});
-	type.Field("ColorTexture", &Material::ColorTexture, texture("Colour, with the opacity in its alpha channel"));
+	type.Field("ColorTexture", &Material::ColorTexture, texture("Color, with the opacity in its alpha channel"));
 	type.Field("Metalness", &Material::Metalness, noted(share, "0: not a metal; 1: metal. Multiplied by the texture"));
-	type.Field(
-		"Roughness", &Material::Roughness, noted(share, "0: smooth like a mirror; 1: matt. Multiplied by the texture"));
+	type.Field("Roughness", &Material::Roughness,
+		noted(share, "0: smooth like a mirror; 1: matte. Multiplied by the texture"));
 	type.Field("MetalRoughTexture", &Material::MetalRoughTexture,
 		texture("Roughness in the green channel, metalness in the blue one"));
 	type.Field("NormalTexture", &Material::NormalTexture, texture("A normal map whose green channel points up"));

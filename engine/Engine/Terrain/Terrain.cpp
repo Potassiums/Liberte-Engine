@@ -13,12 +13,12 @@ void Describe(StructBuilder<TerrainLayer>& type)
 {
 	type.Name("TerrainLayer").Note("The look of the ground where this layer is painted");
 	type.Field("Material", &TerrainLayer::Material,
-		{.Note = "It is projected onto the ground from above. Without one the layer has a single colour. The "
+		{.Note = "It is projected onto the ground from above. Without one the layer has a single color. The "
 				 "material's Shader, Mode, IsUnlit and Emission are ignored",
 			.AssetKind = "Material"});
 	type.Field("Color", &TerrainLayer::Color, {.Note = "Used without a Material", .Min = 0, .Max = 1, .IsColor = true});
 	type.Field("Roughness", &TerrainLayer::Roughness,
-		{.Note = "Used without a Material. 0: smooth like a mirror. 1: matt", .Min = 0, .Max = 1});
+		{.Note = "Used without a Material. 0: smooth like a mirror. 1: matte", .Min = 0, .Max = 1});
 	type.Field("Size", &TerrainLayer::Size,
 		{.Note = "The size of one repetition of the Material's textures", .Unit = "m", .Min = 0.01, .Max = 10000});
 	type.Field("Friction", &TerrainLayer::Friction,
@@ -30,7 +30,7 @@ void Describe(StructBuilder<TerrainLayer>& type)
 void Describe(StructBuilder<Terrain>& type)
 {
 	type.Name("Terrain").Note("A landscape with hills and valleys, painted with four layers. Its entity is at height "
-							  "0, and at the centre until Terrain.Resize adds more to one side than to the other. "
+							  "0, and at the center until Terrain.Resize adds more to one side than to the other. "
 							  "Terrain.Create creates one with its ground, Terrain.Sculpt and Terrain.Paint change it");
 	type.Field("Ground", &Terrain::Ground,
 		{.Note = "The heights and painted layers: a .terrain file. Two terrains with the same file change together",

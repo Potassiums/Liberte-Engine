@@ -87,9 +87,9 @@ void Describe(StructBuilder<SpotLight>& type)
 	type.Field("Intensity", &SpotLight::Intensity, Candela);
 	type.Field("Range", &SpotLight::Range, LightRange);
 	type.Field("InnerAngle", &SpotLight::InnerAngle,
-		{.Note = "From the centre to where it starts to fade", .Unit = "degrees", .Min = 0, .Max = 89});
+		{.Note = "From the center to where it starts to fade", .Unit = "degrees", .Min = 0, .Max = 89});
 	type.Field("OuterAngle", &SpotLight::OuterAngle,
-		{.Note = "From the centre to where it has faded completely", .Unit = "degrees", .Min = 0.1, .Max = 89});
+		{.Note = "From the center to where it has faded completely", .Unit = "degrees", .Min = 0.1, .Max = 89});
 	type.Field("CastsShadows", &SpotLight::CastsShadows);
 	type.Field("ShadowSoftness", &SpotLight::ShadowSoftness, Softness);
 	type.Check(
@@ -105,14 +105,13 @@ void Describe(StructBuilder<Sky>& type)
 {
 	type.Name("Sky").Note("The background behind everything, and the light that comes from it. A scene only needs one");
 	type.Field("Texture", &Sky::Texture,
-		{.Note =
-				"A panorama of the surroundings, twice as wide as high (.hdr). Without one the sky has a single colour",
+		{.Note = "A panorama of the surroundings, twice as wide as high (.hdr). Without one the sky has a single color",
 			.AssetKind = "Texture"});
 	type.Field(
-		"Color", &Sky::Color, {.Note = "Linear. The colour of a sky without a texture", .Min = 0, .IsColor = true});
+		"Color", &Sky::Color, {.Note = "Linear. The color of a sky without a texture", .Min = 0, .IsColor = true});
 	type.Field("Intensity", &Sky::Intensity, {.Min = 0});
 	type.Field(
-		"Turn", &Sky::Turn, {.Note = "Around the vertical axis, counter-clockwise from above", .Unit = "degrees"});
+		"Turn", &Sky::Turn, {.Note = "Around the vertical axis, counterclockwise from above", .Unit = "degrees"});
 	type.Field("IsVisible", &Sky::IsVisible, {.Note = "False: the sky only gives light and the background is black"});
 }
 
@@ -140,7 +139,7 @@ void Describe(StructBuilder<PostEffects>& type)
 		{.Note = "How fast AutoExposure adjusts", .Unit = "per second", .Min = 0.01, .Max = 100});
 	type.Field("Tonemapper", &PostEffects::Tone,
 		{.Note = "How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; "
-				 "Neutral: colours stay as they are; None: everything too bright is cut off"});
+				 "Neutral: colors stay as they are; None: everything too bright is cut off"});
 	type.Field("Bloom", &PostEffects::Bloom, {.Note = "A glow around bright areas", .Min = 0, .Max = 1});
 	type.Field("Occlusion", &PostEffects::Occlusion,
 		{.Note = "The strength of shading in corners and where objects touch. 0: none", .Min = 0, .Max = 1});

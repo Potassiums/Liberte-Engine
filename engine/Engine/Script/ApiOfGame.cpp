@@ -150,7 +150,7 @@ void AddGameApi(ApiBuilder& api)
 	api.Function("AssignDevice", {"device", "player"}, "Assigns a connected gamepad to a player. 0 unassigns it.",
 		[](ScriptCall& call, int device, int player) { return Problem(call.Game().Input().Assign(device, player)); });
 	api.Function("ControlDisplayName", {"control", "device"},
-		"The button label for a recognised gamepad, otherwise the control name.",
+		"The button label for a recognized gamepad, otherwise the control name.",
 		[](ScriptCall& call, const std::string& control, int device)
 		{
 			auto key = FromJson<InputControl>(Json(control), "control");

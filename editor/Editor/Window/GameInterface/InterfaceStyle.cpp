@@ -96,7 +96,7 @@ void InterfaceDetails::DrawPaint(Rows& rows, const Paint& paint)
 	if (now.a <= 0 && vec3(color) != vec3(now)) // And not while it is made to be seen through.
 		color.a = opacityWith(color.a);
 	Hold(picked, [&] { Set(paint.Ids, paint.Component, paint.Field, ToJson(color)); });
-	Hint("Click to choose a colour");
+	Hint("Click to choose a color");
 
 	ImGui::SetCursorScreenPos({rows.Left + swatch + gap, rows.Y});
 	std::string hex = paint.ComesWithColor && now.a <= 0 ? "" : HexOf(now); // There is none yet, not even black.
@@ -112,16 +112,16 @@ void InterfaceDetails::DrawPaint(Rows& rows, const Paint& paint)
 						Set({&id, 1}, paint.Component, paint.Field, ToJson(vec4(*read, opacityWith(paint.Of(id).a))));
 				});
 		else
-			m_Workspace.Say(std::format("\"{}\" is not a colour. Enter six hexadecimal digits, such as 1B2430", hex),
+			m_Workspace.Say(std::format("\"{}\" is not a color. Enter six hexadecimal digits, such as 1B2430", hex),
 				LogLevel::Warning);
 	}
-	Hint("The colour as a hex code");
+	Hint("The color as a hex code");
 
 	ImGui::SetCursorScreenPos({rows.Left + rows.Width - share, rows.Y});
 	const std::string field = std::format("{}.a", paint.Field);
 	NumberOfAll(
 		paint.Ids, std::format("##{} opacity", paint.Name).c_str(), share,
-		{.Low = 0, .High = 100, .Step = 1, .Unit = "%", .IsWhole = true}, "Opacity of the colour",
+		{.Low = 0, .High = 100, .Step = 1, .Unit = "%", .IsWhole = true}, "Opacity of the color",
 		[&](EntityId id) { return double(paint.Of(id).a) * 100; },
 		[&](float value) { Set(paint.Ids, paint.Component, field.c_str(), value / 100); });
 	rows.Next();
@@ -163,8 +163,8 @@ void InterfaceDetails::DrawStack(Rows& rows)
 			"Auto Layout", "##remove layout", Icon::Minus, "Removes the layout, so its contents can be placed freely"))
 		return Hold(s_Click,
 			[&] { Do("Component.Remove", Json::MakeObject({{"Entities", ToJson(ids)}, {"Component", "Stack"}})); });
-	static const std::string directions[] = {"Row", "Column"}, aligns[] = {"Start", "Centre", "End", "Stretch"},
-							 spreads[] = {"Start", "Centre", "End", "Space between"};
+	static const std::string directions[] = {"Row", "Column"}, aligns[] = {"Start", "Center", "End", "Stretch"},
+							 spreads[] = {"Start", "Center", "End", "Space between"};
 	ChoiceOf<Stack>(ids, rows.Cell(0, 2), {"##direction", "Stack", "Direction", "Side by side, or one below the other"},
 		&Stack::Direction, directions);
 	NumberOf<Stack>(ids, rows.Cell(1, 2), {"##gap", "Stack", "Gap", "Space between its items"},
@@ -220,7 +220,7 @@ void InterfaceDetails::DrawFill(Rows& rows)
 	const char* name = areTexts ? "Background" : "Fill";
 	if (filled.empty())
 	{
-		if (rows.Heading(name, "##add fill", Icon::Plus, "Adds a colour or an image"))
+		if (rows.Heading(name, "##add fill", Icon::Plus, "Adds a color or an image"))
 			Hold(s_Click,
 				[&]
 				{
@@ -230,7 +230,7 @@ void InterfaceDetails::DrawFill(Rows& rows)
 				});
 		return;
 	}
-	if (rows.Heading(name, "##remove fill", Icon::Minus, "Removes the fill, but remembers its colour"))
+	if (rows.Heading(name, "##remove fill", Icon::Minus, "Removes the fill, but remembers its color"))
 		return Hold(s_Click, [&] { Set(filled, "Picture", "IsFilled", false); });
 	DrawPictureFill(rows, filled);
 }
@@ -250,7 +250,7 @@ void InterfaceDetails::DrawPictureFill(Rows& rows, std::span<const EntityId> ids
 							 fills[] = {"Stretched", "Sliced", "Tiled"};
 	const World& world = Scene();
 	const std::vector<EntityId> all(ids.begin(), ids.end());
-	ChoiceOf<Picture>(ids, rows.Cell(0, 1), {"##gradient", "Picture", "Gradient", "A single colour or a gradient"},
+	ChoiceOf<Picture>(ids, rows.Cell(0, 1), {"##gradient", "Picture", "Gradient", "A single color or a gradient"},
 		&Picture::Gradient, gradients);
 	rows.Next();
 	DrawPaint(rows, PaintOf<Picture>(AreTexts() ? "background" : "fill", "Picture", "Color", &Picture::Color, all));
@@ -293,7 +293,7 @@ void InterfaceDetails::DrawStroke(Rows& rows)
 		rows.Next();
 		return;
 	}
-	static const std::string places[] = {"Inside", "Centre", "Outside"};
+	static const std::string places[] = {"Inside", "Center", "Outside"};
 	const std::vector<EntityId> ids = Pictures([](const Picture& picture) { return picture.Border > 0; });
 	if (ids.empty())
 	{
@@ -423,7 +423,7 @@ void InterfaceDetails::DrawLetters(Rows& rows)
 	const std::vector<EntityId> ids = Texts();
 	if (ids.empty())
 		return;
-	static const std::string aligns[] = {"Left", "Centre", "Right"}, places[] = {"Top", "Middle", "Bottom"};
+	static const std::string aligns[] = {"Left", "Center", "Right"}, places[] = {"Top", "Middle", "Bottom"};
 	const World& world = Scene();
 	const auto labelOf = [&](EntityId id) -> const Label& { return *world.TryGet<Label>(world.Find(id)); };
 	rows.Heading("Text");

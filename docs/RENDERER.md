@@ -10,12 +10,12 @@ one for each viewport.
 | | Step | Where | What it does |
 |---|---|---|---|
 | 1 | Assets | `RenderAssets` | Uploads meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded gets a magenta checkerboard and is reported once in the log |
-| 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky has changed: a cube, six blurred ones for rough reflections, one for matt surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
+| 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky has changed: a cube, six blurred ones for rough reflections, one for matte surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
 | 2a | Light that bounces | `BouncedLight`, `Probe….hlsl` | Only with a `GlobalIllumination`: builds the scene for rays and measures the light around each probe (`GLOBAL_ILLUMINATION.md`). Step 7 looks it up |
 | 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
 | 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and uploads the blocks of the ground that are new (see below). Its squares are then part of steps 4, 5, 7 and 13 |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
-| 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colours each pixel once |
+| 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colors each pixel once |
 | 5a | Particles | `ParticlePainter`, `Particle….hlsl` | Moves them, now that there is a depth to collide with, sorts them, and writes those that are meshes as instances. Their depth is added to step 5, and their shadows make step 4 wait until here (`PARTICLES.md`) |
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
@@ -23,8 +23,8 @@ one for each viewport.
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
-| 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colours (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's canvas |
-| 13 | Overlay | `Overlay.hlsl` | Only for an editor (`RenderView::Overlay`): draws what is outlined into a mask, then the ground's grid, the line around it with a second colour that runs around it (`OutlineClock`) and a glow (`GlowWidth`), faces (`RenderOverlay::Faces`) and any other lines (`Lines`: colliders, what a modelling tool shows) over the finished picture. Each has its own width and says how much of it is seen where something hides it (`Behind`) |
+| 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colors (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's canvas |
+| 13 | Overlay | `Overlay.hlsl` | Only for an editor (`RenderView::Overlay`): draws what is outlined into a mask, then the ground's grid, the line around it with a second color that runs around it (`OutlineClock`) and a glow (`GlowWidth`), faces (`RenderOverlay::Faces`) and any other lines (`Lines`: colliders, what a modeling tool shows) over the finished picture. Each has its own width and says how much of it is seen where something hides it (`Behind`) |
 
 A material with a shader made of nodes (`SHADERS.md`) goes through the same steps with pipelines of its own. In step 7
 `Graph.hlsl` takes the place of `Surface.hlsl`: both fill the `Surface` of `Surface.hlsli`, and everything after that is the
@@ -44,7 +44,7 @@ or transparent, and another one the outlines of sprites and of the tiles of maps
 is written, nothing hides what the overlay shows either. The lines of the selection are white. Where triangles are narrow in
 the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): otherwise a
 ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
-lines and released when it shows something else. Particles are left out, and are afterwards where they would have been.
+lines and released when it shows something else. Particles are left out, and are afterward where they would have been.
 
 ## Terrain
 
@@ -68,7 +68,7 @@ cell, with mips). One square of 32 x 32 cells is all the geometry there is, a li
 - **Without a perspective** all squares are of one level, whose cells are at least four pixels wide.
 - **Light** comes from slopes and not from normals. The mean of slopes is the slope of the ground as a whole, which is what a
   mip should be, and they stay the same when the spacing or the scale change.
-- **Layers** take the colours, pictures, bumps and numbers of a material, but not its `Mode`, `IsUnlit`, `Emission` or `Shader`. A
+- **Layers** take the colors, pictures, bumps and numbers of a material, but not its `Mode`, `IsUnlit`, `Emission` or `Shader`. A
   shader made of nodes would be another pipeline for each mixture (`RenderAssets::GetPlainMaterial`). Their pictures begin at the
   ground's origin, so they stay where they are when it gets larger.
 - **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter remembers the ground that
@@ -81,18 +81,18 @@ cell, with mips). One square of 32 x 32 cells is all the geometry there is, a li
 
 ## Light
 
-As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
+As in glTF: a sun in lux, lamps in candela, one unit is one meter. A white surface that a sun of 3.14 lux hits straight on is
 exactly as bright as white on a screen, at an exposure of 0. Each step of `Exposure` doubles that. A test computes a few of
 these by hand and compares.
 
 - Surfaces: metallic-roughness with GGX. Light that bounces between microfacets more than once is not lost: a white surface
   in a white world disappears, whatever its roughness (the "white furnace", which is a test).
 - A lamp fades to nothing at its `Range`. glTF lamps without one get the distance where 0.005 lux are left.
-- Shadows are blurred by `ShadowSoftness` metres, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
+- Shadows are blurred by `ShadowSoftness` meters, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
   cascades move in whole texels and keep their size when the camera turns, so that edges stand still. What stands between
   the sun and a cascade is drawn into it too. That needs `VK_EXT_depth_clip_enable` and `VK_EXT_depth_range_unrestricted`:
   on a card without them the log warns, and parts of these shadows are missing.
-- The sky gives light from its image (`.hdr`, twice as wide as high) or from one colour. The image's centre is ahead, along -Z.
+- The sky gives light from its image (`.hdr`, twice as wide as high) or from one color. The image's center is ahead, along -Z.
 - An `Atmosphere` takes the place of that sky and of all suns.
 - In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one
   every number is computed exactly as before.
@@ -104,7 +104,7 @@ these by hand and compares.
 | Suns | 4, one of them with shadows |
 | Shadow maps for lamps | 24, the nearest lamps first. The rest shine through walls, and `LampsWithoutTheirShadow` counts them |
 | Textures at once | 16,384 |
-| Transparent things | cast no shadows and get no ambient occlusion; they are sorted by their centre, so two that pass through each other are drawn wrong |
+| Transparent things | cast no shadows and get no ambient occlusion; they are sorted by their center, so two that pass through each other are drawn wrong |
 | Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
@@ -191,7 +191,7 @@ everything was after the last two steps that were drawn, and moves objects, spri
 in, particle sources, joints and the camera to where they are in between. That makes a picture up to a step late, and smooth
 on every screen. The simulation knows nothing of it.
 
-- What is teleported is not shown in between. That is what goes more than a quarter of a metre in a step and more
+- What is teleported is not shown in between. That is what goes more than a quarter of a meter in a step and more
   than four times as far as in the step before, or comes back farther than it went, as ground does that starts over again and
   again. A camera or an object that rotates by 90 degrees or more in a step counts as teleported too. Where fewer
   pictures are drawn than steps are taken, all this is counted over the steps between two of them. Another camera, another

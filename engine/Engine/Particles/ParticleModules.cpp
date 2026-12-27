@@ -49,7 +49,7 @@ void Describe(StructBuilder<ConeModule>& type)
 {
 	type.Name("ConeModule");
 	type.Field("Speed", &ConeModule::Speed, {.Unit = "m/s"});
-	type.Field("Axis", &ConeModule::Axis, {.Note = "Its centre, along the source's axes"});
+	type.Field("Axis", &ConeModule::Axis, {.Note = "Its center, along the source's axes"});
 	type.Field("Angle", &ConeModule::Angle,
 		{.Note = "The angle from the axis to its side. 180: all directions", .Unit = "degrees", .Min = 0, .Max = 180});
 }
@@ -57,7 +57,7 @@ void Describe(StructBuilder<ConeModule>& type)
 void Describe(StructBuilder<OutwardModule>& type)
 {
 	type.Name("OutwardModule");
-	type.Field("Speed", &OutwardModule::Speed, {.Note = "Negative: inwards", .Unit = "m/s"});
+	type.Field("Speed", &OutwardModule::Speed, {.Note = "Negative: inward", .Unit = "m/s"});
 }
 
 void Describe(StructBuilder<InheritModule>& type)
@@ -70,14 +70,14 @@ void Describe(StructBuilder<SizeModule>& type)
 {
 	type.Name("SizeModule");
 	type.Field("Size", &SizeModule::Size,
-		{.Note = "At the start: metres; for a mesh its scale. In Update: a factor for the initial size", .Min = 0});
+		{.Note = "At the start: meters; for a mesh its scale. In Update: a factor for the initial size", .Min = 0});
 }
 
 void Describe(StructBuilder<ColorModule>& type)
 {
 	type.Name("ColorModule");
 	type.Field("Color", &ColorModule::Color,
-		{.Note = "With the opacity last; more than 1 glows. In Update the initial colour is multiplied by it"});
+		{.Note = "With the opacity last; more than 1 glows. In Update the initial color is multiplied by it"});
 }
 
 void Describe(StructBuilder<TurnModule>& type)
@@ -129,7 +129,7 @@ void Describe(StructBuilder<VortexModule>& type)
 {
 	type.Name("VortexModule");
 	type.Field("Strength", &VortexModule::Strength, {.Note = "Around the axis", .Unit = "m/s\xC2\xB2"});
-	type.Field("Pull", &VortexModule::Pull, {.Note = "Towards the axis", .Unit = "m/s\xC2\xB2"});
+	type.Field("Pull", &VortexModule::Pull, {.Note = "Toward the axis", .Unit = "m/s\xC2\xB2"});
 	type.Field("Axis", &VortexModule::Axis, {.Note = "Along the source's axes"});
 	type.Field("Center", &VortexModule::Center, {.Note = "Relative to the source", .Unit = "m"});
 }
@@ -140,11 +140,11 @@ void Describe(StructBuilder<AttractModule>& type)
 	type.Field("Strength", &AttractModule::Strength, {.Note = "Negative values push away", .Unit = "m/s\xC2\xB2"});
 	type.Field("Center", &AttractModule::Center, {.Note = "Relative to the source", .Unit = "m"});
 	type.Field("Radius", &AttractModule::Radius,
-		{.Note = "The maximum distance at which it works, getting weaker towards it. 0: the same strength everywhere",
+		{.Note = "The maximum distance at which it works, getting weaker toward it. 0: the same strength everywhere",
 			.Unit = "m",
 			.Min = 0});
 	type.Field("EndsWithin", &AttractModule::EndsWithin,
-		{.Note = "Particles that come this close to the centre are removed. 0: none", .Unit = "m", .Min = 0});
+		{.Note = "Particles that come this close to the center are removed. 0: none", .Unit = "m", .Min = 0});
 }
 
 void Describe(StructBuilder<SpeedLimitModule>& type)
@@ -282,8 +282,8 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 			[](const InheritModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Share); }),
 		Info<SizeModule>(K::Size, "Size", "Look", "The size of the particles, or in Update how it changes", true, true,
 			[](const SizeModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Size); }),
-		Info<ColorModule>(K::Color, "Colour", "Look",
-			"The colour and opacity of the particles, or in Update how they change", true, true,
+		Info<ColorModule>(K::Color, "Color", "Look",
+			"The color and opacity of the particles, or in Update how they change", true, true,
 			[](const ColorModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Color); }),
 		Info<TurnModule>(K::Turn, "Turn", "Look", "The initial rotation of the particles", true, false,
 			[](const TurnModule& v, Out& out, In& in) { out.Inputs[0] = InRadians(in.Pack(v.Degrees)); }),
@@ -315,7 +315,7 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 				out.Inputs[0] = in.Pack(v.Strength);
 				out.Inputs[1] = in.Pack(v.Pull);
 			}),
-		Info<AttractModule>(K::Attract, "Attraction", "Forces", "Pulls the particles towards a point", false, true,
+		Info<AttractModule>(K::Attract, "Attraction", "Forces", "Pulls the particles toward a point", false, true,
 			[](const AttractModule& v, Out& out, In& in)
 			{
 				out.P0 = vec4(v.Radius, v.EndsWithin, 0, 0);

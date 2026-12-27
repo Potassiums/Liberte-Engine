@@ -365,7 +365,7 @@ void AddSoundCommands(CommandRegistry& commands, Session& session)
 		[&](const LevelArguments& arguments) { return ReadLevels(session, arguments); });
 	commands.AddAction<CheckArguments>(
 		{"Sound.Check", "Check scene sound",
-			"Analyses what the open scene sounds like when it is played, without playing it aloud: it runs a copy of "
+			"Analyzes what the open scene sounds like when it is played, without playing it aloud: it runs a copy of "
 			"the scene from the start, without any player input, and measures the output. Levels is as in "
 			"Sound.Levels, by game time. Sounds lists everything that was played: when it Begins and Ends (null: not "
 			"in this time), its highest Volume in decibels (-100: never heard) and its smallest distance. Warnings "

@@ -14,7 +14,7 @@ much smaller.
 | `EmitterStart` | `Particles/EmitterStarters.h` | Working emitters to start from |
 | `ParticleSource`, `StepParticles` | `Particles/ParticleSource.h` | The component and its clock, moved by the system "Particles" |
 | `ParticleProgram`, `EmitterSchedule` | `Particles/ParticleProgram.h` | An emitter as the card reads it; how many particles have been made at which time |
-| `ParticlePainter` | `Render/ParticlePainter.h` | Memory, moving, sorting and drawing. `ParticleMotion.hlsl` and its neighbours are its shaders |
+| `ParticlePainter` | `Render/ParticlePainter.h` | Memory, moving, sorting and drawing. `ParticleMotion.hlsl` and its neighbors are its shaders |
 | `Particles.…` | `Editor/Commands/ParticleCommands.h` | What agents need beside `Asset.Set` |
 | `EffectsPanel`, `EffectPictures` | `Editor/Window/Effects` | The page VFX, and the preview in which an effect plays there |
 
@@ -38,7 +38,7 @@ Sparks, Explosion, Dust, Shards, or an empty one. If a source without an effect 
 - **At the right are the values** of the selection. The small button before a value says where it comes from: Constant, Random,
   Curve or Parameter. The names above lead back to the emitter and to the whole effect.
 - With the whole effect selected (`Esc`, or a click beside the cards) there are its **Parameters**: numbers, vectors and
-  colours that each source and scripts can change. A value whose button says Parameter is taken from one of them. It stays so when
+  colors that each source and scripts can change. A value whose button says Parameter is taken from one of them. It stays so when
   that is renamed; one that is in use cannot be removed.
 - On a narrow page the values take the place of the preview; the button at the right of the header closes them and brings it back.
 
@@ -79,10 +79,10 @@ An effect that happens once, such as an explosion, is a prefab with a `ParticleS
 | Particle | Life | |
 | Place | Shape | |
 | Velocity | Velocity, Velocity in a Cone, Velocity Outward, Inherit Velocity | Speed Limit |
-| Look | Size, Colour, Turn, Spin, Frame | Size, Colour, Spin, Size by Speed, Play Frames |
+| Look | Size, Color, Turn, Spin, Frame | Size, Color, Spin, Size by Speed, Play Frames |
 | Forces | | Force, Drag, Turbulence, Vortex, Attraction, Collision |
 
-They are applied from the first to the last. Size and Colour in the second list are multiplied by what the particle started
+They are applied from the first to the last. Size and Color in the second list are multiplied by what the particle started
 with. A curve there runs along the particle's life; in the first list, and for the Rate, along the emitter's Duration.
 
 - **Collision** knows only what the camera sees: the depth and the normals of the picture that is just being drawn. What flies
@@ -130,7 +130,7 @@ counted on the card or read back.
 | Transparent meshes | are not sorted among themselves |
 
 Not there: ribbons, particles that emit light, emitters that react to what happens in another one, modules written by the user,
-materials made of nodes on sprites. On mesh particles these work; the colour of the particle is in their Vertex Colour node.
+materials made of nodes on sprites. On mesh particles these work; the color of the particle is in their Vertex Color node.
 
 ## How to add a module
 

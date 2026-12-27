@@ -308,7 +308,7 @@ TEST_CASE_FIXTURE(NodesFixture, "Nodes are added from the keyboard and from the 
 
 	Click("Add");
 	Rest();
-	Click("Maths");
+	Click("Math");
 	Rest();
 	Click("Clamp");
 	Rest();
@@ -361,7 +361,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A node put onto a wire goes in between")
 	Press(ImGuiKey_Home);
 	Rest();
 	const ImVec2 start = PlaceOf("out Noise Texture.Factor"), end = PlaceOf("in Material Output.Roughness"),
-				 title = PlaceOf("node Maths");
+				 title = PlaceOf("node Math");
 	Drag(title, {(start.x + end.x) / 2, (start.y + end.y) / 2 - 30});
 	CHECK(IsJoined(2, "Factor", 9, "A"));
 	CHECK(IsJoined(9, "Value", 1, "Roughness"));
@@ -447,12 +447,12 @@ TEST_CASE_FIXTURE(NodesFixture, "Choices, switches, groups, colours of a ramp an
 	OnCanvas();
 	Press(ImGuiKey_Home);
 	Rest();
-	Click("Maths.Operation");
+	Click("Math.Operation");
 	Rest();
 	Click("Subtract");
 	Rest();
 	CHECK(ChosenOf(Node(5), 0) == "Subtract");
-	Click("##Maths.Clamp");
+	Click("##Math.Clamp");
 	Rest();
 	CHECK(IsSwitchedOn(Node(5), 0));
 
@@ -904,7 +904,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A shape in the making waits while somebody work
 {
 	Press(ImGuiMod_Shift | ImGuiKey_5);
 	Rest();
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	Click("Viewport/picture");
 	Ui::Modeller& tools = Shared().ModelTools();
 	REQUIRE(tools.IsReady());

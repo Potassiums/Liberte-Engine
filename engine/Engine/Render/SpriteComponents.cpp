@@ -11,7 +11,7 @@ namespace
 
 constexpr std::string_view s_LayerNote =
 	"Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0";
-constexpr std::string_view s_LitNote = "Whether lights affect it. If not, it shows its colours unchanged";
+constexpr std::string_view s_LitNote = "Whether lights affect it. If not, it shows its colors unchanged";
 constexpr FieldOptions s_Tint = {
 	.Note = "Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostEffects.Bloom",
 	.Min = 0,

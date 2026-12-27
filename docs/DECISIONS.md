@@ -39,7 +39,7 @@ start. Rejected: linking the loader (needs the SDK), vk-bootstrap (not in the ta
 before integrated before software, then by memory. `GraphicsDeviceDesc::Adapter` or the environment variable
 `ENGINE_ADAPTER` picks one by part of its name. A refusal lists every adapter found and why it won't do.
 
-**7. Space: right-handed, +Y up, metres, forward is -Z; column vectors; reversed infinite depth.** glTF, Jolt and glm all
+**7. Space: right-handed, +Y up, meters, forward is -Z; column vectors; reversed infinite depth.** glTF, Jolt and glm all
 fit that without a conversion. The code this project takes over is left-handed with row vectors and is converted while it
 is ported. A plugin for left-handed data mirrors it when reading. Rejected: left-handed throughout, which would mean mirroring
 every imported glTF scene, animation and normal map for the sake of one plugin.
@@ -81,7 +81,7 @@ automation, in the feature test project, exported.
 | **5A**, after gameplay | Particles | Emitters simulated on the graphics card: bursts, rates, curves over life, forces, sprite sheets, collision with depth, soft edges. The same seed gives the same picture. 100,000 particles in under 2 ms on the development machine |
 | 6, 7 | *Export and proof as in the brief* | From here on both proof games are rebuilt and replayed as tests, so nothing later can break them unnoticed |
 | **8** | Terrain | A height field up to 4096 x 4096 with levels of detail without cracks, four painted layers, collision through Jolt; sculpting and painting are commands |
-| **9** | Global illumination | Diffuse light that bounces, from probes updated while running by ray queries where the card has them, and baked into an asset for cards that don't. A test room with coloured walls agrees with a path-traced reference; no light leaks through a wall 20 cm thick; a moving light is followed within half a second |
+| **9** | Global illumination | Diffuse light that bounces, from probes updated while running by ray queries where the card has them, and baked into an asset for cards that don't. A test room with colored walls agrees with a path-traced reference; no light leaks through a wall 20 cm thick; a moving light is followed within half a second |
 | **10** | Ray tracing | Ray-traced shadows and reflections as a setting, with shadow maps and image-based light as before where it is off or missing. Needs 9's scene structures. Tested on the development machine, and on lavapipe if its ray queries hold up |
 | **11** | Networking | One server decides, clients see: marked components are replicated, Lua calls across, movement is interpolated, over UDP with its own reliable channel. The physics game from the proof runs in two processes with 100 ms delay and 5 % loss made on purpose, and both agree |
 | **12** | Finish | The brief's section 11 |
@@ -202,7 +202,7 @@ the whole project (two people's changes collide in it, and it knows nothing of w
 
 **31. A model's parts are read from its file and never written out.** The id of a mesh, material or texture in a glTF file
 follows from the file's id and the part's name, so it is the same on every computer and after every new export from the
-modelling program. Its price: a part that is renamed there is another part here, and a material in a model can only be
+modeling program. Its price: a part that is renamed there is another part here, and a material in a model can only be
 changed in that model, or as a copy (`Asset.Create` with `From`). Rejected: unpacking a model into files, which are out of
 date after the next export.
 
@@ -301,10 +301,10 @@ movement, not quite seven degrees.
 
 **52. The eye's adaptation is part of the light**, not of the exposure, and can be turned off. The light of a moonlit night
 and that of a day are 400,000 times apart. With one `Exposure` for both, one of them would be black or white; with
-`AutoExposure` alone, a lamp at night would look as it does by day and the night itself like grey daylight. Rejected: real
+`AutoExposure` alone, a lamp at night would look as it does by day and the night itself like gray daylight. Rejected: real
 units throughout, which is right for a camera and wrong for a game that is to be set up in a minute. `Adaptation` 0 is that.
 
-**53. The colours of air and ozone are fitted to the whole spectrum**, not taken at three wavelengths as everybody else
+**53. The colors of air and ozone are fitted to the whole spectrum**, not taken at three wavelengths as everybody else
 does. The need for it showed when dusk came out violet, and it costs nothing: they are nine numbers.
 
 **54. The sky is computed again whenever the sun has moved**, however little. Waiting until it has moved far enough to be seen
@@ -341,7 +341,7 @@ plane.
 - Physics in the plane (5) is Jolt's, with bodies that may neither leave the plane nor tilt out of it. Rejected: Box2D beside it,
   a second engine with a second set of components for the same things.
 - Rejected: a separate kind of scene for 2D with positions in pixels. Every component, tool and command would exist twice. Instead,
-  a picture says how many of its pixels make a metre.
+  a picture says how many of its pixels make a meter.
 
 **62. How a picture is cut into frames belongs to the picture**, to its import settings, not to a file of its own. A picture is cut
 in one way, and whoever imports it once can use its frames everywhere. Rejected: an asset for each sheet, one more thing to make,
@@ -366,7 +366,7 @@ to touch.
 
 **66. A character that is steered is not a body.** `Character` is moved by Jolt's `CharacterVirtual`, which finds its way through
 the scene, with a body inside it so that other objects notice it. It walks before everything else moves and is put back onto its
-ground afterwards, so it stands still on lifts in both directions. Rejected: a body that may not tilt and is pushed along. Such a
+ground afterward, so it stands still on elevators in both directions. Rejected: a body that may not tilt and is pushed along. Such a
 body slides on slopes, sticks to walls and hops over seams, and every game would work against that with rules of its own. The price:
 a character is not thrown by what hits it, unless a script does that.
 
@@ -390,13 +390,13 @@ of having rules of their own.
 
 **70. The window is Dear ImGui, drawn by a renderer of our own** (the user agreed on 23 December 2026). The brief names the library;
 its Vulkan backend would be a second user of Vulkan beside NVRHI, against the rule that only two classes call it. Ours is 230
-lines. The library decides the look of nothing: buttons, fields, menus and icons are drawn by `Widgets`, modelled on the editor that
+lines. The library decides the look of nothing: buttons, fields, menus and icons are drawn by `Widgets`, modeled on the editor that
 the user already had and liked.
 
 **71. The interface knows neither the window nor the graphics card.** It reads a mouse and keys that may be simulated, and produces a
 list of triangles. So nearly all of it is tested by clicking, on machines without a card too, and nothing appears on anybody's
 screen. `ItemBook` finds items by the name that is on them, through the hooks that the library has for its own test engine. Rejected:
-that engine itself, whose licence asks larger companies for money.
+that engine itself, whose license asks larger companies for money.
 
 **72. Only what works is shown.** There was no button for the Animation page, wireframe or a game in a window of its own until
 there was something behind it. A button that does nothing teaches people not to trust the others.
@@ -415,15 +415,15 @@ switch for it in the game itself can come with Lua (5).
 **76. Without an option the program opens the window**, and there it answers other programs as well. `--mcp` and `--headless` still
 run without one. `--hidden` is for tests.
 
-## Modelling
+## Modeling
 
-**77. What is modelled is stored in the scene, as a component** (`EditableMesh`), not in a file of its own. A wall that was just pulled
+**77. What is modeled is stored in the scene, as a component** (`EditableMesh`), not in a file of its own. A wall that was just pulled
 up belongs to the place where it stands; one that had to be named and saved first would not be built. Copying the entity copies
 the wall, and undo needs no files. The price: a scene with much of it is large, and a shape used twice is stored twice. Rejected: an
 asset for each shape. One can still be made of it later.
 
 **78. Points are stored in double precision, and closed bodies stay closed.** Shapes are cut out of each other hundreds of times,
-and a gap of one millionth of a metre lets light through and makes the next cut fail. What the graphics card gets is float. Where
+and a gap of one millionth of a meter lets light through and makes the next cut fail. What the graphics card gets is float. Where
 a combination cannot be worked out exactly, it is refused and nothing changes: a wrong mesh that looks right is worse.
 
 **79. A large value is shared, not copied** (`Shared<T>`). The history, the copy of the scene that is played, the preview and the
@@ -432,7 +432,7 @@ says so.
 
 **80. A tool shows a preview and does not touch the scene until it is accepted.** Then it runs the commands an agent would, as one
 step. So half a shape is never saved, never in the history and never in a running game. Its own steps are undone with the same
-Ctrl+Z, and everything goes in the order in which it was done: a cancelled shape comes back once whatever was done after it is
+Ctrl+Z, and everything goes in the order in which it was done: a canceled shape comes back once whatever was done after it is
 undone. Rejected: a separate undo for the tool, which would have two answers to the same keys.
 
 **81. While a shape is made, one gizmo both moves and rotates it,** whichever tool of the viewport is chosen. The keys that choose
@@ -445,7 +445,7 @@ picture is put together by the processor, on a thread of its own, in a window th
 rest of the program is held up. It exists on Windows only; elsewhere the editor starts without one.
 
 **83. The wireframe's progress is a share of the time, not of the work.** Loading reports nothing while the card starts and then
-advances in jumps. Each step has a share based on measured times, within a step the lines creep towards its end, and they never go
+advances in jumps. Each step has a share based on measured times, within a step the lines creep toward its end, and they never go
 back. The steps and the counts below them are the real ones. Whoever has motion turned off in Windows sees it change only when
 something has been done.
 
@@ -464,7 +464,7 @@ of them opens a project or begins a scene, the menu closes.
 the user's project as it is, and can be opened and changed like any other project. Without them the editor still starts, with plain
 backgrounds in place of pictures.
 
-**86. The logo and the artwork are the engine's own** (the user, 23 December 2026: they may be in the public repository). The licence
+**86. The logo and the artwork are the engine's own** (the user, 23 December 2026: they may be in the public repository). The license
 that is still open is about the code; `editor/Resources/README.md` says whose the pictures are.
 
 ## Shaders made of nodes
@@ -487,7 +487,7 @@ contains a compiler or a line of the editor. The file has a key made of the writ
 after an update of the engine it is stale and is compiled again. All shaders of a project are compiled, used or not: a game may
 ask for any of them by its id.
 
-**90. Numbers, colours and textures are no part of the code.** They are read from a buffer. A slider that compiled at each
+**90. Numbers, colors and textures are no part of the code.** They are read from a buffer. A slider that compiled at each
 movement could not be used, and materials that differ only in numbers share their pipelines. The price is a few reads for
 each pixel.
 
@@ -622,7 +622,7 @@ instead. Rejected: a list of meshes, which would have to be kept in step with th
 **121. Hulls and triangles are kept beside the assets, with everything they were made from as the key.** They are made
 from the mesh without the position, rotation and uniform scale of its entity; those come on top. So equal crates share
 one, and starting a game again costs nothing. A non-uniform scale is baked into triangles, because which edges stick
-out depends on it. The key has the version of the asset and the identity of a modelled mesh, which is never changed
+out depends on it. The key has the version of the asset and the identity of a modeled mesh, which is never changed
 but replaced (79), so nothing has to be notified that a mesh has changed.
 Rejected: a file beside the import cache. Reading 100,000 triangles back would save about as much as it costs to look after it;
 `PHYSICS.md` has the times.
@@ -643,7 +643,7 @@ mass or its shape changes, keeps the old 0.
 `Body.IsAsleep`. Systems, plugins, the inspector, `Entity.Read` and later Lua read them without any extra code. Only the moment of a
 break is queried like a touch (`PhysicsView::Breaks`), because a field cannot say when.
 
-**126. A motor with a target is a motor with a speed that slows down on its way**, not Jolt's spring towards a position. A spring needs
+**126. A motor with a target is a motor with a speed that slows down on its way**, not Jolt's spring toward a position. A spring needs
 a stiffness that fits the weight, and lifts nothing exactly to where it should be. `Strength` is then one number with one meaning:
 what the motor can do at most.
 
@@ -676,7 +676,7 @@ because they are easily made.
 
 **131. A script is a file that returns a table, and an entity can have several.** The table is what all entities with the script share,
 `self` is what one of them remembers. That is what Lua's own books teach and what a reader of Godot's or Unreal's scripts expects,
-without a word of the engine's own. Several, because "can be damaged" and "opens like a door" are two behaviours that a barrel and a
+without a word of the engine's own. Several, because "can be damaged" and "opens like a door" are two behaviors that a barrel and a
 gate need in different combinations; with one script each, a third would have to be written for every combination. They run in the
 order of the list. Rejected: functions with fixed names at the top of a file, as if there were one entity only: two entities with the
 same script would share what they remember, the first mistake everybody makes.
@@ -694,7 +694,7 @@ line of code, a script can never hold on to memory that was freed, and changing 
 name for each access, which the measurements in `LUA.md` include. Rejected: generated bindings, faster, but blind for plugins; copies,
 with which `entity.Body.Mass = 5` would do nothing, silently.
 
-**134. Vectors, colours and rotations are values that never change.** `transform.Position.y = 3` would change a copy in most engines, a
+**134. Vectors, colors and rotations are values that never change.** `transform.Position.y = 3` would change a copy in most engines, a
 well-known trap. Here it is an error that says how to do it. Angles are in degrees everywhere, as in Details; the numbers of a
 quaternion are never shown.
 
@@ -707,7 +707,7 @@ sides of the physics, and everybody knows these names.
 every entity that has no value of its own. Values are kept by name and with their id if they are entities or assets, so moving a file
 breaks nothing. A value that a script does not know any more is left in the file, reported, and removed by the next change.
 
-**137. Names that do not exist are errors, not `nil`.** Lua's usual way finds a misspelt name three lines later as "attempt to compare nil
+**137. Names that do not exist are errors, not `nil`.** Lua's usual way finds a misspelled name three lines later as "attempt to compare nil
 with number". Globals cannot be created by accident either. `self`, `Shared` and a script's own tables stay as free as Lua has them.
 
 **138. An error in a script stops that script on that entity**, not the script everywhere and not the game. A game in which one coin
@@ -857,7 +857,7 @@ work out.
 
 **167. The weights of a Two Bone IK say how far its end goes, not how much each joint turns.** At half the Position Weight the foot is
 halfway to the target, on a straight line. Blending the rotations of the joints would take it along a curve. The bones never change
-their length: a target that is too far away stretches the limb out towards it.
+their length: a target that is too far away stretches the limb out toward it.
 
 **168. A rotation in a graph is called Quat, and is shown as degrees.** The user calls it that, and it stands beside Vec3. Nobody types x, y,
 z and w, so the editor shows three angles, and the commands take either. Scripts give it a `Rotation`, the type that they have already.
@@ -901,8 +901,8 @@ work but rounds off corners, and an interface consists of small text. The reader
 (`stb_truetype`) says of itself that a damaged file can crash it, and a font is something people download. Outlines in the
 PostScript form (most `.otf`) are refused with a message that says what to do.
 
-**178. The colours of an interface are mixed as the screen has them, after everything else.** So half of white over black is the
-grey that drawing programs show, and neither exposure nor glow changes a menu. It gets no further anti-aliasing either: its edges
+**178. The colors of an interface are mixed as the screen has them, after everything else.** So half of white over black is the
+gray that drawing programs show, and neither exposure nor glow changes a menu. It gets no further anti-aliasing either: its edges
 are soft by themselves.
 
 **179. Clicking a button does not also shoot.** What the mouse does on a button, or on a box that says so (`BlocksPointer`), does
@@ -954,7 +954,7 @@ find them there tomorrow, and so does whoever else works on that scene. The game
 older scenes, stand in a row beside the others, and all of them get their places in the step in which one of them is moved: otherwise
 the rest would move up.
 
-**191. A folder is an entity with a colour, and nothing more.** Canvases that belong together are its children, so the outliner, undo,
+**191. A folder is an entity with a color, and nothing more.** Canvases that belong together are its children, so the outliner, undo,
 prefabs and commands know it already. A group that holds nothing but Canvases counts as one, because that is how they were kept
 together until now. In the game a folder has no effect: a Canvas in it is as large as the picture and is shown when it says so.
 
@@ -987,14 +987,14 @@ drawn before anybody knows what is clicked for it. `Esc` closes only what a link
 up to scripts.
 
 **198. The user says what a Canvas is for, and how it behaves follows from that** (the user, 26 December 2026). *Shown at the beginning*,
-*a menu* and *layer* had to be right together, and what they mean is only clear afterwards. The menu *Used For* sets all three; whoever
+*a menu* and *layer* had to be right together, and what they mean is only clear afterward. The menu *Used For* sets all three; whoever
 wants to do so by hand says *Custom*. It is a command that sets them, not the game that guesses them while it runs, so what is in
 the scene is what happens. One thing the game does by itself: a **Pause Menu** opens with `Esc` or the gamepad's menu button and
 the game stands still behind it, because every game would otherwise need the same script for it.
 
 **199. While a game is paused its own time stands still**, instead of being told that no time passes: physics, characters,
 particles, timers, the systems of plugins and all scripts wait, except for the scripts on the menu that is shown. So a game that
-was paused is the same afterwards, to the last bit, as one that was not. Sounds that are already playing continue, music above all.
+was paused is the same afterward, to the last bit, as one that was not. Sounds that are already playing continue, music above all.
 
 **200. The moon's phase and its position are two values.** The brief wants a moon with its phase, and in the real sky the two are one: a
 full moon is opposite the sun. Whoever makes a night for a game wants the full moon where it looks good (the user, 26 December
@@ -1019,8 +1019,8 @@ change, as the nodes of a material do. Changes are written at once and can be un
 
 **205. The menu of the graph editor has Blender's entries, and none of its code** (the user, 26 December 2026). Whoever animates knows
 the names, their order and their keys by heart. Blender is under the GPL, and a copied line of it would put the engine and every
-game made with it under the same licence. So only what its menus say was taken; the easing follows from the formulas everybody
-uses, and what the entries do was written here. The easing towards the next key is worked out when a clip is baked, so games
+game made with it under the same license. So only what its menus say was taken; the easing follows from the formulas everybody
+uses, and what the entries do was written here. The easing toward the next key is worked out when a clip is baked, so games
 know nothing of it.
 
 **206. A dragged key stops at other keys before it stops at whole frames.** Clips from files have their keys between two frames,
@@ -1094,7 +1094,7 @@ drawn only as often as it is computed, or being computed as often as it is drawn
 second gives another game on each computer. What it costs is a step of delay, 17 thousandths of a second. An object that jumps farther
 than it can have moved is not drawn on the way.
 
-**217. Tiles are painted in a mode of the viewport**, beside the Modelling Mode, and not on a page of their own. A level is painted
+**217. Tiles are painted in a mode of the viewport**, beside the Modeling Mode, and not on a page of their own. A level is painted
 among the characters and lamps that stand in it, and everything the viewport can do is needed for it. Nobody has to make a map first: the
 first stroke makes one. How a picture is cut belongs to the picture, so it is in its Details and not in the mode; a sprite that never
 becomes a tile needs it as well.
@@ -1122,7 +1122,7 @@ it. `NETWORKING.md` has the steps, N1 to N5. The foundation knows no kind of gam
 right.
 
 **221. ENet carries UDP** (the user, 26 December 2026), instead of a reliable channel of our own as milestone 11 has it. It is small, plain
-C, under the MIT licence, and solves what is hard about it. It encrypts nothing: right for a local network, while over the internet
+C, under the MIT license, and solves what is hard about it. It encrypts nothing: right for a local network, while over the internet
 Steam does that. Rejected: GameNetworkingSockets, Valve's own, which encrypts and has nearly the calls of Steam, but brings protobuf and
 a library for encryption into every build. It is fetched with N4, which is the first to need it.
 
@@ -1190,7 +1190,7 @@ a rule a mask is a few names, because each also stands for everything below it, 
 it would have to be made, named and found first. If several graphs come to share one, an asset can still be added beside the list.
 
 **238. A Masked Blend can keep the direction of the pose it lays over.** A weapon is aimed in the clip with the hips it was made with. On hips that
-turn towards the way somebody runs, and lean, it would point elsewhere with every step. The default is nevertheless `OfBody`: a wave of the hand
+turn toward the way somebody runs, and lean, it would point elsewhere with every step. The default is nevertheless `OfBody`: a wave of the hand
 belongs to the body that waves.
 
 **239. A lobby service with friends differs in what it answers, not in its type.** `Connect`, `MyName`, `Friends` and `Invite` are there for
@@ -1214,7 +1214,7 @@ it cannot show is whether Valve does what its documents say.
 then can the player be invited while the menu is shown, and only then is Steam there before the graphics device, which its overlay needs.
 The plugin says of itself that it wants this. Rejected: a setting of the project, which every game with Steam would have to find and set.
 
-**245. A game that others play in keeps running while its window is minimised.** Waiting is right for a single player
+**245. A game that others play in keeps running while its window is minimized.** Waiting is right for a single player
 (`EXPORT.md`), but a host who looks at something else would stop the match for all, and be taken for lost after some seconds.
 A game that never asked for the network waits as before.
 
@@ -1241,7 +1241,7 @@ surfaces are in each direction, with their spread, and guesses from that whether
 zero, so a dark room beside a sunny street is not dark, and an exposure that follows the scene shows it. Here a probe traces a
 short ray to each of 12 x 12 x 12 places as far as the next probes, and keeps how deep the place lies behind the first surface
 on the way. A place in between is then read from a small solid texture, and nothing comes from a probe for which it lies
-deeper than about 12 cm, at the usual metre between probes. So behind a wall of 20 cm the light is exactly nothing, which a
+deeper than about 12 cm, at the usual meter between probes. So behind a wall of 20 cm the light is exactly nothing, which a
 test checks. It costs less to read than distances, and the rays are only traced where something has moved. At first only yes or
 no was kept. That is an eighth of the size in a file, but it leaked in the corners of rooms that stand at an angle to the
 probes: what lies between places that are 18 cm apart reaches 31 cm across them there. Depths can be interpolated between places
@@ -1261,7 +1261,7 @@ Without a box not one number is computed in another way than before.
 **254. The scene for rays is a part of its own (`RayScene`) that knows nothing of probes.** It is given shapes, whatever they
 belong to, and where they stand, builds what the card needs and reports whether anything has changed and where. Ray-traced shadows
 and reflections (milestone 10) and terrain use the same one. Characters are not in it yet: their shapes would have to be rebuilt
-for every frame, and between probes a metre apart a character's own light and shade would not be seen. They, sprites
+for every frame, and between probes a meter apart a character's own light and shade would not be seen. They, sprites
 and particles receive the light and give none back, and glass lets it through.
 
 **255. Baking is the same thing with more rays**, on a card that has ray queries, into an asset that holds what the probes would
@@ -1271,7 +1271,7 @@ which would need all materials, textures and nodes a second time; and light that
 change: it looks wrong as soon as the sun moves, which is most of what bounces.
 
 **256. A material made of nodes reflects what it looks like as a flat square.** Its nodes cannot be run where a ray hits,
-because each such material is a program of its own. So each is drawn once into small pictures of its colour, its metalness and
+because each such material is a program of its own. So each is drawn once into small pictures of its color, its metalness and
 roughness, and its glow, and rays meet a plain material with these pictures. What depends on the place in the world is not at
 its place then, but its average is right.
 
@@ -1281,7 +1281,7 @@ live or baked, how bright it is and how close the probes stand, with one button 
 in Details like that of anything else. Rejected: a box that always is as large as the scene by itself, because one distant
 mountain would then pull all probes apart.
 
-**258. Surfaces on the sides of the box that face outwards belong to the outside.** A box that just fits has the outer sides of
+**258. Surfaces on the sides of the box that face outward belong to the outside.** A box that just fits has the outer sides of
 its walls on its own sides, no probe stands before them, and they were black. Now they have the light of the sky, as they do
 without a box.
 
@@ -1298,7 +1298,7 @@ every stone. Where there is nothing but terrain, all of it is taken. Ground that
 is left out: an island in the sky lights nothing down here, but the roof of a cave does. However the box is tilted, "below" and
 "beside" mean those of the world.
 
-**261. A box may fade towards its sides (`Fade`), and does not unless it is told to.** Houses have walls where a box ends, and
+**261. A box may fade toward its sides (`Fade`), and does not unless it is told to.** Houses have walls where a box ends, and
 what is outside would shine through them. On open ground there is nothing to hide the edge, so "Fit to Scene" sets it there:
 as wide as the ground that it took beside the objects, so that these have all of the light. Rejected: doing it always, at a
 width that follows from the probes, which lets the sky into every room; and light that continues beyond the box, which nobody

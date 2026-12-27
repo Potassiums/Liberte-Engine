@@ -646,7 +646,7 @@ void BrowserPanel::DrawFilters(Workspace&)
 	ImGui::SetCursorScreenPos({high.x + Pixels(6), low.y});
 	if (Button("##favourites", Icon::Star,
 			{.IsOn = m_HasOnlyFavorites, .Width = Pixels(27), .IconColor = m_HasOnlyFavorites ? s_Colors.Warning : 0},
-			"Show only favourites, from all folders"))
+			"Show only favorites, from all folders"))
 	{
 		m_HasOnlyFavorites = !m_HasOnlyFavorites;
 		m_HasOnlyRecent = false;
@@ -1083,7 +1083,7 @@ void BrowserPanel::Draw(Workspace& workspace)
 			EmptyNote(Icon::Search, "No matches", "Try a shorter search, or all types");
 		else if (m_HasOnlyFavorites || m_HasOnlyRecent)
 			EmptyNote(m_HasOnlyFavorites ? Icon::Star : Icon::Clock,
-				m_HasOnlyFavorites ? "No favourites yet" : "Nothing used recently");
+				m_HasOnlyFavorites ? "No favorites yet" : "Nothing used recently");
 		else if (m_Folders[static_cast<size_t>(m_Here)].IsProject)
 			EmptyNote(Icon::Folder, "This folder is empty", "Drop files here to import them, or right-click");
 		else

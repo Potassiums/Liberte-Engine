@@ -65,7 +65,7 @@ void Describe(StructBuilder<CreateArguments>& type)
 			.Min = 0.05,
 			.Max = 100});
 	type.Field(
-		"Position", &CreateArguments::Position, {.Note = "The centre of the terrain, in the world", .Unit = "m"});
+		"Position", &CreateArguments::Position, {.Note = "The center of the terrain, in the world", .Unit = "m"});
 	type.Field("Parent", &CreateArguments::Parent, {.Note = "Null: at the top level"});
 	type.Field("IsSolid", &CreateArguments::IsSolid, {.Note = "Adds a Collider with the Shape Terrain"});
 }
@@ -94,7 +94,7 @@ void DescribeWay(StructBuilder<T>& type)
 			.IsRequired = true});
 	type.Field("Radius", static_cast<float T::*>(&BrushArguments::Radius), {.Unit = "m", .Min = 0.01});
 	type.Field("Falloff", static_cast<float T::*>(&BrushArguments::Falloff),
-		{.Note = "0: full strength up to its edge. 1: fades out from its centre", .Min = 0, .Max = 1});
+		{.Note = "0: full strength up to its edge. 1: fades out from its center", .Min = 0, .Max = 1});
 	type.Field("IsSpray", static_cast<bool T::*>(&BrushArguments::IsSpray),
 		{.Note = "False: each place changes once, depending on its distance from the line. True: each point counts as "
 				 "an equal part of the time that the brush was there, as when dragging the mouse. If the terrain is "
@@ -114,7 +114,7 @@ void Describe(StructBuilder<SculptArguments>& type)
 	DescribeWay(type);
 	type.Field("Tool", &SculptArguments::Tool, {.IsRequired = true});
 	type.Field("Amount", &SculptArguments::Amount,
-		{.Note = "For Raise, Lower and Noise: metres. For the others: the strength, 0 to 1", .Min = 0});
+		{.Note = "For Raise, Lower and Noise: meters. For the others: the strength, 0 to 1", .Min = 0});
 	type.Field("Height", &SculptArguments::Height,
 		{.Note = "For Flatten, a number: the height in the world. If left out: the height at the first point"});
 	type.Field("Scale", &SculptArguments::Scale,
@@ -169,7 +169,7 @@ void Describe(StructBuilder<FillArguments>& type)
 	type.Field("SlopeFrom", &FillArguments::SlopeFrom, {.Note = s_SlopeNote, .Min = 0, .Max = 90});
 	type.Field("SlopeTo", &FillArguments::SlopeTo, {.Min = 0, .Max = 90});
 	type.Field("HeightFrom", &FillArguments::HeightFrom,
-		{.Note = "A number: only above this height in the world, with a soft edge of one metre"});
+		{.Note = "A number: only above this height in the world, with a soft edge of one meter"});
 	type.Field("HeightTo", &FillArguments::HeightTo, {.Note = "A number: only below this height"});
 	type.Field("Amount", &FillArguments::Amount, {.Note = "1: this layer covers everything", .Min = 0, .Max = 1});
 }
@@ -354,8 +354,8 @@ void Describe(StructBuilder<PlaceOnGroundArguments>& type)
 	type.Name("PlaceOnGroundArguments");
 	type.Field("Entities", &PlaceOnGroundArguments::Entities, {.IsRequired = true});
 	type.Field("Offset", &PlaceOnGroundArguments::Offset,
-		{.Note = "The height of its Position above the ground: 0.5 for a cube of one metre, whose Position is at its "
-				 "centre",
+		{.Note = "The height of its Position above the ground: 0.5 for a cube of one meter, whose Position is at its "
+				 "center",
 			.Unit = "m"});
 	type.Field("Aligns", &PlaceOnGroundArguments::Aligns,
 		{.Note = "True: it is rotated to match the slope, as for grass or a rock"});
@@ -605,7 +605,7 @@ Result<Json> SculptGround(Session& session, EditContext& edit, const SculptArgum
 	const bool isInMetres = tool == TerrainTool::Raise || tool == TerrainTool::Lower || tool == TerrainTool::Noise;
 	if (!isInMetres && arguments.Amount > 1)
 		return Error{std::format(
-			"Amount is {}, but for this Tool it is a strength from 0 to 1. Only Raise, Lower and Noise use metres",
+			"Amount is {}, but for this Tool it is a strength from 0 to 1. Only Raise, Lower and Noise use meters",
 			arguments.Amount)};
 	if (tool == TerrainTool::Ramp && arguments.Points.size() < 2)
 		return Error{"a Ramp needs at least two points: its start and its end"};
@@ -1006,18 +1006,18 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<CreateArguments>(
 		{"Terrain.Create", "Create terrain",
 			"Creates a flat terrain with a new .terrain file, covered with its first layer, and returns Entity, Ground "
-			"(the file as an asset) and Path. Its Position is at its centre. Next: Terrain.Generate for hills, "
+			"(the file as an asset) and Path. Its Position is at its center. Next: Terrain.Generate for hills, "
 			"Terrain.Sculpt, Terrain.FillLayer and Terrain.Paint. Undoing this does not delete the file."},
 		run(Create));
 	commands.AddEdit<SculptArguments>(
 		{"Terrain.Sculpt", "Sculpt terrain",
-			"Shapes the terrain with a round brush along a line. Radius and heights are in metres in the world, "
+			"Shapes the terrain with a round brush along a line. Radius and heights are in meters in the world, "
 			"regardless of the entity's scale. Raise with a line makes an even ridge, Lower a river bed, Ramp a road. "
 			"Changed is false if the brush did not touch the terrain."},
 		run(SculptGround));
 	commands.AddEdit<PaintArguments>(
 		{"Terrain.Paint", "Paint terrain",
-			"Paints one of the terrain's four layers with a round brush along a line. A layer is only a plain colour "
+			"Paints one of the terrain's four layers with a round brush along a line. A layer is only a plain color "
 			"until Component.Set assigns the Terrain a Material for it, as in {\"Layer2.Material\": ...}."},
 		run(PaintGround));
 	commands.AddEdit<FillArguments>(
@@ -1035,7 +1035,7 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<GenerateArguments>(
 		{"Terrain.Generate", "Generate terrain",
 			"Creates hills and valleys everywhere. The same numbers always make the same terrain. Painted layers are "
-			"kept: use Terrain.FillLayer afterwards to put rock on steep slopes."},
+			"kept: use Terrain.FillLayer afterward to put rock on steep slopes."},
 		run(GenerateGround));
 	commands.AddEdit<ImportArguments>(
 		{"Terrain.Import", "Import heights",
@@ -1046,7 +1046,7 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<ResizeArguments>({"Terrain.Resize", "Resize terrain",
 										  "Adds cells at the sides of a terrain, at the height of its edge, or removes "
 										  "some. The terrain and its entity stay where they are, so the entity is no "
-										  "longer at the centre if one side gets more than the other."},
+										  "longer at the center if one side gets more than the other."},
 		run(Resize));
 	commands.AddEdit<SetHeightsArguments>(
 		{"Terrain.SetHeights", "Set terrain heights",

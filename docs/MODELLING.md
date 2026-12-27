@@ -1,13 +1,13 @@
-# Modelling
+# Modeling
 
 Shapes that are made in the editor instead of being imported: rooms, stairs, walls, pipes, whole levels. The user does it in the
-Modelling Mode, an agent through commands, with the same geometry behind both.
+Modeling Mode, an agent through commands, with the same geometry behind both.
 
 ## Parts
 
 | | Where | |
 |---|---|---|
-| `EditMesh`, `Spline` | `Engine/Modelling/EditMesh.h` | Triangles that know which face they are part of, and curves. In metres, in double precision |
+| `EditMesh`, `Spline` | `Engine/Modelling/EditMesh.h` | Triangles that know which face they are part of, and curves. In meters, in double precision |
 | `EditableMesh`, `Splines` | `Engine/Modelling/ModellingComponents.h` | The components that hold them, in the scene itself |
 | `Shared<T>` | `Engine/Core/Shared.h` | Something large that is never changed in place, so that copies of it cost nothing |
 | Forms, outlines, paths | `Editor/Modelling/Forms.h` | Makes a mesh from dimensions or from what was drawn |
@@ -38,7 +38,7 @@ new.
 | | |
 |---|---|
 | `Mesh.MakeForm` | A box, sphere, cylinder, capsule, cone, torus, arrow, rectangle, disc or stairs, by dimensions |
-| `Mesh.Extrude`, `Mesh.ExtrudePath` | An outline with holes, extruded upwards; a wall, road or ramp along a path |
+| `Mesh.Extrude`, `Mesh.ExtrudePath` | An outline with holes, extruded upward; a wall, road or ramp along a path |
 | `Mesh.Revolve` | An outline revolved around an axis; with `Rise` it becomes a screw |
 | `Mesh.FromSplines` | A plate, tubes or ribbons made from lines |
 | `Mesh.PutCubes` | Blocks on a grid, added or removed. The quickest way to rooms, doorways and ramps |
@@ -56,7 +56,7 @@ settings of the one in use. What a tool makes is not part of the scene until it 
 viewport). Then it is one step of the history, and selected. Esc cancels what is in progress, then ends the tool.
 
 - **Ctrl+Z** undoes the tool's own steps and those of the scene, the latest first. It also brings back a tool that was
-  cancelled, as soon as whatever was done after it is undone.
+  canceled, as soon as whatever was done after it is undone.
 - **Another tool**, another mode and playing accept what is ready. Saving does not: the status bar then says that the shape is
   not in the file. Before another scene is opened, or the editor is closed, it asks.
 - **The gizmo** moves and rotates what is being made, with both at once: arrows inside, rings around them.

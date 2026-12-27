@@ -311,7 +311,7 @@ void AddGlobalIlluminationCommands(CommandRegistry& commands, Session& session)
 			"Sets the Size of a GlobalIllumination box so that it contains everything in the scene that has a mesh. Of "
 			"terrain it includes the parts below and slightly above those meshes, and around each mesh as far as the "
 			"mesh is high; the Fade is then that wide, otherwise 0. Without any meshes it contains the whole terrain. "
-			"An entity that only holds the box is moved to the centre; one with other components or with children "
+			"An entity that only holds the box is moved to the center; one with other components or with children "
 			"stays where it is, and its box grows equally on both sides."},
 		[&](EditContext& edit, const BoxArguments& arguments) { return FitBox(session, edit, arguments); });
 	commands.AddAction<BakeArguments>(

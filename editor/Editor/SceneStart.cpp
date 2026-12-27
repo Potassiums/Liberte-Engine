@@ -13,7 +13,7 @@ void Describe(EnumBuilder<SceneStart>& type)
 	type.Value("Empty", SceneStart::Empty);
 	type.Value("Flat", SceneStart::Flat,
 		"For a 2D game: an orthographic Camera that looks straight at the XY plane and sees 10 m of it from top to "
-		"bottom, a background of one colour, no effects, so that images keep their exact colours, and PhysicsRules "
+		"bottom, a background of one color, no effects, so that images keep their exact colors, and PhysicsRules "
 		"that are flat");
 }
 

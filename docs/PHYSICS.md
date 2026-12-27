@@ -23,9 +23,9 @@ What is solid, what moves by itself, and what a figure that somebody controls ca
 
 - **A `Collider` alone** is a part of the world that others bump into: ground, walls.
 - **With a `Body`** beside it or above it in the tree it is moved: `Dynamic` by what pulls and hits it, `Kinematic` only by its
-  velocity or by whoever changes its place, and nothing stops it (a lift). Several colliders below one `Body` move as one.
+  velocity or by whoever changes its place, and nothing stops it (an elevator). Several colliders below one `Body` move as one.
 - **A `Character`** beside a Box, Sphere or Capsule is a figure that is controlled: it walks, climbs steps and slopes, slides
-  along walls, rides on lifts, pushes what is light and never falls over.
+  along walls, rides on elevators, pushes what is light and never falls over.
 - **`PhysicsRules`** sets gravity for the whole scene, and whether it is flat.
 
 An agent does it with `Component.Add`, then `Collider.Fit`, which gives a collider the size of what is drawn of its entity.
@@ -45,7 +45,7 @@ the others set has its effect at once.
 
 A box, a ball or a capsule costs less than either, so `Collider.Fit` prefers those by itself.
 
-- **Which mesh**: what the entity shows, imported or modelled, together with all below it that has no collider or body of its
+- **Which mesh**: what the entity shows, imported or modeled, together with all below it that has no collider or body of its
   own. So a model placed from a file with many parts becomes solid by one collider on its topmost entity. Or it is the one that
   `Collider.Mesh` names, to let a simple one stand in for a detailed one; an entity that shows nothing can have it too.
 - **`Collider.Fit` with `EachPart`** gives every part of a model a collider of its own. That is the way to make a table that falls:
@@ -78,17 +78,17 @@ stands still or is `Kinematic`. It cannot fall, be a trigger or be in a flat sce
   corners whose height has changed, or around cells whose friction has changed, however little it is: a weak brush changes
   them by one of 255 in each step.
 - **What was above the ground stays above it.** Triangles have no inside that could push something out, so two things are done:
-  - Where the ground has risen over the centre of a `Dynamic` object or a figure, that is lifted by as much before anything moves.
+  - Where the ground has risen over the center of a `Dynamic` object or a figure, that is lifted by as much before anything moves.
     What lies on it goes along, and so does what a joint holds to it, unless it is a rope that is long enough. So stacks and chains
     stay as they are, and nothing gains speed from it.
-  - What has its centre above the ground before a step and below it afterwards, such as a small object that falls fast, is put back
+  - What has its center above the ground before a step and below it afterward, such as a small object that falls fast, is put back
     to where it went through, and loses its speed into the ground. Its touch tells how fast it came. The same goes for what comes
     over the edge of the terrain in the same step; then its path tells whether it went through the ground or past it.
 
   What `IsOneWay`, is made of `Tiles`, or lies on a layer that ignores the terrain's is left alone, and so is what was below the
   ground already.
 - **The seams between blocks have no effect.** What slides or rolls over one uses the triangles on both sides. What is `IsFast`
-  could hit the edge of the next block, because a block does not know its neighbours. `HitsSeam` ignores that wherever the ground
+  could hit the edge of the next block, because a block does not know its neighbors. `HitsSeam` ignores that wherever the ground
   continues evenly and the object moves along it: only the push of an edge would throw it up. What goes into the triangle
   itself hits it, so a wall whose foot is right there still stops objects.
 - **Scale, rotation and mirroring** of the entity are applied. Below one that is scaled unevenly it must not be rotated.
@@ -135,7 +135,7 @@ weighs, as a real one would, and breaks under a small load.
 | 20 kg | 1.1 % | 3.0 % | 5.7 % |
 | 50 kg | 2.3 % | 8.5 % | 11 % |
 
-A ball of 2 kg that hits the first one in the centre at 5 m/s stretches it by 2 %. Released from horizontal, with nothing at
+A ball of 2 kg that hits the first one in the center at 5 m/s stretches it by 2 %. Released from horizontal, with nothing at
 its end, it stretches by 6 % for moments, and one of a hundred links by 17 %.
 
 **For more than about ten times the weight of a link, put a rope beside the chain**: an entity below the weight with a `Distance` that
@@ -143,11 +143,11 @@ its end, it stretches by 6 % for moments, and one of a hundred links by 17 %.
 
 **What several joints hold far outside itself is harder to rotate than it would be.** A small ball with a long arm on each side takes next
 to nothing to rotate, and a chain of them would tear. So it resists rotation at least as a fifth of its mass would, as far from its
-centre as it is held. Boxes, balls and capsules that are held within themselves are not affected by this, nor is what only
+center as it is held. Boxes, balls and capsules that are held within themselves are not affected by this, nor is what only
 one joint holds: a pendulum swings as it should. A car whose wheels are held beside it rolls to the side somewhat more slowly.
 
 **What is joined together sleeps and wakes together.** `Force` is that of the last step before it fell asleep; what has only
-just been hung up may show a few per cent too little there.
+just been hung up may show a few percent too little there.
 
 **Bodies that are joined only through a third one collide**: a wheel is held to its hub and the hub to the car, so the wheel
 bumps into the car. Leave space between them, or put them on layers that ignore each other.
@@ -189,7 +189,7 @@ bit; a test compares two runs.
 | Layers | 63 |
 | Corners of a Polygon | 32, convex only |
 | Smallest size | 1 mm |
-| Largest size, farthest place | 1,000 km. Positions are exact to a millimetre up to 10 km from the origin of the world, to a centimetre up to 100 km |
+| Largest size, farthest place | 1,000 km. Positions are exact to a millimeter up to 10 km from the origin of the world, to a centimeter up to 100 km |
 | Numbers that make no sense | in a component, like a speed that was divided by zero, are put back to what they were, and the log says so |
 | Corners | of boxes and polygons are rounded by up to 5 cm, a tenth of the smallest half side at most. This makes them roll and slide better. A corner reaches 2 cm less far than it is drawn, more where it is pointed |
 | Steps | a figure with a round lower end climbs a little more than its `StepHeight` |
@@ -211,13 +211,13 @@ smoothly yet; that comes with the editor's viewport.
 ## Tests
 
 `UnitTests.Physics` mostly compares with what can be worked out: how far something falls, how high it bounces, where a figure
-stands on a slope, how fast a lift carries it. One test changes the tree at random for a while and compares with a world made
+stands on a slope, how fast an elevator carries it. One test changes the tree at random for a while and compares with a world made
 afresh from the same scene. `UnitTests.PhysicsCommands` has the commands, and compares the drawn lines with where something is
 solid, and where a joint's lines end with where the thing gets to. `UnitTests.SolidMeshes` and `UnitTests.Joints` do the same for
 meshes and joints, each with a game that is played twice and compared to the last bit. So does `UnitTests.TerrainPhysics`: it compares
 a terrain with where it is drawn, digs, raises and paints under what lies there, and lets small things fall fast, also on one that is
 turned, tilted, mirrored and stretched, on one that stands upright, and over the line between two.
-`UnitTests.Automation` has an agent that builds a door, a chain, a bridge, a lift and a car through MCP and plays them.
+`UnitTests.Automation` has an agent that builds a door, a chain, a bridge, an elevator and a car through MCP and plays them.
 `RenderTests.Overlay` has five pictures of the lines: `Colliders.png`, `CollidersFlat.png`, `CollidersOfMeshes.png`, `Joints.png` and
 `JointsFlat.png`, which were looked at.
 

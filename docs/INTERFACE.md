@@ -37,9 +37,9 @@ menu has **New Canvas**, and so has the bar.
 
 - **At the left** is an outliner of its own, for Canvases, folders and what lies on them, as long as the page has room for it. The
   Outliner of the world leaves those out, and has a line at its end that leads here.
-- **At the bottom centre** is the bar with the tools. Similar tools share a button: the arrow beside it has the others, and it
+- **At the bottom center** is the bar with the tools. Similar tools share a button: the arrow beside it has the others, and it
   shows the one that was used last. After them comes the magnet, which turns all snapping on and off. The arrow beside it
-  sets what items snap to: other items, the edges and the centre of the Canvas, a grid of 4 to 32 units. The grid is used
+  sets what items snap to: other items, the edges and the center of the Canvas, a grid of 4 to 32 units. The grid is used
   only where nothing else is near. On a narrow page there is one button for all tools, and the magnet is in its menu.
 - **At the upper left of a Canvas**, before its name, is a camera button. It shows what the game's camera sees behind this
   Canvas; when it is off, the background is dark. The scene does not store that. A Canvas that is shown very small has no
@@ -53,7 +53,7 @@ menu has **New Canvas**, and so has the bar.
 | `V` | Select. A click selects the outer item, a double click what is in it, `Ctrl` what is on top |
 | `S` | A Canvas: a click asks for its size, a drag gives it one. It is placed where it is drawn |
 | A Canvas | Moved by its title, or by its background once it is selected; resized at its corners. It keeps the place it is given, also in the scene file. `Ctrl+D` or `Alt`+drag copies it with all that is on it |
-| Folders | `Ctrl+G` on Canvases puts them into one, and so do their menu and the outliner. A folder has a name and a colour, and dragging its label moves all that is in it. **Ungroup** leaves the Canvases where they are |
+| Folders | `Ctrl+G` on Canvases puts them into one, and so do their menu and the outliner. A folder has a name and a color, and dragging its label moves all that is in it. **Ungroup** leaves the Canvases where they are |
 | `L` | A link: drag from a button, or from a Canvas, to the Canvas that it opens. Without the tool, drag the dot beside the selection. Dropped on empty paper it makes a Canvas there |
 | The arrow of a link | A click on it asks what the player clicks for that: an existing button, a new one, or anything else on the Canvas. It also sets whether the other Canvas replaces this one or opens on top. To link a button to another Canvas, drag a new link from it: it replaces the old one. `Del` removes a link |
 | `R` `P` `T` `B` | Panel, Picture, Text, Button: click where it goes, or drag to give it a size. It becomes a child of what it is drawn on, with `Ctrl` of the Canvas itself, and is anchored to the nearest edges. In a row a line shows where it goes. Bars, rows, columns and empty Boxes have no key |
@@ -65,24 +65,24 @@ menu has **New Canvas**, and so has the bar.
 | `G` | It follows the mouse until a click |
 | `Alt` held | Shows how far it is from the edges, or from what the mouse is over |
 | Arrow keys | One unit, ten with `Shift`. In a row they change its place, in a grid also from line to line |
-| `[` `]` | Behind or in front of its neighbours, with `Shift` all of them |
+| `[` `]` | Behind or in front of its neighbors, with `Shift` all of them |
 | `Ctrl+G` | A Box around the selection, or a folder around Canvases. **Wrap In** in the menu makes a row, a column or a panel around it |
 | `F2` | Its name. A double click on the title of a Canvas or the label of a folder does the same |
-| `Enter`, `Shift+Enter`, `Tab` | Selects what is in it, what it lies in, its neighbour |
+| `Enter`, `Shift+Enter`, `Tab` | Selects what is in it, what it lies in, its neighbor |
 | Double click on a text or a button | Edits its text. `Enter` finishes, `Shift+Enter` starts a new line, `Esc` cancels |
 | `Esc` | Cancels the drag, puts the tool away, clears the selection: one after the other |
 | From the Content Browser | A texture becomes a Picture, a font goes to the text it is dropped on, a prefab with a Box becomes an instance, and one that is a Canvas is placed beside the others. Hover over the button "Interface" at the bottom while dragging, and this page comes to the front |
 
-**Details.** X, Y, W and H have the colours that they have everywhere in the page. *Anchor Point* is what an item is anchored
+**Details.** X, Y, W and H have the colors that they have everywhere in the page. *Anchor Point* is what an item is anchored
 to: a click on one of the sixteen changes that and leaves the item where it is, `Shift` moves it there. An item in a row
 or a column has no anchor, and does not have that part. *Auto Layout* makes a row or a column of an item.
 *Fill*, *Stroke* and *Effects* are added with a plus and removed with a minus; what one of them needs, such as a `Picture`, comes
-with it. For a text they colour the letters, and *Background* is the area behind them. A colour can be chosen, typed as six
+with it. For a text they color the letters, and *Background* is the area behind them. A color can be chosen, typed as six
 digits, and made transparent. What is typed or dragged applies to the whole selection. `Esc` restores a number that is being
 dragged, with all that followed from it. After that the keys belong to the page again, so that the arrow keys move the selection.
 
-For a Canvas, *Fill* is the colour behind everything on it, over the whole picture on a display of any shape. A new Canvas has none;
-the first colour that is chosen is seen at once. *Used For* says what the Canvas is for, and with that when it is shown and what it
+For a Canvas, *Fill* is the color behind everything on it, over the whole picture on a display of any shape. A new Canvas has none;
+the first color that is chosen is seen at once. *Used For* says what the Canvas is for, and with that when it is shown and what it
 covers:
 
 | Used For | Shown when the game starts | A menu | Layer |
@@ -99,7 +99,7 @@ covers:
 A Canvas that a link opens stays hidden until then, unless the link comes from one that is shown later: a Pause Menu that leads
 back to the Main Menu does not hide that at the start.
 
-Below that are the values that have no place in the design, such as the `Pivot` of a Box and the colours of a Button, under the names
+Below that are the values that have no place in the design, such as the `Pivot` of a Box and the colors of a Button, under the names
 of their components. The search and the filter "Show only modified properties" list all values by their names instead, those of the design
 too, with the arrow that reverts a change. X and Y are measured from the upper left corner of what something lies in; the
 `Position` that the search finds is measured from its Anchor Point.
@@ -160,8 +160,8 @@ Everything else is `Component.Set`, `Entity.Reparent` and so on.
 
 TrueType files (`.ttf`, and `.otf` with outlines of that kind) are assets. Without one a Label is written in Inter, which
 comes with the engine in two weights. Letters are drawn from their outlines at the size at which they are seen, and kerned in
-pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, letters whose shape depends on their neighbours
-(Arabic, Devanagari), and coloured glyphs.
+pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, letters whose shape depends on their neighbors
+(Arabic, Devanagari), and colored glyphs.
 
 ## In code
 
@@ -171,7 +171,7 @@ pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, l
 | `Font`, `GlyphPicture`, `TextLines` | the same | Reads TrueType, draws one letter, breaks a text into lines |
 | `InterfaceLayout` | the same | `LayOut`: where everything lies on a display of a given size. It stores nothing. Drawing, clicking, the commands and the page all ask this |
 | `InterfacePlay` | the same | Which button is chosen, held or was clicked while the game is running, which menus that opened, and the pause |
-| `InterfacePainter`, `GlyphStore` | `Engine/Render` | Draw a layout, after everything else and in the display's own colours |
+| `InterfacePainter`, `GlyphStore` | `Engine/Render` | Draw a layout, after everything else and in the display's own colors |
 | `InterfaceMap` | `Editor/GameInterface` | All Canvases of a scene as the editor sees them, and back: which values put a Box somewhere |
 | `CanvasPaper` | the same | Which entities belong to an interface, and where its Canvases lie on the paper |
 | `CanvasLinks` | the same | What is known about links without a window: what a click on something means, what a Canvas waits for |
@@ -184,8 +184,8 @@ pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, l
 **How it is drawn.** A layout becomes one list of areas and letters, in the order in which they cover each other, and is one draw
 call. The pixel shader works out how much of a pixel each of them covers, so edges, round corners, borders, shadows and what a
 Box clips are smooth at every size and angle. Each letter is drawn once on the processor, from its outline and at the exact size
-at which it is seen, and kept in a texture for as long as it is used. Colours are blended in the display's own values, after
-exposure and glow, so half-transparent white over black is the grey that drawing programs show (178).
+at which it is seen, and kept in a texture for as long as it is used. Colors are blended in the display's own values, after
+exposure and glow, so half-transparent white over black is the gray that drawing programs show (178).
 
 **A section of the design in Details** is a method in `InterfaceStyle.cpp` that draws with `Rows` and says with `NumberOf`,
 `ChoiceOf` or `DrawPaint` which field of which component it means. Multiple selection, `Esc` and the history come with those.
@@ -215,7 +215,7 @@ pulses, that is only a few letters.
 ## Limits
 
 - No scrolling lists, no text fields, no ready-made sliders. A slider is a Box, a Picture and `Interface.FromPixels`.
-- One text has one font, one size and one colour.
+- One text has one font, one size and one color.
 - The game is seen behind Canvases of three different sizes at once; those of a fourth have a plain background.
 - One fill, one stroke, one shadow and one inner shadow for each Box. For more, lay Boxes over each other. No blur of what is behind.
 - A component called `Screen` is a Canvas from before 25 December 2026. Scenes, prefabs and scripts that use that name still

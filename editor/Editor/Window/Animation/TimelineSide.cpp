@@ -170,7 +170,7 @@ void TimelinePanel::DrawNumber(int joint, int channel, ImVec2 at, float width, v
 	ImGui::EndDisabled();
 	NameItem(ImGui::GetItemID(), std::format("value {}", NameOfChannel(channel)).c_str());
 	static constexpr const char* notes[] = {
-		"Metres from the parent joint", "Degrees from the rest pose", "1: as in the model"};
+		"Meters from the parent joint", "Degrees from the rest pose", "1: as in the model"};
 	Hint(std::format("{} of {}\n{}{}", NameOfChannel(channel), NameOf(joint), notes[static_cast<size_t>(part)],
 		isLocked  ? "\nLocked in the list of curves"
 		: isLoose ? "\nChanged, but not keyed"

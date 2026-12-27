@@ -215,7 +215,7 @@ private:
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many nested brackets");
+			Fail("there are too many nested parentheses");
 			return Sort::Number;
 		}
 		if (!TakesWord("if"))
@@ -279,7 +279,7 @@ private:
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many nested brackets");
+			Fail("there are too many nested parentheses");
 			return Sort::Switch;
 		}
 		if (!TakesWord("not") && !Takes("!"))
@@ -353,7 +353,7 @@ private:
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many nested brackets");
+			Fail("there are too many nested parentheses");
 			return Sort::Number;
 		}
 		if (!Takes("-"))
@@ -448,7 +448,7 @@ private:
 		Next();
 		if (!Takes("("))
 		{
-			FailAt(begin, std::format("{} needs brackets: {}({})", function.Name, function.Name, function.Takes));
+			FailAt(begin, std::format("{} needs parentheses: {}({})", function.Name, function.Name, function.Takes));
 			return Sort::Number;
 		}
 		size_t count = 0;

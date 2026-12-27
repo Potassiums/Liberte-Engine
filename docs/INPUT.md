@@ -31,7 +31,7 @@ default pad layout and a restriction on what players can bind:
 - Local players run from 1 to `Input.Players` (default 1, maximum 16). `Input.WasPressed("Hit")` queries player
   1. `Input.WasPressed("Hit", 2)` queries the second local player. A client playing the second fighter in a network
   match can still use local player 1. Record the resolved actions for each simulation step before sending or replaying them.
-- `Input.Devices()` lists the keyboard (1), mouse (2) and connected GLFW gamepads (3 onwards). `Player` is the
+- `Input.Devices()` lists the keyboard (1), mouse (2) and connected GLFW gamepads (3 and up). `Player` is the
   assignment, 0 for an unassigned gamepad or shared keyboard. The mouse belongs to player 1. `SharedKeyboard`
   defaults to true. Binding `Player` 0 applies to every player; use individual numbers for a split keyboard.
 - `Assignment` defaults to `Automatic`: the next gamepad goes to the first player without one. `Manual` leaves

@@ -134,8 +134,8 @@ void AddTerrainApi(ApiBuilder& api)
 			return out;
 		});
 	api.Function("Size", {"terrain"},
-		"The size in metres along its own X and its own Z. Without an argument, that of the first terrain. Its entity "
-		"is at the centre, unless Terrain.Resize has added more to one side than to the other.",
+		"The size in meters along its own X and its own Z. Without an argument, that of the first terrain. Its entity "
+		"is at the center, unless Terrain.Resize has added more to one side than to the other.",
 		[](ScriptCall& call, const std::optional<LivingEntity>& terrain) -> std::optional<vec2>
 		{
 			const GameTerrains terrains = TerrainsOf(call);
@@ -150,7 +150,7 @@ void AddTerrainApi(ApiBuilder& api)
 	api.Function("Heights", {"from", "to", "columns", "rows", "terrain"},
 		   "Returns many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each "
 		   "from -X to +X, with the outer ones on the edges. false where there is no ground. At most 65536 numbers. "
-		   "Without a terrain argument, the terrain whose ground is nearest to the centre of the rectangle is used; "
+		   "Without a terrain argument, the terrain whose ground is nearest to the center of the rectangle is used; "
 		   "the y of the corners only matters for this.",
 		   [](ScriptCall& call, const vec3& from, const vec3& to, int columns, int rows,
 			   const std::optional<LivingEntity>& terrain)
@@ -177,9 +177,9 @@ void AddTerrainApi(ApiBuilder& api)
 		   })
 		.Returns = "list of number?";
 
-	api.Function("Raise", {"place", "radius", "metres", "falloff", "terrain"},
-		"Raises the ground by this many metres, or lowers it if the number is negative: fully at the centre, and less "
-		"towards the radius. falloff is the part of the radius over which the effect fades out: 0 gives vertical "
+	api.Function("Raise", {"place", "radius", "meters", "falloff", "terrain"},
+		"Raises the ground by this many meters, or lowers it if the number is negative: fully at the center, and less "
+		"toward the radius. falloff is the part of the radius over which the effect fades out: 0 gives vertical "
 		"walls, 1 a round bowl; 0.5 by default. Returns whether the ground has changed.",
 		[](ScriptCall& call, const vec3& place, float radius, float metres, std::optional<float> falloff,
 			const std::optional<LivingEntity>& terrain)

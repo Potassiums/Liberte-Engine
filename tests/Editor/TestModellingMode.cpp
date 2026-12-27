@@ -78,25 +78,25 @@ TEST_CASE_FIXTURE(WindowFixture, "The mode is chosen in the toolbar or by its ke
 {
 	Rest();
 	const ImRect before = Item("Viewport/picture").Place;
-	CHECK_FALSE(Has("Modelling/Box"));
+	CHECK_FALSE(Has("Modeling/Box"));
 	Click("##shell/mode");
-	Click("Modelling Mode");
+	Click("Modeling Mode");
 	Rest();
 	CHECK(Shared().ModeNow() == EditMode::Modelling);
 	// Left of the viewport, which makes room for it.
-	const ImRect box = Item("Modelling/Box").Place, small = Item("Viewport/picture").Place;
+	const ImRect box = Item("Modeling/Box").Place, small = Item("Viewport/picture").Place;
 	CHECK_LT(box.Max.x, small.Min.x);
 	CHECK_GT(small.Min.x, before.Min.x + 200);
 	for (size_t i = 0; i < Ui::s_ToolCount; i++)
-		CHECK(Has(std::string("Modelling/") + Ui::TextOf(static_cast<ToolId>(i)).Name));
+		CHECK(Has(std::string("Modeling/") + Ui::TextOf(static_cast<ToolId>(i)).Name));
 
 	Press(ImGuiMod_Shift | ImGuiKey_1);
 	Rest();
-	CHECK_FALSE(Has("Modelling/Box"));
+	CHECK_FALSE(Has("Modeling/Box"));
 	CHECK_EQ(Item("Viewport/picture").Place.Min.x, before.Min.x);
 	Press(ImGuiMod_Shift | ImGuiKey_5);
 	Rest();
-	CHECK(Has("Modelling/Box"));
+	CHECK(Has("Modeling/Box"));
 }
 
 TEST_CASE_FIXTURE(SessionFixture, "A layout from before there was such a panel gets it beside the viewport")
@@ -122,7 +122,7 @@ TEST_CASE_FIXTURE(SessionFixture, "A layout from before there was such a panel g
 	}
 	// As such a file is: nothing in it has the name of such a panel.
 	std::string& layout = Editor->UserPreferences().Layout;
-	for (const char* name : {"[Window][Modelling]", "[Window][Tiles]", "[Window][Terrain]"}) // They share a place.
+	for (const char* name : {"[Window][Modeling]", "[Window][Tiles]", "[Window][Terrain]"}) // They share a place.
 	{
 		const size_t at = layout.find(name);
 		REQUIRE(at != std::string::npos);
@@ -134,16 +134,16 @@ TEST_CASE_FIXTURE(SessionFixture, "A layout from before there was such a panel g
 	Ui::Shell shell(*Editor);
 	shell.Shared().Frame.HasCard = false;
 	draw(interface, shell, 10);
-	REQUIRE(book.Find("Modelling/Box"));
+	REQUIRE(book.Find("Modeling/Box"));
 	const ImRect picture = book.Find("Viewport/picture")->Place;
-	CHECK_LT(book.Find("Modelling/Box")->Place.Max.x, picture.Min.x);
+	CHECK_LT(book.Find("Modeling/Box")->Place.Max.x, picture.Min.x);
 	CHECK_GT(picture.GetWidth(), 500);
 }
 
 TEST_CASE_FIXTURE(ModelFixture, "A box is put down where one clicks, and is in the scene when it is accepted")
 {
 	const size_t steps = StepsDone();
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	CHECK(Tools().InUse() == ToolId::Box);
 	CHECK_FALSE(Tools().IsReady());
 	// It goes along with the pointer.
@@ -178,7 +178,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A box is put down where one clicks, and is in t
 
 TEST_CASE_FIXTURE(ModelFixture, "With Shift one after the other is put down, each on what is there")
 {
-	Click("Modelling/Cylinder");
+	Click("Modeling/Cylinder");
 	Hold(ImGuiMod_Shift, true);
 	ClickOn({0, 0, 0});
 	CHECK(Names() == std::vector<std::string>{"Cylinder"});
@@ -196,9 +196,9 @@ TEST_CASE_FIXTURE(ModelFixture, "With Shift one after the other is put down, eac
 
 TEST_CASE_FIXTURE(ModelFixture, "What a tool did is undone step by step, and a cancelled one comes back")
 {
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({0, 0, 0});
-	Click("Modelling/Width");
+	Click("Modeling/Width");
 	Press(ImGuiMod_Ctrl | ImGuiKey_A);
 	Type("3");
 	Press(ImGuiKey_Enter);
@@ -221,7 +221,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What a tool did is undone step by step, and a c
 
 	Click("Viewport/Cancel");
 	CHECK(Tools().InUse() == ToolId::None);
-	CHECK_EQ(Remark(), "Box was cancelled. Press Ctrl+Z to restore it");
+	CHECK_EQ(Remark(), "Box was canceled. Press Ctrl+Z to restore it");
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	REQUIRE(Tools().InUse() == ToolId::Box);
 	CHECK_EQ(width(), doctest::Approx(3));
@@ -229,7 +229,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What a tool did is undone step by step, and a c
 	CHECK(Names() == std::vector<std::string>{"Box"});
 
 	// The next one is as wide: measures are kept.
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	MoveTo(At({2, 0, 2}));
 	Step();
 	CHECK_EQ(width(), doctest::Approx(3));
@@ -237,7 +237,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What a tool did is undone step by step, and a c
 
 TEST_CASE_FIXTURE(ModelFixture, "Steps of the scene and of a tool are undone in the order they were made")
 {
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({0, 0, 0});
 	Create("Other");
 	Rest();
@@ -255,7 +255,7 @@ TEST_CASE_FIXTURE(ModelFixture, "Steps of the scene and of a tool are undone in 
 
 TEST_CASE_FIXTURE(ModelFixture, "Until it is accepted the gizmo moves and turns what was made")
 {
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({0, 0, 0});
 	MoveTo(At({-3, 0, 3}));
 	const float arrow = 80 / glm::length(vec2(At({1, 0, 0}).x - At({0, 0, 0}).x, At({1, 0, 0}).y - At({0, 0, 0}).y));
@@ -289,24 +289,24 @@ TEST_CASE_FIXTURE(ModelFixture, "It stands on the surface under the pointer, squ
 			"MeshRenderer": {"Mesh": $1}}})",
 			{BuiltInMesh("Cube").ToText()}));
 	const vec3 up = FromEulerDegrees({0, 0, -30}) * vec3(0, 1, 0), foot = up * 0.005f;
-	Click("Modelling/Cone");
+	Click("Modeling/Cone");
 	MoveTo(At(foot));
 	Step();
 	const auto upright = [&] { return vec3(Tools().Preview()->Bodies[0].Place[1]); };
 	CHECK(AreNear(vec3(Tools().Preview()->Bodies[0].Place[3]), foot));
 	CHECK(AreNear(upright(), {0, 1, 0}));
-	Click("Modelling/Align to Surface");
+	Click("Modeling/Align to Surface");
 	MoveTo(At(foot));
 	Step();
 	CHECK(AreNear(upright(), up));
 	// What is flat lies a little above it, else the two would flicker in one another.
-	Click("Modelling/Disc");
+	Click("Modeling/Disc");
 	MoveTo(At(foot));
 	Step();
 	const vec3 over = vec3(Tools().Preview()->Bodies[0].Place[3]) - foot;
 	CHECK_EQ(glm::dot(over, up), doctest::Approx(0.01).epsilon(0.02));
 	// At a height instead.
-	Click("Modelling/Height");
+	Click("Modeling/Height");
 	MoveTo(At({0.5f, 0, 1}));
 	Step();
 	CHECK(AreNear(vec3(Tools().Preview()->Bodies[0].Place[3]), {0.5f, 0, 1}));
@@ -315,15 +315,15 @@ TEST_CASE_FIXTURE(ModelFixture, "It stands on the surface under the pointer, squ
 
 TEST_CASE_FIXTURE(ModelFixture, "A tool that needs something says so, and another tool accepts what is ready")
 {
-	Click("Modelling/Revolve Spline");
+	Click("Modeling/Revolve Spline");
 	CHECK(Tools().InUse() == ToolId::None);
 	CHECK_EQ(Tools().WhyNot(ToolId::RevolveSpline),
 		"Select a spline first, one that was made with Draw Spline or Extract Spline");
 	CHECK_EQ(Tools().WhyNot(ToolId::ExtractSpline), "Select a mesh first, one that was made in the editor");
 
-	Click("Modelling/Sphere");
+	Click("Modeling/Sphere");
 	ClickOn({0, 0, 0});
-	Click("Modelling/Disc");
+	Click("Modeling/Disc");
 	CHECK(Names() == std::vector<std::string>{"Sphere"});
 	CHECK(Tools().InUse() == ToolId::Disc);
 	ClickOn({2, 0, 2});
@@ -332,7 +332,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A tool that needs something says so, and anothe
 	CHECK(Names() == std::vector<std::string>{"Sphere", "Disc"});
 	Press(ImGuiMod_Shift | ImGuiKey_5);
 	Rest();
-	Click("Modelling/Torus");
+	Click("Modeling/Torus");
 	ClickOn({-2, 0, 2});
 	Click("##shell/##Play");
 	Rest();
@@ -344,7 +344,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What is not accepted yet is not lost without a 
 {
 	Run("Scene.Save", R"({"Path": "Main.scene"})");
 	Rest();
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({0, 0, 0});
 	Press(ImGuiKey_Delete);
 	CHECK_EQ(Remark(), "Accept or cancel Box first");
@@ -362,7 +362,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What is not accepted yet is not lost without a 
 	CHECK(Names() == std::vector<std::string>{"Box"});
 
 	// Another scene ends the tool.
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({3, 0, 0});
 	CHECK(Tools().IsReady());
 	Run("Scene.New", R"({"DiscardChanges": true})");
@@ -377,8 +377,8 @@ TEST_CASE_FIXTURE(ModelFixture, "What cannot be accepted keeps the scene open th
 	Run("Scene.Save", R"({"Path": "Main.scene"})");
 	const std::string brick = Run("Asset.Create", R"({"Path": "Brick.material"})").Find("Asset")->AsString();
 	Rest();
-	Click("Modelling/Box");
-	Click("Modelling/Grid###asset");
+	Click("Modeling/Box");
+	Click("Modeling/Grid###asset");
 	Click(brick);
 	ClickOn({0, 0, 0});
 	REQUIRE(Tools().IsReady());
@@ -399,7 +399,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What cannot be accepted keeps the scene open th
 
 TEST_CASE_FIXTURE(ModelFixture, "An outline is drawn corner by corner and pulled up")
 {
-	Click("Modelling/Extrude Polygon");
+	Click("Modeling/Extrude Polygon");
 	ClickOn({0, 0, 0});
 	ClickOn({2.1f, 0, 0.1f}); // On the grid that is 2, 0.
 	ClickOn({2, 0, -1});
@@ -424,8 +424,8 @@ TEST_CASE_FIXTURE(ModelFixture, "An outline is drawn corner by corner and pulled
 
 TEST_CASE_FIXTURE(ModelFixture, "Two clicks give a rectangle or a circle, and a third its corners or its hole")
 {
-	Click("Modelling/Extrude Polygon");
-	Click("Modelling/Shape");
+	Click("Modeling/Extrude Polygon");
+	Click("Modeling/Shape");
 	Click("Ring");
 	ClickOn({0, 0, 0});
 	ClickOn({2, 0, 0});
@@ -435,7 +435,7 @@ TEST_CASE_FIXTURE(ModelFixture, "Two clicks give a rectangle or a circle, and a 
 	// At once: as high as the last one, which is the standard.
 	ClickOn({1, 0, 0});
 	CHECK(Tools().IsReady());
-	Click("Modelling/###Sides");
+	Click("Modeling/###Sides");
 	Press(ImGuiMod_Ctrl | ImGuiKey_A);
 	Type("64");
 	Press(ImGuiKey_Enter);
@@ -448,8 +448,8 @@ TEST_CASE_FIXTURE(ModelFixture, "Two clicks give a rectangle or a circle, and a 
 	Run("Entity.Create",
 		With(R"({"Name": "Wall", "Components": {"Transform": {"Scale": [6, 6, 1]}, "MeshRenderer": {"Mesh": $1}}})",
 			{BuiltInMesh("Cube").ToText()}));
-	Click("Modelling/Extrude Polygon");
-	Click("Modelling/Shape");
+	Click("Modeling/Extrude Polygon");
+	Click("Modeling/Shape");
 	Click("Rectangle");
 	ClickOn({-1, -1, 0.5f});
 	ClickOn({1, 1, 0.5f});
@@ -462,7 +462,7 @@ TEST_CASE_FIXTURE(ModelFixture, "Two clicks give a rectangle or a circle, and a 
 
 TEST_CASE_FIXTURE(ModelFixture, "A wall is drawn as a path, and its points can be moved until it is accepted")
 {
-	Click("Modelling/Extrude Path");
+	Click("Modeling/Extrude Path");
 	ClickOn({-2, 0, 0});
 	ClickOn({1, 0, 0});
 	ClickOn({1, 0, 2});
@@ -479,7 +479,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A wall is drawn as a path, and its points can b
 	// Seen from its edge nothing can be drawn on the ground, but on the plane that one looks at.
 	Run("View.Set", R"({"From": [0, 1, 20], "At": [0, 1, 0], "IsOrthographic": true})");
 	Rest();
-	Click("Modelling/Extrude Path");
+	Click("Modeling/Extrude Path");
 	ClickOn({3, 1, 0});
 	ClickOn({5, 1, 0});
 	Press(ImGuiKey_Enter);
@@ -489,7 +489,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A wall is drawn as a path, and its points can b
 
 TEST_CASE_FIXTURE(ModelFixture, "An outline beside an axis is turned round it")
 {
-	Click("Modelling/Revolve Path");
+	Click("Modeling/Revolve Path");
 	ClickOn({0.1f, 0, 0.1f}); // The axis.
 	// The plane through it that is turned to the eye.
 	const vec3 out = vec3(1, 0, -1) / std::sqrt(2.0f);
@@ -506,7 +506,7 @@ TEST_CASE_FIXTURE(ModelFixture, "An outline beside an axis is turned round it")
 
 TEST_CASE_FIXTURE(ModelFixture, "A line is drawn, selected by a click, filled and revolved")
 {
-	Click("Modelling/Draw Spline");
+	Click("Modeling/Draw Spline");
 	ClickOn({0, 0, 0});
 	ClickOn({1, 0, 1});
 	ClickOn({2, 0, 0});
@@ -523,9 +523,9 @@ TEST_CASE_FIXTURE(ModelFixture, "A line is drawn, selected by a click, filled an
 	ClickOn({1, 0.02f, 1});
 	CHECK(Editor->Selected() == std::vector{spline});
 
-	Click("Modelling/Mesh Splines");
+	Click("Modeling/Mesh Splines");
 	REQUIRE(Tools().InUse() == ToolId::MeshSplines);
-	Click("Modelling/Keep Splines");
+	Click("Modeling/Keep Splines");
 	const size_t steps = StepsDone();
 	Click("Viewport/Accept");
 	CHECK(Names() == std::vector<std::string>{"Tube"});
@@ -536,7 +536,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A line is drawn, selected by a click, filled an
 
 	Run("Selection.Set", With(R"({"Entities": [$1]})", {spline.ToText()}));
 	Rest();
-	Click("Modelling/Revolve Spline");
+	Click("Modeling/Revolve Spline");
 	CHECK(Tools().Handle());
 	Click("Viewport/Accept");
 	CHECK_FALSE(MeshOf("Revolved").IsEmpty());
@@ -544,10 +544,10 @@ TEST_CASE_FIXTURE(ModelFixture, "A line is drawn, selected by a click, filled an
 
 TEST_CASE_FIXTURE(ModelFixture, "Handles are pulled while a point is put down, and points can be removed")
 {
-	Click("Modelling/Draw Spline");
-	Click("Modelling/Curve");
+	Click("Modeling/Draw Spline");
+	Click("Modeling/Curve");
 	Click("Handles");
-	Click("Modelling/Plane");
+	Click("Modeling/Plane");
 	ClickOn({0, 0, 0});
 	Drag(At({1, 0, 0}), At({1, 0, 1}));
 	ClickOn({2, 0, 0});
@@ -566,10 +566,10 @@ TEST_CASE_FIXTURE(ModelFixture, "Handles are pulled while a point is put down, a
 
 TEST_CASE_FIXTURE(ModelFixture, "The edges of a face, or all of them, become lines")
 {
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	ClickOn({0, 0, 0});
 	Press(ImGuiKey_Enter);
-	Click("Modelling/Extract Spline");
+	Click("Modeling/Extract Spline");
 	REQUIRE(Tools().InUse() == ToolId::ExtractSpline);
 	ClickOn({0, 1, 0}); // Its top.
 	Press(ImGuiKey_Enter);
@@ -580,8 +580,8 @@ TEST_CASE_FIXTURE(ModelFixture, "The edges of a face, or all of them, become lin
 
 	Run("Selection.Set", With(R"({"Entities": [$1]})", {Editor->Scene().IdOf(Named("Box")).ToText()}));
 	Rest();
-	Click("Modelling/Extract Spline");
-	Click("Modelling/Separate Items");
+	Click("Modeling/Extract Spline");
+	Click("Modeling/Separate Items");
 	const size_t steps = StepsDone();
 	Click("Viewport/Accept");
 	CHECK_EQ(StepsDone(), steps + 1);
@@ -595,7 +595,7 @@ struct CubeFixture : ModelFixture
 {
 	CubeFixture()
 	{
-		Click("Modelling/CubeGrid");
+		Click("Modeling/CubeGrid");
 		REQUIRE(Tools().InUse() == ToolId::CubeGrid);
 	}
 	static constexpr ImGuiKeyChord Ctrl = ImGuiMod_Ctrl, Shift = ImGuiMod_Shift;
@@ -626,10 +626,10 @@ struct CubeFixture : ModelFixture
 	vec3 Size(std::string_view name) const { return vec3(Modelling::BoxOf(MeshOf(name)).Size()); }
 	void PutBox(vec3 at)
 	{
-		Click("Modelling/Box");
+		Click("Modeling/Box");
 		ClickOn(at);
 		Accept();
-		Click("Modelling/CubeGrid");
+		Click("Modeling/CubeGrid");
 	}
 };
 
@@ -702,7 +702,7 @@ TEST_CASE_FIXTURE(CubeFixture, "In the corner mode only the chosen corners go, a
 
 	// A box round them all takes them all.
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
-	Click("Modelling/CubeGrid");
+	Click("Modeling/CubeGrid");
 	DragOn({-0.5f, 0, -0.5f}, {0.5f, 0, 0.5f});
 	Key(ImGuiKey_Z);
 	const ImVec2 left = At({-1, 0, 1}), right = At({1, 0, -1}), near = At({1, 0, 1}), far = At({-1, 0, -1});
@@ -795,7 +795,7 @@ TEST_CASE_FIXTURE(CubeFixture, "It goes on with a mesh that is selected, until n
 	CHECK(AreNear(PlaceOfThing("Box").Position, {0, 0, 0})); // It stays where it was.
 	CHECK(Editor->Selected() == std::vector{box});
 
-	Click("Modelling/CubeGrid");
+	Click("Modeling/CubeGrid");
 	ClickOn({0.1f, 3, 0.1f});
 	Key(ImGuiKey_Q, 3);
 	Accept();
@@ -815,12 +815,12 @@ TEST_CASE_FIXTURE(
 	Key(ImGuiKey_E);
 	Run("Entity.Rename", With(R"({"Entity": $1, "Name": "Tower"})", {box.ToText()}));
 	Rest();
-	Click("Modelling/Pull");
+	Click("Modeling/Pull");
 	Run("Component.Set",
 		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Position": [2, 0, 0]}})", {box.ToText()}));
 	Rest();
 	CHECK(Tools().IsReady());
-	Click("Modelling/Pull");
+	Click("Modeling/Pull");
 	const auto top = [&] { return Modelling::BoxOf(*Tools().Preview()->Bodies.at(0).Mesh.Content).Max; };
 	CHECK(AreNear(vec3(top()), {2.5f, 4, 0.5f}));
 
@@ -848,7 +848,7 @@ TEST_CASE_FIXTURE(
 	CHECK(AreNear(PlaceOfThing("Tower").Position, {2, 0, 0}));
 
 	// Deleted from elsewhere, with something built: that comes back with it.
-	Click("Modelling/CubeGrid");
+	Click("Modeling/CubeGrid");
 	ClickOn({2.1f, 4, 0.1f});
 	Key(ImGuiKey_E);
 	Run("Entity.Delete", With(R"({"Entities": [$1]})", {box.ToText()}));
@@ -895,7 +895,7 @@ TEST_CASE_FIXTURE(CubeFixture, "The grid is put on a slope, turned by the gizmo 
 	const double before = Modelling::VolumeOf(*Tools().Preview()->Bodies.at(0).Mesh.Content);
 	Key(ImGuiKey_E);
 	CHECK_EQ(Modelling::VolumeOf(*Tools().Preview()->Bodies.at(0).Mesh.Content), doctest::Approx(before + 1));
-	Click("Modelling/Accept and Start New");
+	Click("Modeling/Accept and Start New");
 	CHECK(Names() == std::vector<std::string>{"CubeGrid"});
 	REQUIRE(Tools().InUse() == ToolId::CubeGrid);
 
@@ -910,8 +910,8 @@ TEST_CASE_FIXTURE(CubeFixture, "The grid is put on a slope, turned by the gizmo 
 	Run("Mesh.MakeForm", R"({"Form": "Box", "Name": "Turned", "Position": [2.5, 0, 2.5], "Rotation": [0, 30, 0]})");
 	Editor->Select({});
 	Rest();
-	Click("Modelling/CubeGrid");
-	Click("Modelling/Align to Mesh");
+	Click("Modeling/CubeGrid");
+	Click("Modeling/Align to Mesh");
 	ClickOn({2.5f, 1, 2.5f});
 	Key(ImGuiKey_R);
 	CHECK(AreNear(ToEulerDegrees(Tools().Handle()->Place.Rotation), {0, 30, 0}, 0.01f));
@@ -929,10 +929,10 @@ TEST_CASE_FIXTURE(CubeFixture, "New cubes have the material that is set then")
 	const std::string brick = Run("Asset.Create", R"({"Path": "Brick.material"})").Find("Asset")->AsString();
 	ClickOn({0.5f, 0, 0.5f});
 	Key(ImGuiKey_E);
-	Click("Modelling/Options"); // Folded, so that what is below them comes into sight.
-	Click("Modelling/Grid");
+	Click("Modeling/Options"); // Folded, so that what is below them comes into sight.
+	Click("Modeling/Grid");
 	Rest();
-	Click("Modelling/Grid###asset");
+	Click("Modeling/Grid###asset");
 	Click(brick); // The Content Browser has one of that name too.
 	ClickOn({1.5f, 0, 0.5f});
 	Key(ImGuiKey_E);
@@ -959,7 +959,7 @@ struct CubeFixture2 : CubeFixture
 	bool Says(const char* words) const { return Has(std::string("Viewport/") + words); }
 	void Set(const char* field, const char* value)
 	{
-		Click(std::string("Modelling/") + field);
+		Click(std::string("Modeling/") + field);
 		Press(Ctrl | ImGuiKey_A);
 		Type(value);
 		Press(ImGuiKey_Enter);
@@ -970,10 +970,10 @@ struct CubeFixture2 : CubeFixture
 		ClickOn(at);
 		HoldKey(ImGuiMod_Shift, false);
 	}
-	void ToTheGrid() { Click("Modelling/CubeGrid"); } // From another tool.
-	void OnlyTheGrid()                                // Its settings, without what stands over them.
+	void ToTheGrid() { Click("Modeling/CubeGrid"); } // From another tool.
+	void OnlyTheGrid()                               // Its settings, without what stands over them.
 	{
-		Click("Modelling/Shapes");
+		Click("Modeling/Shapes");
 		Rest();
 	}
 	double Built() { return Modelling::VolumeOf(*Tools().Preview()->Bodies.at(0).Mesh.Content); }
@@ -1034,11 +1034,11 @@ TEST_CASE_FIXTURE(CubeFixture2, "Sizes: on a turned grid, between the two rows, 
 		Key(Ctrl | ImGuiKey_Q, 3);
 		ClickOn({0.55f, 1, -0.45f});
 		CHECK(Says("1 × 1 | 12.5 cm"));
-		Click("Modelling/Power of Two Sizes");
+		Click("Modeling/Power of Two Sizes");
 		CHECK(Says("1.25 × 1.25 | 10 cm"));
 		Key(Ctrl | ImGuiKey_E);
 		Key(ImGuiKey_E);
-		Click("Modelling/Power of Two Sizes");
+		Click("Modeling/Power of Two Sizes");
 		Key(ImGuiKey_E);
 		Accept();
 		CHECK_GT(Volume("CubeGrid"), 1.005);
@@ -1088,7 +1088,7 @@ TEST_CASE_FIXTURE(
 	Press(ImGuiKey_Escape);
 	SUBCASE("sphere")
 	{
-		Click("Modelling/Sphere");
+		Click("Modeling/Sphere");
 		ClickOn({0.5f, 0, -1});
 		Set("Radius", "1.5");
 		Accept();
@@ -1107,7 +1107,7 @@ TEST_CASE_FIXTURE(
 	}
 	SUBCASE("stairs")
 	{
-		Click("Modelling/Stairs");
+		Click("Modeling/Stairs");
 		ClickOn({0.5f, 0, -1});
 		Accept();
 		ToTheGrid();
@@ -1139,7 +1139,7 @@ TEST_CASE_FIXTURE(
 	}
 	SUBCASE("a flat mesh")
 	{
-		Click("Modelling/Rectangle");
+		Click("Modeling/Rectangle");
 		ClickOn({0.5f, 0, -1});
 		Set("Width", "4");
 		Set("Depth", "4");
@@ -1214,7 +1214,7 @@ TEST_CASE_FIXTURE(CubeFixture2, "Choosing is a step, sliding is one, and all goe
 	{
 		Press(ImGuiKey_Escape);
 		Press(ImGuiKey_Escape);
-		Click("Modelling/Box");
+		Click("Modeling/Box");
 		ClickOn({0.5f, 0, 0.5f});
 		Accept();
 		Undo();
@@ -1318,10 +1318,10 @@ TEST_CASE_FIXTURE(CubeFixture2, "The buttons and options do what they say, and t
 	{
 		ClickOn({1.5f, 0, -0.5f});
 		for (int i = 0; i < 3; i++)
-			Click("Modelling/Pull");
-		Click("Modelling/Slide Back");
-		Click("Modelling/Flip");
-		Click("Modelling/Push");
+			Click("Modeling/Pull");
+		Click("Modeling/Slide Back");
+		Click("Modeling/Flip");
+		Click("Modeling/Push");
 		Accept();
 		CHECK_EQ(Volume("CubeGrid"), doctest::Approx(2));
 		CHECK_EQ(StepsDone(), 1);
@@ -1331,9 +1331,9 @@ TEST_CASE_FIXTURE(CubeFixture2, "The buttons and options do what they say, and t
 		ClickOn({1.5f, 0, -0.5f});
 		Key(ImGuiKey_E);
 		OnlyTheGrid();
-		Click("Modelling/Power of Two Sizes");
+		Click("Modeling/Power of Two Sizes");
 		Key(Ctrl | ImGuiKey_Q);
-		Click("Modelling/Hit Unrelated Geometry");
+		Click("Modeling/Hit Unrelated Geometry");
 		Set("Blocks per Step", "2");
 		ClickOn({1.55f, 1, -0.45f});
 		CHECK(Says("1 × 1 | 50 cm"));
@@ -1439,23 +1439,23 @@ TEST_CASE_FIXTURE(CubeFixture2, "A large house is undone to nothing and done aga
 TEST_CASE_FIXTURE(CubeFixture2, "What is half drawn comes back, whatever was done instead")
 {
 	Press(ImGuiKey_Escape);
-	const char* tool = "Modelling/Extrude Polygon";
+	const char* tool = "Modeling/Extrude Polygon";
 	bool endsWithTwo = true;
 	SUBCASE("polygon") {}
 	SUBCASE("path")
 	{
-		tool = "Modelling/Extrude Path";
+		tool = "Modeling/Extrude Path";
 	}
 	SUBCASE("spline")
 	{
-		tool = "Modelling/Draw Spline";
+		tool = "Modeling/Draw Spline";
 	}
 	Click(tool);
 	ClickOn({-1.5f, 0, -1});
 	ClickOn({2.5f, 0, -1});
 	REQUIRE(Has("Viewport/Point 2"));
 
-	Click("Modelling/Torus"); // Two points are no polygon, but a path and a line.
+	Click("Modeling/Torus"); // Two points are no polygon, but a path and a line.
 	endsWithTwo = Names().size() == 1;
 	if (endsWithTwo)
 	{
@@ -1464,7 +1464,7 @@ TEST_CASE_FIXTURE(CubeFixture2, "What is half drawn comes back, whatever was don
 		Press(ImGuiKey_Escape);
 		Click(tool);
 		ClickOn({-1.5f, 0, -1});
-		Click("Modelling/Torus");
+		Click("Modeling/Torus");
 		CHECK(Names().empty());
 	}
 	const char* last = endsWithTwo ? "Viewport/Point 1" : "Viewport/Point 2";
@@ -1500,7 +1500,7 @@ TEST_CASE_FIXTURE(CubeFixture2, "What is drawn from above, without thickness or 
 	Press(ImGuiKey_Escape);
 	const auto outline = [&]
 	{
-		Click("Modelling/Extrude Polygon");
+		Click("Modeling/Extrude Polygon");
 		ClickOn({-1.5f, 0, -1});
 		ClickOn({2.5f, 0, -1});
 		ClickOn({2.5f, 0, 2});
@@ -1524,14 +1524,14 @@ TEST_CASE_FIXTURE(CubeFixture2, "What is drawn from above, without thickness or 
 	{
 		outline();
 		ClickOn({2.5f, 1, 2});
-		Click("Modelling/New Shape"); // Folded: a button in it has the same name.
+		Click("Modeling/New Shape"); // Folded: a button in it has the same name.
 		Rest();
 		Set("Height", "0");
 		Accept();
 		CHECK_EQ(MeshOf("Polygon").Triangles.size(), 2);
 		CHECK(AreNear(Size("Polygon"), {4, 0, 3}));
 
-		Click("Modelling/Extrude Path");
+		Click("Modeling/Extrude Path");
 		ClickOn({-2.5f, 0, -3});
 		ClickOn({2.5f, 0, -3});
 		Press(ImGuiKey_Enter);
@@ -1542,7 +1542,7 @@ TEST_CASE_FIXTURE(CubeFixture2, "What is drawn from above, without thickness or 
 	}
 	SUBCASE("beyond all bounds")
 	{
-		Click("Modelling/Draw Spline");
+		Click("Modeling/Draw Spline");
 		ClickOn({-1.5f, 0, -1});
 		ClickOn({0.5f, 0, 2});
 		ClickOn({2.5f, 0, -1});
@@ -1564,12 +1564,12 @@ TEST_CASE_FIXTURE(
 	ClickOn({0.5f, 1, -0.5f});
 	Key(ImGuiKey_E, 2);
 	Accept();
-	Click("Modelling/Draw Spline");
+	Click("Modeling/Draw Spline");
 	ClickOn({-1.5f, 0, -3});
 	ClickOn({2.5f, 0, -3});
 	Press(ImGuiKey_Enter);
 	Press(ImGuiKey_Enter);
-	Click("Modelling/Mesh Splines");
+	Click("Modeling/Mesh Splines");
 	Press(ImGuiKey_Enter);
 	CHECK_EQ(StepsDone(), 4);
 	const std::vector<std::string> names = Names();

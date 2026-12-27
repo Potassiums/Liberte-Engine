@@ -74,7 +74,7 @@ void Describe(StructBuilder<CreateArguments>& type)
 			.Min = -1});
 	type.Field("Name", &CreateArguments::Name, {.Note = "Empty: a free name like \"Button 2\""});
 	type.Field("Low", &CreateArguments::Low,
-		{.Note = "[x, y] of its top left corner in its parent, in units of the Canvas. Null: centred. Ignored in a "
+		{.Note = "[x, y] of its top left corner in its parent, in units of the Canvas. Null: centered. Ignored in a "
 				 "Stack. For a Canvas: its position on the Interface page. Null: beside the others"});
 	type.Field("Size", &CreateArguments::Size,
 		{.Note = "[width, height] in units. Null: the default size; a Text is as large as its text, a Picture as large "
@@ -128,7 +128,7 @@ void Describe(StructBuilder<AnchorArguments>& type)
 	type.Field("Anchor", &AnchorArguments::Anchor, {.IsRequired = true});
 	type.Field("KeepPlace", &AnchorArguments::KeepPlace,
 		{.Note = "True: it keeps its place on a screen of the Canvas's own Size. False: it moves to that edge, corner "
-				 "or centre; if stretched, it fills the whole space"});
+				 "or center; if stretched, it fills the whole space"});
 }
 
 enum class BoxAlign : uint8_t
@@ -1188,7 +1188,7 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 										 "they are. For Canvases it sets their position on the Interface page."},
 		Place);
 	commands.AddEdit<AnchorArguments>({"Interface.Anchor", "Anchor",
-										  "Changes the anchors of Boxes: the edges, corners or centres that they keep "
+										  "Changes the anchors of Boxes: the edges, corners or centers that they keep "
 										  "to when the shape of the screen or the size of their parent changes."},
 		SetAnchor);
 	commands.AddEdit<AlignArguments>(

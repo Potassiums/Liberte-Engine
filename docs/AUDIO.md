@@ -61,15 +61,15 @@ source.IsPlaying = false;  // Ends it, within its FadeSeconds. The game sees it 
 
 The volume of a sound is a product: its own, its fade, its group's, the overall one (`Audio.Volume`, which a game calls
 "Master"), and what its distance leaves. Up to `Near` that is all of it, from `Far` on nothing. Between them, `Natural`
-halves it with each doubling of the distance, as outdoors, and fades to nothing towards `Far`; `Linear` falls evenly.
+halves it with each doubling of the distance, as outdoors, and fades to nothing toward `Far`; `Linear` falls evenly.
 
 Left and right follow from the direction. The sum of their squares stays the same, so nothing gets louder or softer while it
-passes; straight ahead each side has 0.71 of it. What is closer than `Near` moves towards the centre, so a sound that goes
+passes; straight ahead each side has 0.71 of it. What is closer than `Near` moves toward the center, so a sound that goes
 through the listener does not jump. Only the direction to the side matters: there is no difference between front and behind,
 above and below.
 
 **Flat games**: depth is ignored, and right is +X. A scene is flat if its `PhysicsRules`
-say so, or, without any, if its camera looks along -Z without perspective. `Near` and `Far` are then measured from the centre
+say so, or, without any, if its camera looks along -Z without perspective. `Near` and `Far` are then measured from the center
 of the picture. A game that wants no distance at all turns `IsInSpace` off.
 
 **Too many**: at most `Audio.MostSounds` (64) are heard at once. If there are more, those with the lower `Priority` are left out
@@ -138,7 +138,7 @@ or Xiph's `libogg` and `libvorbis` (BSD, two libraries). miniaudio can use eithe
 agree to the library first.
 
 **An exported game** is heard through one `Speakers` (`Engine/Player`), with everything a scene or a script plays. While its
-window is minimised the sound is paused with it. Sounds are in the pack as they are, so music is streamed from there.
+window is minimized the sound is paused with it. Sounds are in the pack as they are, so music is streamed from there.
 
 ## Tests
 

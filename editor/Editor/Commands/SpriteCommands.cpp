@@ -56,7 +56,7 @@ void DescribeTile(StructBuilder<T>& type)
 	type.Field("IsFlippedX", static_cast<bool T::*>(&TileFields::IsFlippedX));
 	type.Field("IsFlippedY", static_cast<bool T::*>(&TileFields::IsFlippedY));
 	type.Field("IsTurned", static_cast<bool T::*>(&TileFields::IsTurned),
-		{.Note = "Quarter turns counter-clockwise, after flipping"});
+		{.Note = "Quarter turns counterclockwise, after flipping"});
 }
 template <class T>
 void DescribeMap(StructBuilder<T>& type)
@@ -116,7 +116,7 @@ void Describe(StructBuilder<WriteArguments>& type)
 	type.Field("Entity", &WriteArguments::Entity, {.Note = "The entity with the TileMap", .IsRequired = true});
 	type.Field("At", &WriteArguments::At, {.Note = "The cell of the first letter of the first row"});
 	type.Field("Rows", &WriteArguments::Rows,
-		{.Note = "The rows from top to bottom, one letter for each cell: [\"..##\", \"####\"]. A full stop is an empty "
+		{.Note = "The rows from top to bottom, one letter for each cell: [\"..##\", \"####\"]. A period is an empty "
 				 "cell, and a space leaves the cell unchanged",
 			.IsRequired = true});
 	type.Field("Legend", &WriteArguments::Legend,
@@ -139,7 +139,7 @@ void Describe(StructBuilder<ReadArguments>& type)
 	type.Field("At", &ReadArguments::At, {.Note = "The top left cell of the area to read"});
 	type.Field(
 		"Width", &ReadArguments::Width, {.Note = "In cells. Without Width and Height the whole map is read", .Min = 0});
-	type.Field("Height", &ReadArguments::Height, {.Note = "In cells, downwards", .Min = 0});
+	type.Field("Height", &ReadArguments::Height, {.Note = "In cells, downward", .Min = 0});
 }
 
 struct LegendTile // As TileFields, for one letter.
@@ -177,7 +177,7 @@ void Describe(StructBuilder<CutArguments>& type)
 	type.Field("Smallest", &CutArguments::Smallest,
 		{.Note = "Parts that are smaller than this in both directions are ignored", .Unit = "pixels", .Min = 1});
 	type.Field("Pivot", &CutArguments::Pivot,
-		{.Note = "For all frames: 0.5, 0 is the centre of the lower edge, for characters that stand on the ground"});
+		{.Note = "For all frames: 0.5, 0 is the center of the lower edge, for characters that stand on the ground"});
 }
 
 struct DrawnFrame
@@ -188,7 +188,7 @@ void Describe(StructBuilder<DrawnFrame>& type)
 {
 	type.Name("DrawnFrame");
 	type.Field("Rows", &DrawnFrame::Rows,
-		{.Note = "The rows from top to bottom, one letter for each pixel: [\".##.\", \"####\"]. A full stop or a space "
+		{.Note = "The rows from top to bottom, one letter for each pixel: [\".##.\", \"####\"]. A period or a space "
 				 "is transparent",
 			.IsRequired = true});
 }
@@ -212,13 +212,13 @@ void Describe(StructBuilder<DrawArguments>& type)
 				"All of the same size. Their numbers are 0, 1, 2 in this order, for a SpriteRenderer, a tile or a clip",
 			.IsRequired = true});
 	type.Field("Colors", &DrawArguments::Colors,
-		{.Note = "The colour of each letter, with two hexadecimal digits each for red, green, blue and, optionally, "
+		{.Note = "The color of each letter, with two hexadecimal digits each for red, green, blue and, optionally, "
 				 "opacity: {\"#\": \"#3b2f2f\", \"o\": \"#ffffff80\"}",
 			.IsRequired = true});
 	type.Field("PixelsPerMetre", &DrawArguments::PixelsPerMetre,
-		{.Note = "The size in the world. 0: a frame is one metre wide", .Min = 0});
+		{.Note = "The size in the world. 0: a frame is one meter wide", .Min = 0});
 	type.Field("Pivot", &DrawArguments::Pivot,
-		{.Note = "For all frames: 0.5, 0 is the centre of the lower edge, for characters that stand on the ground"});
+		{.Note = "For all frames: 0.5, 0 is the center of the lower edge, for characters that stand on the ground"});
 	type.Field("Overwrite", &DrawArguments::Overwrite,
 		{.Note = "True: an image at Path is replaced. It stays the same asset, with its clips"});
 }
@@ -672,7 +672,7 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<ReadArguments>(
 		{"TileMap.Read", "Read tiles",
 			"Returns the cells of a TileMap in the format that TileMap.Write uses: Rows of letters from top to bottom, "
-			"the cell At which they start, and a Legend with the meaning of each letter. CellSize is in metres: the "
+			"the cell At which they start, and a Legend with the meaning of each letter. CellSize is in meters: the "
 			"cell [x, y] starts x times that to the right of the entity and y times above it."},
 		[&](const ReadArguments& arguments) { return ReadMap(session, arguments); });
 	commands.AddEdit<WriteArguments>({"TileMap.Write", "Write tiles",

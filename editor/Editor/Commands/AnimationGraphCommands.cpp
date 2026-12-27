@@ -75,7 +75,7 @@ void Describe(StructBuilder<NewState>& type)
 			.AssetKind = Animation::s_AssetKind});
 	type.Field("StartsAgain", &NewState::StartsAgain,
 		{.Note = "Its clips restart when the state is entered. Otherwise they continue where they stopped"});
-	type.Field("Position", &NewState::Position, {.Note = "On the canvas, y downwards", .Unit = "points"});
+	type.Field("Position", &NewState::Position, {.Note = "On the canvas, y downward", .Unit = "points"});
 }
 
 struct AddArguments

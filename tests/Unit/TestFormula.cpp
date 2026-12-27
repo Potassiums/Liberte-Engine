@@ -69,7 +69,7 @@ TEST_CASE("A mistake in a formula is said with its place")
 			 {"* 2", "something is missing before '*' (at character 1)"},
 			 {"1.2.3", "'1.2.3' is not a number (at character 1)"},
 			 {"Speed # 2", "'#' has no meaning here (at character 7)"},
-			 {"min 2", "min needs brackets: min(a, b) (at character 1)"},
+			 {"min 2", "min needs parentheses: min(a, b) (at character 1)"},
 			 {"min(2)", "min needs its values as in min(a, b), but was given 1 (at character 1)"},
 			 {"if Speed > 1 then 2", "an if needs an else: the value if the condition is false (at character 20)"},
 			 {"1 < Speed < 3", "only two values can be compared at a time: write a < b and b < c (at character 11)"}})

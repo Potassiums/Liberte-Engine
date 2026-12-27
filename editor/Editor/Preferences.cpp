@@ -95,8 +95,8 @@ void Describe(StructBuilder<InterfaceSettings>& type)
 	type.Name("InterfaceSettings");
 	type.Field("Snap", &InterfaceSettings::Snap,
 		{.Note = "Snaps items to the following targets while they are moved, resized or drawn"});
-	type.Field("SnapItems", &InterfaceSettings::SnapItems, {.Note = "The edges and centres of other items"});
-	type.Field("SnapCanvas", &InterfaceSettings::SnapCanvas, {.Note = "The edges and the centre of the Canvas"});
+	type.Field("SnapItems", &InterfaceSettings::SnapItems, {.Note = "The edges and centers of other items"});
+	type.Field("SnapCanvas", &InterfaceSettings::SnapCanvas, {.Note = "The edges and the center of the Canvas"});
 	type.Field("SnapGrid", &InterfaceSettings::SnapGrid, {.Note = "A grid, where no other target is near"});
 	type.Field("GridStep", &InterfaceSettings::GridStep,
 		{.Note = "The distance between two lines of that grid, in units of the Canvas", .Min = 1, .Max = 1000});
@@ -117,7 +117,7 @@ void Describe(StructBuilder<TerrainSettings>& type)
 			.Min = TerrainSettings::SmallestSize,
 			.Max = TerrainSettings::LargestSize});
 	type.Field("Falloff", &TerrainSettings::Falloff,
-		{.Note = "The share of the brush over which it fades out, from the edge inwards", .Min = 0, .Max = 1});
+		{.Note = "The share of the brush over which it fades out, from the edge inward", .Min = 0, .Max = 1});
 	type.Field("Strength", &TerrainSettings::Strength,
 		{.Note = "How quickly the brush changes heights", .Min = 0.01, .Max = 1});
 	type.Field("PaintStrength", &TerrainSettings::PaintStrength,
@@ -169,7 +169,7 @@ void Describe(StructBuilder<FolderMark>& type)
 	type.Name("FolderMark");
 	type.Field("Folder", &FolderMark::Folder, {.Note = "Relative to the project's folder"});
 	type.Field("Icon", &FolderMark::Icon);
-	type.Field("Color", &FolderMark::Color, {.Note = "#c86432. Empty: grey"});
+	type.Field("Color", &FolderMark::Color, {.Note = "#c86432. Empty: gray"});
 }
 
 void Describe(StructBuilder<KnownProject>& type)

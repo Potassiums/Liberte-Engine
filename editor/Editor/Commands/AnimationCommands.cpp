@@ -45,7 +45,7 @@ void Describe(StructBuilder<KeyToSet>& type)
 	type.Name("KeyToSet").Note("As in [\"LeftHand\", \"Rotation.X\", 0.5, 30] or [..., 30, \"Curve\"]").Row();
 	type.Field("Joint", &KeyToSet::Joint, {.IsRequired = true});
 	type.Field("Curve", &KeyToSet::Curve,
-		{.Note = "Position, Rotation or Scale, each with .X, .Y or .Z. Position is in metres from the parent joint, "
+		{.Note = "Position, Rotation or Scale, each with .X, .Y or .Z. Position is in meters from the parent joint, "
 				 "Rotation in degrees from the joint's rest pose",
 			.IsRequired = true});
 	type.Field("Seconds", &KeyToSet::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});

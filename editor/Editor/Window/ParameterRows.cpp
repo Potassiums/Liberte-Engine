@@ -316,7 +316,7 @@ std::string NoteOf(const GraphParameter& parameter)
 	case ParameterKind::Switch:
 		return std::format("On or off. In a script: self.Entity.Animator:Set(\"{}\", true)", parameter.Name);
 	case ParameterKind::Trigger:
-		return std::format("On for one step. In a script: self.Entity.Animator:Fire(\"{}\")\nIf it is ticked here, it "
+		return std::format("On for one step. In a script: self.Entity.Animator:Fire(\"{}\")\nIf it is checked here, it "
 						   "fires when the game starts",
 			parameter.Name);
 	case ParameterKind::Quat:

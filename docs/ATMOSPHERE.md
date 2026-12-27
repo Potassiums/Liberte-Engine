@@ -39,15 +39,15 @@ The method is that of Hillaire 2020, "A Scalable and Production Ready Sky and At
 | 1 | How much light comes through the air, by height and direction | 256 x 64 | when the air changes |
 | 2 | Light that was scattered more than once | 32 x 32 | when the air changes |
 | 3 | The sky all around | 256 x 128 | when sun or moon move |
-| 4 | That sky with its clouds as a cube, and blurred for reflections and matt surfaces (`SkyMaps`) | 128 | when sun or moon move |
+| 4 | That sky with its clouds as a cube, and blurred for reflections and matte surfaces (`SkyMaps`) | 128 | when sun or moon move |
 | 5 | Haze: for 32 x 32 directions of a camera and 32 distances, the light it adds and how much comes through it | 32 x 32 x 32 | for each picture |
 
 The sun, the moon, the stars and the clouds are drawn into the picture for each pixel (`AtmosphereSky.hlsl`).
 
-- **Colours.** The numbers for air and ozone are fitted to what the whole spectrum of sunlight becomes on its way. The usual
+- **Colors.** The numbers for air and ozone are fitted to what the whole spectrum of sunlight becomes on its way. The usual
   ones, for three single wavelengths, let ozone absorb four times too little red, and dusk turns violet.
 - **Haze** of 1 is a clear day on which one sees 60 km. The more there is, the more it is made of droplets instead of dust:
-  grey, not brown.
+  gray, not brown.
 - What is far away fades into exactly the sky that is drawn behind it. Close to the horizon both are looked up two degrees
   higher, because the air alone would have a dull band there.
 
@@ -67,7 +67,7 @@ The sun, the moon, the stars and the clouds are drawn into the picture for each 
 |---|---|
 | Atmospheres | One. Of several the first one in the outliner is used |
 | Haze | Up to mist, 3 km. The method becomes too dark in thicker air. For fog raise `Distance`, which brings the haze closer |
-| Height | Everything is seen from the ground. A camera may go up some kilometres: its haze gets thinner, its sky stays the same |
+| Height | Everything is seen from the ground. A camera may go up some kilometers: its haze gets thinner, its sky stays the same |
 | Shadows | Mountains and towers cast none through the haze, so there are no shafts of light |
 | Clouds | One thin layer. They cast no shadows and do not dim the sun |
 

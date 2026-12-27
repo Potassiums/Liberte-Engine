@@ -21,7 +21,7 @@ void LightingPanel::Draw(Workspace& workspace)
 	};
 	constexpr Part parts[] = {
 		{"Atmosphere", "Atmosphere", "A sky with sun, moon and clouds that follow the time of day"},
-		{"Sky", "Plain Sky", "One colour or an image all around the scene"},
+		{"Sky", "Plain Sky", "One color or an image all around the scene"},
 		{"DirectionalLight", "Directional Light", "Light with the same direction everywhere, like the sun"},
 		{"GlobalIllumination", "Global Illumination", "Light that bounces off walls and floors"},
 		{"PostEffects", "Post Effects", "Exposure, bloom, ambient occlusion and tone mapping"},

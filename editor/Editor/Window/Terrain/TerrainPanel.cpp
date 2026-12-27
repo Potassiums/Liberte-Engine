@@ -114,7 +114,7 @@ void TerrainPanel::DrawBrush(Workspace& workspace)
 	else if (tool != TerrainToolId::Ramp) // That is done all at once.
 		share("Strength", settings.Strength, standard.Strength, {.Low = 1, .Note = "How quickly the terrain changes"});
 	share("Falloff", settings.Falloff, standard.Falloff,
-		{.Low = 0, .Note = "How much of the brush fades out, from the edge inwards"});
+		{.Low = 0, .Note = "How much of the brush fades out, from the edge inward"});
 	if (tool == TerrainToolId::Noise)
 		number("Scale", settings.NoiseScale,
 			{.Low = 1,

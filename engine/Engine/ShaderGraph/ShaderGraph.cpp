@@ -54,7 +54,7 @@ void Describe(StructBuilder<ShaderNode>& type)
 		{.Note = "An object: the values of inputs that are not connected, its choices and its switches, as in "
 				 "{\"Factor\": 0.3, \"Blend\": \"Multiply\", \"Clamp\": true}"});
 	type.Field("Image", &ShaderNode::Image, {.Note = "For ImageTexture and NormalMap", .AssetKind = "Texture"});
-	type.Field("Stops", &ShaderNode::Stops, {.Note = "For ColorRamp: its colours and their positions"});
+	type.Field("Stops", &ShaderNode::Stops, {.Note = "For ColorRamp: its colors and their positions"});
 	type.Field("Code", &ShaderNode::Code, {.Note = "For Expression: HLSL"});
 	type.Field("OpenGroups", &ShaderNode::OpenGroups, {.Note = "The groups that are expanded on the canvas"});
 	type.Field("IsFolded", &ShaderNode::IsFolded, {.Note = "Only its title is shown on the canvas"});

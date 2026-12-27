@@ -111,7 +111,7 @@ std::vector<GraphNodeInfo> MakeInfos()
 		.Family = F::Pose,
 		.Note = "Plays an animation. It restarts whenever it becomes visible again",
 		.Width = 210,
-		.Inputs = {Number("Speed", 1, "1: the original speed. Negative: backwards", speed),
+		.Inputs = {Number("Speed", 1, "1: the original speed. Negative: backward", speed),
 			Fixed(Number("Offset", 0, "The start position, as a share of its length", {0, 1, 0.005}))},
 		.Choices = {Choice("Play", {"Loop", "Once"}, "Loop: repeats. Once: holds the last pose")}});
 	add({.Kind = K::Blend1D,
@@ -195,7 +195,7 @@ std::vector<GraphNodeInfo> MakeInfos()
 			{Choice("Aim Axis", {"+Z", "-Z", "+X", "-X", "+Y", "-Y"},
 				 "The axis of the joint that points at the target: for a head the one that points out of its face"),
 				Choice("Up Axis", {"+Y", "-Y", "+Z", "-Z", "+X", "-X"},
-					"The axis of the joint that points upwards, as far as the target allows: for a head the one that "
+					"The axis of the joint that points upward, as far as the target allows: for a head the one that "
 					"points out of its top")},
 		.JointTitle = "Joint",
 		.JointNote = "The joint that is rotated, with everything attached to it"});
@@ -209,7 +209,7 @@ std::vector<GraphNodeInfo> MakeInfos()
 		.Inputs = {Pose("Pose"),
 			Three("Target Position",
 				"The target of the end of the limb: a position in the world, such as the WorldPosition of an entity. "
-				"If it is too far away, the limb is stretched out towards it"),
+				"If it is too far away, the limb is stretched out toward it"),
 			Turn("Target Rotation",
 				"The rotation of the last joint in the world, such as the WorldRotation of an entity"),
 			Three("Pole Target", "The direction of the knee or the elbow: a position in the world, ideally well in "

@@ -164,8 +164,8 @@ void ShaderPanel::DrawParameters()
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	ImGui::SetCursorScreenPos({at.x + Pixels(8), at.y + Pixels(4)});
 	ImGui::PushTextWrapPos(width - Pixels(8));
-	ImGui::TextDisabled("%s",
-		ids.empty() ? "Value, Colour, Vector and Image Texture nodes are listed here." : "No matching parameters");
+	ImGui::TextDisabled(
+		"%s", ids.empty() ? "Value, Color, Vector and Image Texture nodes are listed here." : "No matching parameters");
 	ImGui::PopTextWrapPos();
 }
 

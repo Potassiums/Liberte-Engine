@@ -125,7 +125,7 @@ void Describe(StructBuilder<EntityPlacement>& type)
 {
 	type.Name("EntityPlacement");
 	type.Field("Entity", &EntityPlacement::Entity, {.IsRequired = true});
-	type.Field("Position", &EntityPlacement::Position, {.Note = "[x, y, z] in metres"});
+	type.Field("Position", &EntityPlacement::Position, {.Note = "[x, y, z] in meters"});
 	type.Field("Rotation", &EntityPlacement::Rotation, {.Note = "[x, y, z] in degrees, or a quaternion [x, y, z, w]"});
 	type.Field("Scale", &EntityPlacement::Scale, {.Note = "[x, y, z]"});
 }

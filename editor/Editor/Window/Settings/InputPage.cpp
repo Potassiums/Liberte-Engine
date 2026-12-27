@@ -298,7 +298,7 @@ void InputPage::DrawAction(const Actions& all, size_t index)
 	double zone = std::round(double(action.DeadZone) * 1e4) / 1e4;
 	const Edit edit = NumberField(
 		std::format("##{} dead zone", id).c_str(), zone, {.Low = 0, .High = 0.9, .Step = 0.005}, row.Left(104));
-	Hint("Sticks that are tilted less than this count as centred, because they never rest at exactly 0");
+	Hint("Sticks that are tilted less than this count as centered, because they never rest at exactly 0");
 	Change(edit, [index, zone](Actions& now) { now[index].DeadZone = static_cast<float>(zone); });
 }
 

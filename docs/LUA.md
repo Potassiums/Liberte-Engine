@@ -53,14 +53,14 @@ of its description, also when it comes from a plugin.
   the script remembers goes in there. `self.Entity` is the entity.
 - **`Values`** are what can be set for each entity: in Details, by `Script.SetValues`, or as the second argument of
   `AddScript`. Each is there as `self.Name` before `Create` runs. The start value says what it is: a number, true or false, a
-  text, a vector, a colour, a rotation or an asset. `Whole = true` makes a number a whole one, `Choices` a text one of a few,
+  text, a vector, a color, a rotation or an asset. `Whole = true` makes a number a whole one, `Choices` a text one of a few,
   and `Kind = "Entity"` or a kind of asset names what has no start value and may be `nil`. Numbers without `Whole` are always
   floating, so `5` prints as `5.0`. A scene keeps only what differs from the script, so a new start value in the script
   applies to all that did not set their own.
 - **What the engine calls** is in the table `Script` of the reference. A name that is nearly one of them gets a hint.
 - **Components** are there by their names and are the real ones, no copies: `self.Entity.Body.Velocity = Vec3(0, 5, 0)`. Fields
   that only fit together are changed together: `joint:Change{ Least = 10, Most = 20 }`.
-- **Vectors, colours and rotations are like numbers**: never changed, only replaced. So `transform.Position.y = 3` is an
+- **Vectors, colors and rotations are like numbers**: never changed, only replaced. So `transform.Position.y = 3` is an
   error that says how it is done: `transform.Position = transform.Position:With{ y = 3 }`. Angles are in degrees.
 - **Assets** may be named by their path wherever one is wanted. A script that keeps a path no longer finds the file when it is
   renamed; a value of the script holds the asset's id and still does.
@@ -78,7 +78,7 @@ of its description, also when it comes from a plugin.
   They end with their entity, so nothing has to be stopped by hand.
 - **Other scripts**: `World.Find("Door"):Script("Door"):Open()` is the other one's `self`. What all scripts share goes into
   `Shared`, which is also kept when another scene starts. `require "Scripts/Tools"` gives what another file returns.
-- A misspelt name is an error and not `nil`: globals, fields of components and functions are all checked, and most messages
+- A misspelled name is an error and not `nil`: globals, fields of components and functions are all checked, and most messages
   say what was probably meant. Only `self`, `Shared` and tables of your own take any name.
 
 Common tasks, and what to write for them:
@@ -111,7 +111,7 @@ The table `Terrain` reads a level's ground and changes it while the game runs.
   for a brush that starts beside one, pass the entity as the last argument: `Terrain.HeightAt(place, self.Entity)`. A
   brush changes one terrain only, even where another one is right beside it.
 - **Layers are counted from 1 to 4**, like the fields `Layer1` to `Layer4` of the component. Heights are those in the world,
-  and lengths are metres there, however the entity is scaled.
+  and lengths are meters there, however the entity is scaled.
 - **What is dug belongs to the game**, never to the asset: the next line of the script already sees it, it stays with its
   entity, also with a copy of it, and is gone when the scene restarts or another one starts. It applies until then, even if
   `entity.Terrain.Ground` is set to something else meanwhile. What is to last longer has to be noted by the script, in
@@ -146,7 +146,7 @@ A game runs in steps of the same length, 1/60 s unless the project says otherwis
 - Systems of plugins come where they say (`After = "FixedUpdate"`).
 - **While a Pause Menu is open** clicks and what other players do reach all scripts, and everything else, timers as well,
   only those on the menu that is shown. For the others no time passes: `Game.Seconds` and `Game.Step` stand still, a timer has as
-  long left afterwards as before, and a key that was released meanwhile is reported then. The clock and row 3 are left out, and
+  long left afterward as before, and a key that was released meanwhile is reported then. The clock and row 3 are left out, and
   so are the systems of plugins. `Game.IsPaused()` says whether a game is paused.
 
 ## When something is wrong
@@ -224,7 +224,7 @@ On 24 December 2026, Release, Ryzen 7 7800X3D, nothing else running; `UnitTests 
 | Without scripts, all systems of the engine | 0.003 ms |
 | With an `Update` that does nothing | 0.05 ms |
 | Each moves on a circle: two sines, a vector, `Transform.Position` | 0.6 ms |
-| Each follows another one and turns towards it | 0.9 ms |
+| Each follows another one and turns toward it | 0.9 ms |
 | Each has a timer of a tenth of a second | 0.01 ms, at most 0.2 |
 | To start them all | 1.5 to 6 ms |
 | Their memory | 0.3 MB |

@@ -21,7 +21,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `BounceButtons` | Fitting and baking a box in which light bounces, in Lighting and in Details |
 | `InterfaceDetails` | What Details shows for an item on a game's screen, in place of most of its rows (`INTERFACE.md`) |
 | `SoundPlayer` | The row in Details for listening to a sound (`AUDIO.md`) |
-| `Modelling` | The Modelling Mode: its panel and its tools (`MODELLING.md`) |
+| `Modelling` | The Modeling Mode: its panel and its tools (`MODELLING.md`) |
 | `Tiles/` | The Tile Mode: its panel, its tools, and the cutting of pictures in Details (`2D.md`). `SheetView` shows a picture with its frames |
 | `Terrain/` | The Terrain Mode (below): `TerrainTools` is what the mouse and the keys do, `TerrainPanel` its panel, `TerrainQuestion` what is asked before the whole terrain is changed |
 | `PropertyRows` | A row for each field of any described type. Details, Lighting and materials are made of them |
@@ -29,7 +29,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `ScriptRows` | The scripts of an entity in Details, with the values that can be set for each (`LUA.md`) |
 | `ParameterRows` | The parameters that an entity gives to the asset it plays: a row for each one of an Animator's graph (`ANIMATION.md`) or of a ParticleSource's effect (`PARTICLES.md`) |
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
-| `CodeView` | A read-only view of a script's text, with coloured words and marked errors, in the place where a material shows its values |
+| `CodeView` | A read-only view of a script's text, with colored words and marked errors, in the place where a material shows its values |
 | `SettingRows` | The look of `PropertyRows` for values that belong to no component: the settings of a tool |
 | `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, network, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
@@ -43,7 +43,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `Effects/` | The page VFX (`PARTICLES.md`): an effect made of particles, how it plays, its time, its emitters as cards, and their values |
 | `OwnPicture` | A picture a panel draws for itself with a renderer of its own, and the room that lights it |
 | `AssetPictures`, `AssetPicture` | Thumbnails of assets: when they are made, and how one is shown in place of an icon. `AssetShelf` has other threads read what they are made of, `SmallPicture` is how a texture or a font looks, `ThinMesh` leaves out vertices that nobody would see |
-| `Widgets`, `Icons`, `Theme` | Buttons, fields, pills and speech bubbles; icons as outlines; colours and fonts |
+| `Widgets`, `Icons`, `Theme` | Buttons, fields, pills and speech bubbles; icons as outlines; colors and fonts |
 | `Interface`, `InterfaceRenderer` | Dear ImGui with these settings, and its picture through NVRHI |
 | `WindowPainter` | Puts an interface into a window of the desktop, for `EditorWindow` and `ProjectsWindow` |
 | `ItemBook` | Where everything is, by its name, for tests |
@@ -100,7 +100,7 @@ belongs to the same step of the history. `GraphDesk::CommitDraft` is the pattern
 Not all the time: when idle it takes about 1 % of one core. After the last event (a key, the mouse, somebody's
 command) it keeps drawing for a second, because hints appear and names fade; then twice a second, for changes that nobody
 announces. While the game is running or the view flies it draws every frame. Whoever draws something that moves calls
-`Workspace::StayAwake`, or `DrawAgainIn` where fewer frames are enough: the colour that travels around the selection needs thirty
+`Workspace::StayAwake`, or `DrawAgainIn` where fewer frames are enough: the color that travels around the selection needs thirty
 a second, and only while the window is the one in use (`Frame.IsWatched`). In tests it stands still.
 
 A panel that shows an asset in every frame has to hold it (`std::shared_ptr`). The database forgets what nobody holds and
@@ -167,25 +167,25 @@ that has to be rendered, and none while a game runs. Until then the icon is show
   again for up to a second.
 - An asset that cannot be read keeps its icon and logs nothing: the error is reported to whoever uses it (`Log::Silence`).
 
-## Sizes and colours
+## Sizes and colors
 
 All sizes are written in points and go through `Pixels()`: a factor of 1 on a screen with 96 dots an inch, times the system's
-scale and the user's (Ctrl and plus or minus). Colours are in `s_Colors`. They are the screen's own values, so the window's
-textures are not sRGB ones: transparent greys look as intended only if they are blended that way.
+scale and the user's (Ctrl and plus or minus). Colors are in `s_Colors`. They are the screen's own values, so the window's
+textures are not sRGB ones: transparent grays look as intended only if they are blended that way.
 
 On a canvas that is zoomed, `Zoomed` makes all of that larger while it lives, so the same widgets are used there. What opens
 above it, like menus and hints, is `Unzoomed`.
 
 ## The sun in the viewport
 
-An `Atmosphere` has an icon there, also without a `Transform`: then it is three metres above the origin. `SunHandle` says
+An `Atmosphere` has an icon there, also without a `Transform`: then it is three meters above the origin. `SunHandle` says
 what the gizmo does with it. Moving moves the icon and nothing else. Rotating rotates the sun (`WithSunAt`: the time of day and
 north change), and scaling sets the sun's size. The icon stays as it is. A `DirectionalLight` rotates as everything does, and its
 scale sets how soft its shadows are.
 
 ## The Terrain Mode
 
-Shift+2, or the menu of modes. Not available in a flat scene (`PhysicsRules.IsFlat`), where it is greyed out and says why.
+Shift+2, or the menu of modes. Not available in a flat scene (`PhysicsRules.IsFlat`), where it is grayed out and says why.
 The mouse shapes and paints the ground; `TerrainTools` turns that into `Terrain.Sculpt` and `Terrain.Paint`, so an agent can
 do the same.
 
@@ -226,6 +226,7 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   automatically, from the descriptions.
 - **A component**: nothing. Its section in Details follows from its description. `ComponentSections` has what a few of them get
   in addition.
+- **A text**: in American English, as other editors have it (Color, Center, meter). Ids such as `PixelsPerMetre` keep their names.
 - **A tool that makes shapes**: `MODELLING.md`.
 - **A view mode**: a value of `RenderShow`, what `SceneRenderer` makes of it, and its line in `ViewportPanel::DrawBars`, in the same
   order. The shortcut, Alt and its number, follows from that.

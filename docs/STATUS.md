@@ -2,7 +2,7 @@
 
 **Milestones 0 (Foundations), 1 (Core), 2 (Automation), 3 (Renderer), 3A (skeletal animation) and 3B (the atmosphere) are done on
 Windows.** Linux and macOS are postponed. Of milestone 4, the editor, the plugin interface is done, and these parts of the window:
-viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modelling Mode, the Shader Editor, the
+viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modeling Mode, the Shader Editor, the
 Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6 (exporting) and 7 (the two games that prove it) are done on Windows, with a third game for 2D. Milestones 8
@@ -90,7 +90,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   graph is built with the mouse while a character plays it at the side, with parameters to try it out, and what is playing is
   shown on nodes, states and arrows. 26 tests build graphs and machines in them; three new reference pictures were looked at
   before they were accepted. **Nobody has used them with a real mouse yet.**
-- A parameter can be a Vec3, and the node Look At turns a joint towards one: a head that follows somebody. Covered by tests, and
+- A parameter can be a Vec3, and the node Look At turns a joint toward one: a head that follows somebody. Covered by tests, and
   one new reference picture was looked at. **Nobody has used it with a real mouse yet.**
 - A parameter can be a rotation as well, a Quat, and the node Two Bone IK bends a leg or an arm until its end is at a place in
   the world, with the rotation it is given: a foot on a step, a hand on a railing. Covered by tests, and one new reference
@@ -117,12 +117,12 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   reflect any.
 - On graphics cards that trace rays, the light is computed while the game runs. For others it is baked into a file, in the
   background, with a button or a command.
-- A room with coloured walls matches a path tracer that shares no code with it to within 8 % on average, and a glowing one
+- A room with colored walls matches a path tracer that shares no code with it to within 8 % on average, and a glowing one
   matches a calculation by hand to within 3 %. **Nothing leaks through a wall of 20 cm**: every pixel behind one is exactly
-  black, in twelve arrangements. Corners are up to a third too bright where the probes stand a metre apart.
+  black, in twelve arrangements. Corners are up to a third too bright where the probes stand a meter apart.
 - Measured at 1920 x 1080 on the GeForce: 0.4 ms more for a still frame, another 0.1 to 0.2 ms while objects move, and 3 ms
   with the maximum number of probes in a box. The feature project takes 1.7 ms on the card.
-- Terrain blocks light and reflects it in the colours of its layers, also while a game digs in it. For light, a ground of
+- Terrain blocks light and reflects it in the colors of its layers, also while a game digs in it. For light, a ground of
   4096 x 4096 cells gets coarser the farther it is from a box, and the box that one click puts around a house fades into the open
   ground.
 - Scenes without it look exactly as before: of the reference pictures of scenes only the feature project's has changed,
@@ -157,7 +157,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   type, several entities at once, and materials. Lighting for the sun and the sky, *Simple* with the settings one mostly
   uses, among them the phase of the moon, and *Advanced* with everything.
 - The Content Browser makes, renames, moves, copies and deletes files and folders, which go to the Recycle Bin; folders can have
-  an icon and a colour. Textures, fonts, materials, shaders, meshes, models and prefabs have thumbnails, there
+  an icon and a color. Textures, fonts, materials, shaders, meshes, models and prefabs have thumbnails, there
   and wherever one is chosen; other threads read what those need, so the window never waits (`WINDOW.md`). Output Log with
   counts and a search. History, where a click goes back to a step.
 - Playing in the viewport, simulating, pause, single steps. Esc releases the keys and the mouse, and a second Esc stops the game.
@@ -171,8 +171,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The user's preferences, and where the panels and the window were, are kept in `Editor.json` in their own folder.
 - 39 tests click and type their way through it without a window or a card; 8 more make the real one, never shown. Three new
   reference pictures were looked at before they were accepted.
-- By hand, on a desktop that is not shown: maximised, it leaves the taskbar free; it comes back where it was, answers other
-  programs while it is minimised, and takes about 1 % of one core when idle. **Nobody has used it with a real mouse yet.**
+- By hand, on a desktop that is not shown: maximized, it leaves the taskbar free; it comes back where it was, answers other
+  programs while it is minimized, and takes about 1 % of one core when idle. **Nobody has used it with a real mouse yet.**
 
 **The start** (`WINDOW.md`, "The start", says how it works)
 - A splash screen appears at once. Its wireframe grows out of the eye as loading progresses, with the real steps and
@@ -187,12 +187,12 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - 29 tests, most of them with a simulated mouse; 7 more draw both screens with the card and start the real program, never shown.
   Four new reference pictures were looked at before they were accepted. **Nobody has seen either on a real desktop yet.**
 
-**The Modelling Mode** (`MODELLING.md` says how it works and what its limits are)
+**The Modeling Mode** (`MODELLING.md` says how it works and what its limits are)
 - All 18 tools: ten shapes made from their dimensions, CubeGrid, outlines and paths that are extruded, outlines and lines
   that are revolved around an axis, lines that are drawn, taken from meshes and filled.
 - CubeGrid as in Unreal: E and Q, Ctrl+E and Ctrl+Q, Z for corners, T, R, Shift and drag to select. It continues a mesh that
   was made here, and builds on whatever is there.
-- Until a tool is accepted, everything it did can be undone step by step, also after it was cancelled. Once accepted, it is one
+- Until a tool is accepted, everything it did can be undone step by step, also after it was canceled. Once accepted, it is one
   step of the history.
 - An agent does the same with 13 commands, and can also unite and cut bodies, and give single faces a material.
 - Bodies that were closed stay closed. That was tried with many thousands of random cuts, combinations and pulled corners.
@@ -200,16 +200,16 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   **Nobody has used it with a real mouse yet.**
 
 **Shaders made of nodes** (`SHADERS.md` says how they work, how the page is used, what the limits are and how fast it is)
-- Nodes can define how a material looks: 37 kinds besides the Output, among them textures, noises, ramps, maths, bumps, the time,
+- Nodes can define how a material looks: 37 kinds besides the Output, among them textures, noises, ramps, math, bumps, the time,
   and a piece of custom HLSL. The result is drawn everywhere, in the viewport, in screenshots and in a running game, opaque,
   cut out and transparent.
 - They are compiled in the editor, in the background, and kept in the project. The renderer without the editor draws them from
   there.
-- Changed numbers, colours and textures show at once. An error is shown at its node; until it is fixed, the last shader that
+- Changed numbers, colors and textures show at once. An error is shown at its node; until it is fixed, the last shader that
   worked stays.
 - The nodes of a material are shown as soon as anything that has one is clicked; the first change writes them into its file.
 - The page: canvas with search, wires, copy and paste, muting, collapsing, cutting, minimap; previews of nodes; the material on
-  a ball, a cube, a plane or its own mesh, imported or modelled; the parameters as a list; the HLSL. All of it can be
+  a ball, a cube, a plane or its own mesh, imported or modeled; the parameters as a list; the HLSL. All of it can be
   undone, and works while an agent does the same.
 - Nine commands, tried through MCP with the real editor: a shader was made, broken, reported, fixed, drawn and played.
 - The nodes made from the showcase's materials give the same picture as the materials. Every node is compiled by the tests
@@ -233,7 +233,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the picture,
   flipped and rotated. The first stroke makes the map. Pictures are cut into frames by hand in Details, on the picture itself.
 - One rule decides what covers what, for sprites, tiles and transparent meshes. A click selects what is seen there.
-- Pixel art stays sharp, without seams or colours bleeding in from neighbours; a camera can snap to whole pixels.
+- Pixel art stays sharp, without seams or colors bleeding in from neighbors; a camera can snap to whole pixels.
 - A new project or scene can start in 2D. Tried through MCP with the real editor: a board of blocks, from the picture file to the
   saved scene.
 - One new reference picture was looked at before it was accepted.
@@ -241,17 +241,17 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   aim was 2 ms.**
 
 **Physics** (`PHYSICS.md` says how it works, what its limits are and how fast it is)
-- Boxes, balls, capsules, polygons and tile maps are solid. Bodies fall, bounce, slide, roll and come to rest; lifts carry what
+- Boxes, balls, capsules, polygons and tile maps are solid. Bodies fall, bounce, slide, roll and come to rest; elevators carry what
   stands on them; triggers report what is in them; layers can be set to pass through each other.
-- A controlled character walks, climbs steps and slopes, slides along walls, jumps through platforms from below, rides on lifts
+- A controlled character walks, climbs steps and slopes, slides along walls, jumps through platforms from below, rides on elevators
   and pushes crates.
 - The same components serve 3D and 2D games. Everything moves over the tiles of a map as over one floor.
 - Systems, plugins and agents can query rays, shapes and contacts, also in a scene that is not being played.
 - One command fits a collider to what is drawn; a screenshot shows the outlines of all that is solid.
-- Meshes are solid as the hull around them or as their triangles: a whole model at once or part by part, imported or modelled.
+- Meshes are solid as the hull around them or as their triangles: a whole model at once or part by part, imported or modeled.
   Balls and characters move over the edges between triangles without catching on them.
 - Joints hold bodies together: fixed ones, hinges, sliders, balls, and distances for rods, ropes and springs, with limits, motors,
-  springs and a force at which they break. An agent built a door, a chain, a bridge, a lift and a car with four wheels through
+  springs and a force at which they break. An agent built a door, a chain, a bridge, an elevator and a car with four wheels through
   MCP commands alone and played them; that is a test.
 - On this machine the same game gives the same result to the last bit.
 - Tried through MCP with the real editor: a small level with slopes, crates, a ball and a figure, from the pictures to the played
@@ -345,8 +345,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   copy, put into rows, type onto a button, drop pictures and prefabs, and see it in the shape of a phone or a wide display.
   Guide lines show what is aligned, and each drag is one step of the history.
 - After the user's feedback of 25 December: the page has an outliner of its own at the left, and the main one leaves those
-  items out; Canvases are moved and resized on the paper and are kept in folders with a colour; the tools are in a bar
-  at the bottom centre; X, Y, W and H have colours; and fill, stroke, effects, text and auto layout are changed in Details,
+  items out; Canvases are moved and resized on the paper and are kept in folders with a color; the tools are in a bar
+  at the bottom center; X, Y, W and H have colors; and fill, stroke, effects, text and auto layout are changed in Details,
   which shows the values of these items in the order in which one designs.
 - Nine commands do the same for an agent, and one of them says where everything lies on a display of any size.
 - Ten panels with texts cost 0.02 ms on the card and up to 0.05 ms on the processor; 510 of them 0.35 and 0.33 ms.
@@ -356,7 +356,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   looked at before they were accepted. **The user has begun to use the page with a real mouse**; no real gamepad was tried.
 
 **Terrain** (`TERRAIN.md` says what it consists of, what its limits are and how fast it is; milestone 8)
-- Ground of up to 4096 x 4096 cells with four painted layers, each a colour or a material with its bumps. It is drawn finer
+- Ground of up to 4096 x 4096 cells with four painted layers, each a color or a material with its bumps. It is drawn finer
   near the camera, without cracks and without jumps: a test follows all edges for hundreds of camera positions. It casts and
   receives shadows, and is seen in the wireframe view, in outlines and in the thumbnails of assets.
 - **The Terrain Mode** of the viewport (Shift+2): Raise, Lower, Smooth, Flatten, Noise, Ramp and Paint. The first stroke
@@ -385,7 +385,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - On a screen that shows more than 60 frames a second everything moves smoothly between two steps of the game, also in the
   editor's viewport (`RENDERER.md`).
 - **Exported games play with each other**: two of them find each other by a code and play a match, over UDP and through the
-  Steam plugin, which is exported with its library. They keep running while their window is minimised, connect to Steam
+  Steam plugin, which is exported with its library. They keep running while their window is minimized, connect to Steam
   before their window opens, and join the game of the invitation that started them. The last two were only tried with a
   stand-in for Steam.
 - Not tried: a computer that never had Visual Studio or this project on it. What a game needs was read from the programs' own lists of
@@ -415,7 +415,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - **Of the window**: what plugins can add to it besides panels: pages, parts of the viewport and of Details, thumbnails of
   assets. None of these has a button until it works. A game cannot yet say itself whether it wants the pointer: it is
   captured when the game asks how far the mouse moves.
-- **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
+- **Of modeling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's
   materials do not have themselves (`SHADERS.md`).
@@ -429,11 +429,11 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
 - **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
   them as limits.
-- **Of global illumination**: characters that reflect light, glass that colours the light going through it. The brief asks for
+- **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
 - **Of 2D**: brushes that choose the tiles at edges and corners automatically, clips that are put together on the picture.
   Normal maps on sprites and shadows from them are limits, not plans.
-- **Of a game's interface**: scrolling lists, text fields, ready-made sliders, words in another colour within a text,
+- **Of a game's interface**: scrolling lists, text fields, ready-made sliders, words in another color within a text,
   right-to-left writing (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lights, emitters that follow others, the user's own modules (`PARTICLES.md`).
   The brief asks for none of them.
@@ -459,7 +459,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 | Question | Until then |
 |---|---|
-| The licence. Without one others may read the public code but not use it | None is given |
+| The license. Without one others may read the public code but not use it | None is given |
 
 Answered on 22 December 2026: the engine is called Liberté Engine. The repository is public and Dioinecail is invited to it,
 nobody else. CI may run as long as it is free. ImGuizmo is left out (`DECISIONS.md`, 13), `stb_image` is in (22). The editor

@@ -551,7 +551,7 @@
 		},
 		{
 			"id": "1223924890425c73",
-			"name": "Box of 0.5 metres",
+			"name": "Box of 0.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -581,7 +581,7 @@
 		},
 		{
 			"id": "a0674a94ebf5ba7d",
-			"name": "Box of 1 metres",
+			"name": "Box of 1 meter",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -611,7 +611,7 @@
 		},
 		{
 			"id": "79e5ee7eb82b9fdb",
-			"name": "Box of 1.5 metres",
+			"name": "Box of 1.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -641,7 +641,7 @@
 		},
 		{
 			"id": "453921d6bb12e6af",
-			"name": "Box of 2 metres",
+			"name": "Box of 2 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -671,7 +671,7 @@
 		},
 		{
 			"id": "15b61ef859859581",
-			"name": "Box of 2.5 metres",
+			"name": "Box of 2.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {

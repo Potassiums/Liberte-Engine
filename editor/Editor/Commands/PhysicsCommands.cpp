@@ -58,7 +58,7 @@ struct OverlapArguments : LookFor
 void Describe(StructBuilder<OverlapArguments>& type)
 {
 	type.Name("OverlapArguments");
-	type.Field("At", &OverlapArguments::At, {.Note = "The centre of the box", .Unit = "m", .IsRequired = true});
+	type.Field("At", &OverlapArguments::At, {.Note = "The center of the box", .Unit = "m", .IsRequired = true});
 	type.Field("Size", &OverlapArguments::Size,
 		{.Note = "The full size of the box. Z is ignored in a flat scene", .Unit = "m", .Min = 0.001});
 	DescribeFilter(type);
@@ -628,7 +628,7 @@ void AddPhysicsCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<ReadArguments>(
 		{"Physics.Read", "Read physics",
 			"Returns the state of a body or a character in the game: its velocity, whether it is asleep or on the "
-			"ground, and what it touched in the last step. A Normal points from the other object towards it. For a "
+			"ground, and what it touched in the last step. A Normal points from the other object toward it. For a "
 			"Joint: how far it has moved, what it connects, its force, and the reason if it does not hold anything. "
 			"Without an Entity: the total numbers, and the joints that broke in the last step."},
 		[&](const ReadArguments& arguments) { return ReadPhysics(session, arguments); });

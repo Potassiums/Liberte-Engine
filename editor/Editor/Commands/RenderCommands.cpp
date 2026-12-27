@@ -42,7 +42,7 @@ void Describe(StructBuilder<ScreenshotArguments>& type)
 		{.Note = "True: the user's current view of the scene in the editor, instead of a camera. View.Set changes it"});
 	type.Field("From", &ScreenshotArguments::From,
 		{.Note = "The position of the view, together with At, instead of a camera", .Unit = "m"});
-	type.Field("At", &ScreenshotArguments::At, {.Note = "The point in the centre of the image", .Unit = "m"});
+	type.Field("At", &ScreenshotArguments::At, {.Note = "The point in the center of the image", .Unit = "m"});
 	type.Field("FieldOfView", &ScreenshotArguments::FieldOfView,
 		{.Note = "With From and At: the vertical field of view", .Unit = "degrees", .Min = 1, .Max = 170});
 	type.Field("Width", &ScreenshotArguments::Width,

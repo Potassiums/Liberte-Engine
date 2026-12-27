@@ -45,7 +45,7 @@ engine do without, which is how the tests cover the other case.
   surface. Where none of them sees anything it is dark, because light from somewhere else would be worse.
 - Boxes may be inside one another. The one with the finest grid takes precedence, and at its sides it blends into the next one.
 - At a wall a box may end abruptly, as nobody sees it. On open ground one would see its edge, because outside there is only the
-  light of the sky. There `Fade` blends it into that gradually, over that many metres inside its four sides. This is only
+  light of the sky. There `Fade` blends it into that gradually, over that many meters inside its four sides. This is only
   for what is drawn: it does not affect what bounces inside.
 
 ## What happens in a picture
@@ -67,7 +67,7 @@ engine do without, which is how the tests cover the other case.
   gives `BounceSeconds`, as the viewport does.
 - When a scene starts, its light is computed from scratch too. With up to 780 probes all of it is there in the first picture; with
   the most that are possible it is dark for about a tenth of a second.
-- Light is stored with the value of its brightest colour channel beside it (`PackLight`) and looked up in numbers of 32 bits,
+- Light is stored with the value of its brightest color channel beside it (`PackLight`) and looked up in numbers of 32 bits,
   so that it can hold a sun of 100,000 lux as well as a night without a moon.
 - Several views of one world share its probes. Only one of them updates them.
 
@@ -79,7 +79,7 @@ would change whenever somebody looks around. So for rays it has triangles of its
 - `GroundCut` cuts it into pieces of whole blocks. In a live box and right beside it triangles are at most a quarter as wide
   as probes stand apart, or up to half where the box has few layers of them (`ProbeGrid::GroundWidth`); farther away they may
   be a sixteenth as wide as they are far. Of a ground of 4096 x 4096 cells that is some fifty pieces. There are never more
-  than six million triangles: beyond that, all get coarser. Only several boxes that are a kilometre long and very thin cause
+  than six million triangles: beyond that, all get coarser. Only several boxes that are a kilometer long and very thin cause
   that, and the places where light is looked up adapt (`ProbeVolume::GroundWidth`).
 - Where a fine piece meets a coarse one, its corners on that edge lie on the coarse one's straight sides, so no light gets
   through between them. A test compares the edges of all pieces, over some forty arrangements.
@@ -90,7 +90,7 @@ would change whenever somebody looks around. So for rays it has triangles of its
   is too narrow for the rays it is below the ground for them, and nothing of its light bounces if it throws shadows.
 - The heights do not affect how it is cut. Digging or painting rebuilds only the pieces where it happened, and the
   probes near them look around again.
-- Each corner of a triangle stores how much of each layer there is around it, and rays read the layers' colours and pictures
+- Each corner of a triangle stores how much of each layer there is around it, and rays read the layers' colors and pictures
   as `Terrain.hlsl` draws them. Painting changes these numbers only, and no shape.
 - Where a layer changes from one cell to the next, light far away has about the average, taken from some of the cells.
 
@@ -100,12 +100,12 @@ would change whenever somebody looks around. So for rays it has triangles of its
   of it the probes see. A white object in a white world is still invisible, which is a test.
 - **Ambient occlusion** stays on: it is for what is smaller than a cell.
 - **Atmosphere**: when the sun moves the light follows.
-- **Materials made of nodes** are drawn once, on a square of a metre at the time 0, into pictures of 64 x 64 for their colour,
+- **Materials made of nodes** are drawn once, on a square of a meter at the time 0, into pictures of 64 x 64 for their color,
   metalness and roughness, and glow. Rays read those. So what depends on the place in the world is right on average, and what moves
   with the clock bounces light as it looks at the time 0.
 - **Characters, sprites and particles** receive this light and reflect none. Glass lets rays through.
 - **Unlit materials** do not glow for rays, because how bright they are depends on the exposure. They reflect light as if they
-  were painted in their colour. What is to light a room needs an `Emission`.
+  were painted in their color. What is to light a room needs an `Emission`.
 - **Two-sided surfaces**, and ground, stop the light of lamps from both sides, as in shadow maps; everything else only where its
   back faces them.
 - What casts no shadows (`CastsShadows`) lets the light of lamps through and is hit by all other rays.
@@ -142,7 +142,7 @@ same buffers. Other attributes with the same positions are the same shape, and o
 | Probes | 16,384 in a box, and they stand farther apart if it would take more; 32,768 in all boxes together |
 | Boxes | 8 at once |
 | Walls | Nothing leaks through one that is at least as thick as a fifth of `Spacing`. Thinner ones may let light through |
-| Exactness | In a room of four metres with a probe every metre the light that bounced is 8 % off on average, with one every half metre 5 %, and in corners up to a third. Nearly always it is too bright, because probes are in front of the walls and not on them. Two of these percentage points are not the fault of the probes: surfaces reflect a little more of the light from all around than of that from a lamp, with probes or without |
+| Exactness | In a room of four meters with a probe every meter the light that bounced is 8 % off on average, with one every half meter 5 %, and in corners up to a third. Nearly always it is too bright, because probes are in front of the walls and not on them. Two of these percentage points are not the fault of the probes: surfaces reflect a little more of the light from all around than of that from a lamp, with probes or without |
 | Narrow places | A cupboard in which no probe fits is dark |
 | Lamps | 256, those that reach nearest to the boxes. Where a ray hits, the three that matter most are checked, and one of the others at random |
 | Shadows of lamps | sharp for the rays, whatever `ShadowSoftness` says. Between probes nobody sees that |
@@ -164,7 +164,7 @@ Reflections of what is in the scene are for ray tracing (milestone 10).
 - *A closed white room*, where light bounces eighty times, comes to rest only when all of it is there.
 - *Sky and sun* through a window, against the same path tracer.
 - *A character, glass, a sprite and a particle* in a room whose light can be worked out by hand: each sends back what a wall of its
-  colour would, and nothing without the box.
+  color would, and nothing without the box.
 - *Ground* in place of the floor and the box in that room, against the path tracer as well; with a picture on a layer, against a
   mesh with the same one; and followed within half a second when a game digs or paints.
 - *Leaks*: a room without light beside a bright one, behind 20 cm, in twelve arrangements. Every pixel has to be exactly black.
@@ -197,7 +197,7 @@ the card, too. From run to run the time of the whole picture differed by 1 % wit
 The processor needs up to 0.4 ms more for the largest of them, and nothing worth mentioning for the others.
 
 On a terrain of 4096 x 4096 cells (`--test-case="*bounces off terrain*"`, the first of two runs, which differed by 1 % on the
-card), a box of 24 x 8 x 24 metres with 4,608 probes:
+card), a box of 24 x 8 x 24 meters with 4,608 probes:
 
 | | `RayScene` | `ProbeSight` | `ProbeRays` | The whole picture on the card | The processor |
 |---|---|---|---|---|---|

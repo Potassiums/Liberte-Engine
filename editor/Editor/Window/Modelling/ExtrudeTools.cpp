@@ -31,7 +31,7 @@ enum class Shape : uint8_t
 	Ring,
 };
 constexpr RowChoice s_Shapes[] = {{"Freehand", "Drawn corner by corner"}, {"Rectangle", "Drawn from corner to corner"},
-	{"Rounded", "A rectangle with rounded corners"}, {"Circle", "Drawn from its centre"},
+	{"Rounded", "A rectangle with rounded corners"}, {"Circle", "Drawn from its center"},
 	{"Ring", "A circle with a hole"}};
 
 struct PolygonOptions // Stay from one to the next.
@@ -162,7 +162,7 @@ public:
 		}
 		if (m_Now.Drawn.Points.empty())
 			return shape >= Shape::Circle
-					   ? "Click: set the centre. Ctrl+click: place the drawing plane first. Esc: exit"
+					   ? "Click: set the center. Ctrl+click: place the drawing plane first. Esc: exit"
 					   : "Click: set the first corner. Ctrl+click: place the drawing plane first. Esc: exit";
 		if (shape != Shape::Freehand)
 			return "Click: confirm the size. Ctrl: ignore the grid. Backspace: go back";
@@ -477,9 +477,9 @@ private:
 // --- Extrude Path ---
 
 constexpr RowChoice s_Sides[] = {
-	{"Centre", "Centred on the line"}, {"Left", "On the left of the line"}, {"Right", "On the right of the line"}};
+	{"Center", "Centered on the line"}, {"Left", "On the left of the line"}, {"Right", "On the right of the line"}};
 constexpr RowChoice s_Corners[] = {
-	{"Sharp", "Sharp corners"}, {"Rounded", "Rounded corners"}, {"Bevelled", "Corners that are cut off"}};
+	{"Sharp", "Sharp corners"}, {"Rounded", "Rounded corners"}, {"Beveled", "Corners that are cut off"}};
 
 struct PathState
 {

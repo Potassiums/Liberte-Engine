@@ -335,13 +335,13 @@ void Shell::DrawKeysWindow()
 	line("Right button + wheel", "Fly faster or slower");
 	line("Middle button", "Hold to pan the view");
 	line("Alt + left button", "Orbit around the selection");
-	line("Wheel", "Zoom towards the mouse pointer");
+	line("Wheel", "Zoom toward the mouse pointer");
 	line("Click", "Select. Shift: add, Ctrl: add or remove");
 	line("Drag the gizmo", "Move, rotate or scale. Esc: cancel");
 	line("Ctrl while dragging", "Snap, or move freely if snapping is on");
 	line("Shift while dragging", "Move more slowly");
 	line("Axes at the top right", "Look from that side, or rotate the view");
-	heading("In the Modelling Mode");
+	heading("In the Modeling Mode");
 	line("Click", "Place the shape. Shift: continue with another one");
 	line("Enter", "Accept: adds the result to the scene");
 	line("Esc", "Cancel the current step. Again: discard the result");
@@ -366,7 +366,7 @@ void Shell::DrawKeysWindow()
 	line("Drag", "Move. Ctrl: no snapping, Shift: one axis, Space: keep parent");
 	line("Alt + drag, Ctrl+D or Shift+D", "Duplicate. Click to place it");
 	line("G", "Move with the mouse until you click");
-	line("Handles", "Shift: proportional, Alt: centred. Beside a corner: rotate");
+	line("Handles", "Shift: proportional, Alt: centered. Beside a corner: rotate");
 	line("Arrow keys", "Move by one unit. Shift: by ten. In a row or column: reorder");
 	line("[ and ]", "Send backward, bring forward. Shift: all the way");
 	line("Ctrl+G", "Group them in a new Box");

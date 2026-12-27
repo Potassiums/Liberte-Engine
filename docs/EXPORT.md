@@ -36,7 +36,7 @@ every scene and every asset of the pack once (`--check`).
 
 The folder is there as a whole or not at all: it is made beside its final place and moved there at the end. If a game was
 exported to the same folder before, the new one replaces it, and what somebody else put there stays: the pack has a list of the
-files that are the export's own, and recognises its program even if it was renamed. If something cannot be moved over, the old
+files that are the export's own, and recognizes its program even if it was renamed. If something cannot be moved over, the old
 folder is kept, under another name, and `Problems` says which.
 
 A Debug build of the editor exports as well, for trying it out. Those games need the debug libraries of Visual Studio, which may
@@ -66,7 +66,7 @@ window (`WINDOW.md`).
 
 - The window opens when the first frame is ready. Its size, full screen and the program's icon are set in **Project Settings >
   Window**. Alt+Enter switches to full screen and back.
-- A game whose window is minimised pauses, unless others play in it or may invite it (`NETWORKING.md`). One that only lost
+- A game whose window is minimized pauses, unless others play in it or may invite it (`NETWORKING.md`). One that only lost
   the focus keeps running, with all keys released.
 - Plugins that connect it to other players do so before the graphics card is opened: Steam's overlay needs that order.
 - What belongs to the player is in their own folder, `%LOCALAPPDATA%/My Game`: `Log.txt` (and the previous one),
@@ -124,4 +124,4 @@ again**; `ProofGame.py` says how.
 ## What a build of the editor needs for it
 
 The folder `Player` beside `editor`, with everything that is shipped with every game. `runtime/CMakeLists.txt` fills it. A
-library that is added to the engine and requires its licence to be included gets a line there.
+library that is added to the engine and requires its license to be included gets a line there.

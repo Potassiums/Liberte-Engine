@@ -14,7 +14,7 @@ void Describe(StructBuilder<ScriptTouch>& type)
 	type.Field("OtherPart", &ScriptTouch::OtherPart, {.Note = "The same for the other object"});
 	type.Field("IsTrigger", &ScriptTouch::IsTrigger, {.Note = "One of the two is a trigger, so nothing is blocked"});
 	type.Field("Position", &ScriptTouch::Position, {.Note = "The position, in the world"});
-	type.Field("Normal", &ScriptTouch::Normal, {.Note = "The normal of the other object's surface, towards this one"});
+	type.Field("Normal", &ScriptTouch::Normal, {.Note = "The normal of the other object's surface, toward this one"});
 	type.Field("Speed", &ScriptTouch::Speed, {.Note = "The speed at which they met", .Unit = "m/s"});
 }
 

@@ -227,7 +227,7 @@ void AddParticleCommands(CommandRegistry& commands)
 	commands.AddQuery<ModulesArguments>(
 		{"Particles.Modules", "List particle modules",
 			"Returns the Kinds of particle modules, whether they belong In the Start or the Update list of an emitter, "
-			"and their Values. For a number, vector or colour, Kind Constant uses Value; Random is between Value and "
+			"and their Values. For a number, vector or color, Kind Constant uses Value; Random is between Value and "
 			"Most; Curve follows Keys over the particle's lifetime (in Start and for Rate: over the emitter's "
 			"Duration); Parameter is one of the effect's Parameters."},
 		ListModules);

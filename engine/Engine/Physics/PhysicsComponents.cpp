@@ -175,11 +175,11 @@ void Describe(StructBuilder<Joint>& type)
 		{.Note = "What it is connected to: an entity with a Body, or below one, or with only a Collider. Null: the "
 				 "world"});
 	type.Field("Position", &Joint::Position,
-		{.Note = "The position of the joint relative to its entity: at the edge of a door, in the centre of a wheel",
+		{.Note = "The position of the joint relative to its entity: at the edge of a door, in the center of a wheel",
 			.Unit = "m"});
 	type.Field("Axis", &Joint::Axis,
-		{.Note = "The axis that a Hinge rotates around or a Slider moves along, or the centre of the cone of a Ball, "
-				 "relative to its entity. In a flat scene a Hinge always rotates around Z, counter-clockwise, or "
+		{.Note = "The axis that a Hinge rotates around or a Slider moves along, or the center of the cone of a Ball, "
+				 "relative to its entity. In a flat scene a Hinge always rotates around Z, counterclockwise, or "
 				 "clockwise if the Z of its Axis is negative",
 			.GoesWith = "Kind: Hinge, Slider, Ball"});
 	type.Field("OtherPosition", &Joint::OtherPosition,
@@ -189,10 +189,10 @@ void Describe(StructBuilder<Joint>& type)
 	type.Field("HasLimits", &Joint::HasLimits,
 		{.Note = "It only moves between Least and Most", .GoesWith = "Kind: Hinge, Slider, Ball, Distance"});
 	type.Field("Least", &Joint::Least,
-		{.Note = "In degrees, or in metres for a Slider and a Distance. 0 or less, for a Distance 0 or more",
+		{.Note = "In degrees, or in meters for a Slider and a Distance. 0 or less, for a Distance 0 or more",
 			.GoesWith = "Kind: Hinge, Slider, Distance; HasLimits: true"});
 	type.Field("Most", &Joint::Most,
-		{.Note = "In degrees, or in metres for a Slider and a Distance. For a Ball the maximum angle from its Axis. "
+		{.Note = "In degrees, or in meters for a Slider and a Distance. For a Ball the maximum angle from its Axis. "
 				 "For a Distance 0 means the distance at the start of the game: a rope that is just taut",
 			.GoesWith = "Kind: Hinge, Slider, Ball, Distance; HasLimits: true"});
 	type.Field("Frequency", &Joint::Frequency,
@@ -211,10 +211,10 @@ void Describe(StructBuilder<Joint>& type)
 	type.Field("Motor", &Joint::Motor, {.GoesWith = "Kind: Hinge, Slider"});
 	type.Field("Speed", &Joint::Speed,
 		{.Note = "In degrees/s, or in m/s for a Slider. Negative: the other direction. With a Target the maximum speed "
-				 "towards it; 0: as fast as possible",
+				 "toward it; 0: as fast as possible",
 			.GoesWith = "Kind: Hinge, Slider; Motor: Speed, Target"});
 	type.Field("Target", &Joint::Target,
-		{.Note = "In degrees, or in metres for a Slider. A script can change it to open a door or call a lift",
+		{.Note = "In degrees, or in meters for a Slider. A script can change it to open a door or call an elevator",
 			.GoesWith = "Kind: Hinge, Slider; Motor: Target"});
 	type.Field("Strength", &Joint::Strength,
 		{.Note = "The maximum strength of the motor, in N m, or in N for a Slider. Lifting needs more than 10 N for "

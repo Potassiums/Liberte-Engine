@@ -1468,7 +1468,7 @@ TEST_CASE("The Modelling Mode with a house in the making")
 		REQUIRE(point);
 		return ImVec2(picture.Min.x + point->x, picture.Min.y + point->y);
 	};
-	stage.Click("Modelling/CubeGrid"); // On nothing: the crate that is selected has a mesh of the engine.
+	stage.Click("Modeling/CubeGrid"); // On nothing: the crate that is selected has a mesh of the engine.
 	stage.Drag(at({0.5f, 0, 1.5f}), at({2.5f, 0, 2.5f}));
 	stage.Press(ImGuiKey_E);
 	stage.Press(ImGuiKey_E);

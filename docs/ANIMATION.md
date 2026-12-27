@@ -95,7 +95,7 @@ A pose goes from node to node until it reaches the **Output**. Numbers go along 
 - A **Two Bone IK** moves three joints, each below the one before. `Joint`, the Start Bone, is the first: a thigh or an upper arm.
   Where a joint has several others below it, the limb continues with the one that has the longest chain below it, and at the
   same length with the one that is farther away: so twist joints are skipped. The panel at the side says which joints it found.
-  - `TargetPosition` is where the last joint is to be. If it is too far away the limb is stretched out towards it: bones keep
+  - `TargetPosition` is where the last joint is to be. If it is too far away the limb is stretched out toward it: bones keep
     their lengths. `PoleTarget` is where the knee or the elbow points. Only its direction from the limb matters, so it is
     best well in front of the knee, moving with the character: left at 0, 0, 0 the knee points to the origin of the world. On the
     line from the start to the target it has no effect, and the limb bends as the pose has it.
@@ -115,7 +115,7 @@ A pose goes from node to node until it reaches the **Output**. Numbers go along 
     under it. Their position follows the body in both cases.
   - Both poses run at their own pace and both report events. `Pose` decides whether it is finished.
   - While it plays, the canvas and `Animator.Read` show each of its two poses with half of its weight.
-- What a Look At, a Two Bone IK or a Masked Blend does is mixed afterwards: in a state or a blend it comes and goes with the pose it belongs to.
+- What a Look At, a Two Bone IK or a Masked Blend does is mixed afterward: in a state or a blend it comes and goes with the pose it belongs to.
 - A **Vec3** goes only into an input for one, and so does a **Quat**, a rotation. Formulas and conditions cannot use them. A Quat is
   shown and typed as degrees around X, Y and Z. A file has x, y, z and w; a graph's `StartQuat` and the commands also take the
   three angles, an Animator's list of `Parameters` does not.
@@ -158,7 +158,7 @@ one; the Timeline does that by itself. `Animation.Read`, `Animation.SetKeys` and
 - With `IsLocked` in its file a clip refuses all of these, until `Asset.Set` removes the lock. It does not prevent moving,
   copying or deleting the file. A clip in a model's file has no place for it, so those that are locked in the Timeline are in
   the user's own `Preferences`, as `LockedClips`, each with its project: a copy of the project has the same clips.
-- Positions are in metres from the joint above. Rotations are in degrees from the joint's rest pose, in its own axes, in the
+- Positions are in meters from the joint above. Rotations are in degrees from the joint's rest pose, in its own axes, in the
   engine's order (Z, then X, then Y).
 - `Way` says how a curve continues from a key: `Linear`, `Constant`, `Curve` (Bézier with the handles) or `Turn`, which takes
   all three angles together the shortest way round. Clips from glTF come as `Turn`, so that they look exactly as before.
@@ -256,7 +256,7 @@ run, and `GraphCopy` copies parts of a graph, also into another one; neither nee
 
 | | |
 |---|---|
-| Joints that move a vertex | 4, the heaviest. More in a file are left out, and the weights of the rest normalised |
+| Joints that move a vertex | 4, the heaviest. More in a file are left out, and the weights of the rest normalized |
 | Fades | 4 motions at once; the oldest is dropped. 4 states at once; the two oldest are merged |
 | Poses in a blend | 16 |
 | Nested state machines | 8 deep |

@@ -55,7 +55,7 @@ void Describe(StructBuilder<ViewArguments>& type)
 	type.Name("ViewArguments");
 	type.Field("From", &ViewArguments::From, {.Unit = "m", .IsRequired = true});
 	type.Field("At", &ViewArguments::At,
-		{.Note = "The centre of the view, which it orbits around", .Unit = "m", .IsRequired = true});
+		{.Note = "The center of the view, which it orbits around", .Unit = "m", .IsRequired = true});
 	type.Field("FieldOfView", &ViewArguments::FieldOfView,
 		{.Note = "The vertical field of view", .Unit = "degrees", .Min = 1, .Max = 170});
 	type.Field("IsOrthographic", &ViewArguments::IsOrthographic,

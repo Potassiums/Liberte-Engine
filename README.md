@@ -36,7 +36,7 @@ cmake --build --preset macos-debug
 ctest --preset macos-debug
 ```
 
-For the optimised build, write `release` instead of `debug`. The programs are in `build/<preset>/bin/`.
+For the optimized build, write `release` instead of `debug`. The programs are in `build/<preset>/bin/`.
 
 ## Use it
 
@@ -116,6 +116,6 @@ token. `Editor.Quit` closes it.
 - [docs/NETWORKING.md](docs/NETWORKING.md): multiplayer games, and Steam
 - [docs/PLUGIN.md](docs/PLUGIN.md): how plugins work
 - [AGENTS.md](AGENTS.md): rules for working on the code
-- [THIRD_PARTY.md](THIRD_PARTY.md): libraries and their licences
+- [THIRD_PARTY.md](THIRD_PARTY.md): libraries and their licenses
 
-No licence has been chosen for this project yet, so all rights are reserved.
+No license has been chosen for this project yet, so all rights are reserved.

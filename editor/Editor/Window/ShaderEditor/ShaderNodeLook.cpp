@@ -427,7 +427,7 @@ void ShaderPanel::DrawRamp(ShaderNode& node, ImVec2 at, float width)
 			ToScreen(vec3(ColorAt(node, (float(i) + 0.5f) / float(parts)))));
 	list->AddRect(at, {at.x + width, at.y + height}, s_Colors.Edge, Pixels(2));
 
-	constexpr const char *moves = "Position", *adds = "Add colour", *colors = "Colour";
+	constexpr const char *moves = "Position", *adds = "Add color", *colors = "Color";
 	const auto change = [&](const char* what, bool isDone) { Note(node, what, {.IsChanged = true, .IsDone = isDone}); };
 	const auto add = [&](float place)
 	{
@@ -485,11 +485,11 @@ void ShaderPanel::DrawRamp(ShaderNode& node, ImVec2 at, float width)
 	}
 	ImGui::SetCursorScreenPos({at.x + each + gap, y});
 	if (Button("##remove stop", Icon::Minus, {.IsEnabled = node.Stops.size() > 1, .Width = each, .IconSize = 12},
-			"Remove this colour"))
+			"Remove this color"))
 	{
 		node.Stops.erase(node.Stops.begin() + static_cast<std::ptrdiff_t>(chosen));
 		chosen = chosen > 0 ? chosen - 1 : 0;
-		change("Remove colour", true);
+		change("Remove color", true);
 	}
 	ShaderStop& stop = node.Stops[chosen];
 	double where = double(stop.At);

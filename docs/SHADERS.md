@@ -18,7 +18,7 @@ exactly as before, by the engine's own shader.
 | `Surface.hlsli`, `Graph.hlsli`, `Graph.hlsl` | `Render/Shaders` | The surface that is filled, what the nodes are made with, and the entries for each pass |
 | `NodePicture.hlsl` | the same | What nodes make of a square: the pictures under them, and what a material looks like for rays (`GLOBAL_ILLUMINATION.md`) |
 
-**Numbers, colours and textures are not compiled in.** They lie in a buffer (`g_ShaderValues`), and `Instance.FirstValue`
+**Numbers, colors and textures are not compiled in.** They lie in a buffer (`g_ShaderValues`), and `Instance.FirstValue`
 says where those of a shader begin. So a number that is dragged shows at once; only changed nodes, wires, choices and code are
 compiled.
 
@@ -30,7 +30,7 @@ somebody wants to play the project without having opened it in the editor.
 **While a shader is made**, or when it cannot be, the last one that worked is drawn, with the numbers it had. If there was
 none: the material's own values while it is made, magenta squares and one message in the log when it failed.
 
-**The surface** (`Surface.hlsli`: colour, opacity, normal, metalness, roughness, occlusion, emission) is the same
+**The surface** (`Surface.hlsli`: color, opacity, normal, metalness, roughness, occlusion, emission) is the same
 that the engine's own shader fills. A plugin's material kinds (`PLUGIN.md`) will fill it as well.
 
 Shaders with a clock (Time, Scroll) get the seconds of the game, counted by its steps. While a scene is edited the viewport's
@@ -56,8 +56,8 @@ does not count as a change.
 | Others | M mutes, H collapses, F2 or a double click on the title renames, the eye shows what comes out of a node |
 | Look around | Wheel zooms, the middle or right button pans, Home shows all, F the selection |
 
-Beside the canvas is the material on a ball, a cube, a plane or the entity's own mesh, imported or modelled, which can be
-rotated, and below it the values of the nodes that are meant to be set (Value, Colour, Vector, textures). The button `</>`
+Beside the canvas is the material on a ball, a cube, a plane or the entity's own mesh, imported or modeled, which can be
+rotated, and below it the values of the nodes that are meant to be set (Value, Color, Vector, textures). The button `</>`
 shows the HLSL, with the lines of the selected node marked. An error is shown at the node it comes from, at its lines, and at
 the bottom of the canvas; a click there goes to the node.
 
@@ -94,7 +94,7 @@ light in it:
 | Without nodes | 0.07 ms |
 | Voronoi Texture | 0.09 ms |
 | Noise Texture, Detail 5 | 0.34 ms |
-| The same in colours: three of them | 0.86 ms |
+| The same in colors: three of them | 0.86 ms |
 
 Materials without a shader cost what they did: they are drawn by the same code as before.
 
@@ -109,9 +109,9 @@ the page in `Interface`.
 
 - The Output has what the engine's materials have: no clear coat, no light through skin or leaves, no sheen, no moving of vertices.
 - Depth, shadows and outlines run through the nodes only for materials that are cut out.
-- Colours painted on a mesh, and those of particles that are meshes, are used only through the Vertex Colour node, which **Use
+- Colors painted on a mesh, and those of particles that are meshes, are used only through the Vertex Color node, which **Use
   Nodes** does not add.
-- No groups of nodes, no frames or notes, no pictures of nodes on the real surface: they are drawn on a flat square, a metre
+- No groups of nodes, no frames or notes, no pictures of nodes on the real surface: they are drawn on a flat square, a meter
   wide.
 - Sprites and tile maps have no materials, so no shaders either.
 - A shader deleted in the Content Browser leaves its file in `.Shaders`.

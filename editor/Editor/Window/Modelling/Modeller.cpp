@@ -209,7 +209,7 @@ void Modeller::Cancel(bool canComeBack)
 		m_Workspace.Select(m_Selected); // Those of them that are gone do not count.
 	if (canComeBack && m_Tool->IsWorthKeeping())
 	{
-		m_Workspace.Say(std::format("{} was cancelled. Press Ctrl+Z to restore it", Text().Name));
+		m_Workspace.Say(std::format("{} was canceled. Press Ctrl+Z to restore it", Text().Name));
 		m_Gone = TakeAway();
 	}
 	Leave();
@@ -557,19 +557,19 @@ void Modeller::DrawSettings(SettingRows& rows)
 		return;
 	static constexpr RowChoice s_Places[] = {
 		{"Surface", "On the surface under the pointer"}, {"Height", "On a horizontal plane"}};
-	static constexpr RowChoice s_Pivots[] = {{"Base", "The pivot is at the bottom centre"},
-		{"Centre", "The pivot is in the centre"}, {"Top", "The pivot is at the top centre"}};
+	static constexpr RowChoice s_Pivots[] = {{"Base", "The pivot is at the bottom center"},
+		{"Center", "The pivot is in the center"}, {"Top", "The pivot is at the top center"}};
 	static constexpr RowChoice s_Faces[] = {{"One", "The whole shape is one face"},
 		{"Sides", "Each side is a separate face"}, {"Quads", "Each quad is a separate face"}};
 	if (parts & Painted)
 	{
 		rows.Asset("Material", m_Made.Material, "Material", "Grid",
-			{.Note = "Without a material it shows a grid of one-metre squares"});
+			{.Note = "Without a material it shows a grid of one-meter squares"});
 		rows.Number("Texture Size", m_Made.UvMetres,
 			{.Low = 0.01,
 				.High = 1000,
 				.Unit = "m",
-				.Note = "How many metres one repeat of the texture covers",
+				.Note = "How many meters one repeat of the texture covers",
 				.Standard = 1});
 	}
 	if (parts & Placed)

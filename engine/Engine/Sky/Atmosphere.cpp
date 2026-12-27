@@ -48,8 +48,8 @@ void Describe(StructBuilder<Atmosphere>& type)
 			.Min = -90,
 			.Max = 90});
 	type.Field("North", &Atmosphere::North,
-		{.Note = "The direction of north, around the vertical axis, counter-clockwise from above. 0: along -Z, so that "
-				 "the sun rises towards +X",
+		{.Note = "The direction of north, around the vertical axis, counterclockwise from above. 0: along -Z, so that "
+				 "the sun rises toward +X",
 			.Unit = "degrees"});
 
 	type.Field("Air", &Atmosphere::Air,
@@ -72,7 +72,7 @@ void Describe(StructBuilder<Atmosphere>& type)
 			.Min = 0,
 			.Max = 1000});
 	type.Field("GroundColor", &Atmosphere::GroundColor,
-		{.Note = "Linear. The colour of the ground outside the scene: visible below the horizon, and in the light from "
+		{.Note = "Linear. The color of the ground outside the scene: visible below the horizon, and in the light from "
 				 "below",
 			.Min = 0,
 			.Max = 1,

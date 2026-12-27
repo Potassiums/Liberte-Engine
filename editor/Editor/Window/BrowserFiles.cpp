@@ -45,7 +45,7 @@ constexpr std::pair<Icon, const char*> s_Marks[] = {{Icon::None, "Default"}, {Ic
 	{Icon::Nodes, "Nodes"}, {Icon::Layers, "Layers"}, {Icon::Gear, "Gear"}, {Icon::Star, "Star"}, {Icon::Lock, "Lock"},
 	{Icon::Pin, "Pin"}, {Icon::Sun, "Sun"}, {Icon::Moon, "Moon"}, {Icon::Cloud, "Cloud"}};
 // Of one lightness with the grey, so that none shouts and the icon can be read on each.
-constexpr std::pair<const char*, const char*> s_FolderColors[] = {{"", "Grey"}, {"#c25f5c", "Red"},
+constexpr std::pair<const char*, const char*> s_FolderColors[] = {{"", "Gray"}, {"#c25f5c", "Red"},
 	{"#c98a4b", "Orange"}, {"#c9b055", "Yellow"}, {"#93ae58", "Lime"}, {"#62a86f", "Green"}, {"#4fa79c", "Teal"},
 	{"#58a2c6", "Sky Blue"}, {"#5285d0", "Blue"}, {"#8c79ce", "Violet"}, {"#c274a4", "Pink"}, {"#a17f63", "Brown"}};
 
@@ -451,7 +451,7 @@ void BrowserPanel::DrawMarkMenus(Workspace& workspace, const Folder& folder)
 		}
 		EndMenu();
 	}
-	if (BeginMenu("Colour", Icon::Drop))
+	if (BeginMenu("Color", Icon::Drop))
 	{
 		for (const auto& [color, name] : s_FolderColors)
 		{
@@ -513,7 +513,7 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 		if (KnownProject* known = workspace.Known())
 		{
 			const bool isFavorite = std::ranges::find(known->Favorites, file->Asset) != known->Favorites.end();
-			if (MenuItem(isFavorite ? "Remove from Favourites" : "Add to Favourites", Icon::Star))
+			if (MenuItem(isFavorite ? "Remove from Favorites" : "Add to Favorites", Icon::Star))
 			{
 				if (isFavorite)
 					std::erase(known->Favorites, file->Asset);

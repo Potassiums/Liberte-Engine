@@ -42,7 +42,7 @@ constexpr float TitleHeight = 34, StatusHeight = 28;
 // In the order of PanelId.
 constexpr PanelText s_PanelTexts[s_PanelCount] = {
 	{"Viewport", Icon::Perspective, ActionId::Viewport},
-	{"Modelling", Icon::ModellingMode, ActionId::Modelling},
+	{"Modeling", Icon::ModellingMode, ActionId::Modelling},
 	{"Tiles", Icon::Tiles, ActionId::Tiles},
 	{"Terrain", Icon::Terrain, ActionId::Terrain},
 	{"Outliner", Icon::Outliner, ActionId::Outliner},
@@ -399,7 +399,7 @@ void Shell::AddActions()
 	};
 	mode(ActionId::SelectionMode, "Selection Mode", Icon::SelectionMode, ImGuiKey_1, EditMode::Selection,
 		"Click items to select, move and change them");
-	mode(ActionId::ModellingMode, "Modelling Mode", Icon::ModellingMode, ImGuiKey_5, EditMode::Modelling,
+	mode(ActionId::ModellingMode, "Modeling Mode", Icon::ModellingMode, ImGuiKey_5, EditMode::Modelling,
 		"Tools for making shapes and meshes");
 	mode(ActionId::TilesMode, "Tile Mode", Icon::Tiles, ImGuiKey_4, EditMode::Tiles, "Paint 2D levels with tiles");
 	mode(ActionId::TerrainMode, "Terrain Mode", Icon::Terrain, ImGuiKey_2, EditMode::Terrain,
@@ -423,7 +423,7 @@ void Shell::AddActions()
 		"Drag an arrow, or a square between two arrows");
 	tool(ActionId::RotateTool, "Rotate", Icon::Rotate, ImGuiKey_E, GizmoTool::Rotate, "Drag a ring");
 	tool(ActionId::ScaleTool, "Scale", Icon::Scale, ImGuiKey_R, GizmoTool::Scale,
-		"Drag a cube, or the one in the centre to scale evenly");
+		"Drag a cube, or the one in the center to scale evenly");
 	all[ActionId::SwitchAxes] = {.Name = "Global or Local Axes",
 		.Look = Icon::Globe,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_GraveAccent,
@@ -553,7 +553,7 @@ void Shell::AddPanelActions()
 			.IsOn = [this, id] { return m_Workspace.IsOpen[static_cast<size_t>(id)] && !m_Pages.IsAway(id); }};
 	};
 	panel(PanelId::Viewport, 0, "The scene");
-	panel(PanelId::Modelling, 0, "The tools of the Modelling Mode");
+	panel(PanelId::Modelling, 0, "The tools of the Modeling Mode");
 	all[ActionId::Modelling].Can = [this] { return m_Workspace.ModeNow() == EditMode::Modelling; };
 	panel(PanelId::Tiles, 0, "Which tiles to paint in the Tile Mode, and on which map");
 	all[ActionId::Tiles].Can = [this] { return m_Workspace.ModeNow() == EditMode::Tiles; };

@@ -926,7 +926,7 @@ TEST_CASE("The window exports a game")
 	stage.Rest();
 	stage.Editor->View().LookAt({4, 6, 8}, {0, 0, 0});
 	stage.Rest();
-	stage.Click("Modelling/Box");
+	stage.Click("Modeling/Box");
 	stage.ClickAt(stage.Item("Viewport/picture").Place.GetCenter());
 	REQUIRE(stage.Shared().ModelTools().IsReady());
 	REQUIRE_FALSE(stage.Editor->IsModified());

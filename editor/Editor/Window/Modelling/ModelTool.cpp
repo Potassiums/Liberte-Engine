@@ -25,7 +25,7 @@ const ToolText& TextOf(ToolId tool)
 		{"CubeGrid", Icon::CubeGrid,
 			"Builds with cubes on a grid, on the selected mesh or a new one: select cells, then pull them out or push "
 			"them in"},
-		{"Extrude Polygon", Icon::ExtrudePolygon, "Draw an outline and extrude it upwards"},
+		{"Extrude Polygon", Icon::ExtrudePolygon, "Draw an outline and extrude it upward"},
 		{"Extrude Path", Icon::ExtrudePath, "Draw a line that becomes a wall or a ramp"},
 		{"Revolve Path", Icon::RevolvePath, "Draw an outline and revolve it around an axis, as on a lathe"},
 		{"Revolve Spline", Icon::RevolveSpline, "Revolves the selected spline around an axis"},

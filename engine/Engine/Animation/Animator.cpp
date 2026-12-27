@@ -24,7 +24,7 @@ void Describe(StructBuilder<Motion>& type)
 	type.Field("Name", &Motion::Name, {.Note = "The name that Playing uses"});
 	type.Field("Clips", &Motion::Clips,
 		{.Note = "One clip, or several to blend between, such as walking At 1.5 and running At 5. They are "
-				 "synchronised, so each has to be one cycle of the same movement"});
+				 "synchronized, so each has to be one cycle of the same movement"});
 	type.Field("Blend", &Motion::Blend,
 		{.Note = "The position between the clips, by their At values: a speed, for example. Meant to be changed while "
 				 "the game is running"});

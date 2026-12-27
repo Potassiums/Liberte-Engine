@@ -409,7 +409,7 @@ void TimelinePanel::DrawHeader()
 	if (button("##frame back", Icon::FrameBack, "Previous frame", "Left"))
 		StopAt(std::ceil(m_Frame - 0.01f) - 1);
 	const bool goesBack = m_IsPlaying && !m_IsForward, goesOn = m_IsPlaying && m_IsForward;
-	if (button("##play backwards", goesBack ? Icon::Pause : Icon::PlayBack, goesBack ? "Pause" : "Play backwards",
+	if (button("##play backwards", goesBack ? Icon::Pause : Icon::PlayBack, goesBack ? "Pause" : "Play backward",
 			nullptr, {.IsOn = goesBack}))
 		goesBack ? Halt() : Start(false);
 	if (button("##play clip", goesOn ? Icon::Pause : Icon::Play, goesOn ? "Pause" : "Play", "Space", {.IsOn = goesOn}))

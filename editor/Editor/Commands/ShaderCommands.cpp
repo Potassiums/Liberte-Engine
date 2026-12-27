@@ -483,7 +483,7 @@ void AddShaderCommands(CommandRegistry& commands, Session& session)
 		{"Shader.Kinds", "Shader node types",
 			"Returns the node types for shaders: their Inputs, with the values that are used while they are not "
 			"connected, their Outputs, their Choices, the first of which is the default, and their Switches. A wire "
-			"can connect any two Sorts: a Value becomes a grey, and a Color becomes its brightness. Colours are "
+			"can connect any two Sorts: a Value becomes a gray, and a Color becomes its brightness. Colors are "
 			"linear."},
 		ListKinds);
 	commands.AddAction<CreateArguments>(
@@ -508,7 +508,7 @@ void AddShaderCommands(CommandRegistry& commands, Session& session)
 			"Output of a new shader is node 1. Shader.Arrange lays them out so that they are easy to read."},
 		Add);
 	commands.AddEdit<SetArguments>({"Shader.Set", "Change nodes",
-									   "Changes the values, names or positions of nodes. Changes to numbers, colours "
+									   "Changes the values, names or positions of nodes. Changes to numbers, colors "
 									   "and textures are visible at once, without compiling."},
 		Set);
 	commands.AddEdit<RemoveArguments>(

@@ -170,7 +170,7 @@ Result<void> Swapchain::Make()
 				m_Format = same;
 			}
 	if (!format.format)
-		return Error{"the window does not support an image format with sRGB colours"};
+		return Error{"the window does not support an image format with sRGB colors"};
 
 	vk.vkGetPhysicalDeviceSurfacePresentModesKHR(handles.PhysicalDevice, surface, &count, nullptr);
 	std::vector<VkPresentModeKHR> modes(count);

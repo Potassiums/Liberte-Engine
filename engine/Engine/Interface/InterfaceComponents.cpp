@@ -140,7 +140,7 @@ void Describe(StructBuilder<CanvasFolder>& type)
 	type.Name("CanvasFolder")
 		.Note("Groups the Canvases below this entity on the editor's Interface page. It has no effect in the game");
 	type.Field("Color", &CanvasFolder::Color,
-		{.Note = "Linear. The colour of its frame on the page", .Min = 0, .IsColor = true});
+		{.Note = "Linear. The color of its frame on the page", .Min = 0, .IsColor = true});
 }
 
 void Describe(EnumBuilder<BoxAnchor>& type)
@@ -151,10 +151,10 @@ void Describe(EnumBuilder<BoxAnchor>& type)
 	type.Value("BottomLeft", BoxAnchor::BottomLeft).Value("Bottom", BoxAnchor::Bottom);
 	type.Value("BottomRight", BoxAnchor::BottomRight);
 	type.Value("TopEdge", BoxAnchor::TopEdge, "Along the top edge: as wide as its parent, minus Left and Right");
-	type.Value("MiddleRow", BoxAnchor::MiddleRow, "Across the centre, minus Left and Right");
+	type.Value("MiddleRow", BoxAnchor::MiddleRow, "Across the center, minus Left and Right");
 	type.Value("BottomEdge", BoxAnchor::BottomEdge, "Along the bottom edge, minus Left and Right");
 	type.Value("LeftEdge", BoxAnchor::LeftEdge, "Along the left edge: as high as its parent, minus Top and Bottom");
-	type.Value("MiddleColumn", BoxAnchor::MiddleColumn, "Down the centre, minus Top and Bottom");
+	type.Value("MiddleColumn", BoxAnchor::MiddleColumn, "Down the center, minus Top and Bottom");
 	type.Value("RightEdge", BoxAnchor::RightEdge, "Along the right edge, minus Top and Bottom");
 	type.Value("Everything", BoxAnchor::Everything, "The whole parent, minus Left, Top, Right and Bottom");
 }
@@ -176,7 +176,7 @@ void Describe(StructBuilder<Box>& type)
 						  "Stack is positioned by the Stack, which ignores its Anchor and Position");
 	type.Field("Anchor", &Box::Anchor, {.Note = "The point or edge of its parent that it keeps to"});
 	type.Field("Position", &Box::Position,
-		{.Note = "The offset of its own corner, edge or centre with that name from the anchor, to the right and down. "
+		{.Note = "The offset of its own corner, edge or center with that name from the anchor, to the right and down. "
 				 "Ignored in a direction in which it is stretched"});
 	type.Field("Size", &Box::Size,
 		{.Note = "Ignored in a direction in which it is stretched, or that Fits controls", .Min = 0});
@@ -190,7 +190,7 @@ void Describe(StructBuilder<Box>& type)
 	type.Field("Turn", &Box::Turn, {.Note = "Clockwise, around its Pivot, including its contents", .Unit = "degrees"});
 	type.Field("Scale", &Box::Scale,
 		{.Note = "Around its Pivot, including its contents. Its place in a Stack stays the same"});
-	type.Field("Pivot", &Box::Pivot, {.Note = "The centre of rotation and scaling: 0, 0 is the top left corner"});
+	type.Field("Pivot", &Box::Pivot, {.Note = "The center of rotation and scaling: 0, 0 is the top left corner"});
 	type.Field("Opacity", &Box::Opacity, {.Note = "Includes its contents", .Min = 0, .Max = 1});
 	type.Field("IsShown", &Box::IsShown,
 		{.Note = "Includes its contents. A hidden Box takes up no space in a Stack and cannot be clicked"});
@@ -239,7 +239,7 @@ void Describe(EnumBuilder<PictureGradient>& type)
 	type.Name("PictureGradient").Value("Plain", PictureGradient::Plain, "Only Color");
 	type.Value("Down", PictureGradient::Down, "From Color at the top to SecondColor at the bottom");
 	type.Value("Right", PictureGradient::Right, "From Color at the left to SecondColor at the right");
-	type.Value("Outward", PictureGradient::Outward, "From Color in the centre to SecondColor at the edges");
+	type.Value("Outward", PictureGradient::Outward, "From Color in the center to SecondColor at the edges");
 }
 
 void Describe(EnumBuilder<PicturePart>& type)
@@ -247,20 +247,20 @@ void Describe(EnumBuilder<PicturePart>& type)
 	type.Name("PicturePart");
 	type.Value("FromLeft", PicturePart::FromLeft).Value("FromRight", PicturePart::FromRight);
 	type.Value("FromTop", PicturePart::FromTop).Value("FromBottom", PicturePart::FromBottom);
-	type.Value("Around", PicturePart::Around, "Clockwise around the centre, from the top: for cooldowns");
+	type.Value("Around", PicturePart::Around, "Clockwise around the center, from the top: for cooldowns");
 }
 
 void Describe(EnumBuilder<PictureBorder>& type)
 {
 	type.Name("PictureBorder").Value("Inside", PictureBorder::Inside, "Inside the edge of the Box");
-	type.Value("Middle", PictureBorder::Middle, "Centred on the edge of the Box");
+	type.Value("Middle", PictureBorder::Middle, "Centered on the edge of the Box");
 	type.Value("Outside", PictureBorder::Outside, "Outside the Box");
 }
 
 void Describe(StructBuilder<Picture>& type)
 {
 	type.Name("Picture").Note(
-		"Fills its Box: with a texture or one of its frames, or without a texture with a plain colour, which makes "
+		"Fills its Box: with a texture or one of its frames, or without a texture with a plain color, which makes "
 		"panels, bars and buttons together with Radius, Border, Gradient and Shadow");
 	type.Field("IsFilled", &Picture::IsFilled,
 		{.Note = "Whether its area is visible. If not, only its Border and its shadows are drawn"});
@@ -284,7 +284,7 @@ void Describe(StructBuilder<Picture>& type)
 	type.Field("BorderColor", &Picture::BorderColor, s_Color);
 	type.Field("BorderPlace", &Picture::BorderPlace);
 	type.Field("Shadow", &Picture::Shadow,
-		{.Note = "The blur of its shadow, in units. 0: no shadow. With a bright colour and no offset it is a glow",
+		{.Note = "The blur of its shadow, in units. 0: no shadow. With a bright color and no offset it is a glow",
 			.Min = 0});
 	type.Field("ShadowOffset", &Picture::ShadowOffset, {.Note = "To the right and down"});
 	type.Field("ShadowSpread", &Picture::ShadowSpread,
@@ -342,7 +342,7 @@ void Describe(StructBuilder<Button>& type)
 	type.Name("Button").Note(
 		"Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. "
 		"Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its "
-		"Picture and its contents, such as a Label, which are multiplied by the colours here");
+		"Picture and its contents, such as a Label, which are multiplied by the colors here");
 	type.Field("IsEnabled", &Button::IsEnabled);
 	type.Field("IsFirst", &Button::IsFirst,
 		{.Note = "In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad. If "

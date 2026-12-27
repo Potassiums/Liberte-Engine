@@ -89,7 +89,7 @@ const std::vector<Measure>& Table(Form form)
 			Whole("Slices", "Radial Slices", 16, 3, 256, "Number of sides around it"),
 			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings on the base"),
 			Whole("HeightParts", "Height Subdivisions", 1, 1, 100)},
-		{Metres("MajorRadius", "Major Radius", 0.5, "From the centre to the middle of the tube"),
+		{Metres("MajorRadius", "Major Radius", 0.5, "From the center to the middle of the tube"),
 			Metres("MinorRadius", "Minor Radius", 0.25, "The radius of the tube. Always smaller than the Major Radius"),
 			Whole("MajorSlices", "Major Slices", 16, 3, 256), Whole("MinorSlices", "Minor Slices", 16, 3, 256)},
 		{Metres("ShaftRadius", "Shaft Radius", 0.2), Metres("ShaftHeight", "Shaft Height", 2),
@@ -104,15 +104,15 @@ const std::vector<Measure>& Table(Form form)
 			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings"), Metres("HoleRadius", "Hole Radius", 0, "", 0)},
 		{{MeasureKind::Choice, "Type", "Type",
 			 "Linear: straight, and solid down to the ground\nFloating: a separate slab for each step\nCurved: around "
-			 "a centre, solid down to the ground\nSpiral: upwards around a centre, open below",
+			 "a center, solid down to the ground\nSpiral: upward around a center, open below",
 			 0, 0, 3, 1, {"Linear", "Floating", "Curved", "Spiral"}},
 			Whole("Steps", "Steps", 8, 1, 500), Metres("Width", "Step Width", 1.5),
 			Metres("Height", "Step Height", 0.2), Metres("Depth", "Step Depth", 0.3),
-			Metres("InnerRadius", "Inner Radius", 1.5, "From the centre to the steps"),
+			Metres("InnerRadius", "Inner Radius", 1.5, "From the center to the steps"),
 			Degrees(
-				"CurveAngle", "Curve Angle", 90, 360, "How far the stairs go around the centre\nNegative: to the left"),
+				"CurveAngle", "Curve Angle", 90, 360, "How far the stairs go around the center\nNegative: to the left"),
 			Degrees("SpiralAngle", "Spiral Angle", 90, 3600,
-				"How far the stairs go around the centre. Can be more than one full circle\nNegative: to the left"),
+				"How far the stairs go around the center. Can be more than one full circle\nNegative: to the left"),
 			Metres("Thickness", "Floating Thickness", 0.1,
 				"The thickness of a slab. For a spiral: the thickness below each step. No more than a step's height")}};
 	static_assert(std::size(all) == size_t(Form::Count));

@@ -125,7 +125,7 @@ Local players from 1, default 1. Changes that return text give an empty string o
 | `Input.Pointer(): Vec2` | The position of the mouse pointer, in pixels from the top left corner of the screen. |
 | `Input.Devices(): list of InputDevice` | The connected devices with Id, Name, Guid, Type and Player. Player 0 means the shared keyboard or an unassigned gamepad. |
 | `Input.AssignDevice(device: integer, player: integer): string` | Assigns a connected gamepad to a player. 0 unassigns it. |
-| `Input.ControlDisplayName(control: string, device: integer): string` | The button label for a recognised gamepad, otherwise the control name. |
+| `Input.ControlDisplayName(control: string, device: integer): string` | The button label for a recognized gamepad, otherwise the control name. |
 | `Input.CanRebind(action: string, player?: integer): boolean` | Whether the player can change the bindings of the action. |
 | `Input.DeadZone(action: string, player?: integer): number` | The dead zone of the stick for this action, as of this step. |
 | `Input.SetDeadZone(action: string, zone: number, player?: integer): string` | Sets the dead zone from 0 to 0.9 in the current profile. |
@@ -214,9 +214,9 @@ The ground of a Terrain. Every function uses the terrain whose ground is nearest
 | `Terrain.NormalAt(place: Vec3, terrain?: Entity): Vec3?` | The normal of the ground at this position, with a length of 1: its y is 1 where the ground is flat and smaller where it is steeper. |
 | `Terrain.LayerAt(place: Vec3, terrain?: Entity): integer?` | The strongest painted layer at this position: for example for footsteps. |
 | `Terrain.SharesAt(place: Vec3, terrain?: Entity): list of number?` | The strength of each of the four layers at this position: four numbers that add up to 1. |
-| `Terrain.Size(terrain?: Entity): Vec2?` | The size in metres along its own X and its own Z. Without an argument, that of the first terrain. Its entity is at the centre, unless Terrain.Resize has added more to one side than to the other. |
-| `Terrain.Heights(from: Vec3, to: Vec3, columns: integer, rows: integer, terrain?: Entity): list of number?` | Returns many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each from -X to +X, with the outer ones on the edges. false where there is no ground. At most 65536 numbers. Without a terrain argument, the terrain whose ground is nearest to the centre of the rectangle is used; the y of the corners only matters for this. |
-| `Terrain.Raise(place: Vec3, radius: number, metres: number, falloff?: number, terrain?: Entity): boolean?` | Raises the ground by this many metres, or lowers it if the number is negative: fully at the centre, and less towards the radius. falloff is the part of the radius over which the effect fades out: 0 gives vertical walls, 1 a round bowl; 0.5 by default. Returns whether the ground has changed. |
+| `Terrain.Size(terrain?: Entity): Vec2?` | The size in meters along its own X and its own Z. Without an argument, that of the first terrain. Its entity is at the center, unless Terrain.Resize has added more to one side than to the other. |
+| `Terrain.Heights(from: Vec3, to: Vec3, columns: integer, rows: integer, terrain?: Entity): list of number?` | Returns many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each from -X to +X, with the outer ones on the edges. false where there is no ground. At most 65536 numbers. Without a terrain argument, the terrain whose ground is nearest to the center of the rectangle is used; the y of the corners only matters for this. |
+| `Terrain.Raise(place: Vec3, radius: number, meters: number, falloff?: number, terrain?: Entity): boolean?` | Raises the ground by this many meters, or lowers it if the number is negative: fully at the center, and less toward the radius. falloff is the part of the radius over which the effect fades out: 0 gives vertical walls, 1 a round bowl; 0.5 by default. Returns whether the ground has changed. |
 | `Terrain.Flatten(place: Vec3, radius: number, height: number, strength?: number, terrain?: Entity): boolean?` | Flattens the ground at a height in the world, so that something can stand on it. With a strength below 1 it only moves part of the way, for gradual changes. Returns the same as Raise. |
 | `Terrain.Smooth(place: Vec3, radius: number, strength?: number, terrain?: Entity): boolean?` | Removes bumps that are narrower than a quarter of the radius, or than three cells if that is more. Returns the same as Raise. |
 | `Terrain.Paint(place: Vec3, radius: number, layer: integer, strength?: number, terrain?: Entity): boolean?` | Paints a layer, 1 to 4: tracks, ash around a fire. With a strength below 1 it is mixed with the existing layers. Returns the same as Raise. |
@@ -298,16 +298,16 @@ Lobbies let players find a session. A lobby shows a session to others, with the 
 
 ## Global names
 
-These do not belong to a table. Vectors and colours are values like numbers: they are never changed, only replaced.
+These do not belong to a table. Vectors and colors are values like numbers: they are never changed, only replaced.
 
 | | |
 |---|---|
 | `Wait(seconds?: number)` | In a function started with self:Run: continues after this time. |
 | `WaitUntil(isTrue: function)` | In a function started with self:Run: continues when isTrue() returns true. |
 | `Vec2(x?: number, y?: number): Vec2` | Two numbers. Vec2(1) is Vec2(1, 1), Vec2() is Vec2(0, 0). |
-| `Vec3(x?: number, y?: number, z?: number): Vec3` | Three numbers: a position or a direction. +y is up, -z is forwards. |
+| `Vec3(x?: number, y?: number, z?: number): Vec3` | Three numbers: a position or a direction. +y is up, -z is forward. |
 | `Vec4(x?: number, y?: number, z?: number, w?: number): Vec4` | Four numbers. |
-| `Color(r: number, g: number, b: number, a?: number): Vector` | Linear red, green and blue from 0 to 1, and optionally opacity: a Vec3 or a Vec4 that is shown as a colour in Details. |
+| `Color(r: number, g: number, b: number, a?: number): Vector` | Linear red, green and blue from 0 to 1, and optionally opacity: a Vec3 or a Vec4 that is shown as a color in Details. |
 
 ## Vector
 
@@ -322,7 +322,7 @@ Vec2, Vec3 and Vec4. Their components are x, y, z and w, or r, g, b and a. They 
 | `vector:Dot(other: Vector): number` | The dot product. |
 | `vector:Cross(other: Vec3): Vec3` | The cross product of two Vec3: perpendicular to both. |
 | `vector:Mix(other: Vector, share: number): Vector` | Interpolates between the two: 0 is this one, 1 the other. |
-| `vector:Towards(other: Vector, step: number): Vector` | Moves by this distance towards the other, but not beyond it. |
+| `vector:Towards(other: Vector, step: number): Vector` | Moves by this distance toward the other, but not beyond it. |
 | `vector:Limited(length: number): Vector` | The same vector, but no longer than this. |
 
 ## Rotation
@@ -333,12 +333,12 @@ A rotation. a * b rotates by b first and then by a; rotation * Vec3 rotates a di
 |---|---|
 | `Rotation.Degrees(x: number, y: number, z: number): Rotation` | Creates a rotation around x (up and down), y (to the left) and z (roll), as shown in Details. |
 | `Rotation.Around(axis: Vec3, degrees: number): Rotation` | Creates a rotation around an axis of any length. |
-| `Rotation.Look(direction: Vec3): Rotation` | Creates a rotation that points forwards, -z, in this direction. |
+| `Rotation.Look(direction: Vec3): Rotation` | Creates a rotation that points forward, -z, in this direction. |
 | `rotation:ToDegrees(): Vec3` | The three angles, in the same format as for Rotation.Degrees. |
 | `rotation:Inverse(): Rotation` | The opposite rotation. |
 | `rotation:Angle(other: Rotation): number` | The angle between the two in degrees. |
 | `rotation:Mix(other: Rotation, share: number): Rotation` | Interpolates between the two the shortest way: 0 is this one, 1 the other. |
-| `rotation:Towards(other: Rotation, degrees: number): Rotation` | Rotates by this angle towards the other, but not beyond it. |
+| `rotation:Towards(other: Rotation, degrees: number): Rotation` | Rotates by this angle toward the other, but not beyond it. |
 
 ## math
 
@@ -348,7 +348,7 @@ Lua's standard math functions, and these.
 |---|---|
 | `math.clamp(value: number, least: number, most: number): number` | Limits the value to this range. |
 | `math.mix(from: number, to: number, share: number): number` | Interpolates between the two: 0 is the first, 1 the second. |
-| `math.towards(from: number, to: number, step: number): number` | Moves by this amount towards the second value, but not beyond it. |
+| `math.towards(from: number, to: number, step: number): number` | Moves by this amount toward the second value, but not beyond it. |
 | `math.round(value: number): integer` | Rounds to the nearest whole number. |
 | `math.sign(value: number): integer` | The sign: -1, 0 or 1. |
 
@@ -367,7 +367,7 @@ A contact between two objects, seen from the one whose script is called.
 | `OtherPart` | Entity | The same for the other object |
 | `IsTrigger` | boolean | One of the two is a trigger, so nothing is blocked |
 | `Position` | Vec3 | The position, in the world |
-| `Normal` | Vec3 | The normal of the other object's surface, towards this one |
+| `Normal` | Vec3 | The normal of the other object's surface, toward this one |
 | `Speed` | number in m/s | The speed at which they met |
 
 ### JointBreak
@@ -467,7 +467,7 @@ The result of a physics query.
 | `Entity` | Entity | The entity with the Body or the Character; if there is neither, the one with the Collider |
 | `Part` | Entity | The entity with the Collider |
 | `Position` | Vec3 | The position of the hit, in the world |
-| `Normal` | Vec3 | The normal of the surface, towards the origin of the query |
+| `Normal` | Vec3 | The normal of the surface, toward the origin of the query |
 | `Distance` | number in m |  |
 
 ### SoundOptions
@@ -566,14 +566,14 @@ A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, an
 | `Month` | integer, 1 to 12 |  |
 | `Day` | integer, 1 to 31 | The day of the month |
 | `Latitude` | number, -90 to 90 degrees | The latitude of the place; negative: south of the equator. Together with the date it decides how high the sun rises and how long the day is |
-| `North` | number in degrees | The direction of north, around the vertical axis, counter-clockwise from above. 0: along -Z, so that the sun rises towards +X |
+| `North` | number in degrees | The direction of north, around the vertical axis, counterclockwise from above. 0: along -Z, so that the sun rises toward +X |
 | `Air` | number, 0 to 8 | The density of clear air. More: a deeper blue and redder evenings |
 | `Haze` | number, 0 to 30 | Dust and droplets. More: a pale horizon, a glow around the sun, and less visibility. 0.1: the air of high mountains; 1: a clear day with 60 km of visibility; 5: a hazy one, 16 km; 30: mist, 3 km. For fog increase Distance too: 30 and a Distance of 20 leave 150 m |
 | `HazeColor` | Vec3, 0 to 1 | Linear |
 | `HazeGlow` | number, 0 to 0.95 | How concentrated the glow is around the sun. 0: the haze is equally bright in all directions |
 | `Ozone` | number, 0 to 8 | Keeps the sky above blue after sunset |
 | `Distance` | number, 0 to 1000 | A multiplier for the air between the camera and distant objects. More makes a small landscape look large. The sky does not change |
-| `GroundColor` | Vec3, 0 to 1 | Linear. The colour of the ground outside the scene: visible below the horizon, and in the light from below |
+| `GroundColor` | Vec3, 0 to 1 | Linear. The color of the ground outside the scene: visible below the horizon, and in the light from below |
 | `SunIntensity` | number, at least 0 lux | The intensity of sunlight before it passes through the air. The sky, the moon and the night all depend on it |
 | `SunSize` | number, 0.1 to 50 | Relative to its real size |
 | `MoonIntensity` | number, 0 to 100 | The strength of moonlight, relative to its real strength in that phase |
@@ -624,7 +624,7 @@ A rectangle on the screen, below an entity with a Canvas or in another Box. A ch
 | Field | Type | |
 |---|---|---|
 | `Anchor` | "TopLeft", "Top", "TopRight", "Left", "Middle", "Right", "BottomLeft", "Bottom", "BottomRight", "TopEdge", "MiddleRow", "BottomEdge", "LeftEdge", "MiddleColumn", "RightEdge" or "Everything" | The point or edge of its parent that it keeps to |
-| `Position` | Vec2 | The offset of its own corner, edge or centre with that name from the anchor, to the right and down. Ignored in a direction in which it is stretched |
+| `Position` | Vec2 | The offset of its own corner, edge or center with that name from the anchor, to the right and down. Ignored in a direction in which it is stretched |
 | `Size` | Vec2, at least 0 | Ignored in a direction in which it is stretched, or that Fits controls |
 | `Left` | number | The distance to this edge |
 | `Top` | number | The distance to this edge |
@@ -634,7 +634,7 @@ A rectangle on the screen, below an entity with a Canvas or in another Box. A ch
 | `Grow` | number, at least 0 | In a Stack: its share of the remaining space. Two with 1 get half each |
 | `Turn` | number in degrees | Clockwise, around its Pivot, including its contents |
 | `Scale` | Vec2 | Around its Pivot, including its contents. Its place in a Stack stays the same |
-| `Pivot` | Vec2 | The centre of rotation and scaling: 0, 0 is the top left corner |
+| `Pivot` | Vec2 | The center of rotation and scaling: 0, 0 is the top left corner |
 | `Opacity` | number, 0 to 1 | Includes its contents |
 | `IsShown` | boolean | Includes its contents. A hidden Box takes up no space in a Stack and cannot be clicked |
 | `Clips` | boolean | Its contents are cut off at its edges |
@@ -642,7 +642,7 @@ A rectangle on the screen, below an entity with a Canvas or in another Box. A ch
 
 ### Button
 
-Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its Picture and its contents, such as a Label, which are multiplied by the colours here.
+Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its Picture and its contents, such as a Label, which are multiplied by the colors here.
 
 | Field | Type | |
 |---|---|---|
@@ -702,7 +702,7 @@ Groups the Canvases below this entity on the editor's Interface page. It has no 
 
 | Field | Type | |
 |---|---|---|
-| `Color` | Vec3, at least 0 | Linear. The colour of its frame on the page |
+| `Color` | Vec3, at least 0 | Linear. The color of its frame on the page |
 
 ### Character
 
@@ -762,7 +762,7 @@ A sun: shines along -Z with the same strength everywhere.
 
 ### EditableMesh
 
-A mesh that was made in the editor's Modelling Mode. It is drawn by a MeshRenderer without a Mesh on the same entity.
+A mesh that was made in the editor's Modeling Mode. It is drawn by a MeshRenderer without a Mesh on the same entity.
 
 | Field | Type | |
 |---|---|---|
@@ -789,17 +789,17 @@ Connects the Body on this entity, or on its nearest parent, to another body or t
 |---|---|---|
 | `Kind` | "Fixed", "Hinge", "Slider", "Ball" or "Distance" |  |
 | `Other` | Entity | What it is connected to: an entity with a Body, or below one, or with only a Collider. Null: the world |
-| `Position` | Vec3 in m | The position of the joint relative to its entity: at the edge of a door, in the centre of a wheel |
-| `Axis` | Vec3 | The axis that a Hinge rotates around or a Slider moves along, or the centre of the cone of a Ball, relative to its entity. In a flat scene a Hinge always rotates around Z, counter-clockwise, or clockwise if the Z of its Axis is negative |
+| `Position` | Vec3 in m | The position of the joint relative to its entity: at the edge of a door, in the center of a wheel |
+| `Axis` | Vec3 | The axis that a Hinge rotates around or a Slider moves along, or the center of the cone of a Ball, relative to its entity. In a flat scene a Hinge always rotates around Z, counterclockwise, or clockwise if the Z of its Axis is negative |
 | `OtherPosition` | Vec3 in m | Its other end, relative to the Other or, without one, in the world |
 | `HasLimits` | boolean | It only moves between Least and Most |
-| `Least` | number | In degrees, or in metres for a Slider and a Distance. 0 or less, for a Distance 0 or more |
-| `Most` | number | In degrees, or in metres for a Slider and a Distance. For a Ball the maximum angle from its Axis. For a Distance 0 means the distance at the start of the game: a rope that is just taut |
+| `Least` | number | In degrees, or in meters for a Slider and a Distance. 0 or less, for a Distance 0 or more |
+| `Most` | number | In degrees, or in meters for a Slider and a Distance. For a Ball the maximum angle from its Axis. For a Distance 0 means the distance at the start of the game: a rope that is just taut |
 | `Frequency` | number, 0 to 30 Hz | 0: its limits, or the length of a Distance, are hard. More: they are springs with this many oscillations per second. 1 is soft, 5 firm. A Slider with limits of 0 and 0 is the suspension of a wheel |
 | `Damping` | number, 0 to 10 | The damping of that spring. 0: it oscillates forever, 1: it returns without oscillating |
 | `Motor` | "Off", "Speed" or "Target" |  |
-| `Speed` | number | In degrees/s, or in m/s for a Slider. Negative: the other direction. With a Target the maximum speed towards it; 0: as fast as possible |
-| `Target` | number | In degrees, or in metres for a Slider. A script can change it to open a door or call a lift |
+| `Speed` | number | In degrees/s, or in m/s for a Slider. Negative: the other direction. With a Target the maximum speed toward it; 0: as fast as possible |
+| `Target` | number | In degrees, or in meters for a Slider. A script can change it to open a door or call an elevator |
 | `Strength` | number, 0 to 1000000000 | The maximum strength of the motor, in N m, or in N for a Slider. Lifting needs more than 10 N for each kg |
 | `BreakForce` | number, at least 0 N | The joint breaks when the force on it exceeds this. 0: never. Physics.Read returns the current force in a game |
 | `BreakTorque` | number, at least 0 N m | The same for torque, which bends or twists it. 0: never |
@@ -810,7 +810,7 @@ While the game is running:
 | | |
 |---|---|
 | `joint.IsBroken: boolean` | Set it to true to release the joint. Set it back to false to connect the two again, in their current positions. Can be set. |
-| `joint.Travel: number` | How far it has rotated or moved, in degrees or metres. For Distance: its length. |
+| `joint.Travel: number` | How far it has rotated or moved, in degrees or meters. For Distance: its length. |
 | `joint.Force: number` | The force it holds with, in N. |
 | `joint.Torque: number` | The torque it holds with, in N m. |
 
@@ -889,7 +889,7 @@ The physics settings of this scene. Only one is needed; without one, the gravity
 
 ### Picture
 
-Fills its Box: with a texture or one of its frames, or without a texture with a plain colour, which makes panels, bars and buttons together with Radius, Border, Gradient and Shadow.
+Fills its Box: with a texture or one of its frames, or without a texture with a plain color, which makes panels, bars and buttons together with Radius, Border, Gradient and Shadow.
 
 | Field | Type | |
 |---|---|---|
@@ -905,7 +905,7 @@ Fills its Box: with a texture or one of its frames, or without a texture with a 
 | `Border` | number, at least 0 | The width of the line along its edge |
 | `BorderColor` | Vec4, at least 0 | Linear, with the opacity last |
 | `BorderPlace` | "Inside", "Middle" or "Outside" |  |
-| `Shadow` | number, at least 0 | The blur of its shadow, in units. 0: no shadow. With a bright colour and no offset it is a glow |
+| `Shadow` | number, at least 0 | The blur of its shadow, in units. 0: no shadow. With a bright color and no offset it is a glow |
 | `ShadowOffset` | Vec2 | To the right and down |
 | `ShadowSpread` | number | How much larger the shadow is on every side. Negative: smaller |
 | `ShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
@@ -938,7 +938,7 @@ How light is turned into the final image. A scene only needs one.
 | `DarkestExposure` | number, -30 to 30 EV | The minimum for AutoExposure |
 | `BrightestExposure` | number, -30 to 30 EV | The maximum for AutoExposure |
 | `AdaptationSpeed` | number, 0.01 to 100 per second | How fast AutoExposure adjusts |
-| `Tonemapper` | "Filmic", "Neutral" or "None" | How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; Neutral: colours stay as they are; None: everything too bright is cut off |
+| `Tonemapper` | "Filmic", "Neutral" or "None" | How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; Neutral: colors stay as they are; None: everything too bright is cut off |
 | `Bloom` | number, 0 to 1 | A glow around bright areas |
 | `Occlusion` | number, 0 to 1 | The strength of shading in corners and where objects touch. 0: none |
 | `OcclusionRadius` | number, 0.01 to 20 m | The maximum distance between surfaces for this shading |
@@ -958,10 +958,10 @@ The background behind everything, and the light that comes from it. A scene only
 
 | Field | Type | |
 |---|---|---|
-| `Texture` | Texture | A panorama of the surroundings, twice as wide as high (.hdr). Without one the sky has a single colour |
-| `Color` | Vec3, at least 0 | Linear. The colour of a sky without a texture |
+| `Texture` | Texture | A panorama of the surroundings, twice as wide as high (.hdr). Without one the sky has a single color |
+| `Color` | Vec3, at least 0 | Linear. The color of a sky without a texture |
 | `Intensity` | number, at least 0 |  |
-| `Turn` | number in degrees | Around the vertical axis, counter-clockwise from above |
+| `Turn` | number in degrees | Around the vertical axis, counterclockwise from above |
 | `IsVisible` | boolean | False: the sky only gives light and the background is black |
 
 ### SoundListener
@@ -1012,8 +1012,8 @@ Shines along -Z, in a cone.
 | `Color` | Vec3, at least 0 | Linear |
 | `Intensity` | number, at least 0 cd |  |
 | `Range` | number, at least 0.01 m | The light fades to nothing at this distance |
-| `InnerAngle` | number, 0 to 89 degrees | From the centre to where it starts to fade |
-| `OuterAngle` | number, 0.1 to 89 degrees | From the centre to where it has faded completely |
+| `InnerAngle` | number, 0 to 89 degrees | From the center to where it starts to fade |
+| `OuterAngle` | number, 0.1 to 89 degrees | From the center to where it has faded completely |
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 
@@ -1050,7 +1050,7 @@ Draws an image, or a frame of it, flat in the entity's XY plane. Its size and fr
 | `Fill` | "Stretched", "Sliced" or "Tiled" | How the frame is fitted if Size is different |
 | `Layer` | integer | Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0 |
 | `SortsByHeight` | boolean | For top-down games: sprites that are lower in the view are drawn over higher ones. In its layer it is drawn over all sprites that do not sort by height |
-| `IsLit` | boolean | Whether lights affect it. If not, it shows its colours unchanged |
+| `IsLit` | boolean | Whether lights affect it. If not, it shows its colors unchanged |
 | `AddsLight` | boolean | Makes the background brighter instead of covering it: for fire, beams and sparks |
 
 ### Stack
@@ -1068,7 +1068,7 @@ Arranges the Boxes directly below this one side by side or from top to bottom, i
 
 ### Terrain
 
-A landscape with hills and valleys, painted with four layers. Its entity is at height 0, and at the centre until Terrain.Resize adds more to one side than to the other. Terrain.Create creates one with its ground, Terrain.Sculpt and Terrain.Paint change it.
+A landscape with hills and valleys, painted with four layers. Its entity is at height 0, and at the center until Terrain.Resize adds more to one side than to the other. Terrain.Create creates one with its ground, Terrain.Sculpt and Terrain.Paint change it.
 
 | Field | Type | |
 |---|---|---|
@@ -1090,7 +1090,7 @@ Draws frames of a texture in a grid of cells: the ground and the walls of a leve
 | `CellSize` | Vec2, at least 0 m | 0: the size that results from the pixels of the texture's first frame. Other frames are stretched |
 | `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostEffects.Bloom |
 | `Layer` | integer | Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0 |
-| `IsLit` | boolean | Whether lights affect it. If not, it shows its colours unchanged |
+| `IsLit` | boolean | Whether lights affect it. If not, it shows its colors unchanged |
 | `Chunks` | list of TileChunk | Squares of cells, only those that are not empty, in the order of their Y and then X |
 
 While the game is running:
@@ -1120,7 +1120,7 @@ Types used in a component, or in a list of one.
 | Field | Type | |
 |---|---|---|
 | `Name` | string | The name that Playing uses |
-| `Clips` | list of MotionClip | One clip, or several to blend between, such as walking At 1.5 and running At 5. They are synchronised, so each has to be one cycle of the same movement |
+| `Clips` | list of MotionClip | One clip, or several to blend between, such as walking At 1.5 and running At 5. They are synchronized, so each has to be one cycle of the same movement |
 | `Blend` | number | The position between the clips, by their At values: a speed, for example. Meant to be changed while the game is running |
 | `Speed` | number, at least 0 | 1: the original speed of its clips |
 | `Loops` | boolean |  |
@@ -1155,15 +1155,15 @@ As in ["Speed", 1.4], for a Vec3 ["LookAtTarget", 0, 1.6, 2], or for a Quat its 
 
 ### ParticleParameterValue
 
-As in ["Rate", 40], for a vector ["Wind", 1, 0, 2], and for a colour ["Tint", 1, 0.5, 0, 1].
+As in ["Rate", 40], for a vector ["Wind", 1, 0, 2], and for a color ["Tint", 1, 0.5, 0, 1].
 
 | Field | Type | |
 |---|---|---|
 | `Name` | string | The name of a parameter of the effect |
-| `X` | number | The value of a number, or the red of a colour |
-| `Y` | number | The green of a colour |
-| `Z` | number | The blue of a colour |
-| `W` | number | The opacity of a colour |
+| `X` | number | The value of a number, or the red of a color |
+| `Y` | number | The green of a color |
+| `Z` | number | The blue of a color |
+| `W` | number | The opacity of a color |
 
 ### ScriptUse
 
@@ -1196,8 +1196,8 @@ Set by Script.SetValues.
 | Field | Type | |
 |---|---|---|
 | `At` | Point |  |
-| `In` | Point | The handle towards the previous knot, relative to the knot. 0, 0, 0: the line is straight there |
-| `Out` | Point | The handle towards the next knot, relative to the knot |
+| `In` | Point | The handle toward the previous knot, relative to the knot. 0, 0, 0: the line is straight there |
+| `Out` | Point | The handle toward the next knot, relative to the knot |
 | `Corner` | boolean | The line can have a corner here, even when the handles are recalculated to smooth it |
 
 ### Point
@@ -1214,9 +1214,9 @@ The look of the ground where this layer is painted.
 
 | Field | Type | |
 |---|---|---|
-| `Material` | Material | It is projected onto the ground from above. Without one the layer has a single colour. The material's Shader, Mode, IsUnlit and Emission are ignored |
+| `Material` | Material | It is projected onto the ground from above. Without one the layer has a single color. The material's Shader, Mode, IsUnlit and Emission are ignored |
 | `Color` | Vec3, 0 to 1 | Used without a Material |
-| `Roughness` | number, 0 to 1 | Used without a Material. 0: smooth like a mirror. 1: matt |
+| `Roughness` | number, 0 to 1 | Used without a Material. 0: smooth like a mirror. 1: matte |
 | `Size` | number, 0.01 to 10000 m | The size of one repetition of the Material's textures |
 | `Friction` | number, 0 to 10 | For objects that stand or roll on it, if it has a Collider with the shape Terrain |
 

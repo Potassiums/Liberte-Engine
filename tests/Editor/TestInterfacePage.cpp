@@ -184,7 +184,7 @@ TEST_CASE_FIXTURE(PageFixture, "The menu beside the magnet says at what one stop
 
 	DragBy("Interface/box Moved", 100, 0); // Its right edge comes to 477.
 	CHECK_EQ(PlaceNow(moved), "400 163 80 40");
-	choose("Canvas Edges and Centre");
+	choose("Canvas Edges and Center");
 	DragBy("Interface/box Moved", -20, 0);
 	DragBy("Interface/box Moved", 17, 0);
 	CHECK_EQ(PlaceNow(moved), "397 163 80 40");

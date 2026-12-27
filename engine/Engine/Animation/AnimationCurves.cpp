@@ -115,9 +115,9 @@ float Eased(KeyWay way, KeyEase ease, float share)
 void Describe(EnumBuilder<HandleKind>& type)
 {
 	type.Name("HandleKind");
-	type.Value("AutoClamped", HandleKind::AutoClamped, "smooth, and never beyond the values of the neighbouring keys");
+	type.Value("AutoClamped", HandleKind::AutoClamped, "smooth, and never beyond the values of the neighboring keys");
 	type.Value("Auto", HandleKind::Auto, "smooth");
-	type.Value("Vector", HandleKind::Vector, "points at the neighbouring key");
+	type.Value("Vector", HandleKind::Vector, "points at the neighboring key");
 	type.Value("Flat", HandleKind::Flat, "level");
 	type.Value("Aligned", HandleKind::Aligned, "set by hand, in line with the other handle");
 	type.Value("Free", HandleKind::Free, "set by hand");
@@ -170,7 +170,7 @@ void Describe(StructBuilder<JointCurves>& type)
 		{.Note = "The rotation that the angles of Rotation are relative to"});
 	type.Field("RestScale", &JointCurves::RestScale);
 	type.Field("Position", &JointCurves::Position,
-		{.Note = "In metres from the parent joint. Without any keys the joint keeps the position from its skeleton"});
+		{.Note = "In meters from the parent joint. Without any keys the joint keeps the position from its skeleton"});
 	type.Field("Rotation", &JointCurves::Rotation,
 		{.Note = "In degrees around the joint's own axes relative to its rest pose, first Z, then X, then Y"});
 	type.Field("Scale", &JointCurves::Scale);

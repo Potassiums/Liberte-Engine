@@ -1457,7 +1457,7 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 			resize(to);
 		}
 		if (bool isOn = to.IsDoubling; rows.Switch("Power of Two Sizes", isOn,
-				{.Note = "On: each size is twice the one before\nOff: 1, 2, 5, 10, 20, 50 ... centimetres",
+				{.Note = "On: each size is twice the one before\nOff: 1, 2, 5, 10, 20, 50 ... centimeters",
 					.Standard = 1}))
 			Regrid(work, WithSizes(m_Now.Lattice, isOn));
 	}

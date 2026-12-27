@@ -16,7 +16,7 @@ different about them.
 | Double-click the file, or **Open** in Details | `Scene.Open` | The prefab by itself, edited and saved like a scene |
 | Right-click an instance, **Prefab > Unpack** | `Prefab.Unpack` | Ordinary entities, which no longer follow the prefab |
 
-Instances and their parts have a colour of their own in the Outliner. Below the name, Details shows which prefab something
+Instances and their parts have a color of their own in the Outliner. Below the name, Details shows which prefab something
 belongs to, and how much is different about the instance: a click on that lists all of it, wherever in the instance it is, to
 apply or revert each by itself or everything at once. A component that only the instance has is marked, and one that only the
 prefab has can be put back there. While the prefab's file is missing, nothing can be applied or reverted; unpacking works, so
@@ -32,7 +32,7 @@ instance.
 
 - **Its name, position and rotation** are always the instance's own and never count as different. Its scale does.
 - **Everything else** can be different: values, components that were added or removed, names, parts that were deleted.
-- **Each of them is separate.** An instance with another colour still gets the prefab's new intensity. The same goes for each
+- **Each of them is separate.** An instance with another color still gets the prefab's new intensity. The same goes for each
   script, each of its values and each parameter of an Animator. In other lists each element is separate as long as there are as
   many as in the prefab; a list that is longer or shorter is the instance's own as a whole.
 - **What is put below an instance or one of its parts** belongs to the scene. `Prefab.Apply` of the whole instance adds it to
@@ -56,7 +56,7 @@ whole map the instance's own.
 ## Prefabs in prefabs
 
 A prefab can have instances of others, and its root can be one itself: a red lamp that is an instance of the lamp with
-another colour, and that has instances of its own. In a scene all of it is one instance, and what is applied goes into the
+another color, and that has instances of its own. In a scene all of it is one instance, and what is applied goes into the
 outermost prefab: the one that was placed. To change the inner one, open it. A prefab that would contain itself is refused.
 
 ## In scripts

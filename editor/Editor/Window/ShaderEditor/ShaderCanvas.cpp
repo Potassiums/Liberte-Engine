@@ -140,7 +140,7 @@ void ShaderPanel::DrawSocketHint(const NodeEnd& end) const
 	ImGui::TextUnformatted(socket.Title.c_str());
 	ImGui::SameLine(0, Pixels(8));
 	ImGui::PushStyleColor(ImGuiCol_Text, ColorOf(socket.Sort));
-	ImGui::TextUnformatted(socket.Sort == ShaderSort::Color    ? "Colour"
+	ImGui::TextUnformatted(socket.Sort == ShaderSort::Color    ? "Color"
 						   : socket.Sort == ShaderSort::Vector ? "Vector"
 															   : "Value");
 	ImGui::PopStyleColor();

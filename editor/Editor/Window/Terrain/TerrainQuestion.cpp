@@ -18,7 +18,7 @@ namespace
 {
 
 constexpr TerrainActionText s_Texts[s_TerrainActionCount] = {
-	{"Import Heights...", Icon::Picture, "From a greyscale image: PNG, or 16-bit RAW", "Import heights", "Import",
+	{"Import Heights...", Icon::Picture, "From a grayscale image: PNG, or 16-bit RAW", "Import heights", "Import",
 		"Terrain.Import", "Import heights", true},
 	{"Generate...", Icon::Noise, "Generates hills over the whole terrain", "Generate hills", "Generate",
 		"Terrain.Generate", "Generate terrain", true},

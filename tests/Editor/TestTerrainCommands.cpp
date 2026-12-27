@@ -307,7 +307,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "What a brush cannot do is said before anythin
 	CHECK_EQ(
 		sculpt(R"("Tool": "Ramp", "Points": [[0, 0, 0]])"), "a Ramp needs at least two points: its start and its end");
 	CHECK_EQ(sculpt(R"("Tool": "Smooth", "Points": [[0, 0, 0]], "Amount": 5)"),
-		"Amount is 5, but for this Tool it is a strength from 0 to 1. Only Raise, Lower and Noise use metres");
+		"Amount is 5, but for this Tool it is a strength from 0 to 1. Only Raise, Lower and Noise use meters");
 	CHECK(sculpt(R"("Tool": "Dig", "Points": [[0, 0, 0]])").find("Raise") != std::string::npos);
 	CHECK(sculpt(R"("Tool": "Flatten", "Points": [[0, 0, 0]], "Height": "high")").starts_with("Terrain.Sculpt.Height"));
 	std::string many = "[0, 0, 0]";

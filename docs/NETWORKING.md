@@ -284,7 +284,7 @@ it. If the game does not do what it did then, the session ends and the log says 
 - **A lobby service may be connected at the start** (`PluginLobbies::ConnectsAtStart`), before there is a window. Steam is: whoever starts the
   game wants to play it, and can be invited from the first moment. If Steam is not there the log says why, and the game starts all the same.
   A script sees by `Lobbies.MyName` that it is connected; calling `Lobbies.Connect` too does no harm.
-- **A game that others may be waiting for continues while its window is minimised.** Any other waits then. "Others" are a session, or a lobby
+- **A game that others may be waiting for continues while its window is minimized.** Any other waits then. "Others" are a session, or a lobby
   service that was asked for anything.
 - **A game that is only tried out has no network**: `--check`, `--replay` and `--hidden` tell its scripts "the game is only tried out, without
   other players". `--with-others` gives the last two the network that a player has, and a recording is played in real time then. So two

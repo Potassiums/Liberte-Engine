@@ -55,7 +55,7 @@ constexpr const char* s_Instructions =
 	"To test the game: call Play_Start with Paused true, then Play_Press and Play_Step, which advances it by an exact "
 	"number of frames, Entity_Read to see the results, and Play_Stop, which restores the scene. Project_Export makes a "
 	"folder with the game that others can play, and explains how to test that one with simulated key presses as well.\n"
-	"Lengths are in metres, +Y is up, forward is -Z, angles are in degrees. Entities are identified by their ids, 16 "
+	"Lengths are in meters, +Y is up, forward is -Z, angles are in degrees. Entities are identified by their ids, 16 "
 	"hexadecimal digits. An error says what was wrong and what would be valid; in that case nothing was changed. Texts "
 	"refer to a command as Edit.Undo; its tool is Edit_Undo.";
 

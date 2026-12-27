@@ -1035,7 +1035,7 @@ void TimelinePanel::DrawSnapTo()
 	};
 	row("Whole Frames", Icon::Grid, settings.SnapFrames);
 	row("Other Keys", Icon::Key, settings.SnapKeys);
-	row("Values of Neighbouring Keys", Icon::HandlesFlat, settings.SnapValues);
+	row("Values of Neighboring Keys", Icon::HandlesFlat, settings.SnapValues);
 }
 
 void TimelinePanel::DrawThinMenu()

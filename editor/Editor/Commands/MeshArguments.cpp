@@ -119,7 +119,7 @@ void DescribePlacing(StructBuilder<T>& type)
 	type.Field("Position", static_cast<vec3 T::*>(&Placing::Position), {.Note = "Relative to its parent", .Unit = "m"});
 	type.Field("Rotation", static_cast<quat T::*>(&Placing::Rotation));
 	type.Field("Material", static_cast<AssetId T::*>(&Placing::Material),
-		{.Note = "Null: grey, with a grid that shows the scale", .AssetKind = "Material"});
+		{.Note = "Null: gray, with a grid that shows the scale", .AssetKind = "Material"});
 	type.Field("Faces", static_cast<FaceKind T::*>(&Placing::Faces), {.Note = "How the faces are divided into groups"});
 	type.Field("UvMetres", static_cast<float T::*>(&Placing::UvMetres),
 		{.Note = "The size of the texture on the mesh", .Unit = "m", .Min = 0.001});
@@ -129,7 +129,7 @@ void DescribePlacing(StructBuilder<T>& type)
 std::string DescribeMeasures()
 {
 	std::string out =
-		"An object with the dimensions that differ from the default. Lengths are in metres, angles in degrees";
+		"An object with the dimensions that differ from the default. Lengths are in meters, angles in degrees";
 	const std::vector<EnumValue>& forms = TypeOf<Form>().Values;
 	for (const EnumValue& form : forms)
 	{
@@ -160,7 +160,7 @@ void Describe(StructBuilder<FormArguments>& type)
 	DescribePlacing(type);
 }
 
-constexpr const char* s_OnPlane = "Seen from above, X to the right and Y forwards, which is -Z";
+constexpr const char* s_OnPlane = "Seen from above, X to the right and Y forward, which is -Z";
 
 void Describe(StructBuilder<ExtrudeArguments>& type)
 {
@@ -169,7 +169,7 @@ void Describe(StructBuilder<ExtrudeArguments>& type)
 		{.Note = "The corners of an outline whose lines do not cross. " + std::string(s_OnPlane), .IsRequired = true});
 	type.Field("Holes", &ExtrudeArguments::Holes, {.Note = "Outlines of holes inside it"});
 	type.Field("Height", &ExtrudeArguments::Height,
-		{.Note = "Negative: downwards. 0: only the surface", .Unit = "m", .Min = -1000, .Max = 1000});
+		{.Note = "Negative: downward. 0: only the surface", .Unit = "m", .Min = -1000, .Max = 1000});
 	type.Field("RoundBelow", &ExtrudeArguments::RoundBelow,
 		{.Note = "Corners with a smaller angle than this are shaded smoothly",
 			.Unit = "degrees",
@@ -235,7 +235,7 @@ void Describe(StructBuilder<Block>& type)
 	type.Field("Corners", &Block::Corners,
 		{.Note = "For ramps, wedges and roofs: how many cells each corner of that Side is away from the opposite side. "
 				 "The order is low low, high low, high high, low high of these two axes: Z and X for Y, X and Y for Z, "
-				 "Y and Z for X. So [0, 0, 2, 2] with PlusY rises towards +X",
+				 "Y and Z for X. So [0, 0, 2, 2] with PlusY rises toward +X",
 			.Min = 0});
 }
 
@@ -282,7 +282,7 @@ void Describe(StructBuilder<PaintArguments>& type)
 	type.Name("PaintFacesArguments");
 	DescribeFaces(type);
 	type.Field("Material", &PaintArguments::Material,
-		{.Note = "Null: grey, with a grid that shows the scale", .AssetKind = "Material"});
+		{.Note = "Null: gray, with a grid that shows the scale", .AssetKind = "Material"});
 }
 
 void Describe(StructBuilder<WriteArguments>& type)
@@ -296,7 +296,7 @@ void Describe(StructBuilder<WriteArguments>& type)
 	type.Field("Rotation", &WriteArguments::Rotation);
 	type.Field("Mesh", &WriteArguments::Mesh, {.IsRequired = true});
 	type.Field("Materials", &WriteArguments::Materials,
-		{.Note = "The materials that the numbers in the triangles refer to. Null: grey, with a grid that shows the "
+		{.Note = "The materials that the numbers in the triangles refer to. Null: gray, with a grid that shows the "
 				 "scale",
 			.AssetKind = "Material"});
 }

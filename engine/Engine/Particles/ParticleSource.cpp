@@ -13,14 +13,14 @@ namespace Engine
 void Describe(StructBuilder<ParticleParameterValue>& type)
 {
 	type.Name("ParticleParameterValue")
-		.Note("As in [\"Rate\", 40], for a vector [\"Wind\", 1, 0, 2], and for a colour [\"Tint\", 1, 0.5, 0, 1]")
+		.Note("As in [\"Rate\", 40], for a vector [\"Wind\", 1, 0, 2], and for a color [\"Tint\", 1, 0.5, 0, 1]")
 		.Row();
 	type.Field(
 		"Name", &ParticleParameterValue::Name, {.Note = "The name of a parameter of the effect", .IsRequired = true});
-	type.Field("X", &ParticleParameterValue::X, {.Note = "The value of a number, or the red of a colour"});
-	type.Field("Y", &ParticleParameterValue::Y, {.Note = "The green of a colour"});
-	type.Field("Z", &ParticleParameterValue::Z, {.Note = "The blue of a colour"});
-	type.Field("W", &ParticleParameterValue::W, {.Note = "The opacity of a colour"});
+	type.Field("X", &ParticleParameterValue::X, {.Note = "The value of a number, or the red of a color"});
+	type.Field("Y", &ParticleParameterValue::Y, {.Note = "The green of a color"});
+	type.Field("Z", &ParticleParameterValue::Z, {.Note = "The blue of a color"});
+	type.Field("W", &ParticleParameterValue::W, {.Note = "The opacity of a color"});
 }
 
 void Describe(StructBuilder<ParticleSource>& type)
