@@ -480,7 +480,7 @@ bool ViewportPanel::UseGizmo(Workspace& workspace, bool isHovered)
 			const Transform* place = world.TryGet<Transform>(entity);
 			m_BeforeDrag.push_back({.Id = thing.Id,
 				.Place = place ? std::optional(*place) : std::nullopt,
-				.Sun = SunSetting::Of(world, entity)});
+				.Sun = SunSetting::Of(world, entity, workspace.Edited.HasRayShadows())});
 		}
 	m_Drag = GizmoDrag::Begin(m_IsOnRings ? *m_Rings : *m_Stand, m_Hot, m_Seen, pointer, std::move(things));
 	m_HasPulled = false;

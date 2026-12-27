@@ -29,10 +29,12 @@ struct SunSetting
 {
 	std::string Component; // Atmosphere or DirectionalLight.
 	Json Before;           // The fields that change here, as they were.
+	const char* Size = ""; // The one of them that says how large it is.
 	std::optional<Atmosphere> Sky;
 
-	static std::optional<SunSetting> Of(const World& world, Entity entity); // None: it is no sun.
-	Json Turned(const quat& rotation) const;                                // Only of an Atmosphere.
+	// None: it is no sun. `hasRays`: its shadows are found by rays, for which it is as wide as in the sky.
+	static std::optional<SunSetting> Of(const World& world, Entity entity, bool hasRays = false);
+	Json Turned(const quat& rotation) const; // Only of an Atmosphere.
 	Json Scaled(float times) const;
 };
 
