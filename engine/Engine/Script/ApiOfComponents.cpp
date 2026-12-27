@@ -138,7 +138,7 @@ void AddComponentApi(ApiBuilder& api)
 		"A component of an entity, or a part of one. Its fields are available by name. This is a "
 		"reference and not a copy, so body.Mass = 5 changes the body. pairs() iterates over the fields");
 	api.Function("Change", {"values"},
-		"Sets several fields at once, all or none: joint:Change{ Least = 10, Most = 20 }. Parts are given by their "
+		"Sets several fields at once, all or none: joint:Change{ Min = 10, Max = 20 }. Parts are given by their "
 		"path: [\"Position.y\"] = 2.",
 		[](ScriptCall& call, LuaPart* self, LuaTable values)
 		{
@@ -221,25 +221,25 @@ void AddComponentApi(ApiBuilder& api)
 		   })
 		.Returns = "table";
 
-	api.Component("Body");
+	api.Component("RigidBody");
 	api.Function("Push", {"impulse"},
 		"Applies an impulse, in kg m/s: changes the velocity at once, by impulse / Mass. Takes effect in the next "
 		"physics step.",
-		[](PartOf<Body> self, const vec3& impulse) { self->Push(impulse); });
+		[](PartOf<RigidBody> self, const vec3& impulse) { self->Push(impulse); });
 	api.Function("PushAt", {"impulse", "place"},
 		"Applies an impulse at a position in the world, which also makes the body rotate.",
-		[](PartOf<Body> self, const vec3& impulse, const vec3& place) { self->PushAt(impulse, place); });
+		[](PartOf<RigidBody> self, const vec3& impulse, const vec3& place) { self->PushAt(impulse, place); });
 	api.Function("Force", {"force"},
 		"Applies a force in newtons for one step. For a continuous force, such as an engine, call it in every "
 		"FixedUpdate.",
-		[](PartOf<Body> self, const vec3& force) { self->Force(force); });
+		[](PartOf<RigidBody> self, const vec3& force) { self->Force(force); });
 	api.Function("ForceAt", {"force", "place"}, "Applies a force at a position in the world.",
-		[](PartOf<Body> self, const vec3& force, const vec3& place) { self->ForceAt(force, place); });
+		[](PartOf<RigidBody> self, const vec3& force, const vec3& place) { self->ForceAt(force, place); });
 	api.Function("Turn", {"impulse"},
 		"Applies an angular impulse around an axis, whose length is the strength, in kg m²/s.",
-		[](PartOf<Body> self, const vec3& impulse) { self->Turn(impulse); });
+		[](PartOf<RigidBody> self, const vec3& impulse) { self->Turn(impulse); });
 	api.Field("IsAsleep", "Whether it has come to rest. It then costs nothing until something touches it.",
-		[](PartOf<Body> self) { return self->IsAsleep; });
+		[](PartOf<RigidBody> self) { return self->IsAsleep; });
 
 	api.Component("Ragdoll");
 	api.Function("Push", {"impulse"},

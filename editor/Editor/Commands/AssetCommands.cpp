@@ -30,7 +30,7 @@ struct ListArguments
 	std::string Name = "*";
 	std::string Path = "*";
 	std::string Kind;
-	int Most = 500;
+	int Max = 500;
 };
 void Describe(StructBuilder<ListArguments>& type)
 {
@@ -40,7 +40,7 @@ void Describe(StructBuilder<ListArguments>& type)
 	type.Field("Kind", &ListArguments::Kind,
 		{.Note = "Prefab, Model, Mesh, Material, Shader, Texture, Skeleton, Animation, Sound, ParticleEffect. Empty: "
 				 "all"});
-	type.Field("Most", &ListArguments::Most, {.Note = "The maximum number of assets to return", .Min = 1});
+	type.Field("Max", &ListArguments::Max, {.Note = "The maximum number of assets to return", .Min = 1});
 }
 
 struct ReadArguments
@@ -221,7 +221,7 @@ Result<Json> ListAssets(const AssetDatabase& assets, const ListArguments& argume
 		if ((!arguments.Kind.empty() && entry->Kind != arguments.Kind) ||
 			!MatchesPattern(entry->Name, arguments.Name) || !MatchesPattern(entry->Path, arguments.Path))
 			continue;
-		if (++count <= arguments.Most)
+		if (++count <= arguments.Max)
 			list.Append(DescribeAsset(*entry));
 	}
 	return Json::MakeObject({{"Assets", std::move(list)}, {"Count", count}});

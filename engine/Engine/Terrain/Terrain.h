@@ -22,7 +22,7 @@ void Describe(StructBuilder<TerrainLayer>& type);
 
 struct Terrain
 {
-	AssetId Ground;
+	AssetId TerrainData;
 	float Spacing = 1;
 	float Detail = 1;
 	// Four of their own and no list: what is painted knows them by their number.
@@ -32,7 +32,7 @@ struct Terrain
 	TerrainLayer Layer4{.Color = {0.5f, 0.4f, 0.25f}, .Friction = 0.5f};
 
 	// What scripts have made of it while a game is played. Null: nothing. Not saved.
-	std::shared_ptr<const Engine::Ground> Dug;
+	std::shared_ptr<const Ground> Dug;
 
 	const TerrainLayer& Layer(int number) const // From 0.
 	{

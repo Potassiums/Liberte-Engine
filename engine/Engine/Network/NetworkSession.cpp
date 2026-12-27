@@ -52,7 +52,7 @@ NetworkSession::NetworkSession(std::unique_ptr<Transport> transport, SessionSett
 	: m_Transport(std::move(transport)),
 	  m_Settings(std::move(settings))
 {
-	assert(m_Transport && m_Settings.MostMembers > 0 && m_Settings.MostBytes <= LargestMessage);
+	assert(m_Transport && m_Settings.MaxMembers > 0 && m_Settings.MostBytes <= LargestMessage);
 	m_Settings.Game = CleanLine(m_Settings.Game, s_LongestGame);
 	m_Settings.Name = CleanLine(m_Settings.Name, s_LongestName);
 }
@@ -568,8 +568,8 @@ void NetworkSession::HandleHello(ConnectionId connection, Link& link, PacketRead
 			std::format("the host has version {} of the game, and this is version {}", m_Settings.Version, version));
 	if (content != m_Settings.Content)
 		return Part(connection, EndCause::OtherContent, "the host has different game files");
-	if (m_Members.size() >= m_Settings.MostMembers)
-		return Part(connection, EndCause::Full, std::format("all {} places are taken", m_Settings.MostMembers));
+	if (m_Members.size() >= m_Settings.MaxMembers)
+		return Part(connection, EndCause::Full, std::format("all {} places are taken", m_Settings.MaxMembers));
 
 	const SessionMember member{m_LastPeer + 1, CleanLine(name, s_LongestName)};
 	PacketWriter welcome;

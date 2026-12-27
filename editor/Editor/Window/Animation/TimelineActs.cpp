@@ -945,7 +945,8 @@ void TimelinePanel::DrawEases()
 {
 	const ClipDoc& doc = m_Desk.Doc();
 	const std::vector<KeyRef> keys(m_Chosen.All().begin(), m_Chosen.All().end());
-	const bool areEased = std::ranges::any_of(keys, [&](const KeyRef& key) { return IsEased(doc.KeyOf(key)->Way); });
+	const bool areEased =
+		std::ranges::any_of(keys, [&](const KeyRef& key) { return IsEased(doc.KeyOf(key)->Interpolation); });
 	std::optional<KeyEase> chosen;
 	ImGui::BeginDisabled(!areEased);
 	for (const auto& [ease, icon, name, note] : s_Eases)

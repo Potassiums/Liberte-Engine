@@ -266,7 +266,7 @@ tilemap('Grass', grows, 2)
 def flat(name, picture, x, y, layer=3, script_=None, body=None, **collider):
     parts = {'Transform': {'Position': [x, y, 0]}, 'SpriteRenderer': {'Texture': '$' + picture, 'Layer': layer}}
     if collider: parts['Collider'] = collider
-    if body: parts['Body'] = body
+    if body: parts['RigidBody'] = body
     do('Entity_Create', name, Name=name, Components=parts)
     if script_: script(script_, name)
 flat('Fox', 'Fox Picture', 3.5, 3, 6, Shape='Capsule', Radius=0.32, Height=0.86, Center=[0, 0.43, 0])
@@ -300,10 +300,10 @@ script('Rules', 'Rules')
 DARK, LIGHT = linear('#2b1d2e') + [1], [1, 1, 1, 0.55]
 def text(name, parent, words, low, size, box, color=WHITE, align='Left', anchor='TopLeft'):
     do('Interface_Create', name, Kind='Text', Parent='$' + parent, Name=name, Text=words, TopLeft=low, Size=box, Anchor=anchor)
-    do('Component_Set', Entities=['$' + name], Component='Label', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True, 'ShadowOffset': [0, 3], 'ShadowColor': LIGHT if color == DARK else [0.02, 0.01, 0.03, 0.6]})
+    do('Component_Set', Entities=['$' + name], Component='Text', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True, 'ShadowOffset': [0, 3], 'ShadowColor': LIGHT if color == DARK else [0.02, 0.01, 0.03, 0.6]})
 def picture(name, texture, low, size):
     do('Interface_Create', name, Kind='Panel', Parent='$Numbers', Name=name, TopLeft=low, Size=size, Anchor='TopLeft')
-    do('Component_Set', Entities=['$' + name], Component='Picture', Values={'Texture': '$' + texture, 'Color': WHITE, 'Radius': 0, 'Border': 0})
+    do('Component_Set', Entities=['$' + name], Component='Image', Values={'Texture': '$' + texture, 'Color': WHITE, 'Radius': 0, 'Border': 0})
 do('Interface_Create', 'Numbers', Kind='Canvas', Name='Numbers')
 do('Interface_SetPurpose', Canvases=['$Numbers'], For='HeadsUpDisplay')
 for i in range(3): picture(f'Heart {i + 1}', 'Heart Picture', [48 + i * 74, 44], [66, 60])
@@ -319,7 +319,7 @@ def menu(name, purpose, title, lines, buttons):
     for i, (key, words, size) in enumerate(lines): text(key, name, words, [360, 420 + i * 70], size, [1200, 70], align='Middle', anchor='Top')
     for i, words in enumerate(buttons):
         do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, TopLeft=[790, 580 + i * 96], Size=[340, 78], Anchor='Top')
-        do('Component_Set', Entities=['$' + name + words], Component='Picture', Values={'Color': linear('#d9622a' if i == 0 else '#5a4257') + [1], 'Gradient': 'Plain', 'Radius': 14})
+        do('Component_Set', Entities=['$' + name + words], Component='Image', Values={'Color': linear('#d9622a' if i == 0 else '#5a4257') + [1], 'Gradient': 'Plain', 'Radius': 14})
 menu('Title', 'MainMenu', 'Acorns', [('Help', 'A and D run, Space jumps, Esc pauses', 34)], ['Play', 'Quit'])
 menu('Pause', 'PauseMenu', 'Pause', [], ['Go On', 'Play Again', 'Quit'])
 menu('Over', 'GameOver', 'Out of hearts', [], ['Play Again', 'Quit'])

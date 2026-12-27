@@ -415,7 +415,7 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	CHECK(*found == hills);
 	const Ground* address = found.get();
 	CHECK_EQ(book.Find(id).get(), address);
-	CHECK_EQ(GroundOf(Terrain{.Ground = id}, assets).get(), address);
+	CHECK_EQ(GroundOf(Terrain{.TerrainData = id}, assets).get(), address);
 	CHECK_FALSE(GroundOf(Terrain(), assets));
 
 	// The editor changes it, and later somebody else its file.
@@ -423,7 +423,7 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	book.Put(id, changed);
 	CHECK_EQ(book.Find(id), changed);
 	const auto dug = std::make_shared<const Ground>(ivec2(1), -3.0f);
-	CHECK_EQ(GroundOf(Terrain{.Ground = id, .Dug = dug}, assets), dug);
+	CHECK_EQ(GroundOf(Terrain{.TerrainData = id, .Dug = dug}, assets), dug);
 	REQUIRE(SaveGroundFile(folder / "Hills.terrain", Ground({2, 1}, 9)));
 	assets.Refresh();
 	std::shared_ptr<const Ground> other = book.Find(id);

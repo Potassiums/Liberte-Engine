@@ -868,11 +868,11 @@ Json FindChanges(const Type& type, const void* before, const void* now)
 	return out;
 }
 
-// "Links[0].Opens" with the names that the fields have now.
-static std::string PathOfNow(const Type& type, std::string_view path)
+// "Links[0].Opens" with the names that the fields have now, and the type of what is there. Null: nobody knows it.
+static std::pair<std::string, const Type*> PathOfNow(const Type& type, std::string_view path)
 {
 	std::string out;
-	const Type* at = &type; // Null: nobody knows what is there.
+	const Type* at = &type;
 	while (!path.empty())
 	{
 		size_t end = 1; // The '.' behind an element or a field.
@@ -894,14 +894,48 @@ static std::string PathOfNow(const Type& type, std::string_view path)
 		}
 		path.remove_prefix(end);
 	}
-	return out;
+	return {std::move(out), at};
+}
+
+// The names that fields and values of enums have now, in place, so that messages still know the line.
+static void RenameWithin(const Type& type, Json& value)
+{
+	if (type.Kind == TypeKind::Struct && value.IsObject())
+		for (Json::Member& member : value.AsObject())
+		{
+			const Field* const field = type.FindField(member.Name);
+			if (!field)
+				continue;
+			RenameWithin(*field->ValueType, member.Value);
+			if (!value.Find(field->Name)) // With both names it stays, and whoever reads it says what is wrong.
+				member.Name = field->Name;
+		}
+	else if (type.Kind == TypeKind::List && value.IsArray())
+		for (Json& element : value.AsArray())
+			RenameWithin(*type.Element, element);
+	else if (type.Kind == TypeKind::Enum && value.IsString() && !value.AsString().empty())
+	{
+		const auto former = std::ranges::find(type.Values, value.AsString(), &EnumValue::FormerName);
+		if (former != type.Values.end())
+		{
+			Json now(former->Name);
+			now.SetPlace(value.Line(), value.Column());
+			value = std::move(now);
+		}
+	}
 }
 
 Json WithNewNames(const Type& type, const Json& values)
 {
 	Json out = Json::MakeObject();
 	for (const Json::Member& value : values.AsObject())
-		out.Set(PathOfNow(type, value.Name), value.Value);
+	{
+		const auto [path, there] = PathOfNow(type, value.Name);
+		Json now = value.Value;
+		if (there)
+			RenameWithin(*there, now);
+		out.Set(path, std::move(now));
+	}
 	return out;
 }
 

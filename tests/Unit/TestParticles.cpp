@@ -211,7 +211,7 @@ TEST_CASE("every module can be made, and only what is not as it comes is written
 		CHECK_EQ(MakeParticleModule(info.Kind).Values, Json::MakeObject());
 	}
 	const ParticleModule life = MakeParticleModule(K::Life, LifeModule{N::Between(1, 3)});
-	CHECK_EQ(life.Values, *ReadJson(R"({"Seconds": {"Kind": "Random", "Value": 1, "Most": 3}})"));
+	CHECK_EQ(life.Values, *ReadJson(R"({"Seconds": {"Kind": "Random", "Value": 1, "Max": 3}})"));
 	LifeModule read;
 	REQUIRE(FromJson(TypeOf<LifeModule>(), &read, life.Values, "Values").IsOk());
 	CHECK_EQ(read.Seconds, N::Between(1, 3));

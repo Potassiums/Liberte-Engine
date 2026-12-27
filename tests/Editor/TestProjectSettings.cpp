@@ -358,15 +358,15 @@ TEST_CASE_FIXTURE(SettingsWindow, "Collision layers say what passes through what
 TEST_CASE_FIXTURE(SettingsWindow, "How loud the game is, and nothing while it is played")
 {
 	Turn("Audio");
-	WriteRow("MostSounds", "32");
-	CHECK_EQ(Now().Audio.MostSounds, 32);
+	WriteRow("MaxSounds", "32");
+	CHECK_EQ(Now().Audio.MaxSounds, 32);
 	Run("Play.Start");
 	Rest();
-	CHECK_FALSE(Item(In("MostSounds")).IsEnabled);
+	CHECK_FALSE(Item(In("MaxSounds")).IsEnabled);
 	CHECK_FALSE(Item(In("Save Settings")).IsEnabled);
 	Run("Play.Stop");
 	Rest();
-	CHECK(Item(In("MostSounds")).IsEnabled);
+	CHECK(Item(In("MaxSounds")).IsEnabled);
 }
 
 TEST_CASE_FIXTURE(SettingsWindow, "What is traced is switched here, and by scripts while the game is played")
@@ -392,10 +392,10 @@ TEST_CASE_FIXTURE(SettingsWindow, "Who can play together, and how bad the networ
 	Turn("Network");
 	WriteRow("Game", "test.duel");
 	WriteRow("Version", "3");
-	WriteRow("MostMembers", "2");
+	WriteRow("MaxMembers", "2");
 	CHECK_EQ(Now().Network.Game, "test.duel");
 	CHECK_EQ(Now().Network.Version, 3);
-	CHECK_EQ(Now().Network.MostMembers, 2);
+	CHECK_EQ(Now().Network.MaxMembers, 2);
 
 	// The menu beside Play. It belongs to the user, and also counts for the game that runs.
 	Run("Play.Start", R"({"Paused": true})");

@@ -748,7 +748,7 @@ void PropertyRows::DrawParticleValue(const Row& row, float width)
 		{
 			const float half = std::floor((field - gap) / 2);
 			draw(valueRow, left, half);
-			draw(part("Most"), left + half + gap, half);
+			draw(part("Max"), left + half + gap, half);
 		}
 		break;
 	case ParticleValueKind::Curve:

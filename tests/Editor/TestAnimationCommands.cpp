@@ -24,7 +24,7 @@ TEST_CASE_FIXTURE(FigureFixture, "What is in a model with a skeleton is told")
 	CHECK_EQ(joints[1].Find("Parent")->AsString(), "Hips");
 	CHECK_EQ(clip.Find("Facts")->Find("Seconds")->AsReal(), doctest::Approx(1));
 
-	const Json read = Run("Animation.Read", With(R"({"Animation": $1, "Most": 3})", {Parts.at("Animation Walk")}));
+	const Json read = Run("Animation.Read", With(R"({"Animation": $1, "Max": 3})", {Parts.at("Animation Walk")}));
 	CHECK_FALSE(read.Find("CanBeChanged")->AsBool());
 	CHECK_EQ(read.Find("Joints")->AsArray().size(), 3);
 	CHECK_GT(read.Find("Count")->AsInteger(), 40);
@@ -89,7 +89,7 @@ TEST_CASE_FIXTURE(FigureFixture, "A locked clip refuses every change until it is
 {
 	const std::string walk = MakeClip("Walk.animation", Parts.at("Animation Walk")), before = Joint(walk, "Head");
 	const auto isLocked = [&]
-	{ return Run("Animation.Read", With(R"({"Animation": $1, "Most": 0})", {walk})).Find("IsLocked")->AsBool(); };
+	{ return Run("Animation.Read", With(R"({"Animation": $1, "Max": 0})", {walk})).Find("IsLocked")->AsBool(); };
 	const auto isRefused = [&](const char* command, const char* arguments)
 	{
 		const std::string failure = FailureOf(command, With(arguments, {walk}));

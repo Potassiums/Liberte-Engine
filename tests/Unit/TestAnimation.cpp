@@ -234,8 +234,8 @@ TEST_CASE("Channels find their keys, evenly spaced or not")
 
 TEST_CASE("Curves go as their keys say")
 {
-	Curve curve = {{.Seconds = 1, .Value = 10}, {.Seconds = 2, .Value = 20, .Way = KeyWay::Constant},
-		{.Seconds = 3, .Value = 30, .Way = KeyWay::Curve}, {.Seconds = 4, .Value = 40}};
+	Curve curve = {{.Seconds = 1, .Value = 10}, {.Seconds = 2, .Value = 20, .Interpolation = KeyWay::Constant},
+		{.Seconds = 3, .Value = 30, .Interpolation = KeyWay::Curve}, {.Seconds = 4, .Value = 40}};
 	CHECK_EQ(ValueAt(curve, 0, 5), 10);
 	CHECK_EQ(ValueAt(curve, 1.5f, 5), 15);
 	CHECK_EQ(ValueAt(curve, 2.9f, 5), 20);
@@ -245,7 +245,7 @@ TEST_CASE("Curves go as their keys say")
 	CHECK_EQ(ValueAt({}, 9, 5), 5);
 
 	// Flat handles of a third of the way are the well-known soft step.
-	Curve soft = {{.Seconds = 0, .Value = 0, .Way = KeyWay::Curve, .Out = HandleKind::Flat},
+	Curve soft = {{.Seconds = 0, .Value = 0, .Interpolation = KeyWay::Curve, .Out = HandleKind::Flat},
 		{.Seconds = 1, .Value = 1, .In = HandleKind::Flat}};
 	for (const float t : {0.1f, 0.3f, 0.5f, 0.9f})
 		CHECK_EQ(ValueAt(soft, t, 0), doctest::Approx(t * t * (3 - 2 * t)).epsilon(1e-5));
@@ -253,8 +253,9 @@ TEST_CASE("Curves go as their keys say")
 	CHECK_EQ(ValueAt(soft, 0.3f, 0), doctest::Approx(0.3));
 
 	// Clamped handles never go beyond the keys beside them, however uneven those are.
-	Curve steep = {{.Seconds = 0, .Value = 0, .Way = KeyWay::Curve}, {.Seconds = 1, .Value = 1, .Way = KeyWay::Curve},
-		{.Seconds = 1.1f, .Value = 50, .Way = KeyWay::Curve}, {.Seconds = 3, .Value = 50}};
+	Curve steep = {{.Seconds = 0, .Value = 0, .Interpolation = KeyWay::Curve},
+		{.Seconds = 1, .Value = 1, .Interpolation = KeyWay::Curve},
+		{.Seconds = 1.1f, .Value = 50, .Interpolation = KeyWay::Curve}, {.Seconds = 3, .Value = 50}};
 	float last = 0;
 	for (int i = 0; i <= 300; i++)
 	{
@@ -309,15 +310,20 @@ TEST_CASE("Eased ways begin and end at their keys, slow where they are to be")
 	// The stronger, the longer it waits.
 	for (size_t i = 0; i < 5; i++)
 		CHECK_GT(Eased(ways[i], KeyEase::In, 0.5f), Eased(ways[i + 1], KeyEase::In, 0.5f));
-	Curve curve = {{.Seconds = 1, .Value = 10, .Way = KeyWay::Cubic, .Ease = KeyEase::Out}, {.Seconds = 3, .Value = 2}};
+	Curve curve = {
+		{.Seconds = 1, .Value = 10, .Interpolation = KeyWay::Cubic, .Ease = KeyEase::Out}, {.Seconds = 3, .Value = 2}};
 	CHECK_EQ(ValueAt(curve, 2, 0), doctest::Approx(3));
 	CHECK_EQ(SetKey(curve, 2, 3).Ease, KeyEase::Out);
 }
 
 TEST_CASE("A key that is put into a curve laid by hand leaves it as it was")
 {
-	Curve curve = {
-		{.Seconds = 0, .Value = 0, .Way = KeyWay::Curve, .Out = HandleKind::Free, .OutSeconds = 0.7f, .OutValue = 3},
+	Curve curve = {{.Seconds = 0,
+					   .Value = 0,
+					   .Interpolation = KeyWay::Curve,
+					   .Out = HandleKind::Free,
+					   .OutSeconds = 0.7f,
+					   .OutValue = 3},
 		{.Seconds = 1,
 			.Value = 1,
 			.In = HandleKind::Aligned,
@@ -328,7 +334,7 @@ TEST_CASE("A key that is put into a curve laid by hand leaves it as it was")
 			.OutValue = 0.4f}};
 	Curve cut = curve;
 	const CurveKey& key = SetKey(cut, 0.4f, ValueAt(curve, 0.4f, 0));
-	CHECK_EQ(key.Way, KeyWay::Curve);
+	CHECK_EQ(key.Interpolation, KeyWay::Curve);
 	REQUIRE_EQ(cut.size(), 3);
 	for (int i = 0; i <= 50; i++)
 	{
@@ -399,7 +405,7 @@ TEST_CASE("A clip that becomes curves plays as before")
 	const AnimationCurves curves = ToCurves(clip);
 	CHECK_EQ(curves.Joints[0].Rotation.X.size(), 40);
 	CHECK_EQ(curves.Joints[0].Position.X.size(), 40);
-	CHECK_EQ(curves.Joints[0].Position.Y[3].Way, KeyWay::Constant);
+	CHECK_EQ(curves.Joints[0].Position.Y[3].Interpolation, KeyWay::Constant);
 	const Animation again = Bake(curves);
 	CHECK_EQ(again.Events.size(), 1);
 	for (int i = 0; i <= 1000; i++)
@@ -419,7 +425,7 @@ TEST_CASE("Animation files hold the curves, short and readable")
 	AnyValue content(*importer->Content);
 	importer->MakeContent(file.Load<Animation>("Wave").get(), content.Data());
 	AnimationCurves& curves = *static_cast<AnimationCurves*>(content.Data());
-	curves.Find("Upper")->Rotation.Z[1].Way = KeyWay::Curve;
+	curves.Find("Upper")->Rotation.Z[1].Interpolation = KeyWay::Curve;
 	curves.Events.push_back({0.25f, "Whoosh"});
 	const Result<AssetId> made = file.Assets.Create("Wave.animation", content);
 	REQUIRE_MESSAGE(made.IsOk(), made.GetError().Describe());

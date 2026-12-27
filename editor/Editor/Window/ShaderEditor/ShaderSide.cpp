@@ -275,7 +275,7 @@ size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 	const uint32_t opacity = user("Alpha"), emission = user("Emission");
 	row(user("Color") ? user("Color") : opacity, "Color", "Color", ShaderSort::Color,
 		color(now.Color, opacity != 0, true));
-	row(user("Metallic"), "Metallic", "Metalness", ShaderSort::Value, number(now.Metalness, {.Low = 0, .High = 1}));
+	row(user("Metallic"), "Metallic", "Metallic", ShaderSort::Value, number(now.Metallic, {.Low = 0, .High = 1}));
 	row(user("Roughness"), "Roughness", "Roughness", ShaderSort::Value, number(now.Roughness, {.Low = 0, .High = 1}));
 	row(emission, "Emission", "Emission", ShaderSort::Color, color(vec4(now.Emission, 1), false, false));
 	row(emission, "Emission Strength", "EmissionStrength", ShaderSort::Value,

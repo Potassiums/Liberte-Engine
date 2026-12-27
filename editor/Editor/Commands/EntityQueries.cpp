@@ -22,7 +22,7 @@ struct FindArguments
 	std::string Name = "*";
 	std::vector<std::string> Components;
 	EntityId Below;
-	int Most = 500;
+	int Max = 500;
 };
 void Describe(StructBuilder<FindArguments>& type)
 {
@@ -30,7 +30,7 @@ void Describe(StructBuilder<FindArguments>& type)
 	type.Field("Name", &FindArguments::Name, {.Note = "* stands for any text: Tree*"});
 	type.Field("Components", &FindArguments::Components, {.Note = "Only entities that have all of these components"});
 	type.Field("Below", &FindArguments::Below, {.Note = "Only entities inside this one, at any depth. Null: all"});
-	type.Field("Most", &FindArguments::Most, {.Note = "The maximum number of entities to return", .Min = 1});
+	type.Field("Max", &FindArguments::Max, {.Note = "The maximum number of entities to return", .Min = 1});
 }
 
 struct ReadArguments
@@ -117,7 +117,7 @@ Result<Json> FindEntities(const World& world, const FindArguments& arguments)
 		if (!std::ranges::all_of(
 				arguments.Components, [&](const std::string& name) { return Contains(components, name); }))
 			continue;
-		if (++count > arguments.Most)
+		if (++count > arguments.Max)
 			continue;
 		Json out = Json::MakeObject({{"Entity", world.IdOf(entity).ToText()}, {"Name", world.NameOf(entity)},
 			{"Parent", IdOrNull(world, world.ParentOf(entity))}, {"Components", ToList(components)}});
@@ -196,7 +196,7 @@ void AddEntityQueries(CommandRegistry& commands, Session& session)
 		{"Entity.Find", "Find entities",
 			"Returns entities in the order of the Outliner, each with its id, name, parent and the names of its "
 			"components, and with its Prefab if it is the root of an instance. Without arguments: the whole scene. "
-			"Count is the total number, even beyond Most. While the game is running, its world is searched."},
+			"Count is the total number, even beyond Max. While the game is running, its world is searched."},
 		[&](const FindArguments& arguments) { return FindEntities(session.Shown(), arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"Entity.Read", "Read entities",

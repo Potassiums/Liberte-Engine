@@ -764,7 +764,7 @@ TEST_CASE("What the Details show of a button, a text, a Canvas and a folder")
 	GameInterface made(stage);
 	const std::string text = made.Make(
 		R"({"Kind": "Text", "Name": "Title", "Parent": "$", "TopLeft": [500, 60], "Text": "Paused"})", made.Menu);
-	stage.Run("Component.Set", R"({"Entities": [")" + made.Buttons[0] + R"("], "Component": "Picture",
+	stage.Run("Component.Set", R"({"Entities": [")" + made.Buttons[0] + R"("], "Component": "Image",
 		"Values": {"Border": 2, "BorderColor": [1, 1, 1, 0.5], "Shadow": 12, "ShadowOffset": [0, 6]}})");
 	const std::string folder =
 		stage.Run("Interface.Wrap", R"({"Entities": [")" + made.Menu + R"("], "Kind": "Folder", "Name": "Menus"})")

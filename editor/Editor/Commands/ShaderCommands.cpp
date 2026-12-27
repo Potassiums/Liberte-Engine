@@ -492,7 +492,7 @@ void AddShaderCommands(CommandRegistry& commands, Session& session)
 		{"Shader.Create", "New shader",
 			"Creates a shader made of nodes as a new file and returns its id as Asset. It has no effect until a "
 			"material uses it: Asset.Set with {\"Shader\": id}. The nodes then define how that material looks, and "
-			"only Mode, CutoutLevel, IsTwoSided, IsUnlit, Tiling, Offset and Turn of the material itself are still "
+			"only Mode, AlphaCutoff, IsTwoSided, IsUnlit, Tiling, Offset and Rotation of the material itself are still "
 			"used. Several materials can share a shader: the MaterialValues node gives it the values of each "
 			"material."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });

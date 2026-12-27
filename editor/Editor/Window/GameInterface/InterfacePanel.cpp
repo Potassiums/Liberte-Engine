@@ -445,8 +445,8 @@ void InterfacePanel::DrawBoxesMenu()
 EntityId InterfacePanel::Make(
 	Tool tool, size_t sheet, EntityId parent, int index, vec2 low, std::optional<vec2> size, AssetId texture)
 {
-	Json arguments = Json::MakeObject({{"Kind", tool == Tool::Picture ? "Picture" : TextOfTool(tool).Name},
-		{"Parent", parent.ToText()}, {"Index", index}, {"Texture", ToJson(texture)}});
+	Json arguments = Json::MakeObject(
+		{{"Kind", TextOfTool(tool).Name}, {"Parent", parent.ToText()}, {"Index", index}, {"Texture", ToJson(texture)}});
 	if (size)
 		arguments.Set("Size", ToJson(*size));
 	const std::optional<Json> made = Do("Interface.Create", std::move(arguments), true);
@@ -608,7 +608,7 @@ void InterfacePanel::DrawTextField()
 		m_Words = m_WordsBefore;
 	if (m_Words != label->Text)
 		Do("Component.Set",
-			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})}, {"Component", "Label"},
+			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})}, {"Component", "Text"},
 				{"Values", Json::MakeObject({{"Text", m_Words}})}}),
 			true);
 	if (isTaken || hasEnded || (!m_StartsWords && !isActive && ++m_WordPictures > 4))

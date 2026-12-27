@@ -76,8 +76,8 @@ const Creation s_Creations[] = {
 		"gi bounce indirect ambient probes radiosity", 2, true, [] { return Only("GlobalIllumination"); }},
 	{"Camera", Icon::Camera, "Cameras", "The view that the player sees", "view", 1.6f, true,
 		[] { return Only("Camera"); }},
-	{"Post Effects", Icon::Contrast, "Cameras", "Exposure, bloom, ambient occlusion and tone mapping",
-		"bloom exposure tone", 0, false, [] { return Only("PostEffects"); }},
+	{"Post Processing", Icon::Contrast, "Cameras", "Exposure, bloom, ambient occlusion and tone mapping",
+		"bloom exposure tone", 0, false, [] { return Only("PostProcessing"); }},
 	{"Cube", Icon::Cube, "Shapes", "A cube with sides of one meter", "box block primitive", 0.5f, true,
 		[] { return MeshOf("Cube"); }},
 	{"Sphere", Icon::SolidSphere, "Shapes", "A ball one meter across", "ball primitive", 0.5f, true,
@@ -174,7 +174,7 @@ void MakeEntity(Workspace& workspace, const std::string& name, Json components, 
 void MakeOnCanvas(Workspace& workspace, const char* kind)
 {
 	const World& world = workspace.Edited.Scene();
-	Json arguments = Json::MakeObject({{"Kind", std::string_view(kind) == "Image" ? "Picture" : kind}});
+	Json arguments = Json::MakeObject({{"Kind", kind}});
 	if (const std::vector<EntityId> selected = workspace.Selected(); !selected.empty())
 	{
 		Entity at = world.Find(selected.back());

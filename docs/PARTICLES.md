@@ -123,7 +123,7 @@ counted on the card or read back.
 
 | | |
 |---|---|
-| Particles | per emitter as many as its rate and longest life need, or `MostParticles`; about a million at most. Four million in all, a million of them sorted |
+| Particles | per emitter as many as its rate and longest life need, or `MaxParticles`; about a million at most. Four million in all, a million of them sorted |
 | Longest life | 600 s |
 | Catching up | 30 s without a picture; after more than that the effect is made again |
 | Order | emitters by their source, not particle by particle: two clouds of smoke that go through each other are drawn one after the other |

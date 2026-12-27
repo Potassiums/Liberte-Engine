@@ -271,7 +271,7 @@ TEST_CASE("Who does not fit is told why, and nobody else hears of them")
 {
 	Party party;
 	SessionSettings small = Settings("Host");
-	small.MostMembers = 2;
+	small.MaxMembers = 2;
 	Player& host = party.Host(small);
 	const auto refused = [&](const std::function<void(SessionSettings&)>& change)
 	{

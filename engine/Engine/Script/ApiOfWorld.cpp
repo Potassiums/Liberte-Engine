@@ -95,9 +95,10 @@ std::optional<Entity> FindBelow(ScriptCall& call, Entity from, const std::string
 
 void AddWorldApi(ApiBuilder& api)
 {
-	api.Object("Entity", "An object in the scene. Its components are available by name: entity.Body is nil if it has "
-						 "none, and its fields are read and set like entity.Body.Mass. Two references to the same "
-						 "entity are ==, and an entity can be the key of a table");
+	api.Object("Entity",
+		"An object in the scene. Its components are available by name: entity.RigidBody is nil if it has "
+		"none, and its fields are read and set like entity.RigidBody.Mass. Two references to the same "
+		"entity are ==, and an entity can be the key of a table");
 	api.Field(
 		"Name", "The name shown in the Outliner.",
 		[](ScriptCall& call, LivingEntity self) { return call.Game().Content().NameOf(self.At); },
@@ -144,7 +145,8 @@ void AddWorldApi(ApiBuilder& api)
 			return world.TryGet(self.At, TypeNamed(world, component)) != nullptr;
 		});
 	api.Function("Add", {"component", "values"},
-		   "Adds a component: entity:Add(\"Body\", { Mass = 5 }). Fields that are not given have their default value.",
+		   "Adds a component: entity:Add(\"RigidBody\", { Mass = 5 }). Fields that are not given have their default "
+		   "value.",
 		   [](ScriptCall& call, LivingEntity self, const std::string& component, std::optional<LuaTable> values)
 		   {
 			   AddComponent(call, self.At, component, values ? values->Index : 0);
@@ -229,8 +231,8 @@ void AddWorldApi(ApiBuilder& api)
 
 	api.Table("World", "The scene that is being played");
 	api.Function("Create", {"name", "components", "parent"},
-		"Creates an entity: World.Create(\"Ball\", { Transform = { Position = Vec3(0, 5, 0) }, Body = {} }). It always "
-		"has a Transform. Its scripts start at once.",
+		"Creates an entity: World.Create(\"Ball\", { Transform = { Position = Vec3(0, 5, 0) }, RigidBody = {} }). It "
+		"always has a Transform. Its scripts start at once.",
 		[](ScriptCall& call, const std::string& name, std::optional<LuaTable> components,
 			std::optional<LivingEntity> parent)
 		{
@@ -244,7 +246,7 @@ void AddWorldApi(ApiBuilder& api)
 				while (lua_next(L, components->Index))
 				{
 					if (lua_type(L, -2) != LUA_TSTRING)
-						FailScript("components are given by name: { Body = { Mass = 2 } }");
+						FailScript("components are given by name: { RigidBody = { Mass = 2 } }");
 					names.emplace_back(lua_tostring(L, -2));
 					lua_pop(L, 1);
 				}

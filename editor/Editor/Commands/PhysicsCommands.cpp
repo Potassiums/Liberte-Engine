@@ -72,7 +72,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("PhysicsReadArguments");
 	type.Field("Entity", &ReadArguments::Entity,
-		{.Note = "An entity with a Body, a Character, a Collider, a Joint or a Ragdoll. Null: only the total numbers"});
+		{.Note = "An entity with a RigidBody, a Character, a Collider, a Joint or a Ragdoll. Null: only the total "
+				 "numbers"});
 }
 
 enum class FitShape : uint8_t
@@ -114,8 +115,8 @@ void Describe(StructBuilder<FitArguments>& type)
 	type.Field("Shape", &FitArguments::Shape);
 	type.Field("EachPart", &FitArguments::EachPart,
 		{.Note = "True: each visible entity below gets its own Collider, instead of one for the whole object. This "
-				 "keeps the space between the legs of a table, for example, also when a single Body above them makes "
-				 "it fall. Terrain always gets the Shape Terrain"});
+				 "keeps the space between the legs of a table, for example, also when a single RigidBody above them "
+				 "makes it fall. Terrain always gets the Shape Terrain"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -237,12 +238,13 @@ Result<Json> ReadPhysics(Session& session, const ReadArguments& arguments)
 	const Entity entity = world.Find(arguments.Entity);
 	if (entity == Entity::None)
 		return Error{std::format("there is no entity with the id {}", arguments.Entity.ToText())};
-	const Body* body = world.TryGet<Body>(entity);
+	const RigidBody* body = world.TryGet<RigidBody>(entity);
 	const Character* character = world.TryGet<Character>(entity);
 	const Joint* joint = world.TryGet<Joint>(entity);
 	const Ragdoll* ragdoll = world.TryGet<Ragdoll>(entity);
 	if (!body && !character && !joint && !ragdoll && !world.Has<Collider>(entity))
-		return Error{std::format("\"{}\" has no Body, Character, Collider, Joint or Ragdoll", world.NameOf(entity))};
+		return Error{
+			std::format("\"{}\" has no RigidBody, Character, Collider, Joint or Ragdoll", world.NameOf(entity))};
 	Json out = Json::MakeObject();
 	if (character)
 	{
@@ -313,7 +315,7 @@ std::vector<Entity> OwnOf(const World& world, Entity entity)
 	std::vector<Entity> out{entity};
 	for (size_t i = 0; i < out.size(); i++)
 		for (const Entity below : world.ChildrenOf(out[i]))
-			if (!world.Has<Collider>(below) && !world.Has<Body>(below) && !world.Has<Character>(below))
+			if (!world.Has<Collider>(below) && !world.Has<RigidBody>(below) && !world.Has<Character>(below))
 				out.push_back(below);
 	return out;
 }
@@ -475,11 +477,11 @@ Error NotSolid(const World& world, Entity entity, std::string_view why)
 	return Error{std::format("\"{}\" cannot get this collider: {}", world.NameOf(entity), why)};
 }
 
-// None, or the entity whose Body makes this one fall.
+// None, or the entity whose RigidBody makes this one fall.
 Entity WhoMakesFall(const World& world, Entity entity)
 {
 	for (Entity at = entity; at != Entity::None && !world.Has<Character>(at); at = world.ParentOf(at))
-		if (const Body* body = world.TryGet<Body>(at))
+		if (const RigidBody* body = world.TryGet<RigidBody>(at))
 			return body->Kind == BodyKind::Dynamic ? at : Entity::None;
 	return Entity::None;
 }
@@ -491,8 +493,8 @@ Result<Json> TellOfGround(Session& session, const World& world, Entity entity, c
 		return NotSolid(world, entity, "a Terrain has no volume that a trigger could detect. Use a Box");
 	if (const Entity falls = WhoMakesFall(world, entity); falls != Entity::None)
 		return NotSolid(world, entity,
-			std::format("the Body of \"{}\" is Dynamic, but a Terrain cannot fall. Make the Body Kinematic or Static, "
-						"or remove it",
+			std::format("the RigidBody of \"{}\" is Dynamic, but a Terrain cannot fall. Make the RigidBody Kinematic "
+						"or Static, or remove it",
 				world.NameOf(falls)));
 	const Terrain& terrain = *world.TryGet<Terrain>(entity);
 	const std::shared_ptr<const Ground> ground = GroundOf(terrain, session.Assets());
@@ -503,7 +505,7 @@ Result<Json> TellOfGround(Session& session, const World& world, Entity entity, c
 	if (ground)
 		return Json::MakeObject({{"Triangles", 2 * int64_t(ground->Cells().x) * ground->Cells().y}});
 	Json remarks = Json::MakeArray();
-	remarks.Append("its Terrain has no usable Ground, so it has no collision yet");
+	remarks.Append("its Terrain has no usable TerrainData, so it has no collision yet");
 	return Json::MakeObject({{"Triangles", 0}, {"Remarks", std::move(remarks)}});
 }
 
@@ -514,8 +516,8 @@ Result<Json> TellOfMeshes(Session& session, const World& world, Entity entity, c
 	if (const Entity falls = WhoMakesFall(world, entity);
 		falls != Entity::None && collider.Shape == ColliderShape::Mesh)
 		return NotSolid(world, entity,
-			std::format("the Body of \"{}\" is Dynamic, but the triangles of a Mesh cannot fall. Use Convex, with "
-						"EachPart if the dents matter, or make the Body Kinematic or Static",
+			std::format("the RigidBody of \"{}\" is Dynamic, but the triangles of a Mesh cannot fall. Use Convex, with "
+						"EachPart if the dents matter, or make the RigidBody Kinematic or Static",
 				world.NameOf(falls)));
 	std::vector<MeshSource> sources;
 	MeshFinder(world).Find(entity, collider, sources);
@@ -618,16 +620,17 @@ void AddPhysicsCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<FitArguments>(
 		{"Collider.Fit", "Fit collider",
 			"Makes entities solid: adds a Collider of the size of their visible parts, including all children, or "
-			"resizes the existing one. The empty areas of a sprite are ignored. To fall, an entity also needs a Body. "
-			"Box, Sphere and Capsule are best for simple shapes. A model with many parts that does not move becomes "
-			"solid as a whole with the Shape Mesh on its top entity; to fall it needs Convex. Render.Screenshot with "
-			"Colliders shows them."},
+			"resizes the existing one. The empty areas of a sprite are ignored. To fall, an entity also needs a "
+			"RigidBody. Box, Sphere and Capsule are best for simple shapes. A model with many parts that does not move "
+			"becomes solid as a whole with the Shape Mesh on its top entity; to fall it needs Convex. "
+			"Render.Screenshot with Colliders shows them."},
 		[&](EditContext& edit, const FitArguments& arguments) { return FitAll(session, edit, arguments); });
 	commands.AddQuery<RayArguments>(
 		{"Physics.CastRay", "Cast ray",
-			"Returns the first solid object on the straight line between two positions: the Entity with its Body or "
-			"Character, or null if there is none, the Collider if that is on another entity, and the position of the "
-			"hit. Objects that the ray starts in are ignored. Uses the game while it is running, otherwise the scene."},
+			"Returns the first solid object on the straight line between two positions: the Entity with its RigidBody "
+			"or Character, or null if there is none, the Collider if that is on another entity, and the position of "
+			"the hit. Objects that the ray starts in are ignored. Uses the game while it is running, otherwise the "
+			"scene."},
 		[&](const RayArguments& arguments) { return CastRay(session, arguments); });
 	commands.AddQuery<OverlapArguments>(
 		{"Physics.Overlap", "Overlap box",

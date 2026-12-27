@@ -167,7 +167,7 @@ Json ReadSounds(Session& session)
 		listener.Set("Right", ToJson(ears.Right));
 		listener.Set("IsFlat", ears.IsFlat);
 		out.Set("Listener", std::move(listener));
-		out.Set("MostSounds", audio.MostSounds());
+		out.Set("MaxSounds", audio.MaxSounds());
 	}
 	else
 		out.Set("Playing", Json());

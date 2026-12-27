@@ -371,12 +371,12 @@ uint32_t RenderAssets::AddMaterial(const Material& material)
 	Shaders::MaterialData data{};
 	data.Color = material.Color;
 	data.Emission = material.Emission * material.EmissionStrength;
-	data.CutoutLevel = material.CutoutLevel;
-	data.Metalness = material.Metalness;
+	data.CutoutLevel = material.AlphaCutoff;
+	data.Metalness = material.Metallic;
 	data.Roughness = material.Roughness;
 	data.NormalStrength = material.NormalStrength;
 	data.OcclusionStrength = material.OcclusionStrength;
-	const float turn = glm::radians(material.Turn);
+	const float turn = glm::radians(material.Rotation);
 	data.UvTurn = vec4(std::cos(turn) * material.Tiling.x, std::sin(turn) * material.Tiling.y,
 		-std::sin(turn) * material.Tiling.x, std::cos(turn) * material.Tiling.y);
 	data.UvOffset = material.Offset;

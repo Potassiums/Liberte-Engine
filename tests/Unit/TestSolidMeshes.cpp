@@ -135,7 +135,7 @@ TEST_CASE_FIXTURE(Meshed, "A hull falls, rolls and rests as what it is around")
 	for (const Entity entity : {crate, ball, cone})
 	{
 		Content.Add(entity, s_Hull);
-		Content.Add(entity, Body());
+		Content.Add(entity, RigidBody());
 	}
 	Step(240);
 	CHECK_EQ(At(crate).y, doctest::Approx(0.5).epsilon(0.02));
@@ -290,7 +290,7 @@ TEST_CASE_FIXTURE(Meshed, "What is worked out from a mesh is shared, kept and re
 		Content.Add(entity, MeshRenderer());
 		Content.Add(entity, crate);
 		Content.Add(entity, s_Hull);
-		Content.Add(entity, Body());
+		Content.Add(entity, RigidBody());
 		crates.push_back(entity);
 	}
 	Get();
@@ -411,7 +411,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles do not fall, and say what would")
 	MakeFloor();
 	const Entity rock = Show("Rock", {0, 5, 0}, BuiltInMesh("Sphere"));
 	Content.Add(rock, s_Triangles);
-	Content.Add(rock, Body());
+	Content.Add(rock, RigidBody());
 	Step(30);
 	CHECK_LT(At(rock).y, 4.5f); // It falls, and is not solid.
 	CHECK_EQ(CountWarnings("Rock: its Collider is a Mesh, whose triangles cannot fall. Use Convex"), 1);
@@ -429,7 +429,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles can be carried about, and carry others")
 	const auto bowl = [](float x, float z) { return (x * x + z * z) * 0.2f; };
 	const Entity lift = Show("Lift", vec3(0), MakeGrid(8, 0.5f, bowl));
 	Content.Add(lift, s_Triangles);
-	Content.Add(lift, Body{.Kind = BodyKind::Kinematic, .Velocity = {0, 1, 0}});
+	Content.Add(lift, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {0, 1, 0}});
 	const Entity moved = Show("Moved", {10, 0, 0}, MakeGrid(8, 0.5f, bowl));
 	Content.Add(moved, s_Triangles);
 	const Entity wall = Show("Wall", {0, 2, 0}, MakeBox({-1, -3, -9}, {9, 4, -1}));
@@ -439,7 +439,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles can be carried about, and carry others")
 	// A trigger of triangles goes through all of it. It notices bodies, but not other triangles.
 	const Entity net = Show("Net", {0, 0, 0}, MakeGrid(4, 4, [](float, float) { return 0.0f; }));
 	Content.Add(net, Collider{.Shape = ColliderShape::Mesh, .IsTrigger = true});
-	Content.Add(net, Body{.Kind = BodyKind::Kinematic, .Velocity = {0, 2, 0}});
+	Content.Add(net, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {0, 2, 0}});
 	bool hasNoticed = false;
 	for (int i = 0; i < 180; i++)
 	{
@@ -472,7 +472,7 @@ TEST_CASE_FIXTURE(Meshed, "Balls roll over a floor of triangles as over one plat
 	{
 		const float z = -5 + 4.0f * static_cast<float>(rollers.size());
 		const float y = collider.Shape == ColliderShape::Convex ? 0.5f : 0.3f;
-		const Body body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
+		const RigidBody body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
 		rollers.push_back(
 			{MakeBody("Here", {-8, y, z}, collider, body), MakeBody("There", {-8, y, 100 + z}, collider, body)});
 	}
@@ -594,11 +594,11 @@ TEST_CASE_FIXTURE(Meshed, "In a flat scene meshes are solid as one sees them fro
 	const Entity crate = Show("Crate", {0, 3, -4}, BuiltInMesh("Cube"));
 	Content.TryGet<Transform>(crate)->Rotation = glm::angleAxis(glm::radians(90.0f), vec3(1, 0, 0));
 	Content.Add(crate, s_Hull);
-	Content.Add(crate, Body());
+	Content.Add(crate, RigidBody());
 	const Entity ball = MakeBody("Ball", {-8, 5, 1}, s_Ball);
 	const Entity sphere = Show("Sphere", {4, 5, 2}, BuiltInMesh("Sphere"));
 	Content.Add(sphere, s_Hull);
-	Content.Add(sphere, Body{.AngularDamping = 5});
+	Content.Add(sphere, RigidBody{.AngularDamping = 5});
 	Step(300);
 	CHECK_EQ(At(crate).y, doctest::Approx(0.5).epsilon(0.02));
 	CHECK_EQ(At(crate).z, -4);
@@ -641,7 +641,7 @@ TEST_CASE("Meshes make the same game the same to the last bit, whether they were
 			const Entity body = game.Show("Body", {i % 6 - 3, 2 + i / 6 * 1.2f, i % 5}, BuiltInMesh(shapes[i % 4]));
 			game.Content.TryGet<Transform>(body)->Scale = {1, 1 + i % 3 * 0.2f, 1};
 			game.Content.Add(body, s_Hull);
-			game.Content.Add(body, Body{.Mass = 1.0f + i});
+			game.Content.Add(body, RigidBody{.Mass = 1.0f + i});
 			bodies.push_back(body);
 		}
 		std::vector<float> places;
@@ -687,7 +687,7 @@ TEST_CASE("What solid meshes cost" * doctest::skip())
 		{
 			const Entity crate = crates.Show("Crate", {i % 10 * 1.2f, 1 + i / 100 * 1.1f, i / 10 % 10 * 1.2f}, mesh);
 			crates.Content.Add(crate, collider);
-			crates.Content.Add(crate, Body());
+			crates.Content.Add(crate, RigidBody());
 		}
 	};
 	make(BuiltInMesh("Cylinder"), s_Hull);

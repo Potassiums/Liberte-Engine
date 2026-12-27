@@ -238,7 +238,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	// The system: a quarter of a wave later one is on its crest, the other, whose wave is faster, down again.
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "SpriteRenderer"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "TileMap"})", {first}));
-	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Label"})", {first}));
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Text"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "ParticleSource"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "GlobalIllumination"})", {first}));
 	Run("Play.Start", R"({"Paused": true})");
@@ -262,7 +262,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK_EQ(Get<Transform>(first).Position.y, 0);
 
 	// It asks what touches its buoys, and pushes that.
-	const std::string thrown = Run("Entity.Create", R"({"Name": "Ball", "Components": {"Body": {},
+	const std::string thrown = Run("Entity.Create", R"({"Name": "Ball", "Components": {"RigidBody": {},
 		"Collider": {"Shape": "Sphere"}, "Transform": {"Position": [0, 2, 0]}}})")
 								   .Find("Entity")
 								   ->AsString();
@@ -287,7 +287,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	Run("Edit.Undo");
 
 	// It is told which joint broke, and lets that buoy rise.
-	const std::string torn = Run("Entity.Create", R"({"Name": "Torn", "Components": {"Body": {}, "Collider": {},
+	const std::string torn = Run("Entity.Create", R"({"Name": "Torn", "Components": {"RigidBody": {}, "Collider": {},
 		"Joint": {"Kind": "Fixed", "BreakForce": 5}, "example.buoys/Buoy": {"Height": 0},
 		"Transform": {"Position": [9, 5, 0]}}})")
 								 .Find("Entity")
@@ -304,7 +304,8 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	const AssetId ground = FindAsset("Terrain", "Land");
 	REQUIRE(ground);
 	const std::string land = Run("Entity.Create",
-		With(R"({"Name": "Land", "Components": {"Terrain": {"Ground": $1}, "Transform": {"Position": [0, -1, 0]}}})",
+		With(
+			R"({"Name": "Land", "Components": {"Terrain": {"TerrainData": $1}, "Transform": {"Position": [0, -1, 0]}}})",
 			{ground.ToText()}))
 								 .Find("Entity")
 								 ->AsString();
@@ -553,7 +554,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")
 TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a place where games find each other")
 {
 	const LobbyGame game{"test.boats", 1};
-	const Lobby lobby{.Address = "bottle:a", .Name = "Ann", .Members = 1, .Most = 2, .Data = {{"sea", "calm"}}};
+	const Lobby lobby{.Address = "bottle:a", .Name = "Ann", .Members = 1, .Max = 2, .Data = {{"sea", "calm"}}};
 	Use(s_Buoys);
 	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("LobbyServices"), JsonStyle::Compact),
 		R"(["flags"])");
@@ -1073,7 +1074,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 
 		// Whatever fails, whoever waits for an answer gets one, and after that everything says why it does nothing.
 		const LobbyGame game{"test.boats", 1};
-		const Lobby lobby{.Address = "memory:a", .Name = "Ann", .Members = 1, .Most = 2};
+		const Lobby lobby{.Address = "memory:a", .Name = "Ann", .Members = 1, .Max = 2};
 		for (const char* place : {"OpenLobby", "CloseLobby", "FindLobbies", "UpdateLobbies", "ConnectLobbies", "MyName",
 				 "Friends", "Invite", "TakeInvitation"})
 		{

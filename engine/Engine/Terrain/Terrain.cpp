@@ -32,9 +32,10 @@ void Describe(StructBuilder<Terrain>& type)
 	type.Name("Terrain").Note("A landscape with hills and valleys, painted with four layers. Its entity is at height "
 							  "0, and at the center until Terrain.Resize adds more to one side than to the other. "
 							  "Terrain.Create creates one with its ground, Terrain.Sculpt and Terrain.Paint change it");
-	type.Field("Ground", &Terrain::Ground,
+	type.Field("TerrainData", &Terrain::TerrainData,
 		{.Note = "The heights and painted layers: a .terrain file. Two terrains with the same file change together",
-			.AssetKind = "Terrain"});
+			.AssetKind = "Terrain",
+			.FormerName = "Ground"});
 	type.Field("Spacing", &Terrain::Spacing,
 		{.Note = "The width of a cell. Smaller cells give finer detail on a smaller terrain",
 			.Unit = "m",
@@ -120,7 +121,7 @@ void GroundBook::Put(AssetId id, std::shared_ptr<const Ground> ground)
 
 std::shared_ptr<const Ground> GroundOf(const Terrain& terrain, AssetView& assets)
 {
-	return terrain.Dug ? terrain.Dug : assets.Kept<GroundBook>().Find(terrain.Ground);
+	return terrain.Dug ? terrain.Dug : assets.Kept<GroundBook>().Find(terrain.TerrainData);
 }
 
 mat4 WorldFromCells(const Terrain& terrain, const Ground& ground, const mat4& worldFromEntity)

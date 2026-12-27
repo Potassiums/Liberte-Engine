@@ -89,10 +89,10 @@ local damage = hit and hit.Joint == "Head" and 40 or 20
 ## What happens to the rest of the character
 
 - **The entity stays where it was.** Only the bones move away from it, so a camera follows with `PlaceOf("Hips")`.
-- **The nearest `Character`, `Body` or `Collider`** on the entity or one of its parents stands still meanwhile and is not solid, so that nobody
+- **The nearest `Character`, `RigidBody` or `Collider`** on the entity or one of its parents stands still meanwhile and is not solid, so that nobody
   collides with something invisible. When `IsOn` is switched off, it is solid again, and the Animator continues from where it was.
 - **What is attached to a joint** with a `JointAttachment` moves with it. Colliders below the character and its own limbs pass through each other.
-- **Touches and hits** report that Character or Body as the entity, the one with the Ragdoll as the part, and the joint.
+- **Touches and hits** report that Character or RigidBody as the entity, the one with the Ragdoll as the part, and the joint.
 - **The Animator is paused.** Parameters of its graph that are set meanwhile take effect when it continues.
 - **In a network, each computer simulates the fall by itself.** Only its start has to be sent: position, direction and strength. The bodies then
   lie slightly differently for each player, so nothing important may depend on how one lies.

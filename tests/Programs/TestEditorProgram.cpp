@@ -385,7 +385,7 @@ function Player:Alone(code)
 end
 function Player:Invite(known)
 	local problem = Network.Host(")" +
-							   address + R"(", { Name = "Ann", Most = 2 })
+							   address + R"(", { Name = "Ann", Max = 2 })
 	local code = known or Lobbies.MakeCode()
 	if problem == "" then problem = Lobbies.Open(")" +
 							   service + R"(", { code = code }) end
@@ -561,7 +561,7 @@ TEST_CASE_FIXTURE(MatchFixture, "Two exported games find each other by a code an
 {
 	Agent agent({"--mcp"}, true);
 	PlayExported("udp:", "local", agent,
-		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MostMembers", 2}}));
+		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MaxMembers", 2}}));
 }
 
 TEST_CASE_FIXTURE(MatchFixture, "Two editors find each other by a code and play a match")
@@ -569,7 +569,7 @@ TEST_CASE_FIXTURE(MatchFixture, "Two editors find each other by a code and play 
 	Agent ann({"--mcp"}, true), ben({"--mcp"}, true);
 	// Any port, because tests of other builds may run beside this.
 	Play("udp:", "local", ann, ben,
-		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MostMembers", 2}}));
+		Json::MakeObject({{"Network.Game", "test.table"}, {"Network.Port", 0}, {"Network.MaxMembers", 2}}));
 }
 
 // Something else is in Steam's place (tests/Plugins/LocalSteam), in which each of the editors is somebody.
@@ -584,7 +584,7 @@ struct SteamFixture : MatchFixture
 	}
 
 	const uint64_t Ports = 20'000 + RandomBits() % 2000 * 8; // Tests of other builds may run beside this.
-	const Json Settings = Json::MakeObject({{"Network.Game", "test.table"}, {"Network.MostMembers", 2},
+	const Json Settings = Json::MakeObject({{"Network.Game", "test.table"}, {"Network.MaxMembers", 2},
 		{"Plugins", Json::MakeArray({Json::MakeObject({{"Id", "engine.steam"}})})}});
 };
 

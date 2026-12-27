@@ -135,9 +135,9 @@ struct Box
 	float Top = 0;
 	float Right = 0;
 	float Bottom = 0;
-	BoxFit Fits = BoxFit::Nothing;
+	BoxFit SizeToContent = BoxFit::Nothing;
 	float Grow = 0;
-	float Turn = 0;
+	float Rotation = 0;
 	vec2 Scale{1.0f};
 	vec2 Pivot{0.5f};
 	float Opacity = 1;
@@ -178,7 +178,7 @@ struct Stack
 	float Gap = 10;
 	vec2 Padding{0.0f};
 	StackAlign Align = StackAlign::Start;
-	StackSpread Spread = StackSpread::Start;
+	StackSpread Distribute = StackSpread::Start;
 	int PerLine = 0;
 };
 void Describe(StructBuilder<Stack>& type);
@@ -210,6 +210,7 @@ enum class PictureBorder : uint8_t
 };
 void Describe(EnumBuilder<PictureBorder>& type);
 
+// The component Image. In C++ that is the name of the pixels themselves (`Engine/Core/Image.h`).
 struct Picture
 {
 	bool IsFilled = true;
@@ -252,6 +253,7 @@ enum class TextPlace : uint8_t
 };
 void Describe(EnumBuilder<TextPlace>& type);
 
+// The component Text.
 struct Label
 {
 	std::string Text = "Text";

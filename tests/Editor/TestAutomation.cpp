@@ -390,20 +390,20 @@ TEST_CASE_FIXTURE(
 
 	const std::string frame = make("Frame", R"({"Transform":{"Position":[-0.6,1,0]},"Collider":{"Size":[0.2,2,0.2]}})");
 	const std::string door = make("Door", R"({"Transform":{"Position":[0,1.02,0]},"Collider":{"Size":[1,2,0.05]},
-		"Body":{"Mass":20},"Joint":{"Kind":"Hinge","Other":$1,"Position":[-0.5,0,0],"HasLimits":true,"Least":-90,
-		"Most":90}})",
+		"RigidBody":{"Mass":20},"Joint":{"Kind":"Hinge","ConnectedBody":$1,"Position":[-0.5,0,0],"HasLimits":true,"Min":-90,
+		"Max":90}})",
 		{frame});
 	make("Ball", R"({"Transform":{"Position":[0.3,1,3]},"Collider":{"Shape":"Sphere","Radius":0.2},
-		"Body":{"Mass":10,"Velocity":[0,0,-12],"GravityScale":0}})");
+		"RigidBody":{"Mass":10,"Velocity":[0,0,-12],"GravityScale":0}})");
 
 	std::string link;
 	std::vector<std::string> links;
 	for (int i = 0; i < 5; i++)
 		links.push_back(link = make("Link",
 							std::format(R"({{"Transform":{{"Position":[10,{},0]}},
-			"Collider":{{"Shape":"Capsule","Radius":0.05,"Height":0.3}},"Body":{{"AngularDamping":0.5}},
+			"Collider":{{"Shape":"Capsule","Radius":0.05,"Height":0.3}},"RigidBody":{{"AngularDamping":0.5}},
 			"Joint":{{"Kind":"Ball","Position":[0,0.15,0]{}}}}})",
-								5 - 0.3 * i, i ? R"(,"Other":$1)" : ""),
+								5 - 0.3 * i, i ? R"(,"ConnectedBody":$1)" : ""),
 							{link}));
 
 	const std::string shore = make("Shore", R"({"Transform":{"Position":[19,3,0]},"Collider":{"Size":[1,0.2,2]}})");
@@ -413,27 +413,27 @@ TEST_CASE_FIXTURE(
 	for (int i = 0; i < 4; i++) // They hang through: two go down, two go up.
 		planks.push_back(make("Plank",
 			std::format(R"({{"Transform":{{"Position":[{},{},0],"Rotation":[0,0,{}]}},
-			"Collider":{{"Size":[0.94,0.1,2]}},"Body":{{"Mass":5,"AngularDamping":1}},
-			"Joint":{{"Other":$1,"Position":[-0.5,0,0],"Axis":[0,0,1],"BreakForce":3000}}}})",
+			"Collider":{{"Size":[0.94,0.1,2]}},"RigidBody":{{"Mass":5,"AngularDamping":1}},
+			"Joint":{{"ConnectedBody":$1,"Position":[-0.5,0,0],"Axis":[0,0,1],"BreakForce":3000}}}})",
 				19.97 + 0.9397 * i, i % 3 ? 2.487 : 2.829, i < 2 ? -20 : 20),
 			{i ? planks.back() : shore}));
 	// It is held at its other end too, by an entity below it.
-	make("End", R"({"Transform":{"Position":[0.5,0,0]},"Joint":{"Other":$1,"Axis":[0,0,1],"BreakForce":3000}})", {far},
-		planks.back());
+	make("End", R"({"Transform":{"Position":[0.5,0,0]},"Joint":{"ConnectedBody":$1,"Axis":[0,0,1],"BreakForce":3000}})",
+		{far}, planks.back());
 	const std::string anvil = make("Anvil", R"({"Transform":{"Position":[21.38,6,0]},"Collider":{"Size":[0.8,0.8,0.8]},
-		"Body":{"Mass":900}})");
+		"RigidBody":{"Mass":900}})");
 
 	const std::string lift = make("Lift", R"({"Transform":{"Position":[30,0.1,0]},"Collider":{"Size":[2,0.2,2]},
-		"Body":{"Mass":100},"Joint":{"Kind":"Slider","HasLimits":true,"Most":4,"Motor":"Target","Target":3,"Speed":2,
+		"RigidBody":{"Mass":100},"Joint":{"Kind":"Slider","HasLimits":true,"Max":4,"Motor":"Target","Target":3,"Speed":2,
 		"Strength":3000}})");
 
 	const std::string car = make("Car", R"({"Transform":{"Position":[50,0.8,0]},"Collider":{"Size":[1.4,0.5,3.4]},
-		"Body":{"Mass":600}})");
+		"RigidBody":{"Mass":600}})");
 	for (const auto& [x, z] : {std::pair(-0.95, -1.2), {0.95, -1.2}, {-0.95, 1.2}, {0.95, 1.2}})
 		make("Wheel",
 			std::format(R"({{"Transform":{{"Position":[{},0.4,{}]}},
-			"Collider":{{"Shape":"Sphere","Radius":0.4,"Friction":1.5}},"Body":{{"Mass":20}},
-			"Joint":{{"Other":$1,"Axis":[1,0,0],"Motor":"Speed","Speed":-400,"Strength":200}}}})",
+			"Collider":{{"Shape":"Sphere","Radius":0.4,"Friction":1.5}},"RigidBody":{{"Mass":20}},
+			"Joint":{{"ConnectedBody":$1,"Axis":[1,0,0],"Motor":"Speed","Speed":-400,"Strength":200}}}})",
 				50 + x, z),
 			{car});
 

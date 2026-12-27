@@ -37,7 +37,8 @@ Json FindChanges(const Type& type, const void* before, const void* now);
 // The same for changes that were found in an older version of the type. Only fields of the struct itself are brought to
 // the present one: upgrades know nothing of paths. Former names of fields become the new ones everywhere.
 Result<Json> UpgradeChanges(const Type& type, int version, const Json& changes, const std::string& name);
-// An object with paths to fields, where former names of theirs have become the new ones. What is not known stays.
+// An object with paths to fields, where former names have become the new ones, in the values too. What is not known
+// stays.
 Json WithNewNames(const Type& type, const Json& values);
 
 template <class T>

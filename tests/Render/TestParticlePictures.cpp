@@ -28,7 +28,7 @@ struct ParticleStage : Stage
 	ParticleStage()
 	{
 		SetSky({.Color = vec3(0.02f), .Intensity = 1});
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Put("Effects", {0, 0, 0}), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 	}
 	AssetId AddEffect(const std::string& name, const ParticleEffect& effect)
@@ -102,7 +102,7 @@ TEST_CASE("each emitter to begin with looks like its name")
 {
 	ParticleStage stage;
 	stage.SetSky({.Color = vec3(0.05f, 0.06f, 0.09f)});
-	stage.Scene->Each<PostEffects>([](Entity, PostEffects& effects) { effects = {}; });
+	stage.Scene->Each<PostProcessing>([](Entity, PostProcessing& effects) { effects = {}; });
 	stage.Put("Floor", "Plane", {.Color = {0.25f, 0.25f, 0.27f, 1}, .Roughness = 0.9f}, {0, 0, 0}, vec3(0), vec3(60));
 	const Entity sun = stage.Put("Sun", {0, 5, 0}, {-50, 30, 0});
 	stage.Scene->Add<DirectionalLight>(sun, {.Intensity = 0.6f});
@@ -314,7 +314,7 @@ TEST_CASE("the oldest particles make room when there can be no more")
 	ParticleStage stage;
 	ParticleEmitter emitter = Still(5, 0.1f, {1, 1, 1, 1});
 	emitter.Rate = N::Always(500);
-	emitter.MostParticles = 100;
+	emitter.MaxParticles = 100;
 	stage.PutEffect("Few", {.Emitters = {emitter}, .ShownAt = 3}, {0, 0, 0});
 	stage.Look({0, 0, 4}, {0, 0, 0});
 	stage.Draw();

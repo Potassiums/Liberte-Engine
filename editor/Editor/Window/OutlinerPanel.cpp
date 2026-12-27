@@ -555,9 +555,9 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 	const auto isShared = [&](const World::OutlineEntry& entry)
 	{
 		const Terrain* other = world.TryGet<Terrain>(entry.At);
-		return other && other != terrain && other->Ground == terrain->Ground;
+		return other && other != terrain && other->TerrainData == terrain->TerrainData;
 	};
-	if (terrain && terrain->Ground && std::ranges::any_of(world.Outline(), isShared))
+	if (terrain && terrain->TerrainData && std::ranges::any_of(world.Outline(), isShared))
 	{
 		if (MenuItem("Make Terrain Data Unique", Icon::Terrain, nullptr, false, workspace.IsEditing()))
 			m_Later.push_back([&workspace, id = selected[0]]

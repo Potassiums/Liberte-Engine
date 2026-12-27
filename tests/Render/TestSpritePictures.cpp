@@ -33,7 +33,7 @@ struct FlatStage : Stage
 		: Size(size)
 	{
 		SetSky({.Color = vec3(0)});
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Put("Effects", {0, 0, 0}), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 		Eye.Position = {0, 0, 10};
 		Eye.Lens.Kind = Projection::Orthographic;

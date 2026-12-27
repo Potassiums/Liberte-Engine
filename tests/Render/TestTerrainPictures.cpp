@@ -264,7 +264,7 @@ TEST_CASE("Bumps are lit as they lie when their picture is turned or mirrored, o
 			CAPTURE(tiling.y);
 			CAPTURE(turn);
 			const AssetId material = stage.Add("Bent" + std::to_string(number++),
-				{.NormalTexture = stage.Id("Bumps.png"), .Tiling = tiling, .Turn = turn});
+				{.NormalTexture = stage.Id("Bumps.png"), .Tiling = tiling, .Rotation = turn});
 			// Which way over the ground right and down in the picture are: there U and V grow.
 			const float c = std::cos(glm::radians(turn)), s = std::sin(glm::radians(turn));
 			const vec2 right = glm::normalize(vec2(c * tiling.x, s * tiling.y) / glm::abs(tiling)),
@@ -310,14 +310,14 @@ TEST_CASE("A flat terrain looks like a flat mesh with the material of its layer"
 	Stage stage({"Showcase"});
 	const Material stones{.Color = {0.9f, 0.8f, 0.7f, 1},
 		.ColorTexture = stage.Id("Showcase/TileColor.png"),
-		.Metalness = 1,
+		.Metallic = 1,
 		.Roughness = 1,
 		.MetalRoughTexture = stage.Id("Showcase/TileOrm.png"),
 		.NormalTexture = stage.Id("Showcase/TileNormal.png"),
 		.NormalStrength = 0.8f,
 		.OcclusionTexture = stage.Id("Showcase/TileOrm.png"),
 		.Offset = {0.3f, 0.1f},
-		.Turn = 25};
+		.Rotation = 25};
 	PutLight(stage, {-35, 40, 0});
 	const auto put = [&](const char* name, vec3 scale) -> Entity
 	{

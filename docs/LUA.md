@@ -58,8 +58,8 @@ of its description, also when it comes from a plugin.
   floating, so `5` prints as `5.0`. A scene keeps only what differs from the script, so a new start value in the script
   applies to all that did not set their own.
 - **What the engine calls** is in the table `Script` of the reference. A name that is nearly one of them gets a hint.
-- **Components** are there by their names and are the real ones, no copies: `self.Entity.Body.Velocity = Vec3(0, 5, 0)`. Fields
-  that only fit together are changed together: `joint:Change{ Least = 10, Most = 20 }`.
+- **Components** are there by their names and are the real ones, no copies: `self.Entity.RigidBody.Velocity = Vec3(0, 5, 0)`. Fields
+  that only fit together are changed together: `joint:Change{ Min = 10, Max = 20 }`.
 - **Vectors, colors and rotations are like numbers**: never changed, only replaced. So `transform.Position.y = 3` is an
   error that says how it is done: `transform.Position = transform.Position:With{ y = 3 }`. Angles are in degrees.
 - **Assets** may be named by their path wherever one is wanted. A script that keeps a path no longer finds the file when it is
@@ -95,7 +95,7 @@ Common tasks, and what to write for them:
 | The time of day | `World.With("Atmosphere")[1].Atmosphere.Time = 20` |
 | Another instance of something | `World.Spawn(self.Shot, place, rotation)`, where `Shot` is a value of the kind `Prefab` (`PREFABS.md`) |
 | Another level | `World.Load("Scenes/Level2.scene")` |
-| Points and health on the screen | `self.Words.Label.Text = "3 of 5"`, `self.Bar.Picture.Part = 0.6` (`INTERFACE.md`) |
+| Points and health on the screen | `self.Words.Text.Text = "3 of 5"`, `self.Bar.Image.FillAmount = 0.6` (`INTERFACE.md`) |
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
 | A setting for ray-traced shadows or reflections | `Graphics.Set({ RayTracedShadows = true })`, until the game ends (`RAYTRACING.md`) |
 | Settings and scores that are kept for the next time | `Game.Save("Settings", { Volume = 0.5 })`, `Game.Load("Settings")` |
@@ -115,7 +115,7 @@ The table `Terrain` reads a level's ground and changes it while the game runs.
   and lengths are meters there, however the entity is scaled.
 - **What is dug belongs to the game**, never to the asset: the next line of the script already sees it, it stays with its
   entity, also with a copy of it, and is gone when the scene restarts or another one starts. It applies until then, even if
-  `entity.Terrain.Ground` is set to something else meanwhile. What is to last longer has to be noted by the script, in
+  `entity.Terrain.TerrainData` is set to something else meanwhile. What is to last longer has to be noted by the script, in
   `Shared`, and done again.
 - What is solid follows when physics runs next: what `FixedUpdate` digs in the same step, what `Update` digs in the next one.
 - Every change rebuilds the squares of 128 x 128 cells that it touches, and then what is drawn and what is solid of them. So

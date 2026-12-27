@@ -21,7 +21,7 @@ const LobbyGame s_Game{"example.punch", 3};
 
 Lobby MakeLobby(LobbyData data, std::string address = "udp:127.0.0.1:7777")
 {
-	return {.Address = std::move(address), .Name = "Ann", .Members = 1, .Most = 2, .Data = std::move(data)};
+	return {.Address = std::move(address), .Name = "Ann", .Members = 1, .Max = 2, .Data = std::move(data)};
 }
 
 // Tests of other builds may look for lobbies at the same time, so each needs a text of its own.

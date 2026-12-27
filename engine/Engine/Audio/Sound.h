@@ -14,14 +14,14 @@ namespace Engine
 enum class SoundReading : uint8_t
 {
 	Automatic,
-	Held,
+	InMemory,
 	Streamed,
 };
 void Describe(EnumBuilder<SoundReading>& type);
 
 struct SoundSettings // How a file is imported.
 {
-	SoundReading Reading = SoundReading::Automatic;
+	SoundReading LoadType = SoundReading::Automatic;
 };
 void Describe(StructBuilder<SoundSettings>& type);
 

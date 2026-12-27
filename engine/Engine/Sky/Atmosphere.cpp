@@ -114,8 +114,8 @@ void Describe(StructBuilder<Atmosphere>& type)
 		{.Note = "Linear. All light from the sky is multiplied by it", .Min = 0, .IsColor = true});
 	type.Field("Adaptation", &Atmosphere::Adaptation,
 		{.Note = "How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so "
-				 "that PostEffects does not need another Exposure for it, and lamps are brighter than the moon. 0: the "
-				 "real brightness, less than a hundred thousandth of the day",
+				 "that PostProcessing does not need another Exposure for it, and lamps are brighter than the moon. 0: "
+				 "the real brightness, less than a hundred thousandth of the day",
 			.Min = 0,
 			.Max = 1});
 	type.Field("CastsShadows", &Atmosphere::CastsShadows, {.Note = "Shadows from the sun, or from the moon at night"});

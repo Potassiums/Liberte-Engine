@@ -49,7 +49,7 @@ struct ScriptLobby
 	std::string Address;
 	std::string Name;
 	uint32_t Members = 0;
-	uint32_t Most = 0;
+	uint32_t Max = 0;
 	Json Data;
 };
 void Describe(StructBuilder<ScriptLobby>& type);

@@ -332,8 +332,9 @@ TEST_CASE("The picture of a terrain follows when nobody works on it any more, an
 	CHECK_EQ(stage.Shared().Pictures().Find(*land).Texture, same);
 
 	// Not after each step of a stroke, but when the file is written.
-	const std::string entity =
-		stage.Run("Terrain.Create", std::format(R"({{"Ground": "{}"}})", land->ToText())).Find("Entity")->AsString();
+	const std::string entity = stage.Run("Terrain.Create", std::format(R"({{"TerrainData": "{}"}})", land->ToText()))
+								   .Find("Entity")
+								   ->AsString();
 	stage.Run("Terrain.Sculpt",
 		std::format(
 			R"({{"Entity": "{}", "Tool": "Raise", "Points": [[60, 0, 0]], "Radius": 30, "Amount": 25}})", entity));
@@ -346,7 +347,8 @@ TEST_CASE("The picture of a terrain follows when nobody works on it any more, an
 	CHECK(Differences(hills, stage.PictureOf(*land)) > 300);
 
 	const AssetId place = stage.MakePrefab("Place.prefab",
-		std::format(R"({{"Transform": {{}}, "Terrain": {{"Ground": "{}", "Layer1": {{"Color": [0.6, 0.02, 0.02]}}}}}})",
+		std::format(
+			R"({{"Transform": {{}}, "Terrain": {{"TerrainData": "{}", "Layer1": {{"Color": [0.6, 0.02, 0.02]}}}}}})",
 			land->ToText()));
 	const Image prefab = stage.PictureOf(place);
 	REQUIRE_FALSE(prefab.Pixels.empty());
@@ -366,7 +368,7 @@ TEST_CASE("The picture of a terrain follows when nobody works on it any more, an
 	REQUIRE(plains);
 	CHECK_FALSE(stage.PictureOf(*plains).Pixels.empty());
 	const AssetId wide = stage.MakePrefab(
-		"Wide.prefab", std::format(R"({{"Transform": {{}}, "Terrain": {{"Ground": "{}"}}}})", plains->ToText()));
+		"Wide.prefab", std::format(R"({{"Transform": {{}}, "Terrain": {{"TerrainData": "{}"}}}})", plains->ToText()));
 	CHECK(stage.PictureOf(wide).Pixels.empty());
 	CHECK_EQ(stage.Complaints(), "");
 }
@@ -682,7 +684,7 @@ TEST_CASE("The Content Browser with pictures of what is in it, and the fields wh
 	const AssetId red = stage.Make(
 		"Asset.Create", R"({"Path": "Red.material", "Values": {"Color": [0.75, 0.05, 0.04, 1], "Roughness": 0.35}})");
 	stage.Make("Asset.Create",
-		R"({"Path": "Gold.material", "Values": {"Color": [1, 0.7, 0.25, 1], "Metalness": 1, "Roughness": 0.25}})");
+		R"({"Path": "Gold.material", "Values": {"Color": [1, 0.7, 0.25, 1], "Metallic": 1, "Roughness": 0.25}})");
 	const AssetId shader = stage.Make("Shader.Create", R"({"Path": "Checks.shader"})");
 	stage.Run("Shader.Add", std::format(R"({{"Shader": "{}", "Nodes": [{{"Id": 2, "Kind": "CheckerTexture",
 		"Values": {{"Color1": [0.05, 0.3, 0.6], "Color2": [0.8, 0.8, 0.75]}}}}],

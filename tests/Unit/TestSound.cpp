@@ -134,9 +134,9 @@ TEST_CASE("A long sound is streamed and a short one held, unless its settings sa
 	CHECK_EQ(streamed->Frames, 80001);
 	CHECK_EQ(streamed->Seconds(), doctest::Approx(10.000125));
 	CHECK(files.Get("Brief.wav", brief, SoundReading::Streamed)->IsStreamed());
-	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::Held)->IsStreamed());
-	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::Held),
-		"is longer than 300 s, which is too long to be loaded into memory: set Reading to Streamed");
+	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::InMemory)->IsStreamed());
+	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::InMemory),
+		"is longer than 300 s, which is too long to be loaded into memory: set LoadType to Streamed");
 }
 
 TEST_CASE("Files that are no sounds, or not whole, are told apart")
@@ -185,7 +185,7 @@ TEST_CASE("Damaged files do no harm")
 			bytes[pick(random() % 2 ? 64 : bytes.size())] = std::byte(random());
 		if (round % 3 == 0)
 			bytes.resize(pick(bytes.size()));
-		const auto sound = files.Read(name, bytes, round % 2 ? SoundReading::Held : SoundReading::Streamed);
+		const auto sound = files.Read(name, bytes, round % 2 ? SoundReading::InMemory : SoundReading::Streamed);
 		if (!sound)
 			continue;
 		++read;
@@ -276,7 +276,7 @@ TEST_CASE("How it is cut into pieces makes no difference, and neither does wheth
 {
 	Files files;
 	std::vector<float> samples = Tests::Tone(200, 24000);
-	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::Held);
+	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::InMemory);
 	const auto streamed = files.Get("B.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::Streamed);
 	const auto play = [&](const std::shared_ptr<const Sound>& sound, uint32_t piece)
 	{

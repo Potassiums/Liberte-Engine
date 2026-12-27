@@ -102,7 +102,7 @@ AudioWorld::AudioWorld(World& world, AssetView& assets, const AudioSettings& set
 	: m_World(world),
 	  m_Assets(assets),
 	  m_StepsPerSecond(stepsPerSecond),
-	  m_MostSounds(settings.MostSounds),
+	  m_MaxSounds(settings.MaxSounds),
 	  m_AssetRevision(assets.Revision()),
 	  m_Mixer(std::make_shared<AudioMixer>())
 {
@@ -261,7 +261,7 @@ void AudioWorld::Choose(uint32_t frames)
 		if (voice.Loudness > s_Inaudible)
 			heard.push_back(&voice);
 	}
-	if (heard.size() > static_cast<size_t>(m_MostSounds))
+	if (heard.size() > static_cast<size_t>(m_MaxSounds))
 	{
 		const auto weight = [](const Voice& voice) { return voice.Loudness * (voice.MixerNumber ? s_Staying : 1.0f); };
 		std::ranges::sort(heard,
@@ -273,7 +273,7 @@ void AudioWorld::Choose(uint32_t frames)
 					return weight(*a) > weight(*b);
 				return a->Number < b->Number;
 			});
-		for (size_t at = static_cast<size_t>(m_MostSounds); at < heard.size(); ++at)
+		for (size_t at = static_cast<size_t>(m_MaxSounds); at < heard.size(); ++at)
 			heard[at]->IsLeftOut = true;
 	}
 

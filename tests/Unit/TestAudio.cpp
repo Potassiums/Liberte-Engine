@@ -443,7 +443,7 @@ TEST_CASE("Volume groups are changed while the game runs")
 TEST_CASE("Of too many sounds the least important are left out, and come back")
 {
 	Stage stage;
-	stage.Settings.Audio.MostSounds = 3;
+	stage.Settings.Audio.MaxSounds = 3;
 	stage.Play();
 	AudioWorld& audio = stage.Audio();
 	const AssetId sound = stage.Find("Steady");
@@ -492,7 +492,7 @@ TEST_CASE("A scene with music and sounds in space, from its file to what is hear
 	stage.PutSound("Music", {0, 0, 0}, {.Loops = true, .Volume = 0.4f, .Group = "Music", .IsInSpace = false});
 	stage.PutSound("Hum", {-4, 0, 0}, {.Loops = true, .Far = 20, .Falloff = SoundFalloff::Linear});
 	const Entity car = stage.PutSound("Car", {-20, 0, -3}, {.Loops = true});
-	stage.Scene.Add(car, Body{.Kind = BodyKind::Kinematic, .Velocity = {10, 0, 0}});
+	stage.Scene.Add(car, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {10, 0, 0}});
 	stage.Settings.Audio.Groups[0].Volume = 0.5f;
 
 	REQUIRE(SaveSceneFile(stage.Folder / "Main.scene", stage.Scene));

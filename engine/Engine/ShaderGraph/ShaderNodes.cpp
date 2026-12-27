@@ -148,7 +148,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Title = "Texture Coordinate",
 		.Family = F::Input,
 		.Note = "Coordinates of a point on the object or in the world",
-		.Outputs = {Gives("UV", vector, "With the material's Tiling, Offset and Turn"), Gives("Second UV", vector),
+		.Outputs = {Gives("UV", vector, "With the material's Tiling, Offset and Rotation"), Gives("Second UV", vector),
 			Gives("Object", vector, "In meters, in the mesh's local space"),
 			Gives("World", vector, "In meters, in the scene")}});
 	add({.Kind = K::VertexColor,

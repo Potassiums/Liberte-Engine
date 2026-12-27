@@ -365,7 +365,7 @@ TEST_CASE("The nodes of a material say what it said")
 	material.Mode = MaterialMode::Transparent;
 	material.ColorTexture = {1};
 	material.MetalRoughTexture = {2};
-	material.Metalness = 1;
+	material.Metallic = 1;
 	material.Roughness = 0.5f;
 	material.NormalTexture = {3};
 	material.NormalStrength = 0.7f;

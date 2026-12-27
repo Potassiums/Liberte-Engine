@@ -319,9 +319,10 @@ std::string WriteApiReference(const ComponentRegistry& components)
 			out += std::format("\n{}.\n", type->Note);
 		WriteFields(out, *type);
 	}
-	heading("Components", "The components of an entity are available by name, such as `entity.Body`, or `nil` if it "
-						  "has none. All fields can be read and set, except those listed under \"While the game is "
-						  "running\" that do not say that they can be set");
+	heading("Components",
+		"The components of an entity are available by name, such as `entity.RigidBody`, or `nil` if it "
+		"has none. All fields can be read and set, except those listed under \"While the game is "
+		"running\" that do not say that they can be set");
 	std::vector<const Type*> inner;
 	std::set<const Type*> known;
 	for (const ComponentType* component : components.All())

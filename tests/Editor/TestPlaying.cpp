@@ -151,7 +151,7 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent lets a game host and join, and makes
 	CHECK_EQ(FailureOf("Network.Host", R"({"Address": "memory:a"})"),
 		"a session needs a running game. Play.Start starts one");
 	CHECK_EQ(Run("Network.Read").Find("IsPlaying")->AsBool(), false);
-	Run("Project.Set", R"({"Values": {"Network.Game": "test.duel", "Network.MostMembers": 2}})");
+	Run("Project.Set", R"({"Values": {"Network.Game": "test.duel", "Network.MaxMembers": 2}})");
 	Run("Play.Start", R"({"Paused": true})");
 	CHECK(
 		Contains(FailureOf("Network.Host", R"({"Address": "steam:1"})"), "An address starts with 'memory:' or 'udp:'"));
@@ -242,7 +242,7 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent lets others find a game in the local
 	CHECK_EQ(found.AsArray()[0].Find("Address")->AsString(), address);
 	CHECK_EQ(found.AsArray()[0].Find("Name")->AsString(), "Ann");
 	CHECK_EQ(found.AsArray()[0].Find("Members")->AsInteger(), 1);
-	CHECK_EQ(found.AsArray()[0].Find("Most")->AsInteger(), 8);
+	CHECK_EQ(found.AsArray()[0].Find("Max")->AsInteger(), 8);
 	Run("Network.CloseLobby");
 	CHECK(Run("Network.Read").Find("Lobby")->IsNull());
 	CHECK_EQ(look().AsArray().size(), 0);

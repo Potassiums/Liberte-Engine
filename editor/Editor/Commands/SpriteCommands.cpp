@@ -227,14 +227,14 @@ struct SheetArguments
 {
 	AssetId Texture;
 	int First = 0;
-	int Most = 100;
+	int Max = 100;
 };
 void Describe(StructBuilder<SheetArguments>& type)
 {
 	type.Name("SheetArguments");
 	type.Field("Texture", &SheetArguments::Texture, {.IsRequired = true, .AssetKind = Texture::s_AssetKind});
 	type.Field("First", &SheetArguments::First, {.Note = "The number of the first frame that is returned", .Min = 0});
-	type.Field("Most", &SheetArguments::Most, {.Note = "The maximum number of frames to return", .Min = 0});
+	type.Field("Max", &SheetArguments::Max, {.Note = "The maximum number of frames to return", .Min = 0});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -621,7 +621,7 @@ Result<Json> ReadSheet(Session& session, const SheetArguments& arguments)
 	}
 	Json frames = Json::MakeArray();
 	const int count = static_cast<int>(shape.Frames.size());
-	for (int i = arguments.First; i < count && i - arguments.First < arguments.Most; i++)
+	for (int i = arguments.First; i < count && i - arguments.First < arguments.Max; i++)
 	{
 		Json one = Json::MakeObject({{"Frame", i}});
 		if (const std::optional<SpriteFrame> frame = sheet.FrameAt(i, shape.Picture))
@@ -660,7 +660,7 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 			"Creates a small image from letters and writes it to the project as an asset: characters, tiles and icons "
 			"in pixel art. Several Frames make a sheet, for tiles or for an animation, which gets a clip by Asset.Set: "
 			"{\"Sheet.Clips\": [{\"Name\": \"Walk\", \"Frames\": [0, 1, 2], \"Rate\": 8}]}. Returns the Asset, for a "
-			"SpriteRenderer, a TileMap or a Picture."},
+			"SpriteRenderer, a TileMap or an Image."},
 		[&](const DrawArguments& arguments) { return Draw(session, arguments); });
 	commands.AddEdit<CutArguments>(
 		{"Sheet.Slice", "Slice into frames",

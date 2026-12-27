@@ -549,7 +549,7 @@ struct Pausing : Linked
 		Link(Pause, "Settings...", Options);
 		Stone = Put("Stone", counts);
 		Scene.Add(Stone, Collider{.Shape = ColliderShape::Sphere});
-		Scene.Add(Stone, Body{});
+		Scene.Add(Stone, RigidBody{});
 	}
 	void Press(InputControl control)
 	{

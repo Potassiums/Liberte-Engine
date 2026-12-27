@@ -57,7 +57,7 @@ The sun, the moon, the stars and the clouds are drawn into the picture for each 
   one takes over from the other there is none, so no shadow ever jumps. Sunlight fades out over the last two degrees.
 - **Adaptation.** A moonlit night has less than a hundred thousandth of the light of a day. An eye adapts to that, and so
   does this: everything is made brighter by one factor, along a curve that goes from noon to a quarter of its brightness in
-  moonlight. So `PostEffects` needs no other `Exposure` at night, and lamps outshine the moon. At 0 the light is what it is,
+  moonlight. So `PostProcessing` needs no other `Exposure` at night, and lamps outshine the moon. At 0 the light is what it is,
   for scenes with `AutoExposure` or lamps in real units.
 - At night the sky is drawn darker than the light that comes from it, or it would look like a daytime sky.
 

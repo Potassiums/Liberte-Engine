@@ -214,7 +214,7 @@ void ShaderPictures::DrawPreview(Workspace& workspace, nvrhi::ICommandList* comm
 	m_Scene.Things = {{.WorldFromLocal = place,
 		.Renderer = &m_Shown,
 		.Edited = m_ShownMade.Content->IsEmpty() ? nullptr : &m_ShownMade}};
-	m_Scene.Background.Turn = glm::degrees(-yaw);
+	m_Scene.Background.Rotation = glm::degrees(-yaw);
 	m_Scene.Lights.clear();
 	if (look.HasMainLight)
 	{

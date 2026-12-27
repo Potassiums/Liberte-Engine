@@ -24,10 +24,11 @@ void Describe(StructBuilder<NetworkSettings>& type)
 				 "effects, have changed",
 			.Min = 1,
 			.Max = 1'000'000'000});
-	type.Field("MostMembers", &NetworkSettings::MostMembers,
+	type.Field("MaxMembers", &NetworkSettings::MaxMembers,
 		{.Note = "The maximum number of players in a session, including the host. A script can set another number",
 			.Min = 1,
-			.Max = 1000});
+			.Max = 1000,
+			.FormerName = "MostMembers"});
 	type.Field("Port", &NetworkSettings::Port,
 		{.Note = "The port on which a game listens at \"udp:\", and the default port of an address without one. 0: any "
 				 "free port, which is enough when players use a lobby"});
@@ -70,7 +71,7 @@ Result<void> GameNetwork::Begin(bool isHost, const std::string& address, const S
 		std::move(transport), SessionSettings{.Game = m_Settings.Game,
 								  .Version = m_Settings.Version,
 								  .Name = options.Name,
-								  .MostMembers = options.Most ? options.Most : m_Settings.MostMembers,
+								  .MaxMembers = options.Max ? options.Max : m_Settings.MaxMembers,
 								  .MostBytes = MostBytes});
 	if (const Result<void> good = isHost ? session->StartHosting(address) : session->Join(address); !good)
 		return good;
@@ -193,7 +194,7 @@ static Lobby LobbyOf(const NetworkView& view, uint32_t most, const LobbyData& da
 	return {.Address = view.Address,
 		.Name = view.Members.empty() ? "" : view.Members.front().Name,
 		.Members = static_cast<uint32_t>(view.Members.size()),
-		.Most = most,
+		.Max = most,
 		.Data = data};
 }
 
@@ -202,7 +203,7 @@ Result<void> GameNetwork::ShowLobby(const std::string& service, const LobbyData&
 	const Result<LobbyService*> found = ServiceOf(service);
 	if (!found)
 		return found.GetError();
-	const Lobby lobby = LobbyOf(Look(), m_Session->MostMembers(), data);
+	const Lobby lobby = LobbyOf(Look(), m_Session->MaxMembers(), data);
 	if (const Result<void> good = (*found)->Open({m_Settings.Game, m_Settings.Version}, lobby); !good)
 		return good;
 	if (m_OpenIn != service)
@@ -398,7 +399,7 @@ void GameNetwork::UpdateLobbies(double seconds)
 	const bool isHosting = m_Session && CheckHosting(m_Session->State(), m_Session->IsHost()).IsOk();
 	if (!m_OpenIn.empty() && !isHosting)
 		CloseLobby();
-	if (!m_OpenIn.empty() && LobbyOf(Look(), m_Shown.Most, m_LobbyData) != m_Shown)
+	if (!m_OpenIn.empty() && LobbyOf(Look(), m_Shown.Max, m_LobbyData) != m_Shown)
 		if (const Result<void> good = ShowLobby(m_OpenIn, m_LobbyData); !good)
 		{
 			Log::Warning("Network", "The session can no longer be found: {}", good.GetError().Message);

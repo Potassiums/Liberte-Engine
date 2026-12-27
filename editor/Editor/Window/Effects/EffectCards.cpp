@@ -26,7 +26,7 @@ std::string NumberOf(const ParticleNumber& number, std::string_view unit)
 	case ParticleValueKind::Constant:
 		return std::format("{:.4g}{}", number.Value, unit);
 	case ParticleValueKind::Random:
-		return std::format("{:.4g} to {:.4g}{}", number.Value, number.Most, unit);
+		return std::format("{:.4g} to {:.4g}{}", number.Value, number.Max, unit);
 	case ParticleValueKind::Curve:
 		return "Curve";
 	case ParticleValueKind::Parameter:
@@ -114,7 +114,7 @@ Remark RemarkOf(const ParticleModule& module)
 				if (color.Kind == ParticleValueKind::Constant)
 					color.Keys = {{0, color.Value}};
 				else if (color.Kind == ParticleValueKind::Random)
-					color.Keys = {{0.5f, color.Value}, {0.5f, color.Most}};
+					color.Keys = {{0.5f, color.Value}, {0.5f, color.Max}};
 				remark.Drawn.emplace(*field.ValueType, &color);
 			}
 		}

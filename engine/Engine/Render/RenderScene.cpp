@@ -60,7 +60,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	const World::Lookup<GlobalIllumination> bounces(world);
 	const World::Lookup<Sky> skies(world);
 	const World::Lookup<Atmosphere> atmospheres(world);
-	const World::Lookup<PostEffects> allEffects(world);
+	const World::Lookup<PostProcessing> allEffects(world);
 	// By the order of the outliner, so that the same scene gives the same picture whatever was done to get there.
 	bool hasSky = false, hasEffects = false;
 	uint32_t order = 0;

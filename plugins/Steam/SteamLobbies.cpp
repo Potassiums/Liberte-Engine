@@ -46,7 +46,7 @@ LobbyTexts Write(const LobbyGame& game, const Lobby& lobby)
 {
 	LobbyTexts texts{{s_Game, CleanLine(game.Id, SteamLobbies::LongestGame)}, {s_Version, std::to_string(game.Version)},
 		{s_Address, lobby.Address}, {s_Name, CleanLine(lobby.Name, SteamLobbies::LongestName)},
-		{s_Members, std::to_string(lobby.Members)}, {s_Most, std::to_string(lobby.Most)}};
+		{s_Members, std::to_string(lobby.Members)}, {s_Most, std::to_string(lobby.Max)}};
 	Json all = Json::MakeObject();
 	for (const auto& [key, text] : lobby.Data)
 	{
@@ -217,7 +217,7 @@ std::optional<SteamLobbies::Notice> SteamLobbies::Read(uint64_t lobby) const
 	notice.Game.Version = *version;
 	notice.Is.Name = CleanLine(text(s_Name), LongestName);
 	notice.Is.Members = *members;
-	notice.Is.Most = *most;
+	notice.Is.Max = *most;
 	notice.Is.Data = std::move(*data);
 	return notice;
 }

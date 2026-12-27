@@ -92,7 +92,7 @@ void Describe(StructBuilder<SetModuleArguments>& type)
 		"Index", &SetModuleArguments::Index, {.Note = "The index in that list, from 0", .Min = 0, .IsRequired = true});
 	type.Field("Values", &SetModuleArguments::Values,
 		{.Note = "The paths of the values to change, with their new values: {\"Seconds.Kind\": \"Random\", "
-				 "\"Seconds.Value\": 1, \"Seconds.Most\": 2}. All others stay as they are",
+				 "\"Seconds.Value\": 1, \"Seconds.Max\": 2}. All others stay as they are",
 			.IsRequired = true});
 }
 
@@ -229,7 +229,7 @@ void AddParticleCommands(CommandRegistry& commands)
 		{"Particles.Modules", "List particle modules",
 			"Returns the Kinds of particle modules, whether they belong In the Start or the Update list of an emitter, "
 			"and their Values. For a number, vector or color, Kind Constant uses Value; Random is between Value and "
-			"Most; Curve follows Keys over the particle's lifetime (in Start and for Rate: over the emitter's "
+			"Max; Curve follows Keys over the particle's lifetime (in Start and for Rate: over the emitter's "
 			"Duration); Parameter is one of the effect's Parameters."},
 		ListModules);
 	commands.AddEdit<AddEmitterArguments>(

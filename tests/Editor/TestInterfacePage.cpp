@@ -259,7 +259,7 @@ TEST_CASE_FIXTURE(PageFixture, "Beside a corner it is turned")
 	Drag({corner.x + 10, corner.y + 10},
 		{middle.x - 60, middle.y + 60}); // From below at the right to the left: a quarter.
 	Rest();
-	CHECK_EQ(Get<Box>(panel).Turn, doctest::Approx(90));
+	CHECK_EQ(Get<Box>(panel).Rotation, doctest::Approx(90));
 	CHECK_EQ(Get<Box>(panel).Size, vec2(100));
 }
 
@@ -453,7 +453,7 @@ TEST_CASE_FIXTURE(PageFixture, "What lies in an entity without a Box stays in th
 TEST_CASE_FIXTURE(PageFixture, "A Box that lies at the top, as in a prefab, is worked on like any other")
 {
 	const std::string bar = Run("Entity.Create", R"({"Name": "Bar", "Components": {"Box": {"Size": [300, 100]},
-		"Picture": {}, "Stack": {}}})")
+		"Image": {}, "Stack": {}}})")
 								.Find("Entity")
 								->AsString();
 	const std::string item = Put("Panel", "Item", {0, 0}, {60, 40}, bar);
@@ -485,9 +485,10 @@ TEST_CASE_FIXTURE(PageFixture, "With Esc a number is what it was, and the rest o
 	Put("Text", "Words", {20, 30}, {200, 40});
 	const std::string words = Named("Words");
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Box", "Values": {"Fits": "Both"}})", {words}));
+		SessionFixture::With(
+			R"({"Entities": [$1], "Component": "Box", "Values": {"SizeToContent": "Both"}})", {words}));
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Label", "Values": {"Wraps": false}})", {words}));
+		SessionFixture::With(R"({"Entities": [$1], "Component": "Text", "Values": {"Wraps": false}})", {words}));
 	Run("Selection.Set", SessionFixture::With(R"({"Entities": [$1]})", {words}));
 	Rest();
 	const std::string before = Text();

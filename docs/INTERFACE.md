@@ -8,8 +8,8 @@ work for it as they do for everything else.
 |---|---|
 | `Canvas` | A sheet over the game's picture. Everything lies on one. It says at what size it is designed: 1920 by 1080 unless set otherwise, what it is for (`Purpose`), and which `Color` fills the whole picture behind what is on it |
 | `Box` | A rectangle on a Canvas or in another Box: where it lies, how large it is, whether it is shown |
-| `Picture` | Fills its Box with a texture, a frame of one, or a plain area with round corners and a gradient. Around and in it: a stroke inside, across or outside the edge, a shadow or a glow, an inner shadow. Without `IsFilled` its middle is transparent |
-| `Label` | Writes a text into its Box |
+| `Image` | Fills its Box with a texture, a frame of one, or a plain area with round corners and a gradient. Around and in it: a stroke inside, across or outside the edge, a shadow or a glow, an inner shadow. Without `IsFilled` its middle is transparent |
+| `Text` | Writes a text into its Box |
 | `Button` | Makes its Box something to be clicked, or chosen with keys and a gamepad |
 | `Stack` | Puts the Boxes in it side by side or one below the other |
 | `CanvasFolder` | Groups Canvases in the editor. The game ignores it |
@@ -26,7 +26,7 @@ work for it as they do for everything else.
   display. Where it is stretched, `Left`, `Top`, `Right` and `Bottom` say how much space is kept free.
 - **Stacks** arrange what is in them, in the order of the Outliner. `Grow` shares out the space that is left over. With
   `PerLine` it is a grid.
-- **`Fits`** makes a Box as large as its text or its Stack.
+- **`SizeToContent`** makes a Box as large as its text or its Stack.
 - **Order.** What comes later in the Outliner lies on top. Of several Canvases the one with the higher `Layer` does.
 
 ## The Interface page
@@ -56,7 +56,7 @@ menu has **New Canvas**, and so has the bar.
 | Folders | `Ctrl+G` on Canvases puts them into one, and so do their menu and the outliner. A folder has a name and a color, and dragging its label moves all that is in it. **Ungroup** leaves the Canvases where they are |
 | `L` | A link: drag from a button, or from a Canvas, to the Canvas that it opens. Without the tool, drag the dot beside the selection. Dropped on empty paper it makes a Canvas there |
 | The arrow of a link | A click on it asks what the player clicks for that: an existing button, a new one, or anything else on the Canvas. It also sets whether the other Canvas replaces this one or opens on top. To link a button to another Canvas, drag a new link from it: it replaces the old one. `Del` removes a link |
-| `R` `P` `T` `B` | Panel, Picture, Text, Button: click where it goes, or drag to give it a size. It becomes a child of what it is drawn on, with `Ctrl` of the Canvas itself, and is anchored to the nearest edges. In a row a line shows where it goes. Bars, rows, columns and empty Boxes have no key |
+| `R` `P` `T` `B` | Panel, Image, Text, Button: click where it goes, or drag to give it a size. It becomes a child of what it is drawn on, with `Ctrl` of the Canvas itself, and is anchored to the nearest edges. In a row a line shows where it goes. Bars, rows, columns and empty Boxes have no key |
 | Drag | Moves it. It snaps to what is set in the menu beside the magnet (`Ctrl` turns snapping off, or on if it is off). Dropped on another Box it becomes a child of that one; `Space` keeps its parent |
 | In a row or a column | A line shows between which two it goes |
 | Handles | Its size. `Shift` keeps the proportions, `Alt` resizes both sides. Dragging beside a corner rotates it; a click there selects what is there |
@@ -71,12 +71,12 @@ menu has **New Canvas**, and so has the bar.
 | `Enter`, `Shift+Enter`, `Tab` | Selects what is in it, what it lies in, its neighbor |
 | Double click on a text or a button | Edits its text. `Enter` finishes, `Shift+Enter` starts a new line, `Esc` cancels |
 | `Esc` | Cancels the drag, puts the tool away, clears the selection: one after the other |
-| From the Content Browser | A texture becomes a Picture, a font goes to the text it is dropped on, a prefab with a Box becomes an instance, and one that is a Canvas is placed beside the others. Hover over the button "Interface" at the bottom while dragging, and this page comes to the front |
+| From the Content Browser | A texture becomes an Image, a font goes to the text it is dropped on, a prefab with a Box becomes an instance, and one that is a Canvas is placed beside the others. Hover over the button "Interface" at the bottom while dragging, and this page comes to the front |
 
 **Details.** X, Y, W and H have the colors that they have everywhere in the page. *Anchor Point* is what an item is anchored
 to: a click on one of the sixteen changes that and leaves the item where it is, `Shift` moves it there. An item in a row
 or a column has no anchor, and does not have that part. *Auto Layout* makes a row or a column of an item.
-*Fill*, *Stroke* and *Effects* are added with a plus and removed with a minus; what one of them needs, such as a `Picture`, comes
+*Fill*, *Stroke* and *Effects* are added with a plus and removed with a minus; what one of them needs, such as an `Image`, comes
 with it. For a text they color the letters, and *Background* is the area behind them. A color can be chosen, typed as six
 digits, and made transparent. What is typed or dragged applies to the whole selection. `Esc` restores a number that is being
 dragged, with all that followed from it. After that the keys belong to the page again, so that the arrow keys move the selection.
@@ -114,8 +114,8 @@ that game and changes nothing.
 
 ```lua
 function Hud:Update()
-	self.Health.Picture.Part = Shared.Health / 100
-	self.Words.Label.Text = Shared.Coins .. " coins"
+	self.Health.Image.FillAmount = Shared.Health / 100
+	self.Words.Text.Text = Shared.Coins .. " coins"
 end
 
 function Menu:OnClick(button)
@@ -146,7 +146,7 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
 
 | | |
 |---|---|
-| `Interface.Create` | A Canvas, Folder, Panel, Picture, Text, Button, Bar, Row, Column or Box with everything it needs. Without a `Parent` it goes on the existing Canvas, or on a new one |
+| `Interface.Create` | A Canvas, Folder, Panel, Image, Text, Button, Bar, Row, Column or Box with everything it needs. Without a `Parent` it goes on the existing Canvas, or on a new one |
 | `Interface.Read` | What is where on a display of any size, in pixels: the way to check a layout without a picture |
 | `Interface.Place` | Sets where Boxes are and how large, whatever they are anchored to. For a Canvas: where it is on the paper |
 | `Interface.SetPurpose` | Sets what a Canvas is for, with all that the table above says about it. The answer has the result for each Canvas |
@@ -158,7 +158,7 @@ Everything else is `Component.Set`, `Entity.Reparent` and so on.
 
 ## Fonts
 
-TrueType files (`.ttf`, and `.otf` with outlines of that kind) are assets. Without one a Label is written in Inter, which
+TrueType files (`.ttf`, and `.otf` with outlines of that kind) are assets. Without one a Text is written in Inter, which
 comes with the engine in two weights. Letters are drawn from their outlines at the size at which they are seen, and kerned in
 pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, letters whose shape depends on their neighbors
 (Arabic, Devanagari), and colored glyphs.
@@ -214,7 +214,7 @@ pulses, that is only a few letters.
 
 ## Limits
 
-- No scrolling lists, no text fields, no ready-made sliders. A slider is a Box, a Picture and `Interface.FromPixels`.
+- No scrolling lists, no text fields, no ready-made sliders. A slider is a Box, an Image and `Interface.FromPixels`.
 - One text has one font, one size and one color.
 - The game is seen behind Canvases of three different sizes at once; those of a fourth have a plain background.
 - One fill, one stroke, one shadow and one inner shadow for each Box. For more, lay Boxes over each other. No blur of what is behind.

@@ -137,7 +137,7 @@ and "quick match" are the same thing with other texts.
 
 ```lua
 function Match:Invite()
-	local problem = Network.Host("udp:", { Name = "Ann", Most = 2 })
+	local problem = Network.Host("udp:", { Name = "Ann", Max = 2 })
 	self.Code = Lobbies.MakeCode()
 	if problem == "" then problem = Lobbies.Open("local", { code = self.Code }) end
 	return problem                                              -- a text for the player, empty when all is well
@@ -206,8 +206,8 @@ local Match = {}
 function Match:Create()
 	self.Aims = {}
 	if Network.State() == "Running" then return end                    -- it goes on in the next scene
-	local problem = Network.Host("udp:", { Name = "Ann", Most = 2 })   -- or Network.Join(address, { Name = "Ben" })
-	if problem ~= "" then self.Entity.Label.Text = problem end         -- the port is taken, for the player to read
+	local problem = Network.Host("udp:", { Name = "Ann", Max = 2 })   -- or Network.Join(address, { Name = "Ben" })
+	if problem ~= "" then self.Entity.Text.Text = problem end         -- the port is taken, for the player to read
 end
 
 function Match:OnSessionStart() end                -- this player is in
@@ -267,7 +267,7 @@ it. If the game does not do what it did then, the session ends and the log says 
 ### In the editor
 
 - **Project Settings, page Network**: `Game`, the name under which games know each other (without one the project's), `Version`, to be raised when
-  an older one would no longer understand this one, `MostMembers`, and `Port`, for addresses that name none. 7777 by default; 0 is any that is
+  an older one would no longer understand this one, `MaxMembers`, and `Port`, for addresses that name none. 7777 by default; 0 is any that is
   free, which is enough when others come by a lobby.
 - **Network Emulation**, in the menu beside Play: delay, jitter and loss for all that is sent from this editor, also while a game runs.
   It is kept for the user, not in the project. An exported game has none of it.

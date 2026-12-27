@@ -22,12 +22,12 @@ void Describe(StructBuilder<GroupArguments>& type)
 
 struct HistoryArguments
 {
-	int Most = 50;
+	int Max = 50;
 };
 void Describe(StructBuilder<HistoryArguments>& type)
 {
 	type.Name("HistoryArguments")
-		.Field("Most", &HistoryArguments::Most, {.Note = "The maximum number of steps in each direction", .Min = 1});
+		.Field("Max", &HistoryArguments::Max, {.Note = "The maximum number of steps in each direction", .Min = 1});
 }
 
 Result<Json> Labelled(const Result<std::string>& label)
@@ -39,7 +39,7 @@ Result<Json> Labelled(const Result<std::string>& label)
 
 Result<Json> ReadHistory(const History& history, const HistoryArguments& arguments)
 {
-	const size_t most = static_cast<size_t>(arguments.Most), now = history.Position();
+	const size_t most = static_cast<size_t>(arguments.Max), now = history.Position();
 	Json done = Json::MakeArray(), undone = Json::MakeArray();
 	for (size_t i = now; i > 0 && now - i < most; i--)
 		done.Append(history.Steps()[i - 1].Label);

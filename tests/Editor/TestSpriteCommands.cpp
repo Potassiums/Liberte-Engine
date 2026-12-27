@@ -251,7 +251,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMeters":[0.16,0.08]}],"Clips":[]})");
 	CHECK_EQ(
 		Run("Sheet.Slice", With(R"({"Texture": $1, "Pivot": [0.5, 0]})", {Sheet()})).Find("Count")->AsInteger(), 3);
-	Json cut = sheet(R"(, "First": 1, "Most": 1)");
+	Json cut = sheet(R"(, "First": 1, "Max": 1)");
 	CHECK_EQ(cut.Find("Count")->AsInteger(), 3);
 	CHECK_EQ(cut.Find("Columns"), nullptr);
 	CHECK_EQ(WriteJson(*cut.Find("Frames"), JsonStyle::Compact),

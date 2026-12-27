@@ -30,7 +30,7 @@ struct SessionSettings
 	std::string Name;     // What the others see. At most 64 bytes of it.
 
 	// Of the host.
-	uint32_t MostMembers = 8;           // With the host.
+	uint32_t MaxMembers = 8;            // With the host.
 	uint32_t MostMessagesASecond = 500; // From each guest, over ten seconds.
 	uint32_t MostBytesASecond = 256 * 1024;
 
@@ -78,7 +78,7 @@ public:
 
 	SessionState State() const { return m_State; }
 	bool IsHost() const { return m_IsHost; }
-	uint32_t MostMembers() const { return m_Settings.MostMembers; }
+	uint32_t MaxMembers() const { return m_Settings.MaxMembers; }
 	PeerId Me() const { return m_Me; }                                      // 0 while there is no session.
 	const std::vector<SessionMember>& Members() const { return m_Members; } // As they came, with oneself.
 	const SessionMember* FindMember(PeerId peer) const;                     // Null: is not there.

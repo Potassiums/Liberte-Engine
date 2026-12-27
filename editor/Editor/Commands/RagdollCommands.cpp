@@ -134,8 +134,8 @@ Result<Json> ReadRagdoll(Session& session, const RagdollArguments& arguments)
 	Json out = Json::MakeObject({{"HasRagdoll", own != nullptr}, {"IsOn", ragdoll.IsOn}, {"IsAsleep", ragdoll.IsAsleep},
 		{"Scale", figure->Stands[0].Scale.x}});
 	Entity still = entity;
-	while (
-		still != Entity::None && !world.Has<Character>(still) && !world.Has<Body>(still) && !world.Has<Collider>(still))
+	while (still != Entity::None && !world.Has<Character>(still) && !world.Has<RigidBody>(still) &&
+		   !world.Has<Collider>(still))
 		still = world.ParentOf(still);
 	out.Set("StandsStill", still == Entity::None ? Json()
 												 : Json::MakeObject({{"Entity", world.IdOf(still).ToText()},

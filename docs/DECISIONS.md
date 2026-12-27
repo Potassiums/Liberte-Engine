@@ -470,7 +470,7 @@ that is still open is about the code; `editor/Resources/README.md` says whose th
 ## Shaders made of nodes
 
 **87. A shader made of nodes is an asset of its own, and a material names it.** The material keeps what says how it is drawn
-(`Mode`, `CutoutLevel`, `IsTwoSided`, `IsUnlit`) and how its texture is placed; the nodes say the rest. Several materials can
+(`Mode`, `AlphaCutoff`, `IsTwoSided`, `IsUnlit`) and how its texture is placed; the nodes say the rest. Several materials can
 share a shader, and the node Material Values gives it the values of each of them. A material without one goes through the same
 code as before. Rejected: the nodes inside of the `.material`, which would have to be compiled and changed for each copy of
 it.
@@ -640,7 +640,7 @@ shows a door closed and a bridge flat, so that is what whoever builds it means. 
 mass or its shape changes, keeps the old 0.
 
 **125. How far a joint has moved, what it holds and whether it is broken are fields of the component** that are not saved, like
-`Body.IsAsleep`. Systems, plugins, the inspector, `Entity.Read` and later Lua read them without any extra code. Only the moment of a
+`RigidBody.IsAsleep`. Systems, plugins, the inspector, `Entity.Read` and later Lua read them without any extra code. Only the moment of a
 break is queried like a touch (`PhysicsView::Breaks`), because a field cannot say when.
 
 **126. A motor with a target is a motor with a speed that slows down on its way**, not Jolt's spring toward a position. A spring needs
@@ -688,11 +688,11 @@ that names the function and the argument. With sol2 all of that would have to be
 its messages would not name what was wrong. It also keeps the time to compile small: sol2 is in one file. Rejected: leaving
 it out, as the brief decides; and using it everywhere.
 
-**133. Components are bound once for all, by their description.** `entity.Body` is a path to the component: the entity, the component's
+**133. Components are bound once for all, by their description.** `entity.RigidBody` is a path to the component: the entity, the component's
 type and the steps to a field. Every use follows it again. So a component that a plugin brings while the program runs is there without a
 line of code, a script can never hold on to memory that was freed, and changing a field is checked as in Details. It costs a search by
 name for each access, which the measurements in `LUA.md` include. Rejected: generated bindings, faster, but blind for plugins; copies,
-with which `entity.Body.Mass = 5` would do nothing, silently.
+with which `entity.RigidBody.Mass = 5` would do nothing, silently.
 
 **134. Vectors, colors and rotations are values that never change.** `transform.Position.y = 3` would change a copy in most engines, a
 well-known trap. Here it is an error that says how to do it. Angles are in degrees everywhere, as in Details; the numbers of a
@@ -878,7 +878,7 @@ kept in `Editor.json` and not with the project, because others who work on it ha
 
 ## The interface inside a game
 
-**173. What is seen on the screen is made of ordinary entities**: a `Screen`, `Box`es below it, and on them a `Picture`, a `Label`,
+**173. What is seen on the screen is made of ordinary entities**: a `Screen`, `Box`es below it, and on them an `Image`, a `Text`,
 a `Button` or a `Stack`. So undo, prefabs, scripts, commands, the Details and plugins work on an interface without knowing of it,
 a health bar is one more entity in the scene that can be placed twenty times, and nothing has to be connected to anything. Rejected:
 a file format of its own with an editor of its own, as others have it: then each of those would be written a second time.
@@ -949,7 +949,9 @@ direction that changed: the other one stays as it was.
 (`FormerName`): scenes, prefabs, their instances and scripts that have the old name continue to work, and are saved with the new
 one. That is not an `Upgrade`, because the name is looked up before it is known which component it is. Fields and values of enums
 can say it too (27 December 2026). An `Upgrade` would not do for them either: what is different about a copy of a prefab is kept
-under paths such as `Links[0].Opens`, which upgrades do not see, and scripts name fields as well.
+under paths such as `Links[0].Opens`, which upgrades do not see, and scripts name fields as well. Since that day components and
+fields have the names that are usual in other programs, such as `RigidBody` instead of `Body` and `Max` instead of `Most`. The arguments
+and answers of commands follow them and accept no former names, because whoever calls a command reads its schema first.
 
 **190. A Canvas keeps its place on the paper, in the scene** (the user, 25 December 2026). Whoever lays menus out side by side wants to
 find them there tomorrow, and so does whoever else works on that scene. The game does not read it. Those that nobody placed, as in
@@ -964,9 +966,9 @@ together until now. In the game a folder has no effect: a Canvas in it is as lar
 the screen are worked on at different times. What a search or an agent selects is shown in whichever of the two it belongs to. The
 Outliner says at its end how many Canvases there are, so nobody looks for them in vain.
 
-**193. Fill, stroke and effects are the fields of `Picture` and `Label`, not lists of their own.** Figma has lists of fills and effects; a
+**193. Fill, stroke and effects are the fields of `Image` and `Text`, not lists of their own.** Figma has lists of fills and effects; a
 game draws hundreds of Boxes in one call, and each kind once is enough for nearly all of them. The Details add and remove them as if
-they were separate items, because that is how one thinks of them, and make the `Picture` that they need.
+they were separate items, because that is how one thinks of them, and make the `Image` that they need.
 
 **194. The toolbar floats over the paper instead of being a header.** It is near the hand, leaves the width to the paper, and takes
 its form from FigCraft, which the user showed as an example. That program was studied by running it without a window and by its
@@ -1268,7 +1270,7 @@ and particles receive the light and give none back, and glass lets it through.
 
 **255. Baking is the same thing with more rays**, on a card that has ray queries, into an asset that holds what the probes would
 hold. So there is one way to compute the light and one to show it, and no second one to keep in agreement. What the box is set
-to decides: `Live` takes the asset only where the card cannot do it itself, `Baked` always. Rejected: a baker on the processor,
+to decides: `RealTime` takes the asset only where the card cannot do it itself, `Baked` always. Rejected: a baker on the processor,
 which would need all materials, textures and nodes a second time; and light that is baked without its sky, so that this could
 change: it looks wrong as soon as the sun moves, which is most of what bounces.
 

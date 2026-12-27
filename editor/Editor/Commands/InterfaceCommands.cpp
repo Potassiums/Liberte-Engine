@@ -38,12 +38,12 @@ void Describe(EnumBuilder<InterfacePart>& type)
 	type.Value("Canvas", InterfacePart::Canvas, "The root of an interface: a menu, or the display during the game");
 	type.Value("Box", InterfacePart::Box, "An empty rectangle that holds other items");
 	type.Value("Panel", InterfacePart::Panel, "A plain area with rounded corners");
-	type.Value("Picture", InterfacePart::Picture, "Shows a texture");
+	type.Value("Image", InterfacePart::Picture, "Shows a texture");
 	type.Value("Text", InterfacePart::Text);
 	type.Value("Button", InterfacePart::Button, "A clickable area with a text");
 	type.Value("Bar", InterfacePart::Bar,
 		"For health or loading: a dark background with an item called Fill. Scripts set how much of it is visible: "
-		"bar:Find(\"Fill\").Picture.FillAmount = 0.5");
+		"bar:Find(\"Fill\").Image.FillAmount = 0.5");
 	type.Value("Row", InterfacePart::Row, "Arranges its items side by side");
 	type.Value("Column", InterfacePart::Column, "Arranges its items from top to bottom");
 	type.Value("Folder", InterfacePart::Folder,
@@ -77,13 +77,13 @@ void Describe(StructBuilder<CreateArguments>& type)
 		{.Note = "[x, y] of its top left corner in its parent, in units of the Canvas. Null: centered. Ignored in a "
 				 "Stack. For a Canvas: its position on the Interface page. Null: beside the others"});
 	type.Field("Size", &CreateArguments::Size,
-		{.Note = "[width, height] in units. Null: the default size; a Text is as large as its text, a Picture as large "
+		{.Note = "[width, height] in units. Null: the default size; a Text is as large as its text, an Image as large "
 				 "as its texture. For a Canvas: its own Size"});
 	type.Field("Anchor", &CreateArguments::Anchor,
 		{.Note = "The anchor that it keeps to when the screen has another shape, as Box.Anchor. Null: the nearest one, "
 				 "or both sides if it reaches from one to the other"});
 	type.Field("Text", &CreateArguments::Text, {.Note = "For a Text or a Button"});
-	type.Field("Texture", &CreateArguments::Texture, {.Note = "For a Picture", .AssetKind = "Texture"});
+	type.Field("Texture", &CreateArguments::Texture, {.Note = "For an Image", .AssetKind = "Texture"});
 }
 
 struct BoxPlacement
@@ -528,9 +528,8 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 	if (!parent)
 		return parent.GetError();
 	const std::string kind = ToJson(arguments.Kind).AsString();
-	const Result<Entity> entity =
-		edit.Create(arguments.Name.empty() ? FreeName(world, kind == "Picture" ? "Image" : kind) : arguments.Name,
-			*parent, arguments.Index < 0 ? World::AtEnd : static_cast<size_t>(arguments.Index));
+	const Result<Entity> entity = edit.Create(arguments.Name.empty() ? FreeName(world, kind) : arguments.Name, *parent,
+		arguments.Index < 0 ? World::AtEnd : static_cast<size_t>(arguments.Index));
 	if (!entity)
 		return entity.GetError();
 
@@ -540,7 +539,7 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 	const Result<Made> made = Maker(edit, arguments, canvas ? canvas->Size : Canvas::UsualSize).Fill(*entity);
 	if (!made)
 		return made.GetError();
-	Box box{.Size = made->Size, .Fits = made->Fits};
+	Box box{.Size = made->Size, .SizeToContent = made->Fits};
 	if (!arguments.Size.IsNull())
 	{
 		const Result<vec2> size = ReadPair(arguments.Size, "Interface.Create.Size");
@@ -549,7 +548,7 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 		if (size->x < 0 || size->y < 0)
 			return Error{"the size of a Box cannot be negative"};
 		box.Size = *size;
-		box.Fits = arguments.Kind == InterfacePart::Text ? BoxFit::Height : BoxFit::Nothing;
+		box.SizeToContent = arguments.Kind == InterfacePart::Text ? BoxFit::Height : BoxFit::Nothing;
 	}
 	edit.SetComponent(*entity, box);
 	const vec2 size = InterfaceMap(world, TextsOf(edit)).Find(*entity)->Size; // Of a text it is known only now.
@@ -631,7 +630,8 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments)
 		// What lies beside it changes nothing about it, unless both are held by something that is as large as they are.
 		const Entity parent = world.ParentOf(entity);
 		const Box* around = parent == Entity::None ? nullptr : world.TryGet<Box>(parent);
-		if (const int depth = DepthOf(world, entity); depth != mapped || (around && around->Fits != BoxFit::Nothing))
+		if (const int depth = DepthOf(world, entity);
+			depth != mapped || (around && around->SizeToContent != BoxFit::Nothing))
 		{
 			map = InterfaceMap(world, TextsOf(edit));
 			mapped = depth;
@@ -648,12 +648,12 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments)
 			if (read->x < 0 || read->y < 0)
 				return Error{"the size of a Box cannot be negative"};
 			// Whoever says how large it is does not want it to be as large as what is in it.
-			const bool fitsWidth = FitsWidth(box.Fits) && std::abs(read->x - size.x) < 0.01f;
-			const bool fitsHeight = FitsHeight(box.Fits) && std::abs(read->y - size.y) < 0.01f;
-			box.Fits = fitsWidth && fitsHeight ? BoxFit::Both
-					   : fitsWidth             ? BoxFit::Width
-					   : fitsHeight            ? BoxFit::Height
-											   : BoxFit::Nothing;
+			const bool fitsWidth = FitsWidth(box.SizeToContent) && std::abs(read->x - size.x) < 0.01f;
+			const bool fitsHeight = FitsHeight(box.SizeToContent) && std::abs(read->y - size.y) < 0.01f;
+			box.SizeToContent = fitsWidth && fitsHeight ? BoxFit::Both
+								: fitsWidth             ? BoxFit::Width
+								: fitsHeight            ? BoxFit::Height
+														: BoxFit::Nothing;
 			size = *read;
 		}
 		if (!placement->TopLeft.IsNull())
@@ -743,7 +743,7 @@ Result<Json> Align(EditContext& edit, const AlignArguments& arguments)
 	for (const Entity entity : *boxes)
 	{
 		if (map.RoomOf(entity).IsStack)
-			return Error{std::format("\"{}\" is in the Stack of \"{}\", whose Align and Spread decide its position",
+			return Error{std::format("\"{}\" is in the Stack of \"{}\", whose Align and Distribute decide its position",
 				world.NameOf(entity), world.NameOf(world.ParentOf(entity)))};
 		if (map.RoomOf(entity).Top != map.RoomOf(boxes->front()).Top)
 			return Error{"they are on different Canvases"};
@@ -925,7 +925,7 @@ Result<Json> Wrap(EditContext& edit, const WrapArguments& arguments, bool isInPr
 		stack.Align = startTogether ? StackAlign::Start : endTogether ? StackAlign::End : StackAlign::Middle;
 		edit.SetComponent(group, stack);
 		Box box = *world.TryGet<Box>(group);
-		box.Fits = BoxFit::Both;
+		box.SizeToContent = BoxFit::Both;
 		edit.SetComponent(group, box);
 		for (const auto& [entity, spot] : inside) // One that was stretched has no size of its own yet.
 		{
@@ -1178,7 +1178,7 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 			"Adds an item to the game's interface, which is drawn on the screen and not in the world, and returns its "
 			"id as Entity. All items are entities with a Box below an entity with a Canvas; children of a Box are "
 			"placed inside it and drawn over it. Positions and sizes are in units of the Canvas, 1920 x 1080 by "
-			"default, from the top left corner to the right and down. Component.Set changes the look: Picture, Label, "
+			"default, from the top left corner to the right and down. Component.Set changes the look: Image, Text, "
 			"Button, Stack. Render.Screenshot shows it."},
 		[&](EditContext& edit, const CreateArguments& arguments)
 		{ return Create(edit, arguments, static_cast<bool>(session.OpenPrefab())); });
@@ -1224,9 +1224,8 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 		{"Interface.Read", "Read interface",
 			"Returns where all items of the interface are, in the order in which they are drawn: in the scene, or in "
 			"the game while it is running. TopLeft and Size are in units and relative to the parent, In, before "
-			"rotation; "
-			"Pixels is [left, top, width, height] on the screen. TextIsLarger is the space that a text needs if it "
-			"does not fit into its Box."},
+			"rotation; Pixels is [left, top, width, height] on the screen. TextIsLarger is the space that a text needs "
+			"if it does not fit into its Box."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 }
 

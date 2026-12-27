@@ -16,7 +16,7 @@ struct HostArguments
 {
 	std::string Address;
 	std::string Name;
-	uint32_t Most = 0;
+	uint32_t Max = 0;
 };
 void Describe(StructBuilder<HostArguments>& type)
 {
@@ -26,7 +26,7 @@ void Describe(StructBuilder<HostArguments>& type)
 				 "address: \"udp:\" for the local network",
 			.IsRequired = true});
 	type.Field("Name", &HostArguments::Name, {.Note = "The name that the others see"});
-	type.Field("Most", &HostArguments::Most,
+	type.Field("Max", &HostArguments::Max,
 		{.Note = "The maximum number of players, including the host. 0: as set in the project's Network settings",
 			.Min = 0,
 			.Max = 1000});
@@ -127,7 +127,7 @@ Json ReadLobbies(const GameNetwork& network)
 	for (const Lobby& lobby : network.LastFound().Lobbies)
 		found.Append(Json::MakeObject(
 			{{"Address", lobby.Address}, {"Name", lobby.Name}, {"Members", static_cast<int64_t>(lobby.Members)},
-				{"Most", static_cast<int64_t>(lobby.Most)}, {"Texts", WriteTexts(lobby.Data)}}));
+				{"Max", static_cast<int64_t>(lobby.Max)}, {"Texts", WriteTexts(lobby.Data)}}));
 	return found;
 }
 
@@ -197,7 +197,7 @@ void AddNetworkCommands(CommandRegistry& commands, Session& session)
 			"called Network.Host. The session only continues while the game runs: if it is paused, the others "
 			"disconnect after 15 seconds."},
 		[begin](const HostArguments& arguments)
-		{ return begin(true, arguments.Address, {.Name = arguments.Name, .Most = arguments.Most}); });
+		{ return begin(true, arguments.Address, {.Name = arguments.Name, .Max = arguments.Max}); });
 	commands.AddAction<JoinArguments>(
 		{"Network.Join", "Join session",
 			"Joins the running game to another game's session. This takes a few steps; Network.Read returns the State "

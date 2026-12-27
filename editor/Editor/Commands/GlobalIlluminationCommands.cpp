@@ -86,7 +86,7 @@ Result<Json> ReadBox(Session& session, const BoxArguments& arguments)
 			{{"Probes", grid.Probes()}, {"Count", Json::MakeArray({grid.Count.x, grid.Count.y, grid.Count.z})},
 				{"Spacing", ToJson(grid.Spacing)}, {"Min", ToJson(around.Min)}, {"Max", ToJson(around.Max)}});
 	};
-	Json out = Json::MakeObject({{"Live", describe(MakeProbeGrid(place, box.Size, box.Spacing, s_MostProbesInBox))},
+	Json out = Json::MakeObject({{"RealTime", describe(MakeProbeGrid(place, box.Size, box.Spacing, s_MostProbesInBox))},
 		{"Baked", Json()}, {"Problem", Json()}});
 	if (box.Baked)
 	{
@@ -206,9 +206,9 @@ Result<Json> FitBox(Session& session, EditContext& edit, const BoxArguments& arg
 	Bounds bounds = things;
 	bounds.Add(Transformed(ground, boxFromUpright));
 	if (bounds.IsEmpty() && !scene.Terrains.empty())
-		return Error{
-			std::format("the terrain of \"{}\" cannot be read, or has a scale of 0: check its Ground and its Scale",
-				world.NameOf(scene.Terrains[0].Source))};
+		return Error{std::format(
+			"the terrain of \"{}\" cannot be read, or has a scale of 0: check its TerrainData and its Scale",
+			world.NameOf(scene.Terrains[0].Source))};
 	if (bounds.IsEmpty())
 		return Error{"nothing in the scene has a mesh or is a terrain, so there is nothing for light to bounce off"};
 	if (const vec3 whole = bounds.Max - bounds.Min; !std::isfinite(whole.x + whole.y + whole.z))
@@ -302,7 +302,7 @@ void AddGlobalIlluminationCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<BoxArguments>(
 		{"GlobalIllumination.Read", "Read global illumination",
-			"Returns where the box of a GlobalIllumination is in the world and how many probes it has: Live for "
+			"Returns where the box of a GlobalIllumination is in the world and how many probes it has: RealTime for "
 			"real-time light, and Baked for the baked light, or null. Problem is the reason why the baked light cannot "
 			"be shown. Baking is the progress of a running bake, 0 to 1, otherwise null."},
 		[&](const BoxArguments& arguments) { return ReadBox(session, arguments); });

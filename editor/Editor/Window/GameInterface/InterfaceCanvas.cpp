@@ -595,7 +595,7 @@ void InterfacePanel::PutBack(EntityId id, const Engine::Box& before)
 	};
 	set("Box", ToJson(before));
 	if (std::ranges::find(m_Wrapped, id) != m_Wrapped.end())
-		set("Label", Json::MakeObject({{"Wraps", false}}));
+		set("Text", Json::MakeObject({{"Wraps", false}}));
 }
 
 void InterfacePanel::PullSize(vec2 at, bool isOver, bool isTakenBack)
@@ -608,7 +608,7 @@ void InterfacePanel::PullSize(vec2 at, bool isOver, bool isTakenBack)
 	ivec2 side = m_Hold.Side;
 	const Around& around = *m_AroundBefore;
 	// A text at its corner gets another width, and is as high as its lines are then.
-	const bool isText = m_Changed.size() == 1 && side.x != 0 && FitsHeight(m_Changed[0].Before.Fits) &&
+	const bool isText = m_Changed.size() == 1 && side.x != 0 && FitsHeight(m_Changed[0].Before.SizeToContent) &&
 						Scene().Has<Label>(Scene().Find(m_Changed[0].Id));
 	if (isText)
 		side.y = 0;
@@ -666,7 +666,7 @@ void InterfacePanel::WrapText(Entity entity)
 		return;
 	m_Wrapped.push_back(Scene().IdOf(entity));
 	Do("Component.Set",
-		Json::MakeObject({{"Entities", Json::MakeArray({m_Wrapped.back().ToText()})}, {"Component", "Label"},
+		Json::MakeObject({{"Entities", Json::MakeArray({m_Wrapped.back().ToText()})}, {"Component", "Text"},
 			{"Values", Json::MakeObject({{"Wraps", true}})}}),
 		true);
 }
@@ -684,11 +684,11 @@ void InterfacePanel::PullTurn(vec2 at, bool isOver, bool isTakenBack)
 	{
 		const float by = glm::degrees(std::atan2(to.y, to.x) - std::atan2(from.y, from.x)),
 					step = io.KeyShift ? 15.0f : 1.0f;
-		const float turn = std::remainder(std::round((start.Before.Turn + by) / step) * step, 360.0f);
+		const float turn = std::remainder(std::round((start.Before.Rotation + by) / step) * step, 360.0f);
 		m_HasPulled = true;
 		Do("Component.Set",
 			Json::MakeObject({{"Entities", Json::MakeArray({start.Id.ToText()})}, {"Component", "Box"},
-				{"Values", Json::MakeObject({{"Turn", turn}})}}),
+				{"Values", Json::MakeObject({{"Rotation", turn}})}}),
 			true);
 	}
 	if (!isOver)
@@ -884,7 +884,7 @@ void InterfacePanel::AcceptDrop()
 	{
 		if (const EntityId label = labelHere())
 			Do("Component.Set", Json::MakeObject({{"Entities", Json::MakeArray({label.ToText()})},
-									{"Component", "Label"}, {"Values", Json::MakeObject({{"Font", asset.ToText()}})}}));
+									{"Component", "Text"}, {"Values", Json::MakeObject({{"Font", asset.ToText()}})}}));
 	}
 	else if (isPrefab)
 		PutPrefab(asset, *sheet, OnSheet(*sheet, paper));

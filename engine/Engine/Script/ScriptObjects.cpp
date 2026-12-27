@@ -48,7 +48,7 @@ std::string Translate(std::string_view name)
 {
 	static constexpr std::array<std::pair<const char*, const char*>, 24> s_Words = {{{"Lerp", "Mix"}, {"Slerp", "Mix"},
 		{"Magnitude", "Length"}, {"Normalize", "Normalized"}, {"Unit", "Normalized"}, {"Translation", "Position"},
-		{"GetComponent", "entity.Body, by the component's name"}, {"AddComponent", "Add"}, {"Instantiate", "Copy"},
+		{"GetComponent", "entity.RigidBody, by the component's name"}, {"AddComponent", "Add"}, {"Instantiate", "Copy"},
 		{"Raycast", "CastRay"}, {"AddForce", "Force"}, {"AddImpulse", "Push"}, {"ApplyImpulse", "Push"},
 		{"ApplyForce", "Force"}, {"Delete", "Destroy"}, {"Clone", "Copy"}, {"GetKeyDown", "WasPressed"},
 		{"GetButtonDown", "WasPressed"}, {"GetKeyUp", "WasReleased"}, {"GetButtonUp", "WasReleased"},

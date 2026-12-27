@@ -68,7 +68,7 @@ void Describe(StructBuilder<SoundSource>& type)
 	type.Field("Start", &SoundSource::Start,
 		{.Note = "The start time in the sound, so that several torches do not crackle in sync", .Unit = "s", .Min = 0});
 	type.Field("Priority", &SoundSource::Priority,
-		{.Note = "If there are more sounds than the project's Audio.MostSounds, those with a lower priority are "
+		{.Note = "If there are more sounds than the project's Audio.MaxSounds, those with a lower priority are "
 				 "skipped first, then the quietest. Give music a higher one"});
 	type.Check(
 		[](const SoundSource& source) -> Result<void>
@@ -100,11 +100,12 @@ void Describe(StructBuilder<AudioSettings>& type)
 	type.Field("Volume", &AudioSettings::Volume, {.Note = "The overall volume. Scripts call it \"Master\"", .Min = 0});
 	type.Field("Groups", &AudioSettings::Groups,
 		{.Note = "The groups for SoundSource.Group, so that players can turn down the music separately, for example"});
-	type.Field("MostSounds", &AudioSettings::MostSounds,
+	type.Field("MaxSounds", &AudioSettings::MaxSounds,
 		{.Note = "The maximum number of sounds at the same time. If there are more, those with the lowest priority and "
 				 "then the quietest are silent until there is space; they continue silently",
 			.Min = 1,
-			.Max = 256});
+			.Max = 256,
+			.FormerName = "MostSounds"});
 	type.Check(
 		[](const AudioSettings& settings) -> Result<void>
 		{

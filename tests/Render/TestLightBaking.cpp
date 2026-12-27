@@ -87,7 +87,7 @@ TEST_CASE_FIXTURE(BakingFixture, "Light is baked beside the scene while the edit
 	Run("Entity.Rename", With(R"({"Entity": $1, "Name": "Other"})", {Box})); // Nothing stands still meanwhile.
 	Wait();
 	CHECK_EQ(BakedBy(Box), "Scenes/Hall Box.bakedlight");
-	CHECK_EQ(Get<GlobalIllumination>(Box).Mode, LightBounce::Live);
+	CHECK_EQ(Get<GlobalIllumination>(Box).Mode, LightBounce::RealTime);
 	CHECK_EQ(Steps(), steps + 2);
 	const Json read = Run("GlobalIllumination.Read", With(R"({"Entity": $1})", {Box}));
 	CHECK_EQ(read.Find("Baked")->Find("Probes")->AsInteger(), 6 * 3 * 6);

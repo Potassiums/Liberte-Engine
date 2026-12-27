@@ -1058,7 +1058,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
 	const uvec2 size(info.width, info.height);
 	const bool isPicture = view.Show == RenderShow::Picture, isWireframe = view.Show == RenderShow::Wireframe;
-	const PostEffects& effects = scene.Effects;
+	const PostProcessing& effects = scene.Effects;
 	const RenderCamera eye = AlignToPixels(view.Eye, size);
 	const float aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
 	m_Statistics = {};
@@ -1411,7 +1411,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.SunCount = static_cast<uint32_t>(suns.size());
 	frame.ShadowedSun = shadowedSun;
 	frame.ShadowDistance = shadowedSun < 0 ? 1 : suns[static_cast<size_t>(shadowedSun)]->ShadowDistance;
-	const float turn = day ? 0 : glm::radians(scene.Background.Turn);
+	const float turn = day ? 0 : glm::radians(scene.Background.Rotation);
 	frame.SkyTurnX = vec3(std::cos(turn), 0, -std::sin(turn));
 	frame.SkyTurnZ = vec3(std::sin(turn), 0, std::cos(turn));
 	frame.SkyLight = day ? day->Dimming : scene.Background.Intensity;

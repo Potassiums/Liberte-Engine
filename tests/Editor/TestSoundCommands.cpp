@@ -202,7 +202,7 @@ TEST_CASE_FIXTURE(SoundFixture, "The check says what is probably not as it was m
 	Put("Odd", R"({"SoundSource": {"Sound": $1, "Group": "Birds"}})", {"Step"});
 	for (int i = 0; i < 8; i++)
 		Put("Loud", R"({"SoundSource": {"Sound": $1, "IsInSpace": false, "Volume": 2}})", {"Hum"});
-	Run("Project.Set", R"({"Values": {"Audio.MostSounds": 4}})");
+	Run("Project.Set", R"({"Values": {"Audio.MaxSounds": 4}})");
 	check = Run("Sound.Check", R"({"Seconds": 0.5})");
 	CAPTURE(WriteJson(check));
 	CHECK(Warns(check, "several SoundListeners"));

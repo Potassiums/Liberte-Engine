@@ -34,11 +34,11 @@ constexpr AlignButton s_Aligns[] = {
 constexpr const char* s_Decided = "Its position is set by the row or column that it is in";
 
 // Those that change here.
-constexpr const char* s_Components[] = {"Box", "Stack", "Picture", "Label", "Canvas", "CanvasFolder"};
+constexpr const char* s_Components[] = {"Box", "Stack", "Image", "Text", "Canvas", "CanvasFolder"};
 
 constexpr std::string_view s_OfBox[] = {
-	"Anchor", "Position", "Size", "Left", "Top", "Right", "Bottom", "Fits", "Turn", "Opacity", "Clips"};
-constexpr std::string_view s_OfStack[] = {"Direction", "Gap", "Padding", "Align", "Spread", "PerLine"};
+	"Anchor", "Position", "Size", "Left", "Top", "Right", "Bottom", "SizeToContent", "Rotation", "Opacity", "Clips"};
+constexpr std::string_view s_OfStack[] = {"Direction", "Gap", "Padding", "Align", "Distribute", "PerLine"};
 constexpr std::string_view s_OfPicture[] = {"IsFilled", "Texture", "Fill", "Color", "Gradient", "SecondColor", "Radius",
 	"Border", "BorderColor", "BorderPlace", "Shadow", "ShadowOffset", "ShadowSpread", "ShadowColor", "InnerShadow",
 	"InnerShadowOffset", "InnerShadowColor"};
@@ -95,7 +95,7 @@ std::span<const std::string_view> InterfaceDetails::Drawn(std::string_view compo
 		(component == "CanvasFolder") != (m_Kind == Kind::Folder))
 		return {};
 	const std::span<const std::string_view> fields = FieldsOf(component);
-	return component == "Picture" && AreTexts() ? fields.first(s_OfBackground) : fields;
+	return component == "Image" && AreTexts() ? fields.first(s_OfBackground) : fields;
 }
 
 void InterfaceDetails::Update()
@@ -262,7 +262,7 @@ void InterfaceDetails::WrapText(Entity entity)
 	if (!label || label->Wraps)
 		return;
 	const EntityId id = Scene().IdOf(entity);
-	Set({&id, 1}, "Label", "Wraps", true);
+	Set({&id, 1}, "Text", "Wraps", true);
 }
 
 void InterfaceDetails::NumberOfAll(std::span<const EntityId> ids, const char* id, float width, NumberLook look,
@@ -498,7 +498,8 @@ void InterfaceDetails::DrawPlace(Rows& rows, bool isSize)
 					const BoxPlace& box = *m_Map->Find(world.Find(id));
 					vec2 numbers = isSize ? box.Size : box.Low;
 					// A text that is as wide as its words has to be broken into lines to be of another width.
-					if (isSize && axis == 0 && std::abs(numbers.x - value) > 0.005f && FitsWidth(box.Component->Fits))
+					if (isSize && axis == 0 && std::abs(numbers.x - value) > 0.005f &&
+						FitsWidth(box.Component->SizeToContent))
 						WrapText(world.Find(id));
 					numbers[axis] = value;
 					entities.Append(
@@ -517,8 +518,8 @@ void InterfaceDetails::DrawPosition(Rows& rows)
 	rows.Heading("Position");
 	DrawAlign(rows);
 	DrawPlace(rows, false);
-	NumberOf<Box>(ids, rows.Cell(0, 2), {"##turn", "Box", "Turn", "Rotation, clockwise"},
-		[](const Box& box) { return box.Turn; }, {.Step = 1, .Unit = "°", .Letter = "Rotate"});
+	NumberOf<Box>(ids, rows.Cell(0, 2), {"##turn", "Box", "Rotation", "Rotation, clockwise"},
+		[](const Box& box) { return box.Rotation; }, {.Step = 1, .Unit = "°", .Letter = "Rotate"});
 	rows.Next();
 }
 
@@ -530,8 +531,8 @@ void InterfaceDetails::DrawLayout(Rows& rows)
 	rows.Heading("Layout");
 	DrawPlace(rows, true);
 	ChoiceOf<Box>(ids, rows.Cell(0, 1),
-		{"##fits", "Box", "Fits", "Whether its size follows its text, or the contents of its row or column"},
-		&Box::Fits, fits);
+		{"##fits", "Box", "SizeToContent", "Whether its size follows its text, or the contents of its row or column"},
+		&Box::SizeToContent, fits);
 	rows.Next();
 	CheckOf<Box>(rows, ids, {"##clips", "Box", "Clips", "Hides whatever extends beyond its edges"}, &Box::Clips,
 		"Clip contents");

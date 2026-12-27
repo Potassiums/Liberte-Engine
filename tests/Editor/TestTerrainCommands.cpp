@@ -56,7 +56,7 @@ struct TerrainFixture : SessionFixture
 	}
 	std::shared_ptr<const Ground> GroundOf(const std::string& entity)
 	{
-		return Editor->Assets().Kept<GroundBook>().Find(Get<Terrain>(entity).Ground);
+		return Editor->Assets().Kept<GroundBook>().Find(Get<Terrain>(entity).TerrainData);
 	}
 	PlacedGround PlacedOf(const std::string& entity)
 	{
@@ -67,7 +67,7 @@ struct TerrainFixture : SessionFixture
 	}
 	std::filesystem::path FileOf(const std::string& entity)
 	{
-		return Game / PathFromUtf8(Editor->Assets().Find(Get<Terrain>(entity).Ground)->Path);
+		return Game / PathFromUtf8(Editor->Assets().Find(Get<Terrain>(entity).TerrainData)->Path);
 	}
 	// What Terrain.Read says about a place. Null beside the terrain.
 	Json PointAt(const std::string& entity, float x, float z)
@@ -162,7 +162,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain is made in one step, with a file th
 	CHECK_EQ(LastStep(), "Create terrain");
 	CHECK_EQ(StepCount(), 1);
 	CHECK_EQ(Tree(), "Terrain");
-	CHECK_EQ(Get<Terrain>(entity).Ground.ToText(), made.Find("Ground")->AsString());
+	CHECK_EQ(Get<Terrain>(entity).TerrainData.ToText(), made.Find("TerrainData")->AsString());
 	CHECK_EQ(Get<Terrain>(entity).Spacing, 0.5f);
 	CHECK_EQ(Get<Transform>(entity).Position, vec3(1, 2, 3));
 	CHECK(*GroundOf(entity) == Ground({4, 2}));
@@ -174,13 +174,14 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain is made in one step, with a file th
 	CHECK_EQ(Tree(), "");
 	CHECK_EQ(FileCount(), 1);
 	Run("Edit.Redo");
-	CHECK_EQ(Get<Terrain>(entity).Ground.ToText(), made.Find("Ground")->AsString());
+	CHECK_EQ(Get<Terrain>(entity).TerrainData.ToText(), made.Find("TerrainData")->AsString());
 
 	// Another one gets another file, or shows the same.
 	CHECK_EQ(Run("Terrain.Create", R"({"IsSolid": false})").Find("Path")->AsString(), "Terrains/Terrain 2.terrain");
 	CHECK_EQ(Run("Terrain.Create", R"({"IsSolid": false, "Path": "Land/Hills.terrain"})").Find("Path")->AsString(),
 		"Land/Hills.terrain");
-	const Json same = Do("Terrain.Create", R"({"IsSolid": false, "Ground": $1})", {made.Find("Ground")->AsString()});
+	const Json same =
+		Do("Terrain.Create", R"({"IsSolid": false, "TerrainData": $1})", {made.Find("TerrainData")->AsString()});
 	CHECK_EQ(same.Find("Path")->AsString(), "Terrains/Terrain.terrain");
 	CHECK_EQ(FileCount(), 2);
 
@@ -189,8 +190,8 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain is made in one step, with a file th
 	const std::string turned = Create("Turned");
 	Put(turned, {.Position = {10, 0, 0}, .Rotation = FromEulerDegrees({0, 90, 0})});
 	const Json other = Do("Terrain.Create",
-		R"({"IsSolid": false, "Ground": $1, "Spacing": 2, "Position": [100, 5, -40], "Parent": $2})",
-		{made.Find("Ground")->AsString(), turned});
+		R"({"IsSolid": false, "TerrainData": $1, "Spacing": 2, "Position": [100, 5, -40], "Parent": $2})",
+		{made.Find("TerrainData")->AsString(), turned});
 	const Bounds box = PlacedOf(other.Find("Entity")->AsString()).Box();
 	CHECK_LT(glm::length(box.Center() - vec3(100, 5, -40)), 1e-2f);
 	CHECK_LT(glm::length(box.HalfSize() - vec3(128, 0, 768)), 1e-2f);
@@ -218,7 +219,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "The Position of a new terrain is in the world
 
 TEST_CASE_FIXTURE(TerrainFixture, "What is wrong with a new terrain is said, and leaves no file behind")
 {
-	const std::string entity = MakeTerrain(), ground = Get<Terrain>(entity).Ground.ToText();
+	const std::string entity = MakeTerrain(), ground = Get<Terrain>(entity).TerrainData.ToText();
 	const auto refusal = [&](const std::string& arguments, const std::vector<std::string>& ids = {})
 	{ return Refusal("Terrain.Create", R"({"IsSolid": false, )" + arguments + "}", ids); };
 	CHECK_EQ(refusal(R"("Width": 500)"), "Width has to be a multiple of 128, such as 384 or 512, not 500");
@@ -227,8 +228,8 @@ TEST_CASE_FIXTURE(TerrainFixture, "What is wrong with a new terrain is said, and
 		"4096 x 512 cells of 10 m are 40960 m on a side, but the maximum is 32768");
 	CHECK_EQ(refusal(R"("Path": "Land.png")"), "Land.png: the name of a terrain file has to end in .terrain");
 	CHECK_EQ(refusal(R"("Path": "Terrains/Terrain.terrain")"), "Terrains/Terrain.terrain: already exists");
-	CHECK_EQ(refusal(R"("Path": "New.terrain", "Ground": $1)", {ground}),
-		"Path names a new file, and Ground an existing one: only one of them can be used");
+	CHECK_EQ(refusal(R"("Path": "New.terrain", "TerrainData": $1)", {ground}),
+		"Path names a new file, and TerrainData an existing one: only one of them can be used");
 	CHECK_EQ(refusal(R"("Parent": "0123456789abcdef")"), "there is no entity with the id 0123456789abcdef");
 	CHECK_EQ(FileCount(), 1);
 	CHECK_FALSE(std::filesystem::exists(Game / "New.terrain"));
@@ -329,7 +330,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "What a brush cannot do is said before anythin
 		"\"Empty\" has no Terrain. Terrain.Create creates an entity with one");
 	Do("Component.Add", R"({"Entities": [$1], "Component": "Terrain"})", {empty});
 	CHECK(Refusal("Terrain.Flatten", R"({"Entity": $1})", {empty})
-			.starts_with("the Terrain of \"Empty\" has no Ground."));
+			.starts_with("the Terrain of \"Empty\" has no TerrainData."));
 	Put(entity, {.Scale = {1, 0, 1}});
 	CHECK_EQ(Refusal("Terrain.Flatten", R"({"Entity": $1})", {entity}), "\"Terrain\" has a scale of 0");
 }
@@ -433,7 +434,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "Copies of a terrain change together until one
 	CHECK_EQ(HeightAt(first, 0, 0), 4);
 	Run("Edit.Undo");
 	Run("Edit.Undo");
-	CHECK_EQ(Get<Terrain>(second).Ground, Get<Terrain>(first).Ground);
+	CHECK_EQ(Get<Terrain>(second).TerrainData, Get<Terrain>(first).TerrainData);
 	CHECK_EQ(Do("Terrain.MakeUnique", R"({"Entity": $1, "Path": "Mine.terrain"})", {second}).Find("Path")->AsString(),
 		"Mine.terrain");
 }
@@ -661,8 +662,8 @@ TEST_CASE("A picture that is larger than a terrain can be keeps its form")
 
 TEST_CASE_FIXTURE(TerrainFixture, "A ground gets no larger than what fits into every terrain that shows it")
 {
-	const std::string entity = MakeTerrain(), ground = Get<Terrain>(entity).Ground.ToText();
-	Do("Terrain.Create", R"({"IsSolid": false, "Name": "Copy", "Spacing": 100, "Ground": $1})", {ground});
+	const std::string entity = MakeTerrain(), ground = Get<Terrain>(entity).TerrainData.ToText();
+	Do("Terrain.Create", R"({"IsSolid": false, "Name": "Copy", "Spacing": 100, "TerrainData": $1})", {ground});
 	REQUIRE(WriteFile(Game / "Long.raw", MakeRaw(
 											 385, 2, [](int x, int) { return static_cast<uint16_t>(x); }, false))
 			.IsOk());
@@ -685,8 +686,8 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 	const std::string entity = MakeTerrain(R"(, "Spacing": 0.5)");
 	Put(entity, {.Position = {100, 5, -20}, .Rotation = FromEulerDegrees({0, 30, 0}), .Scale = {2, 1, 2}});
 	const std::string copy = MakeTerrain(); // Another one with the same ground.
-	Do("Component.Set", R"({"Entities": [$1], "Component": "Terrain", "Values": {"Ground": $2}})",
-		{copy, Get<Terrain>(entity).Ground.ToText()});
+	Do("Component.Set", R"({"Entities": [$1], "Component": "Terrain", "Values": {"TerrainData": $2}})",
+		{copy, Get<Terrain>(entity).TerrainData.ToText()});
 	Do("Terrain.Generate", R"({"Entity": $1, "Height": 30, "Scale": 80})", {entity});
 	Do("Terrain.FillLayer", R"({"Entity": $1, "Layer": 3, "SlopeFrom": 25})", {entity});
 
@@ -742,7 +743,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 	CHECK_EQ(refusal(R"("South": 2147483520, "North": 2147483520)"), bounds);
 	CHECK_EQ(refusal(R"("West": 512, "East": -256)"), "nothing of the old terrain would be left");
 	const auto farAway = std::make_shared<const Ground>(before.WithOrigin({Ground::FarthestOrigin - 100, 0}));
-	Editor->Assets().Kept<GroundBook>().Put(Get<Terrain>(entity).Ground, farAway);
+	Editor->Assets().Kept<GroundBook>().Put(Get<Terrain>(entity).TerrainData, farAway);
 	CHECK_EQ(refusal(R"("West": 128)"), "the terrain would start more than 1000000 cells away from its entity");
 }
 

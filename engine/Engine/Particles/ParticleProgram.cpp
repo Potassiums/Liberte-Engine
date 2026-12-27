@@ -97,7 +97,7 @@ private:
 	{
 		PackedParticleInput out;
 		out.A = widen(value.Value);
-		out.B = widen(value.Most);
+		out.B = widen(value.Max);
 		out.How = {static_cast<uint32_t>(value.Kind), 0, isOneChance ? 1 : 0, 0};
 		if (value.Kind == ParticleValueKind::Parameter)
 		{
@@ -150,7 +150,7 @@ float LargestOf(const ParticleNumber& value, const ParticleParameters& parameter
 	case ParticleValueKind::Constant:
 		return value.Value;
 	case ParticleValueKind::Random:
-		return std::max(value.Value, value.Most);
+		return std::max(value.Value, value.Max);
 	case ParticleValueKind::Curve:
 		return value.Keys.empty() ? 1.0f : std::ranges::max_element(value.Keys, {}, &ParticleNumberKey::Value)->Value;
 	case ParticleValueKind::Parameter:
@@ -183,7 +183,7 @@ EmitterSchedule::EmitterSchedule(const ParticleEmitter& emitter, const ParticleP
 	else
 	{
 		const double level =
-			rate(wanted.Kind == ParticleValueKind::Random ? wanted.Value + (wanted.Most - wanted.Value) * chance
+			rate(wanted.Kind == ParticleValueKind::Random ? wanted.Value + (wanted.Max - wanted.Value) * chance
 														  : LargestOf(wanted, parameters));
 		m_Pieces = {{0, level, 0}, {m_Duration, level, level * m_Duration}};
 	}

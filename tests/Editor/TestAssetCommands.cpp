@@ -213,10 +213,10 @@ TEST_CASE_FIXTURE(AssetFixture, "Undoing leaves alone what another program wrote
 
 	// A group that is cancelled takes its files back as well.
 	Run("Edit.BeginGroup", R"({"Label": "Try"})");
-	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metalness": 1}})", {material}));
-	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metalness": 0.5}})", {material}));
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metallic": 1}})", {material}));
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metallic": 0.5}})", {material}));
 	Run("Edit.CancelGroup");
-	CHECK_EQ(LoadMaterialFile(Game / "A.material")->Metalness, 0);
+	CHECK_EQ(LoadMaterialFile(Game / "A.material")->Metallic, 0);
 }
 
 TEST_SUITE_END();

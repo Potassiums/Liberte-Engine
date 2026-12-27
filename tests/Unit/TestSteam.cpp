@@ -346,7 +346,7 @@ struct LobbyFixture : SteamFixture
 {
 	Lobby LobbyOf(const Person& host, LobbyData data)
 	{
-		return {.Address = host.Address, .Name = "Ann", .Members = 1, .Most = 4, .Data = std::move(data)};
+		return {.Address = host.Address, .Name = "Ann", .Members = 1, .Max = 4, .Data = std::move(data)};
 	}
 	// The answer of the last search, for which all of them are updated.
 	LobbyAnswer Ask(LobbyService& seeker, const LobbyGame& game, const LobbyData& where,

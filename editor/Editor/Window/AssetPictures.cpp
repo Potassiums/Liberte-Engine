@@ -570,7 +570,7 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 	const float yaw = std::atan2(eye.Position.x, eye.Position.z);
 	const quat around = glm::angleAxis(yaw, vec3(0, 1, 0)); // The light comes from behind the eye's left shoulder.
 	scene.Surroundings = m_Room;
-	scene.Background = {.Turn = glm::degrees(yaw), .IsVisible = false};
+	scene.Background = {.Rotation = glm::degrees(yaw), .IsVisible = false};
 	scene.Effects = {.Occlusion = 0.7f};
 	scene.Lights = {{.Kind = RenderLight::LightKind::Sun,
 						.Direction = around * -glm::normalize(vec3(-0.55f, 0.95f, 0.62f)),

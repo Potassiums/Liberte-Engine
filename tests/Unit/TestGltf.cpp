@@ -100,19 +100,19 @@ TEST_CASE("A glTF material is read with its textures")
 	REQUIRE(file.Problems.empty());
 	const auto material = file.Load<Material>("Tree");
 	CHECK_EQ(material->Mode, MaterialMode::Cutout);
-	CHECK_EQ(material->CutoutLevel, 0.25f);
+	CHECK_EQ(material->AlphaCutoff, 0.25f);
 	CHECK(material->IsTwoSided);
 	CHECK_EQ(material->Color, vec4(1, 0.5f, 0.25f, 1));
-	CHECK_EQ(material->Metalness, 0);
+	CHECK_EQ(material->Metallic, 0);
 	CHECK_EQ(material->Roughness, 0.75f);
 	CHECK_EQ(material->EmissionStrength, 5);
 	CHECK_EQ(material->Tiling, vec2(2, 3));
-	CHECK_EQ(material->Turn, doctest::Approx(90));
+	CHECK_EQ(material->Rotation, doctest::Approx(90));
 	CHECK(material->OcclusionOnSecondUv);
 	CHECK_EQ(material->ColorTexture, file.Find("Texture", "Bark"));
 	CHECK_EQ(material->OcclusionTexture, file.Find("Texture", "Bark 2"));
 	CHECK(file.Load<Material>("Tree 2")->IsUnlit);
-	CHECK_EQ(file.Load<Material>("Tree 2")->Metalness, 1); // What glTF says when a file says nothing.
+	CHECK_EQ(file.Load<Material>("Tree 2")->Metallic, 1); // What glTF says when a file says nothing.
 
 	const auto texture = file.Load<Texture>("Bark");
 	CHECK_EQ(texture->Picture.Pixels, image.Pixels);

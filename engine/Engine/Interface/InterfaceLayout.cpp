@@ -90,7 +90,10 @@ private:
 		Collect(entity, number, isLine, isNowShown);
 	}
 
-	static bool Fits(const Box& box, int axis) { return axis == 0 ? FitsWidth(box.Fits) : FitsHeight(box.Fits); }
+	static bool Fits(const Box& box, int axis)
+	{
+		return axis == 0 ? FitsWidth(box.SizeToContent) : FitsHeight(box.SizeToContent);
+	}
 
 	struct Lines // The children of a Stack.
 	{
@@ -211,11 +214,11 @@ private:
 		float at = begin, between = stack.Gap;
 		if (growing <= 0 || left <= 0)
 		{
-			if (stack.Spread == StackSpread::Middle)
+			if (stack.Distribute == StackSpread::Middle)
 				at += left / 2;
-			else if (stack.Spread == StackSpread::End)
+			else if (stack.Distribute == StackSpread::End)
 				at += left;
-			else if (stack.Spread == StackSpread::Apart && children.size() > 1 && left > 0)
+			else if (stack.Distribute == StackSpread::Apart && children.size() > 1 && left > 0)
 				between += left / float(children.size() - 1);
 		}
 		for (const uint32_t child : children)
@@ -275,9 +278,9 @@ std::vector<Top> FindTops(const World& world)
 
 FlatPlace TurnOf(const Box& box, vec2 low, vec2 size, float extraScale)
 {
-	const float angle = box.Turn * ToRadians;
+	const float angle = box.Rotation * ToRadians;
 	// Exactly upright when it is not turned, so that its edges can lie exactly on pixels.
-	const float sine = box.Turn == 0 ? 0 : std::sin(angle), cosine = box.Turn == 0 ? 1 : std::cos(angle);
+	const float sine = box.Rotation == 0 ? 0 : std::sin(angle), cosine = box.Rotation == 0 ? 1 : std::cos(angle);
 	const vec2 scale = box.Scale * extraScale;
 	FlatPlace place;
 	place.X = vec2(cosine, sine) * scale.x;

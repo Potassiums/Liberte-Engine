@@ -26,7 +26,7 @@ void Begin(World& world, SceneStart start)
 	world.Add<Camera>(camera, {.Kind = Projection::Orthographic, .Height = 10});
 	const Entity look = world.Create("Background");
 	world.Add<Sky>(look, {.Color = vec3(0.03f, 0.045f, 0.07f)});
-	world.Add<PostEffects>(look, {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
+	world.Add<PostProcessing>(look, {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 	world.Add<PhysicsRules>(world.Create("Physics"), {.IsFlat = true});
 }
 

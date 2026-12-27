@@ -41,7 +41,7 @@ struct Landed : Scripted // A game with a terrain "Land" and an entity "Thing", 
 	{
 		const Entity entity = Put(name, {});
 		*Scene.TryGet<Transform>(entity) = place;
-		Scene.Add(entity, Terrain{.Ground = ground, .Spacing = spacing});
+		Scene.Add(entity, Terrain{.TerrainData = ground, .Spacing = spacing});
 		return entity;
 	}
 	Json Ask(const std::string& line) { return Run(line, Thing); }
@@ -161,7 +161,7 @@ TEST_CASE("Digging takes only the blocks anew that it touches")
 	const Entity wide = stage.PutTerrain("Wide", stage.Make("Wide", Ground({4, 4})), {.Position = {0, 500, 0}});
 	stage.Play();
 	const std::shared_ptr<const Ground> before =
-		stage.Assets.Kept<GroundBook>().Find(stage.Scene.TryGet<Terrain>(wide)->Ground);
+		stage.Assets.Kept<GroundBook>().Find(stage.Scene.TryGet<Terrain>(wide)->TerrainData);
 	REQUIRE(before);
 	CHECK_TRUE("for i = 1, 50 do Terrain.Raise(Vec3(-192, 500, -192), 5, -0.1) end "
 			   "return math.abs(Terrain.HeightAt(Vec3(-192, 500, -192)) - 495) < 1e-2");

@@ -256,7 +256,7 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 			isOneWay &= doc.WayOf(ref) == firstWay;
 			isOneKind &= key.In == first.In && key.Out == first.In;
 			isOneEase &= key.Ease == first.Ease;
-			areEased &= IsEased(key.Way);
+			areEased &= IsEased(key.Interpolation);
 			sharesCurve |= !channels.insert(ref.On()).second;
 		}
 		const bool canChange = m_Desk.CanChange();

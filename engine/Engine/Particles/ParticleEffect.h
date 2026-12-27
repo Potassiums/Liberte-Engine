@@ -51,14 +51,14 @@ struct ParticleNumber
 {
 	ParticleValueKind Kind = ParticleValueKind::Constant;
 	float Value = 0;
-	float Most = 0;
+	float Max = 0;
 	std::vector<ParticleNumberKey> Keys;
 	std::string Parameter;
 
 	static ParticleNumber Always(float value) { return {.Value = value}; }
 	static ParticleNumber Between(float least, float most)
 	{
-		return {.Kind = ParticleValueKind::Random, .Value = least, .Most = most};
+		return {.Kind = ParticleValueKind::Random, .Value = least, .Max = most};
 	}
 	static ParticleNumber Along(std::vector<ParticleNumberKey> keys)
 	{
@@ -72,14 +72,14 @@ struct ParticleVector
 {
 	ParticleValueKind Kind = ParticleValueKind::Constant;
 	vec3 Value{0.0f};
-	vec3 Most{0.0f};
+	vec3 Max{0.0f};
 	std::vector<ParticleVectorKey> Keys;
 	std::string Parameter;
 
 	static ParticleVector Always(vec3 value) { return {.Value = value}; }
 	static ParticleVector Between(vec3 least, vec3 most)
 	{
-		return {.Kind = ParticleValueKind::Random, .Value = least, .Most = most};
+		return {.Kind = ParticleValueKind::Random, .Value = least, .Max = most};
 	}
 	bool operator==(const ParticleVector&) const = default;
 };
@@ -89,14 +89,14 @@ struct ParticleColor
 {
 	ParticleValueKind Kind = ParticleValueKind::Constant;
 	vec4 Value{1.0f};
-	vec4 Most{1.0f};
+	vec4 Max{1.0f};
 	std::vector<ParticleColorKey> Keys;
 	std::string Parameter;
 
 	static ParticleColor Always(vec4 value) { return {.Value = value}; }
 	static ParticleColor Between(vec4 least, vec4 most)
 	{
-		return {.Kind = ParticleValueKind::Random, .Value = least, .Most = most};
+		return {.Kind = ParticleValueKind::Random, .Value = least, .Max = most};
 	}
 	static ParticleColor Along(std::vector<ParticleColorKey> keys)
 	{
@@ -242,7 +242,7 @@ struct ParticleEmitter
 	ParticleNumber Rate = ParticleNumber::Always(20);
 	float RatePerMeter = 0;
 	std::vector<ParticleBurst> Bursts;
-	int MostParticles = 0;
+	int MaxParticles = 0;
 	std::vector<ParticleModule> Start;
 	std::vector<ParticleModule> Update;
 	ParticleLook Look;

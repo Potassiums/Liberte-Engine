@@ -23,9 +23,9 @@ is no box, everything looks exactly as it would without any. `DECISIONS.md`, 250
 
 ## With and without rays
 
-| | Mode `Live` | Mode `Baked` |
+| | Mode `RealTime` | Mode `Baked` |
 |---|---|---|
-| A card that traces rays | follows everything that happens | shows the file; without one it is `Live` |
+| A card that traces rays | follows everything that happens | shows the file; without one it is `RealTime` |
 | One that does not | shows the file; without one there is no such light | the same |
 
 A card traces rays if it has ray queries and acceleration structures (`RayTracing` in what `GraphicsDevice` says of itself).

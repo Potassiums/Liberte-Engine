@@ -24,9 +24,9 @@ void Describe(StructBuilder<Material>& type)
 	};
 	type.Name("Material");
 	type.Field("Mode", &Material::Mode,
-		{.Note = "Opaque; Cutout: parts with an opacity below CutoutLevel are invisible; Transparent: the background "
+		{.Note = "Opaque; Cutout: parts with an opacity below AlphaCutoff are invisible; Transparent: the background "
 				 "is visible through it, depending on the opacity"});
-	type.Field("CutoutLevel", &Material::CutoutLevel, share);
+	type.Field("AlphaCutoff", &Material::AlphaCutoff, {.Min = 0, .Max = 1, .FormerName = "CutoutLevel"});
 	type.Field("IsTwoSided", &Material::IsTwoSided, {.Note = "Whether it is also visible from behind"});
 	type.Field("IsUnlit", &Material::IsUnlit, {.Note = "Shows its color unchanged, without any lighting"});
 	type.Field("Shader", &Material::Shader,
@@ -36,7 +36,8 @@ void Describe(StructBuilder<Material>& type)
 	type.Field("Color", &Material::Color,
 		{.Note = "Linear, with the opacity last. Multiplied by the texture", .Min = 0, .Max = 1, .IsColor = true});
 	type.Field("ColorTexture", &Material::ColorTexture, texture("Color, with the opacity in its alpha channel"));
-	type.Field("Metalness", &Material::Metalness, noted(share, "0: not a metal; 1: metal. Multiplied by the texture"));
+	type.Field("Metallic", &Material::Metallic,
+		{.Note = "0: not a metal; 1: metal. Multiplied by the texture", .Min = 0, .Max = 1, .FormerName = "Metalness"});
 	type.Field("Roughness", &Material::Roughness,
 		noted(share, "0: smooth like a mirror; 1: matte. Multiplied by the texture"));
 	type.Field("MetalRoughTexture", &Material::MetalRoughTexture,
@@ -53,7 +54,8 @@ void Describe(StructBuilder<Material>& type)
 	type.Field("EmissionTexture", &Material::EmissionTexture, texture(""));
 	type.Field("Tiling", &Material::Tiling, {.Note = "How often the textures repeat"});
 	type.Field("Offset", &Material::Offset);
-	type.Field("Turn", &Material::Turn, {.Note = "The rotation of the textures, clockwise", .Unit = "degrees"});
+	type.Field("Rotation", &Material::Rotation,
+		{.Note = "The rotation of the textures, clockwise", .Unit = "degrees", .FormerName = "Turn"});
 }
 
 Result<Material> LoadMaterialFile(const std::filesystem::path& path, const FileSource* from)

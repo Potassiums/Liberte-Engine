@@ -65,7 +65,7 @@ public:
 	Talk(std::unique_ptr<Transport> transport, const std::string& name, bool isQuiet)
 		: m_Session(std::move(transport),
 			  // The first connection through the relays can take longer than later ones.
-			  {.Game = "engine.steam-talk", .Version = 1, .Name = name, .MostMembers = 2, .SecondsToJoin = 30}),
+			  {.Game = "engine.steam-talk", .Version = 1, .Name = name, .MaxMembers = 2, .SecondsToJoin = 30}),
 		  m_IsQuiet(isQuiet)
 	{
 	}

@@ -21,7 +21,7 @@ own code.
 ## To make something sound
 
 - **Files** in the project's folder are assets of the kind Sound, whatever their sample rate. More than two channels become two. A
-  sound is read whole and held in memory if it is short, and streamed if it is longer than 10 s; its `Reading` can say which. A
+  sound is read whole and held in memory if it is short, and streamed if it is longer than 10 s; its `LoadType` can say which. A
   streamed one costs next to no memory, a held one 192 KB for each second and channel.
 - **`Sound.Create`** makes such a file out of tones, for an agent that has none: each has a frequency it may glide away from, a shape
   (sine, triangle, square, saw, noise), a loudness, an attack and a release. That is enough for beeps, jumps, crashes and small
@@ -72,7 +72,7 @@ above and below.
 say so, or, without any, if its camera looks along -Z without perspective. `Near` and `Far` are then measured from the center
 of the picture. A game that wants no distance at all turns `IsInSpace` off.
 
-**Too many**: at most `Audio.MostSounds` (64) are heard at once. If there are more, those with the lower `Priority` are left out
+**Too many**: at most `Audio.MaxSounds` (64) are heard at once. If there are more, those with the lower `Priority` are left out
 first, and of equal ones the softest, so mostly the farthest. They continue unheard, and come back in the right place when there
 is space. One that is heard already counts as a quarter louder, or two equally loud ones would take turns. Sounds below -80 dB,
 and those beyond their `Far`, are not mixed and take nobody's place. Music needs a higher `Priority`.

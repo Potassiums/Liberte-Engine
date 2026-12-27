@@ -37,7 +37,7 @@ struct CreateArguments
 {
 	std::string Name = "Terrain";
 	std::string Path;
-	AssetId Ground;
+	AssetId TerrainData;
 	int Width = 512;
 	int Depth = 512;
 	float Spacing = 1;
@@ -52,7 +52,7 @@ void Describe(StructBuilder<CreateArguments>& type)
 	type.Field("Path", &CreateArguments::Path,
 		{.Note = "The path of its new file, relative to the project's folder. Empty: Terrains/Terrain.terrain, or the "
 				 "same with a number"});
-	type.Field("Ground", &CreateArguments::Ground,
+	type.Field("TerrainData", &CreateArguments::TerrainData,
 		{.Note = "Uses this one instead of creating a new file. Width and Depth are then ignored",
 			.AssetKind = Ground::s_AssetKind});
 	type.Field("Width", &CreateArguments::Width,
@@ -391,11 +391,12 @@ Result<PlacedGround> FindPlaced(Session& session, const World& world, Entity ent
 			std::format("\"{}\" has no Terrain. Terrain.Create creates an entity with one", world.NameOf(entity))};
 	if (!terrain->Dug)
 	{
-		if (!terrain->Ground)
-			return Error{std::format("the Terrain of \"{}\" has no Ground. Component.Set assigns a .terrain file, and "
-									 "Terrain.Create creates a new one",
-				world.NameOf(entity))};
-		if (const auto ground = session.Assets().Kept<GroundBook>().Load(terrain->Ground); !ground)
+		if (!terrain->TerrainData)
+			return Error{
+				std::format("the Terrain of \"{}\" has no TerrainData. Component.Set assigns a .terrain file, and "
+							"Terrain.Create creates a new one",
+					world.NameOf(entity))};
+		if (const auto ground = session.Assets().Kept<GroundBook>().Load(terrain->TerrainData); !ground)
 			return ground.GetError();
 	}
 	std::optional<PlacedGround> placed =
@@ -418,13 +419,13 @@ Result<Target> FindTarget(Session& session, const EditContext& edit, EntityId id
 	if (!entity)
 		return entity.GetError();
 	const Terrain* terrain = edit.Scene().TryGet<Terrain>(*entity);
-	if (terrain && terrain->Ground)
-		if (const Result<std::shared_ptr<const Ground>> ground = edit.ReadGround(terrain->Ground); !ground)
+	if (terrain && terrain->TerrainData)
+		if (const Result<std::shared_ptr<const Ground>> ground = edit.ReadGround(terrain->TerrainData); !ground)
 			return ground.GetError();
 	Result<PlacedGround> placed = FindPlaced(session, edit.Scene(), *entity);
 	if (!placed)
 		return placed.GetError();
-	return Target{*entity, terrain->Ground, placed.Take()};
+	return Target{*entity, terrain->TerrainData, placed.Take()};
 }
 
 Result<Json> Put(EditContext& edit, const Target& target, Ground changed)
@@ -457,7 +458,7 @@ Result<void> CheckSides(ivec2 cells, float spacing)
 Result<void> CheckAllSides(const World& world, const Target& target, ivec2 cells)
 {
 	for (const Entity entity : world.InOrder())
-		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->Ground == target.Id)
+		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->TerrainData == target.Id)
 			if (const Result<void> good = CheckSides(cells, terrain->Spacing); !good)
 				return entity == target.At ? good.GetError()
 										   : Error{std::format("\"{}\" uses the same terrain file: {}",
@@ -489,11 +490,11 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 	AssetDatabase& assets = edit.Assets();
 	ivec2 cells(arguments.Width, arguments.Depth);
 	vec2 middle(0); // Of the land, in cells from its entity.
-	if (arguments.Ground)
+	if (arguments.TerrainData)
 	{
 		if (!arguments.Path.empty())
-			return Error{"Path names a new file, and Ground an existing one: only one of them can be used"};
-		const Result<std::shared_ptr<const Ground>> ground = assets.Kept<GroundBook>().Load(arguments.Ground);
+			return Error{"Path names a new file, and TerrainData an existing one: only one of them can be used"};
+		const Result<std::shared_ptr<const Ground>> ground = assets.Kept<GroundBook>().Load(arguments.TerrainData);
 		if (!ground)
 			return ground.GetError();
 		cells = (*ground)->Cells();
@@ -533,7 +534,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 			return good.GetError();
 
 	// The file comes last: it stays, also if something after it goes wrong.
-	AssetId id = arguments.Ground;
+	AssetId id = arguments.TerrainData;
 	if (!id)
 	{
 		const Result<AssetId> made =
@@ -542,9 +543,9 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 			return made.GetError();
 		id = *made;
 	}
-	edit.SetComponent(*entity, Terrain{.Ground = id, .Spacing = arguments.Spacing});
+	edit.SetComponent(*entity, Terrain{.TerrainData = id, .Spacing = arguments.Spacing});
 	return Json::MakeObject(
-		{{"Entity", world.IdOf(*entity).ToText()}, {"Ground", id.ToText()}, {"Path", assets.Find(id)->Path}});
+		{{"Entity", world.IdOf(*entity).ToText()}, {"TerrainData", id.ToText()}, {"Path", assets.Find(id)->Path}});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -905,7 +906,7 @@ Result<Json> MakeOwn(Session& session, EditContext& edit, const MakeOwnArguments
 	if (!placed)
 		return placed.GetError();
 	Terrain terrain = *edit.Scene().TryGet<Terrain>(*entity);
-	const AssetEntry& old = *edit.Assets().Find(terrain.Ground);
+	const AssetEntry& old = *edit.Assets().Find(terrain.TerrainData);
 	const std::filesystem::path path = PathFromUtf8(old.Path);
 	const bool isInProject = !old.Path.empty() && old.Provider.empty();
 	const Result<AssetId> made =
@@ -913,9 +914,9 @@ Result<Json> MakeOwn(Session& session, EditContext& edit, const MakeOwnArguments
 			isInProject ? PathToUtf8(path.filename()) : old.Name + ".terrain", *placed->Cells);
 	if (!made)
 		return made.GetError();
-	terrain.Ground = *made;
+	terrain.TerrainData = *made;
 	edit.SetComponent(*entity, terrain);
-	return Json::MakeObject({{"Ground", made->ToText()}, {"Path", edit.Assets().Find(*made)->Path}});
+	return Json::MakeObject({{"TerrainData", made->ToText()}, {"Path", edit.Assets().Find(*made)->Path}});
 }
 
 // The place on a terrain that is nearest straight above or below, and which way is up there. No terrain that moves with
@@ -1005,9 +1006,9 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 
 	commands.AddEdit<CreateArguments>(
 		{"Terrain.Create", "Create terrain",
-			"Creates a flat terrain with a new .terrain file, covered with its first layer, and returns Entity, Ground "
-			"(the file as an asset) and Path. Its Position is at its center. Next: Terrain.Generate for hills, "
-			"Terrain.Sculpt, Terrain.FillLayer and Terrain.Paint. Undoing this does not delete the file."},
+			"Creates a flat terrain with a new .terrain file, covered with its first layer, and returns Entity, "
+			"TerrainData (the file as an asset) and Path. Its Position is at its center. Next: Terrain.Generate for "
+			"hills, Terrain.Sculpt, Terrain.FillLayer and Terrain.Paint. Undoing this does not delete the file."},
 		run(Create));
 	commands.AddEdit<SculptArguments>(
 		{"Terrain.Sculpt", "Sculpt terrain",

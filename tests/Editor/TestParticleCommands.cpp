@@ -75,11 +75,11 @@ TEST_CASE_FIXTURE(EffectFixture, "An effect is put together by commands, and eac
 	CHECK_EQ(Now().Emitters[1].Update[0].Kind, ParticleModuleKind::Vortex);
 
 	Run("Particles.SetModule", With(R"({"Effect": $1, "Emitter": "Fire", "In": "Update", "Index": 0,
-		"Values": {"Pull.Kind": "Random", "Pull.Value": 1, "Pull.Most": 2, "Strength.Value": 5}})",
+		"Values": {"Pull.Kind": "Random", "Pull.Value": 1, "Pull.Max": 2, "Strength.Value": 5}})",
 								   {Effect}));
 	// 5 is how it comes, so nothing is written about it.
 	CHECK_EQ(WriteJson(Now().Emitters[1].Update[0].Values, JsonStyle::Compact),
-		R"({"Pull":{"Kind":"Random","Value":1,"Most":2}})");
+		R"({"Pull":{"Kind":"Random","Value":1,"Max":2}})");
 	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Emitters[1].Rate.Value": 50, "ShownAt": 3}})", {Effect}));
 	CHECK_EQ(Now().Emitters[1].Rate.Value, 50);
 	for (int i = 0; i < 4; i++)

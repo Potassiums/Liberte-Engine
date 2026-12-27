@@ -5,7 +5,7 @@ namespace Engine
 
 void Describe(EnumBuilder<LightBounce>& type)
 {
-	type.Name("LightBounce").Value("Live", LightBounce::Live).Value("Baked", LightBounce::Baked);
+	type.Name("LightBounce").Value("RealTime", LightBounce::RealTime, "", "Live").Value("Baked", LightBounce::Baked);
 }
 
 void Describe(StructBuilder<GlobalIllumination>& type)
@@ -14,7 +14,7 @@ void Describe(StructBuilder<GlobalIllumination>& type)
 		.Note("Light that bounces off walls and floors, in a box around the entity. Inside the box it replaces the "
 			  "light of the sky, which then only reaches places that it has a way to");
 	type.Field("Mode", &GlobalIllumination::Mode,
-		{.Note = "Live: follows everything that moves, on graphics cards with ray tracing; other cards use Baked. "
+		{.Note = "RealTime: follows everything that moves, on graphics cards with ray tracing; other cards use Baked. "
 				 "Baked: does not change"});
 	type.Field("Size", &GlobalIllumination::Size,
 		{.Note = "The size of the box. It should include the surrounding walls",

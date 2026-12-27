@@ -52,14 +52,14 @@ struct LogArguments
 {
 	int64_t After = 0;
 	LogLevel Level = LogLevel::Info;
-	int Most = 200;
+	int Max = 200;
 };
 void Describe(StructBuilder<LogArguments>& type)
 {
 	type.Name("LogArguments");
 	type.Field("After", &LogArguments::After, {.Note = "The Last of an earlier answer: only newer lines", .Min = 0});
 	type.Field("Level", &LogArguments::Level, {.Note = "Only lines of at least this severity"});
-	type.Field("Most", &LogArguments::Most, {.Note = "The maximum number of lines to return", .Min = 1});
+	type.Field("Max", &LogArguments::Max, {.Note = "The maximum number of lines to return", .Min = 1});
 }
 
 Result<Json> ReadLog(const LogArguments& arguments)
@@ -71,7 +71,7 @@ Result<Json> ReadLog(const LogArguments& arguments)
 	{
 		if (entry.Level >= arguments.Level)
 		{
-			if (lines.AsArray().size() == static_cast<size_t>(arguments.Most))
+			if (lines.AsArray().size() == static_cast<size_t>(arguments.Max))
 			{
 				hasMore = true;
 				break;

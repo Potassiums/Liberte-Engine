@@ -507,7 +507,7 @@ local function Tell(what) Shared.Log = (Shared.Log or "") .. what .. "\n" end
 function Seeker:Create()
 	if self.Joins then self:Every(0.2, function() if Network.State() == "Idle" then self:Look() end end) return end
 	assert(Lobbies.Open("board", {}) ~= "")                        -- There is no session yet.
-	Tell(Network.Host("memory:hidden", { Name = "Ann", Most = 2 }))
+	Tell(Network.Host("memory:hidden", { Name = "Ann", Max = 2 }))
 	self.Code = Lobbies.MakeCode()
 	Tell("the code is " .. self.Code)
 	Tell(Lobbies.Open("board", { forbidden = "yes" }))
@@ -519,7 +519,7 @@ function Seeker:OnLobbies(lobbies, problem)
 	Tell("found " .. #lobbies .. problem)
 	local lobby = lobbies[1]
 	if lobby and Network.State() == "Idle" then
-		Tell(lobby.Name .. lobby.Members .. "/" .. lobby.Most .. lobby.Data.code)
+		Tell(lobby.Name .. lobby.Members .. "/" .. lobby.Max .. lobby.Data.code)
 		Tell(Network.Join(lobby.Address, { Name = "Ben" }))
 	elseif lobby then
 		Tell("now " .. lobby.Members)

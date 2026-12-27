@@ -31,8 +31,8 @@ inline bool IsOfMeshes(ColliderShape shape)
 	return shape == ColliderShape::Convex || shape == ColliderShape::Mesh;
 }
 
-// Makes an entity solid. It belongs to the Body on it or, if there is none, to that of the nearest entity above it, so
-// a body can be made up of several. Without any it is a part of the world that others bump into.
+// Makes an entity solid. It belongs to the RigidBody on it or, if there is none, to that of the nearest entity above
+// it, so a body can be made up of several. Without any it is a part of the world that others bump into.
 struct Collider
 {
 	ColliderShape Shape = ColliderShape::Box;
@@ -69,14 +69,14 @@ struct BodyPush // Something that moves a body in the next step.
 	bool Turns = false;   // Around an axis through its centre instead of along one.
 };
 
-struct Body
+struct RigidBody
 {
 	BodyKind Kind = BodyKind::Dynamic;
 	float Mass = 1;
 	float GravityScale = 1;
 	float Damping = 0.05f;
 	float AngularDamping = 0.05f;
-	bool CanTurn = true;
+	bool CanRotate = true;
 	bool ContinuousCollision = false;
 	vec3 Velocity{0.0f};
 	vec3 AngularVelocity{0.0f};
@@ -100,11 +100,11 @@ struct Body
 	// Around an axis: the length says how much, in kg m²/s.
 	void Turn(const vec3& impulse) { Pushes.push_back({.Amount = impulse, .Turns = true}); }
 };
-void Describe(StructBuilder<Body>& type);
+void Describe(StructBuilder<RigidBody>& type);
 
 // A figure that somebody steers: it walks on what is not too steep, climbs steps, slides along walls, rides on what
-// moves under it and never falls over. Its shape is that of the Collider beside it. It is no Body: who steers it sets
-// its Velocity, and what it does with that is all in here.
+// moves under it and never falls over. Its shape is that of the Collider beside it. It is no RigidBody: who steers it
+// sets its Velocity, and what it does with that is all in here.
 struct Character
 {
 	vec3 Velocity{0.0f};
@@ -178,18 +178,18 @@ enum class JointMotor : uint8_t
 };
 void Describe(EnumBuilder<JointMotor>& type);
 
-// Holds the Body on it, or that of the nearest entity above it, to another one or to the world. How the two stand when
-// the game begins is what its limits and its motor count from.
+// Holds the RigidBody on it, or that of the nearest entity above it, to another one or to the world. How the two stand
+// when the game begins is what its limits and its motor count from.
 struct Joint
 {
 	JointKind Kind = JointKind::Hinge;
-	EntityId Other;
+	EntityId ConnectedBody;
 	vec3 Position{0.0f};
 	vec3 Axis{0.0f, 1.0f, 0.0f};
-	vec3 OtherPosition{0.0f};
+	vec3 ConnectedAnchor{0.0f};
 	bool HasLimits = false;
-	float Least = 0;
-	float Most = 0;
+	float Min = 0;
+	float Max = 0;
 	float Frequency = 0;
 	float Damping = 0.5f;
 	JointMotor Motor = JointMotor::Off;
@@ -198,7 +198,7 @@ struct Joint
 	float Strength = 100;
 	float BreakForce = 0;
 	float BreakTorque = 0;
-	bool Collides = false;
+	bool EnableCollision = false;
 
 	// --- while a game is played; not saved ---
 	bool IsBroken = false; // Set to true it lets go, and set back to false it holds again as the two stand then.

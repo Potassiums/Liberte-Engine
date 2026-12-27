@@ -642,9 +642,9 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 			placed = place;
 			material->Tiling = place[0];
 			material->Offset = place[1];
-			material->Turn = turn;
+			material->Rotation = turn;
 		}
-		else if (*placed != place || material->Turn != turn)
+		else if (*placed != place || material->Rotation != turn)
 			Log::Warning("Assets",
 				"{}: the textures of the material '{}' have different transforms; all of them use that of the first",
 				PathToUtf8(m_Path.filename()), name);
@@ -659,7 +659,7 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 
 	material->Color = glm::clamp(Vector<4>(surface, "baseColorFactor", vec4(1)), 0.0f, 1.0f);
 	material->ColorTexture = texture(surface, "baseColorTexture", false);
-	material->Metalness = std::clamp(Real(surface, "metallicFactor", 1), 0.0f, 1.0f);
+	material->Metallic = std::clamp(Real(surface, "metallicFactor", 1), 0.0f, 1.0f);
 	material->Roughness = std::clamp(Real(surface, "roughnessFactor", 1), 0.0f, 1.0f);
 	material->MetalRoughTexture = texture(surface, "metallicRoughnessTexture", false);
 	material->NormalTexture = texture(json, "normalTexture", false);
@@ -677,7 +677,7 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 	material->Mode = mode == "MASK"    ? MaterialMode::Cutout
 					 : mode == "BLEND" ? MaterialMode::Transparent
 									   : MaterialMode::Opaque;
-	material->CutoutLevel = std::clamp(Real(json, "alphaCutoff", 0.5f), 0.0f, 1.0f);
+	material->AlphaCutoff = std::clamp(Real(json, "alphaCutoff", 0.5f), 0.0f, 1.0f);
 	material->IsTwoSided = Bool(json, "doubleSided", false);
 	material->IsUnlit = Extension(json, "KHR_materials_unlit").IsObject();
 	return material;

@@ -166,7 +166,7 @@ void InterfacePanel::DrawHint()
 		if (const Engine::Box* box = Scene().TryGet<Engine::Box>(Scene().Find(m_Changed[0].Id)))
 		{
 			const ImVec2 mouse = ImGui::GetIO().MousePos;
-			DrawTag({mouse.x, mouse.y + Pixels(28)}, std::format("{}°", NumberOfUnits(box->Turn)), s_Colors.Accent);
+			DrawTag({mouse.x, mouse.y + Pixels(28)}, std::format("{}°", NumberOfUnits(box->Rotation)), s_Colors.Accent);
 		}
 }
 

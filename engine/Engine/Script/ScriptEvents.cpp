@@ -49,7 +49,7 @@ void Describe(StructBuilder<ScriptLobby>& type)
 	type.Field("Address", &ScriptLobby::Address, {.Note = "For Network.Join"});
 	type.Field("Name", &ScriptLobby::Name, {.Note = "The host's name, as they entered it"});
 	type.Field("Members", &ScriptLobby::Members, {.Note = "The number of players, including the host"});
-	type.Field("Most", &ScriptLobby::Most, {.Note = "The maximum number of players"});
+	type.Field("Max", &ScriptLobby::Max, {.Note = "The maximum number of players", .FormerName = "Most"});
 	type.Field("Data", &ScriptLobby::Data, {.Note = "Its texts by name, as given to Lobbies.Open"});
 }
 
@@ -58,7 +58,7 @@ ScriptLobby Tellable(const Lobby& lobby)
 	Json data = Json::MakeObject();
 	for (const auto& [key, text] : lobby.Data)
 		data.Set(key, text);
-	return {lobby.Address, lobby.Name, lobby.Members, lobby.Most, std::move(data)};
+	return {lobby.Address, lobby.Name, lobby.Members, lobby.Max, std::move(data)};
 }
 
 void Describe(StructBuilder<ScriptFriend>& type)

@@ -164,7 +164,7 @@ public:
 			for (const SoundGroup& group : audio.Groups())
 				if (group.Name != s_MasterGroup)
 					m_Groups.push_back(group.Name);
-			m_MostSounds = audio.MostSounds();
+			m_MaxSounds = audio.MaxSounds();
 		}
 	}
 
@@ -264,8 +264,8 @@ private:
 			warnings.Append("There are several SoundListeners. Only the first one in the Outliner is used");
 		if (leftOut > 0)
 			warnings.Append(std::format("{} sounds were skipped at times: more than the {} allowed by the project's "
-										"Audio.MostSounds were playing",
-				leftOut, m_MostSounds));
+										"Audio.MaxSounds were playing",
+				leftOut, m_MaxSounds));
 		if (limit < 1)
 			warnings.Append(std::format("The mix was too loud, so everything was turned down by up to {:.1f} dB. Make "
 										"some sounds quieter, or lower the project's Audio.Volume for all of them",
@@ -287,7 +287,7 @@ private:
 	Json m_EarsName;
 	bool m_AreSeveralListeners = false;
 	size_t m_MostHeard = 0;
-	int m_MostSounds = 0;
+	int m_MaxSounds = 0;
 };
 
 } // namespace

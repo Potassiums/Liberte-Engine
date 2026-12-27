@@ -128,15 +128,18 @@ void Describe(StructBuilder<CurveKey>& type)
 	type.Name("CurveKey").Note("A key, as in [0.5, 12] or [0.5, 12, \"Curve\"]").Row();
 	type.Field("Seconds", &CurveKey::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});
 	type.Field("Value", &CurveKey::Value, {.IsRequired = true});
-	type.Field("Way", &CurveKey::Way, {.Note = "The interpolation to the next key"});
+	type.Field(
+		"Interpolation", &CurveKey::Interpolation, {.Note = "The interpolation to the next key", .FormerName = "Way"});
 	type.Field("In", &CurveKey::In, {.Note = "The type of the handle before the key; used if a Curve ends at it"});
-	type.Field("Out", &CurveKey::Out, {.Note = "The type of the handle after the key; used if its Way is Curve"});
+	type.Field(
+		"Out", &CurveKey::Out, {.Note = "The type of the handle after the key; used if its Interpolation is Curve"});
 	type.Field("InSeconds", &CurveKey::InSeconds,
 		{.Note = "The end of an Aligned or Free handle, relative to the key", .Unit = "s", .Max = 0});
 	type.Field("InValue", &CurveKey::InValue);
 	type.Field("OutSeconds", &CurveKey::OutSeconds, {.Unit = "s", .Min = 0});
 	type.Field("OutValue", &CurveKey::OutValue);
-	type.Field("Ease", &CurveKey::Ease, {.Note = "Only used if Way is one of the easings, Sinusoidal to Elastic"});
+	type.Field(
+		"Ease", &CurveKey::Ease, {.Note = "Only used if Interpolation is one of the easings, Sinusoidal to Elastic"});
 }
 
 void Describe(StructBuilder<CurvesXyz>& type)
@@ -289,15 +292,16 @@ float ValueFrom(const Curve& curve, int key, float seconds)
 		return curve.front().Value;
 	const size_t from = static_cast<size_t>(key);
 	const CurveKey& a = curve[from];
-	if (from + 1 == curve.size() || a.Way == KeyWay::Constant)
+	if (from + 1 == curve.size() || a.Interpolation == KeyWay::Constant)
 		return a.Value;
 	const CurveKey& b = curve[from + 1];
 	if (seconds <= a.Seconds)
 		return a.Value;
 	if (seconds >= b.Seconds)
 		return b.Value;
-	if (a.Way != KeyWay::Curve)
-		return glm::mix(a.Value, b.Value, Eased(a.Way, a.Ease, (seconds - a.Seconds) / (b.Seconds - a.Seconds)));
+	if (a.Interpolation != KeyWay::Curve)
+		return glm::mix(
+			a.Value, b.Value, Eased(a.Interpolation, a.Ease, (seconds - a.Seconds) / (b.Seconds - a.Seconds)));
 	const Arc arc = ArcFrom(curve, from);
 	return static_cast<float>(Along(arc, 1, ShareAt(arc, seconds)));
 }
@@ -309,8 +313,8 @@ bool IsTurn(const CurvesXyz& curves, const std::array<int, 3>& keys, float from,
 	{
 		const Curve& curve = curves[axis];
 		const size_t key = static_cast<size_t>(keys[static_cast<size_t>(axis)]);
-		if (keys[static_cast<size_t>(axis)] < 0 || key + 1 >= curve.size() || curve[key].Way != KeyWay::Turn ||
-			std::abs(curve[key].Seconds - from) >= SameKeySeconds ||
+		if (keys[static_cast<size_t>(axis)] < 0 || key + 1 >= curve.size() ||
+			curve[key].Interpolation != KeyWay::Turn || std::abs(curve[key].Seconds - from) >= SameKeySeconds ||
 			std::abs(curve[key + 1].Seconds - to) >= SameKeySeconds)
 			return false;
 	}
@@ -341,7 +345,7 @@ quat Turned(quat rest, vec3 degrees)
 template <class T>
 float PieceOf(const Curve& curve, size_t key)
 {
-	const KeyWay way = curve[key].Way;
+	const KeyWay way = curve[key].Interpolation;
 	if (way == KeyWay::Constant || (std::is_same_v<T, vec3> && way != KeyWay::Curve && !IsEased(way)))
 		return 1e9f;
 	const float whole = curve[key + 1].Seconds - curve[key].Seconds;
@@ -474,10 +478,10 @@ CurveKey& SetKey(Curve& curve, float seconds, float value)
 	CurveKey key{.Seconds = seconds, .Value = value};
 	if (!curve.empty())
 	{
-		key.Way = curve[next > 0 ? next - 1 : 0].Way;
+		key.Interpolation = curve[next > 0 ? next - 1 : 0].Interpolation;
 		key.Ease = curve[next > 0 ? next - 1 : 0].Ease;
 	}
-	if (next > 0 && next < curve.size() && key.Way == KeyWay::Curve &&
+	if (next > 0 && next < curve.size() && key.Interpolation == KeyWay::Curve &&
 		(IsByHand(curve[next - 1].Out) || IsByHand(curve[next].In)))
 	{
 		// Both halves of an arc are arcs again (de Casteljau).
@@ -513,13 +517,14 @@ void SetKey(
 		if (const Curve& curve = curves[one]; !curve.empty())
 			together =
 				together ||
-				curve[static_cast<size_t>(std::max(KeyBefore(curve, seconds + SameKeySeconds), 0))].Way == KeyWay::Turn;
+				curve[static_cast<size_t>(std::max(KeyBefore(curve, seconds + SameKeySeconds), 0))].Interpolation ==
+					KeyWay::Turn;
 	const vec3 values = ValuesAt(curves, seconds, vec3(0));
 	for (int one = 0; one < 3; one++)
 		if (one == axis || together)
 		{
 			CurveKey& key = SetKey(curves[one], seconds, one == axis ? value : values[one]);
-			key.Way = way.value_or(together ? KeyWay::Turn : key.Way);
+			key.Interpolation = way.value_or(together ? KeyWay::Turn : key.Interpolation);
 			key.Ease = ease.value_or(key.Ease);
 		}
 }
@@ -577,7 +582,7 @@ static CurvesXyz SplitPart(const AnimationChannel<T>& channel, Convert&& convert
 		else if (jumpsAfter(i)) // It moves up to a jump. A curve cannot have two values at one time.
 			seconds -= 2 * SameKeySeconds;
 		for (int axis = 0; axis < 3; axis++)
-			out[axis].push_back({.Seconds = std::max(seconds, 0.0f), .Value = last[axis], .Way = way});
+			out[axis].push_back({.Seconds = std::max(seconds, 0.0f), .Value = last[axis], .Interpolation = way});
 	}
 	return out;
 }

@@ -161,7 +161,7 @@ one; the Timeline does that by itself. `Animation.Read`, `Animation.SetKeys` and
   the user's own `Preferences`, as `LockedClips`, each with its project: a copy of the project has the same clips.
 - Positions are in meters from the joint above. Rotations are in degrees from the joint's rest pose, in its own axes, in the
   engine's order (Z, then X, then Y).
-- `Way` says how a curve continues from a key: `Linear`, `Constant`, `Curve` (Bézier with the handles) or `Turn`, which takes
+- `Interpolation` says how a curve continues from a key: `Linear`, `Constant`, `Curve` (Bézier with the handles) or `Turn`, which takes
   all three angles together the shortest way round. Clips from glTF come as `Turn`, so that they look exactly as before.
 - Seven more are eased, the weakest first: `Sinusoidal`, `Quadratic`, `Cubic`, `Quartic`, `Quintic`, `Exponential` and
   `Circular`; and `Back`, `Bounce` and `Elastic` overshoot, bounce or swing. `Ease` says at which end they are slow, or do

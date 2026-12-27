@@ -55,8 +55,8 @@ Entity ButtonOf(ScriptCall& call, LuaPart* self)
 void AddInterfaceApi(ApiBuilder& api)
 {
 	api.Table("Interface",
-		"The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, a Picture, a "
-		"Label or a Button, which are changed like any others: self.Entity.Label.Text = \"3\"");
+		"The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a "
+		"Text or a Button, which are changed like any others: self.Entity.Text.Text = \"3\"");
 	api.Function("Pixels", {}, "The size of the game's view.",
 		[](ScriptCall& call) { return call.Game().Interface().Pixels(); });
 	api.Function("SizeOf", {"entity"},

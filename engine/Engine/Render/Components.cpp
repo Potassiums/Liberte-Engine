@@ -76,8 +76,7 @@ void Describe(StructBuilder<DirectionalLight>& type)
 			.Max = 10000});
 	type.Field("Size", &DirectionalLight::Size,
 		{.Note = "Its width in the sky. The larger it is, the softer are shadows that are traced by rays (project "
-				 "setting "
-				 "Graphics)",
+				 "setting Graphics)",
 			.Unit = "degrees",
 			.Min = 0,
 			.Max = 90});
@@ -125,8 +124,8 @@ void Describe(StructBuilder<Sky>& type)
 	type.Field(
 		"Color", &Sky::Color, {.Note = "Linear. The color of a sky without a texture", .Min = 0, .IsColor = true});
 	type.Field("Intensity", &Sky::Intensity, {.Min = 0});
-	type.Field(
-		"Turn", &Sky::Turn, {.Note = "Around the vertical axis, counterclockwise from above", .Unit = "degrees"});
+	type.Field("Rotation", &Sky::Rotation,
+		{.Note = "Around the vertical axis, counterclockwise from above", .Unit = "degrees", .FormerName = "Turn"});
 	type.Field("IsVisible", &Sky::IsVisible, {.Note = "False: the sky only gives light and the background is black"});
 }
 
@@ -136,33 +135,35 @@ void Describe(EnumBuilder<Tonemapper>& type)
 	type.Value("None", Tonemapper::None);
 }
 
-void Describe(StructBuilder<PostEffects>& type)
+void Describe(StructBuilder<PostProcessing>& type)
 {
-	type.Name("PostEffects").Note("How light is turned into the final image. A scene only needs one");
-	type.Field("Exposure", &PostEffects::Exposure,
+	type.Name("PostProcessing")
+		.FormerName("PostEffects")
+		.Note("How light is turned into the final image. A scene only needs one");
+	type.Field("Exposure", &PostProcessing::Exposure,
 		{.Note = "Each step up is twice as bright. With AutoExposure: an offset to its result",
 			.Unit = "EV",
 			.Min = -30,
 			.Max = 30});
-	type.Field(
-		"AutoExposure", &PostEffects::AutoExposure, {.Note = "Adjusts to the brightness of the scene, as an eye does"});
-	type.Field("DarkestExposure", &PostEffects::DarkestExposure,
+	type.Field("AutoExposure", &PostProcessing::AutoExposure,
+		{.Note = "Adjusts to the brightness of the scene, as an eye does"});
+	type.Field("DarkestExposure", &PostProcessing::DarkestExposure,
 		{.Note = "The minimum for AutoExposure", .Unit = "EV", .Min = -30, .Max = 30});
-	type.Field("BrightestExposure", &PostEffects::BrightestExposure,
+	type.Field("BrightestExposure", &PostProcessing::BrightestExposure,
 		{.Note = "The maximum for AutoExposure", .Unit = "EV", .Min = -30, .Max = 30});
-	type.Field("AdaptationSpeed", &PostEffects::AdaptationSpeed,
+	type.Field("AdaptationSpeed", &PostProcessing::AdaptationSpeed,
 		{.Note = "How fast AutoExposure adjusts", .Unit = "per second", .Min = 0.01, .Max = 100});
-	type.Field("Tonemapper", &PostEffects::Tone,
+	type.Field("Tonemapper", &PostProcessing::Tone,
 		{.Note = "How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; "
 				 "Neutral: colors stay as they are; None: everything too bright is cut off"});
-	type.Field("Bloom", &PostEffects::Bloom, {.Note = "A glow around bright areas", .Min = 0, .Max = 1});
-	type.Field("Occlusion", &PostEffects::Occlusion,
+	type.Field("Bloom", &PostProcessing::Bloom, {.Note = "A glow around bright areas", .Min = 0, .Max = 1});
+	type.Field("Occlusion", &PostProcessing::Occlusion,
 		{.Note = "The strength of shading in corners and where objects touch. 0: none", .Min = 0, .Max = 1});
-	type.Field("OcclusionRadius", &PostEffects::OcclusionRadius,
+	type.Field("OcclusionRadius", &PostProcessing::OcclusionRadius,
 		{.Note = "The maximum distance between surfaces for this shading", .Unit = "m", .Min = 0.01, .Max = 20});
-	type.Field("AntiAliasing", &PostEffects::AntiAliasing, {.Note = "Smooths jagged edges"});
+	type.Field("AntiAliasing", &PostProcessing::AntiAliasing, {.Note = "Smooths jagged edges"});
 	type.Check(
-		[](const PostEffects& effects) -> Result<void>
+		[](const PostProcessing& effects) -> Result<void>
 		{
 			if (effects.DarkestExposure > effects.BrightestExposure)
 				return Error{"DarkestExposure cannot be higher than BrightestExposure"};
@@ -186,7 +187,7 @@ void AddRenderComponents(ComponentRegistry& components)
 	Add<SpotLight>(components);
 	Add<Sky>(components);
 	Add<GlobalIllumination>(components);
-	Add<PostEffects>(components);
+	Add<PostProcessing>(components);
 	Add<SpriteRenderer>(components);
 	Add<TileMap>(components);
 }

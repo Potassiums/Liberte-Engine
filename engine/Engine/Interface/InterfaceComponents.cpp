@@ -164,8 +164,8 @@ void Describe(EnumBuilder<BoxFit>& type)
 {
 	type.Name("BoxFit");
 	type.Value("Nothing", BoxFit::Nothing, "Uses its Size");
-	type.Value("Width", BoxFit::Width, "As wide as its Label or its Stack");
-	type.Value("Height", BoxFit::Height, "As high as its Label or its Stack");
+	type.Value("Width", BoxFit::Width, "As wide as its Text or its Stack");
+	type.Value("Height", BoxFit::Height, "As high as its Text or its Stack");
 	type.Value("Both", BoxFit::Both);
 }
 
@@ -180,15 +180,17 @@ void Describe(StructBuilder<Box>& type)
 		{.Note = "The offset of its own corner, edge or center with that name from the anchor, to the right and down. "
 				 "Ignored in a direction in which it is stretched"});
 	type.Field("Size", &Box::Size,
-		{.Note = "Ignored in a direction in which it is stretched, or that Fits controls", .Min = 0});
+		{.Note = "Ignored in a direction in which it is stretched, or that SizeToContent controls", .Min = 0});
 	type.Field("Left", &Box::Left, {.Note = "The distance to this edge", .GoesWith = Wide});
 	type.Field("Top", &Box::Top, {.Note = "The distance to this edge", .GoesWith = High});
 	type.Field("Right", &Box::Right, {.Note = "The distance to this edge", .GoesWith = Wide});
 	type.Field("Bottom", &Box::Bottom, {.Note = "The distance to this edge", .GoesWith = High});
-	type.Field("Fits", &Box::Fits, {.Note = "Whether it takes the size of its contents: its Label or its Stack"});
+	type.Field("SizeToContent", &Box::SizeToContent,
+		{.Note = "Whether it takes the size of its contents: its Text or its Stack", .FormerName = "Fits"});
 	type.Field("Grow", &Box::Grow,
 		{.Note = "In a Stack: its share of the remaining space. Two with 1 get half each", .Min = 0});
-	type.Field("Turn", &Box::Turn, {.Note = "Clockwise, around its Pivot, including its contents", .Unit = "degrees"});
+	type.Field("Rotation", &Box::Rotation,
+		{.Note = "Clockwise, around its Pivot, including its contents", .Unit = "degrees", .FormerName = "Turn"});
 	type.Field("Scale", &Box::Scale,
 		{.Note = "Around its Pivot, including its contents. Its place in a Stack stays the same"});
 	type.Field("Pivot", &Box::Pivot, {.Note = "The center of rotation and scaling: 0, 0 is the top left corner"});
@@ -229,8 +231,8 @@ void Describe(StructBuilder<Stack>& type)
 	type.Field(
 		"Padding", &Stack::Padding, {.Note = "The space between them and the edges: left and right, top and bottom"});
 	type.Field("Align", &Stack::Align, {.Note = "Their alignment across the direction"});
-	type.Field(
-		"Spread", &Stack::Spread, {.Note = "Their distribution along the direction if there is space left over"});
+	type.Field("Distribute", &Stack::Distribute,
+		{.Note = "Their distribution along the direction if there is space left over", .FormerName = "Spread"});
 	type.Field("PerLine", &Stack::PerLine,
 		{.Note = "The number of items in a line. 0: all in one line", .Min = 0, .Max = 1000});
 }
@@ -260,7 +262,7 @@ void Describe(EnumBuilder<PictureBorder>& type)
 
 void Describe(StructBuilder<Picture>& type)
 {
-	type.Name("Picture").Note(
+	type.Name("Image").FormerName("Picture").Note(
 		"Fills its Box: with a texture or one of its frames, or without a texture with a plain color, which makes "
 		"panels, bars and buttons together with Radius, Border, Gradient and Shadow");
 	type.Field("IsFilled", &Picture::IsFilled,
@@ -318,7 +320,7 @@ void Describe(EnumBuilder<TextPlace>& type)
 
 void Describe(StructBuilder<Label>& type)
 {
-	type.Name("Label").Note("Writes a text into its Box, over its Picture if it has one");
+	type.Name("Text").FormerName("Label").Note("Writes a text into its Box, over its Image if it has one");
 	type.Field("Text", &Label::Text);
 	type.Field("Font", &Label::Font, {.Note = "None: Inter, the built-in font", .AssetKind = "Font"});
 	type.Field("Size", &Label::Size, {.Note = "The font size", .Min = 1, .Max = 2000});
@@ -345,7 +347,7 @@ void Describe(StructBuilder<Button>& type)
 	type.Name("Button").Note(
 		"Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. "
 		"Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its "
-		"Picture and its contents, such as a Label, which are multiplied by the colors here");
+		"Image and its contents, such as a Text, which are multiplied by the colors here");
 	type.Field("IsEnabled", &Button::IsEnabled);
 	type.Field("SelectedFirst", &Button::SelectedFirst,
 		{.Note = "In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad. If "
@@ -360,7 +362,7 @@ void Describe(StructBuilder<Button>& type)
 		{.Note = "Its scale while it is selected", .Min = 0, .Max = 10, .FormerName = "ChosenScale"});
 	type.Field("PressedScale", &Button::PressedScale, {.Note = "Its scale while it is held down", .Min = 0, .Max = 10});
 	type.Field("HighlightedFrame", &Button::HighlightedFrame,
-		{.Note = "Another frame of its Picture for this state. -1: the same", .Min = -1, .FormerName = "ChosenFrame"});
+		{.Note = "Another frame of its Image for this state. -1: the same", .Min = -1, .FormerName = "ChosenFrame"});
 	type.Field("PressedFrame", &Button::PressedFrame, {.Min = -1});
 	type.Field("DisabledFrame", &Button::DisabledFrame, {.Min = -1});
 	type.Field("FadeSeconds", &Button::FadeSeconds,

@@ -21,7 +21,7 @@ static void Describe(StructBuilder<ScriptHit>& type)
 {
 	type.Name("Hit").Note("The result of a physics query");
 	type.Field("Entity", &ScriptHit::Entity,
-		{.Note = "The entity with the Body or the Character; if there is neither, the one with the Collider"});
+		{.Note = "The entity with the RigidBody or the Character; if there is neither, the one with the Collider"});
 	type.Field("Part", &ScriptHit::Part, {.Note = "The entity with the Collider"});
 	type.Field("Position", &ScriptHit::Position, {.Note = "The position of the hit, in the world"});
 	type.Field("Normal", &ScriptHit::Normal, {.Note = "The normal of the surface, toward the origin of the query"});

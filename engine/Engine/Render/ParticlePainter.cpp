@@ -183,11 +183,11 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 	const double most = static_cast<double>(schedule.MostWithin(life + s_ParticleTick)) +
 						static_cast<double>(emitter.RatePerMeter) * s_LikelySpeed * life;
 	const uint32_t wanted =
-		emitter.MostParticles > 0
-			? static_cast<uint32_t>(emitter.MostParticles)
+		emitter.MaxParticles > 0
+			? static_cast<uint32_t>(emitter.MaxParticles)
 			: (static_cast<uint32_t>(std::clamp(most, 1.0, double(ParticleEmitter::s_MostParticles))) + 63) / 64 * 64;
 	state.LastUse = m_Picture;
-	if (!MakeRoom(state, wanted, emitter.MostParticles > 0, !beginsAnew))
+	if (!MakeRoom(state, wanted, emitter.MaxParticles > 0, !beginsAnew))
 		return;
 	if (beginsAnew)
 	{

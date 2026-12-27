@@ -76,7 +76,7 @@
 					"Texture": null,
 					"Color": [0.3, 0.4, 0.6],
 					"Intensity": 1,
-					"Turn": 0,
+					"Rotation": 0,
 					"IsVisible": true
 				},
 				"Transform": {

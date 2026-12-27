@@ -54,9 +54,9 @@ function Screens:Draw() -- Another way, as a player may choose in a menu, and th
 end
 
 function Screens:Change()
-	self.Health.Picture.FillAmount = 0.4
+	self.Health.Image.FillAmount = 0.4
 	for i = 1, 3 do
-		self.Words.Label.Text = i .. " of 3"
+		self.Words.Text.Text = i .. " of 3"
 		Wait(0.1)
 	end
 end

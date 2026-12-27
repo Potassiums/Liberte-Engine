@@ -77,6 +77,9 @@ TEST_CASE("Names in the code are written as people read them")
 	CHECK(Ui::WordsOf("UVRect") == "UV Rect");
 	CHECK(Ui::WordsOf("GroundColor") == "Ground Color");
 	CHECK(Ui::WordsOf("Layer12") == "Layer 12");
+	CHECK(Ui::WordsOf("RigidBody") == "Rigid Body");
+	CHECK(Ui::WordsOf("RealTime") == "Real-Time"); // Some are written by hand.
+	CHECK(Ui::WordsOf("SizeToContent") == "Size to Content");
 	CHECK(Ui::WordsOf("example.buoys/BigWave") == "Big Wave");
 	CHECK(Ui::WordsOf("example.buoys/Waves[Low/high].Height") == "Waves[ Low/high]. Height"); // Named by a user.
 	const std::vector<std::string_view> kinds = {

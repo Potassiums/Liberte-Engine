@@ -7,7 +7,7 @@ What is solid, what moves by itself, and what a figure that somebody controls ca
 
 | | Where | |
 |---|---|---|
-| `Collider`, `Body`, `Character`, `Joint`, `PhysicsRules` | `Physics/PhysicsComponents.h` | The components |
+| `Collider`, `RigidBody`, `Character`, `Joint`, `PhysicsRules` | `Physics/PhysicsComponents.h` | The components |
 | `CollisionLayer` | the same | What passes through what: a list in the project's settings |
 | `PhysicsWorld` | `Physics/PhysicsWorld.h` | Moves everything, one step at a time. The only part that knows Jolt's world |
 | `PhysicsJoints` | `Physics/PhysicsJoints.h` | Its part that holds bodies together |
@@ -24,8 +24,8 @@ What is solid, what moves by itself, and what a figure that somebody controls ca
 ## To make something solid
 
 - **A `Collider` alone** is a part of the world that others bump into: ground, walls.
-- **With a `Body`** beside it or above it in the tree it is moved: `Dynamic` by what pulls and hits it, `Kinematic` only by its
-  velocity or by whoever changes its place, and nothing stops it (an elevator). Several colliders below one `Body` move as one.
+- **With a `RigidBody`** beside it or above it in the tree it is moved: `Dynamic` by what pulls and hits it, `Kinematic` only by its
+  velocity or by whoever changes its place, and nothing stops it (an elevator). Several colliders below one `RigidBody` move as one.
 - **A `Character`** beside a Box, Sphere or Capsule is a figure that is controlled: it walks, climbs steps and slopes, slides
   along walls, rides on elevators, pushes what is light and never falls over.
 - **`PhysicsRules`** sets gravity for the whole scene, and whether it is flat.
@@ -35,7 +35,7 @@ An agent does it with `Component.Add`, then `Collider.Fit`, which gives a collid
 platform is solid, blue are the joints. `Physics.CastRay` and `Physics.Overlap` tell what is where, also without playing.
 
 A game's code works through the components as well. It changes a `Transform` to put something elsewhere, a `Velocity` to send it
-off, calls `Body::Push` or `Force`, and after the step reads there what became of it. Physics is the last system of a step, so what
+off, calls `RigidBody::Push` or `Force`, and after the step reads there what became of it. Physics is the last system of a step, so what
 the others set has its effect at once.
 
 ## Colliders from meshes
@@ -51,7 +51,7 @@ A box, a ball or a capsule costs less than either, so `Collider.Fit` prefers tho
   own. So a model placed from a file with many parts becomes solid by one collider on its topmost entity. Or it is the one that
   `Collider.Mesh` names, to let a simple one stand in for a detailed one; an entity that shows nothing can have it too.
 - **`Collider.Fit` with `EachPart`** gives every part of a model a collider of its own. That is the way to make a table that falls:
-  a `Body` on the model and a `Convex` on each leg. Nothing here cuts one mesh into several hulls by itself: that takes
+  a `RigidBody` on the model and a `Convex` on each leg. Nothing here cuts one mesh into several hulls by itself: that takes
   another library.
 - **Triangles cannot fall.** A `Dynamic` body with a `Mesh` does nothing, and the log and `Collider.Fit` say what would be right.
   Two objects made of triangles pass through each other, for example a `Kinematic` one through the level.
@@ -101,7 +101,7 @@ the block is there. All flat blocks share one.
 
 ## Joints
 
-A `Joint` holds the `Body` of its entity to another one, or to the world when it has no `Other`.
+A `Joint` holds the `RigidBody` of its entity to another one, or to the world when it has no `ConnectedBody`.
 
 | Kind | Holds | For |
 |---|---|---|
@@ -121,7 +121,7 @@ A `Joint` holds the `Body` of its entity to another one, or to the world when it
 - **It breaks** when it holds more than `BreakForce` or `BreakTorque`. `Breaks()` lists those of the last step, as `Touches()` does the
   touches. A script can break one by setting `IsBroken`, and repair it by clearing that; then the pose of the two at that
   moment is the new 0. When what it is held to is destroyed, it breaks as well.
-- **The two bodies that it holds pass through each other**, as a door has to with its frame, unless `Collides` is set.
+- **The two bodies that it holds pass through each other**, as a door has to with its frame, unless `EnableCollision` is set.
 - **In a flat scene** a `Hinge` and a `Ball` turn around Z, and a `Slider` needs an `Axis` in the plane.
 - One that holds nothing, because it has no body, no dynamic one or nothing at the other end, is reported once in the log and
   drawn in red, and `Physics.Read` tells its `Problem`.

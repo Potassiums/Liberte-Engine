@@ -53,7 +53,7 @@ bool IsShown(const World& world, AssetId ground)
 		[&](const World::OutlineEntry& entry)
 		{
 			const Terrain* terrain = world.TryGet<Terrain>(entry.At);
-			return terrain && terrain->Ground == ground;
+			return terrain && terrain->TerrainData == ground;
 		});
 }
 
@@ -369,7 +369,7 @@ std::string TerrainTools::WhatIsMissing() const
 			continue;
 		const Entity entity = world.Find(id);
 		const Result<std::shared_ptr<const Ground>> ground =
-			session.Assets().Kept<GroundBook>().Load(world.TryGet<Terrain>(entity)->Ground);
+			session.Assets().Kept<GroundBook>().Load(world.TryGet<Terrain>(entity)->TerrainData);
 		first = std::format("\"{}\" cannot be edited: {}", world.NameOf(entity),
 			ground ? "its scale is 0" : ground.GetError().Describe());
 	}
@@ -652,7 +652,7 @@ EntityId TerrainTools::Make(const char* label, vec3 place, AssetId ground)
 	Json arguments = Json::MakeObject({{"Name", FreeName(session.Scene(), given ? given->Name : "Terrain")},
 		{"Position", ToJson(middle)}, {"Parent", ToJson(m_Workspace.PlaceOfNew({}).Parent)}});
 	if (const AssetId used = ground ? ground : GroundToUseAgain())
-		arguments.Set("Ground", ToJson(used));
+		arguments.Set("TerrainData", ToJson(used));
 	else
 	{
 		arguments.Set("Width", int(NewWidth));
@@ -666,7 +666,7 @@ EntityId TerrainTools::Make(const char* label, vec3 place, AssetId ground)
 	m_Terrain = *id;
 	m_Workspace.Select({*id});
 	if (const std::optional<PlacedGround> made = PlacedNow(*id); made && !ground)
-		m_Made = MadeGround{session.Scene().TryGet<Terrain>(session.Scene().Find(*id))->Ground, made->Cells,
+		m_Made = MadeGround{session.Scene().TryGet<Terrain>(session.Scene().Find(*id))->TerrainData, made->Cells,
 			session.GetHistory().StateAt(0)};
 	return *id;
 }

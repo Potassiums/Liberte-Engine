@@ -67,7 +67,7 @@ struct CurveKey
 {
 	float Seconds = 0;
 	float Value = 0;
-	KeyWay Way = KeyWay::Linear;
+	KeyWay Interpolation = KeyWay::Linear;
 	HandleKind In = HandleKind::AutoClamped;
 	HandleKind Out = HandleKind::AutoClamped;
 	// Where the handles end, from the key; only of those that are laid by hand (Aligned and Free).

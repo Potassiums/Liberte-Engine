@@ -248,7 +248,7 @@ void SimpleLighting::DrawBounces()
 		LightBounce mode = box->Mode;
 		if (m_Rows.Choice("Light", mode, modes, {.Standard = 0.0}))
 			Change({.IsChanged = true, .IsDone = true},
-				Json::MakeObject({{"Mode", mode == LightBounce::Live ? "Live" : "Baked"}}));
+				Json::MakeObject({{"Mode", mode == LightBounce::RealTime ? "RealTime" : "Baked"}}));
 		Number("Brightness", "Intensity", box->Intensity, {.Low = 0, .High = 4, .Standard = 1.0});
 		Number("Spacing", "Spacing", box->Spacing,
 			{.Low = 0.25,
@@ -263,7 +263,7 @@ void SimpleLighting::DrawBounces()
 
 void SimpleLighting::DrawPicture()
 {
-	const PostEffects* effects = Find<PostEffects>("PostEffects");
+	const PostProcessing* effects = Find<PostProcessing>("PostProcessing");
 	if (!effects)
 		return;
 	ImGui::PushID("Image");

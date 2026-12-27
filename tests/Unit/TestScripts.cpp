@@ -428,7 +428,7 @@ return Coin
 local Thing = {}
 function Thing:Update()
 	if Game.Step() ~= 1 then return end
-	local coin = World.Create("Coin", { Transform = { Position = Vec3(1, 2, 3) }, Body = { Mass = 2 } }, self.Entity)
+	local coin = World.Create("Coin", { Transform = { Position = Vec3(1, 2, 3) }, RigidBody = { Mass = 2 } }, self.Entity)
 	local script = coin:AddScript("Scripts/Coin.lua", { Worth = 5 })
 	self.Ready = script.IsReady
 	self.Worth = script.Worth
@@ -448,7 +448,7 @@ return Thing
 		CHECK_EQ(stage.Run("self.Coin.Parent == self.Entity", thing), Json(true));
 		CHECK_EQ(stage.Run("self.Copy ~= self.Coin", thing), Json(true));
 		CHECK_EQ(stage.Run("self.Copy:Script('Coin').Worth", thing), Json(5));
-		CHECK_EQ(stage.Run("self.Copy.Body.Mass", thing), Json(2));
+		CHECK_EQ(stage.Run("self.Copy.RigidBody.Mass", thing), Json(2));
 		CHECK_EQ(stage.Run("#World.FindAll('Co*')", thing), Json(2));
 		CHECK_CONTAINS(
 			stage.Refuse("self.Coin:AddScript('Scripts/Coin.lua', { Worht = 5 })", thing), "Did you mean 'Worth'?");
@@ -549,7 +549,7 @@ return Feeler
 	const Entity ball = stage.Put("Ball", {{.Script = script}});
 	stage.Scene.TryGet<Transform>(ball)->Position = {0, 3, 0};
 	stage.Scene.Add(ball, Collider{.Shape = ColliderShape::Sphere});
-	stage.Scene.Add(ball, Body{});
+	stage.Scene.Add(ball, RigidBody{});
 	const Entity floor = stage.Put("Floor", {{.Script = script}});
 	stage.Scene.TryGet<Transform>(floor)->Position = {0, -0.5f, 0};
 	stage.Scene.Add(floor, Collider{.Size = {10, 1, 10}});

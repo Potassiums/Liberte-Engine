@@ -352,7 +352,8 @@ TEST_CASE_FIXTURE(ViewFixture, "The ground of a terrain is hit from above, frame
 			Ground({2, 1}).WithHeights({130, 0}, {200, 128}, [](ivec2 corner, float) { return corner.x - 130.0f; })));
 	REQUIRE(land);
 	const std::string terrain = Run("Entity.Create",
-		With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, 5, 0]}, "Terrain": {"Ground": $1}}})",
+		With(
+			R"({"Name": "Land", "Components": {"Transform": {"Position": [0, 5, 0]}, "Terrain": {"TerrainData": $1}}})",
 			{land->ToText()}))
 									.Find("Entity")
 									->AsString();
@@ -406,7 +407,7 @@ TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is 
 	{
 		CAPTURE(place);
 		const std::string terrain = Run("Entity.Create",
-			std::format(R"({{"Name": "Land", "Components": {{"Transform": {}, "Terrain": {{"Ground": "{}"}}}}}})",
+			std::format(R"({{"Name": "Land", "Components": {{"Transform": {}, "Terrain": {{"TerrainData": "{}"}}}}}})",
 				place, land->ToText()))
 										.Find("Entity")
 										->AsString();

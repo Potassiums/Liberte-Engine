@@ -21,14 +21,14 @@ struct ReadArguments
 {
 	AssetId Animation;
 	std::string Joint = "*";
-	int Most = 10;
+	int Max = 10;
 };
 void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("ReadArguments");
 	type.Field("Animation", &ReadArguments::Animation, {.IsRequired = true, .AssetKind = Animation::s_AssetKind});
 	type.Field("Joint", &ReadArguments::Joint, {.Note = "Only the keys of these joints. * stands for any text: Left*"});
-	type.Field("Most", &ReadArguments::Most, {.Note = "The maximum number of joints to return", .Min = 0});
+	type.Field("Max", &ReadArguments::Max, {.Note = "The maximum number of joints to return", .Min = 0});
 }
 
 struct KeyToSet
@@ -37,7 +37,7 @@ struct KeyToSet
 	std::string Curve;
 	float Seconds = 0;
 	float Value = 0;
-	std::string Way;
+	std::string Interpolation;
 	std::string Ease;
 };
 void Describe(StructBuilder<KeyToSet>& type)
@@ -50,13 +50,13 @@ void Describe(StructBuilder<KeyToSet>& type)
 			.IsRequired = true});
 	type.Field("Seconds", &KeyToSet::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});
 	type.Field("Value", &KeyToSet::Value, {.IsRequired = true});
-	type.Field("Way", &KeyToSet::Way,
+	type.Field("Interpolation", &KeyToSet::Interpolation,
 		{.Note = "The interpolation to the next key: Linear, Constant, Curve (smooth), Turn (the whole Rotation takes "
 				 "the shortest way), or an easing: Sinusoidal, Quadratic, Cubic, Quartic, Quintic, Exponential, "
 				 "Circular, Back, Bounce, Elastic. Empty: the same as the existing key, or as the previous one"});
 	type.Field("Ease", &KeyToSet::Ease,
 		{.Note = "For an easing: Automatic, In (slow at this key), Out (slow at the next one) or InOut. Empty: the "
-				 "same as Way"});
+				 "same as Interpolation"});
 }
 
 struct SetKeysArguments
@@ -83,9 +83,10 @@ void Describe(StructBuilder<CurveToSet>& type)
 	type.Field("Joint", &CurveToSet::Joint, {.IsRequired = true});
 	type.Field("Curve", &CurveToSet::Curve, {.Note = "As for Animation.SetKeys: Rotation.X", .IsRequired = true});
 	type.Field("Keys", &CurveToSet::Keys,
-		{.Note = "All keys of the curve, by time. A row is [Seconds, Value, Way, In, Out, InSeconds, InValue, "
-				 "OutSeconds, OutValue, Ease], of which only the first two are required. None: the curve is removed. "
-				 "Keys after the end are kept but not played",
+		{.Note =
+				"All keys of the curve, by time. A row is [Seconds, Value, Interpolation, In, Out, InSeconds, InValue, "
+				"OutSeconds, OutValue, Ease], of which only the first two are required. None: the curve is removed. "
+				"Keys after the end are kept but not played",
 			.IsRequired = true});
 }
 
@@ -154,7 +155,7 @@ Result<Json> ReadAnimation(AssetDatabase& assets, const ReadArguments& arguments
 	Json joints = Json::MakeArray();
 	int count = 0;
 	for (const JointCurves& joint : curves.Joints)
-		if (MatchesPattern(joint.Joint, arguments.Joint) && ++count <= arguments.Most)
+		if (MatchesPattern(joint.Joint, arguments.Joint) && ++count <= arguments.Max)
 			joints.Append(ToJson(joint));
 	Json events = Json::MakeArray();
 	for (const AnimationEvent& event : curves.Events)
@@ -215,9 +216,9 @@ Result<void> SetOne(AnimationCurves& curves, const KeyToSet& key, AssetDatabase&
 		return channel.GetError();
 	std::optional<KeyWay> way;
 	std::optional<KeyEase> ease;
-	if (!key.Way.empty())
+	if (!key.Interpolation.empty())
 	{
-		const Result<KeyWay> read = FromJson<KeyWay>(Json(key.Way), "Way");
+		const Result<KeyWay> read = FromJson<KeyWay>(Json(key.Interpolation), "Interpolation");
 		if (!read)
 			return read.GetError();
 		way = *read;
@@ -250,7 +251,7 @@ Result<void> SetWhole(AnimationCurves& curves, const CurveToSet& set, AssetDatab
 	for (size_t i = 0; i < set.Keys.size(); i++)
 	{
 		const CurveKey& key = set.Keys[i];
-		if (const Result<void> good = CheckWay(*channel, key.Way); !good)
+		if (const Result<void> good = CheckWay(*channel, key.Interpolation); !good)
 			return Error{std::format("Keys[{}]: {}", i, good.GetError().Message)};
 		if (i > 0 && key.Seconds - set.Keys[i - 1].Seconds < SameKeySeconds)
 			return Error{std::format(
@@ -438,11 +439,11 @@ void AddAnimationCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<ReadArguments>(
 		{"Animation.Read", "Read animation",
 			"Returns the keys of an animation, joint by joint. This also works for animations inside a model's file. A "
-			"key is a row: [Seconds, Value, Way], where Way is the interpolation to the next key and is left out if it "
-			"is Linear; the rest of the row is explained at Animation.SetCurves. Count is the number of joints. Only "
-			"an animation with its own file can be changed (CanBeChanged): Asset.Create makes one, Walk.animation, "
-			"From the one in the model. An animation that IsLocked refuses every change until Asset.Set sets that to "
-			"false: somebody wants it to stay as it is."},
+			"key is a row: [Seconds, Value, Interpolation], where Interpolation leads to the next key and is left out "
+			"if it is Linear; the rest of the row is explained at Animation.SetCurves. Count is the number of joints. "
+			"Only an animation with its own file can be changed (CanBeChanged): Asset.Create makes one, "
+			"Walk.animation, From the one in the model. An animation that IsLocked refuses every change until "
+			"Asset.Set sets that to false: somebody wants it to stay as it is."},
 		[&](const ReadArguments& arguments) { return ReadAnimation(session.Assets(), arguments); });
 	commands.AddEdit<SetKeysArguments>(
 		{"Animation.SetKeys", "Set keys",

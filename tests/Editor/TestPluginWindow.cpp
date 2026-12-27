@@ -887,7 +887,7 @@ TEST_CASE_FIXTURE(SeaWindow, "Rows of a plugin are there also where the engine s
 	const std::string canvas = Run("Interface.Create", R"({"Kind": "Canvas"})").Find("Entity")->AsString();
 	const std::string text =
 		Run("Interface.Create", With(R"({"Kind": "Text", "Parent": $1})", {canvas})).Find("Entity")->AsString();
-	REQUIRE(Editor->ForWindow().AddDetailsPart("test", {.Id = "Under", .Component = "Label"}, {},
+	REQUIRE(Editor->ForWindow().AddDetailsPart("test", {.Id = "Under", .Component = "Text"}, {},
 		[](PanelView& view, const DetailsSubject&) -> Result<void>
 		{
 			view.Value("Letters", "twelve");

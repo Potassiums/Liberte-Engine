@@ -595,6 +595,10 @@ TEST_CASE("A field and a value are found by their former name and written with t
 	{ return WriteJson(*UpgradeChanges(type, 1, *ReadJson(json), "Renewed"), JsonStyle::Compact); };
 	CHECK_EQ(changes(R"({"Pace": 5, "Pieces[1].Pace": 7, "Pieces[0].Gone.Pace": 1, "Odd[": 2})"),
 		R"({"Speed":5,"Parts[1].Speed":7,"Parts[0].Gone.Pace":1,"Odd[":2})");
+	// In the values too, however deep. With both names it stays, so that reading it says what is wrong.
+	CHECK_EQ(changes(R"({"Pieces": [{"Pace": 2, "Gone": 1}], "Goes": "High"})"),
+		R"({"Parts":[{"Speed":2,"Gone":1}],"Goes":"Up"})");
+	CHECK_EQ(changes(R"({"Pieces[0]": {"Speed": 1, "Pace": 2}})"), R"({"Parts[0]":{"Speed":1,"Pace":2}})");
 }
 
 TEST_CASE("Changes of an older version become those of the present one")

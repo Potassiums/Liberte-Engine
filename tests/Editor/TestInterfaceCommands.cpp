@@ -95,12 +95,12 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Something new holds on to what it is near")
 
 TEST_CASE_FIXTURE(InterfaceFixture, "Every kind of part can be made, and lies in the picture")
 {
-	for (const char* kind : {"Box", "Panel", "Picture", "Text", "Button", "Bar", "Row", "Column"})
+	for (const char* kind : {"Box", "Panel", "Image", "Text", "Button", "Bar", "Row", "Column"})
 	{
 		CAPTURE(kind);
 		const std::string id = Make(R"({"Kind": ")" + std::string(kind) + "\"}");
 		CHECK_NE(Where(id), "nowhere");
-		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind == std::string("Picture") ? "Image" : kind);
+		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind);
 	}
 	// One for pixel art has units of its own, and what is put on it fits.
 	const std::string small = Make(R"({"Kind": "Canvas", "Size": [320, 180], "Name": "Small"})");
@@ -199,7 +199,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "A Canvas is linked to another one with all 
 	const auto canvas = [&](const char* name)
 	{ return Make(R"({"Kind": "Canvas", "Name": ")" + std::string(name) + "\"}"); };
 	const std::string main = canvas("Main"), options = canvas("Options"), hud = canvas("Hud");
-	const std::string play = Make(R"({"Kind": "Picture", "Name": "Play", "Parent": $1})", {main}),
+	const std::string play = Make(R"({"Kind": "Image", "Name": "Play", "Parent": $1})", {main}),
 					  more = Make(R"({"Kind": "Button", "Name": "More", "Parent": $1})", {main}),
 					  back = Make(R"({"Kind": "Button", "Name": "Back", "Parent": $1})", {options});
 	Make(R"({"Kind": "Bar", "Parent": $1})", {hud});
@@ -360,15 +360,15 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Boxes are moved in units of the Canvas, wha
 TEST_CASE_FIXTURE(InterfaceFixture, "A text that is given a size no longer has its own")
 {
 	const std::string text = Make(R"({"Kind": "Text", "Text": "Hello"})");
-	CHECK_EQ(Get<Box>(text).Fits, BoxFit::Both);
+	CHECK_EQ(Get<Box>(text).SizeToContent, BoxFit::Both);
 	const float height = Get<Box>(text).Size.y;
 	Do("Interface.Place", R"({"Entities": [{"Entity": $1, "TopLeft": [0, 0]}]})", {text});
-	CHECK_EQ(Get<Box>(text).Fits, BoxFit::Both); // Moving it changes nothing about that.
+	CHECK_EQ(Get<Box>(text).SizeToContent, BoxFit::Both); // Moving it changes nothing about that.
 	Do("Interface.Place", R"({"Entities": [{"Entity": $1, "Size": [500, )" + std::format("{}", height) + "]}]}",
 		{text});
-	CHECK_EQ(Get<Box>(text).Fits, BoxFit::Height); // Only its width was changed.
+	CHECK_EQ(Get<Box>(text).SizeToContent, BoxFit::Height); // Only its width was changed.
 	Do("Interface.Place", R"({"Entities": [{"Entity": $1, "Size": [500, 300]}]})", {text});
-	CHECK_EQ(Get<Box>(text).Fits, BoxFit::Nothing);
+	CHECK_EQ(Get<Box>(text).SizeToContent, BoxFit::Nothing);
 	CHECK_EQ(Where(text), "0 0 500 300");
 }
 
@@ -382,7 +382,7 @@ TEST_CASE_FIXTURE(InterfaceFixture, "What a Stack lines up is moved by its order
 	CHECK_EQ(FailureOf("Interface.Place", With(R"({"Entities": [{"Entity": $1, "TopLeft": [0, 0]}]})", {second})),
 		"\"Panel 2\" is in the Stack of \"Column\", which decides its position. Entity.Reparent changes the order");
 	CHECK_EQ(FailureOf("Interface.Align", With(R"({"Entities": [$1, $2], "To": "Left"})", {first, second})),
-		"\"Panel\" is in the Stack of \"Column\", whose Align and Spread decide its position");
+		"\"Panel\" is in the Stack of \"Column\", whose Align and Distribute decide its position");
 	Do("Interface.Place", R"({"Entities": [{"Entity": $1, "Size": [100, 80]}]})", {first});
 	CHECK_EQ(Where(second), "100 196 300 50");
 	Do("Entity.Reparent", R"({"Entities": [$1], "Parent": $2, "Index": 0})", {second, column});

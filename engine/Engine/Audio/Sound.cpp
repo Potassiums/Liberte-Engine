@@ -20,7 +20,7 @@ public:
 	SoundFile(const AssetSource& source, FilePart place)
 		: m_Name(PathToUtf8(source.Path)),
 		  m_Place(std::move(place)),
-		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->Reading)
+		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->LoadType)
 	{
 	}
 
@@ -60,12 +60,12 @@ public:
 			isMore = read == PartFrames;
 			if (sound->Samples.size() / channels > most)
 			{
-				if (m_Reading == SoundReading::Held)
+				if (m_Reading == SoundReading::InMemory)
 					return Failure(std::format(
-						"is longer than {} s, which is too long to be loaded into memory: set Reading to Streamed",
+						"is longer than {} s, which is too long to be loaded into memory: set LoadType to Streamed",
 						LongestToHold));
 				return Failure(std::format(
-					"does not contain its length, and is longer than {} s: set Reading to Streamed", LongestToHold));
+					"does not contain its length, and is longer than {} s: set LoadType to Streamed", LongestToHold));
 			}
 		}
 		sound->Samples.shrink_to_fit();
@@ -99,8 +99,8 @@ void Describe(EnumBuilder<SoundReading>& type)
 {
 	type.Name("SoundReading");
 	type.Value("Automatic", SoundReading::Automatic, "Held in memory up to 10 s, streamed if it is longer");
-	type.Value(
-		"Held", SoundReading::Held, "Completely in memory: it starts at once, and can be played many times at once");
+	type.Value("InMemory", SoundReading::InMemory,
+		"Completely in memory: it starts at once, and can be played many times at once", "Held");
 	type.Value("Streamed", SoundReading::Streamed,
 		"Read during playback: for music and long speech, of which only a few play at once");
 }
@@ -108,7 +108,8 @@ void Describe(EnumBuilder<SoundReading>& type)
 void Describe(StructBuilder<SoundSettings>& type)
 {
 	type.Name("SoundSettings");
-	type.Field("Reading", &SoundSettings::Reading, {.Note = "Whether it is loaded into memory"});
+	type.Field(
+		"LoadType", &SoundSettings::LoadType, {.Note = "Whether it is loaded into memory", .FormerName = "Reading"});
 }
 
 AssetImporter MakeSoundImporter()

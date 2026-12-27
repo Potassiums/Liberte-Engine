@@ -17,7 +17,7 @@ void Describe(EnumBuilder<ParticleValueKind>& type)
 {
 	type.Name("ParticleValueKind");
 	type.Value("Constant", ParticleValueKind::Constant);
-	type.Value("Random", ParticleValueKind::Random, "Each particle gets a value between Value and Most, and keeps it");
+	type.Value("Random", ParticleValueKind::Random, "Each particle gets a value between Value and Max, and keeps it");
 	type.Value("Curve", ParticleValueKind::Curve,
 		"Follows the Keys: in Update over the particle's lifetime, at the start and for a Rate over the emitter's "
 		"Duration");
@@ -48,17 +48,18 @@ void Describe(StructBuilder<ParticleColorKey>& type)
 template <class T>
 static void DescribeValue(StructBuilder<T>& type, const char* name, const FieldOptions& look)
 {
-	const auto with = [&](std::string_view note, std::string_view goesWith)
+	const auto with = [&](std::string_view note, std::string_view goesWith, std::string_view formerName = {})
 	{
 		FieldOptions options = look;
 		options.Note = note;
 		options.GoesWith = goesWith;
+		options.FormerName = formerName;
 		return options;
 	};
 	type.Name(name);
 	type.Field("Kind", &T::Kind);
 	type.Field("Value", &T::Value, with("The value, or the minimum", "Kind: Constant, Random"));
-	type.Field("Most", &T::Most, with("", "Kind: Random"));
+	type.Field("Max", &T::Max, with("", "Kind: Random", "Most"));
 	type.Field("Keys", &T::Keys,
 		{.Note = "The values between two keys are interpolated linearly. Without any keys it is 1, or a vector 0",
 			.GoesWith = "Kind: Curve"});
@@ -237,11 +238,12 @@ void Describe(StructBuilder<ParticleEmitter>& type)
 			.Min = 0,
 			.FormerName = "RatePerMetre"});
 	type.Field("Bursts", &ParticleEmitter::Bursts, {.Note = "Many particles at once"});
-	type.Field("MostParticles", &ParticleEmitter::MostParticles,
+	type.Field("MaxParticles", &ParticleEmitter::MaxParticles,
 		{.Note = "The maximum number of particles at the same time; when there are more, the oldest are removed. 0: as "
 				 "many as needed",
 			.Min = 0,
-			.Max = ParticleEmitter::s_MostParticles});
+			.Max = ParticleEmitter::s_MostParticles,
+			.FormerName = "MostParticles"});
 	type.Field("Start", &ParticleEmitter::Start,
 		{.Note = "Modules that are applied to a particle when it is spawned, from first to last"});
 	type.Field("Update", &ParticleEmitter::Update, {.Note = "Modules that are applied to it in every step"});

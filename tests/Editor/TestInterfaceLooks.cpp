@@ -300,7 +300,7 @@ TEST_CASE_FIXTURE(LookFixture, "The numbers of several that differ are given to 
 	const std::string a = Put("Panel", "A", {20, 30}, {100, 60}), b = Put("Panel", "B", {140, 30}, {80, 60}),
 					  frame = Put("Box", "Frame", {240, 30}, {80, 60});
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Picture", "Values": {"Radius": 3}})", {b}));
+		SessionFixture::With(R"({"Entities": [$1], "Component": "Image", "Values": {"Radius": 3}})", {b}));
 	Run("Selection.Set", SessionFixture::With(R"({"Entities": [$1, $2, $3]})", {a, b, frame}));
 	Rest();
 	Write("Details/##radius", "9");
@@ -364,8 +364,7 @@ TEST_CASE_FIXTURE(LookFixture, "What the design has only for something else is l
 	Put("Text", "Words", {20, 30}, {200, 40});
 	const std::string words = Named("Words");
 	Run("Component.Add",
-		SessionFixture::With(
-			R"({"Entities": [$1, $2], "Component": "Picture", "Fields": {"Border": 3}})", {words, Top}));
+		SessionFixture::With(R"({"Entities": [$1, $2], "Component": "Image", "Fields": {"Border": 3}})", {words, Top}));
 	Pick(words); // Its stroke is that of its letters, so the line around its background is not in the design.
 	ScrollTo("Details/##add stroke");
 	ScrollTo("Details/Border");

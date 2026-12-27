@@ -20,17 +20,18 @@ namespace Engine
 struct SessionOptions
 {
 	std::string Name;
-	uint32_t Most = 0;
+	uint32_t Max = 0;
 };
 inline void Describe(StructBuilder<SessionOptions>& type)
 {
 	type.Name("SessionOptions").Note("How a game joins a session");
 	type.Field("Name", &SessionOptions::Name, {.Note = "The name that the others see. At most 64 bytes of it"});
-	type.Field("Most", &SessionOptions::Most,
+	type.Field("Max", &SessionOptions::Max,
 		{.Note = "For a host: the maximum number of players, including the host. 0: as set in the project's Network "
 				 "settings",
 			.Min = 0,
-			.Max = 1000});
+			.Max = 1000,
+			.FormerName = "Most"});
 }
 
 class NetworkAccess

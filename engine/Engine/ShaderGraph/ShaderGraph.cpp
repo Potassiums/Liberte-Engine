@@ -332,7 +332,7 @@ ShaderGraph ShaderGraphOf(const Material& material)
 	const vec3 base(material.Color);
 	set(output, "BaseColor", color(base));
 	set(output, "Alpha", std::clamp(material.Color.a, 0.0f, 1.0f));
-	set(output, "Metallic", material.Metalness);
+	set(output, "Metallic", material.Metallic);
 	set(output, "Roughness", material.Roughness);
 	float y = -140;
 	const auto image = [&](AssetId id, const char* meaning)
@@ -376,7 +376,7 @@ ShaderGraph ShaderGraphOf(const Material& material)
 	{
 		const uint32_t parts = add(ShaderNodeKind::SeparateColor, vec2(left + 210, y));
 		wire(image(material.MetalRoughTexture, "Data"), "Color", parts, "Color");
-		times(parts, "Blue", material.Metalness, "Metallic", y - 260);
+		times(parts, "Blue", material.Metallic, "Metallic", y - 260);
 		times(parts, "Green", material.Roughness, "Roughness", y - 110);
 	}
 	if (material.NormalTexture)

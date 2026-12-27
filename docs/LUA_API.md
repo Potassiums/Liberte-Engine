@@ -44,7 +44,7 @@ The result of After and Every.
 
 ## Entity
 
-An object in the scene. Its components are available by name: entity.Body is nil if it has none, and its fields are read and set like entity.Body.Mass. Two references to the same entity are ==, and an entity can be the key of a table.
+An object in the scene. Its components are available by name: entity.RigidBody is nil if it has none, and its fields are read and set like entity.RigidBody.Mass. Two references to the same entity are ==, and an entity can be the key of a table.
 
 | | |
 |---|---|
@@ -59,7 +59,7 @@ An object in the scene. Its components are available by name: entity.Body is nil
 | `entity.Up: Vec3` | Its up direction in the world: +y. |
 | `entity:IsAlive(): boolean` | Whether it still exists. Nothing else can be used on a destroyed entity. |
 | `entity:Has(component: string): boolean` | Whether it has this component. |
-| `entity:Add(component: string, values?: table): Component` | Adds a component: entity:Add("Body", { Mass = 5 }). Fields that are not given have their default value. |
+| `entity:Add(component: string, values?: table): Component` | Adds a component: entity:Add("RigidBody", { Mass = 5 }). Fields that are not given have their default value. |
 | `entity:Remove(component: string): boolean` | Removes a component. Returns false if it had none. |
 | `entity:Destroy()` | Removes it from the game with all its children, after all scripts have been updated. Until then it still exists, but IsAlive returns false. |
 | `entity:Copy(parent?: Entity): Entity` | Duplicates it with all its children and scripts, with the same parent or another one. |
@@ -79,7 +79,7 @@ The scene that is being played.
 
 | | |
 |---|---|
-| `World.Create(name: string, components?: table, parent?: Entity): Entity` | Creates an entity: World.Create("Ball", { Transform = { Position = Vec3(0, 5, 0) }, Body = {} }). It always has a Transform. Its scripts start at once. |
+| `World.Create(name: string, components?: table, parent?: Entity): Entity` | Creates an entity: World.Create("Ball", { Transform = { Position = Vec3(0, 5, 0) }, RigidBody = {} }). It always has a Transform. Its scripts start at once. |
 | `World.Spawn(prefab: Prefab, position?: Vec3, rotation?: Rotation, parent?: Entity): Entity` | Creates an instance of a prefab: World.Spawn("Prefabs/Shot.prefab", self.Entity.WorldPosition). The position is in the world; without it the instance is at the position of its parent. Its scripts start at once. |
 | `World.Find(name: string): Entity?` | Returns the first entity with this name in the order of the Outliner, or nil. |
 | `World.FindAll(name: string): list of Entity` | Returns all entities with this name, in which * stands for any text: World.FindAll("Coin*"). |
@@ -95,7 +95,7 @@ A component of an entity, or a part of one. Its fields are available by name. Th
 
 | | |
 |---|---|
-| `component:Change(values: table)` | Sets several fields at once, all or none: joint:Change{ Least = 10, Most = 20 }. Parts are given by their path: ["Position.y"] = 2. |
+| `component:Change(values: table)` | Sets several fields at once, all or none: joint:Change{ Min = 10, Max = 20 }. Parts are given by their path: ["Position.y"] = 2. |
 | `component:ToTable(): table` | Returns a copy of all its values as a plain table. |
 
 ## List
@@ -258,7 +258,7 @@ The graphics settings of the game. They start with those of the project, and are
 
 ## Interface
 
-The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, a Picture, a Label or a Button, which are changed like any others: self.Entity.Label.Text = "3".
+The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a Text or a Button, which are changed like any others: self.Entity.Text.Text = "3".
 
 | | |
 |---|---|
@@ -409,7 +409,7 @@ A session that was found. All of this was written by other players.
 | `Address` | string | For Network.Join |
 | `Name` | string | The host's name, as they entered it |
 | `Members` | integer | The number of players, including the host |
-| `Most` | integer | The maximum number of players |
+| `Max` | integer | The maximum number of players |
 | `Data` | any | Its texts by name, as given to Lobbies.Open |
 
 ### InputDevice
@@ -475,7 +475,7 @@ The result of a physics query.
 
 | Field | Type | |
 |---|---|---|
-| `Entity` | Entity | The entity with the Body or the Character; if there is neither, the one with the Collider |
+| `Entity` | Entity | The entity with the RigidBody or the Character; if there is neither, the one with the Collider |
 | `Part` | Entity | The entity with the Collider |
 | `Position` | Vec3 | The position of the hit, in the world |
 | `Normal` | Vec3 | The normal of the surface, toward the origin of the query |
@@ -513,7 +513,7 @@ How a game joins a session.
 | Field | Type | |
 |---|---|---|
 | `Name` | string | The name that the others see. At most 64 bytes of it |
-| `Most` | integer, 0 to 1000 | For a host: the maximum number of players, including the host. 0: as set in the project's Network settings |
+| `Max` | integer, 0 to 1000 | For a host: the maximum number of players, including the host. 0: as set in the project's Network settings |
 
 ### SessionMember
 
@@ -546,7 +546,7 @@ A friend of the player in a service such as Steam.
 
 ## Components
 
-The components of an entity are available by name, such as `entity.Body`, or `nil` if it has none. All fields can be read and set, except those listed under "While the game is running" that do not say that they can be set.
+The components of an entity are available by name, such as `entity.RigidBody`, or `nil` if it has none. All fields can be read and set, except those listed under "While the game is running" that do not say that they can be set.
 
 ### Animator
 
@@ -604,37 +604,10 @@ A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, an
 | `MilkyWay` | number, 0 to 20 | The brightness of the Milky Way. 0: none |
 | `Clouds` | number, 0 to 1 | Thin, high clouds: the share of the sky that they cover. They move with the time |
 | `Color` | Vec3, at least 0 | Linear. All light from the sky is multiplied by it |
-| `Adaptation` | number, 0 to 1 | How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so that PostEffects does not need another Exposure for it, and lamps are brighter than the moon. 0: the real brightness, less than a hundred thousandth of the day |
+| `Adaptation` | number, 0 to 1 | How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so that PostProcessing does not need another Exposure for it, and lamps are brighter than the moon. 0: the real brightness, less than a hundred thousandth of the day |
 | `CastsShadows` | boolean | Shadows from the sun, or from the moon at night |
 | `ShadowSoftness` | number, 0 to 1 m | The blur of a shadow's edge |
 | `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the sky. Less makes the near ones sharper |
-
-### Body
-
-Lets physics move the entity, together with all Colliders on it and below it. In a flat scene it moves in the XY plane and only rotates around Z.
-
-| Field | Type | |
-|---|---|---|
-| `Kind` | "Dynamic", "Kinematic" or "Static" |  |
-| `Mass` | number, 0.001 to 1000000 kg |  |
-| `GravityScale` | number | 0: it floats, negative: it rises |
-| `Damping` | number, 0 to 100 | Slows down all movement, like air resistance. 0: none |
-| `AngularDamping` | number, 0 to 100 | Slows down all rotation |
-| `CanTurn` | boolean | False: it never rotates, whatever hits it |
-| `ContinuousCollision` | boolean | For bullets: it also collides with objects that are thinner than the distance it moves in one step. Costs more |
-| `Velocity` | Vec3 in m/s | The velocity at the start, and the current one in a game |
-| `AngularVelocity` | Vec3 in degrees/s | The rotation around each axis of the world. In a flat scene only Z is used |
-
-While the game is running:
-
-| | |
-|---|---|
-| `body:Push(impulse: Vec3)` | Applies an impulse, in kg m/s: changes the velocity at once, by impulse / Mass. Takes effect in the next physics step. |
-| `body:PushAt(impulse: Vec3, place: Vec3)` | Applies an impulse at a position in the world, which also makes the body rotate. |
-| `body:Force(force: Vec3)` | Applies a force in newtons for one step. For a continuous force, such as an engine, call it in every FixedUpdate. |
-| `body:ForceAt(force: Vec3, place: Vec3)` | Applies a force at a position in the world. |
-| `body:Turn(impulse: Vec3)` | Applies an angular impulse around an axis, whose length is the strength, in kg m²/s. |
-| `body.IsAsleep: boolean` | Whether it has come to rest. It then costs nothing until something touches it. |
 
 ### Box
 
@@ -644,14 +617,14 @@ A rectangle on the screen, below an entity with a Canvas or in another Box. A ch
 |---|---|---|
 | `Anchor` | "TopLeft", "Top", "TopRight", "Left", "Middle", "Right", "BottomLeft", "Bottom", "BottomRight", "TopEdge", "MiddleRow", "BottomEdge", "LeftEdge", "MiddleColumn", "RightEdge" or "Everything" | The point or edge of its parent that it keeps to |
 | `Position` | Vec2 | The offset of its own corner, edge or center with that name from the anchor, to the right and down. Ignored in a direction in which it is stretched |
-| `Size` | Vec2, at least 0 | Ignored in a direction in which it is stretched, or that Fits controls |
+| `Size` | Vec2, at least 0 | Ignored in a direction in which it is stretched, or that SizeToContent controls |
 | `Left` | number | The distance to this edge |
 | `Top` | number | The distance to this edge |
 | `Right` | number | The distance to this edge |
 | `Bottom` | number | The distance to this edge |
-| `Fits` | "Nothing", "Width", "Height" or "Both" | Whether it takes the size of its contents: its Label or its Stack |
+| `SizeToContent` | "Nothing", "Width", "Height" or "Both" | Whether it takes the size of its contents: its Text or its Stack |
 | `Grow` | number, at least 0 | In a Stack: its share of the remaining space. Two with 1 get half each |
-| `Turn` | number in degrees | Clockwise, around its Pivot, including its contents |
+| `Rotation` | number in degrees | Clockwise, around its Pivot, including its contents |
 | `Scale` | Vec2 | Around its Pivot, including its contents. Its place in a Stack stays the same |
 | `Pivot` | Vec2 | The center of rotation and scaling: 0, 0 is the top left corner |
 | `Opacity` | number, 0 to 1 | Includes its contents |
@@ -661,7 +634,7 @@ A rectangle on the screen, below an entity with a Canvas or in another Box. A ch
 
 ### Button
 
-Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its Picture and its contents, such as a Label, which are multiplied by the colors here.
+Turns its Box into a button that can be clicked, or selected and pressed with the keyboard or a gamepad. Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its Image and its contents, such as a Text, which are multiplied by the colors here.
 
 | Field | Type | |
 |---|---|---|
@@ -672,7 +645,7 @@ Turns its Box into a button that can be clicked, or selected and pressed with th
 | `DisabledColor` | Vec4, at least 0 | While it is not enabled |
 | `HighlightedScale` | number, 0 to 10 | Its scale while it is selected |
 | `PressedScale` | number, 0 to 10 | Its scale while it is held down |
-| `HighlightedFrame` | integer, at least -1 | Another frame of its Picture for this state. -1: the same |
+| `HighlightedFrame` | integer, at least -1 | Another frame of its Image for this state. -1: the same |
 | `PressedFrame` | integer, at least -1 |  |
 | `DisabledFrame` | integer, at least -1 |  |
 | `FadeSeconds` | number, 0 to 10 s | The duration of the transition from one state to another |
@@ -725,7 +698,7 @@ Groups the Canvases below this entity on the editor's Interface page. It has no 
 
 ### Character
 
-A character that is controlled by its Velocity: it walks, climbs steps, slides along walls, rides on moving ground and never falls over. Its shape is the Collider on the same entity, a Box, Sphere or Capsule. It does not need a Body.
+A character that is controlled by its Velocity: it walks, climbs steps, slides along walls, rides on moving ground and never falls over. Its shape is the Collider on the same entity, a Box, Sphere or Capsule. It does not need a RigidBody.
 
 | Field | Type | |
 |---|---|---|
@@ -750,7 +723,7 @@ While the game is running:
 
 ### Collider
 
-Makes the entity solid. It belongs to the Body on the same entity or on a parent; without one it is part of the static world. Collider.Fit fits it to the visible parts of the entity.
+Makes the entity solid. It belongs to the RigidBody on the same entity or on a parent; without one it is part of the static world. Collider.Fit fits it to the visible parts of the entity.
 
 | Field | Type | |
 |---|---|---|
@@ -760,7 +733,7 @@ Makes the entity solid. It belongs to the Body on the same entity or on a parent
 | `Radius` | number, at least 0.001 m |  |
 | `Height` | number, at least 0.001 m | Along Y, including the round ends. Less than twice the Radius makes it a Sphere |
 | `Points` | list of Vec2 in m | The corners in order, 3 to 32, which have to form a convex shape. For other shapes use several colliders on entities below the body |
-| `Mesh` | Mesh | The mesh it is made from: a simple mesh can replace a detailed one. Null: the visible meshes of the entity and of all entities below it that have no Collider, Body or Character of their own, so that one collider makes a whole model solid. Skinned meshes are left out |
+| `Mesh` | Mesh | The mesh it is made from: a simple mesh can replace a detailed one. Null: the visible meshes of the entity and of all entities below it that have no Collider, RigidBody or Character of their own, so that one collider makes a whole model solid. Skinned meshes are left out |
 | `Friction` | number, 0 to 10 | 0: like ice, 1: like rubber. For two objects in contact, the square root of the product is used |
 | `Bounce` | number, 0 to 1 | 0: no bounce, 1: bounces back at the same speed. For two objects in contact, the larger value is used |
 | `IsTrigger` | boolean | It does not block anything, and only reports the objects in it: for coins, doors and the ends of levels. A Mesh only reports what touches its triangles, not what is inside, and a Terrain cannot be a trigger |
@@ -794,27 +767,55 @@ Light that bounces off walls and floors, in a box around the entity. Inside the 
 
 | Field | Type | |
 |---|---|---|
-| `Mode` | "Live" or "Baked" | Live: follows everything that moves, on graphics cards with ray tracing; other cards use Baked. Baked: does not change |
+| `Mode` | "RealTime" or "Baked" | RealTime: follows everything that moves, on graphics cards with ray tracing; other cards use Baked. Baked: does not change |
 | `Size` | Vec3, 0.01 to 100000 m | The size of the box. It should include the surrounding walls |
 | `Spacing` | number, 0.05 to 1000 m | The distance between two light probes. Walls thinner than a fifth of it let light through. A box has at most 16384 probes, which are placed further apart if necessary |
 | `Intensity` | number, 0 to 100 | The strength of the bounced light. Only 1 is realistic |
 | `Fade` | number, 0 to 100000 m | The distance from its four sides, but not its top and bottom, over which the light blends into that outside. For a box that ends on open ground, where its edge would be visible. 0 if it ends at walls |
 | `Baked` | BakedLight | Created by GlobalIllumination.Bake |
 
+### Image
+
+Fills its Box: with a texture or one of its frames, or without a texture with a plain color, which makes panels, bars and buttons together with Radius, Border, Gradient and Shadow.
+
+| Field | Type | |
+|---|---|---|
+| `IsFilled` | boolean | Whether its area is visible. If not, only its Border and its shadows are drawn |
+| `Texture` | Texture | None: a plain area |
+| `Frame` | integer, at least 0 | The frame's number in the texture's Sheet |
+| `Fill` | "Stretched", "Sliced" or "Tiled" | How the frame is fitted if the Box has a different size |
+| `PixelSize` | number, at least 0.01 | The size of a pixel of the texture where it is not stretched |
+| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the texture |
+| `Gradient` | "Plain", "Down", "Right" or "Outward" |  |
+| `SecondColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `Radius` | number, at least 0 | The radius of its corners. More than half its height makes it round |
+| `Border` | number, at least 0 | The width of the line along its edge |
+| `BorderColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `BorderPlace` | "Inside", "Middle" or "Outside" |  |
+| `Shadow` | number, at least 0 | The blur of its shadow, in units. 0: no shadow. With a bright color and no offset it is a glow |
+| `ShadowOffset` | Vec2 | To the right and down |
+| `ShadowSpread` | number | How much larger the shadow is on every side. Negative: smaller |
+| `ShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `InnerShadow` | number, at least 0 | The blur of an inner shadow along its edge, as if it were sunk in. 0: no inner shadow |
+| `InnerShadowOffset` | Vec2 | To the right and down |
+| `InnerShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `FillAmount` | number, 0 to 1 | The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars |
+| `FillOrigin` | "FromLeft", "FromRight", "FromTop", "FromBottom" or "Around" | The side where the visible part starts |
+
 ### Joint
 
-Connects the Body on this entity, or on its nearest parent, to another body or to the world. For several joints on one body, add them to entities below it. The positions of the two at the start of the game count as 0, so place them as they belong together. In a flat scene it works in the XY plane.
+Connects the RigidBody on this entity, or on its nearest parent, to another body or to the world. For several joints on one body, add them to entities below it. The positions of the two at the start of the game count as 0, so place them as they belong together. In a flat scene it works in the XY plane.
 
 | Field | Type | |
 |---|---|---|
 | `Kind` | "Fixed", "Hinge", "Slider", "Ball" or "Distance" |  |
-| `Other` | Entity | What it is connected to: an entity with a Body, or below one, or with only a Collider. Null: the world |
+| `ConnectedBody` | Entity | What it is connected to: an entity with a RigidBody, or below one, or with only a Collider. Null: the world |
 | `Position` | Vec3 in m | The position of the joint relative to its entity: at the edge of a door, in the center of a wheel |
 | `Axis` | Vec3 | The axis that a Hinge rotates around or a Slider moves along, or the center of the cone of a Ball, relative to its entity. In a flat scene a Hinge always rotates around Z, counterclockwise, or clockwise if the Z of its Axis is negative |
-| `OtherPosition` | Vec3 in m | Its other end, relative to the Other or, without one, in the world |
-| `HasLimits` | boolean | It only moves between Least and Most |
-| `Least` | number | In degrees, or in meters for a Slider and a Distance. 0 or less, for a Distance 0 or more |
-| `Most` | number | In degrees, or in meters for a Slider and a Distance. For a Ball the maximum angle from its Axis. For a Distance 0 means the distance at the start of the game: a rope that is just taut |
+| `ConnectedAnchor` | Vec3 in m | Its other end, relative to the ConnectedBody or, without one, in the world |
+| `HasLimits` | boolean | It only moves between Min and Max |
+| `Min` | number | In degrees, or in meters for a Slider and a Distance. 0 or less, for a Distance 0 or more |
+| `Max` | number | In degrees, or in meters for a Slider and a Distance. For a Ball the maximum angle from its Axis. For a Distance 0 means the distance at the start of the game: a rope that is just taut |
 | `Frequency` | number, 0 to 30 Hz | 0: its limits, or the length of a Distance, are hard. More: they are springs with this many oscillations per second. 1 is soft, 5 firm. A Slider with limits of 0 and 0 is the suspension of a wheel |
 | `Damping` | number, 0 to 10 | The damping of that spring. 0: it oscillates forever, 1: it returns without oscillating |
 | `Motor` | "Off", "Speed" or "Target" |  |
@@ -823,7 +824,7 @@ Connects the Body on this entity, or on its nearest parent, to another body or t
 | `Strength` | number, 0 to 1000000000 | The maximum strength of the motor, in N m, or in N for a Slider. Lifting needs more than 10 N for each kg |
 | `BreakForce` | number, at least 0 N | The joint breaks when the force on it exceeds this. 0: never. Physics.Read returns the current force in a game |
 | `BreakTorque` | number, at least 0 N m | The same for torque, which bends or twists it. 0: never |
-| `Collides` | boolean | True: the two collide with each other. False: they pass through each other, such as a door and its frame |
+| `EnableCollision` | boolean | True: the two collide with each other. False: they pass through each other, such as a door and its frame |
 
 While the game is running:
 
@@ -843,27 +844,6 @@ Attaches the entity to a joint of an Animator. This controls its Transform.
 | `Target` | Entity | The entity whose Animator has the joint. None: the nearest parent that has one |
 | `Joint` | string | Its name in the skeleton |
 | `SkipRotation` | boolean | Only the position is taken from the joint. Rotation and Scale stay those of its own Transform |
-
-### Label
-
-Writes a text into its Box, over its Picture if it has one.
-
-| Field | Type | |
-|---|---|---|
-| `Text` | string |  |
-| `Font` | Font | None: Inter, the built-in font |
-| `Size` | number, 1 to 2000 | The font size |
-| `Color` | Vec4, at least 0 | Linear, with the opacity last |
-| `Align` | "Left", "Middle" or "Right" | The horizontal alignment of its lines |
-| `Place` | "Top", "Middle" or "Bottom" | The vertical alignment in its Box if there is more space than it needs |
-| `Wraps` | boolean | Whether a line that is longer than its Box is wrapped |
-| `LineHeight` | number, 0.5 to 5 | The distance from one line to the next, relative to the font size |
-| `Spacing` | number | The space between letters, in hundredths of the font size. Negative: closer together |
-| `HasEvenDigits` | boolean | All digits have the same width: for changing numbers, so that nothing jumps |
-| `Outline` | number, 0 to 100 | The width of the outline around the letters |
-| `OutlineColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `ShadowOffset` | Vec2 | To the right and down. 0, 0: no shadow |
-| `ShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
 
 ### MeshRenderer
 
@@ -907,34 +887,6 @@ The physics settings of this scene. Only one is needed; without one, the gravity
 | `Gravity` | Vec3 in m/s² | 0, 0, 0 for a top-down game |
 | `IsFlat` | boolean | For a 2D game. Everything collides in the XY plane at Z = 0, regardless of its Z, and only rotates around Z |
 
-### Picture
-
-Fills its Box: with a texture or one of its frames, or without a texture with a plain color, which makes panels, bars and buttons together with Radius, Border, Gradient and Shadow.
-
-| Field | Type | |
-|---|---|---|
-| `IsFilled` | boolean | Whether its area is visible. If not, only its Border and its shadows are drawn |
-| `Texture` | Texture | None: a plain area |
-| `Frame` | integer, at least 0 | The frame's number in the texture's Sheet |
-| `Fill` | "Stretched", "Sliced" or "Tiled" | How the frame is fitted if the Box has a different size |
-| `PixelSize` | number, at least 0.01 | The size of a pixel of the texture where it is not stretched |
-| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the texture |
-| `Gradient` | "Plain", "Down", "Right" or "Outward" |  |
-| `SecondColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `Radius` | number, at least 0 | The radius of its corners. More than half its height makes it round |
-| `Border` | number, at least 0 | The width of the line along its edge |
-| `BorderColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `BorderPlace` | "Inside", "Middle" or "Outside" |  |
-| `Shadow` | number, at least 0 | The blur of its shadow, in units. 0: no shadow. With a bright color and no offset it is a glow |
-| `ShadowOffset` | Vec2 | To the right and down |
-| `ShadowSpread` | number | How much larger the shadow is on every side. Negative: smaller |
-| `ShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `InnerShadow` | number, at least 0 | The blur of an inner shadow along its edge, as if it were sunk in. 0: no inner shadow |
-| `InnerShadowOffset` | Vec2 | To the right and down |
-| `InnerShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `FillAmount` | number, 0 to 1 | The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars |
-| `FillOrigin` | "FromLeft", "FromRight", "FromTop", "FromBottom" or "Around" | The side where the visible part starts |
-
 ### PointLight
 
 Shines in all directions.
@@ -948,7 +900,7 @@ Shines in all directions.
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `Size` | number, 0 to 100 m | Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
 
-### PostEffects
+### PostProcessing
 
 How light is turned into the final image. A scene only needs one.
 
@@ -967,7 +919,7 @@ How light is turned into the final image. A scene only needs one.
 
 ### Ragdoll
 
-Lets a character fall down as a physical body. It belongs on the same entity as the Animator: while it IsOn, physics moves the joints of the skeleton, starting from their present pose and velocity. It finds the parts of the body and how far they bend by itself, and Ragdoll.Read returns them. The entity stays where it is. Meanwhile the nearest Character or Body, on it or on a parent, does not move and is not solid.
+Lets a character fall down as a physical body. It belongs on the same entity as the Animator: while it IsOn, physics moves the joints of the skeleton, starting from their present pose and velocity. It finds the parts of the body and how far they bend by itself, and Ragdoll.Read returns them. The entity stays where it is. Meanwhile the nearest Character or RigidBody, on it or on a parent, does not move and is not solid.
 
 | Field | Type | |
 |---|---|---|
@@ -989,6 +941,33 @@ While the game is running:
 | `ragdoll:PlaceOf(joint: string): Vec3` | The position of a joint of its skeleton in the world, even while it does not fall: for a camera that follows it. |
 | `ragdoll.IsAsleep: boolean` | Whether it has come to rest. It then costs nothing until something touches it. |
 
+### RigidBody
+
+Lets physics move the entity, together with all Colliders on it and below it. In a flat scene it moves in the XY plane and only rotates around Z.
+
+| Field | Type | |
+|---|---|---|
+| `Kind` | "Dynamic", "Kinematic" or "Static" |  |
+| `Mass` | number, 0.001 to 1000000 kg |  |
+| `GravityScale` | number | 0: it floats, negative: it rises |
+| `Damping` | number, 0 to 100 | Slows down all movement, like air resistance. 0: none |
+| `AngularDamping` | number, 0 to 100 | Slows down all rotation |
+| `CanRotate` | boolean | False: it never rotates, whatever hits it |
+| `ContinuousCollision` | boolean | For bullets: it also collides with objects that are thinner than the distance it moves in one step. Costs more |
+| `Velocity` | Vec3 in m/s | The velocity at the start, and the current one in a game |
+| `AngularVelocity` | Vec3 in degrees/s | The rotation around each axis of the world. In a flat scene only Z is used |
+
+While the game is running:
+
+| | |
+|---|---|
+| `rigidBody:Push(impulse: Vec3)` | Applies an impulse, in kg m/s: changes the velocity at once, by impulse / Mass. Takes effect in the next physics step. |
+| `rigidBody:PushAt(impulse: Vec3, place: Vec3)` | Applies an impulse at a position in the world, which also makes the body rotate. |
+| `rigidBody:Force(force: Vec3)` | Applies a force in newtons for one step. For a continuous force, such as an engine, call it in every FixedUpdate. |
+| `rigidBody:ForceAt(force: Vec3, place: Vec3)` | Applies a force at a position in the world. |
+| `rigidBody:Turn(impulse: Vec3)` | Applies an angular impulse around an axis, whose length is the strength, in kg m²/s. |
+| `rigidBody.IsAsleep: boolean` | Whether it has come to rest. It then costs nothing until something touches it. |
+
 ### Scripts
 
 What the entity does while the game is running.
@@ -1006,7 +985,7 @@ The background behind everything, and the light that comes from it. A scene only
 | `Texture` | Texture | A panorama of the surroundings, twice as wide as high (.hdr). Without one the sky has a single color |
 | `Color` | Vec3, at least 0 | Linear. The color of a sky without a texture |
 | `Intensity` | number, at least 0 |  |
-| `Turn` | number in degrees | Around the vertical axis, counterclockwise from above |
+| `Rotation` | number in degrees | Around the vertical axis, counterclockwise from above |
 | `IsVisible` | boolean | False: the sky only gives light and the background is black |
 
 ### SoundListener
@@ -1031,7 +1010,7 @@ Plays a sound while the game is running, from the entity's position or everywher
 | `Falloff` | "Natural" or "Linear" | How it gets quieter between Near and Far |
 | `FadeSeconds` | number, at least 0 s | The duration of the fade when IsPlaying or the Sound is changed. 0: at once, without a click |
 | `Start` | number, at least 0 s | The start time in the sound, so that several torches do not crackle in sync |
-| `Priority` | integer | If there are more sounds than the project's Audio.MostSounds, those with a lower priority are skipped first, then the quietest. Give music a higher one |
+| `Priority` | integer | If there are more sounds than the project's Audio.MaxSounds, those with a lower priority are skipped first, then the quietest. Give music a higher one |
 
 While the game is running:
 
@@ -1089,7 +1068,7 @@ Draws an image, or a frame of it, flat in the entity's XY plane. Its size and fr
 |---|---|---|
 | `Texture` | Texture |  |
 | `Frame` | integer, at least 0 | The frame's number in the texture's Sheet |
-| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostEffects.Bloom |
+| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostProcessing.Bloom |
 | `IsFlippedX` | boolean | Mirrors it horizontally at its pivot |
 | `IsFlippedY` | boolean | Mirrors it vertically at its pivot |
 | `Size` | Vec2, at least 0 m | Width and height. 0: the size that results from the frame's pixels |
@@ -1109,7 +1088,7 @@ Arranges the Boxes directly below this one side by side or from top to bottom, i
 | `Gap` | number | The space between them |
 | `Padding` | Vec2 | The space between them and the edges: left and right, top and bottom |
 | `Align` | "Start", "Middle", "End" or "Stretched" | Their alignment across the direction |
-| `Spread` | "Start", "Middle", "End" or "Apart" | Their distribution along the direction if there is space left over |
+| `Distribute` | "Start", "Middle", "End" or "Apart" | Their distribution along the direction if there is space left over |
 | `PerLine` | integer, 0 to 1000 | The number of items in a line. 0: all in one line |
 
 ### Terrain
@@ -1118,13 +1097,34 @@ A landscape with hills and valleys, painted with four layers. Its entity is at h
 
 | Field | Type | |
 |---|---|---|
-| `Ground` | Terrain | The heights and painted layers: a .terrain file. Two terrains with the same file change together |
+| `TerrainData` | Terrain | The heights and painted layers: a .terrain file. Two terrains with the same file change together |
 | `Spacing` | number, 0.05 to 100 m | The width of a cell. Smaller cells give finer detail on a smaller terrain |
 | `Detail` | number, 0.75 to 4 | The distance up to which it is drawn in full detail. Twice as much costs about four times as much |
 | `Layer1` | TerrainLayer | The layer that covers a new terrain everywhere |
 | `Layer2` | TerrainLayer |  |
 | `Layer3` | TerrainLayer |  |
 | `Layer4` | TerrainLayer |  |
+
+### Text
+
+Writes a text into its Box, over its Image if it has one.
+
+| Field | Type | |
+|---|---|---|
+| `Text` | string |  |
+| `Font` | Font | None: Inter, the built-in font |
+| `Size` | number, 1 to 2000 | The font size |
+| `Color` | Vec4, at least 0 | Linear, with the opacity last |
+| `Align` | "Left", "Middle" or "Right" | The horizontal alignment of its lines |
+| `Place` | "Top", "Middle" or "Bottom" | The vertical alignment in its Box if there is more space than it needs |
+| `Wraps` | boolean | Whether a line that is longer than its Box is wrapped |
+| `LineHeight` | number, 0.5 to 5 | The distance from one line to the next, relative to the font size |
+| `Spacing` | number | The space between letters, in hundredths of the font size. Negative: closer together |
+| `HasEvenDigits` | boolean | All digits have the same width: for changing numbers, so that nothing jumps |
+| `Outline` | number, 0 to 100 | The width of the outline around the letters |
+| `OutlineColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `ShadowOffset` | Vec2 | To the right and down. 0, 0: no shadow |
+| `ShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
 
 ### TileMap
 
@@ -1134,7 +1134,7 @@ Draws frames of a texture in a grid of cells: the ground and the walls of a leve
 |---|---|---|
 | `Texture` | Texture | Its Sheet defines the frames. Null: every tile is a plain square |
 | `CellSize` | Vec2, at least 0 m | 0: the size that results from the pixels of the texture's first frame. Other frames are stretched |
-| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostEffects.Bloom |
+| `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostProcessing.Bloom |
 | `Layer` | integer | Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0 |
 | `IsLit` | boolean | Whether lights affect it. If not, it shows its colors unchanged |
 | `Chunks` | list of TileChunk | Squares of cells, only those that are not empty, in the order of their Y and then X |

@@ -61,7 +61,7 @@ struct LightFixture : WindowFixture
 
 TEST_CASE_FIXTURE(LightFixture, "The lighting begins with the few settings that matter most")
 {
-	Put(R"({"Atmosphere": {}, "PostEffects": {}})");
+	Put(R"({"Atmosphere": {}, "PostProcessing": {}})");
 	ShowPanel();
 	CHECK_FALSE(Shared().Settings().AllLighting);
 	CHECK(Has("Lighting/###Time of Day"));
@@ -207,10 +207,10 @@ TEST_CASE_FIXTURE(LightFixture, "The simple lighting leaves out what is not seen
 
 TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed number as far as is valid")
 {
-	Put(R"({"Atmosphere": {}, "PostEffects": {"Exposure": 9}})");
+	Put(R"({"Atmosphere": {}, "PostProcessing": {"Exposure": 9}})");
 	ShowPanel();
 	Wheel(PlaceOf("Lighting/###Clouds"), -20);
-	const auto now = [&] { return The<PostEffects>().Exposure; };
+	const auto now = [&] { return The<PostProcessing>().Exposure; };
 	// There and back again in one drag, which begins beyond the usual end.
 	const ImVec2 at = PlaceOf("Lighting/###Exposure");
 	MoveTo(at);
@@ -233,7 +233,7 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 	const ImVec2 glow = PlaceOf("Lighting/###Bloom");
 	Drag(glow, {glow.x + 20, glow.y});
 	Rest();
-	CHECK(The<PostEffects>().Bloom == doctest::Approx(0.065).epsilon(0.002));
+	CHECK(The<PostProcessing>().Bloom == doctest::Approx(0.065).epsilon(0.002));
 }
 
 TEST_CASE_FIXTURE(LightFixture, "Esc brings back what was dragged, and not the colour before it")

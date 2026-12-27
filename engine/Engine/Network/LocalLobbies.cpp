@@ -139,7 +139,7 @@ void LocalLobbies::AnswerQuestions(double seconds)
 		answer.Text(m_Lobby.Address);
 		answer.Text(m_Lobby.Name);
 		answer.Unsigned(m_Lobby.Members);
-		answer.Unsigned(m_Lobby.Most);
+		answer.Unsigned(m_Lobby.Max);
 		Write(answer, m_Lobby.Data);
 		m_Door->Send(from, answer.Written());
 	}
@@ -203,7 +203,7 @@ void LocalLobbies::TakeAnswer(std::span<const std::byte> bytes, const UdpAddress
 		std::ranges::find(m_Search->Known, id) != m_Search->Known.end() || m_Search->Known.size() >= s_MostFound)
 		return;
 	lobby.Members = static_cast<uint32_t>(members);
-	lobby.Most = static_cast<uint32_t>(most);
+	lobby.Max = static_cast<uint32_t>(most);
 	// A computer in several networks cannot know by which of its addresses it is reached from here. The answer has come
 	// from the right one.
 	constexpr std::string_view udp = "udp:";

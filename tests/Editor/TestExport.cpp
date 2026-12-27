@@ -423,7 +423,7 @@ return Surveyor
 	const std::string land =
 		stage
 			.Run("Entity.Create", stage.With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, -40, 0]},
-			"Terrain": {"Ground": $1, "Layer3": {"Material": $2}}}})",
+			"Terrain": {"TerrainData": $1, "Layer3": {"Material": $2}}}})",
 									  {ground.ToText(), moss}))
 			.Find("Entity")
 			->AsString();

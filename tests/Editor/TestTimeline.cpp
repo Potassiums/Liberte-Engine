@@ -267,8 +267,8 @@ TEST_CASE_FIXTURE(TimelineFixture, "The menu of a key says how it goes on, and t
 		CHECK_MESSAGE(Has(way), way);
 	Click("Bounce");
 	Rest();
-	CHECK_EQ(CurveOf("Head")[1].Way, KeyWay::Bounce);
-	CHECK_EQ(CurveOf("Head")[0].Way, KeyWay::Linear);
+	CHECK_EQ(CurveOf("Head")[1].Interpolation, KeyWay::Bounce);
+	CHECK_EQ(CurveOf("Head")[0].Interpolation, KeyWay::Linear);
 	CHECK_EQ(LastStep(), "Bounce: Head, Rotation X (Nod)");
 	CHECK_FALSE(Has("Insert Keyframes")); // The menu is closed.
 	open("Easing Type");
@@ -284,7 +284,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "The menu of a key says how it goes on, and t
 	open("Handle Type");
 	Click("Auto Clamped");
 	Rest();
-	CHECK_EQ(CurveOf("Head")[1].Way, KeyWay::Curve);
+	CHECK_EQ(CurveOf("Head")[1].Interpolation, KeyWay::Curve);
 	CHECK_EQ(CurveOf("Head")[1].Out, HandleKind::AutoClamped);
 
 	open("Snap");
@@ -330,11 +330,11 @@ TEST_CASE_FIXTURE(TimelineFixture, "A chosen key has handles, also where the way
 	Rest();
 	CHECK_EQ(Steps(), before + 1);
 	const Curve curve = CurveOf("Head");
-	CHECK_EQ(curve[1].Way, KeyWay::Curve);
+	CHECK_EQ(curve[1].Interpolation, KeyWay::Curve);
 	CHECK_EQ(curve[1].Out, HandleKind::Free);
 	CHECK_GT(curve[1].OutValue, 0);
 	CHECK_EQ(curve[2].In, HandleKind::Vector);
-	CHECK_EQ(curve[0].Way, KeyWay::Linear); // The other side stays.
+	CHECK_EQ(curve[0].Interpolation, KeyWay::Linear); // The other side stays.
 	CHECK_EQ(curve[1].Value, 30);
 	CHECK_EQ(FramesOf("Head"), std::vector{0, 15, 30});
 }

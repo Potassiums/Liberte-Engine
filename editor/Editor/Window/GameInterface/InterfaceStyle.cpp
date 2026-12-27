@@ -78,7 +78,7 @@ void InterfaceDetails::GivePictures(Json fields)
 	std::erase_if(ids, [&](EntityId id) { return Scene().Has<Picture>(Scene().Find(id)); });
 	if (!ids.empty())
 		Do("Component.Add",
-			Json::MakeObject({{"Entities", ToJson(ids)}, {"Component", "Picture"}, {"Fields", std::move(fields)}}));
+			Json::MakeObject({{"Entities", ToJson(ids)}, {"Component", "Image"}, {"Fields", std::move(fields)}}));
 }
 
 void InterfaceDetails::DrawPaint(Rows& rows, const Paint& paint)
@@ -180,8 +180,8 @@ void InterfaceDetails::DrawStack(Rows& rows)
 	ChoiceOf<Stack>(
 		ids, rows.Cell(0, 2), {"##across", "Stack", "Align", "Alignment across the direction"}, &Stack::Align, aligns);
 	ChoiceOf<Stack>(ids, rows.Cell(1, 2),
-		{"##along", "Stack", "Spread", "How the items are distributed along the direction if there is space left"},
-		&Stack::Spread, spreads);
+		{"##along", "Stack", "Distribute", "How the items are distributed along the direction if there is space left"},
+		&Stack::Distribute, spreads);
 	rows.Next();
 	NumberOf<Stack>(ids, rows.Cell(0, 2),
 		{"##per line", "Stack", "PerLine",
@@ -202,7 +202,7 @@ void InterfaceDetails::DrawAppearance(Rows& rows)
 		[](const Box& box) { return box.Opacity; },
 		{.Low = 0, .High = 100, .Step = 1, .Unit = "%", .IsWhole = true, .Letter = "Opacity"}, 100);
 	if (!pictures.empty())
-		NumberOf<Picture>(pictures, rows.Cell(1, 2), {"##radius", "Picture", "Radius", "Corner radius"},
+		NumberOf<Picture>(pictures, rows.Cell(1, 2), {"##radius", "Image", "Radius", "Corner radius"},
 			[](const Picture& picture) { return picture.Radius; },
 			{.Low = 0, .High = 1e4, .Step = 1, .Letter = "Radius"});
 	rows.Next();
@@ -214,7 +214,7 @@ void InterfaceDetails::DrawFill(Rows& rows)
 	if (areTexts)
 	{
 		rows.Heading("Fill");
-		DrawPaint(rows, PaintOf<Label>("fill", "Label", "Color", &Label::Color, Texts()));
+		DrawPaint(rows, PaintOf<Label>("fill", "Text", "Color", &Label::Color, Texts()));
 	}
 	const std::vector<EntityId> filled = Pictures([](const Picture& picture) { return picture.IsFilled; });
 	const char* name = areTexts ? "Background" : "Fill";
@@ -225,13 +225,13 @@ void InterfaceDetails::DrawFill(Rows& rows)
 				[&]
 				{
 					const std::vector<EntityId> pictures = Pictures();
-					Set(pictures, "Picture", "IsFilled", true);
+					Set(pictures, "Image", "IsFilled", true);
 					GivePictures(Json::MakeObject({{"Color", ToJson(vec4(FromSrgb(vec3(0.85f)), 1))}}));
 				});
 		return;
 	}
 	if (rows.Heading(name, "##remove fill", Icon::Minus, "Removes the fill, but remembers its color"))
-		return Hold(s_Click, [&] { Set(filled, "Picture", "IsFilled", false); });
+		return Hold(s_Click, [&] { Set(filled, "Image", "IsFilled", false); });
 	DrawPictureFill(rows, filled);
 }
 
@@ -250,25 +250,25 @@ void InterfaceDetails::DrawPictureFill(Rows& rows, std::span<const EntityId> ids
 							 fills[] = {"Stretched", "Sliced", "Tiled"};
 	const World& world = Scene();
 	const std::vector<EntityId> all(ids.begin(), ids.end());
-	ChoiceOf<Picture>(ids, rows.Cell(0, 1), {"##gradient", "Picture", "Gradient", "A single color or a gradient"},
+	ChoiceOf<Picture>(ids, rows.Cell(0, 1), {"##gradient", "Image", "Gradient", "A single color or a gradient"},
 		&Picture::Gradient, gradients);
 	rows.Next();
-	DrawPaint(rows, PaintOf<Picture>(AreTexts() ? "background" : "fill", "Picture", "Color", &Picture::Color, all));
+	DrawPaint(rows, PaintOf<Picture>(AreTexts() ? "background" : "fill", "Image", "Color", &Picture::Color, all));
 	const auto pictureOf = [&](EntityId id) -> const Picture& { return *world.TryGet<Picture>(world.Find(id)); };
 	if (pictureOf(ids.back()).Gradient != PictureGradient::Plain)
-		DrawPaint(rows, PaintOf<Picture>("second fill", "Picture", "SecondColor", &Picture::SecondColor, all));
+		DrawPaint(rows, PaintOf<Picture>("second fill", "Image", "SecondColor", &Picture::SecondColor, all));
 	const float cell = rows.Cell(0, 1);
 	AssetId texture = pictureOf(ids.back()).Texture;
 	const bool isMixed = std::ranges::any_of(ids, [&](EntityId id) { return pictureOf(id).Texture != texture; });
 	ImGui::PushID("texture");
 	if (m_TextureField.Draw(m_Workspace, texture, "Texture", cell, {.IsMixed = isMixed, .None = "No texture"}))
-		Hold(s_Click, [&] { Set(ids, "Picture", "Texture", ToJson(texture)); });
+		Hold(s_Click, [&] { Set(ids, "Image", "Texture", ToJson(texture)); });
 	ImGui::PopID();
 	rows.Next();
 	if (!pictureOf(ids.back()).Texture)
 		return;
 	ChoiceOf<Picture>(ids, rows.Cell(0, 1),
-		{"##texture fill", "Picture", "Fill", "How the texture fills an item of another size"}, &Picture::Fill, fills);
+		{"##texture fill", "Image", "Fill", "How the texture fills an item of another size"}, &Picture::Fill, fills);
 	rows.Next();
 }
 
@@ -281,13 +281,13 @@ void InterfaceDetails::DrawStroke(Rows& rows)
 		if (ids.empty())
 		{
 			if (rows.Heading("Stroke", "##add stroke", Icon::Plus, "Adds an outline around the letters"))
-				Hold(s_Click, [&] { Set(all, "Label", "Outline", Units(3)); });
+				Hold(s_Click, [&] { Set(all, "Text", "Outline", Units(3)); });
 			return;
 		}
 		if (rows.Heading("Stroke", "##remove stroke", Icon::Minus, "Removes the outline"))
-			return Hold(s_Click, [&] { Set(ids, "Label", "Outline", 0); });
-		DrawPaint(rows, PaintOf<Label>("stroke", "Label", "OutlineColor", &Label::OutlineColor, ids));
-		NumberOf<Label>(ids, rows.Cell(0, 2), {"##stroke width", "Label", "Outline", "Width of the line"},
+			return Hold(s_Click, [&] { Set(ids, "Text", "Outline", 0); });
+		DrawPaint(rows, PaintOf<Label>("stroke", "Text", "OutlineColor", &Label::OutlineColor, ids));
+		NumberOf<Label>(ids, rows.Cell(0, 2), {"##stroke width", "Text", "Outline", "Width of the line"},
 			[](const Label& label) { return label.Outline; },
 			{.Low = 0.5, .High = 100, .Step = 0.1, .Letter = "Width"});
 		rows.Next();
@@ -301,19 +301,19 @@ void InterfaceDetails::DrawStroke(Rows& rows)
 			Hold(s_Click,
 				[&]
 				{
-					Set(Pictures(), "Picture", "Border", Units(3));
+					Set(Pictures(), "Image", "Border", Units(3));
 					GivePictures(Json::MakeObject({{"IsFilled", false}, {"Border", Units(3)}}));
 				});
 		return;
 	}
 	if (rows.Heading("Stroke", "##remove stroke", Icon::Minus, "Removes the line"))
-		return Hold(s_Click, [&] { Set(ids, "Picture", "Border", 0); });
-	DrawPaint(rows, PaintOf<Picture>("stroke", "Picture", "BorderColor", &Picture::BorderColor, ids));
-	NumberOf<Picture>(ids, rows.Cell(0, 2), {"##stroke width", "Picture", "Border", "Width of the line"},
+		return Hold(s_Click, [&] { Set(ids, "Image", "Border", 0); });
+	DrawPaint(rows, PaintOf<Picture>("stroke", "Image", "BorderColor", &Picture::BorderColor, ids));
+	NumberOf<Picture>(ids, rows.Cell(0, 2), {"##stroke width", "Image", "Border", "Width of the line"},
 		[](const Picture& picture) { return picture.Border; },
 		{.Low = 0.5, .High = 1000, .Step = 0.2, .Letter = "Width"});
 	ChoiceOf<Picture>(ids, rows.Cell(1, 2),
-		{"##stroke place", "Picture", "BorderPlace", "Whether the line is inside, on or outside its edge"},
+		{"##stroke place", "Image", "BorderPlace", "Whether the line is inside, on or outside its edge"},
 		&Picture::BorderPlace, places);
 	rows.Next();
 }
@@ -341,13 +341,13 @@ void InterfaceDetails::DrawEffects(Rows& rows)
 			ids, [&](EntityId id) { return Scene().TryGet<Label>(Scene().Find(id))->ShadowOffset == vec2(0); });
 		if (rows.Heading(
 				"Effects", ids.empty() ? "##add effect" : nullptr, Icon::Plus, "Adds a shadow behind the letters"))
-			Hold(s_Click, [&] { Set(all, "Label", "ShadowOffset", ToJson(vec2(Units(3)))); });
+			Hold(s_Click, [&] { Set(all, "Text", "ShadowOffset", ToJson(vec2(Units(3)))); });
 		if (ids.empty())
 			return;
 		if (rows.Name("Drop Shadow", "##remove shadow", "Removes the shadow"))
-			return Hold(s_Click, [&] { Set(ids, "Label", "ShadowOffset", ToJson(vec2(0))); });
-		DrawPaint(rows, PaintOf<Label>("shadow", "Label", "ShadowColor", &Label::ShadowColor, ids));
-		axes(ids, "Label", "ShadowOffset", "shadow", &Label::ShadowOffset);
+			return Hold(s_Click, [&] { Set(ids, "Text", "ShadowOffset", ToJson(vec2(0))); });
+		DrawPaint(rows, PaintOf<Label>("shadow", "Text", "ShadowColor", &Label::ShadowColor, ids));
+		axes(ids, "Text", "ShadowOffset", "shadow", &Label::ShadowOffset);
 		return;
 	}
 	const std::vector<EntityId> outer = Pictures([](const Picture& picture) { return picture.Shadow > 0; }),
@@ -367,25 +367,25 @@ void InterfaceDetails::DrawEffects(Rows& rows)
 		const bool isGlow = std::ranges::all_of(
 			outer, [&](EntityId id) { return Scene().TryGet<Picture>(Scene().Find(id))->ShadowOffset == vec2(0); });
 		if (rows.Name(isGlow ? "Glow" : "Drop Shadow", "##remove shadow", "Removes this effect"))
-			return Hold(s_Click, [&] { Set(outer, "Picture", "Shadow", 0); });
-		DrawPaint(rows, PaintOf<Picture>("shadow", "Picture", "ShadowColor", &Picture::ShadowColor, outer));
-		axes(outer, "Picture", "ShadowOffset", "shadow", &Picture::ShadowOffset);
+			return Hold(s_Click, [&] { Set(outer, "Image", "Shadow", 0); });
+		DrawPaint(rows, PaintOf<Picture>("shadow", "Image", "ShadowColor", &Picture::ShadowColor, outer));
+		axes(outer, "Image", "ShadowOffset", "shadow", &Picture::ShadowOffset);
 		NumberOf<Picture>(
-			outer, rows.Cell(0, 2), {"##shadow blur", "Picture", "Shadow", "How soft its edge is"},
+			outer, rows.Cell(0, 2), {"##shadow blur", "Image", "Shadow", "How soft its edge is"},
 			[](const Picture& picture) { return picture.Shadow; }, soft);
 		NumberOf<Picture>(outer, rows.Cell(1, 2),
-			{"##shadow spread", "Picture", "ShadowSpread", "How much larger it is than the item"},
+			{"##shadow spread", "Image", "ShadowSpread", "How much larger it is than the item"},
 			[](const Picture& picture) { return picture.ShadowSpread; }, {.Step = 0.5, .Letter = "Spread"});
 		rows.Next();
 	}
 	if (inner.empty())
 		return;
 	if (rows.Name("Inner Shadow", "##remove inner shadow", "Removes this effect"))
-		return Hold(s_Click, [&] { Set(inner, "Picture", "InnerShadow", 0); });
-	DrawPaint(rows, PaintOf<Picture>("inner shadow", "Picture", "InnerShadowColor", &Picture::InnerShadowColor, inner));
-	axes(inner, "Picture", "InnerShadowOffset", "inner shadow", &Picture::InnerShadowOffset);
+		return Hold(s_Click, [&] { Set(inner, "Image", "InnerShadow", 0); });
+	DrawPaint(rows, PaintOf<Picture>("inner shadow", "Image", "InnerShadowColor", &Picture::InnerShadowColor, inner));
+	axes(inner, "Image", "InnerShadowOffset", "inner shadow", &Picture::InnerShadowOffset);
 	NumberOf<Picture>(
-		inner, rows.Cell(0, 2), {"##inner blur", "Picture", "InnerShadow", "How soft its edge is"},
+		inner, rows.Cell(0, 2), {"##inner blur", "Image", "InnerShadow", "How soft its edge is"},
 		[](const Picture& picture) { return picture.InnerShadow; }, soft);
 	rows.Next();
 }
@@ -400,7 +400,7 @@ void InterfaceDetails::DrawEffectsMenu()
 				{
 					Json fields = values;
 					fields.Set("IsFilled", false);
-					Set(Pictures(), "Picture", std::move(values));
+					Set(Pictures(), "Image", std::move(values));
 					GivePictures(std::move(fields));
 				});
 		Hint(note);
@@ -430,7 +430,7 @@ void InterfaceDetails::DrawLetters(Rows& rows)
 	float cell = rows.Cell(0, 1);
 	std::string words = labelOf(ids.back()).Text;
 	const bool areOthers = std::ranges::any_of(ids, [&](EntityId id) { return labelOf(id).Text != words; });
-	Hold(TextField("##text", words, cell, areOthers), [&] { Set(ids, "Label", "Text", words); });
+	Hold(TextField("##text", words, cell, areOthers), [&] { Set(ids, "Text", "Text", words); });
 	Hint("The text. Double-click it on the Interface page to edit it there");
 	rows.Next();
 	cell = rows.Cell(0, 1);
@@ -438,34 +438,34 @@ void InterfaceDetails::DrawLetters(Rows& rows)
 	const bool isMixed = std::ranges::any_of(ids, [&](EntityId id) { return labelOf(id).Font != font; });
 	ImGui::PushID("font");
 	if (m_FontField.Draw(m_Workspace, font, "Font", cell, {.IsMixed = isMixed, .None = "Inter"}))
-		Hold(s_Click, [&] { Set(ids, "Label", "Font", ToJson(font)); });
+		Hold(s_Click, [&] { Set(ids, "Text", "Font", ToJson(font)); });
 	ImGui::PopID();
 	rows.Next();
-	NumberOf<Label>(ids, rows.Cell(0, 2), {"##text size", "Label", "Size", "Font size"},
+	NumberOf<Label>(ids, rows.Cell(0, 2), {"##text size", "Text", "Size", "Font size"},
 		[](const Label& label) { return label.Size; }, {.Low = 1, .High = 2000, .Step = 0.5, .Letter = "Size"});
 	NumberOf<Label>(
-		ids, rows.Cell(1, 2), {"##line height", "Label", "LineHeight", "Line height, relative to the font size"},
+		ids, rows.Cell(1, 2), {"##line height", "Text", "LineHeight", "Line height, relative to the font size"},
 		[](const Label& label) { return label.LineHeight; },
 		{.Low = 10, .High = 1000, .Step = 1, .Unit = "%", .IsWhole = true, .Letter = "Line"}, 100);
 	rows.Next();
 	ChoiceOf<Label>(
-		ids, rows.Cell(0, 2), {"##text align", "Label", "Align", "Horizontal alignment"}, &Label::Align, aligns);
+		ids, rows.Cell(0, 2), {"##text align", "Text", "Align", "Horizontal alignment"}, &Label::Align, aligns);
 	ChoiceOf<Label>(
-		ids, rows.Cell(1, 2), {"##text place", "Label", "Place", "Vertical alignment"}, &Label::Place, places);
+		ids, rows.Cell(1, 2), {"##text place", "Text", "Place", "Vertical alignment"}, &Label::Place, places);
 	rows.Next();
 	NumberOf<Label>(ids, rows.Cell(0, 2),
-		{"##letter spacing", "Label", "Spacing", "Letter spacing, relative to the font size"},
+		{"##letter spacing", "Text", "Spacing", "Letter spacing, relative to the font size"},
 		[](const Label& label) { return label.Spacing; }, {.Step = 0.2, .Unit = "%", .Letter = "Spacing"});
 	rows.Next();
-	CheckOf<Label>(rows, ids, {"##wraps", "Label", "Wraps", "Wraps lines that are longer than the box"}, &Label::Wraps,
+	CheckOf<Label>(rows, ids, {"##wraps", "Text", "Wraps", "Wraps lines that are longer than the box"}, &Label::Wraps,
 		"Word wrap");
 	CheckOf<Label>(rows, ids,
-		{"##even digits", "Label", "HasEvenDigits", "Keeps numbers that change from jumping around"},
+		{"##even digits", "Text", "HasEvenDigits", "Keeps numbers that change from jumping around"},
 		&Label::HasEvenDigits, "Fixed-width digits");
 	if (AreTexts())
 		return;
 	// The words of a button have their colour here. All else about them is there when they are selected themselves.
-	DrawPaint(rows, PaintOf<Label>("text colour", "Label", "Color", &Label::Color, ids));
+	DrawPaint(rows, PaintOf<Label>("text colour", "Text", "Color", &Label::Color, ids));
 }
 
 } // namespace Engine::Editor::Ui

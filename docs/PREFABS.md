@@ -69,7 +69,7 @@ Turret.Values = {
 function Turret:Update()
 	if Input.Pressed("Fire") then
 		local shot = World.Spawn(self.Shot, self.Entity.WorldPosition, self.Entity.WorldRotation)
-		shot.Body.Velocity = shot.Forward * 20
+		shot.RigidBody.Velocity = shot.Forward * 20
 	end
 end
 ```

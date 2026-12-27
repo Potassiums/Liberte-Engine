@@ -101,7 +101,7 @@ bool IsWithin(float value, float least, float most) // Not if it is no number.
 enum class Movement : uint8_t
 {
 	Still,
-	Carried,   // It has no Body, or a static one, and something has moved it nevertheless.
+	Carried,   // It has no RigidBody, or a static one, and something has moved it nevertheless.
 	Kinematic, // By its Velocity or by whoever moves it.
 	Dynamic,
 	Figure,
@@ -153,8 +153,8 @@ struct Thing // What moves as one.
 
 	JPH::Body* Solid = nullptr; // Of a figure the body inside of it, by which others notice it.
 	JPH::Ref<JPH::CharacterVirtual> Figure;
-	Body Settings; // As they were taken in or written last.
-	Pose Place;    // The same.
+	RigidBody Settings; // As they were taken in or written last.
+	Pose Place;         // The same.
 	Transform Written;
 	float Height = 0; // Its Z, which does not count in a flat scene.
 	vec3 WalkVelocity{0.0f};
@@ -347,14 +347,14 @@ private:
 		std::unordered_set<const Thing*> Old;
 	};
 	Scope WhatChanged();
-	Entity OwnerOf(Entity collider) const; // The one with the Body.
+	Entity OwnerOf(Entity collider) const; // The one with the RigidBody.
 	void Regroup();
 	void Update(Thing& thing, float seconds);
-	void Rest(Thing& thing, Body* body);              // For as long as a ragdoll falls in its place.
+	void Rest(Thing& thing, RigidBody* body);         // For as long as a ragdoll falls in its place.
 	bool TakeInParts(Thing& thing, const Pose& pose); // Whether any is another than before.
 	bool TakeInGround(Part& part);                    // The same, but not if only its heights and layers are others.
-	void MoveDynamic(Thing& thing, Body& body, const Pose& pose);
-	void MoveKinematic(Thing& thing, const Body& body, const Pose& pose, float seconds);
+	void MoveDynamic(Thing& thing, RigidBody& body, const Pose& pose);
+	void MoveKinematic(Thing& thing, const RigidBody& body, const Pose& pose, float seconds);
 	void Carry(Thing& thing, const Pose& pose, float seconds);
 
 	// --- what Jolt has of it ---
@@ -480,7 +480,7 @@ private:
 		Say(at, std::format("its {} was set to an invalid value, and has been reset", name));
 		value = good;
 	}
-	void Mend(Entity at, Body& body, const Body& good);
+	void Mend(Entity at, RigidBody& body, const RigidBody& good);
 	void Mend(Entity at, Character& character);
 	// Many have the same parent, so the last one is remembered, until any Transform may have changed.
 	mutable Entity m_LastParent = Entity::None;
@@ -507,7 +507,7 @@ private:
 			vector.z = 0;
 		return vector;
 	}
-	JPH::Vec3 Turning(const Body& body) const
+	JPH::Vec3 Turning(const RigidBody& body) const
 	{
 		const vec3 turning = glm::radians(body.AngularVelocity);
 		return m_Rules.IsFlat ? JPH::Vec3(0, 0, turning.z) : ToJolt(turning);
@@ -567,7 +567,7 @@ private:
 	std::unordered_set<std::string> m_Said;
 	std::optional<World::Lookup<Transform>> m_Transforms;
 	std::optional<World::Lookup<Collider>> m_Colliders;
-	std::optional<World::Lookup<Body>> m_BodyOf;
+	std::optional<World::Lookup<RigidBody>> m_BodyOf;
 	std::optional<World::Lookup<Character>> m_Characters;
 	std::optional<World::Lookup<TileMap>> m_TileMaps;
 	std::optional<World::Lookup<Terrain>> m_Terrains;
@@ -621,7 +621,7 @@ Pose PhysicsWorld::Bodies::SoundPoseOf(const Thing& thing)
 	return thing.Place;
 }
 
-void PhysicsWorld::Bodies::Mend(Entity at, Body& body, const Body& good)
+void PhysicsWorld::Bodies::Mend(Entity at, RigidBody& body, const RigidBody& good)
 {
 	Mend(at, "Mass", body.Mass, good.Mass, IsWithin(body.Mass, 1e-3f, s_Farthest));
 	Mend(
@@ -708,7 +708,7 @@ PhysicsWorld::Bodies::Scope PhysicsWorld::Bodies::WhatChanged()
 			std::as_const(m_World).Each<T>([&](Entity entity, const T&) { scope.Entities.push_back(entity); });
 			std::reverse(scope.Entities.begin() + static_cast<std::ptrdiff_t>(first), scope.Entities.end());
 		};
-		add(static_cast<const Body*>(nullptr));
+		add(static_cast<const RigidBody*>(nullptr));
 		add(static_cast<const Collider*>(nullptr));
 		add(static_cast<const Character*>(nullptr));
 		return scope;
@@ -776,7 +776,7 @@ void PhysicsWorld::Bodies::Regroup()
 		if (m_BodyOf->TryGet(entity))
 		{
 			if (isFigure)
-				Say(entity, "it is a Character, so its Body has no effect");
+				Say(entity, "it is a Character, so its RigidBody has no effect");
 			else
 				want(entity).HasBody = true;
 		}
@@ -993,7 +993,7 @@ bool PhysicsWorld::Bodies::TakeInGround(Part& part)
 
 void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 {
-	Body* body = thing.HasBody ? TryGet(m_BodyOf, thing.At) : nullptr;
+	RigidBody* body = thing.HasBody ? TryGet(m_BodyOf, thing.At) : nullptr;
 	if (m_Ragdolls.Rests(thing.At))
 	{
 		Rest(thing, body);
@@ -1003,9 +1003,9 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		thing.MustMake = true;
 	if (body)
 	{
-		const Body& used = thing.Settings;
+		const RigidBody& used = thing.Settings;
 		Mend(thing.At, *body, used);
-		if (body->Kind != used.Kind || body->Mass != used.Mass || body->CanTurn != used.CanTurn ||
+		if (body->Kind != used.Kind || body->Mass != used.Mass || body->CanRotate != used.CanRotate ||
 			body->ContinuousCollision != used.ContinuousCollision)
 			thing.MustMake = true;
 	}
@@ -1051,7 +1051,7 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		body->Pushes.clear();
 }
 
-void PhysicsWorld::Bodies::Rest(Thing& thing, Body* body)
+void PhysicsWorld::Bodies::Rest(Thing& thing, RigidBody* body)
 {
 	if (!std::exchange(thing.Rests, true))
 		Unmake(thing);
@@ -1069,7 +1069,7 @@ void PhysicsWorld::Bodies::Rest(Thing& thing, Body* body)
 	}
 }
 
-void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pose)
+void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, RigidBody& body, const Pose& pose)
 {
 	JPH::BodyInterface& bodies = Interface();
 	const JPH::BodyID id = thing.Solid->GetID();
@@ -1116,7 +1116,7 @@ void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pos
 	thing.Settings = body;
 }
 
-void PhysicsWorld::Bodies::MoveKinematic(Thing& thing, const Body& body, const Pose& pose, float seconds)
+void PhysicsWorld::Bodies::MoveKinematic(Thing& thing, const RigidBody& body, const Pose& pose, float seconds)
 {
 	thing.Settings = body;
 	if (pose != thing.Place)
@@ -1207,11 +1207,11 @@ Result<PlacedShape> PhysicsWorld::Bodies::ShapeOfGround(Part& part, const ShapeO
 		const Terrain* terrain = m_Terrains->TryGet(part.At);
 		if (!terrain)
 			return Error{"its Collider uses a Terrain, but the entity has none"};
-		if (!terrain->Ground)
-			return Error{"its Terrain has no Ground, so it has no collision"};
-		const Result<std::shared_ptr<const Ground>> loaded = m_Assets.Kept<GroundBook>().Load(terrain->Ground);
-		return Error{
-			"the Ground of its Terrain cannot be used: " + (loaded ? "it is empty" : loaded.GetError().Describe())};
+		if (!terrain->TerrainData)
+			return Error{"its Terrain has no TerrainData, so it has no collision"};
+		const Result<std::shared_ptr<const Ground>> loaded = m_Assets.Kept<GroundBook>().Load(terrain->TerrainData);
+		return Error{"the TerrainData of its Terrain cannot be used: " +
+					 (loaded ? "it is empty" : loaded.GetError().Describe())};
 	}
 	Land& land = *part.Ground;
 	if (!std::ranges::all_of(land.Friction, [](float friction) { return IsWithin(friction, 0, s_Farthest); }))
@@ -1233,13 +1233,13 @@ std::vector<PlacedShape> PhysicsWorld::Bodies::ShapesOf(Thing& thing)
 		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Mesh)
 		{
 			Say(part->At, "its Collider is a Mesh, whose triangles cannot fall. Use Convex or several simple colliders "
-						  "for a Dynamic Body, or make the Body Kinematic or Static");
+						  "for a Dynamic RigidBody, or make the RigidBody Kinematic or Static");
 			continue;
 		}
 		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Terrain)
 		{
 			Say(part->At,
-				"its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static, or remove it");
+				"its Collider is a Terrain, which cannot fall. Make the RigidBody Kinematic or Static, or remove it");
 			continue;
 		}
 		Result<PlacedShape> shape = ShapeOf(*part, 0);
@@ -1260,8 +1260,8 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	thing.MustMake = false;
 	thing.Place = pose;
 	thing.Height = pose.Position().z;
-	const Body* body = thing.HasBody ? m_BodyOf->TryGet(thing.At) : nullptr;
-	thing.Settings = body ? *body : Body();
+	const RigidBody* body = thing.HasBody ? m_BodyOf->TryGet(thing.At) : nullptr;
+	thing.Settings = body ? *body : RigidBody();
 	if (thing.IsFigure)
 		thing.How = Movement::Figure;
 	else if (body && body->Kind == BodyKind::Dynamic)
@@ -1288,10 +1288,11 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	const bool hasGround = has([](ColliderShape shape) { return shape == ColliderShape::Terrain; });
 	if ((hasGround || has(IsOfMeshes)) && !CanJoin(shapes))
 	{
-		Say(thing.At, hasGround ? "its Terrain and the other Colliders of its Body have more parts than one body can "
-								  "have. Remove the others from that Body"
-								: "its colliders have more parts and triangles than one body can have. Use several "
-								  "bodies, or simpler meshes");
+		Say(thing.At, hasGround
+						  ? "its Terrain and the other Colliders of its RigidBody have more parts than one body can "
+							"have. Remove the others from that RigidBody"
+						  : "its colliders have more parts and triangles than one body can have. Use several "
+							"bodies, or simpler meshes");
 		shapes.clear(); // It goes on moving, but nothing of it is solid.
 		for (const std::unique_ptr<Part>& part : thing.Parts)
 			part->Solid = {};
@@ -1350,8 +1351,8 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		using JPH::EAllowedDOFs;
 		if (m_Rules.IsFlat)
 			settings.mAllowedDOFs =
-				body->CanTurn ? EAllowedDOFs::Plane2D : EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY;
-		else if (!body->CanTurn)
+				body->CanRotate ? EAllowedDOFs::Plane2D : EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY;
+		else if (!body->CanRotate)
 			settings.mAllowedDOFs =
 				EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY | EAllowedDOFs::TranslationZ;
 	}
@@ -1655,7 +1656,7 @@ void PhysicsWorld::Bodies::WriteBack(Thing& thing)
 	const bool isAwake = thing.Solid->IsActive();
 	if (thing.How == Movement::Kinematic && (thing.WasCarried || !isAwake))
 		return;
-	Body& body = *TryGet(m_BodyOf, thing.At);
+	RigidBody& body = *TryGet(m_BodyOf, thing.At);
 	const bool sleepsOn = !isAwake && body.IsAsleep && thing.Depth == 0;
 	body.IsAsleep = !isAwake;
 	if (sleepsOn)

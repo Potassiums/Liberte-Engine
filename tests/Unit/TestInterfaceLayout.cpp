@@ -132,7 +132,8 @@ TEST_CASE("Boxes in boxes, and what has no Box between them")
 TEST_CASE("Turned, larger, and seen through")
 {
 	Drawn stage;
-	const Entity outer = stage.Put("Outer", {.Position = {100, 100}, .Size = {200, 100}, .Turn = 90, .Opacity = 0.5f});
+	const Entity outer =
+		stage.Put("Outer", {.Position = {100, 100}, .Size = {200, 100}, .Rotation = 90, .Opacity = 0.5f});
 	const Entity inner = stage.Put("Inner", {.Size = {20, 10}, .Opacity = 0.5f}, outer);
 	InterfaceLayout layout = stage.LayOut();
 	// About its middle at 200, 150: its upper left corner comes to the upper right one.
@@ -141,14 +142,14 @@ TEST_CASE("Turned, larger, and seen through")
 	CheckNear(layout.Boxes[1].Place(vec2(20, 10)), {240, 70});
 	CHECK(layout.Boxes[1].Tint.a == doctest::Approx(0.25f));
 
-	stage.Content.TryGet<Box>(outer)->Turn = 0;
+	stage.Content.TryGet<Box>(outer)->Rotation = 0;
 	stage.Content.TryGet<Box>(outer)->Scale = {2, 2};
 	stage.Content.TryGet<Box>(outer)->Pivot = {0, 0};
 	CHECK_EQ(stage.Tell(), "Outer 100 100 400 200; Inner 100 100 40 20; ");
 	CHECK(stage.LayOut().Boxes[0].Place.IsUpright());
 
 	// What lies where.
-	stage.Content.TryGet<Box>(outer)->Turn = 90; // To the left of 100 and down.
+	stage.Content.TryGet<Box>(outer)->Rotation = 90; // To the left of 100 and down.
 	layout = stage.LayOut();
 	const auto all = [](const BoxPlace&) { return true; };
 	const auto at = [&](vec2 pixel)
@@ -208,13 +209,13 @@ TEST_CASE("A Stack puts one below the other, or side by side")
 	CHECK_EQ(stage.Tell(), "S 0 0 200 300; A 20 5 50 40; B 20 55 80 20; ");
 	Stack& how = *stage.Content.TryGet<Stack>(stack);
 	how.Align = StackAlign::End;
-	how.Spread = StackSpread::End;
+	how.Distribute = StackSpread::End;
 	CHECK_EQ(stage.Tell(), "S 0 0 200 300; A 130 225 50 40; B 100 275 80 20; ");
 	how.Align = StackAlign::Middle;
-	how.Spread = StackSpread::Apart;
+	how.Distribute = StackSpread::Apart;
 	CHECK_EQ(stage.Tell(), "S 0 0 200 300; A 75 5 50 40; B 60 275 80 20; ");
 	how.Align = StackAlign::Stretched;
-	how.Spread = StackSpread::Middle;
+	how.Distribute = StackSpread::Middle;
 	CHECK_EQ(stage.Tell(), "S 0 0 200 300; A 20 115 160 40; B 20 165 160 20; ");
 	how.Direction = StackDirection::Row;
 	CHECK_EQ(stage.Tell(), "S 0 0 200 300; A 30 5 50 290; B 90 5 80 290; ");
@@ -234,7 +235,7 @@ TEST_CASE("A Stack puts one below the other, or side by side")
 TEST_CASE("A Stack with several lines, as large as what is in it")
 {
 	Drawn stage;
-	const Entity bag = stage.Put("Bag", {.Anchor = BoxAnchor::Middle, .Fits = BoxFit::Both});
+	const Entity bag = stage.Put("Bag", {.Anchor = BoxAnchor::Middle, .SizeToContent = BoxFit::Both});
 	stage.Content.Add(bag, Stack{.Direction = StackDirection::Row, .Gap = 4, .Padding = {8, 8}, .PerLine = 3});
 	for (int i = 0; i < 5; i++)
 		stage.Put(std::to_string(i), {.Size = {40, 40}}, bag);
@@ -250,15 +251,15 @@ TEST_CASE("A Stack with several lines, as large as what is in it")
 TEST_CASE("A button that is as large as its text, in a column that is as wide as its widest button")
 {
 	Drawn stage;
-	const Entity menu = stage.Put("Menu", {.Fits = BoxFit::Both});
+	const Entity menu = stage.Put("Menu", {.SizeToContent = BoxFit::Both});
 	stage.Content.Add(menu, Stack{.Gap = 10, .Align = StackAlign::Stretched});
 	std::vector<Entity> buttons;
 	for (const char* text : {"Go on", "A much longer one"})
 	{
-		const Entity button = stage.Put(text, {.Fits = BoxFit::Both}, menu);
+		const Entity button = stage.Put(text, {.SizeToContent = BoxFit::Both}, menu);
 		stage.Content.Add(button, Stack{.Padding = {20, 10}});
-		stage.Content.Add(
-			stage.Put("Text", {.Fits = BoxFit::Both}, button), Label{.Text = text, .Size = 20, .LineHeight = 1.5f});
+		stage.Content.Add(stage.Put("Text", {.SizeToContent = BoxFit::Both}, button),
+			Label{.Text = text, .Size = 20, .LineHeight = 1.5f});
 		buttons.push_back(button);
 	}
 	const InterfaceLayout layout = stage.LayOut();
@@ -274,9 +275,9 @@ TEST_CASE("A button that is as large as its text, in a column that is as wide as
 TEST_CASE("A text that wraps makes its box higher")
 {
 	Drawn stage;
-	const Entity column = stage.Put("Column", {.Size = {200, 0}, .Fits = BoxFit::Height});
+	const Entity column = stage.Put("Column", {.Size = {200, 0}, .SizeToContent = BoxFit::Height});
 	stage.Content.Add(column, Stack{.Gap = 0, .Align = StackAlign::Stretched});
-	const Entity text = stage.Put("Text", {.Fits = BoxFit::Height}, column);
+	const Entity text = stage.Put("Text", {.SizeToContent = BoxFit::Height}, column);
 	stage.Content.Add(
 		text, Label{.Text = "Some words that need more than one line", .Size = 20, .Wraps = true, .LineHeight = 1.5f});
 	const Entity below = stage.Put("Below", {.Size = {10, 10}}, column);
@@ -361,12 +362,12 @@ TEST_CASE("The components are written and read")
 		const Result<void> result = stage.Content.Write(label, name, {1, *ReadJson(fields)});
 		return result ? std::string() : result.GetError().Message;
 	};
-	CHECK_EQ(written("Label", R"({"Text": "Tür", "Size": 20, "Align": "Middle"})"), "");
+	CHECK_EQ(written("Text", R"({"Text": "Tür", "Size": 20, "Align": "Middle"})"), "");
 	CHECK_EQ(stage.Content.TryGet<Label>(label)->Align, TextAlign::Middle);
 	CHECK_EQ(written("Box", R"({"Anchor": "Everything", "Left": 5})"), "");
 	CHECK_NE(written("Box", R"({"Anchor": "Center"})"), "");
 	CHECK_NE(written("Box", R"({"Size": [-1, 0]})"), "");
-	CHECK_NE(written("Label", R"({"Size": 0})"), "");
+	CHECK_NE(written("Text", R"({"Size": 0})"), "");
 }
 
 TEST_CASE("How long the layout takes" * doctest::skip())
@@ -374,11 +375,11 @@ TEST_CASE("How long the layout takes" * doctest::skip())
 	Drawn stage;
 	for (int i = 0; i < 50; i++)
 	{
-		const Entity row = stage.Put("Row", {.Fits = BoxFit::Both});
+		const Entity row = stage.Put("Row", {.SizeToContent = BoxFit::Both});
 		stage.Content.Add(row, Stack{.Direction = StackDirection::Row});
 		for (int j = 0; j < 10; j++)
 		{
-			const Entity box = stage.Put("Item", {.Fits = BoxFit::Both}, row);
+			const Entity box = stage.Put("Item", {.SizeToContent = BoxFit::Both}, row);
 			stage.Content.Add(box, Picture());
 			stage.Content.Add(box, Label{.Text = std::format("Item {}", i * 10 + j)});
 		}
