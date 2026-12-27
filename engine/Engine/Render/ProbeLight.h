@@ -23,8 +23,12 @@ struct ProbeVolumeSource
 	EntityId Id;
 	ProbeGrid Grid;
 	float Intensity = 1;
+	vec2 Fade{0.0f};                         // Along x and z, in metres inside of the sides of the grid.
+	float GroundWidth = 0;                   // So wide the triangles are that rays know of a ground in it, in metres.
 	std::shared_ptr<const BakedLight> Baked; // Null: its light is computed here.
 };
+// Of these as many as can be shown at once, those with the finest cells first: where several are, they have the say.
+std::vector<ProbeVolumeSource> ThoseThatFit(std::vector<ProbeVolumeSource> sources);
 
 struct ProbePasses // The same for all worlds.
 {

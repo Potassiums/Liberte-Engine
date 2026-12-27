@@ -52,8 +52,9 @@ void InterfacePictures::DrawGame(Session& session, nvrhi::ICommandList* commands
 	const World& world = session.Shown();
 	const uint64_t scene = session.GetHistory().State(), assets = session.Assets().Revision();
 	const double now = ImGui::GetTime();
-	const bool isNews = game.Shown != &world || game.Assets != assets || game.Size != size ||
-						(session.Game() && !session.IsPaused()) || (!m_Wish.IsStill && game.Scene != scene) ||
+	if (game.Shown != &world || game.Assets != assets || game.Size != size || (!m_Wish.IsStill && game.Scene != scene))
+		game.Left = RenderView::BounceWaits + 1;
+	const bool isNews = game.IsUnsettled() || (session.Game() && !session.IsPaused()) ||
 						now - game.At > 1; // It may be another time of day by now.
 	if (!isNews)
 		return;
@@ -63,9 +64,16 @@ void InterfacePictures::DrawGame(Session& session, nvrhi::ICommandList* commands
 	game.Size = size;
 	game.At = now;
 	if (game.Picture.Prepare(session, size) == ImTextureID_Invalid)
+	{
+		game.Picture = {}; // What is left of it has another size.
+		game.Left = 0;
 		return;
-	game.Picture.View = {.Eye = AlignToPixels(CameraOf(world, FindCamera(world), session.Animations()), size)};
+	}
+	// Its light goes on with the viewport's pictures. If it asked for all at once, both would begin anew each time.
+	game.Picture.View = {.Eye = AlignToPixels(CameraOf(world, FindCamera(world), session.Animations()), size),
+		.BounceSeconds = ImGui::GetIO().DeltaTime};
 	game.Picture.Draw(session, commands, nullptr);
+	game.Left = game.Left > 0 && game.Picture.LastCost().Statistics.ProbeVolumes > 0 ? game.Left - 1 : 0;
 }
 
 // One picture for each of the sizes. Those that are there already are used again.
@@ -85,6 +93,8 @@ void InterfacePictures::PrepareGames(Session& session, nvrhi::ICommandList* comm
 		std::iter_swap(m_Games.begin() + std::ptrdiff_t(i), game);
 		DrawGame(session, commands, *m_Games[i], sizes[i]);
 	}
+	m_IsUnsettled = std::ranges::any_of(m_Games.begin(), m_Games.begin() + std::ptrdiff_t(sizes.size()),
+		[](const std::unique_ptr<Game>& one) { return one->IsUnsettled(); });
 	// The others only take memory. With none in sight, they are soon wanted again, unless nobody asks for the game.
 	if (!sizes.empty() || std::ranges::none_of(m_Wish.Sheets, &Sheet::ShowsGame))
 		m_Games.resize(sizes.size());

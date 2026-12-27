@@ -11,7 +11,8 @@ list(APPEND pluginHeaders ${engineRoot}/editor/Editor/Commands/CommandText.h)
 foreach(name World/Entity World/PrefabAsset World/Transform Assets/Asset Assets/Mesh Assets/Material Assets/Texture
 	Assets/SpriteSheet Assets/Model Animation/Animation Animation/Animator Animation/GraphPlay
 	Animation/Skeleton Animation/SpriteAnimator
-	Modelling/EditMesh Modelling/ModellingComponents Render/Components Render/SpriteComponents Sky/Atmosphere
+	Modelling/EditMesh Modelling/ModellingComponents Render/Components Render/GlobalIllumination
+	Render/SpriteComponents Sky/Atmosphere
 	Physics/PhysicsComponents Audio/AudioComponents Audio/Sound Interface/InterfaceComponents
 	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush
 	Network/Packet Network/SessionTypes Network/Transport Network/MemoryTransport

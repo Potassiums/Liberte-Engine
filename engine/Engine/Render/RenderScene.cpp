@@ -151,7 +151,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			scene.Terrains.push_back(
 				{.Source = entity, .World = world.Number(), .WorldFromLocal = here.Place, .Component = terrain});
 		if (const auto* bounce = bounces.TryGet(entity))
-			scene.Bounces.push_back({world.IdOf(entity), here.Place, bounce});
+			scene.Bounces.push_back({entity, world.IdOf(entity), here.Place, bounce});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)
 		{
 			scene.Background = *sky;

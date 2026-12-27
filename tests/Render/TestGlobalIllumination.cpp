@@ -4,6 +4,8 @@
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/LightBaker.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Render/TerrainRays.h"
+#include "Engine/Terrain/GroundMesh.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Render/PathTracer.h"
 #include "Render/ReferenceImage.h"
@@ -651,7 +653,11 @@ TEST_CASE("Things without a place or a thickness are no trouble for light that b
 	stage.Put("Large", "Cube", {}, vec3(0, -3, 0), vec3(0), vec3(1e30f));
 	stage.Scene->Add<GlobalIllumination>(stage.Put("Box nowhere", vec3(0, none, 0)), {});
 	stage.Scene->Add<GlobalIllumination>(stage.Put("Endless box", vec3(0), vec3(0), vec3(1e20f)), {});
+	for (const vec3 place : {vec3(none), vec3(endless, 0, 0)})
+		stage.Scene->Add<Terrain>(stage.Put("Ground without a place", place)).Dug =
+			std::make_shared<const Ground>(ivec2(2));
 	CHECK_LT(Difference(stage.Picture(size), before), 1e-3f);
+	CHECK_EQ(stage.Renderer->Statistics().TerrainPiecesForRays, 0);
 	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 1);
 	stage.Scene->Destroy(light);
 	stage.Picture(size);
@@ -787,6 +793,16 @@ TEST_CASE("Baked light looks as the live one does, also on a card that traces no
 		baked = stage.Picture({160, 100});
 		CHECK_LT(Difference(baked, live), 0.02f);
 		CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 1);
+		// Another size counts from the next time it is baked. Until then no light is lost to a fade that belongs to it.
+		light.Fade = 6;
+		CHECK_LT(Average(stage.Picture({160, 100})), 0.8f * Average(baked));
+		const Image faded = stage.Picture({160, 100});
+		light.Size = vec3(3.4f);
+		CHECK_EQ(Compare(stage.Picture({160, 100}), faded, 0).Greatest, 0);
+		light.Size = vec3(16.4f, 3.4f, 16.4f);
+		CHECK_EQ(Compare(stage.Picture({160, 100}), baked, 0).Greatest, 0);
+		light.Size = vec3(4.4f, 3.4f, 4.4f);
+		light.Fade = 0;
 		CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
 
 		// The whole room somewhere else, and turned: the light goes along.
@@ -1053,6 +1069,238 @@ TEST_CASE("Of a large ground only what changed is made anew for light")
 	// Whoever has no light that bounces, or a baked one, has nothing made for it.
 	stage.Scene->Remove<GlobalIllumination>(light);
 	CHECK_EQ(made(), 0);
+	// Of many boxes only the finest are shown, and only for those the ground is exact.
+	const auto add = [&](int count, vec3 place, float spacing)
+	{
+		for (int i = 0; i < count; i++)
+			AddLight(stage, place + vec3(20 * i, 1.5f, 0), vec3(4), spacing);
+	};
+	add(8, vec3(-500, 0, 500), 1);
+	CHECK_GT(made(), 0);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 8);
+	add(5, vec3(500, 0, -500), 4);
+	CHECK_EQ(made(), 0);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 8);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Ground is made for rays the same way whatever box was there before, and no finer than a flat box knows it")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.SetSky({.Color = vec3(0.6f)});
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	const Entity entity = stage.Put("Ground", vec3(0));
+	Terrain& ground = stage.Scene->Add<Terrain>(entity);
+	const Ground flat(ivec2(16));
+	ground.Dug = std::make_shared<const Ground>(flat.WithHeights({0, 0}, flat.Cells(), [](ivec2 corner, float)
+		{ return 12 * std::sin(corner.x * 0.05f) * std::cos(corner.y * 0.04f) + std::sin(corner.x * 0.5f); }));
+	const vec3 room(40, 24, 40);
+	const auto cutAround = [&](vec3 place)
+	{
+		const std::vector<GroundPlace> places =
+			PlacesOf(MakeProbeGrid(glm::translate(mat4(1.0f), place), room, 4, s_MostProbesInBox),
+				glm::translate(mat4(1.0f), vec3(flat.Origin().x, 0, flat.Origin().y)));
+		return GroundCut(flat.Blocks(), vec2(1), places);
+	};
+	GroundCut before = cutAround(vec3(-300, 0, -200));
+	const Entity light = AddLight(stage, vec3(-300, 0, -200), room, 4);
+	const uvec2 size(160, 100);
+	stage.Look(vec3(-300, 40, -160), vec3(-300, 0, -200), 60);
+	stage.Picture(size);
+	CHECK_EQ(stage.Renderer->Statistics().TerrainPiecesForRays, before.Pieces().size());
+	bool hasNewEdge = false;
+	for (const vec3 place : {vec3(-150, 0, -200), vec3(-60, 0, 20), vec3(300, 0, 250)})
+	{
+		stage.Scene->TryGet<Transform>(light)->Position = place;
+		stage.Look(place + vec3(0, 40, 40), place, 60);
+		const Image moved = stage.Picture(size);
+		// New is what was cut in another way, and what has other pieces beside it.
+		const GroundCut now = cutAround(place);
+		size_t made = 0;
+		for (const GroundPiece& piece : now.Pieces())
+		{
+			const bool isKept = std::ranges::find(before.Pieces(), piece) != before.Pieces().end();
+			const bool hasSameAround = isKept && before.StepsAround(piece) == now.StepsAround(piece);
+			made += !hasSameAround;
+			hasNewEdge |= isKept && !hasSameAround;
+		}
+		CHECK_EQ(stage.Renderer->Statistics().TerrainPiecesForRays, made);
+		before = now;
+		// Without the ground for a picture nothing of it is kept.
+		const Terrain land = *stage.Scene->TryGet<Terrain>(entity);
+		stage.Scene->Remove<Terrain>(entity);
+		stage.Picture(size);
+		stage.Scene->Add<Terrain>(entity, land);
+		const Image anew = stage.Picture(size);
+		CHECK_EQ(stage.Renderer->Statistics().TerrainPiecesForRays, now.Pieces().size());
+		CHECK_EQ(Compare(moved, anew, 0).Greatest, 0);
+	}
+	CHECK(hasNewEdge);
+	// Only two metres high, but its probes stand 128 m apart along the ground.
+	*stage.Scene->TryGet<GlobalIllumination>(light) = {.Size = vec3(2048, 2, 2048), .Spacing = 128};
+	stage.Scene->TryGet<Transform>(light)->Position = vec3(0);
+	stage.Picture({16, 16});
+	CHECK_GT(stage.Renderer->Statistics().TerrainPiecesForRays, 0);
+	CHECK_LE(stage.Renderer->Statistics().TerrainPiecesForRays, 16);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+namespace
+{
+
+float Darkest(const Image& image)
+{
+	float darkest = 1;
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+			darkest = std::min(darkest, LightAt(image, x, y).y);
+	return darkest;
+}
+
+} // namespace
+
+TEST_CASE("Ground that is drawn coarsely from far away has no holes in its light, and neither has a narrow ditch")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.SetSky({.Color = vec3(0.6f)});
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
+	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
+	const Ground flat(ivec2(2));
+	const auto dig = [&](float (*height)(vec2 place))
+	{
+		ground.Dug = std::make_shared<const Ground>(flat.WithHeights(
+			{0, 0}, flat.Cells(), [&](ivec2 corner, float) { return height(vec2(corner - flat.Origin())); }));
+	};
+	const uvec2 size(320, 200);
+	// Rocks a few metres wide, of which the coarser squares that are drawn far away leave out most.
+	dig([](vec2 at)
+		{ return 1.5f * std::sin(at.x * 0.9f + at.y * 0.3f) * std::cos(at.y * 0.8f) + std::sin(at.x * 0.2f); });
+	const Entity light = AddLight(stage, vec3(0, 0, 0), vec3(60, 20, 60));
+	stage.Look(vec3(0, 220, 280), vec3(0), 50);
+	const float coarse = Darkest(stage.Picture({640, 400}));
+	ground.Detail = 4; // Here the drawn ground is the exact one.
+	const float exact = Darkest(stage.Picture({640, 400}));
+	MESSAGE("darkest: " << coarse << ", drawn exactly " << exact);
+	CHECK_GT(exact, 0.05f);
+	CHECK_GT(coarse, 0.6f * exact);
+	ground.Detail = 1;
+	stage.Eye.Lens.Kind = Projection::Orthographic;
+	stage.Eye.Lens.Height = 200; // A metre for each pixel.
+	CHECK_GT(Darkest(stage.Picture(size)), 0.6f * exact);
+
+	stage.Eye.Lens.Kind = Projection::Perspective;
+
+	// Between two corners of the triangles that rays know where probes stand so far apart.
+	dig([](vec2 at) { return at.x > 0.5f && at.x < 3.5f ? -6.0f : 0.0f; });
+	*stage.Scene->TryGet<GlobalIllumination>(light) = {.Size = vec3(256, 64, 256), .Spacing = 16};
+	stage.Look(vec3(2, 25, 6), vec3(2, 0, 0), 50);
+	const Image ditch = stage.Picture(size);
+	MESSAGE("darkest in the ditch: " << Darkest(ditch));
+	CHECK_GT(Darkest(ditch), 0.1f * Brightest(ditch));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("On open ground nobody sees where a box ends that fades")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.SetSky({.Color = vec3(0.6f)});
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
+	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
+	const Ground flat(ivec2(2));
+	// In a wide valley, whose sides hide some of the sky everywhere.
+	ground.Dug = std::make_shared<const Ground>(flat.WithHeights(
+		{0, 0}, flat.Cells(), [&](ivec2 corner, float) { return std::abs(corner.x - flat.Origin().x) * 2.0f; }));
+	const Entity light = AddLight(stage, vec3(0, 20, 0), vec3(40, 44, 40));
+	GlobalIllumination& box = *stage.Scene->TryGet<GlobalIllumination>(light);
+	stage.Look(vec3(0, 60, 0.01f), vec3(0, 0, 0), 60);
+	const uvec2 size(240, 240);
+	// The largest step from one pixel to the next along the middle of the valley, across the side of the box.
+	const auto steepest = [&]
+	{
+		const Image image = stage.Picture(size);
+		float most = 0;
+		for (uint32_t y = 1; y < size.y; y++)
+			most = std::max(
+				most, std::abs(LightAt(image, size.x / 2 + 20, y).y - LightAt(image, size.x / 2 + 20, y - 1).y));
+		return most;
+	};
+	const float hard = steepest();
+	box.Fade = 10;
+	const float soft = steepest();
+	MESSAGE("from pixel to pixel at most " << hard << ", with a fade " << soft);
+	CHECK_GT(hard, 0.015f);
+	CHECK_LT(soft, 0.35f * hard);
+	// In the middle it is as it was: what bounces there from the sides knows nothing of the fade.
+	const Image faded = Anew(stage, size);
+	box.Fade = 0;
+	const Image whole = Anew(stage, size);
+	CHECK_EQ(faded.At(140, 120)[1], whole.At(140, 120)[1]);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Ground stops the light of what lies below it, as it does in shadow maps")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.SetSky({.Color = vec3(0)});
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
+	ground.Spacing = 0.25f;
+	ground.Dug = std::make_shared<const Ground>(ivec2(1));
+	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
+	stage.Put("Wall", "Cube", {.Color = vec4(1), .Roughness = 1}, vec3(0, 1, -1), vec3(0), vec3(4, 2, 0.4f));
+	const Entity light = AddLight(stage, vec3(0, 1, 0), vec3(8, 4, 8), 0.5f);
+	stage.Look(vec3(0, 2, 5), vec3(0, 0.5f, 0), 60);
+	const uvec2 size(160, 100);
+	// All that is seen then is where shadow maps are not exact, right at the foot of the wall.
+	const auto isDark = [&]
+	{
+		const Image with = stage.Picture(size);
+		const GlobalIllumination box = *stage.Scene->TryGet<GlobalIllumination>(light);
+		stage.Scene->Remove<GlobalIllumination>(light);
+		const Image without = stage.Picture(size);
+		stage.Scene->Add<GlobalIllumination>(light, box);
+		return Average(without) < 0.01f && Compare(with, without, 0).Greatest <= 1;
+	};
+	const Entity lamp = stage.Put("Lamp", vec3(0, -2, 0.5f));
+	stage.Scene->Add<PointLight>(lamp, {.Intensity = 200, .Range = 50, .CastsShadows = true});
+	CHECK(isDark());
+	stage.Scene->TryGet<Transform>(lamp)->Position.y = 2;
+	CHECK_GT(Average(stage.Picture(size)), 0.05f);
+	stage.Scene->Destroy(lamp);
+	const Entity sun = stage.Put("Sun", vec3(0));
+	stage.Scene->TryGet<Transform>(sun)->Rotation = LookRotation(glm::normalize(vec3(0, 0.7f, -0.7f)));
+	stage.Scene->Add<DirectionalLight>(sun, {.Intensity = 5, .CastsShadows = true});
+	CHECK(isDark());
+	stage.Scene->Destroy(sun);
+
+	// But not that of a lamp that lies right on it. It lights the wall, and what stands across from that is lit by the
+	// wall alone.
+	stage.Put("Across", "Cube", {.Color = vec4(1), .Roughness = 1}, vec3(0, 1, 2), vec3(0), vec3(4, 2, 0.4f));
+	// Neither where triangles meet nor at a height that would be exact by chance.
+	const Ground flat(ivec2(1));
+	const float high = 0.37f;
+	stage.Scene->TryGet<Terrain>(stage.Find("Ground"))->Dug =
+		std::make_shared<const Ground>(flat.WithHeights({0, 0}, flat.Cells(), [&](ivec2, float) { return high; }));
+	const Entity torch = stage.Put("Torch", vec3(0.13f, high, 0.21f));
+	stage.Scene->TryGet<Transform>(torch)->Rotation = LookRotation(glm::normalize(vec3(0, 0.8f, -0.8f)));
+	stage.Scene->Add<SpotLight>(torch, {.Intensity = 50, .Range = 20, .OuterAngle = 30, .CastsShadows = true});
+	stage.Look(vec3(0, 1, -0.5f), vec3(0, 1, 2), 60);
+	const float lying = Average(stage.Picture(size));
+	CHECK_GT(lying, 0.01f);
+	stage.Scene->TryGet<Transform>(torch)->Position.y = high + 0.02f;
+	const float above = Average(stage.Picture(size));
+	MESSAGE("a lamp on the ground " << lying << ", a little above it " << above);
+	CHECK_EQ(lying, doctest::Approx(above).epsilon(0.01));
 	CHECK_EQ(stage.Errors(), 0);
 }
 

@@ -1281,9 +1281,18 @@ stand, so a scene at rest costs nothing, and all views of it have the same light
 with 4096 x 4096 of them would take more memory than most cards have; and the heights as they lie on the card for drawing, with
 a shader that looks for the place where a ray hits, which the units for rays do many times faster with triangles.
 
-**260. "Fit to Scene" takes of a terrain what lies around the things that stand on it**, below them and beside them as far as
-they are high, because that is about how far they light it. All of it would pull the probes so far apart that nobody would
-see any light bounce at the houses. Where nothing but terrain is there, all of it is meant.
+**260. "Fit to Scene" takes of a terrain what lies around the things that stand on it**, below them, however far, and beside
+each of them as far as it is high itself, because that is about how far it lights the ground. All of it would pull the probes
+so far apart that nobody would see any light bounce at the houses, and so would the height of the whole scene beside every
+stone. Where nothing but terrain is there, all of it is meant. Ground that begins higher above all things than they are high
+is left out: an island in the sky lights nothing down here, but the roof of a cave does. However the box is tilted, below and
+beside are those of the world.
+
+**261. A box may fade towards its sides (`Fade`), and does not unless it is told to.** Houses have walls where a box ends, and
+what is outside would shine through them. On open ground there is nothing to hide the edge, so "Fit to Scene" sets it there:
+as wide as the ground that it took beside the things, so that these have all of the light. Rejected: to do it always, at a
+width that follows from the probes, which lets the sky into every room; and light that goes on beyond the box, which nobody
+measured there.
 
 ## Terrain
 

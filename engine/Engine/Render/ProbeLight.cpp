@@ -64,26 +64,32 @@ ProbeLight::ProbeLight(nvrhi::IDevice* device)
 {
 }
 
+std::vector<ProbeVolumeSource> ThoseThatFit(std::vector<ProbeVolumeSource> sources)
+{
+	std::ranges::stable_sort(sources, {}, [](const ProbeVolumeSource& source)
+		{ return source.Grid.Spacing.x * source.Grid.Spacing.y * source.Grid.Spacing.z; });
+	uint32_t probes = 0;
+	size_t fitting = 0;
+	for (; fitting < sources.size() && fitting < Shaders::MostProbeVolumes; fitting++)
+	{
+		probes += sources[fitting].Grid.Probes();
+		if (probes > s_MostProbes)
+			break;
+	}
+	sources.resize(fitting);
+	return sources;
+}
+
 // Whether they are other ones than before, so that nothing that is known of the light fits any longer.
 bool ProbeLight::TakeVolumes(std::span<const ProbeVolumeSource> sources)
 {
 	std::vector<Volume> volumes;
-	for (const ProbeVolumeSource& source : sources)
-		volumes.push_back({source});
-	const auto cell = [](const Volume& volume)
-	{ return volume.Source.Grid.Spacing.x * volume.Source.Grid.Spacing.y * volume.Source.Grid.Spacing.z; };
-	std::ranges::stable_sort(volumes, {}, cell);
 	uint32_t probes = 0;
-	size_t fitting = 0;
-	for (; fitting < volumes.size() && fitting < Shaders::MostProbeVolumes; fitting++)
+	for (const ProbeVolumeSource& source : sources)
 	{
-		const uint32_t count = volumes[fitting].Source.Grid.Probes();
-		if (probes + count > s_MostProbes)
-			break;
-		volumes[fitting].First = probes;
-		probes += count;
+		volumes.push_back({source, probes});
+		probes += source.Grid.Probes();
 	}
-	volumes.resize(fitting);
 	bool areOthers = volumes.size() != m_Volumes.size();
 	for (size_t i = 0; i < volumes.size() && !areOthers; i++)
 		areOthers = volumes[i].Source.Id != m_Volumes[i].Source.Id ||
@@ -410,8 +416,12 @@ void ProbeLight::Update(nvrhi::ICommandList* commands, ProbePasses& passes, cons
 	{
 		const ProbeGrid& grid = volume.Source.Grid;
 		const mat4 rows = glm::transpose(grid.GridFromWorld());
+		// From both sides at most as far as the middle.
+		const vec2 fade = glm::min(
+			volume.Source.Fade / vec2(grid.Spacing.x, grid.Spacing.z), vec2(grid.Count.x, grid.Count.z) * 0.5f);
 		data.push_back({rows[0], rows[1], rows[2], vec3(grid.WorldFromBox[0]), volume.Source.Intensity,
-			vec3(grid.WorldFromBox[1]), volume.First, vec3(grid.WorldFromBox[2]), 0, grid.Spacing, 0, grid.Count, 0});
+			vec3(grid.WorldFromBox[1]), volume.First, vec3(grid.WorldFromBox[2]), fade.x, grid.Spacing, fade.y,
+			grid.Count, volume.Source.GroundWidth});
 	}
 	m_VolumeData.Write(m_Device, commands, data.data(), data.size());
 	if (m_LiveCount == 0 || !rays)
@@ -425,7 +435,7 @@ void ProbeLight::Update(nvrhi::ICommandList* commands, ProbePasses& passes, cons
 	hash = HashBytes(std::as_bytes(std::span(sky)), hash ^ rays->Version() * 0x9e3779b97f4a7c15u);
 	for (Shaders::ProbeVolume& volume : data)
 	{
-		volume.Intensity = 0; // Only counts where the light is looked at.
+		volume.Intensity = volume.FadeX = volume.FadeZ = 0; // These only count where the light is looked at.
 		hash = HashBytes(std::as_bytes(std::span(&volume, 1)), hash);
 	}
 	if (hash != m_Hash || around.HaveAssetsChanged)

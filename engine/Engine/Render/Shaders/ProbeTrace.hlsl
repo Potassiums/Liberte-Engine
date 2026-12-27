@@ -237,7 +237,8 @@ float3 LightOfLamps(RayPoint found, float3 from, float chance)
 			continue;
 		const float3 between = g_Lights[number].Position - from;
 		const float distance = length(between);
-		if (DoesLightArrive(from, between / distance, distance))
+		// Not quite to the end: a lamp may stand right on a floor.
+		if (DoesLightArrive(from, between / distance, max(distance - length(from - found.Position), 0)))
 			light += l < Exact ? theirs[l] : chosenLight * (all / chosenStrength);
 	}
 	return light;

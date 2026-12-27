@@ -16,9 +16,23 @@ Bounds ProbeGrid::Box() const
 	return Transformed(Bounds{Spacing * -0.5f, Size() - Spacing * 0.5f}, WorldFromBox);
 }
 
+float ProbeGrid::GroundWidth() const
+{
+	// The middle one of the three: along a side that has only one probe the next one is nowhere, however low the box.
+	const float least = std::min(Spacing.x, Spacing.y), most = std::max(Spacing.x, Spacing.y);
+	const float apart = std::max(least, std::min(most, Spacing.z));
+	// The largest side that it can lie on the ground with, for each of its probes.
+	const vec3 size = Size();
+	const float side = size.x * size.y * size.z / std::min(size.x, std::min(size.y, size.z));
+	return std::max(apart / 4, std::sqrt(side / static_cast<float>(Probes())) / 2);
+}
+
 ProbeGrid MakeProbeGrid(const mat4& worldFromLocal, vec3 size, float spacing, uint32_t most)
 {
-	const vec3 whole = glm::max(glm::abs(size * FromMatrix(worldFromLocal).Scale), vec3(0.01f));
+	vec3 whole = glm::max(glm::abs(size * FromMatrix(worldFromLocal).Scale), vec3(0.01f));
+	for (int axis = 0; axis < 3; axis++)
+		if (!(whole[axis] < 1e9f)) // Or not a number at all: nobody could count its cells.
+			whole[axis] = 1e9f;
 	uvec3 count;
 	float wanted = std::max(spacing, 0.01f);
 	while (true)

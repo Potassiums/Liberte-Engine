@@ -30,11 +30,11 @@ struct ProbeVolume
 	float3 AxisY;
 	uint First; // Its first probe.
 	float3 AxisZ;
-	uint Unused0;
+	float FadeX;	// So many cells inside of these two sides it begins to pass into what is outside.
 	float3 Spacing; // Metres between two probes along each side.
-	uint Unused1;
+	float FadeZ;
 	uint3 Count;
-	uint Unused2;
+	float GroundWidth; // So wide the triangles are that rays know of a ground in it, in metres.
 };
 
 struct ProbePush

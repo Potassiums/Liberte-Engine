@@ -106,6 +106,10 @@ answered. `Editor.Quit` ends it.
 - [docs/AUDIO.md](docs/AUDIO.md): sounds and music
 - [docs/2D.md](docs/2D.md): flat games
 - [docs/INTERFACE.md](docs/INTERFACE.md): menus, health bars and texts in a game
+- [docs/TERRAIN.md](docs/TERRAIN.md): hills and valleys to stand on
+- [docs/SHADERS.md](docs/SHADERS.md): materials made of nodes
+- [docs/INPUT.md](docs/INPUT.md): keys, mouse and gamepads
+- [docs/EXPORT.md](docs/EXPORT.md): how a game becomes a program of its own
 - [docs/WINDOW.md](docs/WINDOW.md): the editor's window
 - [docs/MODELLING.md](docs/MODELLING.md): making shapes in the editor
 - [docs/NETWORKING.md](docs/NETWORKING.md): games that reach each other, and Steam

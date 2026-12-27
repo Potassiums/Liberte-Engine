@@ -147,8 +147,8 @@ RayHit TraceRay(float3 from, float3 direction, float longest)
 	return hit;
 }
 
-// Whether light comes through to a place. As in shadow maps, what has one side only is no obstacle from its front. The card
-// leaves those out by itself, except in shapes that have surfaces of both kinds.
+// Whether light comes through to a place. As in shadow maps, what has one side only is no obstacle from its front, but
+// ground is. The card leaves the others out by itself, except in shapes that have surfaces of both kinds.
 bool DoesLightArrive(float3 from, float3 toward, float distance)
 {
 	RayQuery<RAY_FLAG_CULL_FRONT_FACING_TRIANGLES | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
@@ -157,7 +157,8 @@ bool DoesLightArrive(float3 from, float3 toward, float distance)
 	{
 		const uint surface = query.CandidateInstanceID() + query.CandidateGeometryIndex();
 		if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
-			(!query.CandidateTriangleFrontFace() || g_RaySurfaces[surface].Flags & RaySurfaceIsTwoSided) &&
+			(!query.CandidateTriangleFrontFace() ||
+				g_RaySurfaces[surface].Flags & (RaySurfaceIsTwoSided | RaySurfaceIsGround)) &&
 			IsSolid(surface, query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
 			query.CommitNonOpaqueTriangleHit();
 	}

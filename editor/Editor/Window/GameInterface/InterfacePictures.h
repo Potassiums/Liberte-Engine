@@ -35,6 +35,7 @@ public:
 	// ImTextureID_Invalid: there is no graphics card, or it has no memory left.
 	ImTextureID Prepare(Session& session, Wish wish);
 	void Draw(Session& session, nvrhi::ICommandList* commands); // Nothing, if nobody asked for it since the last time.
+	bool IsUnsettled() const { return m_IsUnsettled; } // The next picture would show more of the light that bounces.
 
 private:
 	struct Game // What the camera sees, at one size.
@@ -44,13 +45,16 @@ private:
 		uint64_t Scene = 0, Assets = 0; // When it was drawn,
 		const World* Shown = nullptr;
 		double At = -1000; // and at what time.
+		// So many pictures more: the view with which its light went on until now may be gone (RenderView::BounceWaits).
+		uint32_t Left = 0;
+		bool IsUnsettled() const { return Left > 0 || Picture.LastCost().Statistics.HasUnsettledLight; }
 	};
 	void PrepareGames(Session& session, nvrhi::ICommandList* commands, std::span<const uvec2> sizes);
 	void DrawGame(Session& session, nvrhi::ICommandList* commands, Game& game, uvec2 size) const;
 	void PutGame(nvrhi::ICommandList* commands, const Game& game, const Sheet& sheet) const;
 
 	Wish m_Wish;
-	bool m_IsWanted = false;
+	bool m_IsWanted = false, m_IsUnsettled = false;
 	uvec2 m_Size{0};
 	nvrhi::TextureHandle m_Texture;
 	nvrhi::FramebufferHandle m_Target;

@@ -93,6 +93,7 @@ struct RenderLight
 
 struct RenderBounces // A box in which light bounces.
 {
+	Entity Source = Entity::None;
 	EntityId Id;
 	mat4 WorldFromLocal{1.0f};
 	const GlobalIllumination* Component = nullptr; // In the world, as above.

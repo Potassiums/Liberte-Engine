@@ -175,6 +175,12 @@ float3 BounceOcclusion(float visible, float3 color)
 	return max(visible, ((visible * a + b) * visible + c) * visible);
 }
 
+// Where the light of a place that is drawn is looked up. Whoever draws something in another shape than rays know it in
+// says so before.
+#ifndef PlaceForProbes
+#define PlaceForProbes(volume, position) position
+#endif
+
 // Where probes know what light comes from around, that takes the place of the sky's. All with its intensity already.
 void LookAround(Surface surface, float3 position, float3 mirrored, inout float3 irradiance, inout float3 reflected)
 {
@@ -186,8 +192,9 @@ void LookAround(Surface surface, float3 position, float3 mirrored, inout float3 
 	{
 		const ProbeVolume volume = g_ProbeVolumes[i];
 		float share;
-		const ProbeLight light =
-			SampleVolume(volume, position, surface.Normal, surface.FlatNormal, mirrored, true, share);
+		const ProbeLight light = SampleVolume(volume, PlaceForProbes(volume, position), surface.Normal,
+			surface.FlatNormal, mirrored, true, share);
+		share *= FadeOf(volume, position);
 		if (share <= 0)
 			continue;
 		// What is in it beside the sky has bounced.

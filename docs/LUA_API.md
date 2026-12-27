@@ -778,6 +778,7 @@ Light that bounces off walls and floors, in a box around the entity. There it ta
 | `Size` | Vec3, 0.01 to 100000 m | Of the box. It should take in the walls around |
 | `Spacing` | number, 0.05 to 1000 m | Between two places where light is measured. Walls thinner than a fifth of it let light through. A box has at most 16384 such places, and they stand farther apart if it takes that |
 | `Intensity` | number, 0 to 100 | Of light that has bounced. Only 1 is as bright as in reality |
+| `Fade` | number, 0 to 100000 m | So far inside of its four sides, but not of its top and bottom, the light begins to pass into that outside. For a box that ends on open ground, where one would see its edge. 0 where it ends at walls |
 | `Baked` | BakedLight | GlobalIllumination.Bake makes it |
 
 ### Joint

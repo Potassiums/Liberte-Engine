@@ -1,5 +1,10 @@
 // Draws terrain with its four layers and all light.
 #define TerrainSpace space3
+#include "ProbeTypes.hlsli"
+// Far away ground is drawn coarser than rays know it, and where probes stand far apart finer. What then lies below the
+// ground of the rays would be black: no probe sees it.
+float3 GroundForProbes(ProbeVolume volume);
+#define PlaceForProbes(volume, position) GroundForProbes(volume)
 #include "ShownSurface.hlsli"
 #include "Terrain.hlsli"
 #include "UvTurn.hlsli"
@@ -90,8 +95,37 @@ void AddLayer(inout Ground sum, TerrainLayerData layer, float share, float2 plac
 	sum.Missing += material.Flags & MaterialIsMissing ? share : 0;
 }
 
+// How high it lies in triangles that are so many cells wide, cut as the cells are.
+float HeightAt(int2 cells, float2 place, int step)
+{
+	const float2 at = place / step;
+	const int2 square = clamp(int2(at), 0, cells / step - 1);
+	const float2 part = at - square;
+	const int2 side = part.x > part.y ? int2(1, 0) : int2(0, 1);
+	const float first = g_Heights.Load(int3(square * step, 0));
+	const float second = g_Heights.Load(int3((square + side) * step, 0));
+	const float last = g_Heights.Load(int3((square + 1) * step, 0));
+	return first + (second - first) * max(part.x, part.y) + (last - second) * min(part.x, part.y);
+}
+
+static uint s_Terrain; // Of the pixel, with its place in cells.
+static float2 s_Place;
+
+// Where the ground is, or above that where it is for rays: as in GroundCut, in the box of this volume.
+float3 GroundForProbes(ProbeVolume volume)
+{
+	const TerrainData terrain = g_Terrains[s_Terrain];
+	const int step = int(1u << firstbithigh(uint(clamp(volume.GroundWidth / terrain.CellSize, 1, 128))));
+	float height = HeightAt(terrain.Cells, s_Place, 1);
+	if (step > 1)
+		height = max(height, HeightAt(terrain.Cells, s_Place, step));
+	return TerrainToWorld(terrain, float3(s_Place.x, height, s_Place.y));
+}
+
 float4 GroundPixel(Drawn input) : SV_Target
 {
+	s_Terrain = input.Terrain;
+	s_Place = input.Place;
 	const TerrainData terrain = g_Terrains[input.Terrain];
 	const float2 slopes = SlopesAt(terrain, input.Place);
 	const float2 acrossX = ddx(input.Place), acrossY = ddy(input.Place);

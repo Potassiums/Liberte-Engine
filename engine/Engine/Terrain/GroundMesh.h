@@ -40,15 +40,21 @@ public:
 	std::vector<vec3> Corners(const Ground& ground, const GroundPiece& piece, ivec2 origin) const;
 
 	static constexpr int MostAcross = 64; // To each side of a piece, unless that is a single block.
+	// With what a card makes of them for rays they take about 450 MB. If there would be more, all are coarser than the
+	// places want them.
+	static constexpr int64_t MostTriangles = 6'000'000;
+	// Then no triangle has a shorter side than this, in cells. 1: all places have what they want.
+	int LeastStep() const { return m_LeastStep; }
 
 private:
-	void Cut(int level, ivec2 square, vec2 cellSize, std::span<const GroundPlace> places);
+	void Cut(int level, ivec2 square, vec2 cellSize, std::span<const GroundPlace> places, int least);
 	int StepOf(ivec2 block) const; // 1 beside the ground.
 	float EdgeHeight(const Ground& ground, ivec2 corner, ivec2 along, int step) const;
 
 	ivec2 m_Blocks;
 	std::vector<GroundPiece> m_Pieces;
 	std::vector<int> m_Steps; // Of each block.
+	int m_LeastStep = 1;
 };
 
 // How much of each layer there is around the corners of a piece. As many as it has corners.

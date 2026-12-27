@@ -48,6 +48,19 @@ TEST_CASE("Too many probes stand farther apart, and a box without any size has o
 	CheckNear(grid.Size(), {100, 20, 50});
 	CHECK_EQ(MakeProbeGrid(mat4(1.0f), vec3(0), 1, 4096).Probes(), 1);
 	CHECK_EQ(MakeProbeGrid(mat4(1.0f), vec3(1e9f), 0.05f, 4096).Probes() <= 4096, true);
+	const float none = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();
+	CHECK_LE(MakeProbeGrid(mat4(1.0f), {endless, 1, 1}, 1, 4096).Probes(), 4096);
+	CHECK_LE(MakeProbeGrid(mat4(1.0f), {1, none, 1e30f}, 1, 4096).Probes(), 4096);
+}
+
+TEST_CASE("Ground is as fine in a box as its probes are far apart along the ground")
+{
+	const auto width = [](vec3 size, float spacing)
+	{ return MakeProbeGrid(mat4(1.0f), size, spacing, s_MostProbesInBox).GroundWidth(); };
+	CHECK_EQ(width(vec3(16), 1), doctest::Approx(0.25));
+	CHECK_EQ(width({2048, 128, 2048}, 32), doctest::Approx(8));
+	CHECK_EQ(width({2048, 2, 2048}, 32), doctest::Approx(16)); // Where one layer has to do, or there would be too many,
+	CHECK_EQ(width({2, 2048, 2048}, 32), doctest::Approx(16)); // also if it is turned.
 }
 
 TEST_CASE("Only probes near a change look around again")

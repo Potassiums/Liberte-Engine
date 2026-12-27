@@ -20,6 +20,7 @@ struct GlobalIllumination
 	vec3 Size{10.0f, 4.0f, 10.0f};
 	float Spacing = 1;
 	float Intensity = 1;
+	float Fade = 0;
 	AssetId Baked;
 
 	bool operator==(const GlobalIllumination&) const = default;

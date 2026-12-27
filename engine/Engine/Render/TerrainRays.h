@@ -14,6 +14,9 @@
 namespace Engine
 {
 
+// Where a ground has to be exact for this box, and how exact, however either is turned.
+std::vector<GroundPlace> PlacesOf(const ProbeGrid& box, const mat4& cellsFromWorld);
+
 class TerrainRays
 {
 public:
@@ -29,6 +32,8 @@ public:
 	void Forget(); // Nobody asks for rays any more.
 
 	uint32_t PiecesMade() const { return m_PiecesMade; } // With the last Add, because the ground there was another one.
+	// There was so much ground to be exact about that no triangle is less wide than this, in metres. 0: there was not.
+	float LeastWidth() const;
 
 private:
 	struct Piece
@@ -48,7 +53,9 @@ private:
 		vec2 CellSize{0.0f};
 		std::vector<GroundPlace> Places;
 		std::vector<Piece> Pieces;
-		bool IsThere = false; // In this picture.
+		int LeastStep = 1;       // As the GroundCut says that they were made of.
+		bool IsThere = false;    // In this picture.
+		uint64_t TryAgainAt = 0; // The round, if the card had no room for some of them. 0: it had.
 	};
 	struct NewBuffer
 	{
@@ -66,6 +73,7 @@ private:
 	std::map<std::pair<int, int>, nvrhi::BufferHandle> m_Triangles; // By how many squares there are to each side.
 	std::vector<NewBuffer> m_New;
 	uint32_t m_PiecesMade = 0;
+	uint64_t m_Round = 0;
 };
 
 } // namespace Engine

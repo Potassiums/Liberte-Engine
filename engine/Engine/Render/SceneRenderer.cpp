@@ -1356,10 +1356,14 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		lamp += frame.SunCount;
 	parts.Instances.Write(device, commands, parts.Places.data(), parts.Places.size(), parts.Particles.BodyCount());
 	parts.Drawn.Write(device, commands, drawn.data(), drawn.size());
-	parts.Lights.Write(device, commands, lights.data(), lights.size());
-	parts.Clusters.Write(device, commands, grid.Cells.data(), grid.Cells.size());
-	parts.ClusterLights.Write(device, commands, clusterLights.data(), clusterLights.size());
-	parts.ShadowViews.Write(device, commands, shadowViews.data(), shadowViews.size());
+	// Nothing that draws lines reads these. If they were written all the same, the next picture in this list would
+	// write them again without waiting, because NVRHI sees no other use in between.
+	const auto writeForLight = [&](GrowingBuffer& buffer, const auto& data)
+	{ buffer.Write(device, commands, data.data(), isWireframe ? 0 : data.size()); };
+	writeForLight(parts.Lights, lights);
+	writeForLight(parts.Clusters, grid.Cells);
+	writeForLight(parts.ClusterLights, clusterLights);
+	writeForLight(parts.ShadowViews, shadowViews);
 	parts.Flats.Write(device, commands);
 	buffers.Timer.Begin(commands, "TerrainBlocks");
 	parts.Terrains.Write(device, commands, parts.Assets.IsQuiet);

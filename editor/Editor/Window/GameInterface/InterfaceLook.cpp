@@ -63,6 +63,8 @@ void InterfacePanel::DrawThings()
 				m_OverGame.contains(m_Sheets[i].Id)});
 		}
 		picture = m_Pictures.Prepare(m_Workspace.Edited, std::move(wish));
+		if (picture != ImTextureID_Invalid && m_Pictures.IsUnsettled())
+			m_Workspace.StayAwake();
 	}
 	DrawFolders();
 	for (size_t i = 0; i < m_Sheets.size(); i++)

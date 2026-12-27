@@ -20,14 +20,24 @@ GroundCut::GroundCut(ivec2 blocks, vec2 cellSize, std::span<const GroundPlace> p
 	int level = 0;
 	while (1 << level < std::max(blocks.x, blocks.y))
 		level++;
-	Cut(level, ivec2(0), cellSize, places);
+	int64_t triangles = 0;
+	for (int least = 1; least == 1 || triangles > MostTriangles; least *= 2)
+	{
+		m_LeastStep = least;
+		m_Pieces.clear();
+		Cut(level, ivec2(0), cellSize, places, least);
+		triangles = 0;
+		for (const GroundPiece& piece : m_Pieces)
+			triangles += int64_t(piece.Across().x) * piece.Across().y * 2;
+	}
 	for (const GroundPiece& piece : m_Pieces)
 		for (int z = piece.First.y; z < piece.Last.y; z += Ground::BlockCells)
 			for (int x = piece.First.x; x < piece.Last.x; x += Ground::BlockCells)
 				m_Steps[static_cast<size_t>(z / Ground::BlockCells) * blocks.x + x / Ground::BlockCells] = piece.Step;
 }
 
-void GroundCut::Cut(int level, ivec2 square, vec2 cellSize, std::span<const GroundPlace> places)
+// `least`: no triangle has a shorter side, in cells.
+void GroundCut::Cut(int level, ivec2 square, vec2 cellSize, std::span<const GroundPlace> places, int least)
 {
 	const int side = Ground::BlockCells << level;
 	const ivec2 first = square * side, last = glm::min(first + side, m_Blocks * Ground::BlockCells);
@@ -40,7 +50,7 @@ void GroundCut::Cut(int level, ivec2 square, vec2 cellSize, std::span<const Grou
 		width = std::min(width, std::max(place.Width, glm::length(gap * cellSize) / s_DistanceOfWidth));
 	}
 	const float cells = width / std::max(cellSize.x, cellSize.y);
-	int step = 1;
+	int step = least;
 	while (step < Ground::BlockCells && static_cast<float>(step * 2) <= cells)
 		step *= 2;
 	if (level == 0 || side <= step * MostAcross)
@@ -49,7 +59,7 @@ void GroundCut::Cut(int level, ivec2 square, vec2 cellSize, std::span<const Grou
 		return;
 	}
 	for (const ivec2 part : {ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1)})
-		Cut(level - 1, square * 2 + part, cellSize, places);
+		Cut(level - 1, square * 2 + part, cellSize, places, least);
 }
 
 int GroundCut::StepOf(ivec2 block) const
@@ -116,7 +126,8 @@ std::vector<vec3> GroundCut::Corners(const Ground& ground, const GroundPiece& pi
 std::vector<LayerShares> SharesAtCorners(const Ground& ground, const GroundPiece& piece)
 {
 	// From all around the corner, as far as halfway to the next one, but not beyond the piece: so what is painted
-	// beside it changes nothing here. Of many cells some have to do.
+	// beside it changes nothing here. Of many cells some have to do. These do not lie in straight rows, which would
+	// meet only one of two layers where they are painted in narrow stripes.
 	const int half = std::max(piece.Step / 2, 1), stride = std::max(half / 2, 1);
 	const ivec2 across = piece.Across();
 	std::vector<LayerShares> shares;
@@ -127,11 +138,13 @@ std::vector<LayerShares> SharesAtCorners(const Ground& ground, const GroundPiece
 			const ivec2 corner = piece.First + ivec2(x, z) * piece.Step;
 			glm::ivec4 sum(0);
 			int count = 0;
-			for (int dz = -half + stride / 2; dz < half; dz += stride)
-				for (int dx = -half + stride / 2; dx < half; dx += stride)
+			for (int row = 0; row < 2 * half / stride; row++)
+				for (int column = 0; column < 2 * half / stride; column++)
 				{
-					const LayerShares one =
-						ground.SharesIn(glm::clamp(corner + ivec2(dx, dz), piece.First, piece.Last - 1));
+					ivec2 away = ivec2(column, row) * stride + stride / 2 - half;
+					if (stride > 1)
+						away -= ivec2(row & 1, column & 1);
+					const LayerShares one = ground.SharesIn(glm::clamp(corner + away, piece.First, piece.Last - 1));
 					sum += glm::ivec4(one[0], one[1], one[2], one[3]);
 					count++;
 				}

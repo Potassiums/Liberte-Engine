@@ -228,6 +228,34 @@ TEST_CASE("What the selected camera sees, in the corner of the viewport")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("Light that bounces comes to rest although a selected camera shows it a second time")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	FillScene(stage);
+	if (!stage.Card->Adapter().RayTracing)
+	{
+		MESSAGE("not tried: this card traces no rays");
+		return;
+	}
+	// So many places that one picture does not compute their light from nothing.
+	stage.Run("Entity.Create", R"({"Name": "Light", "Components": {"Transform": {"Position": [0, 1, 0]},
+		"GlobalIllumination": {"Size": [16, 4, 16], "Spacing": 0.9}}})");
+	for (const World::OutlineEntry& entry : stage.Editor->Scene().Outline())
+		if (stage.Editor->Scene().Has<Camera>(entry.At))
+			stage.Shared().Select({stage.Editor->Scene().IdOf(entry.At)});
+	stage.Rest();
+	stage.FinishPictures();
+	int pictures = 0;
+	do
+	{
+		stage.Shared().IsAwake = false;
+		stage.Step();
+	} while (stage.Shared().IsAwake && ++pictures < 300);
+	CHECK_LT(pictures, 300);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("The scene as lines, chosen in the viewport's menu or by its keys")
 {
 	WindowStage stage;
@@ -598,6 +626,83 @@ TEST_CASE("The Interface page: the Canvases of a game with one thing selected")
 	stage.Rest();
 	const Image image = stage.Picture();
 	CHECK(Tests::CheckAgainstReference("InterfacePage", image) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Light that bounces comes to rest although the game is seen behind a Canvas as well")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.HalveBelowViewport();
+	FillScene(stage);
+	if (!stage.Card->Adapter().RayTracing)
+	{
+		MESSAGE("not tried: this card traces no rays");
+		return;
+	}
+	stage.Run("Entity.Create", R"({"Name": "Light", "Components": {"Transform": {"Position": [0, 1, 0]},
+		"GlobalIllumination": {"Size": [16, 4, 16], "Spacing": 0.9}}})");
+	std::string lamp;
+	for (const World::OutlineEntry& entry : stage.Editor->Scene().Outline())
+		if (stage.Editor->Scene().Has<PointLight>(entry.At))
+			lamp = stage.Editor->Scene().IdOf(entry.At).ToText();
+	const GameInterface made(stage);
+	stage.Shared().Show(Ui::PanelId::GameInterface);
+	stage.Rest();
+	stage.Click("Interface/##camera Play");
+	bool turnsToLines = false;
+	SUBCASE("The viewport shows it too") {}
+	SUBCASE("The viewport shows lines, which have no light")
+	{
+		stage.Press(ImGuiMod_Alt | ImGuiKey_4);
+	}
+	SUBCASE("The viewport shows it no longer") // With whose pictures it went on until then.
+	{
+		turnsToLines = true;
+	}
+	stage.MoveTo({400, 300});
+	const auto picturesUntilRest = [&]
+	{
+		int pictures = 0;
+		do
+		{
+			stage.Shared().IsAwake = false;
+			stage.Step();
+		} while (stage.Shared().IsAwake && ++pictures < 400);
+		return pictures;
+	};
+	stage.Rest();
+	stage.FinishPictures();
+	CHECK_LT(picturesUntilRest(), 400);
+	if (turnsToLines)
+		stage.Press(ImGuiMod_Alt | ImGuiKey_4);
+	// Another light has to go all the way through the room again.
+	stage.Run("Component.Set",
+		R"({"Entities": [")" + lamp + R"("], "Component": "PointLight", "Values": {"Intensity": 200}})");
+	stage.Rest(); // So many pictures the window shows after any change.
+	const int pictures = picturesUntilRest();
+	CHECK_GT(pictures, 20); // As long as it takes, the window must not stand still.
+	CHECK_LT(pictures, 400);
+	const Result<Image> atRest = stage.Card->ReadBack(stage.Texture);
+	REQUIRE(atRest);
+	// It is drawn once a second whatever happens, and that is no beginning.
+	stage.Seconds = 1.5f;
+	stage.Step();
+	stage.Seconds = 1 / 60.0f;
+	CHECK_LT(picturesUntilRest(), 20);
+	// Nor did it rest before all of the light was there.
+	stage.Seconds = 1.5f;
+	for (int i = 0; i < 40; i++)
+		stage.Step();
+	const Result<Image> later = stage.Card->ReadBack(stage.Texture);
+	REQUIRE(later);
+	const ImRect paper = stage.Item("Interface/canvas").Place;
+	int greatest = 0;
+	for (auto y = uint32_t(paper.Min.y); y < uint32_t(paper.Max.y); y++)
+		for (auto x = uint32_t(paper.Min.x); x < uint32_t(paper.Max.x); x++)
+			for (int channel = 0; channel < 3; channel++)
+				greatest = std::max(greatest, std::abs(atRest->At(x, y)[channel] - later->At(x, y)[channel]));
+	CHECK_LE(greatest, 1);
 	CHECK_EQ(stage.Complaints(), "");
 }
 

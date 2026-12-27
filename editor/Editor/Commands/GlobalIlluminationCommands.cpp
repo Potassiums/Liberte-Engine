@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 
 namespace Engine::Editor
 {
@@ -100,66 +101,64 @@ Result<Json> ReadBox(Session& session, const BoxArguments& arguments)
 	return out;
 }
 
-// Between which heights the ground lies in a rectangle of it, in cells.
-HeightSpan SpanIn(const Ground& ground, vec2 first, vec2 last)
+// Adds what of a ground lies between the four sides of a box, square by square, whatever is above and below.
+void AddGroundIn(
+	const Bounds& sides, const Ground& ground, const mat4& boxFromCells, int level, ivec2 square, Bounds& all)
 {
-	const ivec2 low(glm::floor(first)), high(glm::ceil(last));
-	HeightSpan span;
-	constexpr int most = 256; // Beyond that whole squares will do.
-	if (high.x - low.x <= most && high.y - low.y <= most)
+	const HeightSpan span = ground.SpanOf(level, square);
+	if (span.Lowest > span.Highest)
+		return; // Beside the ground.
+	const auto isBeside = [&](const Bounds& one)
 	{
-		for (int z = low.y; z <= high.y; z++)
-			for (int x = low.x; x <= high.x; x++)
-				span.Add(ground.CornerAt({x, z}));
-		return span;
+		return one.Max.x <= sides.Min.x || one.Min.x >= sides.Max.x || one.Max.z <= sides.Min.z ||
+			   one.Min.z >= sides.Max.z;
+	};
+	const int across = HeightBlock::FinestSpan << level;
+	const ivec2 first = square * across, last = glm::min(first + across, ground.Cells());
+	const Bounds here =
+		Transformed(Bounds{{first.x, span.Lowest, first.y}, {last.x, span.Highest, last.y}}, boxFromCells);
+	if (isBeside(here))
+		return;
+	if (here.Min.x >= sides.Min.x && here.Max.x <= sides.Max.x && here.Min.z >= sides.Min.z &&
+		here.Max.z <= sides.Max.z)
+	{
+		all.Add(here);
+		return;
 	}
-	int level = 0;
-	while ((high.x - low.x) / (HeightBlock::FinestSpan << level) > 64 ||
-		   (high.y - low.y) / (HeightBlock::FinestSpan << level) > 64)
-		level++;
-	const int side = HeightBlock::FinestSpan << level;
-	for (int z = low.y / side; z * side < high.y; z++)
-		for (int x = low.x / side; x * side < high.x; x++)
-			span.Add(ground.SpanOf(level, {x, z}));
-	return span;
+	if (level > 0)
+	{
+		for (const ivec2 part : {ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1)})
+			AddGroundIn(sides, ground, boxFromCells, level - 1, square * 2 + part, all);
+		return;
+	}
+	for (int z = first.y; z < last.y; z++)
+		for (int x = first.x; x < last.x; x++)
+		{
+			Bounds cell;
+			for (const ivec2 corner : {ivec2(x, z), ivec2(x + 1, z), ivec2(x, z + 1), ivec2(x + 1, z + 1)})
+				cell.Add(vec3(boxFromCells * vec4(corner.x, ground.CornerAt(corner), corner.y, 1)));
+			if (!isBeside(cell))
+				all.Add(cell);
+		}
 }
 
-// Of terrain a box takes what lies under the things in it, and beside them as far as they are high, because so far they
-// light the ground. All of it may be kilometres wide, and is meant only where there is nothing else.
-// `bounds` is around the things, in a space of its own in which up is up. Returns what there is of ground.
-Bounds AddGround(Bounds& bounds, const RenderScene& scene, AssetView& assets, const mat4& toBox, float spacing)
+// The ground of all terrains between the sides of a box, in a space of its own.
+Bounds GroundBetween(const Bounds& sides, const RenderScene& scene, AssetView& assets, const mat4& toBox)
 {
-	Bounds around = bounds;
-	const float beside = std::max(2 * spacing, bounds.Max.y - bounds.Min.y);
-	around.Min -= vec3(beside, 0, beside);
-	around.Max += vec3(beside, 0, beside);
 	Bounds all;
 	for (const RenderTerrain& one : scene.Terrains)
 	{
 		const std::optional<PlacedGround> placed = PlaceGround(*one.Component, assets, one.WorldFromLocal);
 		if (!placed)
 			continue;
-		const mat4 toCells = placed->CellsFromWorld * glm::transpose(toBox); // It only turns, so this is its inverse.
-		vec2 first(0), last(placed->Cells->Cells());
-		if (!bounds.IsEmpty())
-		{
-			const Bounds here = Transformed(around, toCells);
-			first = glm::max(first, vec2(here.Min.x, here.Min.z));
-			last = glm::min(last, vec2(here.Max.x, here.Max.z));
-			if (!(first.x < last.x && first.y < last.y))
-				continue;
-		}
-		const HeightSpan span = SpanIn(*placed->Cells, first, last);
-		all.Add(Transformed(
-			Bounds{{first.x, span.Lowest, first.y}, {last.x, span.Highest, last.y}}, toBox * placed->WorldFromCells));
+		Bounds ground;
+		AddGroundIn(sides, *placed->Cells, toBox * placed->WorldFromCells, Ground::Levels - 1, ivec2(0), ground);
+		if (ground.IsEmpty() || ground.Min.y > sides.Max.y) // An island in the sky lights nothing down here.
+			continue;
+		// The cells at its sides reach a little beyond them.
+		all.Add(Bounds{{std::max(ground.Min.x, sides.Min.x), ground.Min.y, std::max(ground.Min.z, sides.Min.z)},
+			{std::min(ground.Max.x, sides.Max.x), ground.Max.y, std::min(ground.Max.z, sides.Max.z)}});
 	}
-	// Where terrains are turned there would be more of them than was asked for.
-	if (!bounds.IsEmpty() && !all.IsEmpty())
-	{
-		all.Min = glm::max(all.Min, vec3(around.Min.x, all.Min.y, around.Min.z));
-		all.Max = glm::min(all.Max, vec3(around.Max.x, all.Max.y, around.Max.z));
-	}
-	bounds.Add(all);
 	return all;
 }
 
@@ -182,21 +181,59 @@ Result<Json> FitBox(Session& session, EditContext& edit, const BoxArguments& arg
 							 { return name == "Transform" || name == "GlobalIllumination"; });
 	const RenderScene scene = GatherScene(world, session.Animations());
 	const mat4 toBox = glm::mat4_cast(glm::conjugate(now.Rotation));
-	Bounds bounds;
+	// What lies under a thing lies there in the world, also for a box that is tilted: of its turn only that around the
+	// vertical counts for the ground.
+	const bool isTilted = now.Rotation.x != 0 || now.Rotation.z != 0;
+	const quat ahead(now.Rotation.w, 0, now.Rotation.y, 0);
+	const mat4 upright = !isTilted                        ? toBox
+						 : glm::dot(ahead, ahead) > 1e-6f ? glm::mat4_cast(glm::conjugate(glm::normalize(ahead)))
+														  : mat4(1.0f);
+	const mat4 boxFromUpright = isTilted ? toBox * glm::transpose(upright) : mat4(1.0f);
+	const float least = 2 * (*found)->Spacing;
+	// Of terrain a box takes what lies under the things in it, and beside each of them as far as that is high, because
+	// so far it lights the ground. All of it may be kilometres wide, and is meant only where there is nothing else.
+	Bounds things, sides;
 	for (const RenderThing& thing : scene.Things)
-		bounds.Add(session.Shapes().BoundsOf(scene, thing, toBox));
-	const Bounds ground = AddGround(bounds, scene, session.Assets(), toBox, (*found)->Spacing);
+		if (const Bounds one = session.Shapes().BoundsOf(scene, thing, upright); !one.IsEmpty())
+		{
+			const float beside = std::max(least, one.Max.y - one.Min.y);
+			sides.Add(Bounds{one.Min - beside, one.Max + beside});
+			things.Add(isTilted ? session.Shapes().BoundsOf(scene, thing, toBox) : one);
+		}
+	if (things.IsEmpty())
+		sides = {vec3(-std::numeric_limits<float>::infinity()), vec3(std::numeric_limits<float>::infinity())};
+	Bounds ground = GroundBetween(sides, scene, session.Assets(), upright);
+	Bounds bounds = things;
+	bounds.Add(Transformed(ground, boxFromUpright));
+	if (bounds.IsEmpty() && !scene.Terrains.empty())
+		return Error{
+			std::format("\"{}\" has no ground that can be read, or is scaled to nothing: look at its Ground and "
+						"at its Scale",
+				world.NameOf(scene.Terrains[0].Source))};
 	if (bounds.IsEmpty())
 		return Error{
 			"nothing in the scene has a mesh or is a terrain, so there is nothing that light could bounce off"};
+	if (const vec3 whole = bounds.Max - bounds.Min; !std::isfinite(whole.x + whole.y + whole.z))
+		return Error{"something in the scene is too far away or too large for a box around everything"};
+	// Where a box ends on open ground its light has to pass into that outside, or one would see the edge. But only
+	// beside the things: what is outside shines through walls.
+	float fade = 0;
+	if (!things.IsEmpty() && !ground.IsEmpty())
+	{
+		for (const float room : {things.Min.x - bounds.Min.x, things.Min.z - bounds.Min.z, bounds.Max.x - things.Max.x,
+				 bounds.Max.z - things.Max.z})
+			if (room >= least * 0.99f && (fade == 0 || room < fade)) // Less where the ground itself ends.
+				fade = room;
+		bounds.Add(Bounds{things.Min - vec3(fade, 0, fade), things.Max + vec3(fade, 0, fade)});
+	}
 	if (!ground.IsEmpty())
 	{
 		// Room over the hilltops, as over a lone floor below. In a large box probes stand farther apart than asked for.
 		const ProbeGrid grid = MakeProbeGrid(mat4(1.0f), bounds.Max - bounds.Min, (*found)->Spacing, s_MostProbesInBox);
-		bounds.Max.y = std::max(bounds.Max.y, ground.Max.y + 2 * std::max(grid.Spacing.y, (*found)->Spacing));
+		ground.Max.y += 2 * std::max(grid.Spacing.y, (*found)->Spacing);
+		bounds.Add(Transformed(ground, boxFromUpright));
 	}
 	// A lone floor is lit from above, so there has to be some room over it.
-	const float least = 2 * (*found)->Spacing;
 	vec3 low = bounds.Min, high = bounds.Max;
 	if (canMove)
 		for (int axis = 0; axis < 3; axis++)
@@ -213,6 +250,7 @@ Result<Json> FitBox(Session& session, EditContext& edit, const BoxArguments& arg
 		high = here + reach;
 	}
 	const vec3 scale = glm::max(glm::abs(now.Scale), vec3(1e-6f));
+	fade = std::floor(fade * 100 + 0.01f) / 100;
 	vec3 size = (high - low) / scale;
 	for (int axis = 0; axis < 3; axis++)
 		size[axis] = std::ceil(size[axis] * 100 - 0.01f) / 100; // Easier to read, and nothing is left out.
@@ -226,10 +264,10 @@ Result<Json> FitBox(Session& session, EditContext& edit, const BoxArguments& arg
 			!set)
 			return set.GetError();
 	if (const Result<void> set =
-			edit.SetFields(*entity, "GlobalIllumination", Json::MakeObject({{"Size", ToJson(size)}}));
+			edit.SetFields(*entity, "GlobalIllumination", Json::MakeObject({{"Size", ToJson(size)}, {"Fade", fade}}));
 		!set)
 		return set.GetError();
-	return Json::MakeObject({{"HasMoved", canMove}, {"Size", ToJson(size)}});
+	return Json::MakeObject({{"HasMoved", canMove}, {"Size", ToJson(size)}, {"Fade", fade}});
 }
 
 Result<Json> Bake(Session& session, const BakeArguments& arguments)
@@ -273,9 +311,12 @@ void AddGlobalIlluminationCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<BoxArguments>(
 		{"GlobalIllumination.Fit", "Fit light to the scene",
 			"Gives the box of a GlobalIllumination the Size at which everything in the scene that has a mesh is in it. "
-			"Of terrain it takes what lies below and right beside that, or all of it where nothing has a mesh. "
+			"Of terrain it takes what lies below that, however far, or close above it, and beside each thing as far "
+			"as that is high; there its Fade is as wide, else 0. Where nothing has a mesh it takes all of the "
+			"terrain. "
 			"An entity that is there for its box alone is moved into the middle; one with other components or with "
-			"children stays where it is."},
+			"children stays where it is, and its box grows to both sides alike, whatever hills are on the one where "
+			"nothing stands."},
 		[&](EditContext& edit, const BoxArguments& arguments) { return FitBox(session, edit, arguments); });
 	commands.AddAction<BakeArguments>(
 		{"GlobalIllumination.Bake", "Bake light",

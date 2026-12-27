@@ -128,6 +128,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	fill(m_Now.Things, m_Before.Things, scene.Things, placed);
 	fill(m_Now.Flats, m_Before.Flats, scene.Flats, placed);
 	fill(m_Now.Terrains, m_Before.Terrains, scene.Terrains, placed);
+	fill(m_Now.Bounces, m_Before.Bounces, scene.Bounces, placed);
 	fill(m_Now.Particles, m_Before.Particles, scene.Particles, placed);
 	fill(m_Now.Lights, m_Before.Lights, scene.Lights, [](const RenderLight& light) { return PlaceOf(light); });
 	fill(m_Now.Characters, m_Before.Characters, scene.Characters,
@@ -176,6 +177,8 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 		move(m_Before.Things, thing.Source, thing.WorldFromLocal);
 	for (RenderTerrain& terrain : scene.Terrains)
 		move(m_Before.Terrains, terrain.Source, terrain.WorldFromLocal);
+	for (RenderBounces& box : scene.Bounces)
+		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const float pixelsPerMetre =
 		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMetre, 0.0f) : 0;
 	for (RenderFlat& flat : scene.Flats)

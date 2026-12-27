@@ -48,10 +48,11 @@ lines and given back when it shows something else. Particles are left out, and a
 
 ## Terrain
 
-`TERRAIN.md` says what a terrain is; here is how it is drawn. The ground is never made into a mesh. It lies on the card as three
-textures: heights (32 bits, one for each corner), slopes and the shares of the four layers (one for each cell, with mips). One
-square of 32 x 32 cells is all the geometry there is, a list of indices without a vertex buffer, and `PlaceOnTerrain`
-(`Terrain.hlsli`) reads from the heights where its corners are.
+`TERRAIN.md` says what a terrain is; here is how it is drawn. For drawing, the ground is never made into a mesh; for light
+that bounces it is (`GLOBAL_ILLUMINATION.md`, "Terrain"), and `Rays.hlsli` mixes its layers as `Terrain.hlsl` does. It lies on
+the card as three textures: heights (32 bits, one for each corner), slopes and the shares of the four layers (one for each
+cell, with mips). One square of 32 x 32 cells is all the geometry there is, a list of indices without a vertex buffer, and
+`PlaceOnTerrain` (`Terrain.hlsli`) reads from the heights where its corners are.
 
 - **Levels.** A square of level *l* has cells 2^*l* times as wide as the terrain's. `TerrainLevels` starts with one that has
   all of the terrain in it and divides each that is nearer than six times the width of its quarters (times `Terrain::Detail`,
@@ -184,11 +185,11 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
 
 ## Pictures between two steps of a game
 
-A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures just then: on one
-with 144 a second most things would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers
-where everything was after the last two steps that were drawn, and moves things, sprites, lights, particle sources, joints
-and the camera to where they are on the way. That makes a picture up to a step late, and smooth on every screen. The
-simulation knows nothing of it.
+A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures just then: on one with
+144 a second most things would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers where
+everything was after the last two steps that were drawn, and moves things, sprites, terrain, lights and the boxes they bounce
+in, particle sources, joints and the camera to where they are on the way. That makes a picture up to a step late, and smooth
+on every screen. The simulation knows nothing of it.
 
 - What is put elsewhere at once is not seen on the way. That is what goes more than a quarter of a metre in a step and more
   than four times as far as in the step before, or comes back farther than it went, as ground does that begins anew again and

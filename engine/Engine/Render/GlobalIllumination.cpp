@@ -27,6 +27,12 @@ void Describe(StructBuilder<GlobalIllumination>& type)
 			.Max = 1000});
 	type.Field("Intensity", &GlobalIllumination::Intensity,
 		{.Note = "Of light that has bounced. Only 1 is as bright as in reality", .Min = 0, .Max = 100});
+	type.Field("Fade", &GlobalIllumination::Fade,
+		{.Note = "So far inside of its four sides, but not of its top and bottom, the light begins to pass into that "
+				 "outside. For a box that ends on open ground, where one would see its edge. 0 where it ends at walls",
+			.Unit = "m",
+			.Min = 0,
+			.Max = 100000});
 	type.Field(
 		"Baked", &GlobalIllumination::Baked, {.Note = "GlobalIllumination.Bake makes it", .AssetKind = "BakedLight"});
 }

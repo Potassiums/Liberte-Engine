@@ -21,6 +21,9 @@ struct ProbeGrid
 	mat4 GridFromWorld() const;                         // To numbers of probes, 0 to Count - 1.
 	vec3 PlaceOf(uvec3 cell) const { return vec3(WorldFromBox * vec4(vec3(cell) * Spacing, 1)); }
 	Bounds Box() const; // Around the whole box, in the world.
+	// So wide the triangles of ground in it may be, in metres: fine enough for all that its probes know of it. In wide
+	// low boxes they are so coarse that there is hardly ever more ground than there may be at once (GroundCut).
+	float GroundWidth() const;
 };
 
 // `size`: of the box around the place, in metres before its scale. `spacing`: at most so many metres between two

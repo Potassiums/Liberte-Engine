@@ -2,6 +2,7 @@
 #include "Engine/Game/EngineTypes.h"
 #include "Engine/Game/Simulation.h"
 #include "Engine/Render/BetweenSteps.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SceneRenderer.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/ComponentRegistry.h"
@@ -110,6 +111,19 @@ TEST_CASE("A terrain that moves is seen on its way as well, whatever is dug in i
 	CHECK_EQ(scene.Terrains[0].Component->Dug, terrain.Dug);
 	stage.Put(island, Stage::At({0, 90, 0})); // Put elsewhere.
 	CHECK_EQ(stage.See(3, 0.25).Terrains[0].WorldFromLocal[3].y, 90);
+}
+
+TEST_CASE("A box of light goes along with the walls of the lift that it is in")
+{
+	Stage stage;
+	const Entity lift = stage.Add("Lift", Stage::At({0, 0, 0}));
+	stage.Content.Add<GlobalIllumination>(lift);
+	stage.See(1, 0.5);
+	stage.Put(lift, Stage::At({0, 0.4f, 0}));
+	const RenderScene& scene = stage.See(2, 0.25);
+	REQUIRE_EQ(scene.Bounces.size(), 1);
+	CHECK_EQ(scene.Bounces[0].WorldFromLocal[3].y, doctest::Approx(0.1f));
+	CHECK_EQ(scene.Bounces[0].WorldFromLocal, stage.PlaceOf(lift));
 }
 
 TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")

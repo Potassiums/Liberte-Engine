@@ -378,6 +378,20 @@ TEST_CASE_FIXTURE(ViewFixture, "The ground of a terrain is hit from above, frame
 	CHECK(pick().Find("Entity")->IsNull());
 }
 
+TEST_CASE_FIXTURE(ViewFixture, "Light that bounces is left out of the view where its box is hidden")
+{
+	const std::string box =
+		Run("Entity.Create", R"({"Name": "Light", "Components": {"Transform": {}, "GlobalIllumination": {}}})")
+			.Find("Entity")
+			->AsString();
+	RenderScene scene;
+	Editor->GatherShown(scene);
+	CHECK_EQ(scene.Bounces.size(), 1);
+	Run("View.Hide", With(R"({"Entities": [$1]})", {box}));
+	Editor->GatherShown(scene);
+	CHECK(scene.Bounces.empty());
+}
+
 TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is turned, stretched and mirrored")
 {
 	const Tests::TemporaryFolder folder;

@@ -60,6 +60,20 @@ struct ProbeLight // From around two directions, with how much of the sky is in 
 	float4 Mirrored; // and where a mirror would look.
 };
 
+float FadeAt(float inside, float fade)
+{
+	return fade > 0 ? smoothstep(0, fade, inside) : 1;
+}
+
+// How much a volume that fades still has to say in what is drawn: at its sides nothing. Rays do not ask for it, because
+// the probes at its sides know well what they see, and the light in the middle is to stay as it is.
+float FadeOf(ProbeVolume volume, float3 position)
+{
+	const float3 grid = ToGrid(volume, position);
+	const float3 inside = min(grid, volume.Count - 1 - grid) + 0.5;
+	return FadeAt(inside.x, volume.FadeX) * FadeAt(inside.z, volume.FadeZ);
+}
+
 // `share`: how much this volume has to say there, from 1 in its box down to 0 half a cell away from it. All of that is
 // within a cell of the outer probes, and so far they know what they see. What ends where the box does and looks out of it
 // belongs to the outside: no probe stands before it.

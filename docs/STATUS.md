@@ -120,9 +120,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   worked out by hand to 3 %. **Nothing leaks through a wall of 20 cm**: every pixel behind one is exactly black, in twelve
   arrangements. Corners are up to a third too bright where the probes stand a metre apart.
 - Measured at 1920 x 1080 on the GeForce: 0.4 ms more for a picture at rest, 0.1 to 0.2 ms on top while things move, and 3 ms with the
-  most probes a box can have. The feature project takes 1.6 ms on the card.
-- Terrain stops light and throws it back in the colours of its layers, also while a game digs in it. A ground of 4096 x 4096 cells is
-  coarser for light the farther it is from a box.
+  most probes a box can have. The feature project takes 1.7 ms on the card.
+- Terrain stops light and throws it back in the colours of its layers, also while a game digs in it. A ground of 4096 x 4096
+  cells is coarser for light the farther it is from a box, and the box that one click puts around a house fades into the open
+  ground.
 - Scenes without it look exactly as before: of the pictures of scenes only the feature project's has changed, which has such a box
   itself now.
 - Four commands. An agent put a box around a scene, baked it and drew it through MCP with the real editor.

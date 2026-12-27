@@ -58,10 +58,11 @@ all of them. `GroundBook` has the newest one.
 
 ## Light that bounces
 
-In the box of a `GlobalIllumination` the ground stops light and throws it back in the colours of its layers, also while somebody digs or
-paints (`GLOBAL_ILLUMINATION.md`). "Fit to Scene" takes the ground below the things that stand there and beside them as far as
-they are high, and not all the kilometres of it. A scene of nothing but terrain gets one box over all of it, with probes far apart: small
-boxes where one is close to the ground look better.
+In the box of a `GlobalIllumination` the ground stops light and throws it back in the colours of its layers, also while
+somebody digs or paints (`GLOBAL_ILLUMINATION.md`). "Fit to Scene" takes the ground below the things that stand there and
+beside each as far as it is high, and not all the kilometres of it, and lets the light fade there (`Fade`) so that nobody sees
+where the box ends. A scene of nothing but terrain gets one box over all of it, with probes far apart: small boxes where one
+is close to the ground look better.
 
 ## In a game
 

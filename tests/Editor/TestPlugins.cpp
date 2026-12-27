@@ -9,6 +9,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
 #include "Engine/PluginApi/NetworkAccess.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
@@ -238,6 +239,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "TileMap"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Label"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "ParticleSource"})", {first}));
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "GlobalIllumination"})", {first}));
 	Run("Play.Start", R"({"Paused": true})");
 	Run("Play.Step", R"({"Frames": 60})");
 	const auto heightOf = [&](const std::string& id)
@@ -254,6 +256,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	const ParticleSource& spray = *Editor->Shown().TryGet<ParticleSource>(flat);
 	REQUIRE_EQ(spray.Parameters.size(), 1);
 	CHECK_EQ(spray.Parameters[0].X, doctest::Approx(std::sqrt(0.5)));
+	CHECK_EQ(Editor->Shown().TryGet<GlobalIllumination>(flat)->Intensity, doctest::Approx(std::sqrt(0.5)));
 	Run("Play.Stop");
 	CHECK_EQ(Get<Transform>(first).Position.y, 0);
 

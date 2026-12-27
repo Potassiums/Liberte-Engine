@@ -106,7 +106,8 @@ void RayScene::Add(const RayShape& shape, const mat4& worldFromLocal, std::span<
 		{
 			isAllSolid &= !(surfaces[i].Flags & (Shaders::RaySurfaceIsCutout | Shaders::RaySurfaceIsTransparent));
 			isSeen |= !(surfaces[i].Flags & Shaders::RaySurfaceIsTransparent);
-			(surfaces[i].Flags & Shaders::RaySurfaceIsTwoSided ? hasTwoSided : hasOneSided) = true;
+			const bool stopsLight = surfaces[i].Flags & (Shaders::RaySurfaceIsTwoSided | Shaders::RaySurfaceIsGround);
+			(stopsLight ? hasTwoSided : hasOneSided) = true;
 		}
 	if (!isSeen)
 		return;
@@ -123,8 +124,8 @@ void RayScene::Add(const RayShape& shape, const mat4& worldFromLocal, std::span<
 	// The front of a triangle is where its corners go around counterclockwise, as everywhere here. That needs no flag:
 	// the card looks at the numbers as if the space were left-handed. It does so before `worldFromLocal`, which may
 	// mirror.
-	// Rays of light pass through fronts, but not through those of what has two sides. Where there is both the shader
-	// has a look at each triangle.
+	// Rays of light pass through fronts, but not through those of ground and of what has two sides. Where there is both
+	// the shader has a look at each triangle.
 	using nvrhi::rt::InstanceFlags;
 	instance.setFlags(
 		(isAllSolid && !(hasOneSided && hasTwoSided) ? InstanceFlags::ForceOpaque : InstanceFlags::ForceNonOpaque) |

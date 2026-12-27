@@ -1,10 +1,15 @@
+#include "Engine/Render/ProbeLight.h"
+#include "Engine/Render/TerrainRays.h"
 #include "Engine/Terrain/GroundMesh.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <random>
+#include <span>
+#include <vector>
 
 using namespace Engine;
 
@@ -126,6 +131,180 @@ TEST_CASE("Of the largest ground there are few pieces, however fine it is somewh
 	CHECK_LT(triangles, 500'000);
 }
 
+TEST_CASE("However much of a ground has to be fine, there is room for its triangles")
+{
+	const GroundPlace all{{0, 0}, {4096, 4096}, 0.01f};
+	const GroundCut cut({32, 32}, vec2(1), {&all, 1});
+	size_t triangles = 0;
+	for (const GroundPiece& piece : cut.Pieces())
+	{
+		triangles += static_cast<size_t>(piece.Across().x) * piece.Across().y * 2;
+		CHECK_EQ(piece.Step, cut.Pieces()[0].Step);
+	}
+	CHECK_LE(triangles, GroundCut::MostTriangles);
+	CHECK_GT(triangles, 1'000'000);
+}
+
+TEST_CASE("The ground is as fine in each box as its light is looked up for, whatever other boxes there are")
+{
+	// Terrain.hlsl reckons with what the box asked for, or with what is the least for all (GroundForProbes).
+	struct Box
+	{
+		vec3 Size;
+		float Spacing;
+		vec2 At;
+		float Degrees;
+	};
+	const auto check = [](std::span<const Box> boxes, vec2 cell, int least)
+	{
+		std::vector<ProbeVolumeSource> sources;
+		for (const Box& box : boxes)
+		{
+			const Placement place{
+				.Position = {box.At.x, 0, box.At.y}, .Rotation = FromEulerDegrees({0, box.Degrees, 0})};
+			sources.push_back({.Grid = MakeProbeGrid(ToMatrix(place), box.Size, box.Spacing, s_MostProbesInBox)});
+		}
+		const mat4 cellsFromWorld =
+			glm::translate(mat4(1.0f), vec3(2048, 0, 2048)) * glm::scale(mat4(1.0f), vec3(1 / cell.x, 1, 1 / cell.y));
+		std::vector<GroundPlace> places;
+		for (const ProbeVolumeSource& source : ThoseThatFit(std::move(sources)))
+			std::ranges::copy(PlacesOf(source.Grid, cellsFromWorld), std::back_inserter(places));
+		const GroundCut cut({32, 32}, cell, places);
+		CHECK_EQ(cut.LeastStep(), least);
+		for (const GroundPiece& piece : cut.Pieces())
+			for (const GroundPlace& place : places)
+				if (vec2(piece.First).x < place.Last.x && vec2(piece.First).y < place.Last.y &&
+					vec2(piece.Last).x > place.First.x && vec2(piece.Last).y > place.First.y)
+					if (static_cast<float>(piece.Step) >
+						std::max(place.Width / std::max(cell.x, cell.y), static_cast<float>(cut.LeastStep())))
+						return false;
+		return true;
+	};
+	const float half = 0.5f;
+	CHECK(check(std::vector<Box>{{{1000, 4, 1000}, 1, {0, 0}, 20}, {{10, 4, 10}, half, {700, 0}, 0}}, vec2(1), 1));
+	CHECK(check(std::vector<Box>{{{1000, 4, 1000}, 1, {-600, 0}, 0}, {{1000, 4, 1000}, 1, {600, 0}, 0}}, vec2(1), 1));
+	CHECK(check(std::vector<Box>{{{2000, 4, 2000}, 1, {0, 0}, 20}}, vec2(1), 1));
+	CHECK(check(std::vector<Box>{{{1011, 7.9f, 1011}, 7.9f, {0, 0}, 45}}, vec2(1), 1));
+	// Around long thin ones there is much more ground than in them, and the same goes for cells that are not square.
+	const auto across = [](vec3 size, float spacing, float degrees, float apart, int count)
+	{
+		std::vector<Box> boxes;
+		for (int i = 0; i < count; i++)
+			boxes.push_back(
+				{size, spacing, {0, (static_cast<float>(i) - static_cast<float>(count - 1) / 2) * apart}, degrees});
+		return boxes;
+	};
+	CHECK(check(across({2500, 4, 4}, 2, 45, 1200, 3), vec2(1), 2));
+	CHECK(check(across({1000, 4, 8}, 2, 30, 200, 4), vec2(half), 2));
+	CHECK(check(across({480, 8, 480}, 4, 0, 500, 2), {1, 0.25f}, 2));
+	std::minstd_rand random(7);
+	const auto between = [&](float low, float high)
+	{ return low + (high - low) * static_cast<float>(random() % 10000) / 10000; };
+	for (int i = 0; i < 200; i++)
+	{
+		const float cell = std::exp2(std::floor(between(-2, 2)));
+		std::vector<Box> boxes(1 + random() % 4);
+		for (Box& box : boxes)
+		{
+			const float length = std::exp(between(3, 8));
+			box = {{length * cell, std::exp(between(-1, 5)), length * cell * std::exp(between(-3, 0))},
+				std::exp(between(-1, 3)), vec2(between(-1500, 1500), between(-1500, 1500)) * cell, between(0, 90)};
+		}
+		CAPTURE(i);
+		CHECK(check(boxes, vec2(cell), 1));
+	}
+}
+
+TEST_CASE("On each side of a piece it counts how fine the ground is there")
+{
+	const auto check = [](ivec2 blocks, GroundPiece piece, vec2 first, vec2 then)
+	{
+		const Ground ground = MakeHills(blocks);
+		const auto cutAt = [&](vec2 room)
+		{
+			const GroundPlace place{room, room + 40.0f, 1};
+			return GroundCut(blocks, vec2(1), {&place, 1});
+		};
+		const GroundCut before = cutAt(first), now = cutAt(then);
+		REQUIRE(std::ranges::find(before.Pieces(), piece) != before.Pieces().end());
+		REQUIRE(std::ranges::find(now.Pieces(), piece) != now.Pieces().end());
+		CHECK_NE(before.Corners(ground, piece, ivec2(0)), now.Corners(ground, piece, ivec2(0)));
+		CHECK_NE(before.StepsAround(piece), now.StepsAround(piece));
+	};
+	check({2, 1}, {{0, 0}, {128, 128}, 1}, {80, 40}, {0, 40});
+	check({2, 1}, {{128, 0}, {256, 128}, 1}, {136, 40}, {216, 40});
+	check({1, 2}, {{0, 0}, {128, 128}, 1}, {40, 80}, {40, 0});
+	check({1, 2}, {{0, 128}, {128, 256}, 1}, {40, 136}, {40, 216});
+}
+
+TEST_CASE("A piece that stays as it is while others are cut anew has other corners only if the steps around it changed")
+{
+	// That is what tells whoever keeps pieces which of them to make again.
+	const ivec2 blocks(16, 14);
+	const Ground ground = MakeHills(blocks);
+	const auto cutAround = [&](vec2 place)
+	{
+		const GroundPlace room{place, place + 40.0f, 1};
+		return GroundCut(blocks, vec2(1), {&room, 1});
+	};
+	size_t alike = 0, different = 0;
+	GroundCut before = cutAround({30, 30});
+	for (const vec2 place : {vec2(200, 60), vec2(420, 300), vec2(700, 500), vec2(900, 800), vec2(1500, 900)})
+	{
+		const GroundCut now = cutAround(place);
+		for (const GroundPiece& piece : now.Pieces())
+		{
+			if (std::ranges::find(before.Pieces(), piece) == before.Pieces().end())
+				continue;
+			const bool hasSameAround = before.StepsAround(piece) == now.StepsAround(piece);
+			const bool hasSameCorners = before.Corners(ground, piece, ivec2(0)) == now.Corners(ground, piece, ivec2(0));
+			if (hasSameAround)
+				CHECK(hasSameCorners);
+			alike += hasSameAround;
+			different += !hasSameCorners;
+		}
+		before = now;
+	}
+	CHECK_GT(alike, 0);
+	CHECK_GT(different, 0);
+}
+
+TEST_CASE("Around a long box the ground is fine only where the box is, however it lies across the cells")
+{
+	const auto count = [](vec3 size, float degrees)
+	{
+		const Placement place{.Position = vec3(0), .Rotation = FromEulerDegrees({0, degrees, 0})};
+		const mat4 cellsFromWorld = glm::translate(mat4(1.0f), vec3(2048, 0, 2048));
+		const std::vector<GroundPlace> places =
+			PlacesOf(MakeProbeGrid(ToMatrix(place), size, 1, s_MostProbesInBox), cellsFromWorld);
+		// All of the box is in one of them.
+		for (const vec3 at : {vec3(-0.5f), vec3(-0.3f, 0, 0.5f), vec3(0), vec3(0.2f, 0, -0.5f), vec3(0.5f)})
+		{
+			const vec3 cell = place.Rotation * (at * size) + vec3(2048, 0, 2048);
+			CHECK(std::ranges::any_of(places,
+				[&](const GroundPlace& one)
+				{
+					return cell.x >= one.First.x - 0.01f && cell.z >= one.First.y - 0.01f &&
+						   cell.x <= one.Last.x + 0.01f && cell.z <= one.Last.y + 0.01f;
+				}));
+		}
+		const GroundCut cut({32, 32}, vec2(1), places);
+		const auto middle = std::ranges::find_if(cut.Pieces(), [](const GroundPiece& piece)
+			{ return piece.First.x <= 2048 && piece.First.y <= 2048 && piece.Last.x > 2048 && piece.Last.y > 2048; });
+		REQUIRE(middle != cut.Pieces().end());
+		CHECK_EQ(middle->Step, 1);
+		size_t triangles = 0;
+		for (const GroundPiece& piece : cut.Pieces())
+			triangles += static_cast<size_t>(piece.Across().x) * piece.Across().y * 2;
+		return triangles;
+	};
+	CHECK_LT(count({24, 8, 24}, 45), 500'000);
+	const size_t straight = count({2000, 4, 4}, 0), turned = count({2000, 4, 4}, 45);
+	MESSAGE("2 km long: " << straight << " triangles, turned " << turned);
+	CHECK_LT(turned, 2 * straight);
+	CHECK_EQ(count({4, 4, 2000}, 90), straight);
+}
+
 TEST_CASE("Where pieces of a ground meet there is no gap between them")
 {
 	for (const Case& one : RandomCases())
@@ -207,6 +386,28 @@ TEST_CASE("At a corner there is as much of each layer as around it")
 		CHECK_EQ(shares[static_cast<size_t>(64 / step)], LayerShares{128, 0, 128, 0});
 		CHECK_EQ(shares.back(), LayerShares{0, 0, 255, 0});
 	}
+}
+
+TEST_CASE("From far away narrow stripes and squares of two layers are as much of the one as of the other")
+{
+	const auto check = [](const char* name, bool (*isFirst)(ivec2 cell))
+	{
+		CAPTURE(name);
+		const Ground ground = Ground({1, 1}).WithShares({0, 0}, {128, 128}, [&](ivec2 cell, LayerShares)
+			{ return isFirst(cell) ? LayerShares{255, 0, 0, 0} : LayerShares{0, 255, 0, 0}; });
+		for (const int step : {4, 8, 16, 32})
+		{
+			CAPTURE(step);
+			const std::vector<LayerShares> shares = SharesAtCorners(ground, {{0, 0}, {128, 128}, step});
+			const size_t inside = static_cast<size_t>(128 / step + 1) + 1; // On the edge half of the cells are missing.
+			CHECK_LE(std::abs(int(shares[inside][0]) - 128), 1);
+			CHECK_LE(std::abs(int(shares[inside][1]) - 128), 1);
+		}
+	};
+	check("across", [](ivec2 cell) { return cell.x % 2 == 0; });
+	check("down", [](ivec2 cell) { return cell.y % 2 == 0; });
+	check("squares", [](ivec2 cell) { return (cell.x + cell.y) % 2 == 0; });
+	check("two cells wide", [](ivec2 cell) { return cell.x / 2 % 2 == 0; });
 }
 
 TEST_SUITE_END();

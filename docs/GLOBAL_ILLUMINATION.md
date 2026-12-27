@@ -3,7 +3,7 @@
 Light that bounces: a red wall that reddens the floor before it, a room that is lit through its door. A `GlobalIllumination` on
 an entity makes it, in a box around that entity. In the box a grid of probes measures the light that arrives from all around,
 and everything that is drawn there mixes the probes next to it: walls, characters, glass, sprites and particles. Where no box
-is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250 to 260, says why it is made like this.
+is, everything looks exactly as it did before there was any. `DECISIONS.md`, 250 to 261, says why it is made like this.
 
 ## Parts
 
@@ -44,6 +44,9 @@ engine do without, which is how the tests try the other way.
 - A pixel mixes the eight probes around it by how near they are, how well they see the place, and whether they stand before its
   surface. Where none of them sees anything it is dark, because light from somewhere else would be worse.
 - Several boxes may lie in each other. The one with the finest grid has the say, and at its sides it passes into the next one.
+- At a wall a box may end at once, as nobody sees it. On open ground one would see its edge, because outside there is only the
+  light of the sky. There `Fade` lets it pass into that gradually, so many metres inside of its four sides. That is only
+  for what is drawn: what bounces inside knows nothing of it.
 
 ## What happens in a picture
 
@@ -73,16 +76,23 @@ engine do without, which is how the tests try the other way.
 Ground stops light and throws it back like anything else. What is drawn of it follows the eye (`RENDERER.md`), and with that the light
 would change whenever somebody looks around. So for rays it has triangles of its own, which follow the boxes instead:
 
-- `GroundCut` cuts it into pieces of whole blocks. In a live box and right beside it triangles are at most a quarter as wide as
-  probes stand apart; farther away they may be a sixteenth as wide as they are far. Of a ground of 4096 x 4096 cells
-  that is some fifty pieces.
+- `GroundCut` cuts it into pieces of whole blocks. In a live box and right beside it triangles are at most a quarter as wide
+  as probes stand apart, or up to half where the box has few layers of them (`ProbeGrid::GroundWidth`); farther away they may
+  be a sixteenth as wide as they are far. Of a ground of 4096 x 4096 cells that is some fifty pieces. There are never more
+  than six million triangles: rather all are coarser. Only several boxes that are a kilometre long and very thin bring that
+  about, and the places where light is looked up follow (`ProbeVolume::GroundWidth`).
 - Where a fine piece meets a coarse one, its corners on that edge lie on the coarse one's straight sides, so no light gets
-  through between them. A test compares the edges of all pieces, over hundreds of arrangements.
+  through between them. A test compares the edges of all pieces, over some forty arrangements.
+- A pixel of the ground looks its light up at the exact ground, or where the ground lies for rays in that box if that is
+  higher. At the ground as it is drawn, ground far away would be black in places, and a ditch that is too narrow for the rays
+  as well: it would lie below what the rays know.
+- Ground stops the light of lamps from both sides, as it does in shadow maps. A lamp may lie right on it, but in a ditch that
+  is too narrow for the rays it is below the ground for them, and nothing of its light bounces if it throws shadows.
 - The heights have no say in how it is cut. Whoever digs or paints has only those pieces made anew where that was, and the
   probes near them look around again.
 - At each corner of a triangle stands how much of each layer there is around it, and rays read the layers' colours and pictures
   as `Terrain.hlsl` draws them. Painting changes these numbers only, and no shape.
-- Where a layer changes from one cell to the next, light far away has the average.
+- Where a layer changes from one cell to the next, light far away has about the average, taken from some of the cells.
 
 ## With everything else
 
@@ -96,7 +106,8 @@ would change whenever somebody looks around. So for rays it has triangles of its
 - **Characters, sprites and particles** receive this light and give none back. Glass lets rays through.
 - **Unlit materials** do not glow for rays, because how bright they are depends on the exposure. They throw light back as if they
   were painted in their colour. What is to light a room has an `Emission`.
-- **What has two sides** stops the light of lamps from both, as in shadow maps; everything else only where its back faces them.
+- **What has two sides**, and ground, stops the light of lamps from both, as in shadow maps; everything else only where its
+  back faces them.
 - What throws no shadows (`CastsShadows`) lets the light of lamps through and is hit by all other rays.
 
 ## Baking
@@ -106,8 +117,9 @@ their average in a `.bakedlight` file beside the scene. The editor goes on meanw
 scene does not disturb it, because it works on a copy. When a material, a texture or a mesh changes, it begins again. It takes
 a computer whose card traces rays. The file works on every other.
 
-- The file holds what the probes hold, 2.1 kB for each before it is packed, and knows its grid: when `Size` or `Spacing` are changed
-  that counts from the next time it is baked.
+- The file holds what the probes hold, 2.1 kB for each before it is packed, and knows its grid: when `Size` or `Spacing` are
+  changed that counts from the next time it is baked. `Fade` counts at once, from the sides of the box as it is set, or from
+  those that it was baked with if they lie farther out.
 - What gets the file is one step to undo, when the bake is done. It is an edit like any other: what was undone before cannot be
   redone after it. Baking into the same file again is no step, and what was in it is gone.
 - A copy of a box shows the same file, until it is baked itself: then it gets one of its own.
@@ -136,7 +148,9 @@ same buffers. Other attributes with the same positions are the same shape, and o
 | Shadows of lamps | sharp for the rays, whatever `ShadowSoftness` says. Between probes nobody sees that |
 | Outside of all boxes | it is the light of the sky, as ever |
 | Haze | has the light of the sky inside a box, too |
-| Terrain | is as thin as paper: a cellar below it needs walls and a ceiling of its own, as thick as any other. Where a box has few probes, narrow ditches are rounded off |
+| Terrain | is as thin as paper: a cellar below it needs walls and a ceiling of its own, as thick as any other. Where a box has few probes, narrow ditches are rounded off, and a lamp in one gives no light that bounces |
+| "Fit to Scene" | A box on an entity that cannot be moved, because there is more to it than the box, grows to both sides alike. Hills on the side where nothing stands may then reach out of its top, where one sees its edge. An entity of its own for the light has no such case |
+| Memory of the card | A card that has no room left for what rays need of the shapes ends the program: NVRHI does not say so in time |
 
 Mirror images of what is in the scene are for ray-traced reflections (milestone 10).
 
@@ -182,21 +196,22 @@ the card, too. From run to run the whole picture differed by 1 % with one showca
 
 The processor needs up to 0.4 ms more for the largest of them, and nothing worth mentioning for the others.
 
-On a terrain of 4096 x 4096 cells (`--test-case="*bounces off terrain*"`, one run), a box of 24 x 8 x 24 metres with 4,608 probes:
+On a terrain of 4096 x 4096 cells (`--test-case="*bounces off terrain*"`, the first of two runs, which differed by 1 % on the
+card), a box of 24 x 8 x 24 metres with 4,608 probes:
 
 | | `RayScene` | `ProbeSight` | `ProbeRays` | The whole picture on the card | The processor |
 |---|---|---|---|---|---|
-| Without the box | | | | 1.55 ms | 0.23 ms |
-| At rest | 0 | 0 | 0 | 1.82 ms | 0.27 ms |
+| Without the box | | | | 1.58 ms | 0.23 ms |
+| At rest | 0 | 0 | 0 | 1.88 ms | 0.30 ms |
 | Somebody digs in every picture, 4 m across | 0.63 ms | 0.32 ms | 0.34 ms | 3.2 ms | 2.0 ms, the digging included |
-| 100 m across | 1.2 ms | 0.6 ms | 0.35 ms | 4.0 ms | 4.2 ms, the digging included |
-| A box over all of it, 15,987 probes, at rest | 0 | 0 | 0 | 2.1 ms | 0.26 ms |
+| 100 m across | 1.2 ms | 0.6 ms | 0.35 ms | 4.1 ms | 4.0 ms, the digging included |
+| A box over all of it, 15,987 probes, at rest | 0 | 0 | 0 | 2.2 ms | 0.30 ms |
 
 The first picture with the box, in which all of its ground is made and all of its light computed, takes a tenth of a second.
 
-The feature project, played, has 850 probes in a box that always has something to do: 1.6 ms on the card for each picture, 0.16 ms
-of it for the three passes, and 2.4 ms together with the step of the game (99 of 100 within 6.2 ms in the slowest run). 60
-pictures a second leave 16.7 ms.
+The feature project, played, has 850 probes in a box that always has something to do: 1.7 ms on the card for each picture,
+0.16 ms of it for the three passes, and 2.4 ms together with the step of the game (99 of 100 within 3.3 ms). 60 pictures a
+second leave 16.7 ms.
 
 The Radeon inside the Ryzen 7 7800X3D is about forty times slower and too slow for this size with or without light that bounces:
 
@@ -204,4 +219,4 @@ The Radeon inside the Ryzen 7 7800X3D is about forty times slower and too slow f
 |---|---|---|---|---|
 | Showcase | 53 ms | 64 ms | 70 ms | 5 ms |
 | A hundred of them | 89 ms, with the lamp and the crates | 107 ms | 170 ms | 61 ms |
-| The feature project, played | | | 57 ms | 3 ms |
+| The feature project, played | | | 62 ms | 3.7 ms |

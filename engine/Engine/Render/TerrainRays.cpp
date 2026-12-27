@@ -4,7 +4,9 @@
 #include "Engine/Render/TerrainPainter.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <iterator>
 #include <utility>
 
 namespace Engine
@@ -13,8 +15,7 @@ namespace Engine
 namespace
 {
 
-// So many of them between two probes are fine enough for all that these know of the ground.
-constexpr float s_TrianglesBetweenProbes = 4;
+constexpr uint64_t s_RoundsUntilNextTry = 60;
 
 template <class T>
 std::vector<std::byte> BytesOf(const std::vector<T>& values)
@@ -43,6 +44,32 @@ bool AreSame(std::span<const GroundPlace> one, std::span<const GroundPlace> othe
 
 } // namespace
 
+std::vector<GroundPlace> PlacesOf(const ProbeGrid& box, const mat4& cellsFromWorld)
+{
+	// Around a long box that lies across the cells there would be much that is far away from it, so it is taken part by
+	// part.
+	const mat4 cellsFromBox = cellsFromWorld * box.WorldFromBox;
+	const vec3 size = box.Size();
+	vec3 lengths;
+	for (int axis = 0; axis < 3; axis++)
+		lengths[axis] = glm::length(vec2(cellsFromBox[axis].x, cellsFromBox[axis].z)) * size[axis];
+	int longest = lengths.x >= lengths.y ? 0 : 1;
+	longest = lengths[longest] >= lengths.z ? longest : 2;
+	const float other = std::max(lengths[(longest + 1) % 3], lengths[(longest + 2) % 3]);
+	const int parts = static_cast<int>(std::max(1.0f, std::min(16.0f, std::ceil(lengths[longest] / other))));
+	std::vector<GroundPlace> places;
+	for (int part = 0; part < parts; part++)
+	{
+		Bounds one{box.Spacing * -0.5f, size - box.Spacing * 0.5f};
+		const float low = one.Min[longest], length = size[longest] / static_cast<float>(parts);
+		one.Min[longest] = low + length * static_cast<float>(part);
+		one.Max[longest] = low + length * static_cast<float>(part + 1);
+		const Bounds here = Transformed(one, cellsFromBox);
+		places.push_back({{here.Min.x, here.Min.z}, {here.Max.x, here.Max.z}, box.GroundWidth()});
+	}
+	return places;
+}
+
 nvrhi::BufferHandle TerrainRays::Make(const char* name, std::vector<std::byte> content)
 {
 	nvrhi::BufferHandle buffer = m_Device->createBuffer(nvrhi::BufferDesc()
@@ -66,9 +93,9 @@ nvrhi::IBuffer* TerrainRays::TrianglesFor(ivec2 across)
 void TerrainRays::Update(
 	Land& land, const std::shared_ptr<const Ground>& ground, vec2 cellSize, std::vector<GroundPlace> places)
 {
-	const bool isCutAlike = land.Lies && land.Lies->Blocks() == ground->Blocks() && land.CellSize == cellSize &&
-							AreSame(land.Places, places);
-	if (isCutAlike && land.Lies->HasSameBlocks(*ground) && land.Lies->Origin() == ground->Origin())
+	const bool isSame = land.Lies && land.Lies->HasSameBlocks(*ground) && land.Lies->Origin() == ground->Origin() &&
+						land.CellSize == cellSize && AreSame(land.Places, places);
+	if (isSame && (land.TryAgainAt == 0 || m_Round < land.TryAgainAt))
 		return;
 	const GroundCut cut(ground->Blocks(), cellSize, places);
 	std::vector<Piece> before = std::move(land.Pieces);
@@ -135,6 +162,10 @@ void TerrainRays::Update(
 			one.For->Shares = Make("GroundShares", BytesOf(one.Shares));
 	}
 	m_PiecesMade += static_cast<uint32_t>(made.size());
+	const bool hasAll =
+		std::ranges::all_of(land.Pieces, [](const Piece& piece) { return piece.Corners && piece.Shares; });
+	land.TryAgainAt = hasAll ? 0 : m_Round + s_RoundsUntilNextTry;
+	land.LeastStep = cut.LeastStep();
 	land.Lies = ground;
 	land.CellSize = cellSize;
 	land.Places = std::move(places);
@@ -142,6 +173,7 @@ void TerrainRays::Update(
 
 void TerrainRays::Add(const RenderScene& scene, std::span<const ProbeGrid> boxes, RenderAssets& assets, RayScene& rays)
 {
+	m_Round++;
 	m_PiecesMade = 0;
 	for (Land& land : m_Lands)
 		land.IsThere = false;
@@ -149,16 +181,13 @@ void TerrainRays::Add(const RenderScene& scene, std::span<const ProbeGrid> boxes
 	{
 		const Terrain& terrain = *one.Component;
 		const std::optional<PlacedGround> placed = PlaceGround(terrain, assets.Source(), one.WorldFromLocal);
-		if (!placed)
+		// One that is not finite has no place either, as with things.
+		if (!placed || !std::isfinite(glm::dot(placed->WorldFromCells[3], vec4(1))))
 			continue;
 		const mat4& world = placed->WorldFromCells;
 		std::vector<GroundPlace> places;
 		for (const ProbeGrid& box : boxes)
-		{
-			const Bounds here = Transformed(box.Box(), placed->CellsFromWorld);
-			const float apart = std::min({box.Spacing.x, box.Spacing.y, box.Spacing.z});
-			places.push_back({{here.Min.x, here.Min.z}, {here.Max.x, here.Max.z}, apart / s_TrianglesBetweenProbes});
-		}
+			std::ranges::copy(PlacesOf(box, placed->CellsFromWorld), std::back_inserter(places));
 		auto land = std::ranges::find(m_Lands, one.Source, &Land::Source);
 		if (land == m_Lands.end())
 			land = m_Lands.insert(land, {.Source = one.Source});
@@ -175,7 +204,7 @@ void TerrainRays::Add(const RenderScene& scene, std::span<const ProbeGrid> boxes
 		{
 			const ivec2 across = piece.Where.Across();
 			nvrhi::IBuffer* triangles = TrianglesFor(across);
-			if (!piece.Corners || !piece.Shares || !triangles) // The card has no room for them.
+			if (!piece.Corners || !piece.Shares || !triangles) // The card had no room for these.
 				continue;
 			const MeshPart part{.IndexCount = static_cast<uint32_t>(across.x) * static_cast<uint32_t>(across.y) * 6};
 			const RayShape shape{.Positions = piece.Corners,
@@ -189,6 +218,15 @@ void TerrainRays::Add(const RenderScene& scene, std::span<const ProbeGrid> boxes
 		}
 	}
 	std::erase_if(m_Lands, [](const Land& land) { return !land.IsThere; });
+}
+
+float TerrainRays::LeastWidth() const
+{
+	float width = 0;
+	for (const Land& land : m_Lands)
+		if (land.LeastStep > 1)
+			width = std::max(width, static_cast<float>(land.LeastStep) * std::max(land.CellSize.x, land.CellSize.y));
+	return width;
 }
 
 void TerrainRays::Write(nvrhi::ICommandList* commands)

@@ -1,6 +1,7 @@
 #include "Engine/Render/BouncedLight.h"
 
 #include "Engine/Render/SceneRays.h"
+#include "Engine/Render/SceneRenderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,6 @@ using nvrhi::ResourceStates;
 
 static constexpr size_t s_MostWorlds = 3;     // The one that is edited, the one that is played, and one more.
 static constexpr uint64_t s_RoundsKept = 600; // Of pictures in which a world was not seen, or had no such light.
-static constexpr uint64_t s_LeaderWaits = 8;  // So many pictures may be drawn until another view takes over.
 static constexpr size_t s_MostLamps = 256;
 
 Result<void> BouncedLight::Create(nvrhi::IDevice* device, nvrhi::IBindingLayout* textures)
@@ -55,18 +55,27 @@ void BouncedLight::Gather(
 		const GlobalIllumination& box = *bounces.Component;
 		if (!std::isfinite(glm::determinant(bounces.WorldFromLocal)))
 			continue;
-		ProbeVolumeSource source{bounces.Id, {}, box.Intensity, nullptr};
+		ProbeVolumeSource source{.Id = bounces.Id, .Intensity = box.Intensity, .Fade = vec2(box.Fade)};
 		// Until it was baked a box shows its light live, if the card can do that.
 		if (box.Baked && (box.Mode == LightBounce::Baked || !m_HasRays) && !(bake && bake->Volume == bounces.Id))
 			source.Baked = assets.GetBakedLight(box.Baked);
 		if (source.Baked)
+		{
 			source.Grid = PlaceProbeGrid(bounces.WorldFromLocal, source.Baked->Count, source.Baked->Spacing);
+			// The fade belongs to the box as it is set now. If that has grown since it was baked, what it had then lies
+			// further inside, and is not to fade as if it ended there.
+			const vec3 beyond =
+				(glm::abs(box.Size * FromMatrix(bounces.WorldFromLocal).Scale) - source.Grid.Size()) / 2.0f;
+			source.Fade = glm::max(source.Fade - glm::max(vec2(beyond.x, beyond.z), vec2(0)), vec2(0));
+		}
 		else if (m_HasRays)
 			source.Grid = MakeProbeGrid(bounces.WorldFromLocal, box.Size, box.Spacing, s_MostProbesInBox);
 		else
 			continue;
+		source.GroundWidth = source.Grid.GroundWidth();
 		m_Sources.push_back(std::move(source));
 	}
+	m_Sources = ThoseThatFit(std::move(m_Sources));
 	if (m_Sources.empty())
 	{
 		if (bake)
@@ -84,7 +93,7 @@ void BouncedLight::Gather(
 	m_Seconds = seconds;
 	if (std::isfinite(seconds))
 	{
-		if (m_Shown->Leader != view && m_Shown->LeaderSeen + s_LeaderWaits >= m_Round && m_Shown->Leader)
+		if (m_Shown->Leader != view && m_Shown->LeaderSeen + RenderView::BounceWaits >= m_Round && m_Shown->Leader)
 			return;
 		m_Shown->Leader = view;
 		m_Shown->LeaderSeen = m_Round;
@@ -105,6 +114,11 @@ void BouncedLight::Gather(
 		if (!source.Baked)
 			live.push_back(source.Grid);
 	m_Shown->Grounds.Add(scene, live, assets, m_Shown->Rays);
+	// A little more, or it might be rounded down to the triangles that are half as wide.
+	const float least = m_Shown->Grounds.LeastWidth() * 1.001f;
+	for (ProbeVolumeSource& source : m_Sources)
+		if (!source.Baked)
+			source.GroundWidth = std::max(source.GroundWidth, least);
 }
 
 static Shaders::LightData DataOf(const RenderLight& light)

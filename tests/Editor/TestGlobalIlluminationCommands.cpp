@@ -6,11 +6,19 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 using namespace Engine;
 using namespace Engine::Editor;
 
 namespace
 {
+
+vec3 VectorOf(const Json& json)
+{
+	const Json::Array& numbers = json.AsArray();
+	return {float(numbers[0].AsReal()), float(numbers[1].AsReal()), float(numbers[2].AsReal())};
+}
 
 struct BounceFixture : SessionFixture
 {
@@ -35,14 +43,18 @@ struct BounceFixture : SessionFixture
 	void Fit(const std::string& box) { Run("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box})); }
 	Json Read(const std::string& box) { return Run("GlobalIllumination.Read", With(R"({"Entity": $1})", {box})); }
 
+	void CheckFit(const std::string& box, vec3 low, vec3 high)
+	{
+		Fit(box);
+		const Json live = *Read(box).Find("Live");
+		const vec3 from = VectorOf(*live.Find("Min")), to = VectorOf(*live.Find("Max"));
+		INFO("from ", from.x, " ", from.y, " ", from.z, " to ", to.x, " ", to.y, " ", to.z);
+		CHECK_LT(glm::distance(from, low), 0.05f);
+		CHECK_LT(glm::distance(to, high), 0.05f);
+	}
+
 	Tests::TemporaryFolder Folder;
 };
-
-vec3 VectorOf(const Json& json)
-{
-	const Json::Array& numbers = json.AsArray();
-	return {float(numbers[0].AsReal()), float(numbers[1].AsReal()), float(numbers[2].AsReal())};
-}
 
 } // namespace
 
@@ -136,6 +148,7 @@ TEST_CASE_FIXTURE(BounceFixture, "Of a terrain a box takes the ground around wha
 	const auto high = [&] { return Get<Transform>(box).Position + Get<GlobalIllumination>(box).Size * 0.5f; };
 	CHECK_LT(glm::distance(low(), vec3(-10, -1, -11)), 0.03f);
 	CHECK_LT(glm::distance(high(), vec3(10, 6, 11)), 0.03f);
+	CHECK_EQ(Get<GlobalIllumination>(box).Fade, doctest::Approx(6)); // Beside the house, where nobody is to see an end.
 
 	// A stone hardly higher than the ground still has room for light over it.
 	Run("Entity.Delete", With(R"({"Entities": [$1]})", {house}));
@@ -150,17 +163,184 @@ TEST_CASE_FIXTURE(BounceFixture, "Of a terrain a box takes the ground around wha
 	Fit(box);
 	CHECK_LT(glm::distance(low(), vec3(-2001, -0.25f, -1)), 0.03f);
 	CHECK_LT(glm::distance(high(), vec3(-1999, 1.75f, 1)), 0.03f);
+	CHECK_EQ(Get<GlobalIllumination>(box).Fade, 0);
+}
+
+TEST_CASE_FIXTURE(BounceFixture, "Where the ground ends at a house the box goes on, so that it can fade there too")
+{
+	Run("Terrain.Create", R"({"Width": 128, "Depth": 128, "Position": [-64, 0, 0]})");
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	const std::string house = PutBlock("House", "[-4, 3, 0]", "[8, 6, 8]");
+	CheckFit(box, vec3(-14, 0, -10), vec3(6, 6, 10));
+	CHECK_EQ(Get<GlobalIllumination>(box).Fade, doctest::Approx(6));
+	// Nothing fades where the ground is only a floor in the house.
+	Run("Component.Set",
+		With(
+			R"({"Entities": [$1], "Component": "Transform", "Values": {"Position": [-64, 3, 0], "Scale": [140, 6, 140]}})",
+			{house}));
+	CheckFit(box, vec3(-134, 0, -70), vec3(6, 6, 70));
+	CHECK_EQ(Get<GlobalIllumination>(box).Fade, 0);
+}
+
+TEST_CASE_FIXTURE(BounceFixture, "Things that are endlessly far apart cannot be fitted, and hold nobody up")
+{
+	Run("Terrain.Create", R"({"Width": 128, "Depth": 128})");
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	PutBlock("Here", "[-3e38, 0, 0]", "[1, 1, 1]");
+	PutBlock("There", "[3e38, 0, 0]", "[1, 1, 1]");
+	CHECK_NE(
+		FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box})).find("too far away"), std::string::npos);
+	const std::string above = Put("Above", R"({"Transform": {"Scale": [1e30, 1, 1]}})");
+	const std::string stretched =
+		Put("Stretched", R"({"Transform": {"Scale": [1e30, 1, 1]}, "GlobalIllumination": {}})", "\"" + above + "\"");
+	CHECK_LE(Read(stretched).Find("Live")->Find("Probes")->AsInteger(), 16384);
+}
+
+TEST_CASE_FIXTURE(
+	BounceFixture, "Beside a thing a box takes as much ground as that thing is high, wherever others stand")
+{
+	Run("Terrain.Create", R"({"Width": 256, "Depth": 256})");
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	PutBlock("House in the valley", "[0, 3, 0]", "[8, 6, 8]");
+	PutBlock("House on the rock", "[40, 53, 0]", "[8, 6, 8]");
+	CheckFit(box, vec3(-10, 0, -10), vec3(50, 56, 10));
+}
+
+TEST_CASE_FIXTURE(BounceFixture, "A box takes the ground that lies below it, however it or the terrain is turned")
+{
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	const std::string house = PutBlock("House", "[0, 3, 0]", "[8, 6, 8]");
+	const auto set = [&](const std::string& entity, const char* place)
+	{
+		Run("Component.Set",
+			With(R"({"Entities": [$1], "Component": "Transform", "Values": )", {entity}) + std::string(place) + "}");
+	};
+	const auto raise = [&](const std::string& land, const char* at)
+	{
+		Run("Terrain.Sculpt", With(R"({"Entity": $1, "Tool": "Raise", "Points": [)", {land}) + std::string(at) +
+								  R"(], "Radius": 40, "Amount": 60})");
+	};
+	const auto make = [&](const char* arguments)
+	{ return Run("Terrain.Create", arguments).Find("Entity")->AsString(); };
+	const std::string land = make(R"({"Width": 256, "Depth": 256})");
+	SUBCASE("The terrain")
+	{
+		// The hill begins just beside the box, where only a rectangle along the cells would reach.
+		set(land, R"({"Rotation": [0, 45, 0]})");
+		raise(land, "[53, 0, 0]");
+		CheckFit(box, vec3(-10, 0, -10), vec3(10, 6, 10));
+	}
+	SUBCASE("The box")
+	{
+		set(box, R"({"Rotation": [0, 45, 0]})");
+		raise(land, "[37.5, 0, 37.5]");
+		Fit(box);
+		const float side = 2 * (4 * std::sqrt(2.0f) + 6);
+		CHECK_LT(glm::distance(Get<GlobalIllumination>(box).Size, vec3(side, 6, side)), 0.05f);
+	}
+	SUBCASE("The box is tilted")
+	{
+		// Under the house is under it in the world. Along the axes of a box that lies on its side it would be all the
+		// land.
+		std::string turn;
+		SUBCASE("So that it lies on its side")
+		{
+			turn = R"({"Rotation": [-90, 0, 0]})";
+		}
+		SUBCASE("A little")
+		{
+			turn = R"({"Rotation": [-50, 30, 0]})";
+		}
+		SUBCASE("Upside down")
+		{
+			turn = R"({"Rotation": [180, 0, 0]})";
+		}
+		set(box, turn.c_str());
+		Fit(box);
+		const vec3 size = Get<GlobalIllumination>(box).Size;
+		CAPTURE(size.x);
+		CAPTURE(size.y);
+		CAPTURE(size.z);
+		CHECK_LT(std::max({size.x, size.y, size.z}), 45);
+		// All of the house and of the ground beside its walls is in there.
+		const quat turned = Get<Transform>(box).Rotation;
+		for (const vec3 corner : {vec3(-10, 0, 0), vec3(10, 0, 0), vec3(0, 0, -10), vec3(0, 0, 10), vec3(-4, 0, -4),
+				 vec3(4, 0, 4), vec3(-4, 6, -4), vec3(4, 6, -4), vec3(-4, 6, 4), vec3(4, 6, 4)})
+		{
+			const vec3 inside =
+				glm::abs(glm::conjugate(turned) * (corner - Get<Transform>(box).Position)) - size * 0.5f;
+			CHECK_LT(std::max({inside.x, inside.y, inside.z}), 0.02f);
+		}
+	}
+	SUBCASE("The terrain is tilted")
+	{
+		set(land, R"({"Rotation": [30, 0, 0]})");
+		Fit(box);
+		const Json live = *Read(box).Find("Live");
+		const vec3 low = VectorOf(*live.Find("Min")), high = VectorOf(*live.Find("Max"));
+		const float down = 10 * std::tan(glm::radians(30.0f)); // At the side, and as deep as a cell reaches beyond it.
+		CHECK_LT(glm::distance(vec2(low.x, low.z), vec2(-10)), 0.03f);
+		CHECK_LT(glm::distance(vec2(high.x, high.z), vec2(10)), 0.03f);
+		CHECK_LT(low.y, 0.02f - down);
+		CHECK_GT(low.y, -down - 0.6f);
+		CHECK_GT(high.y, down + 1.9f);
+		CHECK_LT(high.y, down + 2.7f);
+		// Far above it, too, there is what lies below, and not what would be hit along its own up.
+		set(house, R"({"Position": [0, 103, 0]})");
+		Fit(box);
+		const Json above = *Read(box).Find("Live");
+		CHECK_LT(glm::distance(VectorOf(*above.Find("Min")), vec3(-10, low.y, -10)), 0.03f);
+		CHECK_LT(glm::distance(VectorOf(*above.Find("Max")), vec3(10, 106, 10)), 0.03f);
+	}
+	SUBCASE("The terrain is mirrored and stretched")
+	{
+		set(land, R"({"Scale": [-2, 3, 2]})");
+		Run("Terrain.Sculpt",
+			With(R"({"Entity": $1, "Tool": "Lower", "Points": [[9, 0, 0]], "Radius": 4, "Amount": 1})", {land}));
+		CheckFit(box, vec3(-10, -1, -10), vec3(10, 6, 10));
+	}
+	SUBCASE("The house stands beside the corner of a turned terrain")
+	{
+		set(land, R"({"Rotation": [0, 45, 0], "Position": [0, -40, 0]})");
+		set(house, R"({"Position": [195, 3, 0]})");
+		CheckFit(box, vec3(191, 0, -4), vec3(199, 6, 4));
+	}
+	SUBCASE("There are several terrains")
+	{
+		set(land, R"({"Position": [-128, 0, 0]})");
+		const std::string beside = make(R"({"Width": 256, "Depth": 256, "Position": [128, -2, 0]})");
+		CheckFit(box, vec3(-10, -2, -10), vec3(10, 6, 10));
+		// An island in the sky lights nothing down here. A roof of a cave does.
+		const std::string island = make(R"({"Width": 128, "Depth": 128, "Position": [0, 300, 0]})");
+		CheckFit(box, vec3(-10, -2, -10), vec3(10, 6, 10));
+		set(island, R"({"Position": [0, 9, 0]})");
+		CheckFit(box, vec3(-10, -2, -10), vec3(10, 11, 10));
+	}
+	SUBCASE("The box has something below it, so it stays where it is")
+	{
+		Put("Child", R"({"Transform": {}})", "\"" + box + "\"");
+		set(box, R"({"Position": [1, 1, 0]})");
+		CheckFit(box, vec3(-10, -4, -10), vec3(12, 6, 10));
+	}
+}
+
+TEST_CASE_FIXTURE(BounceFixture, "Where the ground of a terrain is missing that is said")
+{
+	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
+	Put("Land", R"({"Transform": {}, "Terrain": {}})");
+	CHECK_NE(FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box})).find("\"Land\" has no ground"),
+		std::string::npos);
 }
 
 TEST_CASE_FIXTURE(BounceFixture, "A box around nothing but a terrain has all of it, and room over the hills")
 {
-	const std::string land = Run("Terrain.Create", R"({"Width": 512, "Depth": 256})").Find("Entity")->AsString();
+	const std::string land = Run("Terrain.Create", R"({"Width": 1024, "Depth": 256})").Find("Entity")->AsString();
 	Run("Terrain.Sculpt",
 		With(R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]], "Radius": 60, "Amount": 40})", {land}));
 	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
 	Fit(box);
 	const vec3 size = Get<GlobalIllumination>(box).Size;
-	CHECK_EQ(size.x, doctest::Approx(512));
+	CHECK_EQ(size.x, doctest::Approx(1024));
 	CHECK_EQ(size.z, doctest::Approx(256));
 	const Json live = *Read(box).Find("Live");
 	const float apart = VectorOf(*live.Find("Spacing")).y;

@@ -70,6 +70,9 @@ struct RenderView
 	float Seconds = std::numeric_limits<float>::infinity();
 	// The same for light that bounces, if that is something else. Where somebody works on a scene it may take a moment.
 	std::optional<float> BounceSeconds;
+	// Where several views show one world, that light goes on with the pictures of only one of them, until it has missed
+	// so many of the others'. One that says that it is infinite does not wait.
+	static constexpr uint32_t BounceWaits = 8;
 	// The game's own time, by which shaders made of nodes move.
 	double Clock = 0;
 	RenderShow Show = RenderShow::Picture;

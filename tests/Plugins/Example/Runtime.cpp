@@ -6,6 +6,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/World/PrefabAsset.h"
 #include "Engine/World/Transform.h"
@@ -316,6 +317,9 @@ private:
 		// One with an effect sprays the more, the faster the water carries it.
 		step.World.Each<Buoy, ParticleSource>([&](Entity, const Buoy&, ParticleSource& spray)
 			{ spray.Set("Speed", std::abs(std::cos(s_Circle * time / usual))); });
+		// One with a box in which light bounces throws back as much of it as the waves let it.
+		step.World.Each<Buoy, GlobalIllumination>([&](Entity, const Buoy&, GlobalIllumination& light)
+			{ light.Intensity = std::abs(std::cos(s_Circle * time / usual)); });
 		// Where one is near the ground, the water washes that away: a hand's breadth in every second, down to the sand.
 		step.World.Each<Buoy>(
 			[&](Entity entity, const Buoy&)
