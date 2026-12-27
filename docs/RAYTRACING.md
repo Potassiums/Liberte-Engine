@@ -3,7 +3,7 @@
 Shadows that begin sharp where a thing stands on the ground and grow softer the farther they fall, and floors, metal and glass
 that mirror what is really there, also what stands behind the camera. Both are settings of the project. Where they are off, or
 the graphics card cannot trace rays, shadow maps and the light of the sky and the probes do what they always did, and not a
-single number is computed in another way. `DECISIONS.md`, 289 and after, says why it is made like this.
+single number is computed in another way. `DECISIONS.md`, 330 and after, says why it is made like this.
 
 ## Settings
 
