@@ -1105,3 +1105,49 @@ fill the card, and sending a large one there takes the window's time. A picture 
 large one: 256 of them are few enough, and each can go when it likes. Rejected: keeping them on the disk, where they would
 have to be watched for being old, for a second saved at the start; and making all other loading work beside the window as
 well, which would touch every part that uses an asset.
+
+## Global illumination
+
+How it works is in `GLOBAL_ILLUMINATION.md`. Numbers 220 to 249 belong to terrain, which was made at the same time.
+
+**250. Light that bounces comes from probes that stand in a grid in a box**, and the box is a component that is placed like any
+other thing. Each pixel mixes the probes around it, whether it belongs to a wall, a pane of glass or a particle, and the same
+probes can be written to a file for cards without ray queries, which the milestone asks for. Rejected: rays from each pixel,
+whose noise has to be averaged over many pictures by where each pixel was before, which nothing here knows, and which leave
+nothing to bake; probes that go along with the camera, for which the same holds, and with which a room looks different depending
+on where one came from; pictures of light on the surfaces of meshes, which need texture coordinates that most meshes have not,
+and cannot light what moves.
+
+**251. A probe knows exactly which places around it it can see.** The usual way (Majercik et al. 2019) keeps how far away things
+are in each direction, with their spread, and guesses from that whether a place is hidden. The guess is never quite zero, so a
+dark room beside a sunny street is not dark, and an exposure that follows the scene shows it. Here a probe traces a short ray to
+each of 12 x 12 x 12 places as far as the next probes, and keeps yes or no. Seen or not is then read from a small solid texture
+and is exactly nothing behind a wall that is thicker than the places are apart: 18 cm at the usual metre between probes. That is a
+promise one can calculate with, it costs less to read than distances, and the rays are only traced where something has moved.
+
+**252. The rays of a probe are always the same 512**, spread evenly and turned for each probe, 64 in each round of eight. What is
+shown is the average of the last eight rounds. So nothing flickers in a scene that stands still, not even a little; a change is
+taken in completely after eight rounds, an eighth of a second, and what bounces again follows behind; and the same scene gives the
+same picture every time, which the tests need. Rejected: other rays for each picture with a running average, which either
+flickers or takes a second. Once nothing changes any more, no ray is traced at all.
+
+**253. In a box the probes take the place of the sky's light, they are not added to it.** Their rays that hit nothing see the
+sky, so the light of the sky is in them already, with the parts of it that walls hide. A mirror image of the sky is dimmed by
+how much of it the probes see, and what they get from walls instead is added. At the sides of a box both pass into each other.
+Without a box not one number is computed in another way than before.
+
+**254. The scene for rays is a part of its own (`RayScene`) that knows nothing of probes.** It is handed shapes, whatever they
+belong to, and where they stand, builds what the card needs and tells whether anything has changed and where. Ray-traced shadows
+and reflections (milestone 10) and terrain use the same one. Characters are not in it yet: their shapes would have to be built
+anew for every picture, and between probes a metre apart a character's own light and shade would not be seen. They, sprites
+and particles receive the light and give none back, and glass lets it through.
+
+**255. Baking is the same thing with more rays**, on a card that has ray queries, into an asset that holds what the probes would
+hold. So there is one way to compute the light and one to show it, and no second one to keep in agreement. What the box is set
+to decides: `Live` takes the asset only where the card cannot do it itself, `Baked` always. Rejected: a baker on the processor,
+which would need all materials, textures and nodes a second time; and light that is baked without its sky, so that this could
+change: it looks wrong as soon as the sun moves, which is most of what bounces.
+
+**256. A material made of nodes throws back what it looks like as a flat square.** Its nodes cannot be run where a ray hits,
+because each such material is a program of its own. So each is drawn once into a small picture of its colour and its glow, and
+rays look there. What depends on the place in the world is not at its place then, but its average is right.
