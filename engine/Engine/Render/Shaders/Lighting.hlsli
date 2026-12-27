@@ -22,7 +22,7 @@ Texture3D<float4> g_AirLeft : register(t16, space2);  // and how much comes thro
 StructuredBuffer<ProbeVolume> g_ProbeVolumes : register(t17, space2); // Light that bounces. The finest first.
 StructuredBuffer<float4> g_ProbePlaces : register(t18, space2);
 Texture2D<float4> g_ProbeLight : register(t19, space2);
-Texture3D<float> g_ProbeSight : register(t29, space2);
+Texture3D<float> g_ProbeSight : register(t34, space2); // No set of what is drawn may use the same number.
 SamplerComparisonState g_ShadowSampler : register(s18, space2);
 SamplerState g_Smooth : register(s19, space2);
 #include "Probes.hlsli"

@@ -586,7 +586,7 @@ Result<void> SceneRenderer::Parts::Create()
 		Item::StructuredBuffer_SRV(5), Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8),
 		Item::Texture_SRV(9), Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12),
 		Item::StructuredBuffer_SRV(13), Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16),
-		Item::StructuredBuffer_SRV(17), Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(29),
+		Item::StructuredBuffer_SRV(17), Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34),
 		Item::Sampler(18), Item::Sampler(19)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)

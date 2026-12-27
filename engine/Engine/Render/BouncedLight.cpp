@@ -187,7 +187,7 @@ void BouncedLight::AddResources(nvrhi::BindingSetDesc& lighting) const
 	lighting.addItem(BindingSetItem::StructuredBuffer_SRV(17, probes ? probes->VolumeData() : m_NoVolumes.Get()));
 	lighting.addItem(BindingSetItem::StructuredBuffer_SRV(18, probes ? probes->Places() : m_NoPlaces.Get()));
 	lighting.addItem(BindingSetItem::Texture_SRV(19, probes ? probes->Light() : m_NoLight.Get()));
-	lighting.addItem(BindingSetItem::Texture_SRV(29, probes ? probes->Sight() : m_NoSight.Get()));
+	lighting.addItem(BindingSetItem::Texture_SRV(34, probes ? probes->Sight() : m_NoSight.Get()));
 }
 
 } // namespace Engine
