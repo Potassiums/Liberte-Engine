@@ -204,9 +204,7 @@ size_t ScriptRows::Draw(Workspace& workspace, const std::vector<Entity>& entitie
 			continue;
 		ImGui::PushID(script.Id.ToText().c_str());
 		const size_t changed = PropertyRows::CountChanged(source);
-		script.Remark = scripts.Copy && !original ? "not in the prefab"
-						: changed                 ? std::format("{} changed", changed)
-												  : "";
+		script.Remark = scripts.Copy && !original ? "added here" : changed ? std::format("{} changed", changed) : "";
 		DrawHead(workspace, script, rows, changed);
 		if (!m_Folded.contains(script.Id))
 		{
@@ -214,7 +212,7 @@ size_t ScriptRows::Draw(Workspace& workspace, const std::vector<Entity>& entitie
 			if (count > 0)
 				rows.Draw(workspace, source, inner);
 			else if (form.Values().empty() && workspace.Edited.Scripts().Read(script.Id).Problem.empty())
-				DrawFaintLine("Has no Values that could be set here");
+				DrawFaintLine("Has no Values to set");
 		}
 		ImGui::PopID();
 	}
@@ -263,7 +261,7 @@ void ScriptRows::DrawHead(Workspace& workspace, const Listed& script, PropertyRo
 		arguments.Set("IsOn", isOn);
 		rows.Later([&workspace, arguments] { workspace.Run("Script.Switch", arguments); });
 	}
-	Hint("Off, it is not called at all");
+	Hint("When off, the script is not called at all");
 	const float x = left + Pixels(50);
 	const float beside = script.Remark.empty() ? 0 : TextWidth(script.Remark) + Pixels(10);
 	const float end = right - buttons - Pixels(4);
@@ -284,8 +282,8 @@ void ScriptRows::DrawHead(Workspace& workspace, const Listed& script, PropertyRo
 			workspace.OpenScript(script.Id);
 	}
 	ImGui::SetCursorScreenPos({right - wide, middle});
-	if (Button(
-			"##script menu", Icon::Dots, {.Width = wide, .IconSize = 14, .IconColor = s_Colors.Dim}, "Order, remove") ||
+	if (Button("##script menu", Icon::Dots, {.Width = wide, .IconSize = 14, .IconColor = s_Colors.Dim},
+			"Reorder or remove") ||
 		wantsMenu)
 		ImGui::OpenPopup("script");
 	DrawMenu(workspace, script, rows, changed);
@@ -309,15 +307,15 @@ void ScriptRows::DrawMenu(Workspace& workspace, const Listed& script, PropertyRo
 	if (MenuItem(std::format("Open in {}", NameOfScriptEditor(workspace.Settings())).c_str(), Icon::Rename, nullptr,
 			false, canOpen))
 		workspace.OpenScript(script.Id);
-	if (MenuItem("Show in the Content Browser", Icon::Browser, nullptr, false,
+	if (MenuItem("Show in Content Browser", Icon::Browser, nullptr, false,
 			workspace.Edited.Assets().Find(script.Id) != nullptr))
 		workspace.ShowAsset(script.Id);
 	ImGui::Separator();
 	const std::vector<ScriptUse>& all =
 		workspace.Edited.Shown().TryGet<Scripts>(workspace.Edited.Shown().Find(script.Owners.back()))->List;
-	if (MenuItem("Call It Earlier", Icon::Up, nullptr, false, isEditing && &all.front() != script.Uses.back()))
+	if (MenuItem("Run Earlier", Icon::Up, nullptr, false, isEditing && &all.front() != script.Uses.back()))
 		move(-1);
-	if (MenuItem("Call It Later", Icon::Down, nullptr, false, isEditing && &all.back() != script.Uses.back()))
+	if (MenuItem("Run Later", Icon::Down, nullptr, false, isEditing && &all.back() != script.Uses.back()))
 		move(1);
 	if (script.Copy)
 	{
@@ -327,10 +325,10 @@ void ScriptRows::DrawMenu(Workspace& workspace, const Listed& script, PropertyRo
 			if (MenuItem(name, icon, nullptr, false, isEditing && script.Copy->Has(path)))
 				rows.Later([take = script.Copy->Run, command, path] { take(command, path); });
 		};
-		choose("Back to the Prefab's", Icon::Reset, "Prefab.Revert");
-		choose("Apply to the Prefab", Icon::Check, "Prefab.Apply");
+		choose("Revert to Prefab", Icon::Reset, "Prefab.Revert");
+		choose("Apply to Prefab", Icon::Check, "Prefab.Apply");
 	}
-	else if (MenuItem("Back to the Script's Own Values", Icon::Reset, nullptr, false, isEditing && changed > 0))
+	else if (MenuItem("Reset to the Script's Values", Icon::Reset, nullptr, false, isEditing && changed > 0))
 	{
 		Json values = Json::MakeObject();
 		for (const ScriptUse* use : script.Uses)
@@ -380,8 +378,8 @@ void ScriptRows::DrawAdding(Workspace& workspace, const std::vector<Entity>& ent
 	const float left = window->InnerRect.Min.x + Pixels(10), width = Pixels(120);
 	const ImVec2 at(left, ImGui::GetCursorScreenPos().y + Pixels(5));
 	ImGui::SetCursorScreenPos(at);
-	const bool isPressed = Button(
-		"Add Script", Icon::Plus, {.IsFlat = false, .Opens = true, .Width = width}, "One that says what it does");
+	const bool isPressed = Button("Add Script", Icon::Plus, {.IsFlat = false, .Opens = true, .Width = width},
+		"Add a script that controls this item");
 	const auto attach = [&](AssetId script)
 	{ rows.Later([&workspace, owners, script] { GiveScript(workspace, owners, script); }); };
 	if (ImGui::BeginDragDropTarget())
@@ -409,7 +407,7 @@ void ScriptRows::DrawAdding(Workspace& workspace, const std::vector<Entity>& ent
 			if (std::exchange(m_IsNamingNew, false))
 				ImGui::SetKeyboardFocusHere();
 			ImGui::SetNextItemWidth(wide);
-			isDecided = ImGui::InputTextWithHint("##script name", "Its name", &m_NewName,
+			isDecided = ImGui::InputTextWithHint("##script name", "Name", &m_NewName,
 							ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll) &&
 						m_NewName.find_first_not_of(' ') != std::string::npos;
 			NameItem(ImGui::GetItemID(), "script name");
@@ -419,7 +417,7 @@ void ScriptRows::DrawAdding(Workspace& workspace, const std::vector<Entity>& ent
 		}
 		else if (ChoiceRow(m_Words.empty() ? "New Script...###new script"
 										   : std::format("New: {}.lua###new script", name).c_str(),
-					 Icon::CreateNew, false, "Makes a file in the folder Scripts"))
+					 Icon::CreateNew, false, "Creates a file in the folder Scripts"))
 		{
 			isDecided = !m_Words.empty();
 			m_IsNaming = m_IsNamingNew = !isDecided;
@@ -439,7 +437,7 @@ void ScriptRows::DrawAdding(Workspace& workspace, const std::vector<Entity>& ent
 					const std::optional<Json> made = workspace.Run("Script.Create", Json::MakeObject({{"Path", path}}));
 					if (made && workspace.Run("Script.Attach",
 									Json::MakeObject({{"Entities", ToJson(owners)}, {"Script", path}})))
-						workspace.Say(std::format("Made {}", path));
+						workspace.Say(std::format("Created {}", path));
 				});
 		}
 		for (const AssetEntry* entry : workspace.Edited.Assets().All())

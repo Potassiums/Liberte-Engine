@@ -81,8 +81,8 @@ bool ShaderPictures::Prepare(Workspace& workspace)
 	Result<std::unique_ptr<SceneRenderer>> renderer = SceneRenderer::Create(**card, session.Assets());
 	if (!renderer || !MakePicture((*card)->Nvrhi(), uvec2(s_PlaceSize * s_PlacesAcross), m_Atlas, m_AtlasTarget))
 	{
-		Log::Error("Shader", "There are no pictures of shaders: {}",
-			renderer ? "the graphics card has no memory left" : renderer.GetError().Describe());
+		Log::Error("Shader", "Shader previews are not available: {}",
+			renderer ? "the graphics card is out of memory" : renderer.GetError().Describe());
 		m_IsImpossible = true;
 		return false;
 	}

@@ -357,7 +357,7 @@ TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and
 	ClickCell(6, 0);
 	CHECK_EQ(StepsDone(), before + 1);
 	CHECK_EQ(Shared().LastRemark.Text,
-		"The empty cells around 6, 0 are not enclosed by tiles: they go on past the map's edge");
+		"The empty cells around 6, 0 are not enclosed by tiles: they continue past the map's edge");
 
 	Choose({2, 0}, {3, 0});
 	Press(ImGuiKey_G);

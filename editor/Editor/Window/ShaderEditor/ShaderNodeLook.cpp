@@ -123,7 +123,7 @@ float ShaderPanel::DrawTitle(ShaderNode& node, ImVec2 low, ImVec2 high, bool isW
 	if (ImGui::InvisibleButton("fold", {20 * unit, 20 * unit}))
 	{
 		node.IsFolded = !node.IsFolded;
-		m_Changed = node.IsFolded ? "Fold node" : "Unfold node";
+		m_Changed = node.IsFolded ? "Collapse node" : "Expand node";
 		m_IsChangeDone = true;
 	}
 	NameItem(ImGui::GetItemID(), ("fold " + name).c_str());
@@ -136,13 +136,13 @@ float ShaderPanel::DrawTitle(ShaderNode& node, ImVec2 low, ImVec2 high, bool isW
 		if (ImGui::InvisibleButton("picture", {20 * unit, 20 * unit}))
 		{
 			node.HasPicture = !node.HasPicture;
-			m_Changed = node.HasPicture ? "Show the picture of a node" : "Hide the picture of a node";
+			m_Changed = node.HasPicture ? "Show node preview" : "Hide node preview";
 			m_IsChangeDone = true;
 		}
 		NameItem(ImGui::GetItemID(), ("picture " + name).c_str());
 		DrawIconIn(list, node.HasPicture ? Icon::Eye : Icon::EyeOff, at, {at.x + 20 * unit, at.y + 20 * unit},
 			14 * unit, node.HasPicture || ImGui::IsItemHovered() ? s_Colors.Bright : s_Quiet);
-		Hint(node.HasPicture ? "Hide what comes out of it" : "Show what comes out of it");
+		Hint(node.HasPicture ? "Hide the node's preview" : "Show the node's preview");
 		right = at.x - 2 * unit;
 	}
 	if (isWrong)
@@ -214,7 +214,7 @@ void ShaderPanel::DrawRow(ShaderNode& node, const NodeRow& row, const RowPlace& 
 				std::erase(node.OpenGroups, group);
 			else
 				node.OpenGroups.push_back(group);
-			m_Changed = isOpen ? "Fold a group" : "Unfold a group";
+			m_Changed = isOpen ? "Collapse group" : "Expand group";
 			m_IsChangeDone = true;
 		}
 		NameItem(ImGui::GetItemID(), std::format("{}.{}", TitleOf(node), group).c_str());
@@ -245,8 +245,9 @@ void ShaderPanel::DrawInput(ShaderNode& node, const NodeRow& row, const RowPlace
 		const ImVec2 low{place.Left, place.Top}, high{right, place.Top + place.Height};
 		TextIn(list, low, high, socket.Title, s_Colors.Text);
 		if (!row.HasWire && socket.Otherwise != ShaderSocket::Source::Nothing)
-			TextIn(list, low, high, socket.Otherwise == ShaderSocket::Source::Uv ? "The mesh's UV" : "The surface's",
-				s_Colors.Faint, 1);
+			TextIn(list, low, high,
+				socket.Otherwise == ShaderSocket::Source::Uv ? "The mesh's UV" : "The surface normal", s_Colors.Faint,
+				1);
 		return;
 	}
 	vec3 value = InputOf(node, row.Index);
@@ -375,8 +376,8 @@ void ShaderPanel::DrawImageButton(ShaderNode& node, float width)
 		width);
 	NameItem(ImGui::GetItemID(), std::format("{}.Image", TitleOf(node)).c_str());
 	Hint(!node.Image         ? "Choose a texture"
-		 : !now              ? "It is missing"
-		 : now->Path.empty() ? "The engine brings it"
+		 : !now              ? "The texture is missing"
+		 : now->Path.empty() ? "Built-in"
 							 : now->Path);
 	if (ImGui::BeginDragDropTarget())
 	{
@@ -426,7 +427,7 @@ void ShaderPanel::DrawRamp(ShaderNode& node, ImVec2 at, float width)
 			ToScreen(vec3(ColorAt(node, (float(i) + 0.5f) / float(parts)))));
 	list->AddRect(at, {at.x + width, at.y + height}, s_Colors.Edge, Pixels(2));
 
-	constexpr const char *moves = "Place", *adds = "Another colour", *colors = "Colour";
+	constexpr const char *moves = "Position", *adds = "Add colour", *colors = "Colour";
 	const auto change = [&](const char* what, bool isDone) { Note(node, what, {.IsChanged = true, .IsDone = isDone}); };
 	const auto add = [&](float place)
 	{
@@ -484,11 +485,11 @@ void ShaderPanel::DrawRamp(ShaderNode& node, ImVec2 at, float width)
 	}
 	ImGui::SetCursorScreenPos({at.x + each + gap, y});
 	if (Button("##remove stop", Icon::Minus, {.IsEnabled = node.Stops.size() > 1, .Width = each, .IconSize = 12},
-			"Take this colour away"))
+			"Remove this colour"))
 	{
 		node.Stops.erase(node.Stops.begin() + static_cast<std::ptrdiff_t>(chosen));
 		chosen = chosen > 0 ? chosen - 1 : 0;
-		change("Take a colour away", true);
+		change("Remove colour", true);
 	}
 	ShaderStop& stop = node.Stops[chosen];
 	double where = double(stop.At);

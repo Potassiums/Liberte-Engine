@@ -232,8 +232,8 @@ size_t ParameterRows::Draw(Workspace& workspace, const std::vector<EntityId>& id
 	if (!isShown || (isFiltered && listed == 0))
 		return listed;
 	const size_t changed = PropertyRows::CountChanged(source);
-	if (!DrawHead(parameters->empty() ? std::format("{} has none", Say().Its)
-				  : changed == 0      ? (component.Copy ? "as in the prefab" : std::format("as {} says", Say().Its))
+	if (!DrawHead(parameters->empty() ? std::format("{} has no parameters", Say().Its)
+				  : changed == 0      ? (component.Copy ? "same as the prefab" : std::format("same as {}", Say().Its))
 									  : std::format("{} changed", changed)) &&
 		!isFiltered)
 		return listed;
@@ -284,7 +284,7 @@ void ParameterRows::DrawUnknown(
 		std::format("Not in {}", Say().Its), s_Colors.Warning);
 	ImGui::SetCursorScreenPos({right - reset, at.y + std::floor((height - FieldHeight()) / 2)});
 	const bool isPressed = Button(std::format("##take out {}", name).c_str(), Icon::Close,
-		{.Width = Pixels(22), .IconSize = 12, .IconColor = s_Colors.Dim}, "Take it out: it does nothing");
+		{.Width = Pixels(22), .IconSize = 12, .IconColor = s_Colors.Dim}, "Remove it: it has no effect");
 	if (isPressed)
 		rows.Later(
 			[this, &workspace, ids, name]
@@ -316,16 +316,16 @@ std::string NoteOf(const GraphParameter& parameter)
 	case ParameterKind::Switch:
 		return std::format("On or off. In a script: self.Entity.Animator:Set(\"{}\", true)", parameter.Name);
 	case ParameterKind::Trigger:
-		return std::format("On for one moment. In a script: self.Entity.Animator:Fire(\"{}\")\nTicked here it goes off "
-						   "when the game begins",
+		return std::format("On for one step. In a script: self.Entity.Animator:Fire(\"{}\")\nIf it is ticked here, it "
+						   "fires when the game starts",
 			parameter.Name);
 	case ParameterKind::Quat:
 		return std::format("A rotation, in degrees around X, Y and Z. In a script: self.Entity.Animator:Set(\"{}\", "
 						   "Rotation.Degrees(0, 90, 0)), or the WorldRotation of an entity",
 			parameter.Name);
 	case ParameterKind::Vec3:
-		return std::format("Three numbers, as a place in the world. In a script: self.Entity.Animator:Set(\"{}\", "
-						   "Vec3(0, 1.6, 2)), or the WorldPosition of an entity",
+		return std::format("Three numbers, such as a position in the world. In a script: "
+						   "self.Entity.Animator:Set(\"{}\", Vec3(0, 1.6, 2)), or the WorldPosition of an entity",
 			parameter.Name);
 	}
 	return {};
@@ -337,11 +337,11 @@ const ParameterRows::Words& AnimatorRows::Say() const
 {
 	static constexpr Words words{.Component = "Animator",
 		.Id = "graph parameters",
-		.Note = "What its Animation Graph is told, by which it says what the character does. A value set here is this "
-				"character's own; scripts change it while the game is played",
+		.Note = "The parameters of its Animation Graph, which decide what the character does. A value set here applies "
+				"only to this character. Scripts change it while the game is running",
 		.Its = "its graph",
-		.Several = "of several graphs",
-		.Unreadable = "the graph cannot be read"};
+		.Several = "several graphs",
+		.Unreadable = "the graph could not be read"};
 	return words;
 }
 
@@ -404,11 +404,11 @@ const ParameterRows::Words& ParticleRows::Say() const
 {
 	static constexpr Words words{.Component = "ParticleSource",
 		.Id = "effect parameters",
-		.Note = "What its effect leaves to whoever uses it. A value set here is this source's own; scripts change it "
-				"while the game is played",
+		.Note = "The parameters that its effect exposes. A value set here applies only to this source. Scripts change "
+				"it while the game is running",
 		.Its = "its effect",
-		.Several = "of several effects",
-		.Unreadable = "the effect cannot be read"};
+		.Several = "several effects",
+		.Unreadable = "the effect could not be read"};
 	return words;
 }
 

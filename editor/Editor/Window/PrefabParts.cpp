@@ -63,15 +63,14 @@ std::string TextOfChange(const AssetDatabase& assets, const Json& change, const 
 {
 	const std::string kind = TextAt(change, "Kind"), name = TextAt(change, "Name");
 	if (kind == "Name")
-		return std::format("{} is called {}", TextAt(change, "Original"), name);
+		return std::format("{} was renamed to {}", TextAt(change, "Original"), name);
 	if (kind == "Deleted")
-		return name.empty() ? "Something is deleted that the prefab does not have now"
-							: std::format("{} is deleted", name);
+		return name.empty() ? "A deleted item that is no longer in the prefab" : std::format("{} was deleted", name);
 	if (kind == "New")
-		return std::format("{} is new", name);
+		return std::format("{} was added", name);
 	const std::string entity = TextAt(change, "Entity"), place = PlaceOf(assets, change),
-					  whose = entity == copy ? "" : (name.empty() ? "Not in the prefab now" : name) + ": ";
-	return whose + place + (kind == "Added" ? " is new" : kind == "Removed" ? " is removed" : "");
+					  whose = entity == copy ? "" : (name.empty() ? "No longer in the prefab" : name) + ": ";
+	return whose + place + (kind == "Added" ? " was added" : kind == "Removed" ? " was removed" : "");
 }
 
 // What Prefab.Apply and Prefab.Revert want to know about it. Null: it is of a part that is not there.
@@ -91,7 +90,7 @@ Json Chosen(const Json& change, const std::string& copy)
 	return chosen;
 }
 
-constexpr const char* s_ApplyNote = "Puts it into the prefab, and so into all other copies";
+constexpr const char* s_ApplyNote = "Applies it to the prefab, and so to all other instances";
 
 } // namespace
 
@@ -111,10 +110,11 @@ void MakePrefab(Workspace& workspace, EntityId entity, const std::string& folder
 	for (const Json& place : made->Find("OnlyInScene")->AsArray())
 		lost += (lost.empty() ? "" : ", ") + place.AsString();
 	if (lost.empty())
-		workspace.Say(std::format("\"{}\" is a copy of {} now", name, path));
+		workspace.Say(std::format("\"{}\" is now an instance of {}", name, path));
 	else
-		workspace.Say(
-			std::format("Made {}. What leads out of it stays with this copy: {}", path, lost), LogLevel::Warning);
+		workspace.Say(std::format("Created {}. References to items outside the prefab stay on this instance only: {}",
+						  path, lost),
+			LogLevel::Warning);
 }
 
 bool CanOpenPrefab(const Workspace& workspace, AssetId prefab)
@@ -145,7 +145,7 @@ std::function<void()> PrefabMenu(Workspace& workspace)
 	};
 	const Entity entity = world.Find(selected[0]), copy = FindCopy(world, entity);
 	item("Make Prefab", Icon::Plus,
-		"Puts it with all that is below it into a file, of which there can be any number of copies",
+		"Saves this item and everything under it as a prefab file, which you can place any number of times",
 		copy == Entity::None || copy == entity, [&workspace, id = selected[0]] { MakePrefab(workspace, id); });
 	if (copy != Entity::None)
 	{
@@ -154,16 +154,16 @@ std::function<void()> PrefabMenu(Workspace& workspace)
 		{ return [&workspace, id, command] { workspace.Run(command, Json::MakeObject({{"Entity", id}})); }; };
 		const bool isRead = link.Content != nullptr;
 		ImGui::Separator();
-		item("Open Prefab", Icon::Prefab, "To change it, and with it all of its copies",
+		item("Open Prefab", Icon::Prefab, "Opens the prefab for editing. Changes apply to all of its instances",
 			CanOpenPrefab(workspace, link.Prefab),
 			[&workspace, prefab = link.Prefab] { OpenPrefab(workspace, prefab); });
-		item("Show in the Content Browser", Icon::Browser, "", isRead,
+		item("Show in Content Browser", Icon::Browser, "", isRead,
 			[&workspace, prefab = link.Prefab] { workspace.ShowAsset(prefab); });
 		ImGui::Separator();
-		item("Apply All", Icon::Check, "Puts all that is different about this copy into the prefab", isRead,
+		item("Apply All", Icon::Check, "Applies all changes of this instance to the prefab", isRead,
 			run("Prefab.Apply"));
-		item("Revert All", Icon::Reset, "Makes this copy as the prefab is", isRead, run("Prefab.Revert"));
-		item("Unpack", Icon::Layers, "Makes ordinary items of this copy, which follow the prefab no more", isRead,
+		item("Revert All", Icon::Reset, "Removes all changes of this instance", isRead, run("Prefab.Revert"));
+		item("Unpack", Icon::Layers, "Turns this instance into ordinary items that no longer follow the prefab", isRead,
 			run("Prefab.Unpack"));
 	}
 	EndMenu();
@@ -182,17 +182,17 @@ void DrawPrefab(Workspace& workspace, const AssetEntry& entry, PropertyRows& row
 				gap = Pixels(6), half = std::floor((right - left - gap) / 2);
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	if (Button("Open", Icon::Prefab, {.IsEnabled = CanOpenPrefab(workspace, entry.Id), .IsFlat = false, .Width = half},
-			"To change it, and with it all of its copies"))
+			"Opens the prefab for editing. Changes apply to all of its instances"))
 		rows.Later([&workspace, id = entry.Id] { OpenPrefab(workspace, id); });
 	ImGui::SetCursorScreenPos({left + half + gap, at.y});
-	if (Button("Put into the Scene", Icon::CreateNew,
+	if (Button("Add to Scene", Icon::CreateNew,
 			{.IsEnabled = CanPlaceAsset(workspace, entry.Id), .IsFlat = false, .Width = half}))
 		workspace.AssetToPlace = entry.Id;
 	float y = at.y + FieldHeight() + gap;
 	ImGui::SetCursorScreenPos({left, y});
-	if (Button(copies.empty() ? "No copies in this scene###copies"
+	if (Button(copies.empty() ? "No instances in this scene###copies"
 							  : std::format("Select {} in this scene###copies",
-									copies.size() == 1 ? "the copy" : std::format("{} copies", copies.size()))
+									copies.size() == 1 ? "the instance" : std::format("{} instances", copies.size()))
 									.c_str(),
 			Icon::Select, {.IsEnabled = !copies.empty(), .IsFlat = false, .Width = right - left}))
 		rows.Later([&workspace, copies] { workspace.Select(copies); });
@@ -202,7 +202,7 @@ void DrawPrefab(Workspace& workspace, const AssetEntry& entry, PropertyRows& row
 	const Result<std::shared_ptr<const PrefabContent>> content = workspace.Edited.Prefabs().Get(entry.Id);
 	if (!content)
 	{
-		EmptyNote(Icon::Warning, "It cannot be read", content.GetError().Describe().c_str());
+		EmptyNote(Icon::Warning, "It could not be read", content.GetError().Describe().c_str());
 		return;
 	}
 	const World& prefab = *(*content)->Entities;
@@ -289,22 +289,23 @@ bool PrefabRow::Draw(Workspace& workspace, Entity entity, PropertyRows& rows)
 		else if (entry)
 			workspace.ShowAsset(link.Prefab);
 	}
-	Hint(!isRead  ? "Its prefab cannot be read. It is kept as it was, and comes back with that file"
-		 : isPart ? std::format("A part of \"{}\", which is a copy of {}\nClick to select all of it",
-						world.NameOf(copy), entry ? entry->Path : name)
-				  : std::format("A copy of {}\nClick to see that in the Content Browser", entry ? entry->Path : name));
+	Hint(!isRead ? "The prefab could not be read. The instance is kept as it was and will work again once the file does"
+		 : isPart
+			 ? std::format("Part of \"{}\", an instance of {}\nClick to select the whole instance", world.NameOf(copy),
+				   entry ? entry->Path : name)
+			 : std::format("An instance of {}\nClick to show it in the Content Browser", entry ? entry->Path : name));
 	const std::string text = isPart ? std::format("Part of {}", name) : name;
 	TextIn(list, {from, at.y}, {end, at.y + high}, text, ImGui::IsItemHovered() ? s_Colors.Bright : ink);
 
 	ImGui::SetCursorScreenPos({end + gap, at.y});
 	if (Button("Open", Icon::None,
 			{.IsEnabled = CanOpenPrefab(workspace, link.Prefab), .IsFlat = false, .Width = openWide},
-			"Opens the prefab, to change all of its copies"))
+			"Opens the prefab for editing. Changes apply to all of its instances"))
 		rows.Later([&workspace, prefab = link.Prefab] { OpenPrefab(workspace, prefab); });
 	ImGui::SetCursorScreenPos({right - changesWide, at.y});
 	if (Button(std::format("{}###changes", changes).c_str(), Icon::None,
 			{.IsEnabled = isRead, .IsFlat = false, .Opens = true, .Width = changesWide},
-			"What is different about this copy.\nIt stays so when the prefab changes"))
+			"The changes of this instance.\nThey stay when the prefab changes"))
 		ImGui::OpenPopup("changes");
 	DrawChanges(workspace, copyId, {right - Pixels(372), at.y + high + Pixels(2)}, rows);
 	ImGui::PopID();
@@ -318,7 +319,7 @@ void PrefabRow::DrawChanges(Workspace& workspace, const std::string& copy, ImVec
 	const float width = Pixels(360);
 	const Json::Array& all = m_Changes.AsArray();
 	const int count = static_cast<int>(all.size());
-	MenuHeading(count > 0 ? "Different from the Prefab" : "Just as in the Prefab");
+	MenuHeading(count > 0 ? "Changes to the Prefab" : "No Changes to the Prefab");
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 	if (count > 0)
 	{
@@ -346,13 +347,13 @@ void PrefabRow::DrawChanges(Workspace& workspace, const std::string& copy, ImVec
 			ImGui::CloseCurrentPopup();
 		}
 	};
-	button("Apply All", Icon::Check, count > 0, "Puts all of it into the prefab, and so into all other copies",
+	button("Apply All", Icon::Check, count > 0, "Applies all changes to the prefab, and so to all other instances",
 		"Prefab.Apply");
 	ImGui::SameLine(0, gap);
-	button("Revert All", Icon::Reset, count > 0, "Makes this copy as the prefab is. What was put below it stays",
+	button("Revert All", Icon::Reset, count > 0, "Removes all changes. Items that were added under it stay",
 		"Prefab.Revert");
 	ImGui::SameLine(0, gap);
-	button("Unpack", Icon::Layers, true, "Makes ordinary items of this copy, which follow the prefab no more",
+	button("Unpack", Icon::Layers, true, "Turns this instance into ordinary items that no longer follow the prefab",
 		"Prefab.Unpack");
 	EndPopupMenu();
 }
@@ -391,8 +392,8 @@ void PrefabRow::DrawChange(
 		Button("##apply", Icon::Check, {.IsEnabled = isPossible, .Width = button, .IconSize = 14}, s_ApplyNote))
 		choose("Prefab.Apply");
 	ImGui::SetCursorScreenPos({at.x + width - button, y});
-	if (kind != "New" && Button("##revert", Icon::Reset, {.IsEnabled = isPossible, .Width = button, .IconSize = 13},
-							 "Back to the prefab's"))
+	if (kind != "New" &&
+		Button("##revert", Icon::Reset, {.IsEnabled = isPossible, .Width = button, .IconSize = 13}, "Revert to prefab"))
 		choose("Prefab.Revert");
 	ImGui::SetCursorScreenPos(at);
 	ImGui::Dummy({1, height});

@@ -141,8 +141,7 @@ void InterfacePanel::DrawOnTop()
 	const bool areHidden = m_Sheets.empty() && m_Parts->Canvases() > 0;
 	if (!CanEdit() || areHidden)
 	{
-		const char* note =
-			areHidden ? "Every Canvas is hidden" : "The game that is played. Stop it to change something";
+		const char* note = areHidden ? "All Canvases are hidden" : "The game is running. Stop it to make changes";
 		const ImVec2 low(m_Paper.Low.x + Pixels(8), m_Paper.Low.y + Pixels(8)),
 			high(low.x + TextWidth(note) + Pixels(20), low.y + Pixels(24));
 		ImDrawList* list = ImGui::GetWindowDrawList();

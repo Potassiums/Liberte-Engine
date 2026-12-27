@@ -30,8 +30,9 @@ enum class Shape : uint8_t
 	Circle,
 	Ring,
 };
-constexpr RowChoice s_Shapes[] = {{"Freehand", "Corner by corner"}, {"Rectangle", "From one corner to the other"},
-	{"Rounded", "A rectangle with round corners"}, {"Circle", "From its middle"}, {"Ring", "A circle with a hole"}};
+constexpr RowChoice s_Shapes[] = {{"Freehand", "Drawn corner by corner"}, {"Rectangle", "Drawn from corner to corner"},
+	{"Rounded", "A rectangle with rounded corners"}, {"Circle", "Drawn from its centre"},
+	{"Ring", "A circle with a hole"}};
 
 struct PolygonOptions // Stay from one to the next.
 {
@@ -70,7 +71,7 @@ public:
 			return;
 		PolygonOptions& options = m_Now.Options;
 		const Shape before = options.What;
-		if (rows.Choice("Shape", options.What, s_Shapes, {.Note = "What is drawn", .Standard = 0}) &&
+		if (rows.Choice("Shape", options.What, s_Shapes, {.Note = "The shape of the outline", .Standard = 0}) &&
 			!m_Now.Drawn.Points.empty())
 		{
 			// Two points say as much of a circle as of a ring, but not of a rectangle.
@@ -88,7 +89,7 @@ public:
 					{.Low = -1000,
 						.High = 1000,
 						.Unit = "m",
-						.Note = "Below zero: downward. 0: only the surface",
+						.Note = "Below zero: downward. 0: only a flat surface",
 						.Standard = 1})
 				.IsChanged)
 		{
@@ -96,9 +97,9 @@ public:
 			if (m_Now.At == Stage::Height)
 				m_Now.At = Stage::Done;
 		}
-		rows.Switch("Height by Mouse", options.ByMouse,
-			{.Note = "After the outline the pointer pulls it up, and a click ends that\nOff: it gets the height that "
-					 "stands here",
+		rows.Switch("Set Height with Mouse", options.ByMouse,
+			{.Note = "After the outline, move the mouse to set the height and click to confirm\nOff: uses the height "
+					 "set here",
 				.Standard = 1});
 		DrawMeasures(rows);
 	}
@@ -150,23 +151,23 @@ public:
 		switch (m_Now.At)
 		{
 		case Stage::Second:
-			return shape == Shape::Ring
-					   ? "Move: how large the hole is. Click: so. Ctrl: without the grid. Esc: back"
-					   : "Move: how round the corners are. Click: so. Ctrl: without the grid. Esc: back";
+			return shape == Shape::Ring ? "Move: size of the hole. Click: confirm. Ctrl: ignore the grid. Esc: go back"
+										: "Move: corner radius. Click: confirm. Ctrl: ignore the grid. Esc: go back";
 		case Stage::Height:
-			return "Move: how high it is. Click: so. Ctrl: without the grid. Esc: back to the outline";
+			return "Move: height. Click: confirm. Ctrl: ignore the grid. Esc: back to the outline";
 		case Stage::Done:
-			return "Drag a point to move it, the one on top for the height. Enter: accept, Esc: throw it away";
+			return "Drag a point to move it, or the top point to change the height. Enter: accept. Esc: discard";
 		default:
 			break;
 		}
 		if (m_Now.Drawn.Points.empty())
-			return shape >= Shape::Circle ? "Click: the middle. Ctrl+click: put the plane there first. Esc: end"
-										  : "Click: the first corner. Ctrl+click: put the plane there first. Esc: end";
+			return shape >= Shape::Circle
+					   ? "Click: set the centre. Ctrl+click: place the drawing plane first. Esc: exit"
+					   : "Click: set the first corner. Ctrl+click: place the drawing plane first. Esc: exit";
 		if (shape != Shape::Freehand)
-			return "Click: so large. Ctrl: without the grid. Backspace: back";
-		return "Click: the next corner. On the first one, or Enter: close it. Backspace: one back. Ctrl: without the "
-			   "grid. Esc: give it up";
+			return "Click: confirm the size. Ctrl: ignore the grid. Backspace: go back";
+		return "Click: add a corner. Click the first one, or Enter: close the outline. Backspace: remove the last "
+			   "corner. Ctrl: ignore the grid. Esc: cancel";
 	}
 	void DrawOver(ModelWork& work, ImDrawList* list) override
 	{
@@ -312,11 +313,15 @@ private:
 		}
 		if (options.What == Shape::Rounded)
 			rows.Number("Corner Radius", options.Corner,
-				{.Low = 0.01, .High = 1000, .Unit = "m", .Note = "At most half the shorter side", .Standard = 0.5});
+				{.Low = 0.01,
+					.High = 1000,
+					.Unit = "m",
+					.Note = "No more than half of the shorter side",
+					.Standard = 0.5});
 		if (options.What == Shape::Ring)
 			rows.Number("Hole Radius", options.Hole, {.Low = 0.01, .High = 1000, .Unit = "m", .Standard = 0.5});
 		if (options.What >= Shape::Rounded)
-			rows.Whole("Sides", options.Sides, {.Low = 3, .High = 256, .Note = "Of a whole circle", .Standard = 32});
+			rows.Whole("Sides", options.Sides, {.Low = 3, .High = 256, .Note = "For a full circle", .Standard = 32});
 	}
 
 	void WhenDrawn() // The outline is there: what is measured next.
@@ -471,10 +476,10 @@ private:
 
 // --- Extrude Path ---
 
-constexpr RowChoice s_Sides[] = {{"Middle", "The line runs in its middle"},
-	{"Left", "It stands at the left of the line"}, {"Right", "It stands at the right of the line"}};
+constexpr RowChoice s_Sides[] = {
+	{"Centre", "Centred on the line"}, {"Left", "On the left of the line"}, {"Right", "On the right of the line"}};
 constexpr RowChoice s_Corners[] = {
-	{"Sharp", "Corners with an edge"}, {"Round", "Round the corners"}, {"Cut", "Straight across the corners"}};
+	{"Sharp", "Sharp corners"}, {"Rounded", "Rounded corners"}, {"Bevelled", "Corners that are cut off"}};
 
 struct PathState
 {
@@ -498,23 +503,22 @@ public:
 		rows.Number("Width", options.Width, {.Low = 0.01, .High = 1000, .Unit = "m", .Standard = 0.2});
 		rows.Number("Height", options.Height,
 			{.Low = 0, .High = 1000, .Unit = "m", .Note = "0: only a flat ribbon", .Standard = 3});
-		rows.Choice(
-			"Side", options.Side, s_Sides, {.Note = "Where it stands beside the line that is drawn", .Standard = 0});
+		rows.Choice("Side", options.Side, s_Sides, {.Note = "Which side of the drawn line it is on", .Standard = 0});
 		rows.Choice("Corners", options.Corners, s_Corners, {.Standard = 0});
 		if (options.Corners != PathCorners::Sharp)
 			rows.Number("Corner Radius", options.Radius,
 				{.Low = 0.01,
 					.High = 1000,
 					.Unit = "m",
-					.Note = "Less where the pieces beside a corner are too short for it",
+					.Note = "Smaller where the segments next to a corner are too short for it",
 					.Standard = 0.5});
-		rows.Switch("Closed", drawn.IsClosed,
-			{.Note = "Its end is joined to its beginning", .IsEnabled = drawn.Points.size() > 2});
-		rows.Number("Rise", options.Rise,
+		rows.Switch(
+			"Closed", drawn.IsClosed, {.Note = "Joins the end to the start", .IsEnabled = drawn.Points.size() > 2});
+		rows.Number("Height Change", options.Rise,
 			{.Low = -1000,
 				.High = 1000,
 				.Unit = "m",
-				.Note = "How much higher it ends than it begins: a ramp",
+				.Note = "How much higher the end is than the start, for a ramp",
 				.Standard = 0,
 				.IsEnabled = !drawn.IsClosed});
 	}
@@ -551,11 +555,11 @@ public:
 	const char* Help() const override
 	{
 		if (m_Now.Drawn.HasEnded)
-			return "Drag a point to move it. Enter: accept, Esc: throw it away";
-		return m_Now.Drawn.Points.empty() ? "Click: where it begins. Ctrl+click: put the plane there first. Esc: end"
-										  : "Click: the next point. Double click or Enter: end it. On the first point: "
-											"close it. Backspace: one "
-											"back. Ctrl: without the grid. Esc: give it up";
+			return "Drag a point to move it. Enter: accept. Esc: discard";
+		return m_Now.Drawn.Points.empty()
+				   ? "Click: set the first point. Ctrl+click: place the drawing plane first. Esc: exit"
+				   : "Click: add a point. Double-click or Enter: finish. Click the first point: close the path. "
+					 "Backspace: remove the last point. Ctrl: ignore the grid. Esc: cancel";
 	}
 	void DrawOver(ModelWork& work, ImDrawList* list) override
 	{

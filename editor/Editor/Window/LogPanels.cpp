@@ -98,7 +98,7 @@ void LogPanel::Download(Workspace& workspace) const
 	if (const Result<void> good = WriteTextFile(folder / PathFromUtf8(name), text); !good)
 		workspace.Say(good.GetError().Describe(), LogLevel::Error);
 	else
-		workspace.Say(std::format("The log is in your Downloads folder: {}", name));
+		workspace.Say(std::format("The log was saved to your Downloads folder: {}", name));
 }
 
 void LogPanel::DrawBar(Workspace& workspace)
@@ -152,11 +152,11 @@ void LogPanel::DrawBar(Workspace& workspace)
 	}
 	ImGui::SameLine(0, 0);
 	ToolGap();
-	if (Button("##clear log", Icon::Ban, {.Width = Pixels(27)}, "Empty the log"))
+	if (Button("##clear log", Icon::Ban, {.Width = Pixels(27)}, "Clear the log"))
 		Clear();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##copy log", Icon::Copy, {.IsEnabled = !m_Lines.empty(), .Width = Pixels(27)},
-			"Copy the lines that are shown"))
+	if (Button(
+			"##copy log", Icon::Copy, {.IsEnabled = !m_Lines.empty(), .Width = Pixels(27)}, "Copy the visible lines"))
 	{
 		std::string all;
 		for (const size_t line : m_Lines)
@@ -257,7 +257,7 @@ void LogPanel::Draw(Workspace& workspace)
 		EndPopupMenu();
 	}
 	if (m_Lines.empty())
-		EmptyNote(Icon::Log, m_Entries.empty() ? "Nothing was said yet" : "No line fits");
+		EmptyNote(Icon::Log, m_Entries.empty() ? "No messages yet" : "No matching messages");
 
 	// It stays at the newest line until one scrolls up, and again once one is back down.
 	const bool isDown = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1;
@@ -267,7 +267,8 @@ void LogPanel::Draw(Workspace& workspace)
 	{
 		const float wide = Pixels(27);
 		ImGui::SetCursorScreenPos({right - wide - Pixels(10), body->InnerRect.Max.y - FieldHeight() - Pixels(8)});
-		if (Button("##newest", Icon::Down, {.IsFlat = false, .Width = wide, .IconSize = 14}, "Down to the newest line"))
+		if (Button(
+				"##newest", Icon::Down, {.IsFlat = false, .Width = wide, .IconSize = 14}, "Scroll to the newest line"))
 			m_IsAtEnd = true;
 	}
 	if (m_IsAtEnd && !isDown)
@@ -305,7 +306,7 @@ void HistoryPanel::Draw(Workspace& workspace)
 			ImGui::PushID(i);
 			if (ImGui::InvisibleButton("step", {right - left, height}))
 				to = step;
-			const char* name = step == 0 ? "As it was opened" : steps[step - 1].Label.c_str();
+			const char* name = step == 0 ? "Opened" : steps[step - 1].Label.c_str();
 			NameItem(ImGui::GetItemID(), name);
 			const bool isNow = step == now, isUndone = step > now;
 			if (isNow)

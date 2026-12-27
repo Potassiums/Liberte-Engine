@@ -38,16 +38,16 @@ struct Choice
 // In the order of the enumerations. The cursor in the scene does not exist yet, so its choices are left out.
 constexpr Choice s_Axes[] = {
 	{"Global", Icon::Globe, "The scene's axes"},
-	{"Local", Icon::OwnAxes, "The own axes of what was selected last"},
-	{"Parent", Icon::Parent, "The axes of what it belongs to"},
-	{"Gimbal", Icon::Gimbal, "The axes its three angles go round: Y, then X, then Z"},
-	{"View", Icon::Camera, "Across, up and into the picture"},
+	{"Local", Icon::OwnAxes, "The axes of the last selected item"},
+	{"Parent", Icon::Parent, "The axes of its parent"},
+	{"Gimbal", Icon::Gimbal, "The axes of its three rotation angles: Y, then X, then Z"},
+	{"View", Icon::Camera, "The axes of the view: right, up and forward"},
 };
 constexpr Choice s_Pivots[] = {
-	{"Median Point", Icon::PivotMedian, "Round the middle of the points they stand at"},
-	{"Bounding Box Centre", Icon::Target, "Round the middle of the box that holds them all"},
-	{"Active Element", Icon::PivotMain, "Round what was selected last"},
-	{"Individual Origins", Icon::PivotEach, "Each round the point it stands at"},
+	{"Median Point", Icon::PivotMedian, "Around the average position of the selected items"},
+	{"Bounding Box Centre", Icon::Target, "Around the centre of the box that contains all of them"},
+	{"Active Element", Icon::PivotMain, "Around the last selected item"},
+	{"Individual Origins", Icon::PivotEach, "Each around its own origin"},
 };
 
 const char* NameOfBearing(float degrees)
@@ -80,15 +80,15 @@ void ViewportPanel::DrawBars(Workspace& workspace)
 	DrawViewMenu(workspace);
 	ImGui::SameLine(0, gap);
 	{
-		constexpr Choice modes[] = {{"Lit", Icon::Lit, "The finished picture"},
-			{"Ambient Occlusion", Icon::Sphere, "Only how much of the sky each place sees"},
-			{"Normals", Icon::Upright, "Only which way surfaces face"},
-			{"Wireframe", Icon::Wireframe, "Only the edges of everything, also of what is behind"}};
+		constexpr Choice modes[] = {{"Lit", Icon::Lit, "The final image"},
+			{"Ambient Occlusion", Icon::Sphere, "Only the ambient occlusion"},
+			{"Normals", Icon::Upright, "Only the direction that surfaces face"},
+			{"Wireframe", Icon::Wireframe, "Only edges, including those behind other surfaces"}};
 		constexpr int count = static_cast<int>(std::size(modes));
 		const Choice& now = modes[static_cast<size_t>(m_Show)];
 		const bool isPressed =
 			Pill("view mode", Icon::Lit, now.Name, {.IsOn = m_Show != RenderShow::Picture, .Opens = true},
-				"What is drawn: the finished picture, or one part of it");
+				"What the viewport shows: the final image, or one part of it");
 		if (BeginPillMenu("view mode menu", isPressed))
 		{
 			for (int i = 0; i < count; i++)
@@ -129,7 +129,7 @@ void ViewportPanel::DrawWayBack(Workspace& workspace)
 		return;
 	ImGui::SetCursorScreenPos({std::floor((m_Low.x + m_High.x - width) / 2), m_Low.y + m_BarsEnd});
 	if (Pill("back to scene", Icon::Back, words, {},
-			std::format("A prefab is open. What is changed in it is changed in all of its copies\nBack to {}", scene)))
+			std::format("A prefab is open. Changes apply to all of its instances\nBack to {}", scene)))
 		workspace.SceneToOpen = scene;
 	const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
 	ImGui::GetWindowDrawList()->AddRect(low, high, s_Colors.Prefab, (high.y - low.y) / 2, 1.0f);
@@ -140,7 +140,7 @@ void ViewportPanel::DrawViewMenu(Workspace& workspace)
 {
 	ViewCamera& view = workspace.Edited.View();
 	const bool isPressed = Pill("view", view.IsOrthographic ? Icon::Orthographic : Icon::Perspective, "View",
-		{.IsOn = view.IsOrthographic, .Opens = true}, "How the scene is looked at, and from where");
+		{.IsOn = view.IsOrthographic, .Opens = true}, "Camera and view settings");
 	const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
 	if (BeginPillMenu("view menu", isPressed))
 	{
@@ -194,15 +194,15 @@ void ViewportPanel::DrawOverlaysMenu(Workspace& workspace)
 			Hint(note);
 		};
 		workspace.Actions.MenuItem(ActionId::Handles);
-		item("Grid", Icon::Grid, shown.Grid, "On the ground, where Y is 0");
-		item("Colliders", Icon::Region, shown.Colliders,
-			"Green for what is solid, yellow for triggers, blue for joints");
+		item("Grid", Icon::Grid, shown.Grid, "On the ground plane, where Y is 0");
+		item("Colliders", Icon::Region, shown.Colliders, "Green: solid, yellow: triggers, blue: joints");
 		ImGui::Separator();
 		MenuHeading("In the Viewport");
-		item("Navigation Gizmo", Icon::Perspective, shown.NavigationGizmo, "The six sides to look from");
-		item("Compass", Icon::Compass, shown.Compass, "Where north is, and the sun");
-		item("Camera Preview", Icon::Camera, shown.CameraPreview, "What the selected camera sees");
-		item("Frame Time", Icon::Clock, shown.FrameTime, "How long the picture takes");
+		item(
+			"Navigation Gizmo", Icon::Perspective, shown.NavigationGizmo, "The axes for looking from one of six sides");
+		item("Compass", Icon::Compass, shown.Compass, "Shows north and the direction of the sun");
+		item("Camera Preview", Icon::Camera, shown.CameraPreview, "Shows the view of the selected camera");
+		item("Frame Time", Icon::Clock, shown.FrameTime, "How long a frame takes");
 		ImGui::PopItemFlag();
 		EndPopupMenu();
 	}
@@ -228,8 +228,7 @@ float ViewportPanel::DrawFrameTime(Workspace& workspace, float right)
 	TextIn(
 		list, low, high, std::format("{:.1f} ms", m_ShownTime), now > 16.7f ? s_Colors.Warning : s_Colors.Bright, 0.5f);
 	Hint(std::format(
-		"How long the picture takes\nProcessor {:.2f} ms, graphics card {:.2f} ms\n{} draw calls, {:.2f} million "
-		"triangles\n{} x {} pixels",
+		"How long a frame takes\nCPU {:.2f} ms, GPU {:.2f} ms\n{} draw calls, {:.2f} million triangles\n{} x {} pixels",
 		cost.Processor, cost.Card, cost.Statistics.DrawCalls, double(cost.Statistics.Triangles) / 1e6,
 		int(m_Seen.Size.x), int(m_Seen.Size.y)));
 	m_RightBar = {low.x - m_Low.x, low.y - m_Low.y, high.x - m_Low.x, high.y - m_Low.y};
@@ -289,15 +288,14 @@ void ViewportPanel::DrawGizmoBar(Workspace& workspace, float left, float right)
 	const auto next = [&](float space) // The menus move where Dear ImGui would go on.
 	{ x = ImGui::GetItemRectMax().x + space; };
 	ImGui::SetCursorScreenPos({x, y});
-	bool isPressed =
-		Pill("gizmo axes", axes.Look, words, opens, std::format("Which way the handles point: {}", axes.Name),
-			workspace.Actions.KeysOf(ActionId::SwitchAxes).c_str());
+	bool isPressed = Pill("gizmo axes", axes.Look, words, opens, std::format("The gizmo's axes: {}", axes.Name),
+		workspace.Actions.KeysOf(ActionId::SwitchAxes).c_str());
 	next(gap);
 	if (BeginPillMenu("gizmo axes menu", isPressed))
 		choose("Transform Orientations", s_Axes, settings.Axes, Pixels(200));
 	ImGui::SetCursorScreenPos({x, y});
 	isPressed =
-		Pill("gizmo pivot", pivot.Look, "", opens, std::format("What is turned and scaled around: {}", pivot.Name));
+		Pill("gizmo pivot", pivot.Look, "", opens, std::format("The point to rotate and scale around: {}", pivot.Name));
 	next(gap);
 	if (BeginPillMenu("gizmo pivot menu", isPressed))
 		choose("Transform Pivot Point", s_Pivots, settings.Pivot, Pixels(200));
@@ -308,7 +306,7 @@ void ViewportPanel::DrawGizmoBar(Workspace& workspace, float left, float right)
 		workspace.Actions.Run(ActionId::Snap);
 	next(0);
 	ImGui::SetCursorScreenPos({x, y});
-	isPressed = Pill("snap steps", Icon::Ruler, "", second, "The steps");
+	isPressed = Pill("snap steps", Icon::Ruler, "", second, "Snapping settings");
 	if (BeginPillMenu("snap menu", isPressed))
 	{
 		DrawSnapMenu(workspace);
@@ -336,10 +334,10 @@ void ViewportPanel::DrawSnapMenu(Workspace& workspace)
 		if (NumberField(
 				std::format("##{} step", name).c_str(), value, {.Low = least, .High = most, .Unit = unit}, field))
 			step = static_cast<float>(value);
-		Hint("Shift while dragging makes the steps finer");
+		Hint("Hold Shift while dragging for finer steps");
 		ImGui::SetCursorScreenPos({at.x + width - arrow, at.y});
-		if (Button(
-				std::format("##{} steps", name).c_str(), Icon::Down, {.Width = arrow, .IconSize = 11}, "Usual steps"))
+		if (Button(std::format("##{} steps", name).c_str(), Icon::Down, {.Width = arrow, .IconSize = 11},
+				"Common step sizes"))
 			ImGui::OpenPopup("usual");
 		if (BeginPopupMenu("usual", {at.x + width - field - arrow, at.y + FieldHeight() + Pixels(2)}))
 		{
@@ -368,7 +366,7 @@ void ViewportPanel::DrawSnapMenu(Workspace& workspace)
 			snapping.CountsFromZero = !snapping.CountsFromZero;
 		TextIn(list, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), "Absolute Increment Snap",
 			ImGui::IsItemHovered() ? s_Colors.Bright : s_Colors.Text);
-		Hint("Steps are counted from the scene's zero, not from where the item stood");
+		Hint("Snaps to multiples of the step in the world, not relative to the item's old position");
 	}
 	ImGui::Separator();
 	MenuHeading("Affect");
@@ -382,7 +380,7 @@ void ViewportPanel::DrawSnapMenu(Workspace& workspace)
 		const auto& [name, icon, isOn] = tools[i];
 		ImGui::SetCursorScreenPos({at.x + float(i) * third, at.y});
 		if (Button(std::format("{}##affect", name).c_str(), icon, {.IsOn = *isOn, .Width = third},
-				std::format("Whether this goes in steps: {}", name)))
+				std::format("Whether to snap: {}", name)))
 			*isOn = !*isOn;
 	}
 	ImGui::PopStyleVar();
@@ -644,7 +642,7 @@ void ViewportPanel::DrawCameraPreview(Workspace& workspace)
 	ImGui::InvisibleButton(
 		"camera preview", {high.x - low.x, high.y - low.y}); // A click is not for what lies behind it.
 	const bool isOver = isOnEdge || ImGui::IsItemHovered();
-	Hint(std::format("What {} sees\nOverlays > Camera Preview turns this off", name));
+	Hint(std::format("The view of {}\nTo hide it, turn off Overlays > Camera Preview", name));
 	if (isOver && ImGui::IsMouseDoubleClicked(0))
 	{
 		workspace.Settings().Overlays.CameraPreviewWidth = workspace.Settings().Overlays.CameraPreviewShape = 0;
@@ -717,11 +715,11 @@ void ViewportPanel::DrawPlaying(Workspace& workspace)
 	ImDrawList* list = ImGui::GetWindowDrawList();
 	list->AddRect(m_Low, m_High, isPaused ? s_Colors.Warning : s_Colors.Good, 0, Pixels(2));
 	const char* words = isPaused                                 ? "Paused"
-						: workspace.Played == PlayMode::Simulate ? "Simulating. Fly around as you like, Esc stops"
-						: workspace.Played == PlayMode::Window   ? "Playing in its own window. Esc stops"
-						: workspace.HasGameInput                 ? "Playing. Esc gives the mouse back"
-						: SeesGame(workspace) ? "Playing. Click to play, Esc stops"
-											  : "Playing, but there is no Camera in the scene. Esc stops";
+						: workspace.Played == PlayMode::Simulate ? "Simulating. Fly around freely, or press Esc to stop"
+						: workspace.Played == PlayMode::Window   ? "Playing in its own window. Press Esc to stop"
+						: workspace.HasGameInput                 ? "Playing. Press Esc to release the mouse"
+						: SeesGame(workspace) ? "Playing. Click to take control, or press Esc to stop"
+											  : "Playing, but there is no Camera in the scene. Press Esc to stop";
 	const float width = TextWidth(words) + Pixels(24);
 	const ImVec2 low(std::floor((m_Low.x + m_High.x - width) / 2), m_High.y - Pixels(38));
 	const ImVec2 high(low.x + width, low.y + Pixels(26));

@@ -249,7 +249,7 @@ void InterfacePanel::DrawCameras()
 			isHovered = ImGui::IsItemHovered();
 			NameItem(ImGui::GetItemID(), ("##camera " + name).c_str());
 			Hint(FindCamera(Scene()) == Entity::None ? "There is no camera in this scene"
-													 : "Show what the game's camera sees");
+													 : "Show the view of the game's camera");
 			ImGui::PopID();
 		}
 		const bool isOn = m_OverGame.contains(id);
@@ -470,8 +470,8 @@ void InterfacePanel::PutCanvasesAside()
 
 const char* InterfacePanel::WhyNoCanvas() const
 {
-	return !CanEdit()                        ? "The game is played. Stop it to change something"
-		   : m_Workspace.Edited.OpenPrefab() ? "A prefab begins with one item only. Close it to make a Canvas"
+	return !CanEdit()                        ? "The game is running. Stop it to make changes"
+		   : m_Workspace.Edited.OpenPrefab() ? "A prefab can have only one root item. Close it to create a Canvas"
 											 : nullptr;
 }
 
@@ -611,9 +611,9 @@ void InterfacePanel::DrawFolderChoices()
 	}
 	if (chosen)
 		return MoveToFolder(*chosen);
-	if (now != Entity::None && MenuItem("Out of the Folder", Icon::Up))
+	if (now != Entity::None && MenuItem("Move Out of Folder", Icon::Up))
 		MoveToFolder({});
-	if (MenuItem("A New Folder", Icon::Plus, "Ctrl+G"))
+	if (MenuItem("New Folder", Icon::Plus, "Ctrl+G"))
 		MakeFolder();
 }
 
@@ -632,7 +632,7 @@ void InterfacePanel::DrawSheetMenu()
 	if (MenuItem("Shown", Icon::Eye, nullptr, isShown, canEdit))
 		Do("Component.Set", Json::MakeObject({{"Entities", Json::MakeArray({id.ToText()})}, {"Component", "Canvas"},
 								{"Values", Json::MakeObject({{"IsShown", !isShown}})}}));
-	Hint("Whether it is seen when the game begins. Scripts can change it");
+	Hint("Whether it is visible when the game starts. Scripts can change it");
 	if (BeginMenu("Link To", Icon::Link, canEdit))
 	{
 		DrawLinkTargets(id, {});
@@ -659,7 +659,7 @@ void InterfacePanel::DrawFolderMenu()
 		Frame(false);
 	if (MenuItem("Rename", Icon::Rename, "F2", false, canEdit))
 		OpenRename();
-	if (BeginMenu("New Canvas in It", Icon::Screen, canEdit))
+	if (BeginMenu("New Canvas Inside", Icon::Screen, canEdit))
 	{
 		DrawNewCanvases();
 		EndMenu();
@@ -672,15 +672,15 @@ void InterfacePanel::DrawFolderMenu()
 	ImGui::Separator();
 	if (MenuItem("Duplicate", Icon::Duplicate, "Ctrl+D", false, canEdit))
 		Duplicate();
-	if (MenuItem("Take Apart", Icon::Arrange, nullptr, false, canEdit))
+	if (MenuItem("Ungroup", Icon::Arrange, nullptr, false, canEdit))
 	{
 		TakeApart(m_Workspace, IdOf(m_View.Active));
 		m_IsOld = true;
 		Refresh();
 		FollowSelection();
 	}
-	Hint("The folder goes, and its Canvases stay");
-	if (MenuItem("Delete With All in It", Icon::Trash, "Del", false, canEdit))
+	Hint("Removes the folder and keeps its Canvases");
+	if (MenuItem("Delete with Contents", Icon::Trash, "Del", false, canEdit))
 		Remove(false);
 }
 

@@ -45,7 +45,7 @@ void TimelinePanel::DrawPicture(ImVec2 at, ImVec2 size)
 	if (!m_Loose.empty()) // A pose that no key holds says so where it is seen.
 	{
 		list->AddRect(at, end, s_LooseColor, Pixels(4), Pixels(1.5f));
-		const char* text = "Loose pose: no key holds it";
+		const char* text = "Unkeyed pose";
 		const float wide = TextWidth(text) + Pixels(18), left = std::floor(at.x + (size.x - wide) / 2),
 					top = end.y - Pixels(30);
 		list->AddRectFilled({left, top}, {left + wide, top + Pixels(22)}, IM_COL32(46, 34, 16, 235), Pixels(4));
@@ -57,7 +57,7 @@ void TimelinePanel::DrawPicture(ImVec2 at, ImVec2 size)
 	ImGui::SetCursorScreenPos({end.x - Pixels(28), at.y + Pixels(4)});
 	if (Button("##show joints", Icon::Axes,
 			{.IsOn = m_HasBones, .IsQuiet = true, .Width = Pixels(24), .Height = Pixels(24), .IconSize = 14},
-			"Show the joints; click one to choose it"))
+			"Show the joints. Click one to select it"))
 		m_HasBones = !m_HasBones;
 }
 
@@ -170,10 +170,10 @@ void TimelinePanel::DrawNumber(int joint, int channel, ImVec2 at, float width, v
 	ImGui::EndDisabled();
 	NameItem(ImGui::GetItemID(), std::format("value {}", NameOfChannel(channel)).c_str());
 	static constexpr const char* notes[] = {
-		"Metres, from the joint it hangs on", "Degrees, from how the joint rests in the model", "1 is as in the model"};
+		"Metres from the parent joint", "Degrees from the rest pose", "1: as in the model"};
 	Hint(std::format("{} of {}\n{}{}", NameOfChannel(channel), NameOf(joint), notes[static_cast<size_t>(part)],
 		isLocked  ? "\nLocked in the list of curves"
-		: isLoose ? "\nChanged, but no key holds it"
+		: isLoose ? "\nChanged, but not keyed"
 				  : ""));
 	AnswerClick();
 	if (isLoose)
@@ -233,10 +233,10 @@ void TimelinePanel::DrawMark(int joint, int channel, ImVec2 at, float width)
 	const bool isPressed = ImGui::InvisibleButton("mark", {width, FieldHeight()});
 	ImGui::EndDisabled();
 	NameItem(ImGui::GetItemID(), std::format("key here {}", NameOfChannel(channel)).c_str());
-	Hint(isLoose                  ? "Changed, and no key holds it\nClick: set a key"
-		 : mark == KeyMark::Key   ? "It has a key at this frame\nClick: delete it"
-		 : mark == KeyMark::Moves ? "It moves, and has no key at this frame\nClick: set one"
-								  : "It stands still: it has no key in the whole clip\nClick: set one");
+	Hint(isLoose                  ? "Changed, but not keyed\nClick to set a key"
+		 : mark == KeyMark::Key   ? "Keyed at this frame\nClick to delete the key"
+		 : mark == KeyMark::Moves ? "Animated, but not keyed at this frame\nClick to set a key"
+								  : "Not animated in this clip\nClick to set a key");
 	DrawKeyMark(ImGui::GetWindowDrawList(), {at.x + width / 2 - Pixels(1), at.y + FieldHeight() / 2}, Pixels(4.7f),
 		mark,
 		isLoose                  ? s_LooseColor

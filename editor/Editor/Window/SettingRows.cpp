@@ -133,7 +133,7 @@ bool SettingRows::EndRow(const Frame& frame)
 		ImGui::SetCursorScreenPos(
 			{frame.Right - Pixels(ResetPoints), frame.At.y + std::floor((Pixels(RowPoints) - FieldHeight()) / 2)});
 		isReset = Button("##reset", Icon::Reset, {.Width = Pixels(22), .IconSize = 13, .IconColor = s_Colors.Dim},
-			"Back to the standard");
+			"Reset to default");
 	}
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos(frame.At);

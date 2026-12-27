@@ -43,15 +43,15 @@ Modeller::Modeller(Workspace& workspace)
 std::string Modeller::WhyNot(ToolId tool) const
 {
 	if (m_Workspace.IsPlaying())
-		return "Not while the game is played";
+		return "Not available while the game is running";
 	if (!NeedsLines(tool) && tool != ToolId::ExtractSpline)
 		return {};
 	const World& world = m_Workspace.Edited.Scene();
 	for (const EntityId id : m_Workspace.Selected())
 		if (NeedsLines(tool) ? HasLines(world, world.Find(id)) : HasMesh(world, world.Find(id)))
 			return {};
-	return NeedsLines(tool) ? "Select a line first, one that was made with Draw Spline or Extract Spline"
-							: "Select a mesh first, one that was made here";
+	return NeedsLines(tool) ? "Select a spline first, one that was made with Draw Spline or Extract Spline"
+							: "Select a mesh first, one that was made in the editor";
 }
 
 // --- how a tool begins and ends ---
@@ -125,7 +125,7 @@ void Modeller::Begin(ToolId tool)
 			m_Bases.push_back(BasisOf(tool, thing));
 		}
 		else if (selected.size() == 1 && HasMesh(world, world.Find(selected[0])))
-			m_Workspace.Say(std::format("{} is not a closed body. A new one is begun, which can stand on it",
+			m_Workspace.Say(std::format("{} is not a closed mesh. A new mesh was started, which can be built on it",
 				world.NameOf(world.Find(selected[0]))));
 	}
 	m_SeenState = m_Workspace.Edited.GetHistory().State();
@@ -209,7 +209,7 @@ void Modeller::Cancel(bool canComeBack)
 		m_Workspace.Select(m_Selected); // Those of them that are gone do not count.
 	if (canComeBack && m_Tool->IsWorthKeeping())
 	{
-		m_Workspace.Say(std::format("{} was cancelled. Ctrl+Z brings it back", Text().Name));
+		m_Workspace.Say(std::format("{} was cancelled. Press Ctrl+Z to restore it", Text().Name));
 		m_Gone = TakeAway();
 	}
 	Leave();
@@ -230,7 +230,7 @@ void Modeller::BringBack(Gone gone)
 	m_Order = std::move(gone.Steps);
 	m_Below = gone.Below;
 	m_SeenState = m_Workspace.Edited.GetHistory().State();
-	m_Workspace.Say(std::format("{} is back as it was", Text().Name));
+	m_Workspace.Say(std::format("{} was restored", Text().Name));
 }
 
 void Modeller::Leave()
@@ -275,11 +275,12 @@ void Modeller::PutAside()
 	const bool isGone =
 		std::ranges::any_of(m_Bases, [&](const Basis& basis) { return world.Find(basis.Id) == Entity::None; });
 	const ToolId which = m_Which;
-	const char* what = isGone ? "is gone" : "was changed";
+	const char* what = isGone ? "was deleted" : "was changed";
 	if (m_Tool->CanUndo() || m_Tool->CanRedo())
 	{
 		m_Workspace.Say(
-			std::format("What {} worked on {}. What was done comes back when that is as it was", Text().Name, what),
+			std::format("The mesh or spline that {} worked on {}. Your unfinished work returns when you undo that",
+				Text().Name, what),
 			LogLevel::Warning);
 		constexpr size_t Most = 8;
 		if (m_Aside.size() == Most)
@@ -287,7 +288,8 @@ void Modeller::PutAside()
 		m_Aside.push_back(TakeAway());
 	}
 	else if (which != ToolId::CubeGrid) // That one goes on with it as it is, or with something new.
-		m_Workspace.Say(std::format("{} has ended: what it worked on {}", Text().Name, what), LogLevel::Warning);
+		m_Workspace.Say(
+			std::format("{} was closed, because its mesh or spline {}", Text().Name, what), LogLevel::Warning);
 	Leave();
 	if (which == ToolId::CubeGrid)
 		Begin(which);
@@ -491,9 +493,9 @@ void Modeller::DrawButtons(const Look& look, ImVec2 corner)
 	const float y = at.y + std::floor((height - Pixels(24)) / 2), x = at.x + pad + name;
 	ImGui::SetCursorScreenPos({x, y});
 	const bool isAccepted = Pill("Accept", Icon::Check, "Accept", {.IsOn = isReady, .IsEnabled = isReady},
-		isReady ? "Put it into the scene" : "There is nothing to accept yet", "Enter");
+		isReady ? "Add it to the scene" : "Nothing to accept yet", "Enter");
 	ImGui::SetCursorScreenPos({x + each + gap, y});
-	const bool isCancelled = Pill("Cancel", Icon::Close, "Cancel", {}, "Throw it away", "Esc");
+	const bool isCancelled = Pill("Cancel", Icon::Close, "Cancel", {}, "Discard it", "Esc");
 	// A press beside the two is not for the tool.
 	ImGui::SetCursorScreenPos(at);
 	ImGui::InvisibleButton("tool's buttons", {width, height});
@@ -548,44 +550,51 @@ void Modeller::DrawSettings(SettingRows& rows)
 		NoteSteps();
 	}
 	else
-		rows.Note(
-			"Choose a tool. Without one, a click in the viewport selects what is there, to be moved or worked on.");
+		rows.Note("Choose a tool. Without one, click items in the viewport to select them.");
 
 	const uint8_t parts = m_Tool ? m_Tool->Parts() : uint8_t(AllParts);
 	if (!parts || !rows.Section("New Shape"))
 		return;
 	static constexpr RowChoice s_Places[] = {
-		{"Surface", "It stands on what is under the pointer"}, {"Height", "It stands on a level plane"}};
-	static constexpr RowChoice s_Pivots[] = {{"Base", "The gizmo stands at its foot"},
-		{"Middle", "The gizmo stands in its middle"}, {"Top", "The gizmo stands on top of it"}};
-	static constexpr RowChoice s_Faces[] = {{"One", "All of it is one face"},
-		{"Sides", "Each side is a face of its own"}, {"Quads", "Each square of its sides is a face of its own"}};
+		{"Surface", "On the surface under the pointer"}, {"Height", "On a horizontal plane"}};
+	static constexpr RowChoice s_Pivots[] = {{"Base", "The pivot is at the bottom centre"},
+		{"Centre", "The pivot is in the centre"}, {"Top", "The pivot is at the top centre"}};
+	static constexpr RowChoice s_Faces[] = {{"One", "The whole shape is one face"},
+		{"Sides", "Each side is a separate face"}, {"Quads", "Each quad is a separate face"}};
 	if (parts & Painted)
 	{
 		rows.Asset("Material", m_Made.Material, "Material", "Grid",
-			{.Note = "Without one it has a grid that shows sizes: a square is a metre"});
-		rows.Number("Picture Size", m_Made.UvMetres,
-			{.Low = 0.01, .High = 1000, .Unit = "m", .Note = "How many metres one picture covers", .Standard = 1});
+			{.Note = "Without a material it shows a grid of one-metre squares"});
+		rows.Number("Texture Size", m_Made.UvMetres,
+			{.Low = 0.01,
+				.High = 1000,
+				.Unit = "m",
+				.Note = "How many metres one repeat of the texture covers",
+				.Standard = 1});
 	}
 	if (parts & Placed)
 	{
 		int place = m_Made.IsOnSurface ? 0 : 1;
-		if (rows.Choice("Place On", place, s_Places, {.Note = "Where it is put down", .Standard = 0}))
+		if (rows.Choice("Place On", place, s_Places, {.Note = "Where new shapes are placed", .Standard = 0}))
 			m_Made.IsOnSurface = place == 0;
 		if (!m_Made.IsOnSurface)
 			rows.Number("At Height", m_Made.Height,
-				{.Low = -10000, .High = 10000, .Unit = "m", .Note = "The height of that plane", .Standard = 0});
+				{.Low = -10000,
+					.High = 10000,
+					.Unit = "m",
+					.Note = "The height of the horizontal plane",
+					.Standard = 0});
 	}
 	if (parts & Aligned)
 		rows.Switch("Align to Surface", m_Made.IsAligned,
-			{.Note = "It stands square to the surface instead of upright",
+			{.Note = "Aligns the shape to the surface instead of keeping it upright",
 				.Standard = 0,
 				.IsEnabled = m_Made.IsOnSurface});
 	if (parts & Pivoted)
-		rows.Choice("Pivot", m_Made.Pivot, s_Pivots, {.Note = "The point it is moved and turned by", .Standard = 0});
+		rows.Choice("Pivot", m_Made.Pivot, s_Pivots, {.Note = "The point it moves and rotates around", .Standard = 0});
 	if (parts & Faced)
 		rows.Choice("Faces", m_Made.Faces, s_Faces,
-			{.Note = "What counts as one face when it is worked on later, with CubeGrid or Extract Spline",
+			{.Note = "What counts as one face when you edit the mesh later, with CubeGrid or Extract Spline",
 				.Standard = static_cast<double>(NewShape().Faces)});
 }
 

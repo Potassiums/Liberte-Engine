@@ -21,8 +21,8 @@ void EffectsPanel::DrawSide(ImVec2 size)
 		ImGui::SetCursorScreenPos({left, at.y + Pixels(4) + FieldHeight() + Pixels(3)});
 		const ParticleModule* module = ChosenModule();
 		DrawWords(module                           ? InfoOf(module->Kind).Note
-				  : m_Chosen.What == Part::Effect  ? "What belongs to all of its emitters"
-				  : m_Chosen.What == Part::Emitter ? "When and how many particles it makes"
+				  : m_Chosen.What == Part::Effect  ? "Settings for the whole effect"
+				  : m_Chosen.What == Part::Emitter ? "When it emits particles, and how many"
 												   : "How each of its particles is drawn",
 			s_Colors.Dim, width);
 		ImGui::SetCursorScreenPos({at.x, ImGui::GetCursorScreenPos().y});
@@ -52,7 +52,7 @@ void EffectsPanel::DrawCrumbs(float width)
 	if (module)
 		names.push_back(InfoOf(module->Kind).Name);
 	else if (m_Chosen.What == Part::Look)
-		names.push_back("What It Looks Like");
+		names.push_back("Renderer");
 	const size_t last = names.size() - 1;
 
 	// The last one has the room it needs; the others share what is left.
@@ -67,7 +67,7 @@ void EffectsPanel::DrawCrumbs(float width)
 		const float wide = std::min(TextWidth(names[i]) + Pixels(16), share);
 		ImGui::SetCursorScreenPos({x, at.y});
 		if (Button(std::format("{}###crumb {}", names[i], i).c_str(), Icon::None, {.Width = wide},
-				i == 0 ? "All of the effect: its parameters, and when it is shown" : "The emitter itself"))
+				i == 0 ? "The whole effect: its parameters and preview time" : "The emitter"))
 			ChooseShown(i == 0 ? Choice() : Choice{.What = Part::Emitter, .Emitter = chosen.Emitter});
 		x += wide;
 		DrawIcon(list, Icon::Right, {x + Pixels(1), at.y + std::floor((FieldHeight() - Pixels(9)) / 2)}, Pixels(9),
@@ -83,7 +83,7 @@ void EffectsPanel::DrawCrumbs(float width)
 	ImGui::SetCursorScreenPos({at.x + room, at.y});
 	if (Button("##chosen on", isOn ? Icon::Eye : Icon::EyeOff,
 			{.IsEnabled = CanEdit(), .Width = eye, .IconSize = 14, .IconColor = s_Colors.Dim},
-			isOn ? "Leave it out" : "Take it in again", "H"))
+			isOn ? "Turn off" : "Turn on", "H"))
 		Switch(m_Chosen);
 }
 

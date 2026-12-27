@@ -30,35 +30,35 @@ struct Choice
 };
 
 constexpr Choice<KeyWay> s_Ways[] = {
-	{KeyWay::Constant, Icon::EaseConstant, "Constant", "It stays until the next key and jumps there"},
+	{KeyWay::Constant, Icon::EaseConstant, "Constant", "Holds the value until the next key"},
 	{KeyWay::Linear, Icon::EaseLinear, "Linear", "Straight to the next key"},
-	{KeyWay::Curve, Icon::EaseCurve, "Bézier", "Along the handles of both keys"},
-	{KeyWay::Turn, Icon::Rotate, "Turn",
-		"The shortest turn to the next key. X, Y and Z have their keys at the same frames"},
-	{KeyWay::Sinusoidal, Icon::EaseSinusoidal, "Sinusoidal", "The weakest"},
+	{KeyWay::Curve, Icon::EaseCurve, "Bézier", "Follows the handles of both keys"},
+	{KeyWay::Turn, Icon::Rotate, "Shortest Rotation",
+		"The shortest rotation to the next key. X, Y and Z need keys at the same frames"},
+	{KeyWay::Sinusoidal, Icon::EaseSinusoidal, "Sinusoidal", "The weakest easing"},
 	{KeyWay::Quadratic, Icon::EaseQuadratic, "Quadratic", ""},
 	{KeyWay::Cubic, Icon::EaseCubic, "Cubic", ""},
 	{KeyWay::Quartic, Icon::EaseQuartic, "Quartic", ""},
 	{KeyWay::Quintic, Icon::EaseQuintic, "Quintic", ""},
-	{KeyWay::Exponential, Icon::EaseExponential, "Exponential", "The strongest"},
-	{KeyWay::Circular, Icon::EaseCircular, "Circular", "Slow, and then all at once"},
-	{KeyWay::Back, Icon::EaseBack, "Back", "A little too far, and back"},
-	{KeyWay::Bounce, Icon::EaseBounce, "Bounce", "Like a ball that is dropped"},
-	{KeyWay::Elastic, Icon::EaseElastic, "Elastic", "Like a spring that is let go"},
+	{KeyWay::Exponential, Icon::EaseExponential, "Exponential", "The strongest easing"},
+	{KeyWay::Circular, Icon::EaseCircular, "Circular", "Slow, then sudden"},
+	{KeyWay::Back, Icon::EaseBack, "Back", "Overshoots a little and comes back"},
+	{KeyWay::Bounce, Icon::EaseBounce, "Bounce", "Like a dropped ball"},
+	{KeyWay::Elastic, Icon::EaseElastic, "Elastic", "Like a released spring"},
 };
 constexpr Choice<KeyEase> s_Eases[] = {
 	{KeyEase::Automatic, Icon::EaseAuto, "Automatic Easing", "Out for Back, Bounce and Elastic, In for the others"},
 	{KeyEase::In, Icon::EaseIn, "Ease In", "Slow at this key"},
 	{KeyEase::Out, Icon::EaseOut, "Ease Out", "Slow at the next key"},
-	{KeyEase::InOut, Icon::EaseInOut, "Ease In and Out", "Slow at both"},
+	{KeyEase::InOut, Icon::EaseInOut, "Ease In and Out", "Slow at both keys"},
 };
 constexpr Choice<HandleKind> s_Handles[] = {
-	{HandleKind::Free, Icon::HandlesFree, "Free", "Laid by hand, each for itself"},
-	{HandleKind::Aligned, Icon::HandlesAligned, "Aligned", "Laid by hand, in one line with the other handle"},
-	{HandleKind::Vector, Icon::HandlesVector, "Vector", "Points at the key beside it"},
+	{HandleKind::Free, Icon::HandlesFree, "Free", "Each handle moves on its own"},
+	{HandleKind::Aligned, Icon::HandlesAligned, "Aligned", "Both handles stay in line"},
+	{HandleKind::Vector, Icon::HandlesVector, "Vector", "Points at the next key on its side"},
 	{HandleKind::Auto, Icon::HandlesAuto, "Automatic", "Smooth"},
-	{HandleKind::AutoClamped, Icon::HandlesClamped, "Auto Clamped", "Smooth, and never beyond the keys beside it"},
-	{HandleKind::Flat, Icon::HandlesFlat, "Flat", "Level"},
+	{HandleKind::AutoClamped, Icon::HandlesClamped, "Auto Clamped", "Smooth, without overshooting the keys beside it"},
+	{HandleKind::Flat, Icon::HandlesFlat, "Flat", "Horizontal"},
 };
 
 template <class Kind, size_t Count>
@@ -547,7 +547,7 @@ bool TimelinePanel::CanEdit(AssetId clip)
 	if (m_Workspace.IsEditing() && !m_Desk.IsLocked(clip))
 		return true;
 	m_Workspace.Say(m_Workspace.IsEditing() ? std::format("{} is locked", entry->Name)
-											: "Clips cannot be changed while the game plays",
+											: "Clips cannot be changed while the game is running",
 		LogLevel::Warning);
 	return false;
 }
@@ -570,7 +570,7 @@ void TimelinePanel::SetKeys(Insert what)
 	if (!CanEdit())
 		return;
 	if (m_Joints.empty())
-		return m_Workspace.Say("No joint is chosen");
+		return m_Workspace.Say("No joint is selected");
 	const ClipDoc& doc = m_Desk.Doc();
 	ClipDoc now = doc;
 	const float at = KeyFrame();
@@ -605,7 +605,7 @@ void TimelinePanel::SetKeys(Insert what)
 		}
 	}
 	if (count == 0)
-		return m_Workspace.Say(isLocked ? "Those curves are locked" : "There is nothing to set a key for");
+		return m_Workspace.Say(isLocked ? "Those curves are locked" : "There is nothing to key");
 	for (const auto& one : held) // A key holds it now.
 		if (m_Loose.erase(one))
 			m_LooseBefore.clear();
@@ -659,7 +659,7 @@ void TimelinePanel::Paste(bool isFlipped)
 		return;
 	std::vector<CopiedKey> keys = isFlipped ? Flipped(m_Desk.Doc(), m_Copied) : m_Copied;
 	if (keys.empty())
-		return m_Workspace.Say("This clip has no joints for the other side", LogLevel::Warning);
+		return m_Workspace.Say("This clip has no joints on the other side", LogLevel::Warning);
 	// Those of one joint go to the one that is chosen now.
 	const bool isOneJoint =
 		std::ranges::all_of(keys, [&](const CopiedKey& key) { return key.Joint == keys.front().Joint; });
@@ -718,7 +718,7 @@ void TimelinePanel::Mirror(bool isAlongFrames, bool isAboutMiddle)
 	const auto mirrored = isAlongFrames ? now.Mirror(m_Chosen, about, {}) : now.Mirror(m_Chosen, {}, about);
 	if (!mirrored)
 		return m_Workspace.Say(
-			std::format("On the other side of frame {} the clip has no room for them", FrameText(FrameOf(about))),
+			std::format("The clip has no space for them on the other side of frame {}", FrameText(FrameOf(about))),
 			LogLevel::Warning);
 	const std::string label = std::format("Mirror {}: {}", isAlongFrames ? "times" : "values", NameOfChosen());
 	m_Chosen = *mirrored;
@@ -847,9 +847,9 @@ void TimelinePanel::Open(Menu menu, ImVec2 at)
 void TimelinePanel::DrawSetKeyMenu()
 {
 	MenuHeading("Insert Keyframes For");
-	if (MenuItem("All of It", Icon::Key))
+	if (MenuItem("All Channels", Icon::Key))
 		SetKeys(Insert::All);
-	if (MenuItem("What Moves Already", Icon::None, "I"))
+	if (MenuItem("Animated Channels", Icon::None, "I"))
 		SetKeys(Insert::Moving);
 	ImGui::Separator();
 	if (MenuItem("Position", Icon::Move))
@@ -859,7 +859,7 @@ void TimelinePanel::DrawSetKeyMenu()
 	if (MenuItem("Scale", Icon::Scale))
 		SetKeys(Insert::Scale);
 	ImGui::Separator();
-	if (MenuItem("Delete the Keys Here", Icon::Trash))
+	if (MenuItem("Delete Keys at This Frame", Icon::Trash))
 		RemoveKeysHere({});
 }
 
@@ -881,7 +881,7 @@ void TimelinePanel::DrawKeysMenu()
 		Paste();
 	if (MenuItem("Paste Flipped", Icon::Mirror, "Ctrl+Shift+V", false, canPaste))
 		Paste(true);
-	Hint("To the joints of the other side, left for right");
+	Hint("Pastes left as right and right as left");
 	ImGui::Separator();
 	more("Handle Type", Icon::HandlesAligned, "V", [&] { DrawHandles(); });
 	more("Interpolation Mode", Icon::EaseCurve, "T", [&] { DrawWays(); });
@@ -889,7 +889,7 @@ void TimelinePanel::DrawKeysMenu()
 	ImGui::Separator();
 	if (MenuItem("Insert Keyframes", Icon::Key, "I", false, canChange))
 		SetKeys(Insert::Moving);
-	Hint("At the current frame, for the chosen joints");
+	Hint("At the current frame, for the selected joints");
 	if (MenuItem("Duplicate", Icon::Duplicate, "Shift+D", false, canChangeKeys) && CanEdit())
 		Duplicate(m_IsMenuInRows);
 	if (MenuItem("Delete Keyframes", Icon::Trash, "Del", false, canChangeKeys))
@@ -952,7 +952,7 @@ void TimelinePanel::DrawEases()
 	{
 		const bool isOn =
 			areEased && std::ranges::all_of(keys, [&](const KeyRef& key) { return doc.KeyOf(key)->Ease == ease; });
-		if (ChoiceRow(name, icon, isOn, areEased ? note : "Counts from Sinusoidal to Elastic", Pixels(164)))
+		if (ChoiceRow(name, icon, isOn, areEased ? note : "Used from Sinusoidal to Elastic", Pixels(164)))
 			chosen = ease;
 	}
 	ImGui::EndDisabled();
@@ -1035,13 +1035,13 @@ void TimelinePanel::DrawSnapTo()
 	};
 	row("Whole Frames", Icon::Grid, settings.SnapFrames);
 	row("Other Keys", Icon::Key, settings.SnapKeys);
-	row("Values of the Keys Beside", Icon::HandlesFlat, settings.SnapValues);
+	row("Values of Neighbouring Keys", Icon::HandlesFlat, settings.SnapValues);
 }
 
 void TimelinePanel::DrawThinMenu()
 {
 	const float wide = Pixels(268), field = Pixels(112);
-	MenuHeading("Fewer Keys");
+	MenuHeading("Reduce Keys");
 	const auto row = [&](const char* text, const char* id, double& value, const NumberLook& look)
 	{
 		const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1049,18 +1049,18 @@ void TimelinePanel::DrawThinMenu()
 			s_Colors.Text);
 		ImGui::SetCursorScreenPos({at.x + wide - field, at.y});
 		NumberField(id, value, look, field);
-		Hint("At every half frame, each joint against the one it hangs on");
+		Hint("Measured at every half frame, relative to the parent joint");
 		ImGui::SetCursorScreenPos({at.x, at.y + FieldHeight() + Pixels(5)});
 	};
-	row("Rotations off by at most", "##thin degrees", m_ThinDegrees,
+	row("Max Rotation Error", "##thin degrees", m_ThinDegrees,
 		{.Low = 0.01, .High = 30, .Step = 0.1, .HasBar = false, .Unit = "°"});
-	row("Positions off by at most", "##thin positions", m_ThinCentimetres,
+	row("Max Position Error", "##thin positions", m_ThinCentimetres,
 		{.Low = 0.001, .High = 50, .Step = 0.05, .HasBar = false, .Unit = "cm"});
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const float half = std::floor(wide / 2);
 	if (Button(std::format("{}###thin chosen", NamesOfJoints()).c_str(), Icon::None,
 			{.IsOn = !m_ThinsAll, .IsFlat = false, .Width = half, .Corners = ImDrawFlags_RoundLeft},
-			"Only the chosen joints"))
+			"Only the selected joints"))
 		m_ThinsAll = false;
 	ImGui::SetCursorScreenPos({at.x + half, at.y});
 	if (Button("Whole Clip", Icon::None,
@@ -1084,12 +1084,12 @@ void TimelinePanel::DrawThinMenu()
 	ClipDoc now = m_Desk.Doc();
 	const ClipDoc::Thinned thinned = now.Thin(joints, float(m_ThinDegrees), float(m_ThinCentimetres / 100));
 	if (thinned.After == thinned.Before)
-		m_Workspace.Say(std::format("It takes all {} to stay that near", CountText(thinned.Before, "key", "keys")));
+		m_Workspace.Say(std::format("All {} are needed for this precision", CountText(thinned.Before, "key", "keys")));
 	else
 	{
 		m_Chosen.Clear();
-		Commit(std::move(now), std::format("Fewer keys: {}", m_ThinsAll ? "the whole clip" : NamesOfJoints()),
-			std::format("{} now instead of {}, off by at most {:.2f}° and {:.2f} cm",
+		Commit(std::move(now), std::format("Reduce keys: {}", m_ThinsAll ? "the whole clip" : NamesOfJoints()),
+			std::format("{} now instead of {}, with an error of at most {:.2f}° and {:.2f} cm",
 				CountText(thinned.After, "key", "keys"), thinned.Before, thinned.Degrees, thinned.Metres * 100));
 	}
 	ImGui::CloseCurrentPopup();
@@ -1110,9 +1110,9 @@ void TimelinePanel::DrawLengthRows()
 		return edit.IsDone; // The file is written anew for every change, so not before that.
 	};
 	const bool isLength = row("Frames", "##new length", m_NewLength, 1, 100000,
-				   "How many frames the clip has. Keys after its end are kept, but not played"),
+				   "Length of the clip in frames. Keys after its end are kept but not played"),
 			   isRate = row("Frames per Second", "##new rate", m_NewRate, 1, 240,
-				   "What a frame is, here and for the numbers of keys. The keys stay at their times");
+				   "Frame rate of the clip. Its keys keep their times");
 	ImGui::Dummy({wide, 0}); // The menu is as large as what is in it, and a place alone is nothing.
 	if (isRate && !isLength) // As long as before.
 		m_NewLength = double(m_Desk.Doc().Seconds()) * m_NewRate;
@@ -1179,10 +1179,10 @@ void TimelinePanel::DrawClipMenu()
 		AskToDelete(clip);
 	Hint(stays);
 	ImGui::Separator();
-	if (MenuItem("Add to the Character", Icon::Person, nullptr, false,
+	if (MenuItem("Add to Character", Icon::Person, nullptr, false,
 			isEditing && m_Desk.Object() && !m_Desk.IsMotionOfCharacter(clip)))
 		m_Desk.AddToCharacter(clip);
-	Hint("As one more motion of its Animator");
+	Hint("Adds it to the motions of its Animator");
 	if (MenuItem("Show in Content Browser", Icon::Browser))
 		m_Workspace.ShowAsset(clip);
 }

@@ -19,7 +19,7 @@ void DrawCharacterMenu(AnimationDesk& desk, ImVec2 at, float width, std::string&
 	ImGui::SetCursorScreenPos(at);
 	const bool isPressed = Button(std::format("{}###character", name.empty() ? "Character" : name).c_str(),
 		width < Pixels(84) ? Icon::None : Icon::Person, {.IsFlat = false, .Opens = true, .Width = width},
-		"Who is shown\nIt follows what is selected in the scene");
+		"Preview character\nFollows the selection in the scene");
 	if (!BeginPicker("characters", isPressed, words, Pixels(280)))
 		return;
 	const std::vector<AnimationDesk::Listed> all = desk.Characters();
@@ -45,7 +45,7 @@ void DrawCharacterMenu(AnimationDesk& desk, ImVec2 at, float width, std::string&
 		ImGui::CloseCurrentPopup();
 	}
 	if (!isAny)
-		ImGui::TextDisabled(all.empty() ? "There is no model with a skeleton yet" : "None is called that");
+		ImGui::TextDisabled(all.empty() ? "No models with a skeleton yet" : "No matches");
 	EndPopupMenu();
 }
 
@@ -83,7 +83,7 @@ std::optional<AssetId> DrawClipChoices(AnimationDesk& desk, AssetId now, std::st
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 		if (lines.empty())
-			ImGui::TextDisabled(groups.empty() ? "There is no clip yet" : "No clip is called that");
+			ImGui::TextDisabled(groups.empty() ? "No clips yet" : "No matching clips");
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(lines.size()), high);
 		while (clipper.Step())
@@ -134,7 +134,7 @@ std::optional<std::string> DrawJointChoices(const AnimationDesk& desk, const std
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
 		if (names.empty())
-			ImGui::TextDisabled(desk.Bones() ? "No joint is called that" : "There is no character to choose from");
+			ImGui::TextDisabled(desk.Bones() ? "No matching joints" : "No character to choose a joint from");
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(names.size()), high);
 		while (clipper.Step())
@@ -282,7 +282,7 @@ Edit FormulaField::Draw(
 			look.IsCondition ? "Speed > 0.1" : "Speed * 2", s_Colors.Faint);
 	ImGui::SetCursorScreenPos({at.x + field + Pixels(3), at.y});
 	if (Button("##names", Icon::Down, {.IsFlat = false, .Width = more, .IconSize = 9},
-			"The parameters, and what else can be written"))
+			"Parameters, functions and operators"))
 		ImGui::OpenPopup("names");
 	NameItem(ImGui::GetItemID(), (name + " names").c_str());
 	const ImVec2 below(at.x, at.y + FieldHeight());
@@ -298,7 +298,7 @@ Edit FormulaField::Draw(
 		};
 		MenuHeading("Parameters");
 		if (graph.Parameters.empty())
-			ImGui::TextDisabled("There are none yet");
+			ImGui::TextDisabled("No parameters yet");
 		for (const GraphParameter& parameter : graph.Parameters)
 			if (!IsThreeNumbers(SortOf(parameter.Kind)) && // Formulas can do nothing with those.
 				MenuItem((parameter.Name + "###use " + parameter.Name).c_str(), Icon::None,
@@ -319,8 +319,8 @@ Edit FormulaField::Draw(
 			EndMenu();
 		};
 		words("Compare", {">", ">=", "<", "<=", "==", "!="});
-		words("Join", {"and", "or", "not"});
-		words("Work Out", {"+", "-", "*", "/", "min(", "max(", "clamp(", "lerp(", "abs(", "round(", "sin("});
+		words("Combine", {"and", "or", "not"});
+		words("Calculate", {"+", "-", "*", "/", "min(", "max(", "clamp(", "lerp(", "abs(", "round(", "sin("});
 		EndPopupMenu();
 	}
 	ImGui::PopID();

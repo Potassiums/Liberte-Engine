@@ -466,10 +466,10 @@ bool AssetPictures::Prepare()
 	m_Smooth = device->createSampler(
 		nvrhi::SamplerDesc().setAllAddressModes(nvrhi::SamplerAddressMode::Clamp).setAllFilters(true));
 	if (good && (!m_Smooth || !MakePicture(device, uvec2(2 * AssetShelf::PictureSide), m_Large, m_Target)))
-		good = Error{"the graphics card has no memory left"};
+		good = Error{"the graphics card is out of memory"};
 	if (!good)
 	{
-		Log::Error("Render", "There are no small pictures of assets: {}", good.GetError().Describe());
+		Log::Error("Render", "Asset thumbnails are not available: {}", good.GetError().Describe());
 		return false;
 	}
 	m_IsImpossible = false;

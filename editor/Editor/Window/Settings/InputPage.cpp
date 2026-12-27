@@ -28,16 +28,16 @@ const char* NoteOf(InputControl control)
 	switch (control)
 	{
 	case InputControl::GamepadSouth:
-		return "The lowest of the four: A on an Xbox controller, the cross on a PlayStation's";
+		return "The bottom face button: A on an Xbox controller, the cross on a PlayStation's";
 	case InputControl::GamepadEast:
-		return "The right one of the four: B on an Xbox controller, the circle on a PlayStation's";
+		return "The right face button: B on an Xbox controller, the circle on a PlayStation's";
 	case InputControl::GamepadWest:
-		return "The left one of the four: X on an Xbox controller, the square on a PlayStation's";
+		return "The left face button: X on an Xbox controller, the square on a PlayStation's";
 	case InputControl::GamepadNorth:
-		return "The highest of the four: Y on an Xbox controller, the triangle on a PlayStation's";
+		return "The top face button: Y on an Xbox controller, the triangle on a PlayStation's";
 	case InputControl::MouseX:
 	case InputControl::MouseY:
-		return "How far the mouse moved, in pixels. A game that has it in an action holds the pointer";
+		return "How far the mouse moved, in pixels. While an action uses it, the game captures the mouse pointer";
 	case InputControl::WheelX:
 	case InputControl::WheelY:
 		return "How far the wheel was turned, in notches";
@@ -191,8 +191,8 @@ void InputPage::Draw(Workspace& workspace)
 		ImGui::SetCursorPosX(Pixels(10));
 		if (Button("Back to Actions", Icon::Keys, {.IsFlat = false}, "Press controls to bind them"))
 			m_Advanced = false;
-		WrappedText("Players are local. Expand an action's Rules to allow or block controls. In Bindings, give a slot "
-					"a stable Id and a Player (0 for all).",
+		WrappedText("These are local players. Expand an action's Rules to allow or block controls. In Bindings, give a "
+					"slot a stable Id and a Player (0 for all).",
 			s_Colors.Dim);
 		static const InputMap standard;
 		m_Rows.Draw(workspace,
@@ -216,13 +216,13 @@ void InputPage::Draw(Workspace& workspace)
 		return;
 	}
 	const Actions& all = workspace.Edited.Project()->Input.Actions;
-	WrappedText("What the player can do. Scripts ask for it by these names, so that the keys can be others later.",
-		s_Colors.Dim);
+	WrappedText(
+		"The actions a player can perform. Scripts use these names, so the keys can be changed later.", s_Colors.Dim);
 	for (size_t i = 0; i < all.size(); i++)
 		DrawAction(all, i);
 	ImGui::Dummy({1, Pixels(8)});
 	ImGui::SetCursorPosX(Pixels(10));
-	if (Button("Add Action", Icon::Plus, {.IsFlat = false}, "Something else that the player can do"))
+	if (Button("Add Action", Icon::Plus, {.IsFlat = false}, "Adds another action that the player can perform"))
 		Change({.IsChanged = true, .IsDone = true},
 			[this](Actions& now)
 			{
@@ -270,11 +270,11 @@ void InputPage::DrawAction(const Actions& all, size_t index)
 		if (ChoiceField(std::format("##{} kind", id).c_str(), kind, kinds, row.Left(84)))
 			Change({.IsChanged = true, .IsDone = true},
 				[index, kind](Actions& now) { now[index].Kind = static_cast<ActionKind>(kind); });
-		Hint("Button: down or not\nAxis: one number, as for a throttle\nVector: two numbers, as for walking");
+		Hint("Button: pressed or not\nAxis: one number, as for a throttle\nVector: two numbers, as for walking");
 
 		row.Right(s_Trash);
 		if (Button(std::format("##{} remove", id).c_str(), Icon::Trash, {.Width = Pixels(s_Trash), .IconSize = 14},
-				"Take the action out"))
+				"Remove the action"))
 			Change({.IsChanged = true, .IsDone = true},
 				[index](Actions& now) { now.erase(now.begin() + static_cast<ptrdiff_t>(index)); });
 		if (!isOpen)
@@ -282,7 +282,7 @@ void InputPage::DrawAction(const Actions& all, size_t index)
 			std::string bound;
 			for (const InputBinding& each : action.Bindings)
 				bound += (bound.empty() ? "" : ", ") + NameOfControl(each.Control);
-			row.Words(bound.empty() ? "nothing is bound to it" : bound, s_Colors.Dim);
+			row.Words(bound.empty() ? "no bindings" : bound, s_Colors.Dim);
 		}
 	}
 	if (!isOpen)
@@ -294,11 +294,11 @@ void InputPage::DrawAction(const Actions& all, size_t index)
 			[](const InputBinding& each) { return !IsButton(each.Control) && !IsMotion(each.Control); }))
 		return;
 	ListRow row(24);
-	row.Words("Dead zone of sticks", s_Colors.Text, 174);
+	row.Words("Stick dead zone", s_Colors.Text, 174);
 	double zone = std::round(double(action.DeadZone) * 1e4) / 1e4;
 	const Edit edit = NumberField(
 		std::format("##{} dead zone", id).c_str(), zone, {.Low = 0, .High = 0.9, .Step = 0.005}, row.Left(104));
-	Hint("Sticks that are tilted less than this count as at rest: they never are quite");
+	Hint("Sticks that are tilted less than this count as centred, because they never rest at exactly 0");
 	Change(edit, [index, zone](Actions& now) { now[index].DeadZone = static_cast<float>(zone); });
 }
 
@@ -314,14 +314,15 @@ void InputPage::DrawBinding(const Actions& all, Place place)
 	const std::string note = NoteOf(binding.Control);
 	if (Button(std::format("{}###{}", NameOfControl(binding.Control), id).c_str(), Icon::None,
 			{.IsFlat = false, .Width = row.Left(150)},
-			(note.empty() ? "" : note + "\n") + "Click to press another one"))
+			(note.empty() ? "" : note + "\n") + "Click, then press another control"))
 		Ask(place);
 	DrawControlChoices(all, place,
 		Button(std::format("##{} list", id).c_str(), Icon::Down,
 			{.IsFlat = false, .Width = row.Left(20), .IconSize = 11}, "Choose from a list"));
 	if (action.Kind == ActionKind::Vector)
 	{
-		static const std::vector<std::string> ways = {"Right", "Left", "Up", "Down"}, parts = {"Sideways", "Upwards"};
+		static const std::vector<std::string> ways = {"Right", "Left", "Up", "Down"},
+											  parts = {"Horizontal", "Vertical"};
 		int way = static_cast<int>(binding.Part) * (isButton ? 2 : 1) + (isButton && binding.Scale < 0 ? 1 : 0);
 		if (ChoiceField(std::format("##{} way", id).c_str(), way, isButton ? ways : parts, row.Left(104)))
 			change({.IsChanged = true, .IsDone = true},
@@ -338,12 +339,11 @@ void InputPage::DrawBinding(const Actions& all, Place place)
 	const Edit edit = NumberField(std::format("##{} scale", id).c_str(), scale,
 		{.Low = hasWay ? 0 : -std::numeric_limits<double>::infinity(), .Step = 0.01, .HasBar = false, .Unit = "x"},
 		row.Left(70));
-	Hint(hasWay ? "What it counts is multiplied by this"
-				: "What it counts is multiplied by this. Below 0 turns it around");
+	Hint(hasWay ? "Multiplies the input" : "Multiplies the input. A negative value inverts it");
 	change(edit, [scale, sign](InputBinding& now) { now.Scale = static_cast<float>(scale) * sign; });
 	row.Right(s_Trash);
-	if (Button(std::format("##{} remove", id).c_str(), Icon::Close, {.Width = Pixels(s_Trash), .IconSize = 12},
-			"Take it out"))
+	if (Button(
+			std::format("##{} remove", id).c_str(), Icon::Close, {.Width = Pixels(s_Trash), .IconSize = 12}, "Remove"))
 		Change({.IsChanged = true, .IsDone = true},
 			[place](Actions& now)
 			{
@@ -421,7 +421,7 @@ void InputPage::DrawQuestion(Workspace& workspace)
 	{
 		workspace.StayAwake(); // Nobody announces what a gamepad does.
 		ImGui::PushTextWrapPos();
-		ImGui::TextUnformatted(std::format("It will be bound to {}. A stick, a trigger and the wheel will do as well.",
+		ImGui::TextUnformatted(std::format("It will be bound to {}. Sticks, triggers and the mouse wheel work too.",
 			settings.Input.Actions[m_Asked.Action].Name)
 				.c_str());
 		ImGui::PopTextWrapPos();

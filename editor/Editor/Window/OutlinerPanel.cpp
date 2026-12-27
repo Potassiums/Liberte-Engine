@@ -290,7 +290,7 @@ void OutlinerPanel::DrawEye(Workspace& workspace, const Line& line, ImVec2 at, f
 			{ workspace.Run("View.Hide", Json::MakeObject({{"Entities", ToJson(which)}, {"IsHidden", !isShown}})); });
 	}
 	NameItem(ImGui::GetItemID(), ("Eye of " + session.Shown().NameOf(line.At)).c_str());
-	Hint(isPartly ? "Some of what is in it is hidden\nClick to show all of it" : isHidden ? "Show" : "Hide");
+	Hint(isPartly ? "Some of its items are hidden\nClick to show all of them" : isHidden ? "Show" : "Hide");
 	// Open quietly, because most are.
 	DrawIcon(ImGui::GetWindowDrawList(),
 		isHidden   ? Icon::EyeOff
@@ -527,14 +527,14 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 	}
 	if (std::function<void()> chosen = PrefabMenu(workspace))
 		m_Later.push_back(std::move(chosen));
-	if (MenuItem("Put into a Group", Icon::Folder, nullptr, false, workspace.IsEditing() && !selected.empty()))
+	if (MenuItem("Group", Icon::Folder, nullptr, false, workspace.IsEditing() && !selected.empty()))
 		m_Later.push_back(
 			[&workspace, selected]
 			{
 				// Where the last of them is, and all of it one step.
 				const World& scene = workspace.Edited.Scene();
 				const Entity main = scene.Find(selected.back()), parent = scene.ParentOf(main);
-				workspace.Edited.BeginGroup("Put into a group");
+				workspace.Edited.BeginGroup("Group");
 				const std::optional<Json> made = workspace.Run("Entity.Create",
 					Json::MakeObject({{"Name", "Group"}, {"Components", Json::MakeObject()},
 						{"Parent", parent == Entity::None ? Json() : Json(scene.IdOf(parent).ToText())},
@@ -559,15 +559,15 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 	};
 	if (terrain && terrain->Ground && std::ranges::any_of(world.Outline(), isShared))
 	{
-		if (MenuItem("Make Its Own Ground", Icon::Terrain, nullptr, false, workspace.IsEditing()))
+		if (MenuItem("Make Terrain Data Unique", Icon::Terrain, nullptr, false, workspace.IsEditing()))
 			m_Later.push_back([&workspace, id = selected[0]]
 				{ workspace.Run("Terrain.MakeOwn", Json::MakeObject({{"Entity", id.ToText()}})); });
-		Hint("Another terrain has the same one: what is done to one of them is done to both");
+		Hint("Another terrain uses the same data, so edits to one change both");
 	}
 	if (selected.size() == 1)
 	{
 		const std::string kind = KindOfEntity(world, world.Find(selected[0]));
-		if (MenuItem(std::format("Select Every {}", kind).c_str(), Icon::Select))
+		if (MenuItem(std::format("Select All of Type {}", kind).c_str(), Icon::Select))
 		{
 			std::vector<EntityId> same;
 			for (const World::OutlineEntry& entry : world.Outline())
@@ -579,7 +579,7 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 		}
 	}
 	ImGui::Separator();
-	const bool wantsOpen = MenuItem("Open All"), wantsClosed = MenuItem("Close All");
+	const bool wantsOpen = MenuItem("Expand All"), wantsClosed = MenuItem("Collapse All");
 	if (wantsOpen || wantsClosed)
 		for (const World::OutlineEntry& entry : world.Outline())
 			if (!world.ChildrenOf(entry.At).empty())
@@ -620,8 +620,8 @@ void OutlinerPanel::DrawFoot(Workspace& workspace, float left, float right, floa
 			ImGui::SetCursorScreenPos({right, y + 1});
 			if (Button(std::format("{}###to the interface", words).c_str(), Icon::Screen,
 					{.Width = width, .Height = height - 1, .IconSize = 14, .IconColor = s_Colors.Dim},
-					std::format("What is seen on the screen is on the Interface page: {} there",
-						others == 1 ? "one item lies" : std::format("{} items lie", others))))
+					std::format("The scene's interface is on the Interface page: {} there",
+						others == 1 ? "one item is" : std::format("{} items are", others))))
 				workspace.Show(PanelId::GameInterface);
 		}
 	}
@@ -631,15 +631,14 @@ void OutlinerPanel::DrawFoot(Workspace& workspace, float left, float right, floa
 void OutlinerPanel::DrawNothing(Workspace& workspace)
 {
 	if (m_All > 0)
-		return EmptyNote(Icon::Search, "Nothing is called that");
+		return EmptyNote(Icon::Search, "No matches");
 	if (m_Page)
 		return EmptyNote(Icon::Screen, "No Canvas yet");
 	if (m_Parts->Tops().empty())
-		return EmptyNote(Icon::Outliner, "Nothing here yet", "Shift+A puts something into the scene");
+		return EmptyNote(Icon::Outliner, "The scene is empty", "Press Shift+A to add an item");
 	const float width = Pixels(170);
-	EmptyNote(Icon::Screen,
-		m_IsPrefab ? "All of this prefab is seen on the screen" : "All of this scene is seen on the screen",
-		"The Interface page has it", width);
+	EmptyNote(Icon::Screen, m_IsPrefab ? "This prefab has only interface items" : "This scene has only interface items",
+		"They are on the Interface page", width);
 	if (Button("Open Interface", Icon::Screen, {.IsFlat = false, .Width = width}))
 		workspace.Show(PanelId::GameInterface);
 }
@@ -657,7 +656,7 @@ void OutlinerPanel::Draw(Workspace& workspace)
 	{
 		ImGui::SetCursorScreenPos({right - Pixels(8) - FieldHeight(), y});
 		if (Button("##new here", Icon::Plus, {.IsEnabled = workspace.IsEditing(), .Width = FieldHeight()},
-				"A new Canvas or folder"))
+				"Add a Canvas or a folder"))
 			m_Page->OpenNew({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + Pixels(2)});
 	}
 	Arrange(workspace);

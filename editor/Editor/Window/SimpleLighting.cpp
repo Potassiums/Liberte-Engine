@@ -19,8 +19,8 @@ namespace
 {
 
 constexpr double s_Turn = 2 * std::numbers::pi;
-constexpr const char* s_Phases[] = {"New Moon", "Crescent", "Half Moon", "Nearly Full", "Full Moon", "Nearly Full",
-	"Half Moon", "Crescent", "New Moon"};
+constexpr const char* s_Phases[] = {
+	"New Moon", "Crescent", "Half Moon", "Gibbous", "Full Moon", "Gibbous", "Half Moon", "Crescent", "New Moon"};
 constexpr int s_LastPhase = int(std::size(s_Phases)) - 1;
 
 // As it is seen from north of the equator: first the right side is lit, then the left one.
@@ -233,8 +233,9 @@ void SimpleLighting::DrawBounces()
 	ImGui::PushID("Global Illumination");
 	if (m_Rows.Section("Global Illumination"))
 	{
-		constexpr RowChoice modes[] = {{"Live", "Follows whatever happens, on graphics cards that can trace rays"},
-			{"Baked", "Stays as it was baked"}};
+		constexpr RowChoice modes[] = {
+			{"Real-Time", "Follows every change in the scene. Needs a graphics card with ray tracing"},
+			{"Baked", "Uses the light from the last bake"}};
 		LightBounce mode = box->Mode;
 		if (m_Rows.Choice("Light", mode, modes, {.Standard = 0.0}))
 			Change({.IsChanged = true, .IsDone = true},
@@ -244,7 +245,7 @@ void SimpleLighting::DrawBounces()
 			{.Low = 0.25,
 				.High = 4,
 				.Unit = "m",
-				.Note = "Between two places where light is measured. Closer ones show finer shadows",
+				.Note = "The distance between two light probes. Smaller values show finer shadows",
 				.Standard = 1.0});
 		DrawBounceButtons(*m_Workspace, m_Of, [&](std::function<void()> run) { m_Later.push_back(std::move(run)); });
 	}
@@ -256,11 +257,11 @@ void SimpleLighting::DrawPicture()
 	const PostEffects* effects = Find<PostEffects>("PostEffects");
 	if (!effects)
 		return;
-	ImGui::PushID("Picture");
-	if (m_Rows.Section("Picture"))
+	ImGui::PushID("Image");
+	if (m_Rows.Section("Image"))
 	{
 		Number("Exposure", "Exposure", effects->Exposure, {.Low = -5, .High = 5, .Standard = 0.0});
-		Number("Glow", "Bloom", effects->Bloom, {.Low = 0, .High = 0.5, .Step = 0.005, .Standard = 0.04});
+		Number("Bloom", "Bloom", effects->Bloom, {.Low = 0, .High = 0.5, .Step = 0.005, .Standard = 0.04});
 	}
 	ImGui::PopID();
 }

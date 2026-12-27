@@ -473,7 +473,7 @@ TEST_CASE_FIXTURE(
 	Stay({0, 0, 0}, 3);
 	CHECK_EQ(All().size(), 1);
 	CHECK_EQ(CountGrounds(), 0);
-	CHECK(Shared().LastRemark.Text.find("Nothing can be done to \"Lost\": ") != std::string::npos);
+	CHECK(Shared().LastRemark.Text.find("\"Lost\" cannot be edited: ") != std::string::npos);
 	// While there is another one, that is worked on.
 	Run("Terrain.Create");
 	Shared().Select({});
@@ -537,7 +537,7 @@ TEST_CASE_FIXTURE(LandFixture, "Each tool has its key and does what it is called
 		for (int z = 11; z <= 19; z++)
 			span.Add(HeightAt(float(x), float(z)));
 	CHECK_GT(span.Highest - span.Lowest, 0.2f);
-	CHECK_EQ(LastStep(), "Roughen terrain");
+	CHECK_EQ(LastStep(), "Add noise to terrain");
 	Press(ImGuiKey_T);
 	CHECK(Tools().Tool() == Ui::TerrainToolId::Flatten);
 	Press(ImGuiKey_P);
@@ -608,7 +608,7 @@ TEST_CASE_FIXTURE(LandFixture, "A ramp is dragged from one end to the other and 
 	CHECK_GT(Tools().Lines(Seen()).size(), ring); // From where to where is seen before.
 	Button(false);
 	CHECK_EQ(StepsDone(), before + 1);
-	CHECK_EQ(LastStep(), "Ramp on terrain");
+	CHECK_EQ(LastStep(), "Add ramp to terrain");
 	CHECK_EQ(HeightAt(0, 0), doctest::Approx(4).epsilon(0.1));
 	CHECK_EQ(HeightAt(-10, 0), doctest::Approx(2).epsilon(0.1));
 
@@ -910,7 +910,7 @@ TEST_CASE_FIXTURE(LandFixture, "A ground from the Content Browser makes another 
 	CHECK(Ui::CanPlaceAsset(Shared(), ground));
 	Click("Outliner/Terrain", 1);
 	Rest();
-	CHECK_FALSE(Has("Make Its Own Ground")); // It has.
+	CHECK_FALSE(Has("Make Terrain Data Unique")); // It has.
 	Press(ImGuiKey_Escape);
 	Rest();
 
@@ -923,7 +923,7 @@ TEST_CASE_FIXTURE(LandFixture, "A ground from the Content Browser makes another 
 	const std::string name = Editor->Scene().NameOf(Editor->Scene().Find(All()[1]));
 	Click("Outliner/" + name, 1);
 	Rest();
-	Click("Make Its Own Ground");
+	Click("Make Terrain Data Unique");
 	Rest();
 	CHECK_FALSE(Of(All()[1]).Ground == ground);
 	CHECK(Of(All()[0]).Ground == ground);

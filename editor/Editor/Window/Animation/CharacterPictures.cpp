@@ -101,7 +101,7 @@ bool CharacterPictures::Prepare()
 	Result<std::unique_ptr<SceneRenderer>> renderer = SceneRenderer::Create(**card, session.Assets());
 	if (!renderer)
 	{
-		Log::Error("Animation", "There are no pictures of characters: {}", renderer.GetError().Describe());
+		Log::Error("Animation", "Character previews are not available: {}", renderer.GetError().Describe());
 		m_IsImpossible = true;
 		return false;
 	}

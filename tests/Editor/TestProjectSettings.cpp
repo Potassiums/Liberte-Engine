@@ -263,7 +263,7 @@ TEST_CASE_FIXTURE(SettingsWindow, "Where a key of a vector points, and how much 
 	CHECK_EQ(Action(1).Bindings[0].Scale, -1);
 	Write("##action 1 binding 0 scale", "0.5"); // It stays to the left.
 	CHECK_EQ(Action(1).Bindings[0].Scale, -0.5f);
-	Choose("##action 1 binding 1 way", "Sideways");
+	Choose("##action 1 binding 1 way", "Horizontal");
 	CHECK(Action(1).Bindings[1].Part == ActionPart::X);
 	Write("##action 1 binding 1 scale", "0.5");
 	CHECK_EQ(Action(1).Bindings[1].Scale, 0.5f);
@@ -383,11 +383,11 @@ TEST_CASE_FIXTURE(SettingsWindow, "Who can play together, and how bad the networ
 	Run("Play.Start", R"({"Paused": true})");
 	Click("##play modes");
 	Rest();
-	WriteAt(PlaceOf("##network Delay"), "150");
-	WriteAt(PlaceOf("##network Loss"), "20");
+	WriteAt(PlaceOf("##network Latency"), "150");
+	WriteAt(PlaceOf("##network Packet Loss"), "20");
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Delay, 150);
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.2));
-	WriteAt(PlaceOf("##network Loss"), "500");
+	WriteAt(PlaceOf("##network Packet Loss"), "500");
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.9)); // No more than that.
 }
 

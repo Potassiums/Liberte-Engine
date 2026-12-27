@@ -510,13 +510,15 @@ void BrowserPanel::DrawTop(Workspace& workspace)
 	if (NumberField(
 			"##tile size", size, {.Low = 48, .High = 256, .Step = 1, .IsWhole = true}, tools - Pixels(10) - Pixels(62)))
 		settings.TileSize = static_cast<float>(size);
-	Hint("How large the tiles are (Ctrl and the wheel)");
+	Hint("Thumbnail size (Ctrl + mouse wheel)");
 	ImGui::EndDisabled();
 	ImGui::SetCursorScreenPos({right - Pixels(56), at.y});
-	if (Button("##tiles", Icon::Tiles, {.IsOn = settings.HasTiles, .Width = Pixels(27), .IconSize = 14}, "Tiles"))
+	if (Button(
+			"##tiles", Icon::Tiles, {.IsOn = settings.HasTiles, .Width = Pixels(27), .IconSize = 14}, "Show as tiles"))
 		settings.HasTiles = true;
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##list", Icon::List, {.IsOn = !settings.HasTiles, .Width = Pixels(27), .IconSize = 14}, "A list"))
+	if (Button(
+			"##list", Icon::List, {.IsOn = !settings.HasTiles, .Width = Pixels(27), .IconSize = 14}, "Show as a list"))
 		settings.HasTiles = false;
 	ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y + FieldHeight() + Pixels(6)});
 	Go(to);
@@ -621,7 +623,7 @@ void BrowserPanel::DrawFilters(Workspace&)
 							 : count == 0 ? "Filters"
 										  : std::format("{} {}", count, count == 1 ? "filter" : "filters");
 	if (Button((name + "###filters").c_str(), Icon::Filter, {.IsOn = count > 0, .IsFlat = false, .Opens = true},
-			"Show only some kinds"))
+			"Filter by type"))
 		ImGui::OpenPopup("filters");
 	const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
 	std::map<std::string, size_t> kinds;
@@ -630,7 +632,7 @@ void BrowserPanel::DrawFilters(Workspace&)
 	if (BeginPopupMenu("filters", {low.x, high.y + Pixels(2)}))
 	{
 		ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
-		if (MenuItem("All Kinds", Icon::Layers, nullptr, m_Kinds.empty()))
+		if (MenuItem("All Types", Icon::Layers, nullptr, m_Kinds.empty()))
 			m_Kinds.clear();
 		ImGui::Separator();
 		for (const auto& [kind, many] : kinds)
@@ -644,14 +646,14 @@ void BrowserPanel::DrawFilters(Workspace&)
 	ImGui::SetCursorScreenPos({high.x + Pixels(6), low.y});
 	if (Button("##favourites", Icon::Star,
 			{.IsOn = m_HasOnlyFavorites, .Width = Pixels(27), .IconColor = m_HasOnlyFavorites ? s_Colors.Warning : 0},
-			"Only favourites, from everywhere"))
+			"Show only favourites, from all folders"))
 	{
 		m_HasOnlyFavorites = !m_HasOnlyFavorites;
 		m_HasOnlyRecent = false;
 	}
 	ImGui::SameLine(0, Pixels(2));
 	if (Button("##recent", Icon::Clock, {.IsOn = m_HasOnlyRecent, .Width = Pixels(27)},
-			"Only what was used lately, from everywhere"))
+			"Show only recently used files, from all folders"))
 	{
 		m_HasOnlyRecent = !m_HasOnlyRecent;
 		m_HasOnlyFavorites = false;
@@ -666,7 +668,7 @@ void BrowserPanel::DrawFilters(Workspace&)
 		if (ImGui::GetCursorScreenPos().x + TextWidth(WordsOf(kind)) + Pixels(48) > right)
 			break;
 		if (Button((WordsOf(kind) + "##chip").c_str(), IconOfAsset(kind),
-				{.IsFlat = false, .IconSize = 14, .IconColor = ColorOfAsset(kind)}, "Take this filter off"))
+				{.IsFlat = false, .IconSize = 14, .IconColor = ColorOfAsset(kind)}, "Remove this filter"))
 			off = kind;
 	}
 	m_Kinds.erase(off);
@@ -682,7 +684,7 @@ void BrowserPanel::DrawFacts(const Workspace& workspace, const File& file) const
 		text += "\n" + file.Path;
 	if (file.Inside >= 0)
 		text += std::format(
-			"\n{} parts; a double click shows them", m_Folders[static_cast<size_t>(file.Inside)].Files.size());
+			"\n{} parts. Double-click to show them", m_Folders[static_cast<size_t>(file.Inside)].Files.size());
 	if (entry && !entry->Problem.empty())
 		text += "\n" + entry->Problem;
 	Hint(text);
@@ -1018,7 +1020,7 @@ void BrowserPanel::DrawFoot(Workspace&, float left, float right, float y, float 
 	TextIn(list, {left, y}, {right - Pixels(96), y + height}, text, s_Colors.Dim);
 	ImGui::SetCursorScreenPos({right - Pixels(88), y});
 	if (Button(m_Order == Order::Name ? "Name###sort" : "Type###sort", m_IsDown ? Icon::Up : Icon::Down,
-			{.Width = Pixels(80), .IconSize = 11, .IconColor = s_Colors.Dim}, "How they are sorted"))
+			{.Width = Pixels(80), .IconSize = 11, .IconColor = s_Colors.Dim}, "Sort order"))
 		ImGui::OpenPopup("sort");
 	if (BeginContextMenu("sort"))
 	{
@@ -1027,9 +1029,9 @@ void BrowserPanel::DrawFoot(Workspace&, float left, float right, float y, float 
 		if (MenuItem("Type", Icon::None, nullptr, m_Order == Order::Kind))
 			m_Order = Order::Kind;
 		ImGui::Separator();
-		if (MenuItem("From A to Z", Icon::None, nullptr, !m_IsDown))
+		if (MenuItem("A to Z", Icon::None, nullptr, !m_IsDown))
 			m_IsDown = false;
-		if (MenuItem("From Z to A", Icon::None, nullptr, m_IsDown))
+		if (MenuItem("Z to A", Icon::None, nullptr, m_IsDown))
 			m_IsDown = true;
 		EndPopupMenu();
 	}
@@ -1078,15 +1080,14 @@ void BrowserPanel::Draw(Workspace& workspace)
 	{
 		const bool isFiltered = m_Search.find_first_not_of(' ') != std::string::npos || !m_Kinds.empty();
 		if (isFiltered)
-			EmptyNote(Icon::Search, "Nothing fits", "Try fewer letters, or all kinds");
+			EmptyNote(Icon::Search, "No matches", "Try a shorter search, or all types");
 		else if (m_HasOnlyFavorites || m_HasOnlyRecent)
 			EmptyNote(m_HasOnlyFavorites ? Icon::Star : Icon::Clock,
-				m_HasOnlyFavorites ? "No favourites yet" : "Nothing was used yet");
+				m_HasOnlyFavorites ? "No favourites yet" : "Nothing used recently");
 		else if (m_Folders[static_cast<size_t>(m_Here)].IsProject)
-			EmptyNote(Icon::Folder, "Nothing in this folder",
-				"Drop files here to bring them into the project, or right-click");
+			EmptyNote(Icon::Folder, "This folder is empty", "Drop files here to import them, or right-click");
 		else
-			EmptyNote(Icon::Folder, "Nothing in this folder");
+			EmptyNote(Icon::Folder, "This folder is empty");
 		ReadKeys(workspace, 1);
 	}
 	else if (settings.HasTiles)

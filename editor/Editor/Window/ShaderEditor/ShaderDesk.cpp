@@ -310,8 +310,8 @@ bool ShaderDesk::MakeFiles(const std::string& label)
 		!isNew && !isOwn && (entity == Entity::None || !scene.Has<MeshRenderer>(entity)))
 	{
 		m_Workspace.Say(
-			std::format("{} cannot be changed, because it is no file of its own. Select an entity that has it, "
-						"and it gets a copy",
+			std::format(
+				"{} cannot be edited, because it has no file of its own. Select an item that uses it to edit a copy",
 				name),
 			LogLevel::Warning);
 		return false;
@@ -338,7 +338,7 @@ bool ShaderDesk::MakeFiles(const std::string& label)
 		return false;
 	if (isNew)
 	{
-		m_Workspace.Say(std::format("{} was made in {}", m_Workspace.Edited.Assets().Find(material)->Name, folder));
+		m_Workspace.Say(std::format("{} was created in {}", m_Workspace.Edited.Assets().Find(material)->Name, folder));
 		m_Materials = {material};
 	}
 	else if (!isOwn)
@@ -511,7 +511,7 @@ void ShaderDesk::Paste(vec2 position)
 		std::erase_if(read->Nodes, [](const ShaderNode& node) { return node.Kind == ShaderNodeKind::Output; });
 	if (!read || read->Nodes.empty())
 	{
-		m_Workspace.Say("There are no nodes in the clipboard", LogLevel::Warning);
+		m_Workspace.Say("There are no nodes on the clipboard", LogLevel::Warning);
 		return;
 	}
 	vec2 low(std::numeric_limits<float>::max());
@@ -572,7 +572,7 @@ bool ShaderDesk::Connect(const NodeEnd& output, const NodeEnd& input, const std:
 	if (!Graph.Connect({output.Node, SocketOf(output).Name, input.Node, socket.Name}))
 	{
 		TakeBack();
-		m_Workspace.Say("That wire would go round in a circle", LogLevel::Warning);
+		m_Workspace.Say("That wire would create a loop", LogLevel::Warning);
 		return false;
 	}
 	return Commit(std::format("Connect {}: {}", TitleOf(*Graph.Find(input.Node)), socket.Title));

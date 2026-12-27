@@ -347,7 +347,7 @@ TEST_CASE_FIXTURE(PanelFixture, "Parameters are made, renamed and deleted in the
 	CHECK_EQ(Steps(), before);
 	Click("parameter Speed", 1);
 	Rest();
-	Click("Make This the Start Value");
+	Click("Set as Start Value");
 	Rest();
 	CHECK_EQ(Graph().FindParameter("Speed")->Start, 2.5f);
 }
@@ -409,7 +409,7 @@ TEST_CASE_FIXTURE(PanelFixture, "A Two Bone IK is given its start bone and a rot
 	CHECK_EQ(Steps(), made);
 	Click("parameter " + name, 1);
 	Rest();
-	Click("Make This the Start Value");
+	Click("Set as Start Value");
 	Rest();
 	CHECK(isTurned(Graph().FindParameter(name)->StartQuat, {10, 200, 30}));
 
@@ -544,7 +544,7 @@ TEST_CASE_FIXTURE(PanelFixture, "A Look At is given its joint, its axes and a ta
 	CHECK_EQ(Steps(), made);
 	Click("parameter " + name, 1);
 	Rest();
-	Click("Make This the Start Value");
+	Click("Set as Start Value");
 	Rest();
 	CHECK_EQ(Graph().FindParameter(name)->StartVec3, vec3(3, 1.5f, 0));
 
@@ -906,7 +906,7 @@ TEST_CASE_FIXTURE(PanelFixture, "A model's clip that a graph plays gets its own 
 			made = entry->Id.ToText();
 	REQUIRE_FALSE(made.empty());
 	CHECK_EQ(count(made), 1);
-	CHECK_NE(Shared().LastRemark.Text.find("plays it"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find("assigned to"), std::string::npos);
 	Run("Edit.Undo");
 	Rest();
 	CHECK_EQ(count(walk), 1);
@@ -919,8 +919,8 @@ TEST_CASE_FIXTURE(PanelFixture, "A model's clip that a graph plays gets its own 
 	Press(ImGuiKey_A);
 	Press(ImGuiKey_Delete);
 	Rest();
-	CHECK_NE(Shared().LastRemark.Text.find("is a file of the project now"), std::string::npos);
-	CHECK_EQ(Shared().LastRemark.Text.find("plays it"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find("has been saved to the project"), std::string::npos);
+	CHECK_EQ(Shared().LastRemark.Text.find("assigned to"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(PanelFixture, "A graph does not get a clip again whose file is gone")
@@ -945,7 +945,7 @@ TEST_CASE_FIXTURE(PanelFixture, "A graph does not get a clip again whose file is
 	Rest();
 	Run("File.Delete", R"({"Paths": ["Animations/Walk.animation"]})");
 	Rest();
-	CHECK_NE(FailureOf("Edit.Redo").find("deleted since"), std::string::npos);
+	CHECK_NE(FailureOf("Edit.Redo").find("has been deleted"), std::string::npos);
 	CHECK_EQ(count(Hero.Clips["Walk"]), 1);
 }
 
@@ -955,8 +955,8 @@ TEST_SUITE_BEGIN("StatesPanel");
 
 TEST_CASE_FIXTURE(StatesFixture, "The State Machine shows the states and goes through them")
 {
-	for (const char* name : {"Entry", "Any state", "Stand", "Move", "Greet", "arrow Stand > Move", "arrow Move > Stand",
-			 "arrow Any state > Greet", "arrow Greet > Stand"})
+	for (const char* name : {"Entry", "Any State", "Stand", "Move", "Greet", "arrow Stand > Move", "arrow Move > Stand",
+			 "arrow Any State > Greet", "arrow Greet > Stand"})
 	{
 		INFO(name);
 		CHECK(Has(name));
@@ -974,7 +974,7 @@ TEST_CASE_FIXTURE(StatesFixture, "The State Machine shows the states and goes th
 	const size_t before = Steps();
 	Click("Stand", 1);
 	Rest();
-	Click("Go to This State Now");
+	Click("Go to This State");
 	for (int i = 0; i < 20; i++)
 		Step();
 	CHECK_FALSE(Has("share of Greet"));
@@ -1011,7 +1011,7 @@ TEST_CASE_FIXTURE(StatesFixture, "A double click makes a state, and its name is 
 	Rest();
 	CHECK_FALSE(FindState(Graph(), "Fall"));
 	CHECK_EQ(Graph().States.size(), 4);
-	CHECK_NE(Said().find("There is a state Stand already"), std::string::npos);
+	CHECK_NE(Said().find("There is already a state named Stand"), std::string::npos);
 	CHECK_EQ(Graph().FindState(20)->Name, "Stand");
 }
 
@@ -1039,7 +1039,7 @@ TEST_CASE_FIXTURE(StatesFixture, "Arrows are drawn from edge to state, and given
 	Click("Linear");
 	Rest();
 	CHECK_EQ(Graph().FindTransition(made)->Curve, TransitionCurve::Linear);
-	Click("The End");
+	Click("Clip End");
 	Rest();
 	CHECK_EQ(Graph().FindTransition(made)->Wait, TransitionWait::Finished);
 	Click("transition off");
@@ -1082,10 +1082,10 @@ TEST_CASE_FIXTURE(StatesFixture, "Entry says where it begins, and arrows are led
 	Drag(PlaceOf("edge of Entry"), PlaceOf("Move"));
 	Rest();
 	CHECK_EQ(Graph().Find(10)->First, 21);
-	CHECK_EQ(LastStep(), "Begin in Move");
+	CHECK_EQ(LastStep(), "Start in Move");
 
 	const size_t before = Steps();
-	Drag(PlaceOf("head of Any state > Greet"), PlaceOf("Move"));
+	Drag(PlaceOf("head of Any State > Greet"), PlaceOf("Move"));
 	Rest();
 	CHECK_EQ(Graph().FindTransition(32)->To, 21);
 	CHECK_EQ(Graph().FindTransition(32)->Condition, "Wave");
@@ -1093,7 +1093,7 @@ TEST_CASE_FIXTURE(StatesFixture, "Entry says where it begins, and arrows are led
 
 	Drag(PlaceOf("edge of Move"), PlaceOf("Entry"));
 	Rest();
-	CHECK_EQ(Said(), "Nothing leads to Entry");
+	CHECK_EQ(Said(), "A transition cannot lead to Entry");
 	CHECK_EQ(Steps(), before + 1);
 }
 
@@ -1101,13 +1101,13 @@ TEST_CASE_FIXTURE(StatesFixture, "The menus of states and arrows")
 {
 	Click("Greet", 1);
 	Rest();
-	Click("Begin Here");
+	Click("Set as Start State");
 	Rest();
 	CHECK_EQ(Graph().Find(10)->First, 22);
 
 	Click("arrow Stand > Move", 1);
 	Rest();
-	Click("Turn It Round");
+	Click("Reverse");
 	Rest();
 	CHECK_EQ(Graph().FindTransition(30)->From, 21);
 	CHECK_EQ(Graph().FindTransition(30)->To, 20);
@@ -1177,8 +1177,8 @@ TEST_CASE_FIXTURE(StatesFixture, "A parameter may be called like a menu beside i
 	Click("condition names");
 	Rest();
 	// The menu stands above the next one. The fixture sees to it that it is not one with the parameter.
-	const ImVec2 join = PlaceOf("Join");
-	MoveTo({join.x, 2 * join.y - PlaceOf("Work Out").y});
+	const ImVec2 join = PlaceOf("Combine");
+	MoveTo({join.x, 2 * join.y - PlaceOf("Calculate").y});
 	Rest();
 	Click("Compare###use Compare");
 	Rest();
@@ -1212,7 +1212,7 @@ TEST_CASE_FIXTURE(StatesFixture, "Clips and parameters are dropped where they be
 	}
 	ClickAt(OnCanvas(0.55f, 0.92f), 1);
 	Rest();
-	Click("New State from a Clip...");
+	Click("New State from Clip...");
 	Rest();
 	Click("Walk###clip " + Hero.Clips["Walk"]);
 	Rest();

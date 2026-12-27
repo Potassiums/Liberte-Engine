@@ -149,7 +149,7 @@ public:
 	{
 		const Sheet* on = DrawsOn();
 		if (on && on->IsEdgeOn(work))
-			DrawRemark(work, list, "The plane it is drawn on is seen from its edge here. Turn the view to go on");
+			DrawRemark(work, list, "The drawing plane is seen edge-on from here. Rotate the view to continue");
 		else if (!m_Remark.empty())
 			DrawRemark(work, list, m_Remark);
 	}

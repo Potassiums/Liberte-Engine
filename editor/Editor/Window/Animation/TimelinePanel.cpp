@@ -77,7 +77,7 @@ bool TimelinePanel::Undo()
 	if (!m_LooseBefore.empty())
 		m_LooseBefore.pop_back();
 	m_IsNumberDragged = false;
-	m_Workspace.Say("Undone: a value that no key held");
+	m_Workspace.Say("Undone: change without a key");
 	return true;
 }
 
@@ -91,7 +91,7 @@ void TimelinePanel::Seek(float frame)
 		return;
 	ForgetLoose();
 	if (!m_IsPlaying)
-		m_Workspace.Say("The loose pose is gone: no key was set for it");
+		m_Workspace.Say("The changed pose was discarded, because no key was set for it");
 }
 
 void TimelinePanel::StopAt(float frame)
@@ -331,7 +331,7 @@ void TimelinePanel::DrawEmpty(ImVec2 size)
 		EmptyNote(Icon::Warning, std::format("{} cannot be shown", m_Desk.NameOfCharacter()).c_str(),
 			m_Desk.WhyNoBones().c_str());
 	else // With one there is an empty clip.
-		EmptyNote(Icon::Person, "No character is selected",
+		EmptyNote(Icon::Person, "No character selected",
 			"Click one in the viewport, or a model with a skeleton or an animation in the Content Browser");
 	ImGui::EndChild();
 }
@@ -392,7 +392,7 @@ void TimelinePanel::DrawHeader()
 
 	if (HasRoomForClips(wide))
 	{
-		if (button("##clip list", Icon::List, "Show the clips", nullptr, {.IsOn = settings.Clips, .IsQuiet = true}))
+		if (button("##clip list", Icon::List, "Show the clip list", nullptr, {.IsOn = settings.Clips, .IsQuiet = true}))
 			settings.Clips = !settings.Clips;
 		x += Pixels(2);
 	}
@@ -402,11 +402,11 @@ void TimelinePanel::DrawHeader()
 	const bool hasClip = m_Desk.HasClip();
 	ImGui::BeginDisabled(!hasClip);
 	x = middle;
-	if (buttons > 6 && button("##to start", Icon::ToStart, "To the start", "Shift+Left"))
+	if (buttons > 6 && button("##to start", Icon::ToStart, "Go to the start", "Shift+Left"))
 		StopAt(m_Start);
-	if (buttons > 4 && button("##previous key", Icon::KeyBack, "To the key before", "Down"))
+	if (buttons > 4 && button("##previous key", Icon::KeyBack, "Previous key", "Down"))
 		ToNextKey(false);
-	if (button("##frame back", Icon::FrameBack, "A frame back", "Left"))
+	if (button("##frame back", Icon::FrameBack, "Previous frame", "Left"))
 		StopAt(std::ceil(m_Frame - 0.01f) - 1);
 	const bool goesBack = m_IsPlaying && !m_IsForward, goesOn = m_IsPlaying && m_IsForward;
 	if (button("##play backwards", goesBack ? Icon::Pause : Icon::PlayBack, goesBack ? "Pause" : "Play backwards",
@@ -414,11 +414,11 @@ void TimelinePanel::DrawHeader()
 		goesBack ? Halt() : Start(false);
 	if (button("##play clip", goesOn ? Icon::Pause : Icon::Play, goesOn ? "Pause" : "Play", "Space", {.IsOn = goesOn}))
 		goesOn ? Halt() : Start(true);
-	if (button("##frame on", Icon::FrameOn, "A frame on", "Right"))
+	if (button("##frame on", Icon::FrameOn, "Next frame", "Right"))
 		StopAt(std::floor(m_Frame + 0.01f) + 1);
-	if (buttons > 4 && button("##next key", Icon::KeyOn, "To the next key", "Up"))
+	if (buttons > 4 && button("##next key", Icon::KeyOn, "Next key", "Up"))
 		ToNextKey(true);
-	if (buttons > 6 && button("##to end", Icon::ToEnd, "To the end", "Shift+Right"))
+	if (buttons > 6 && button("##to end", Icon::ToEnd, "Go to the end", "Shift+Right"))
 		StopAt(m_End);
 
 	x = right;
@@ -440,7 +440,7 @@ void TimelinePanel::DrawHeader()
 	{
 		const double shown =
 			m_IsPlaying ? std::floor(double(m_Frame) + 0.001) : std::round(double(m_Frame) * 100) / 100;
-		if (const auto to = field("##frame", "Frame", frame, shown, 0, double(length), "The frame that is shown"))
+		if (const auto to = field("##frame", "Frame", frame, shown, 0, double(length), "Current frame"))
 			StopAt(*to);
 		x += gap;
 	}
@@ -448,28 +448,28 @@ void TimelinePanel::DrawHeader()
 	{
 		const float word = TextWidth("Range") + Pixels(6), half = std::floor((ends - word - Pixels(3)) / 2);
 		if (const auto to = field("##range start", "Range", word + half, double(m_Start), 0, double(m_End - 1),
-				"The first frame that is played"))
+				"First frame of the playback range"))
 		{
 			m_Start = std::clamp(*to, 0.0f, std::max(0.0f, m_End - 1));
 			ShowRange();
 		}
 		x += Pixels(3);
 		if (const auto to = field("##range end", "", half, double(m_End), double(m_Start + 1), double(length),
-				"The last frame that is played"))
+				"Last frame of the playback range"))
 		{
 			m_End = std::clamp(*to, std::min(m_Start + 1, length), length);
 			ShowRange();
 		}
 		x += gap;
 	}
-	if (hasLoop && button("##loop", Icon::Loop, "Round and round", nullptr, {.IsOn = m_Loops}))
+	if (hasLoop && button("##loop", Icon::Loop, "Loop", nullptr, {.IsOn = m_Loops}))
 		m_Loops = !m_Loops;
 	if (hasSpeed)
 	{
 		ImGui::SetCursorScreenPos({x, y});
 		NumberField("##clip speed", m_Speed, {.Low = 0.05, .High = 4, .Step = 0.02, .HasBar = false, .Unit = "x"},
 			speed - Pixels(2));
-		Hint("How fast it is played here. Right-click: 1");
+		Hint("Playback speed. Right-click: back to 1");
 		if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
 			m_Speed = 1;
 		x += speed;
@@ -478,19 +478,18 @@ void TimelinePanel::DrawHeader()
 		x += gap;
 	if (hasKeys)
 	{
-		if (button("##set key", Icon::Key, "Set a key here, for all that moves already or was changed", "I",
+		if (button("##set key", Icon::Key, "Set a key here for everything that is animated or was changed", "I",
 				{.Corners = ImDrawFlags_RoundLeft}))
 			SetKeys(Insert::Moving);
 		x -= Pixels(1);
 		const ImVec2 below(x - each, y + FieldHeight() + Pixels(2));
-		if (button("##key menu", Icon::Down, "What to set a key for", "K",
+		if (button("##key menu", Icon::Down, "Choose what to key", "K",
 				{.Width = Pixels(18), .IconSize = 10, .Corners = ImDrawFlags_RoundRight}))
 			Open(Menu::SetKey, below);
 		if (button("##auto key", Icon::Record,
-				m_HasAutoKeys
-					? "Automatic keys are on: each change of a number sets a key at this frame"
-					: "Automatic keys: while it is on, each change of a number sets a key at this frame.\nOff, "
-					  "a changed number is gone as soon as the frame changes",
+				m_HasAutoKeys ? "Auto Key is on: each changed value sets a key at this frame"
+							  : "Auto Key: each changed value sets a key at this frame.\nWhile it is off, a changed "
+								"value is lost when the frame changes",
 				nullptr, {.IsFlat = !m_HasAutoKeys, .IconColor = s_AutoKeyRed}))
 			m_HasAutoKeys = !m_HasAutoKeys;
 		if (m_HasAutoKeys)
@@ -498,7 +497,7 @@ void TimelinePanel::DrawHeader()
 		x += gap;
 	}
 	ImGui::EndDisabled();
-	if (button("##timeline side", Icon::Drawer, "Show the character and its numbers", nullptr,
+	if (button("##timeline side", Icon::Drawer, "Show the character and its values", nullptr,
 			{.IsOn = settings.Side, .IsQuiet = true}))
 		settings.Side = !settings.Side;
 	ImGui::SetCursorScreenPos({at.x, at.y + high});
@@ -528,7 +527,7 @@ void TimelinePanel::DrawClipName(float left, float right, float y)
 			m_Workspace.ShowAsset(clip);
 		if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
 			OpenMenuOf(clip);
-		Hint(std::format("{}\nClick: show it in the Content Browser", entry->Path));
+		Hint(std::format("{}\nClick to show it in the Content Browser", entry->Path));
 		x += width + Pixels(4);
 	}
 	const auto button = [&](const char* id, Icon icon, std::string_view hint, bool isEnabled = true, ImU32 color = 0)
@@ -540,7 +539,7 @@ void TimelinePanel::DrawClipName(float left, float right, float y)
 	};
 	const bool isLocked = m_Desk.IsLocked(clip);
 	if (button("##lock clip", isLocked ? Icon::Lock : Icon::LockOpen,
-			isLocked ? "Unlock the clip" : "Lock the clip, so that nothing changes it", true,
+			isLocked ? "Unlock the clip" : "Lock the clip to protect it from changes", true,
 			isLocked ? 0 : s_Colors.Dim))
 		m_Desk.SetLocked(clip, !isLocked);
 	if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
@@ -575,7 +574,7 @@ void TimelinePanel::DrawClips(ImVec2 size)
 	ImGui::SetCursorScreenPos({at.x + size.x - Pixels(5) - each, at.y + Pixels(5)});
 	if (Button("##new clip", Icon::Plus,
 			{.IsEnabled = m_Workspace.IsEditing() && m_Desk.Bones() != nullptr, .Width = each - Pixels(1)},
-			"A new clip for this character, in the folder Animations"))
+			"New clip for this character, in the Animations folder"))
 		m_Desk.Create();
 
 	const float top = at.y + Pixels(10) + FieldHeight(), high = Pixels(25);
@@ -604,7 +603,7 @@ void TimelinePanel::DrawClips(ImVec2 size)
 		if (lines.empty())
 		{
 			ImGui::SetCursorPos({Pixels(10), Pixels(6)});
-			ImGui::TextDisabled(groups.empty() ? "There is no clip yet" : "No clip is called that");
+			ImGui::TextDisabled(groups.empty() ? "No clips yet" : "No matching clips");
 		}
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(lines.size()), high);
@@ -664,7 +663,7 @@ void TimelinePanel::DrawClipRow(const AnimationDesk::Listed& clip)
 		m_Desk.SetLocked(clip.Asset, !isLocked);
 	ImGui::EndDisabled();
 	NameItem(ImGui::GetItemID(), ("lock clip " + clip.Name).c_str());
-	Hint(isLocked ? "Unlock it" : "Lock it");
+	Hint(isLocked ? "Unlock" : "Lock");
 	if (isLocked || isHot)
 		DrawIcon(list, isLocked ? Icon::Lock : Icon::LockOpen,
 			{end.x - lock + Pixels(3), low.y + std::floor((high - Pixels(13)) / 2)}, Pixels(13),

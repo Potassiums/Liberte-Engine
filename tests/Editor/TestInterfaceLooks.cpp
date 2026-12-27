@@ -441,17 +441,17 @@ TEST_CASE_FIXTURE(LookFixture, "Each press of the anchors and of what puts thing
 TEST_CASE_FIXTURE(LookFixture, "Tools that are alike share a button, which shows the one that was used last")
 {
 	CHECK(Has("Interface/##tool Panel"));
-	CHECK_FALSE(Has("Interface/##tool Picture"));
+	CHECK_FALSE(Has("Interface/##tool Image"));
 	Click("Interface/##more Panel");
 	Rest();
-	Click("Picture");
+	Click("Image");
 	Rest();
-	CHECK(Has("Interface/##tool Picture"));
+	CHECK(Has("Interface/##tool Image"));
 	CHECK_FALSE(Has("Interface/##tool Panel"));
 	Drag(At(20, 30), At(120, 90));
 	Rest();
-	CHECK_EQ(Tree(), "Canvas(Picture)");
-	CHECK(Has("Interface/##tool Picture"));
+	CHECK_EQ(Tree(), "Canvas(Image)");
+	CHECK(Has("Interface/##tool Image"));
 	Click("Interface/##more Row");
 	Rest();
 	Click("Column");
@@ -476,7 +476,7 @@ TEST_CASE_FIXTURE(LookFixture, "The Button is one of the tools that share theirs
 
 	Click("Interface/##more Panel");
 	Rest();
-	for (const char* name : {"Panel", "Picture", "Button", "Bar", "Box"})
+	for (const char* name : {"Panel", "Image", "Button", "Bar", "Box"})
 	{
 		CAPTURE(name);
 		CHECK(IsInMenu(name));

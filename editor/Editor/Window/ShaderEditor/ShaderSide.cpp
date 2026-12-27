@@ -80,9 +80,10 @@ float ShaderPanel::DrawPreview(ImVec2 low, ImVec2 size)
 		Body On;
 		const char* Hint;
 	};
-	for (const Choice& choice : {Choice{"##on sphere", Icon::Sphere, Body::Sphere, "On a sphere"},
-			 {"##on cube", Icon::Cube, Body::Cube, "On a cube"}, {"##on plane", Icon::Plane, Body::Plane, "On a plane"},
-			 {"##on model", Icon::Mesh, Body::Model, "On the entity's own mesh"}})
+	for (const Choice& choice : {Choice{"##on sphere", Icon::Sphere, Body::Sphere, "Preview on a sphere"},
+			 {"##on cube", Icon::Cube, Body::Cube, "Preview on a cube"},
+			 {"##on plane", Icon::Plane, Body::Plane, "Preview on a plane"},
+			 {"##on model", Icon::Mesh, Body::Model, "Preview on the item's own mesh"}})
 	{
 		if (button(x - column, below, choice.Id, choice.Look, m_Look.On == choice.On, false, choice.Hint,
 				choice.On != Body::Model || renderer))
@@ -90,10 +91,9 @@ float ShaderPanel::DrawPreview(ImVec2 low, ImVec2 size)
 		below += Pixels(29);
 	}
 	const float lights = x + side + column - each;
-	if (button(lights, y, "##main light", Icon::Sun, m_Look.HasMainLight, true, "The main light"))
+	if (button(lights, y, "##main light", Icon::Sun, m_Look.HasMainLight, true, "Main light"))
 		m_Look.HasMainLight = !m_Look.HasMainLight;
-	if (button(
-			lights, y + Pixels(29), "##side light", Icon::Light, m_Look.HasSideLight, true, "The light from the side"))
+	if (button(lights, y + Pixels(29), "##side light", Icon::Light, m_Look.HasSideLight, true, "Side light"))
 		m_Look.HasSideLight = !m_Look.HasSideLight;
 
 	ImGui::SetCursorScreenPos({x, y});
@@ -165,7 +165,7 @@ void ShaderPanel::DrawParameters()
 	ImGui::SetCursorScreenPos({at.x + Pixels(8), at.y + Pixels(4)});
 	ImGui::PushTextWrapPos(width - Pixels(8));
 	ImGui::TextDisabled("%s",
-		ids.empty() ? "Value, Colour, Vector and Image Texture nodes are listed here." : "No parameter is called that");
+		ids.empty() ? "Value, Colour, Vector and Image Texture nodes are listed here." : "No matching parameters");
 	ImGui::PopTextWrapPos();
 }
 
@@ -187,7 +187,7 @@ void ShaderPanel::DrawParameter(ShaderNode& node, float width)
 	}
 	NameItem(ImGui::GetItemID(), ("parameter " + name).c_str());
 	const bool isHovered = ImGui::IsItemHovered();
-	Hint("Show its node");
+	Hint("Show this node");
 	const Icon icon = hasImage                             ? Icon::Texture
 					  : node.Kind == ShaderNodeKind::Color ? Icon::Drop
 					  : isVector                           ? Icon::Axes

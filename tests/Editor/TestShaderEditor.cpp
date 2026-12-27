@@ -697,7 +697,7 @@ TEST_CASE_FIXTURE(NodesFixture, "Nodes that belong to nothing any more are not c
 		MoveTo({at.x + float(i) * 5, at.y});
 	Button(false);
 	Rest();
-	CHECK(Shared().LastRemark.Text.find("cannot be changed") != std::string::npos);
+	CHECK(Shared().LastRemark.Text.find("cannot be edited") != std::string::npos);
 	CHECK(Log::LastNumber() == said + 1);
 	CHECK(Editor->GetHistory().Position() == steps);
 	CHECK_FALSE(std::filesystem::exists(Folder / "Courtyard/Materials"));

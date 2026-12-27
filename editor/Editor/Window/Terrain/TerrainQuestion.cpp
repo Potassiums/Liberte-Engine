@@ -18,14 +18,14 @@ namespace
 {
 
 constexpr TerrainActionText s_Texts[s_TerrainActionCount] = {
-	{"Import Heights...", Icon::Picture, "From a grey picture: PNG, or RAW of 16 bits", "Import heights", "Import",
+	{"Import Heights...", Icon::Picture, "From a greyscale image: PNG, or 16-bit RAW", "Import heights", "Import",
 		"Terrain.Import", "Import heights", true},
-	{"Generate...", Icon::Noise, "Hills everywhere", "Generate hills", "Generate", "Terrain.Generate",
-		"Generate terrain", true},
-	{"Resize...", Icon::Scale, "Land is added or cut off at its sides", "Resize the terrain", "Resize",
-		"Terrain.Resize", "Resize terrain", false},
-	{"Fill with Layer...", Icon::Bucket, "Wherever it is as steep and as high as you say", "Fill with a layer", "Fill",
-		"Terrain.FillLayer", "Fill with a layer", false},
+	{"Generate...", Icon::Noise, "Generates hills over the whole terrain", "Generate hills", "Generate",
+		"Terrain.Generate", "Generate terrain", true},
+	{"Resize...", Icon::Scale, "Adds or removes land at the edges", "Resize the terrain", "Resize", "Terrain.Resize",
+		"Resize terrain", false},
+	{"Fill with Layer...", Icon::Bucket, "Paints a layer wherever the slope and the height are in a range",
+		"Fill with a layer", "Fill", "Terrain.FillLayer", "Fill with a layer", false},
 	{"Smooth All...", Icon::Smooth, "", "Smooth the whole terrain", "Smooth", "Terrain.Smooth", "Smooth terrain",
 		false},
 	{"Flatten All...", Icon::Flatten, "", "Flatten the whole terrain", "Flatten", "Terrain.Level", "Flatten terrain",
@@ -129,7 +129,7 @@ void TerrainQuestion::DrawImport(Workspace& workspace)
 	{
 		ImGui::SameLine(0, Pixels(6));
 		if (Button("##choose file", Icon::Folder, {.IsFlat = false, .Width = side - Pixels(6)}, "Choose a file"))
-			if (const auto files = workspace.Dialogs.AskForFiles("The picture of the heights"); !files.empty())
+			if (const auto files = workspace.Dialogs.AskForFiles("The heightmap image"); !files.empty())
 				m_Form.File = PathToUtf8(files.front());
 	}
 	MeasureFile(workspace);
@@ -167,17 +167,16 @@ void TerrainQuestion::DrawRows(Workspace& workspace)
 	{
 		const bool isRaw = IsRaw();
 		begin(isRaw ? 7 : 5);
-		height("Lowest", m_Form.Lowest, standard.Lowest, "The height of what is black");
-		height("Highest", m_Form.Highest, standard.Highest, "The height of what is white");
+		height("Lowest", m_Form.Lowest, standard.Lowest, "The height of black pixels");
+		height("Highest", m_Form.Highest, standard.Highest, "The height of white pixels");
 		rows.Switch("Resize", m_Form.Resizes,
-			{.Note = "The terrain gets as many cells as the picture has pixels. Else the picture is stretched over it",
+			{.Note = "Gives the terrain one cell per pixel. Off: the image is stretched over the terrain",
 				.Standard = 1});
-		rows.Switch(
-			"Flip", m_Form.FlipsZ, {.Note = "What is at the top of the picture lies in the south", .Standard = 0});
+		rows.Switch("Flip", m_Form.FlipsZ, {.Note = "Puts the top of the image in the south", .Standard = 0});
 		if (isRaw)
 		{
 			rows.Whole("Width", m_Form.RawWidth,
-				{.Low = 0, .High = 100'000, .Unit = "px", .Note = "0: it is square", .Standard = 0});
+				{.Low = 0, .High = 100'000, .Unit = "px", .Note = "0: the image is square", .Standard = 0});
 			rows.Switch(
 				"Big-Endian", m_Form.IsBigEndian, {.Note = "The high byte of each number comes first", .Standard = 0});
 		}
@@ -190,24 +189,25 @@ void TerrainQuestion::DrawRows(Workspace& workspace)
 	case TerrainAction::Generate:
 		begin(6);
 		rows.Whole("Seed", m_Form.Seed,
-			{.Low = 0, .High = 1'000'000, .Note = "Another number, other hills", .Standard = standard.Seed});
+			{.Low = 0, .High = 1'000'000, .Note = "Each number gives different hills", .Standard = standard.Seed});
 		rows.Number("Height", m_Form.Height,
 			{.Low = 0,
 				.High = Ground::Farthest,
 				.Step = 1,
 				.Unit = "m",
-				.Note = "From the deepest valley to the highest peak",
+				.Note = "The height from the deepest valley to the highest peak",
 				.Standard = standard.Height});
 		rows.Number("Scale", m_Form.Hills,
 			{.Low = 1,
 				.High = 100'000,
 				.Step = 1,
 				.Unit = "m",
-				.Note = "How wide the largest hills are",
+				.Note = "The width of the largest hills",
 				.Standard = standard.Hills});
-		share("Roughness", m_Form.Roughness, standard.Roughness, "How much there is of small bumps");
+		share("Roughness", m_Form.Roughness, standard.Roughness, "The amount of small bumps");
 		share("Ridges", m_Form.Ridges, standard.Ridges, "From round hills to sharp crests");
-		rows.Switch("Add", m_Form.Adds, {.Note = "To the heights that are there, not in their place", .Standard = 0});
+		rows.Switch(
+			"Add", m_Form.Adds, {.Note = "Adds to the current heights instead of replacing them", .Standard = 0});
 		break;
 	case TerrainAction::Resize:
 	{
@@ -218,7 +218,7 @@ void TerrainQuestion::DrawRows(Workspace& workspace)
 				{.Low = -Ground::MostBlocks,
 					.High = Ground::MostBlocks,
 					.Unit = unit.c_str(),
-					.Note = "Less than 0 cuts land off",
+					.Note = "Negative numbers remove land",
 					.Standard = 0});
 		const ivec2 more(m_Form.Blocks[0] + m_Form.Blocks[1], m_Form.Blocks[2] + m_Form.Blocks[3]);
 		rows.Reading("Terrain", SizeText(glm::max(m_Cells + more * Ground::BlockCells, ivec2(0)), m_Spacing));
@@ -247,9 +247,9 @@ void TerrainQuestion::DrawRows(Workspace& workspace)
 		rows.Number("Slope From", m_Form.SlopeFrom, from);
 		rows.Number("Slope To", m_Form.SlopeTo, to);
 		rows.Switch("By Height", m_Form.HasHeights, {.Standard = 0});
-		height("Height From", m_Form.HeightFrom, standard.HeightFrom, "In the world", m_Form.HasHeights);
-		height("Height To", m_Form.HeightTo, standard.HeightTo, "In the world", m_Form.HasHeights);
-		share("Strength", m_Form.Amount, standard.Amount, "How much of what is there it covers");
+		height("Height From", m_Form.HeightFrom, standard.HeightFrom, "World height", m_Form.HasHeights);
+		height("Height To", m_Form.HeightTo, standard.HeightTo, "World height", m_Form.HasHeights);
+		share("Strength", m_Form.Amount, standard.Amount, "How much it covers the other layers");
 		break;
 	}
 	case TerrainAction::Smooth:
@@ -258,13 +258,13 @@ void TerrainQuestion::DrawRows(Workspace& workspace)
 			{.Low = 0.1,
 				.High = 1'000,
 				.Unit = "m",
-				.Note = "Bumps narrower than this go",
+				.Note = "Smooths out bumps smaller than this",
 				.Standard = standard.Smoothing});
 		break;
 	default:
 		begin(1);
 		rows.Number("Height", m_Form.Level,
-			{.Low = -Ground::Farthest, .High = Ground::Farthest, .Unit = "m", .Note = "In the world"});
+			{.Low = -Ground::Farthest, .High = Ground::Farthest, .Unit = "m", .Note = "World height"});
 		break;
 	}
 	rows.End();

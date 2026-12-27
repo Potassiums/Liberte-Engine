@@ -38,7 +38,7 @@ TEST_CASE_FIXTURE(PageFixture, "A scene without a Canvas is empty paper, and a r
 
 	ClickAt(at, 1);
 	Rest();
-	Click("Canvas of Another Size");
+	Click("New Canvas with Size");
 	Rest();
 	Click("1280 x 720");
 	Rest();
@@ -184,7 +184,7 @@ TEST_CASE_FIXTURE(PageFixture, "The menu beside the magnet says at what one stop
 
 	DragBy("Interface/box Moved", 100, 0); // Its right edge comes to 477.
 	CHECK_EQ(PlaceNow(moved), "400 163 80 40");
-	choose("Canvas Edges and Middle");
+	choose("Canvas Edges and Centre");
 	DragBy("Interface/box Moved", -20, 0);
 	DragBy("Interface/box Moved", 17, 0);
 	CHECK_EQ(PlaceNow(moved), "397 163 80 40");
@@ -433,7 +433,7 @@ TEST_CASE_FIXTURE(PageFixture, "The menu selects what something lies in")
 	Rest();
 	ClickAt(PlaceOf("Interface/box Item"), 1);
 	Rest();
-	Click("Select What It Lies In");
+	Click("Select Parent");
 	Rest();
 	CHECK_EQ(Selected(), "Frame");
 }
@@ -476,7 +476,7 @@ TEST_CASE_FIXTURE(PageFixture, "A Box that lies at the top, as in a prefab, is w
 	Press(ImGuiMod_Ctrl | ImGuiKey_G); // Into what?
 	Rest();
 	CHECK_EQ(Tree(), "Bar(Item)");
-	CHECK_NE(Shared().LastRemark.Text.find("nothing to put"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find("cannot be wrapped"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(PageFixture, "With Esc a number is what it was, and the rest of the Box as well")
@@ -536,8 +536,8 @@ TEST_CASE_FIXTURE(PageFixture, "What is drawn in a row stands where one began")
 TEST_CASE_FIXTURE(PageFixture, "At any size of the paper things begin at whole units")
 {
 	MakeCanvas();
-	Zoom("Smaller");
-	Zoom("Smaller");
+	Zoom("Zoom Out");
+	Zoom("Zoom Out");
 	const ImVec2 title = PlaceOf("Interface/sheet Canvas");
 	Press(ImGuiKey_T);
 	ClickAt({title.x + 77, title.y + 77});
@@ -560,7 +560,7 @@ TEST_CASE_FIXTURE(PageFixture, "Beside a corner a click takes what lies there, a
 	CHECK_EQ(Selected(), "B");
 	ClickAt(At(120, 154), 1); // Its own corner.
 	Rest();
-	CHECK(Has("Put Into"));
+	CHECK(Has("Wrap In"));
 	Press(ImGuiKey_Escape);
 }
 
@@ -674,9 +674,9 @@ TEST_CASE_FIXTURE(PageFixture, "What is dropped while there is no Canvas gets on
 		LetGo(OnPaper());
 	};
 	drop("Heart");
-	CHECK_EQ(Tree(), "Canvas(Picture)");
+	CHECK_EQ(Tree(), "Canvas(Image)");
 	CHECK_EQ(Steps(), 1);
-	CHECK_EQ(Get<Box>(Named("Picture")).Size, vec2(20, 10));
+	CHECK_EQ(Get<Box>(Named("Image")).Size, vec2(20, 10));
 	drop("Life");
 	CHECK_EQ(Tree(), "Canvas(Life)");
 	CHECK_EQ(Steps(), 1);
@@ -1017,8 +1017,8 @@ TEST_CASE_FIXTURE(PageFixture, "Textures, fonts and prefabs are dropped onto a C
 	CHECK_EQ(Steps(), steps);
 
 	drop("Heart", {300, 200});
-	CHECK_EQ(Tree(), "Canvas(Life Picture)");
-	CHECK_EQ(PlaceNow(Named("Picture")), "290 195 20 10");
+	CHECK_EQ(Tree(), "Canvas(Life Image)");
+	CHECK_EQ(PlaceNow(Named("Image")), "290 195 20 10");
 	CHECK_EQ(Steps(), steps + 1);
 
 	const std::string words = Put("Text", "Words", {200, 20}, {100, 40});
@@ -1028,7 +1028,7 @@ TEST_CASE_FIXTURE(PageFixture, "Textures, fonts and prefabs are dropped onto a C
 
 	Run("Prefab.Create", SessionFixture::With(R"({"Entity": $1, "Path": "Life.prefab"})", {life}));
 	drop("Life", {300, 100});
-	CHECK_EQ(Tree(), "Canvas(Life Picture Words Life)");
+	CHECK_EQ(Tree(), "Canvas(Life Image Words Life)");
 	CHECK_EQ(PlaceNow(Named("Life")), "250 70 100 60");
 }
 

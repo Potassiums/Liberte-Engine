@@ -337,7 +337,7 @@ TEST_CASE_FIXTURE(SheetFixture, "Canvases are put into a folder, which moves all
 
 	ClickAt(PlaceOf("Interface/folder Menus"), 1);
 	Rest();
-	Click("Take Apart");
+	Click("Ungroup");
 	Rest();
 	CHECK_EQ(Tree(), "Canvas Other");
 	CHECK_EQ(CornerOf(Top), first + vec2(30, 20));
@@ -364,7 +364,7 @@ TEST_CASE_FIXTURE(SheetFixture, "A Canvas goes from folder to folder with its me
 	choose("Menus");
 	CHECK_EQ(Tree(), "Canvas Menus(Other)");
 	CHECK_EQ(PlaceOf("Interface/sheet Other").x, at.x);
-	choose("Out of the Folder");
+	choose("Move Out of Folder");
 	CHECK_EQ(Tree(), "Canvas Menus Other");
 	CHECK_EQ(PlaceOf("Interface/sheet Other").x, at.x);
 
@@ -399,7 +399,7 @@ TEST_CASE_FIXTURE(SheetFixture, "A folder is taken apart from the Details, and w
 	Pick({folder});
 	const ImVec2 at = PlaceOf("Interface/sheet Other");
 	const size_t steps = Steps();
-	Click("Details/Take Apart");
+	Click("Details/Ungroup");
 	Rest();
 	CHECK_EQ(Tree(), "Canvas Other");
 	CHECK_EQ(Selected(), "Canvas Other");

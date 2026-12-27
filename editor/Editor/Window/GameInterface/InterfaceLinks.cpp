@@ -333,7 +333,7 @@ std::optional<Canvas::Act> InterfacePanel::PressLinks()
 	}
 	if (m_Tool == Tool::Link && !m_Hot)
 	{
-		m_Workspace.Say("Begin on a button, or on a Canvas", LogLevel::Warning);
+		m_Workspace.Say("Start on a button or a Canvas", LogLevel::Warning);
 		return Act::None;
 	}
 	if (m_Tool == Tool::Link || m_IsHandleHot)
@@ -562,14 +562,14 @@ void InterfacePanel::DrawLinkHint() const
 	std::string words;
 	if (m_LinkToFill)
 		words = m_Hot ? std::format("{} opens {}", WordsOn(world, EntityOf(m_Hot)), nameOf(LinkOf(*m_LinkToFill)->To))
-					  : std::format("Click on what opens {}", nameOf(LinkOf(*m_LinkToFill)->To));
+					  : std::format("Click the item that opens {}", nameOf(LinkOf(*m_LinkToFill)->To));
 	else if (m_Pulling == Pulling::Link && m_HasPulled)
 		words = m_LinkTo ? "opens " + nameOf(m_LinkTo) : SpotForNew() ? "opens a new Canvas" : "";
 	else if (m_HotArrow && m_Act == Act::None)
 	{
 		const PlacedArrow& arrow = m_Arrows[*m_HotArrow];
 		words = arrow.By ? std::format("{} opens {}", arrow.Words, nameOf(arrow.To))
-						 : std::format("Choose what opens {}", nameOf(arrow.To));
+						 : std::format("Choose the item that opens {}", nameOf(arrow.To));
 	}
 	else if (m_IsHandleHot && m_Act == Act::None)
 		words = "Drag to the Canvas that it opens";
@@ -605,10 +605,10 @@ void InterfacePanel::DrawLinkMenu()
 		ImGui::EndDisabled();
 		if (isTaken)
 			Hint(std::format(
-				"It opens {} already", world.NameOf(world.Find(world.TryGet<Engine::Canvas>(from)->Links[*other].To))));
+				"It already opens {}", world.NameOf(world.Find(world.TryGet<Engine::Canvas>(from)->Links[*other].To))));
 		ImGui::PopID();
 	};
-	MenuHeading(std::format("A Click on This Opens {}", target).c_str());
+	MenuHeading(std::format("Item That Opens {}", target).c_str());
 	const std::vector<Entity> buttons = ButtonsOn(world, from);
 	for (const Entity button : buttons)
 		if (!isChosen)
@@ -619,7 +619,7 @@ void InterfacePanel::DrawLinkMenu()
 	for (const Entity one : world.InOrder(from))
 		if (m_Map->Find(one) && ClickedAt(world, one) == one && !world.Has<Engine::Button>(one))
 			others.push_back(one);
-	if (!others.empty() && BeginMenu("Something Else", Icon::Frame))
+	if (!others.empty() && BeginMenu("Other Items", Icon::Frame))
 	{
 		for (const Entity one : others)
 			if (!isChosen)
@@ -628,9 +628,9 @@ void InterfacePanel::DrawLinkMenu()
 			ImGui::CloseCurrentPopup();
 		EndMenu();
 	}
-	if (MenuItem("A New Button", Icon::Plus))
+	if (MenuItem("New Button", Icon::Plus))
 		return MakeButtonFor(ref);
-	if (MenuItem("Pick It on the Canvas", Icon::Select, nullptr, false, !buttons.empty() || !others.empty()))
+	if (MenuItem("Pick on Canvas", Icon::Select, nullptr, false, !buttons.empty() || !others.empty()))
 		m_LinkToFill = ref;
 	ImGui::Separator();
 	const auto opens = [&](const char* name, Icon icon, CanvasOpening how, const char* note)
@@ -639,10 +639,11 @@ void InterfacePanel::DrawLinkMenu()
 			ChangeLink(ref, "Opens", ToJson(how));
 		Hint(note);
 	};
-	opens("In Its Place", Icon::Screen, CanvasOpening::InItsPlace, "This Canvas is hidden meanwhile");
-	opens("On Top of It", Icon::Layers, CanvasOpening::OnTop, "This Canvas can still be seen behind it");
+	opens("Replace This Canvas", Icon::Screen, CanvasOpening::InItsPlace,
+		"This Canvas is hidden while the other one is open");
+	opens("Open as Overlay", Icon::Layers, CanvasOpening::OnTop, "This Canvas stays visible behind the other one");
 	ImGui::Separator();
-	if (MenuItem("Remove the Link", Icon::Trash, "Del"))
+	if (MenuItem("Remove Link", Icon::Trash, "Del"))
 		RemoveLink(ref);
 }
 
@@ -670,11 +671,11 @@ void InterfacePanel::DrawLinkTargets(EntityId from, EntityId by)
 	if (isAny)
 		ImGui::Separator();
 	const char* problem = WhyNoCanvas();
-	if (MenuItem("A New Canvas", Icon::Plus, nullptr, false, !problem))
+	if (MenuItem("New Canvas", Icon::Plus, nullptr, false, !problem))
 		return MakeLinkedCanvas(from, by, {});
 	if (problem)
 		Hint(problem);
-	if (now && MenuItem("Remove the Link", Icon::Trash))
+	if (now && MenuItem("Remove Link", Icon::Trash))
 		RemoveLink({from, *now});
 }
 

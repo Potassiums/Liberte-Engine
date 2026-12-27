@@ -144,7 +144,7 @@ void ParameterBox::Draw(ImVec2 at, float width, float most, bool& isOpen)
 			{
 				const ImVec2 low = ImGui::GetCursorScreenPos();
 				TextIn(ImGui::GetWindowDrawList(), {low.x + Pixels(10), low.y},
-					{low.x + inside, low.y + Pixels(s_RowHeight)}, "None yet: + makes one", s_Colors.Dim);
+					{low.x + inside, low.y + Pixels(s_RowHeight)}, "Click + to add one", s_Colors.Dim);
 			}
 			for (const GraphParameter& parameter : all)
 				DrawRow(parameter, inside);
@@ -160,7 +160,7 @@ void ParameterBox::DrawNewMenu(ImVec2 at, bool& isOpen)
 {
 	ImGui::SetCursorScreenPos(at);
 	if (Button("##new parameter", Icon::Plus,
-			{.IsEnabled = m_Workspace.IsEditing(), .Width = Pixels(24), .IconSize = 13}, "A new parameter"))
+			{.IsEnabled = m_Workspace.IsEditing(), .Width = Pixels(24), .IconSize = 13}, "New parameter"))
 		ImGui::OpenPopup("new parameter");
 	if (!BeginPopupMenu("new parameter", {at.x, at.y + FieldHeight() + Pixels(2)}))
 		return;
@@ -174,11 +174,11 @@ void ParameterBox::DrawNewMenu(ImVec2 at, bool& isOpen)
 		if (const std::string made = m_Desk.AddParameter(kind, name); !made.empty())
 			Rename(made);
 	};
-	add("Number", ParameterKind::Number, "How fast it walks, how far it is turned");
+	add("Number", ParameterKind::Number, "A speed or an angle");
 	add("Switch", ParameterKind::Switch, "On or off: aiming, crouching");
 	add("Trigger", ParameterKind::Trigger, "On for one moment: a jump, a shot");
-	add("Vec3", ParameterKind::Vec3, "Three numbers: a place in the world that a Look At points a joint at");
-	add("Quat", ParameterKind::Quat, "A rotation: how a Two Bone IK turns a foot or a hand in the world");
+	add("Vec3", ParameterKind::Vec3, "Three numbers: a position in the world, such as the target of a Look At");
+	add("Quat", ParameterKind::Quat, "A rotation, such as that of a foot or a hand of a Two Bone IK");
 	EndPopupMenu();
 }
 
@@ -250,10 +250,10 @@ void ParameterBox::DrawName(const GraphParameter& parameter, ImVec2 at, float wi
 		ImGui::EndDragDropSource();
 	}
 	else
-		Hint(std::format("{}\n{}\nDrag it onto {}. Right-click: more", parameter.Name,
+		Hint(std::format("{}\n{}\nDrag it onto {}. Right-click for more", parameter.Name,
 			parameter.Kind == ParameterKind::Number   ? "A number"
 			: parameter.Kind == ParameterKind::Switch ? "On or off"
-			: parameter.Kind == ParameterKind::Vec3   ? "Three numbers, as a place in the world"
+			: parameter.Kind == ParameterKind::Vec3   ? "Three numbers, such as a position in the world"
 			: parameter.Kind == ParameterKind::Quat   ? "A rotation, in degrees around X, Y and Z"
 													  : "On for one moment",
 			m_DropNote));
@@ -271,27 +271,27 @@ void ParameterBox::DrawMenu(const GraphParameter& parameter)
 	{
 		const vec3 three = m_Desk.Vec3Of(parameter);
 		const bool isOther = three != parameter.StartVec3;
-		if (MenuItem("Make This the Start Value", Icon::ToStart, nullptr, false, canEdit && isOther))
+		if (MenuItem("Set as Start Value", Icon::ToStart, nullptr, false, canEdit && isOther))
 			m_Desk.SetParameter(
 				parameter.Name, Json::MakeObject({{"StartVec3", ToJson(three)}}), "Start value of " + parameter.Name);
-		if (MenuItem("Back to the Start Value", Icon::Reset, nullptr, false, isOther))
+		if (MenuItem("Reset to Start Value", Icon::Reset, nullptr, false, isOther))
 			m_Desk.SetVec3(parameter, parameter.StartVec3);
 	}
 	else if (parameter.Kind == ParameterKind::Quat)
 	{
 		const quat turn = m_Desk.QuatOf(parameter);
 		const bool isOther = turn != parameter.StartQuat;
-		if (MenuItem("Make This the Start Value", Icon::ToStart, nullptr, false, canEdit && isOther))
+		if (MenuItem("Set as Start Value", Icon::ToStart, nullptr, false, canEdit && isOther))
 			m_Desk.SetParameter(
 				parameter.Name, Json::MakeObject({{"StartQuat", ToJson(turn)}}), "Start value of " + parameter.Name);
-		if (MenuItem("Back to the Start Value", Icon::Reset, nullptr, false, isOther))
+		if (MenuItem("Reset to Start Value", Icon::Reset, nullptr, false, isOther))
 			m_Desk.SetQuat(parameter, parameter.StartQuat);
 	}
 	else if (parameter.Kind != ParameterKind::Trigger)
 	{
-		if (MenuItem("Make This the Start Value", Icon::ToStart, nullptr, false, canEdit && now != parameter.Start))
+		if (MenuItem("Set as Start Value", Icon::ToStart, nullptr, false, canEdit && now != parameter.Start))
 			m_Desk.SetParameter(parameter.Name, Json::MakeObject({{"Start", now}}), "Start value of " + parameter.Name);
-		if (MenuItem("Back to the Start Value", Icon::Reset, nullptr, false, now != parameter.Start))
+		if (MenuItem("Reset to Start Value", Icon::Reset, nullptr, false, now != parameter.Start))
 			m_Desk.SetValue(parameter, parameter.Start);
 	}
 	if (parameter.Kind == ParameterKind::Number && MenuItem("Limits and Unit", Icon::Ruler, nullptr, false, canEdit))
@@ -299,8 +299,8 @@ void ParameterBox::DrawMenu(const GraphParameter& parameter)
 	ImGui::Separator();
 	const size_t uses = m_Desk.CountUses(parameter.Name);
 	const std::string text = uses == 0   ? "Delete"
-							 : uses == 1 ? "Delete, Used Once###Delete"
-										 : std::format("Delete, Used {} Times###Delete", uses);
+							 : uses == 1 ? "Delete (Used Once)###Delete"
+										 : std::format("Delete (Used {} Times)###Delete", uses);
 	if (MenuItem(text.c_str(), Icon::Trash, nullptr, false, canEdit))
 		m_Desk.RemoveParameter(parameter.Name);
 }
@@ -323,9 +323,9 @@ void ParameterBox::DrawLimits(const GraphParameter& parameter)
 			Json::MakeObject({{"Min", 0}, {"Max", hasLimits ? std::max(1.0f, parameter.Start) : 0.0f}}), label);
 	ImGui::BeginDisabled(!hasLimits);
 	double low = double(parameter.Min), high = double(parameter.Max);
-	row("Smallest");
+	row("Min");
 	const Edit first = NumberField("##smallest", low, {.Step = 0.1}, width - names);
-	row("Largest");
+	row("Max");
 	const Edit second = NumberField("##largest", high, {.Step = 0.1}, width - names);
 	ImGui::EndDisabled();
 	// Without anything between them it would have no limits at all.

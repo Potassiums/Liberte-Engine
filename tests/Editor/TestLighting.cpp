@@ -68,7 +68,7 @@ TEST_CASE_FIXTURE(LightFixture, "The lighting begins with the few settings that 
 	CHECK(Has("Lighting/###Clouds"));
 	Wheel(PlaceOf("Lighting/###Clouds"), -20);
 	CHECK(Has("Lighting/###Exposure"));
-	CHECK(Has("Lighting/###Glow"));
+	CHECK(Has("Lighting/###Bloom"));
 	Wheel(PlaceOf("Lighting/###Clouds"), 20);
 	CHECK_FALSE(Has("Lighting/##search lighting"));
 
@@ -222,7 +222,7 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 	CHECK(now() == 30); // The most there is.
 
 	// Small ones go in small steps.
-	const ImVec2 glow = PlaceOf("Lighting/###Glow");
+	const ImVec2 glow = PlaceOf("Lighting/###Bloom");
 	Drag(glow, {glow.x + 20, glow.y});
 	Rest();
 	CHECK(The<PostEffects>().Bloom == doctest::Approx(0.065).epsilon(0.002));

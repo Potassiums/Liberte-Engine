@@ -156,7 +156,7 @@ void StatesPanel::DrawStateDetails(uint32_t id, float width)
 	const GraphState state = *m_Desk.Graph.FindState(id);
 	const Playing playing = PlayingOf(id);
 	const bool canEdit = m_Shared.IsEditing();
-	if (DrawHeadWithPlay(Icon::States, state.Name, "##go to state", "Go to this state now", width))
+	if (DrawHeadWithPlay(Icon::States, state.Name, "##go to state", "Go to this state", width))
 		m_Desk.Ask(id);
 	Rows rows(width);
 	ImGui::BeginDisabled(!canEdit);
@@ -185,26 +185,25 @@ void StatesPanel::DrawStateDetails(uint32_t id, float width)
 			playing.Clips == 1 ? "1 clip" : std::format("{} clips", playing.Clips), s_Colors.Text);
 	ImGui::EndDisabled();
 	ImGui::SetCursorScreenPos({what.x + field + Pixels(4), what.y});
-	if (Button("##open its graph", Icon::Nodes, {.IsFlat = false, .Width = each}, "What it plays, as nodes",
-			"Double-click"))
+	if (Button("##open its graph", Icon::Nodes, {.IsFlat = false, .Width = each}, "Open its graph", "Double-click"))
 		m_Desk.OpenPart(id);
 	rows.End();
 	if (const std::string* problem = playing.Only ? m_Desk.ProblemOf(playing.Only->Id) : m_Desk.ProblemOf(id))
 		DrawWords(Sentence(*problem), s_Colors.Warning, width);
 
-	rows.Next("On entry");
+	rows.Next("On Entry");
 	bool startsAgain = state.StartsAgain;
 	ImGui::BeginDisabled(!canEdit);
-	if (TickRow("starts anew", "It starts anew", startsAgain, rows.Room(),
-			"On: each time it is entered it plays from the beginning\nOff: it goes on where it was left"))
+	if (TickRow("starts anew", "Restart", startsAgain, rows.Room(),
+			"On: it plays from the beginning each time it is entered\nOff: it continues where it left off"))
 	{
 		m_Desk.Graph.FindState(id)->StartsAgain = startsAgain;
-		m_Desk.Commit(state.Name + (startsAgain ? " starts anew" : " goes on where it was"));
+		m_Desk.Commit(state.Name + (startsAgain ? " restarts on entry" : " continues on entry"));
 	}
 	ImGui::EndDisabled();
 	rows.End();
-	DrawGroupHead("Leads to", width);
-	DrawLeads(id, "Nothing yet: drag from its edge to another state", width);
+	DrawGroupHead("Transitions", width);
+	DrawLeads(id, "None yet. Drag from its edge to another state", width);
 }
 
 void StatesPanel::DrawLeads(uint32_t from, const char* none, float width)
@@ -269,15 +268,15 @@ void StatesPanel::DrawTransitionDetails(uint32_t id, float width)
 		m_Desk.Ask(id);
 	Rows rows(width);
 	ImGui::BeginDisabled(!m_Shared.IsEditing());
-	rows.Next("Waits for");
+	rows.Next("Starts On");
 	bool isAtEnd = transition.Wait == TransitionWait::Finished;
 	if (ChooseHalf("waits for",
-			{{{"Condition", "It is taken as soon as the condition holds"},
-				{"The End", "It is taken when what the state plays is at its end"}}},
+			{{{"Condition", "Taken as soon as the condition is true"},
+				{"Clip End", "Taken when the animation of the state ends"}}},
 			isAtEnd, rows.Room()))
 	{
 		transition.Wait = isAtEnd ? TransitionWait::Finished : TransitionWait::Condition;
-		note(true, true, "what it waits for");
+		note(true, true, "trigger");
 	}
 	rows.End();
 	if (!isAtEnd)
@@ -303,8 +302,8 @@ void StatesPanel::DrawTransitionDetails(uint32_t id, float width)
 						: s_Colors.Faint);
 			TextIn(list, {low.x + Pixels(16), low.y}, {low.x + width, low.y + height},
 				isEmpty ? "Without a condition it is never taken"
-				: holds ? "Holds now"
-						: "Does not hold now",
+				: holds ? "True now"
+						: "False now",
 				holds ? s_Colors.Text : s_Colors.Dim);
 			ImGui::Dummy({width, height + Pixels(3)});
 			ImGui::SetCursorScreenPos({low.x, low.y + height + Pixels(3)});
@@ -315,8 +314,8 @@ void StatesPanel::DrawTransitionDetails(uint32_t id, float width)
 		rows.Next("When");
 		bool isBefore = transition.When == TransitionMoment::BeforeTheEnd;
 		if (ChooseHalf("when",
-				{{{"At the End", "The fade begins when it is over: it stands still meanwhile"},
-					{"Before It", "The fade begins so early that both end together"}}},
+				{{{"At the End", "The fade starts when the animation has ended and holds its last frame"},
+					{"Before the End", "The fade starts early enough to finish with the animation"}}},
 				isBefore, rows.Room()))
 		{
 			transition.When = isBefore ? TransitionMoment::BeforeTheEnd : TransitionMoment::AtTheEnd;
@@ -334,11 +333,11 @@ void StatesPanel::DrawTransitionDetails(uint32_t id, float width)
 		transition.Seconds = float(seconds);
 		note(true, edit.IsDone, "length");
 	}
-	Hint("How long one goes over into the other. 0: at once");
+	Hint("Length of the fade. 0: instant");
 	rows.End();
 	const ImVec2 curveAt = rows.Next("Curve");
 	bool isSmooth = transition.Curve == TransitionCurve::Smooth;
-	if (ChooseHalf("curve", {{{"Linear", "Evenly"}, {"Smooth", "Slowly at both ends"}}}, isSmooth,
+	if (ChooseHalf("curve", {{{"Linear", "Constant speed"}, {"Smooth", "Slow at both ends"}}}, isSmooth,
 			rows.Room() - picture - Pixels(4)))
 	{
 		transition.Curve = isSmooth ? TransitionCurve::Smooth : TransitionCurve::Linear;
@@ -365,9 +364,9 @@ void StatesPanel::DrawTransitionDetails(uint32_t id, float width)
 		transition.Priority = static_cast<int>(std::lround(priority));
 		note(true, edit.IsDone, "priority");
 	}
-	Hint("Of several that could be taken, the one with the lowest number is");
+	Hint("If several can be taken, the one with the lowest number is");
 	ImGui::SetCursorScreenPos({order.x + number + Pixels(12), order.y});
-	if (TickRow("transition off", "Off", transition.IsOff, Pixels(70), "It is never taken then", "M"))
+	if (TickRow("transition off", "Off", transition.IsOff, Pixels(70), "It is never taken", "M"))
 		note(true, true, transition.IsOff ? "off" : "on");
 	rows.End();
 	ImGui::EndDisabled();
@@ -391,9 +390,9 @@ void StatesPanel::TakeParameterForCondition(uint32_t id, ImVec2 low, ImVec2 high
 void StatesPanel::DrawAnyDetails(float width)
 {
 	DrawDetailsHead(Icon::States, m_Desk.NameOfPart(s_AnyId), "", width);
-	DrawWords("Its transitions can be taken from whichever state it is in", s_Colors.Dim, width);
-	DrawGroupHead("Leads to", width);
-	DrawLeads(0, "Nothing yet: drag from its edge to a state", width);
+	DrawWords("Its transitions can be taken from any state", s_Colors.Dim, width);
+	DrawGroupHead("Transitions", width);
+	DrawLeads(0, "None yet. Drag from its edge to a state", width);
 }
 
 void StatesPanel::DrawEntryDetails(float width)
@@ -411,14 +410,14 @@ void StatesPanel::DrawEntryDetails(float width)
 			ids.push_back(state.Id);
 		}
 	Rows rows(width);
-	rows.Next("Begins in");
+	rows.Next("Starts In");
 	ImGui::BeginDisabled(!m_Shared.IsEditing() || names.empty());
 	if (ChoiceField("##begins in", now, names, rows.Room()) && now >= 0)
 	{
 		Machine().First = ids[static_cast<size_t>(now)];
-		m_Desk.Commit("Begin in " + names[static_cast<size_t>(now)]);
+		m_Desk.Commit("Start in " + names[static_cast<size_t>(now)]);
 	}
-	Hint("The state it is in at first, and again from the beginning");
+	Hint("The state it starts in");
 	ImGui::EndDisabled();
 	rows.End();
 }
@@ -430,11 +429,11 @@ void StatesPanel::DrawHelpDetails(float width)
 		DrawDetailsHead(Icon::States, "Now in " + state->Name, "", width);
 	else if (Machine().First)
 	{
-		DrawDetailsHead(Icon::States, "Not played now", "", width);
-		DrawWords("Nothing leads from it to the graph's Output, or its share there is 0", s_Colors.Dim, width);
+		DrawDetailsHead(Icon::States, "Not playing", "", width);
+		DrawWords("It is not connected to the graph's Output, or its weight there is 0", s_Colors.Dim, width);
 	}
 	DrawHelp({{"Double-click", "adds a state"}, {"A clip dropped here", "becomes a state"},
-				 {"Drag from an edge", "draws a transition"}, {"Drag Entry's arrow", "says where it begins"},
+				 {"Drag from an edge", "draws a transition"}, {"Drag Entry's arrow", "sets the start state"},
 				 {"Double-click a state", "shows what it plays"}},
 		width);
 }

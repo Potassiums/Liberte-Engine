@@ -348,7 +348,7 @@ Canvas::Act InterfacePanel::Press(ImVec2 at)
 		const std::optional<size_t> sheet = SheetAt(paper);
 		if (m_Tool != Tool::Canvas && !sheet)
 		{
-			m_Workspace.Say("Draw it on a Canvas: only what lies there is seen in the game", LogLevel::Warning);
+			m_Workspace.Say("Draw it on a Canvas. Only items on a Canvas are shown in the game", LogLevel::Warning);
 			return Act::None;
 		}
 		m_Pulling = Pulling::New;
@@ -804,7 +804,7 @@ void InterfacePanel::DropCanvas(AssetId prefab)
 	const char* problem = WhyNoCanvas();
 	if (ImGui::BeginTooltip())
 	{
-		ImGui::TextDisabled("%s", problem ? problem : "Puts this Canvas beside the others");
+		ImGui::TextDisabled("%s", problem ? problem : "Places this Canvas beside the others");
 		ImGui::EndTooltip();
 	}
 	if (!ImGui::AcceptDragDropPayload(s_AssetPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect) || problem)
@@ -830,7 +830,7 @@ void InterfacePanel::DropOnNothing()
 		problem = "Only textures and prefabs with a Box can be put here";
 	if (ImGui::BeginTooltip())
 	{
-		ImGui::TextDisabled("%s", problem ? problem : "Makes a Canvas with this in it");
+		ImGui::TextDisabled("%s", problem ? problem : "Creates a Canvas with this on it");
 		ImGui::EndTooltip();
 	}
 	if (!ImGui::AcceptDragDropPayload(s_AssetPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect) || problem)
@@ -870,9 +870,9 @@ void InterfacePanel::AcceptDrop()
 	const char* note = !isKnown                 ? "Only textures, fonts and prefabs with a Box can be put here"
 					   : !sheet                 ? "Drop it on a Canvas"
 					   : isFont && !labelHere() ? "Drop it on a text"
-					   : isFont                 ? "The text gets this font"
-					   : isPrefab               ? "Puts a copy here"
-												: "Makes a Picture of it";
+					   : isFont                 ? "Uses this font for the text"
+					   : isPrefab               ? "Adds an instance here"
+												: "Adds an Image with this texture";
 	if (ImGui::BeginTooltip()) // Goes on in the one that hangs on the pointer.
 	{
 		ImGui::TextDisabled("%s", note);
@@ -903,7 +903,7 @@ void InterfacePanel::PutPrefab(AssetId prefab, size_t sheet, vec2 point)
 	if (!HasBox(prefab))
 	{
 		const AssetEntry* entry = m_Workspace.Edited.Assets().Find(prefab);
-		m_Workspace.Say(std::format("{} has no Box, so it belongs into the world and not on a Canvas",
+		m_Workspace.Say(std::format("{} has no Box, so it belongs in the world and not on a Canvas",
 							entry ? entry->Name : "This prefab"),
 			LogLevel::Warning);
 		return;
@@ -1048,7 +1048,7 @@ void InterfacePanel::Copy() const
 	if (boxes.empty()) // What was copied before stays.
 	{
 		if (m_View.Active)
-			m_Workspace.Say("A Canvas lies in nothing, so it cannot be pasted. Duplicate (Ctrl+D) makes another one");
+			m_Workspace.Say("A Canvas cannot be pasted into another item. Use Duplicate (Ctrl+D) to copy it");
 		return;
 	}
 	m_Copied = boxes;
@@ -1062,7 +1062,7 @@ void InterfacePanel::Cut()
 	if (PickedBoxes().empty())
 		return;
 	m_IsCut = true;
-	m_Workspace.Say("It goes where it is pasted");
+	m_Workspace.Say("Cut. Paste it to move it");
 }
 
 InterfacePanel::Target InterfacePanel::TargetForPaste() const

@@ -192,7 +192,7 @@ private:
 		Result<SplashLayers> ground = LoadSplashGround(m_Pictures, scale);
 		if (!ground)
 		{
-			Log::Warning("Editor", "There is no splash screen. {}", ground.GetError().Describe());
+			Log::Warning("Editor", "The splash screen could not be shown. {}", ground.GetError().Describe());
 			return;
 		}
 		if (m_HasToGo)
@@ -217,7 +217,8 @@ private:
 				if (Result<SplashLayers> layers = lights.get())
 					picture.Add(layers.Take());
 				else
-					Log::Warning("Editor", "The splash screen lacks something. {}", layers.GetError().Describe());
+					Log::Warning(
+						"Editor", "Part of the splash screen could not be loaded. {}", layers.GetError().Describe());
 				isNew = true;
 			}
 			{

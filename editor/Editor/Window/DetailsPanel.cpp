@@ -44,7 +44,7 @@ void DetailsPanel::Draw(Workspace& workspace)
 		ImGui::EndGroup();
 	}
 	else if (workspace.Selected().empty())
-		EmptyNote(Icon::Details, "Nothing is selected", "Click something in the viewport or the Outliner");
+		EmptyNote(Icon::Details, "Nothing is selected", "Click an item in the viewport or the Outliner");
 	else
 		DrawEntities(workspace);
 	m_Sections.CarryOut();
@@ -58,8 +58,8 @@ void DetailsPanel::DrawFilter(float reservedAtRight)
 	const ImVec2 at(left, ImGui::GetCursorScreenPos().y);
 	SearchField("search properties", "Search...", m_Filter.Words, right - left - mark - Pixels(4) - reservedAtRight);
 	ImGui::SetCursorScreenPos({right - mark - reservedAtRight, at.y});
-	if (Button(
-			"##changed only", Icon::Filter, {.IsOn = m_Filter.HasOnlyChanged, .Width = mark}, "Only what was changed"))
+	if (Button("##changed only", Icon::Filter, {.IsOn = m_Filter.HasOnlyChanged, .Width = mark},
+			"Show only modified properties"))
 		m_Filter.HasOnlyChanged = !m_Filter.HasOnlyChanged;
 }
 
@@ -111,8 +111,8 @@ void DetailsPanel::DrawEntities(Workspace& workspace)
 	const float add = Pixels(66);
 	DrawFilter(add + Pixels(4));
 	ImGui::SetCursorScreenPos({right - add, at.y});
-	if (Button("Add", Icon::Plus, {.IsEnabled = isEditing, .IsFlat = false, .Width = add},
-			"Give it another component or a script"))
+	if (Button(
+			"Add", Icon::Plus, {.IsEnabled = isEditing, .IsFlat = false, .Width = add}, "Add a component or a script"))
 		m_Adding.Open();
 	m_Adding.Draw(workspace, selected, {right - Pixels(282), at.y + FieldHeight() + Pixels(2)});
 	ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y + FieldHeight() + Pixels(6)});
@@ -171,16 +171,16 @@ void DetailsPanel::DrawComponents(
 	if (others > 0 && !isFiltered)
 	{
 		ImGui::SetCursorPos({Pixels(10), ImGui::GetCursorPosY() + Pixels(8)});
-		ImGui::TextDisabled(
-			"%s", std::format("{} {} not all of them have", others, others == 1 ? "component that" : "components that")
-					  .c_str());
+		ImGui::TextDisabled("%s",
+			std::format("{} {} not all selected items have", others, others == 1 ? "component that" : "components that")
+				.c_str());
 	}
 	if (shown == 0 && !isDesigned && (!isOne || world.KeptOf(main).empty()))
 	{
 		if (isFiltered)
-			EmptyNote(Icon::Search, m_Filter.Words.empty() ? "Nothing was changed" : "No property is called that");
+			EmptyNote(Icon::Search, m_Filter.Words.empty() ? "No modified properties" : "No matching properties");
 		else if (others == 0)
-			EmptyNote(Icon::Details, "It has no components yet", "\"Add\" gives it some");
+			EmptyNote(Icon::Details, "No components yet", "Click \"Add\" to add one");
 	}
 	ImGui::Dummy({1, Pixels(12)});
 	if (shown) // Last, because it goes as far down as the rows.
@@ -236,7 +236,7 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	TextIn(list, {right - beside, at.y}, {right, at.y + FieldHeight()}, kind, s_Colors.Dim, 1);
 	at.y += FieldHeight() + Pixels(2);
 	TextIn(list, {at.x, at.y}, {right, at.y + FieldHeight()},
-		entry.Path.empty()       ? "The engine brings it"
+		entry.Path.empty()       ? "Built-in"
 		: entry.Provider.empty() ? entry.Path
 								 : std::format("{} ({})", entry.Path, entry.Provider),
 		s_Colors.Dim);
@@ -289,8 +289,8 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	if (!type || !m_AssetValues || &m_AssetValues->GetType() != type)
 	{
 		if (problem.empty())
-			EmptyNote(IconOfAsset(entry.Kind), "Nothing can be set here",
-				entry.Whole ? "It is a part of a file; what belongs to the file is set there" : nullptr);
+			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here",
+				entry.Whole ? "This is part of a file. The settings are on the file itself" : nullptr);
 		return;
 	}
 	if (entry.Kind == Texture::s_AssetKind && SheetCutter::Fits(workspace, entry.Id))
@@ -367,7 +367,7 @@ void DetailsPanel::DrawEffect(Workspace& workspace, const AssetEntry& entry)
 	float y = ImGui::GetCursorScreenPos().y;
 	ImGui::SetCursorScreenPos({left, y});
 	if (Button("Edit in VFX", Icon::Effect, {.IsFlat = false, .Width = width},
-			"Its emitters and what they do to their particles, on a page of their own"))
+			"Opens the effect and its emitters on the VFX page"))
 		workspace.Show(PanelId::Effects);
 	y += FieldHeight() + Pixels(8);
 	const auto line = [&](const char* name, const std::string& text)
@@ -386,8 +386,8 @@ void DetailsPanel::DrawEffect(Workspace& workspace, const AssetEntry& entry)
 	const ParticleSpan span = SpanOf(**effect, {});
 	line("Emitters", listed((*effect)->Emitters));
 	line("Parameters", listed((*effect)->Parameters));
-	line("Lasts",
-		std::isfinite(span.Emission) ? std::format("{:.3g} s", span.Emission + span.Life) : "Until it is stopped");
+	line("Duration",
+		std::isfinite(span.Emission) ? std::format("{:.3g} s", span.Emission + span.Life) : "Until stopped");
 	ImGui::SetCursorScreenPos({left, y});
 	ImGui::Dummy({0, 0});
 }

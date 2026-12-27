@@ -106,15 +106,15 @@ void TerrainPanel::DrawBrush(Workspace& workspace)
 			.Typed = std::pair<double, double>(TerrainSettings::SmallestSize, TerrainSettings::LargestSize),
 			.HasBar = true,
 			.Unit = "m",
-			.Note = "From its middle to its edge. [ and ], or Ctrl and the wheel",
+			.Note = "The brush radius. [ and ], or Ctrl + mouse wheel",
 			.Standard = standard.Size});
 	if (tool == TerrainToolId::Paint)
 		share("Strength", settings.PaintStrength, standard.PaintStrength,
-			{.Low = 1, .Note = "How quickly the layer covers what is there"});
+			{.Low = 1, .Note = "How quickly the layer covers the others"});
 	else if (tool != TerrainToolId::Ramp) // That is done all at once.
-		share("Strength", settings.Strength, standard.Strength, {.Low = 1, .Note = "How quickly the ground changes"});
+		share("Strength", settings.Strength, standard.Strength, {.Low = 1, .Note = "How quickly the terrain changes"});
 	share("Falloff", settings.Falloff, standard.Falloff,
-		{.Low = 0, .Note = "How much of its size it takes to fade out, from the edge inwards"});
+		{.Low = 0, .Note = "How much of the brush fades out, from the edge inwards"});
 	if (tool == TerrainToolId::Noise)
 		number("Scale", settings.NoiseScale,
 			{.Low = 1,
@@ -131,16 +131,17 @@ void TerrainPanel::DrawBrush(Workspace& workspace)
 				.Typed = std::pair(0.0, 1'000.0),
 				.HasBar = true,
 				.Unit = "m",
-				.Note = "Bumps narrower than this go. 0: than a quarter of the size",
+				.Note = "Smooths out bumps smaller than this. 0: a quarter of the brush size",
 				.Standard = standard.SmoothScale});
 	if (tool == TerrainToolId::Flatten)
 	{
 		m_Rows.Switch("Fixed Height", chosen.KeepsHeight,
-			{.Note = "Always to the same height, not to the one where a stroke begins. Ctrl and a click takes one",
+			{.Note = "Always flattens to this height instead of the height where the stroke starts. Ctrl+click picks a "
+					 "height",
 				.Standard = 0});
 		if (chosen.KeepsHeight)
 			number("Height", chosen.Height,
-				{.Low = -Ground::Farthest, .High = Ground::Farthest, .Unit = "m", .Note = "In the world"});
+				{.Low = -Ground::Farthest, .High = Ground::Farthest, .Unit = "m", .Note = "World height"});
 	}
 	if (tool == TerrainToolId::Paint)
 	{
@@ -156,7 +157,7 @@ void TerrainPanel::DrawBrush(Workspace& workspace)
 	if (tool != TerrainToolId::Ramp)
 	{
 		constexpr RowChoice kinds[] = {
-			{"Freehand", ""}, {"Line", "Straight, from where it is pressed to where it is let go"}};
+			{"Freehand", ""}, {"Line", "A straight line from where you press to where you release the mouse button"}};
 		int kind = chosen.IsLine ? 1 : 0;
 		if (m_Rows.Choice("Stroke", kind, kinds, {.Standard = 0}))
 			chosen.IsLine = kind == 1;
@@ -196,7 +197,7 @@ void TerrainPanel::DrawLayers(Workspace& workspace)
 		NameItem(ImGui::GetItemID(), name.c_str());
 		const bool isHovered = ImGui::IsItemHovered(), isOn = tools.Layer() == i,
 				   opens = isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-		Hint(std::format("{}\nDouble click: another material", asset ? name + ": " + shown : name),
+		Hint(std::format("{}\nDouble-click to choose another material", asset ? name + ": " + shown : name),
 			ImGui::GetKeyName(static_cast<ImGuiKey>(ImGuiKey_1 + i)));
 
 		list->AddRectFilled(at, end, ColorOnScreen(layer.Color), radius);

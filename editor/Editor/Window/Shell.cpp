@@ -203,12 +203,12 @@ void Shell::AddActions()
 	all[ActionId::NewScene] = {.Name = "New Scene",
 		.Look = Icon::World,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_N,
-		.Note = "An empty one",
+		.Note = "Creates an empty scene",
 		.Run = [&] { WhenSaved([&] { shared.Run("Scene.New", Json::MakeObject({{"DiscardChanges", true}})); }); },
 		.Can = isEditing};
 	all[ActionId::NewFlatScene] = {.Name = "New 2D Scene",
 		.Look = Icon::Picture,
-		.Note = "With a camera that looks straight at it",
+		.Note = "Creates a scene with a camera for 2D",
 		.Run =
 			[&]
 		{
@@ -232,13 +232,13 @@ void Shell::AddActions()
 	all[ActionId::Save] = {.Name = "Save",
 		.Look = Icon::Save,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_S,
-		.Note = "The scene and the project's settings",
+		.Note = "Saves the scene and the project's settings",
 		.Run = [&] { Save(); },
 		.Can = isEditing};
 	all[ActionId::SaveAs] = {.Name = "Save As...",
 		.Look = Icon::Copy,
 		.Keys = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S,
-		.Note = "The scene, under another name",
+		.Note = "Saves the scene under another name",
 		.Run =
 			[&]
 		{
@@ -248,7 +248,7 @@ void Shell::AddActions()
 		.Can = isEditing};
 	all[ActionId::Export] = {.Name = "Export Game...",
 		.Look = Icon::Download,
-		.Note = "A folder with the game that is played without the editor",
+		.Note = "Creates a folder with the game, which runs without the editor",
 		.Run = [&] { m_Export.Ask(shared); },
 		.Can = [&] { return shared.IsEditing() && session.Project() != nullptr; }};
 	all[ActionId::ProjectSettings] = {.Name = "Project Settings",
@@ -292,13 +292,13 @@ void Shell::AddActions()
 			if (tools.Redo())
 				return;
 			if (const auto step = shared.Run("Edit.Redo"))
-				shared.Say("Done again: " + step->Find("Label")->AsString());
+				shared.Say("Redone: " + step->Find("Label")->AsString());
 		},
 		.Can = [&] { return shared.IsEditing() && (tools.CanRedo() || session.GetHistory().CanRedo()); }};
 	all[ActionId::Create] = {.Name = "Create",
 		.Look = Icon::CreateNew,
 		.Keys = ImGuiMod_Shift | ImGuiKey_A,
-		.Note = "Lights, cameras, shapes and everything else a scene is made of",
+		.Note = "Adds a light, a camera, a shape or anything else to the scene",
 		.IsForScene = true,
 		.Run = [] { OpenCreateMenu(); },
 		.Can = isEditing};
@@ -353,7 +353,7 @@ void Shell::AddActions()
 				ids.push_back(session.Shown().IdOf(entry.At));
 			shared.Select(std::move(ids));
 		}};
-	all[ActionId::SelectNothing] = {.Name = "Select Nothing",
+	all[ActionId::SelectNothing] = {.Name = "Deselect All",
 		.Keys = ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_A,
 		.IsForScene = true,
 		.Run = [&] { shared.Select({}); }};
@@ -362,7 +362,7 @@ void Shell::AddActions()
 	all[ActionId::Hide] = {.Name = "Hide or Show",
 		.Look = Icon::Eye,
 		.Keys = ImGuiKey_H,
-		.Note = "In the editor only: a game shows it",
+		.Note = "Only in the editor. The game still shows it",
 		.IsForScene = true,
 		.Run =
 			[&, hide]
@@ -374,7 +374,7 @@ void Shell::AddActions()
 	all[ActionId::ShowAll] = {.Name = "Show All",
 		.Look = Icon::Eye,
 		.Keys = ImGuiMod_Alt | ImGuiKey_H,
-		.Note = "Everything that was hidden",
+		.Note = "Shows everything that was hidden",
 		.IsForScene = true,
 		.Run =
 			[&, hide]
@@ -398,13 +398,12 @@ void Shell::AddActions()
 			.IsOn = [&, which] { return shared.Settings().Mode == which; }};
 	};
 	mode(ActionId::SelectionMode, "Selection Mode", Icon::SelectionMode, ImGuiKey_1, EditMode::Selection,
-		"A click selects what is there, to be moved and changed");
+		"Click items to select, move and change them");
 	mode(ActionId::ModellingMode, "Modelling Mode", Icon::ModellingMode, ImGuiKey_5, EditMode::Modelling,
-		"With the tools that make shapes");
-	mode(ActionId::TilesMode, "Tile Mode", Icon::Tiles, ImGuiKey_4, EditMode::Tiles,
-		"Levels of a flat game are painted with tiles");
+		"Tools for making shapes and meshes");
+	mode(ActionId::TilesMode, "Tile Mode", Icon::Tiles, ImGuiKey_4, EditMode::Tiles, "Paint 2D levels with tiles");
 	mode(ActionId::TerrainMode, "Terrain Mode", Icon::Terrain, ImGuiKey_2, EditMode::Terrain,
-		"Hills and valleys are shaped and painted");
+		"Sculpt and paint terrain");
 	all[ActionId::TerrainMode].Can = [&] { return shared.IsEditing() && shared.TerrainPainter().CanBeUsed(); };
 
 	const auto tool = [&](ActionId id, const char* name, Icon look, ImGuiKey key, GizmoTool which, const char* note)
@@ -419,16 +418,16 @@ void Shell::AddActions()
 			[&shared] { return shared.ModeNow() != EditMode::Tiles && shared.ModeNow() != EditMode::Terrain; },
 			.IsOn = isSelected(which)};
 	};
-	tool(
-		ActionId::SelectTool, "Select", Icon::Select, ImGuiKey_Q, GizmoTool::Select, "Click on something to select it");
-	tool(ActionId::MoveTool, "Move", Icon::Move, ImGuiKey_W, GizmoTool::Move, "Pull an arrow, or a square between two");
-	tool(ActionId::RotateTool, "Rotate", Icon::Rotate, ImGuiKey_E, GizmoTool::Rotate, "Pull a ring");
-	tool(
-		ActionId::ScaleTool, "Scale", Icon::Scale, ImGuiKey_R, GizmoTool::Scale, "Pull a cube, the middle one for all");
+	tool(ActionId::SelectTool, "Select", Icon::Select, ImGuiKey_Q, GizmoTool::Select, "Click an item to select it");
+	tool(ActionId::MoveTool, "Move", Icon::Move, ImGuiKey_W, GizmoTool::Move,
+		"Drag an arrow, or a square between two arrows");
+	tool(ActionId::RotateTool, "Rotate", Icon::Rotate, ImGuiKey_E, GizmoTool::Rotate, "Drag a ring");
+	tool(ActionId::ScaleTool, "Scale", Icon::Scale, ImGuiKey_R, GizmoTool::Scale,
+		"Drag a cube, or the one in the centre to scale evenly");
 	all[ActionId::SwitchAxes] = {.Name = "Global or Local Axes",
 		.Look = Icon::Globe,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_GraveAccent,
-		.Note = "Which way the handles point",
+		.Note = "The direction of the gizmo's handles",
 		.IsForScene = true,
 		.Run = [&]
 		{
@@ -437,7 +436,7 @@ void Shell::AddActions()
 		}};
 	all[ActionId::Snap] = {.Name = "Snapping",
 		.Look = Icon::Magnet,
-		.Note = "In steps. Hold Ctrl while dragging to turn it around",
+		.Note = "Moves in fixed steps. Hold Ctrl while dragging to switch it temporarily",
 		.IsForScene = true,
 		.Run =
 			[&]
@@ -455,24 +454,24 @@ void Shell::AddActions()
 	all[ActionId::FrameSelected] = {.Name = "Frame Selected",
 		.Look = Icon::Target,
 		.Keys = ImGuiKey_F,
-		.Note = "Goes to where all of it is in the picture",
+		.Note = "Moves the camera to show the whole selection",
 		.IsForScene = true,
 		.Run = [&] { m_Viewport->Frame(shared, shared.Selected()); },
 		.Can = [&] { return !shared.Selected().empty(); }};
 	all[ActionId::FrameAll] = {.Name = "Frame All",
 		.Look = Icon::FrameAll,
 		.Keys = ImGuiMod_Shift | ImGuiKey_F,
-		.Note = "Goes to where the whole scene is in the picture",
+		.Note = "Moves the camera to show the whole scene",
 		.IsForScene = true,
 		.Run = [&] { m_Viewport->Frame(shared, {}); }};
 	all[ActionId::Orthographic] = {.Name = "Orthographic",
 		.Look = Icon::Orthographic,
 		.Keys = ImGuiKey_Keypad5,
-		.Note = "Without perspective: far objects are as large as near ones",
+		.Note = "No perspective: distant objects look as large as near ones",
 		.IsForScene = true,
 		.Run = [&] { session.View().IsOrthographic = !session.View().IsOrthographic; },
 		.IsOn = [&] { return session.View().IsOrthographic; }};
-	all[ActionId::Handles] = {.Name = "Icons, Handles and Outlines",
+	all[ActionId::Handles] = {.Name = "Icons, Gizmos and Outlines",
 		.Look = Icon::Show,
 		.Keys = ImGuiKey_G,
 		.IsForScene = true,
@@ -498,12 +497,12 @@ void Shell::AddActions()
 	all[ActionId::Play] = {.Name = "Play",
 		.Look = Icon::Play,
 		.Keys = ImGuiMod_Alt | ImGuiKey_P,
-		.Note = "Again: stops",
+		.Note = "Press again to stop",
 		.Run = [&, play] { play(shared.Settings().Play); }};
 	all[ActionId::Simulate] = {.Name = "Simulate",
 		.Look = Icon::Eye,
 		.Keys = ImGuiMod_Alt | ImGuiKey_S,
-		.Note = "The game goes on, but nobody plays: you fly around in it",
+		.Note = "Runs the game without a player, so you can fly around in it",
 		.Run = [play] { play(PlayMode::Simulate); },
 		.Can = isEditing};
 	all[ActionId::Pause] = {.Name = "Pause",
@@ -515,19 +514,19 @@ void Shell::AddActions()
 	all[ActionId::Step] = {.Name = "Step One Frame",
 		.Look = Icon::Step,
 		.Keys = ImGuiKey_F10,
-		.Note = "And pause there",
+		.Note = "Then pauses again",
 		.Repeats = true,
 		.Run = [&] { shared.Run("Play.Step"); },
 		.Can = [&] { return shared.IsPlaying(); }};
 	all[ActionId::Stop] = {.Name = "Stop",
 		.Look = Icon::Stop,
 		.Keys = ImGuiKey_Escape,
-		.Note = "The scene is again as it was before",
+		.Note = "Restores the scene to how it was before playing",
 		.Run = [&] { shared.Run("Play.Stop"); },
 		.Can = [&] { return shared.IsPlaying(); }};
 	all[ActionId::PlaySounds] = {.Name = "Play with Sound",
 		.Look = Icon::Sound,
-		.Note = "Off: a game that is played in the editor is silent",
+		.Note = "Off: a game that runs in the editor is silent",
 		.Run = [&] { shared.Settings().MutesGames = !shared.Settings().MutesGames; },
 		.IsOn = [&] { return !shared.Settings().MutesGames; }};
 }
@@ -554,23 +553,24 @@ void Shell::AddPanelActions()
 			.IsOn = [this, id] { return m_Workspace.IsOpen[static_cast<size_t>(id)] && !m_Pages.IsAway(id); }};
 	};
 	panel(PanelId::Viewport, 0, "The scene");
-	panel(PanelId::Modelling, 0, "The tools that make shapes, in the Modelling Mode");
+	panel(PanelId::Modelling, 0, "The tools of the Modelling Mode");
 	all[ActionId::Modelling].Can = [this] { return m_Workspace.ModeNow() == EditMode::Modelling; };
-	panel(PanelId::Tiles, 0, "What is painted in the Tile Mode, and on which map");
+	panel(PanelId::Tiles, 0, "Which tiles to paint in the Tile Mode, and on which map");
 	all[ActionId::Tiles].Can = [this] { return m_Workspace.ModeNow() == EditMode::Tiles; };
 	panel(PanelId::Terrain, 0, "The tools and the layers of the Terrain Mode");
 	all[ActionId::Terrain].Can = [this] { return m_Workspace.ModeNow() == EditMode::Terrain; };
-	panel(PanelId::Outliner, 0, "Everything in the scene, as a tree");
-	panel(PanelId::Details, ImGuiKey_F4, "What is selected, with all its values");
-	panel(PanelId::Lighting, ImGuiMod_Ctrl | ImGuiKey_L, "Sun, sky, weather and how the picture is made");
+	panel(PanelId::Outliner, 0, "All items in the scene, as a tree");
+	panel(PanelId::Details, ImGuiKey_F4, "The properties of the selection");
+	panel(PanelId::Lighting, ImGuiMod_Ctrl | ImGuiKey_L, "Sun, sky, weather and image settings");
 	panel(PanelId::Browser, ImGuiMod_Ctrl | ImGuiKey_Space, "The project's files");
-	panel(PanelId::Log, 0, "What the editor and the game say");
-	panel(PanelId::History, 0, "What was done, to go back to");
+	panel(PanelId::Log, 0, "Messages from the editor and the game");
+	panel(PanelId::History, 0, "The changes you made. Click one to go back to it");
 	panel(PanelId::ShaderEditor, ImGuiMod_Shift | ImGuiKey_F3, "Materials made of nodes");
 	panel(PanelId::Timeline, ImGuiMod_Shift | ImGuiKey_F12, "The keys and curves of an animation");
-	panel(PanelId::AnimationGraph, 0, "How a character's clips are mixed, as nodes");
-	panel(PanelId::StateMachine, 0, "What a character does, and when it goes over to something else");
-	panel(PanelId::GameInterface, ImGuiMod_Shift | ImGuiKey_F4, "Menus, bars and texts of a game, drawn on a canvas");
+	panel(PanelId::AnimationGraph, 0, "How a character's clips are blended, as nodes");
+	panel(PanelId::StateMachine, 0, "A character's states, and the transitions between them");
+	panel(PanelId::GameInterface, ImGuiMod_Shift | ImGuiKey_F4,
+		"Menus, bars and texts of the game, designed on a canvas");
 	panel(PanelId::Effects, ImGuiMod_Shift | ImGuiKey_F5, "Fire, smoke, sparks: effects made of particles");
 
 	const auto resize = [this](float times)
@@ -578,23 +578,23 @@ void Shell::AddPanelActions()
 		float& size = m_Workspace.Settings().InterfaceSize;
 		size = times == 0 ? 1 : std::clamp(std::round(size * times * 20) / 20, 0.5f, 3.0f);
 	};
-	all[ActionId::Larger] = {.Name = "Larger",
+	all[ActionId::Larger] = {.Name = "Zoom In",
 		.Look = Icon::Plus,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_Equal,
 		.OtherKeys = ImGuiMod_Ctrl | ImGuiKey_KeypadAdd,
 		.Repeats = true,
 		.Run = [resize] { resize(1.1f); }};
-	all[ActionId::Smaller] = {.Name = "Smaller",
+	all[ActionId::Smaller] = {.Name = "Zoom Out",
 		.Look = Icon::Minus,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_Minus,
 		.OtherKeys = ImGuiMod_Ctrl | ImGuiKey_KeypadSubtract,
 		.Repeats = true,
 		.Run = [resize] { resize(1 / 1.1f); }};
 	all[ActionId::PlainSize] = {
-		.Name = "As It Comes", .Look = Icon::Reset, .Keys = ImGuiMod_Ctrl | ImGuiKey_0, .Run = [resize] { resize(0); }};
+		.Name = "Reset Zoom", .Look = Icon::Reset, .Keys = ImGuiMod_Ctrl | ImGuiKey_0, .Run = [resize] { resize(0); }};
 	all[ActionId::ResetLayout] = {.Name = "Reset Layout",
 		.Look = Icon::Reset,
-		.Note = "All panels where they come from",
+		.Note = "Puts all panels back in their default positions",
 		.Run = [this] { m_WantsDefaultLayout = true; }};
 	all[ActionId::Keys] = {.Name = "Keys and Mouse",
 		.Look = Icon::Keys,
@@ -1004,7 +1004,7 @@ void Shell::DrawMenus()
 				if (MenuItem(scene.c_str(), Icon::None, nullptr, scene == open) && scene != open)
 					OpenScene(scene);
 			if (scenes.empty())
-				ImGui::TextDisabled("There is none yet");
+				ImGui::TextDisabled("No scenes yet");
 			EndMenu();
 		}
 		ImGui::Separator();
@@ -1057,7 +1057,7 @@ void Shell::DrawMenus()
 			actions.MenuItem(panel.Shown);
 		m_PluginPanels.DrawMenuItems();
 		ImGui::Separator();
-		if (BeginMenu("Size of the Interface", Icon::Scale))
+		if (BeginMenu("Interface Size", Icon::Scale))
 		{
 			ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
 			items({ActionId::Larger, ActionId::Smaller, ActionId::PlainSize});
@@ -1146,13 +1146,13 @@ void Shell::DrawModeMenu(float y, bool hasName)
 	const ImVec2 low = ImGui::GetItemRectMin();
 	if (BeginPopupMenu("modes", {low.x, y + FieldHeight() + Pixels(4)}))
 	{
-		MenuHeading("What the Window Is Set Up For");
+		MenuHeading("Editor Mode");
 		for (const ActionId id : modes)
 		{
 			const bool can = actions.Can(id);
 			std::string note = actions[id].Note;
 			if (id == ActionId::TerrainMode && !can)
-				note += "\nNot in a flat game: the scene's Physics Rules say Flat";
+				note += "\nNot available in a 2D game, where the scene's Physics Rules are set to Flat";
 			ImGui::BeginDisabled(!can);
 			if (ChoiceRow(actions[id].Name, actions[id].Look, actions.IsOn(id), note, Pixels(230),
 					actions.KeysOf(id).c_str()))
@@ -1196,19 +1196,19 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 			actions.Run(ActionId::Pause);
 	}
 	else if (box("##Play", Icon::Play, cell, true, s_Colors.Good,
-				 shared.IsPlaying()                             ? "Go on"
+				 shared.IsPlaying()                             ? "Resume"
 				 : shared.Settings().Play == PlayMode::Viewport ? "Play the scene in the viewport"
-				 : shared.Settings().Play == PlayMode::Window   ? "Play the scene in a window of its own"
-															  : "Simulate: the game goes on, and you fly around in it",
+				 : shared.Settings().Play == PlayMode::Window   ? "Play the scene in a separate window"
+																: "Simulate: runs the game while you fly around in it",
 				 ActionId::Play, ImDrawFlags_RoundLeft))
 		actions.Run(ActionId::Play);
-	if (box("##Step", Icon::Step, cell, actions.Can(ActionId::Step), 0, "Step one frame, and pause there",
-			ActionId::Step, ImDrawFlags_RoundNone))
+	if (box("##Step", Icon::Step, cell, actions.Can(ActionId::Step), 0, "Run one frame, then pause", ActionId::Step,
+			ImDrawFlags_RoundNone))
 		actions.Run(ActionId::Step);
 	if (box("##Stop", Icon::Stop, cell, actions.Can(ActionId::Stop), s_Colors.Bad, "Stop", ActionId::Stop,
 			ImDrawFlags_RoundNone))
 		actions.Run(ActionId::Stop);
-	if (box("##play modes", Icon::Dots, narrow, true, 0, "How to play", ActionId::Count, ImDrawFlags_RoundRight))
+	if (box("##play modes", Icon::Dots, narrow, true, 0, "Play options", ActionId::Count, ImDrawFlags_RoundRight))
 		ImGui::OpenPopup("play modes");
 	const float end = ImGui::GetItemRectMax().x;
 	if (BeginPopupMenu("play modes", {end - narrow, y + FieldHeight() + Pixels(4)}))
@@ -1226,9 +1226,9 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 			ImGui::EndDisabled();
 		};
 		mode(PlayMode::Viewport, "Play in Viewport", Icon::Perspective,
-			"In the editor's own picture; the game has the keys and the mouse. Esc gives them back");
+			"Inside the editor. The game captures the keyboard and the mouse; press Esc to release them");
 		mode(PlayMode::Window, "New Window", Icon::Screen,
-			"As its players see it, and as large as the project's settings say. Esc stops it");
+			"In a window of the size in the Project Settings, as players see it. Press Esc to stop");
 		mode(PlayMode::Simulate, "Simulate", Icon::Eye, actions[ActionId::Simulate].Note);
 		ImGui::Separator();
 		if (ChoiceRow("With Sound", Icon::Sound, actions.IsOn(ActionId::PlaySounds), actions[ActionId::PlaySounds].Note,
@@ -1244,7 +1244,7 @@ float Shell::DrawPlayControls(float left, float middle, float y)
 void Shell::DrawBadNetwork()
 {
 	Workspace& shared = m_Workspace;
-	MenuHeading("Bad Network");
+	MenuHeading("Network Emulation");
 	NetworkConditions conditions = shared.Settings().BadNetwork;
 	bool isChanged = false;
 	const auto row =
@@ -1263,10 +1263,10 @@ void Shell::DrawBadNetwork()
 		isChanged = true;
 	};
 	const NumberLook time{.Low = 0, .High = 1000, .Step = 1, .HasBar = false, .Unit = "ms", .IsWhole = true};
-	row("Delay", &NetworkConditions::Delay, 1, time, "How long all takes that a game here sends to others");
-	row("Jitter", &NetworkConditions::Jitter, 1, time, "How much longer it takes at most, each by chance");
-	row("Loss", &NetworkConditions::Loss, 100, {.Low = 0, .High = 90, .Step = 1, .HasBar = false, .Unit = "%"},
-		"How much is lost. What is sent reliably comes later then");
+	row("Latency", &NetworkConditions::Delay, 1, time, "How long each message to other players is delayed");
+	row("Jitter", &NetworkConditions::Jitter, 1, time, "The maximum extra delay, chosen at random for each message");
+	row("Packet Loss", &NetworkConditions::Loss, 100, {.Low = 0, .High = 90, .Step = 1, .HasBar = false, .Unit = "%"},
+		"How many messages are lost. Reliable messages arrive later instead");
 	if (isChanged)
 		shared.Run("Network.SetConditions", ToJson(conditions));
 }
@@ -1287,8 +1287,8 @@ void Shell::DrawSceneMenu(float left, float right, float y)
 	const bool isModified = shared.Edited.IsModified(), isPrefab = shared.Edited.OpenPrefab() != AssetId();
 	if (Button(std::format("{}###scene", NameOfScene()).c_str(), isPrefab ? Icon::Prefab : Icon::World,
 			{.IsFlat = false, .Opens = true, .Width = width, .IconColor = isPrefab ? s_Colors.Prefab : 0},
-			std::format("The {} that is open{}", isPrefab ? "prefab" : "scene",
-				isModified ? "\nIt has changes that are not saved" : "")))
+			std::format(
+				"The {} that is open{}", isPrefab ? "prefab" : "scene", isModified ? "\nIt has unsaved changes" : "")))
 		ImGui::OpenPopup("scenes");
 	const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
 	if (isModified)

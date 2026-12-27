@@ -45,7 +45,7 @@ std::string RemarkOf(const ParticleEmitter& emitter)
 	std::string made = hasRate || atOnce == 0 ? NumberOf(emitter.Rate, " a second") : "";
 	if (atOnce > 0)
 		made += std::format("{}{} at once", made.empty() ? "" : ", ", atOnce);
-	return made + (emitter.Loops ? ", again and again" : std::format(", for {:.4g} s", emitter.Duration));
+	return made + (emitter.Loops ? ", looping" : std::format(", for {:.4g} s", emitter.Duration));
 }
 
 std::string UnitAfter(const Field& field)
@@ -181,7 +181,7 @@ void EffectsPanel::DrawCards(ImVec2 size)
 	const float side = Pixels(36);
 	ImGui::SetCursorScreenPos({x, top});
 	if (Button("##another emitter", Icon::Plus, {.IsEnabled = CanAdd(), .IsFlat = false, .Width = side, .Height = side},
-			"Another source of particles", "Shift+A"))
+			"Add another emitter", "Shift+A"))
 		Open(Menu::AddEmitter, {x, top + side + Pixels(2)});
 	ImGui::SetCursorScreenPos({x + side + gap, top});
 	ImGui::Dummy({0, 0});
@@ -251,7 +251,7 @@ void EffectsPanel::DrawCardHead(size_t index, float width)
 	}
 	if (isHovered && ImGui::IsMouseDoubleClicked(0) && CanEdit())
 		Rename(index);
-	Hint("Drag it to another place, with Alt a copy. Double-click: another name");
+	Hint("Drag to reorder, Alt+drag to copy. Double-click to rename");
 	if (CanEdit() && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoDisableHover))
 	{
 		ImGui::SetDragDropPayload(s_EmitterPayload, &index, sizeof(index));
@@ -272,7 +272,7 @@ void EffectsPanel::DrawCardHead(size_t index, float width)
 	ImGui::SetCursorScreenPos({right - 2 * eye, y});
 	if (Button(std::format("##{} on", key).c_str(), emitter.IsOn ? Icon::Eye : Icon::EyeOff,
 			{.IsEnabled = CanEdit(), .Width = eye, .IconSize = 14, .IconColor = s_Colors.Dim},
-			emitter.IsOn ? "Leave it out" : "Show it"))
+			emitter.IsOn ? "Turn off" : "Turn on"))
 		Switch(self);
 	ImGui::SetCursorScreenPos({right - eye, y});
 	if (Button(std::format("##{} menu", key).c_str(), Icon::Dots,
@@ -400,7 +400,7 @@ void EffectsPanel::DrawModule(size_t emitter, Part list, size_t index)
 				.Height = Pixels(s_Row),
 				.IconSize = 13,
 				.IconColor = module.IsOn ? s_Colors.Faint : s_Colors.Text},
-			module.IsOn ? "Leave it out" : "Do it"))
+			module.IsOn ? "Turn off" : "Turn on"))
 		Switch(self);
 	ImGui::SetCursorScreenPos({at.x, at.y + Pixels(s_Row)});
 }
@@ -413,9 +413,9 @@ void EffectsPanel::DrawLook(size_t emitter)
 	window->DrawList->AddRectFilled(
 		{at.x, at.y + Pixels(1)}, {window->InnerRect.Max.x, at.y + Pixels(1) + 1}, s_Colors.Line);
 	ImGui::SetCursorScreenPos({at.x, at.y + Pixels(4)});
-	DrawRow(std::format("emitter {} look", emitter), {.What = Part::Look, .Emitter = emitter}, "What It Looks Like",
-		look.Kind == ParticleDrawKind::Mesh ? "Mesh" : "Sprite",
-		"The picture or the mesh that each particle is drawn with", false, Pixels(4));
+	DrawRow(std::format("emitter {} look", emitter), {.What = Part::Look, .Emitter = emitter}, "Renderer",
+		look.Kind == ParticleDrawKind::Mesh ? "Mesh" : "Sprite", "The image or mesh that each particle is drawn with",
+		false, Pixels(4));
 	ImGui::Dummy({0, 0});
 }
 

@@ -20,11 +20,11 @@ void LightingPanel::Draw(Workspace& workspace)
 		const char* Note;
 	};
 	constexpr Part parts[] = {
-		{"Atmosphere", "Atmosphere", "A sky with sun, moon and clouds by the time of day, and its light"},
-		{"Sky", "Plain Sky", "One colour or a picture all around, and its light"},
-		{"DirectionalLight", "Directional Light", "Light from far away, like the sun's"},
+		{"Atmosphere", "Atmosphere", "A sky with sun, moon and clouds that follow the time of day"},
+		{"Sky", "Plain Sky", "One colour or an image all around the scene"},
+		{"DirectionalLight", "Directional Light", "Light with the same direction everywhere, like the sun"},
 		{"GlobalIllumination", "Global Illumination", "Light that bounces off walls and floors"},
-		{"PostEffects", "Post Effects", "Exposure, glow and the picture's colours"},
+		{"PostEffects", "Post Effects", "Exposure, bloom, ambient occlusion and tone mapping"},
 	};
 	const World& world = workspace.Edited.Shown();
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -104,7 +104,7 @@ void LightingPanel::Draw(Workspace& workspace)
 		}
 	}
 	else if (shown == 0)
-		EmptyNote(Icon::Search, "No property is called that");
+		EmptyNote(Icon::Search, "No matching properties");
 	ImGui::EndDisabled();
 	ImGui::Dummy({1, Pixels(12)});
 	ImGui::EndChild();

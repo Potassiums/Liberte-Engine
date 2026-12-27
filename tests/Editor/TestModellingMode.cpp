@@ -221,7 +221,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What a tool did is undone step by step, and a c
 
 	Click("Viewport/Cancel");
 	CHECK(Tools().InUse() == ToolId::None);
-	CHECK_EQ(Remark(), "Box was cancelled. Ctrl+Z brings it back");
+	CHECK_EQ(Remark(), "Box was cancelled. Press Ctrl+Z to restore it");
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	REQUIRE(Tools().InUse() == ToolId::Box);
 	CHECK_EQ(width(), doctest::Approx(3));
@@ -318,8 +318,8 @@ TEST_CASE_FIXTURE(ModelFixture, "A tool that needs something says so, and anothe
 	Click("Modelling/Revolve Spline");
 	CHECK(Tools().InUse() == ToolId::None);
 	CHECK_EQ(Tools().WhyNot(ToolId::RevolveSpline),
-		"Select a line first, one that was made with Draw Spline or Extract Spline");
-	CHECK_EQ(Tools().WhyNot(ToolId::ExtractSpline), "Select a mesh first, one that was made here");
+		"Select a spline first, one that was made with Draw Spline or Extract Spline");
+	CHECK_EQ(Tools().WhyNot(ToolId::ExtractSpline), "Select a mesh first, one that was made in the editor");
 
 	Click("Modelling/Sphere");
 	ClickOn({0, 0, 0});
@@ -349,7 +349,7 @@ TEST_CASE_FIXTURE(ModelFixture, "What is not accepted yet is not lost without a 
 	Press(ImGuiKey_Delete);
 	CHECK_EQ(Remark(), "Accept or cancel Box first");
 	Press(ImGuiMod_Ctrl | ImGuiKey_S);
-	CHECK_EQ(Remark(), "Saved, but without the Box: it is not accepted yet");
+	CHECK_EQ(Remark(), "Saved without the Box, which is not accepted yet");
 	CHECK_FALSE(Editor->IsModified());
 	Press(ImGuiMod_Ctrl | ImGuiKey_N);
 	Rest();
@@ -525,7 +525,7 @@ TEST_CASE_FIXTURE(ModelFixture, "A line is drawn, selected by a click, filled an
 
 	Click("Modelling/Mesh Splines");
 	REQUIRE(Tools().InUse() == ToolId::MeshSplines);
-	Click("Modelling/Keep Lines");
+	Click("Modelling/Keep Splines");
 	const size_t steps = StepsDone();
 	Click("Viewport/Accept");
 	CHECK(Names() == std::vector<std::string>{"Tube"});
@@ -581,7 +581,7 @@ TEST_CASE_FIXTURE(ModelFixture, "The edges of a face, or all of them, become lin
 	Run("Selection.Set", With(R"({"Entities": [$1]})", {Editor->Scene().IdOf(Named("Box")).ToText()}));
 	Rest();
 	Click("Modelling/Extract Spline");
-	Click("Modelling/One by One");
+	Click("Modelling/Separate Items");
 	const size_t steps = StepsDone();
 	Click("Viewport/Accept");
 	CHECK_EQ(StepsDone(), steps + 1);
@@ -911,7 +911,7 @@ TEST_CASE_FIXTURE(CubeFixture, "The grid is put on a slope, turned by the gizmo 
 	Editor->Select({});
 	Rest();
 	Click("Modelling/CubeGrid");
-	Click("Modelling/Reset from a Shape");
+	Click("Modelling/Align to Mesh");
 	ClickOn({2.5f, 1, 2.5f});
 	Key(ImGuiKey_R);
 	CHECK(AreNear(ToEulerDegrees(Tools().Handle()->Place.Rotation), {0, 30, 0}, 0.01f));
@@ -1252,7 +1252,7 @@ TEST_CASE_FIXTURE(CubeFixture2, "What it works on is taken away and brought back
 		const std::string made = LastStep();
 		ClickTab("History");
 		Rest();
-		Click("History/As it was opened");
+		Click("History/Opened");
 		Rest();
 		CHECK(Names().empty());
 		CHECK_FALSE(Has("Viewport/Chosen Cells"));

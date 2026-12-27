@@ -75,7 +75,7 @@ TEST_CASE_FIXTURE(LinkFixture, "A click on an arrow asks what opens the Canvas t
 	CHECK_EQ(By(), "More");
 	Click(s_Arrow);
 	Rest();
-	Click("On Top of It");
+	Click("Open as Overlay");
 	Rest();
 	CHECK_EQ(Links()[0].Opens, CanvasOpening::OnTop);
 	CHECK_EQ(Links().size(), 1);
@@ -87,7 +87,7 @@ TEST_CASE_FIXTURE(LinkFixture, "Anything on the Canvas can be what opens the oth
 	Link();
 	Click(s_Arrow);
 	Rest();
-	Click("Something Else");
+	Click("Other Items");
 	Rest();
 	Click("Title");
 	Rest();
@@ -103,7 +103,7 @@ TEST_CASE_FIXTURE(LinkFixture, "What opens it can be picked on the Canvas, unles
 	{
 		Click(s_Arrow);
 		Rest();
-		Click("Pick It on the Canvas");
+		Click("Pick on Canvas");
 		Rest();
 	};
 	begin();
@@ -131,7 +131,7 @@ TEST_CASE_FIXTURE(LinkFixture, "Whoever takes a tool does not pick what opens it
 	Link();
 	Click(s_Arrow);
 	Rest();
-	Click("Pick It on the Canvas");
+	Click("Pick on Canvas");
 	Rest();
 	Press(ImGuiKey_R);
 	Rest();
@@ -165,13 +165,13 @@ TEST_CASE_FIXTURE(LinkFixture, "What is picked goes with the Canvas that it lead
 		Rest();
 		if (isPicking)
 		{
-			Click("Pick It on the Canvas");
+			Click("Pick on Canvas");
 			Rest();
 		}
 		Run("Entity.Delete", std::format(R"({{"Entities": ["{}"]}})", Options));
 		Rest();
 		CHECK_FALSE(Has(s_Arrow));
-		CHECK_FALSE(Has("A New Button"));
+		CHECK_FALSE(Has("New Button"));
 		ClickAt(At(100, 80));
 		Rest();
 		CHECK_EQ(Selected(), "Play");
@@ -187,7 +187,7 @@ TEST_CASE_FIXTURE(LinkFixture, "What is under the pointer may be deleted while i
 	Link();
 	Click(s_Arrow);
 	Rest();
-	Click("Pick It on the Canvas");
+	Click("Pick on Canvas");
 	Rest();
 	Pick(Play);
 	MoveTo(At(100, 80));
@@ -239,7 +239,7 @@ TEST_CASE_FIXTURE(LinkFixture, "An arrow gets a button of its own from its menu,
 	const size_t steps = Steps();
 	Click(s_Arrow);
 	Rest();
-	Click("A New Button");
+	Click("New Button");
 	Rest();
 	const std::string words = Get<Label>(LabelOf(Editor->Scene(), Editor->Scene().Find(Links()[0].By)).ToText()).Text;
 	CHECK_EQ(words, "Options");
@@ -358,7 +358,7 @@ TEST_CASE_FIXTURE(LinkFixture, "Nothing is linked while a game is played")
 	if (Has(s_Arrow))
 		Click(s_Arrow);
 	Rest();
-	CHECK_FALSE(Has("On Top of It"));
+	CHECK_FALSE(Has("Open as Overlay"));
 	Run("Play.Stop");
 	CHECK_EQ(Text(), before);
 }
@@ -373,7 +373,7 @@ TEST_CASE_FIXTURE(LinkFixture, "The Details of a button say what it opens, and t
 	CHECK_EQ(By(), "Play");
 	Click("Details/##opens way");
 	Rest();
-	Choose("On top of it");
+	Choose("Overlay");
 	CHECK_EQ(Links()[0].Opens, CanvasOpening::OnTop);
 
 	Pick(Top);
@@ -398,7 +398,7 @@ TEST_CASE_FIXTURE(LinkFixture, "The Details of a button say what it opens, and t
 	CHECK_EQ(Links().size(), 2);
 	Click("Details/##opens");
 	Rest();
-	Choose("Nothing");
+	Choose("None");
 	CHECK_EQ(Links().size(), 1);
 }
 

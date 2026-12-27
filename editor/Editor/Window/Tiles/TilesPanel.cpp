@@ -31,7 +31,7 @@ void TilesPanel::DrawMaps(Workspace& workspace)
 	std::vector<RowChoice> choices;
 	for (const std::string& name : names)
 		choices.push_back({name.c_str(), ""});
-	choices.push_back({"New Map", "It is made with the first tile that is painted"});
+	choices.push_back({"New Map", "Created when you paint the first tile"});
 	size_t index = static_cast<size_t>(std::ranges::find(maps, tools.Map()) - maps.begin());
 	if (m_Rows.Choice("Map", index, choices))
 		tools.Use(index < maps.size() ? maps[index] : EntityId());
@@ -76,13 +76,13 @@ void TilesPanel::DrawTurning(Workspace& workspace)
 	TileTools& tools = workspace.TilePainter();
 	const float left = ImGui::GetCurrentWindow()->InnerRect.Min.x + Pixels(8), top = ImGui::GetCursorScreenPos().y;
 	ImGui::SetCursorScreenPos({left, top + Pixels(4)});
-	if (Button("##flip x", Icon::Mirror, {}, "Flip sideways", "X"))
+	if (Button("##flip x", Icon::Mirror, {}, "Flip horizontally", "X"))
 		tools.FlipX();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##flip y", Icon::MirrorY, {}, "Flip upside down", "Y"))
+	if (Button("##flip y", Icon::MirrorY, {}, "Flip vertically", "Y"))
 		tools.FlipY();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##turn", Icon::Undo, {}, "Turn to the left\nShift+Z: to the right", "Z"))
+	if (Button("##turn", Icon::Undo, {}, "Rotate left\nShift+Z: rotate right", "Z"))
 		tools.Turn();
 	ImGui::SetCursorScreenPos({left, top + FieldHeight() + Pixels(8)});
 	ImGui::Dummy({1, 0});
@@ -133,7 +133,7 @@ void TilesPanel::DrawSheet(Workspace& workspace, AssetId sheet)
 	m_Sheet.Begin(workspace, sheet, room, m_Cell ? &cuts : nullptr);
 	const SheetShape& shape = m_Sheet.Shape();
 	if (shape.IsPlain())
-		EmptyNote(Icon::Tiles, "No tiles yet", "Drop a picture with tiles here");
+		EmptyNote(Icon::Tiles, "No tiles yet", "Drop an image with tiles here");
 	else if (workspace.IsEditing())
 	{
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
