@@ -20,6 +20,7 @@ class InterfacePlay;
 class PhysicsWorld;
 class PrefabBook;
 class World;
+struct GraphicsSettings;
 struct Type;
 
 struct ScriptParts // Of a game. They have to be there for as long as its scripts are.
@@ -32,6 +33,7 @@ struct ScriptParts // Of a game. They have to be there for as long as its script
 	AudioWorld& Audio;
 	PrefabBook& Prefabs;
 	GameNetwork& Network;
+	GraphicsSettings& Graphics;
 };
 
 struct ScriptFunction

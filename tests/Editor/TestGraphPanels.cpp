@@ -352,6 +352,34 @@ TEST_CASE_FIXTURE(PanelFixture, "Parameters are made, renamed and deleted in the
 	CHECK_EQ(Graph().FindParameter("Speed")->Start, 2.5f);
 }
 
+TEST_CASE_FIXTURE(PanelFixture, "Limits that Esc leaves in the middle of a drag are a step of their own")
+{
+	const auto limits = [&]
+	{
+		const AnimationGraph graph = Graph();
+		return vec2(graph.FindParameter("Speed")->Min, graph.FindParameter("Speed")->Max);
+	};
+	const vec2 before = limits();
+	const size_t steps = Steps();
+	for (const char* field : {"##smallest", "##largest"})
+	{
+		Click("parameter Speed", 1);
+		Rest();
+		Click("Limits and Unit");
+		Rest();
+		DragUntilEsc(field);
+		CHECK_FALSE(Has(field)); // They are closed.
+	}
+	const vec2 after = limits();
+	CHECK_LT(after.x, before.x);
+	CHECK_LT(after.y, before.y);
+	CHECK_EQ(Steps(), steps + 2);
+	Undo();
+	CHECK_EQ(limits(), vec2(after.x, before.y));
+	Undo();
+	CHECK_EQ(limits(), before);
+}
+
 TEST_CASE_FIXTURE(PanelFixture, "A Two Bone IK is given its start bone and a rotation")
 {
 	const size_t before = Steps();

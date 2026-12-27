@@ -31,6 +31,9 @@ public:
 	// For drawing the sky: Shaders/AtmosphereSky.hlsl.
 	nvrhi::IBindingLayout* SkyLayout() const { return m_SkyLayout; }
 	nvrhi::BindingSetDesc SkyResources(nvrhi::IBuffer* exposure) const;
+	// What Shaders/RayMirrors.hlsl reads of it. `none`: in place of what was not made yet, as long as there was no
+	// atmosphere.
+	void AddTables(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const;
 
 private:
 	nvrhi::IDevice* m_Device = nullptr;

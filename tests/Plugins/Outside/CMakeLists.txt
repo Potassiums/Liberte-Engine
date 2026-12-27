@@ -4,4 +4,4 @@ project(OutsidePlugin LANGUAGES C CXX)
 include(${ENGINE_FOLDER}/cmake/EnginePlugin.cmake)
 set(example ${CMAKE_CURRENT_SOURCE_DIR}/../Example)
 AddEnginePlugin(Example FOLDER ${CMAKE_BINARY_DIR}/Example MANIFEST ${example}/Plugin.json RUNTIME ${example}/Runtime.cpp
-	EDITOR ${example}/Editor.cpp)
+	EDITOR ${example}/Editor.cpp ${example}/Window.cpp)

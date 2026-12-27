@@ -13,8 +13,6 @@ namespace Engine::Editor
 namespace
 {
 
-constexpr const char* s_StartScene = "Scenes/Main.scene";
-
 Error IsThereAlready(const std::filesystem::path& path)
 {
 	return Error{"already exists, so a new one cannot be created there", PathToUtf8(path)};

@@ -85,6 +85,12 @@ bool MaterialPictures::Make(Picture& picture, RenderAssets& assets)
 	return true;
 }
 
+void MaterialPictures::Begin(RenderAssets& assets)
+{
+	if (std::exchange(m_Generation, assets.Generation()) != assets.Generation())
+		DropWhatChanged(assets);
+}
+
 uint32_t MaterialPictures::Get(AssetId id, const MaterialOnCard& material, RenderAssets& assets)
 {
 	if (!material.Shader)

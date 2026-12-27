@@ -38,6 +38,7 @@ public:
 	// Lets go of what was not used for the longest time, if it has become too much. What was asked for since Take
 	// stays.
 	void Tidy();
+	void Drop(AssetId id); // It was read for a single picture, and that is there now.
 
 	// Its file was not read because of its size. That changes once somebody else has read it (AssetDatabase::WasRead).
 	bool IsTooLarge(AssetId id) const;

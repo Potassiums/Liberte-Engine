@@ -13,7 +13,7 @@ namespace Engine::Editor
 
 struct ViewportOverlays // What lies over the picture of the scene.
 {
-	bool Handles = true; // With the outlines of what is selected and the icons of what has no surface.
+	bool Handles = true; // With the outlines of what is selected, the icons of what has no surface, and plugins' parts.
 	bool Grid = true;
 	bool Colliders = false;
 	bool NavigationGizmo = true;
@@ -22,6 +22,7 @@ struct ViewportOverlays // What lies over the picture of the scene.
 	float CameraPreviewWidth = 0; // The share of the viewport's width that somebody dragged it to. 0: nobody did.
 	float CameraPreviewShape = 0; // Its width by its height, also dragged. 0: 16:9, as most screens.
 	bool FrameTime = false;
+	std::vector<std::string> HiddenParts; // Of those that plugins have: "<plugin>/<Part>". All others are shown.
 
 	static constexpr float WidestCameraPreview = 0.7f, LongestCameraPreview = 100;
 	float ShapeOfCameras() const; // Width by height, for all that shows what a camera sees.
@@ -191,6 +192,7 @@ struct Preferences
 	bool AllLighting = false; // In the panel Lighting; else the few settings that matter most.
 	float NamesWidth = 0.4f;  // The share that the names of properties take of their panel.
 	WindowPage Page = WindowPage::General;
+	std::string PluginPage; // "<plugin>/<Page>": one that a plugin has, instead of Page as long as it is there.
 	CanvasSettings Canvas;
 	InterfaceSettings Interface;
 	EffectSettings Effects;

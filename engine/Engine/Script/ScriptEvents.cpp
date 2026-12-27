@@ -16,13 +16,16 @@ void Describe(StructBuilder<ScriptTouch>& type)
 	type.Field("Position", &ScriptTouch::Position, {.Note = "The position, in the world"});
 	type.Field("Normal", &ScriptTouch::Normal, {.Note = "The normal of the other object's surface, toward this one"});
 	type.Field("Speed", &ScriptTouch::Speed, {.Note = "The speed at which they met", .Unit = "m/s"});
+	type.Field("Joint", &ScriptTouch::Joint,
+		{.Note = "The joint of its skeleton, if it is a falling Ragdoll: \"Head\". Otherwise it is empty"});
+	type.Field("OtherJoint", &ScriptTouch::OtherJoint, {.Note = "The same for the other object"});
 }
 
 ScriptTouch Tellable(const World& world, const Touch& touch)
 {
 	const auto id = [&](Entity entity) { return world.IsAlive(entity) ? world.IdOf(entity) : EntityId(); };
 	return {id(touch.Other), id(touch.Part), id(touch.OtherPart), touch.IsTrigger, touch.Position, touch.Normal,
-		touch.Speed};
+		touch.Speed, touch.Joint, touch.OtherJoint};
 }
 
 void Describe(StructBuilder<ScriptBreak>& type)

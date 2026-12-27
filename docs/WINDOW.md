@@ -17,7 +17,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `Actions` | Everything with a name, an icon and a key. Menus, buttons and the list of keys are made from it |
 | `ViewportPanel` | The scene: picture, camera, picking, gizmo (`GizmoLook`), pills (`ViewportBars`), navigation gizmo, compass, and a preview of what the selected camera sees. The preview's upper and right edge and the corner between them are dragged to give it any size and shape (`Overlays.CameraPreviewWidth` and `CameraPreviewShape`); with Shift the corner keeps the shape, and a double click restores the usual one, 16:9. The lines of cameras have the same shape (`ViewportOverlays::ShapeOfCameras`) |
 | `OutlinerPanel`, `DetailsPanel`, `LightingPanel` | The tree, the values of the selection, sun and sky |
-| `SimpleLighting` | What the Lighting panel shows at first: the few settings that matter most. Advanced shows every value |
+| `SimpleLighting` | What the Lighting panel shows at first: the few settings that matter most. Advanced shows every value. With ray-traced shadows, Size is another one of the light's values (`SunHandle`) |
 | `BounceButtons` | Fitting and baking a box in which light bounces, in Lighting and in Details |
 | `InterfaceDetails` | What Details shows for an item on a game's screen, in place of most of its rows (`INTERFACE.md`) |
 | `SoundPlayer` | The row in Details for listening to a sound (`AUDIO.md`) |
@@ -28,14 +28,16 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `PrefabParts` | The row in Details that says which prefab something is an instance of, the list of what is different about it, and the menu Prefab (`PREFABS.md`) |
 | `ScriptRows` | The scripts of an entity in Details, with the values that can be set for each (`LUA.md`) |
 | `ParameterRows` | The parameters that an entity gives to the asset it plays: a row for each one of an Animator's graph (`ANIMATION.md`) or of a ParticleSource's effect (`PARTICLES.md`) |
+| `RagdollRows` | The parts of a character that falls: the list in Details, and the values of the selected one. `RagdollHandle` (`Editor/View`) is what the gizmo moves then (`RAGDOLLS.md`) |
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
 | `CodeView` | A read-only view of a script's text, with colored words and marked errors, in the place where a material shows its values |
 | `SettingRows` | The look of `PropertyRows` for values that belong to no component: the settings of a tool |
-| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, network, plugins, and the user's script editor. `ListRow` is a line of such a list |
+| `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, graphics, network, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `PluginPanels`, `PanelParts` | The panels of plugins (`PLUGIN.md`): where they are and what happens when one throws; and `PanelView`, what they are made of. `PanelPictures` keeps their pictures on the card |
-| `Pages` | The buttons at the left end of the status bar: which page is shown below the viewport |
+| `ViewportParts`, `PluginDetails` | What plugins show in the viewport, with its icons and handles, and their rows in Details |
+| `Pages` | The buttons at the left end of the status bar: which page is shown below the viewport. Pages of plugins come after the engine's |
 | `Canvas`, `NodeCanvas` | Paper with items on it: panning and zooming, selecting, dragging, copying, keys. The second one has nodes with sockets and wires. `CanvasLook` draws paper, wires and minimap |
 | `ShaderEditor/` | The Shader Editor (`SHADERS.md`), on a `NodeCanvas` |
 | `Animation/` | The page Animation (`ANIMATION.md`): Timeline, Animation Graph on a `NodeCanvas`, State Machine on a `Canvas`. `AnimationDesk` and `GraphDesk` are what they share, `CharacterPictures` draws the character for them |
@@ -137,7 +139,7 @@ would run at half the frame rate. That is why the project's `VerticalSync` is ig
 `Workspace::Pictures` gives them to whoever shows an asset: `Find` while the interface is built, only for what can be seen, and
 `DrawAssetPicture` or `DrawAssetSign` in place of the icon. A `Button`, a `ChoiceRow` and a `ListField` take one too. The
 space is as large without one, so nothing moves when it appears. Textures, fonts, materials, shaders, meshes, models, prefabs and
-terrains have them, all others show their icon.
+terrains have them, and so do types for which a plugin draws one (`PLUGIN.md`). All others show their icon.
 
 The window never waits for one. `AssetDatabase::Load` reads a file while its caller waits, so the pictures do not call it: the
 `AssetShelf` lets other threads read (`AssetDatabase::FileForThread`), three files at a time. Its renderer sees only what is on
@@ -154,6 +156,8 @@ that has to be rendered, and none while a game runs. Until then the icon is show
   window, and none of more than 2 MB, including the prefabs in it.
 - What a plugin reads can only be read by the window's thread. That thread opens one file at a time, reads as many of its
   parts as take no longer than opening it, and then rests four times as long.
+- What a plugin draws (`WindowRegistry::ThumbnailFor`) is also drawn between two frames of the window, one at a time. The asset is
+  read like all others, and released as soon as its thumbnail is there.
 - A thumbnail remembers the versions of all that it is made of, and is made again when one of them changes. So a texture that
   changes also updates the thumbnails of its materials, and of the prefabs that use these.
 - A ground changes without getting a new version (`TERRAIN.md`), so the thumbnails of terrains, and of prefabs with one, compare
@@ -217,6 +221,9 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   widgets, a use of it in `TestPluginPanels.cpp` and in the picture `PluginPanels`. It gets its place from `BeginCell` and
   its name from `Named`, and calls nothing of the plugin while something of Dear ImGui is open that only the next line would
   close.
+- **Something else that plugins show in the viewport**: a function of `ViewportView`, drawn by `ViewportParts`, a use of it in
+  `tests/Plugins/Example/Window.cpp`, a case in `TestPluginWindow.cpp` and the picture `PluginWindow`. Clicks and drags are decided
+  by where things were in the last picture (`ViewportParts::Use`), before the parts are asked for this one.
 - **Something with nodes**: a panel that is a `NodeCanvas`. It says which nodes and wires there are (`Gather`), draws one node
   and does what the canvas asks for (`Join`, `Separate`, `Remove`, `Commit`). `GraphPanel` is the pattern.
 - **Something else on paper**: a panel that is a `Canvas`. What is there and where, what a drag of it does (`MoveBy`) and what
@@ -231,7 +238,8 @@ keeps the window awake, because nothing announces that a gamepad is touched.
 - **A view mode**: a value of `RenderShow`, what `SceneRenderer` makes of it, and its line in `ViewportPanel::DrawBars`, in the same
   order. The shortcut, Alt and its number, follows from that.
 - **A change**: `workspace.Run("Some.Command", …)`. It tells the user what went wrong. A value that is dragged gets
-  `workspace.DragKey()` as its `MergeKey`, so that the whole drag is one step.
+  `workspace.DragKey()` as its `MergeKey`, so that the whole drag is one step. `workspace.EndDrag()` follows when the `Edit` that
+  the field returns says `IsDone` or `IsTakenBack`; a `ColorField` says it also when Esc closes its colours.
 
 ## Tests
 
@@ -239,8 +247,8 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, because the real one
   belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `TerrainMode`,
   `SheetCutter`, `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`,
-  `PrefabWindow`, `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels` and `AssetPictures`.
-- `RenderTests`, suites `Interface`, `Workspaces` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
+  `PrefabWindow`, `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels`, `PluginWindow` and `AssetPictures`.
+- `RenderTests`, suites `Interface`, `Workspaces`, `PluginWindow` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
   `Picture` waits until all assets that are seen have theirs); suite `EditorWindow` makes the real window, which is never shown,
   and starts the whole program with `--hidden`.
 - `RenderTests`, suite `PlayWindow`, plays games in their separate window, with keys and clicks that are put into its message

@@ -246,8 +246,10 @@ void ShaderPanel::DrawInput(ShaderNode& node, const NodeRow& row, const RowPlace
 		TextIn(list, low, high, socket.Title, s_Colors.Text);
 		if (!row.HasWire && socket.Otherwise != ShaderSocket::Source::Nothing)
 			TextIn(list, low, high,
-				socket.Otherwise == ShaderSocket::Source::Uv ? "The mesh's UV" : "The surface normal", s_Colors.Faint,
-				1);
+				socket.Otherwise == ShaderSocket::Source::Uv      ? "The mesh's UV"
+				: socket.Otherwise == ShaderSocket::Source::Sides ? "On all sides"
+																  : "The surface normal",
+				s_Colors.Faint, 1);
 		return;
 	}
 	vec3 value = InputOf(node, row.Index);

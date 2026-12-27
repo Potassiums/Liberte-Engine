@@ -3,9 +3,21 @@
 #include "Editor/Window/InterfaceRenderer.h"
 
 #include <algorithm>
+#include <format>
 
 namespace Engine::Editor::Ui
 {
+
+Result<void> CheckPicture(std::string_view id, const Image& image, uint32_t most)
+{
+	if (image.Width == 0 || image.Height == 0 || image.Width > most || image.Height > most)
+		return Error{std::format("the picture {} has {} by {} pixels, and it can have from 1 to {} each way", id,
+			image.Width, image.Height, most)};
+	if (const size_t bytes = size_t(image.Width) * image.Height * 4; image.Pixels.size() != bytes)
+		return Error{std::format("the picture {} has {} by {} pixels, which are {} bytes, but {} were given", id,
+			image.Width, image.Height, bytes, image.Pixels.size())};
+	return {};
+}
 
 void PanelPictures::Begin()
 {

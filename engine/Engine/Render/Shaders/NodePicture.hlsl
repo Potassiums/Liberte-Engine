@@ -9,10 +9,10 @@ ShaderPoint PointOnSquare(float2 pixel)
 {
 	ShaderPoint at;
 	at.Uv = at.SecondUv = (pixel - g_Push.Corner) / g_Push.Size;
-	at.World = at.Object = float3(at.Uv.x - 0.5, 0.5 - at.Uv.y, 0);
+	at.World = at.Object = at.Own = float3(at.Uv.x - 0.5, 0.5 - at.Uv.y, 0);
 	at.Origin = 0;
 	at.Color = 1;
-	at.Normal = float3(0, 0, 1);
+	at.Normal = at.Facing = float3(0, 0, 1);
 	at.Tangent = float4(1, 0, 0, 1);
 	at.ToEye = float3(0, 0, 1);
 	at.Distance = 1;
@@ -20,6 +20,7 @@ ShaderPoint PointOnSquare(float2 pixel)
 	at.IsFront = true;
 	at.Material = g_Materials[g_Push.Material];
 	at.FirstValue = g_Push.FirstValue;
+	at.IsForRays = false;
 	return at;
 }
 
@@ -43,7 +44,8 @@ struct Look // Of a whole material, in the same places as in the textures of a p
 // made by it.
 Look LookPixel(float4 position : SV_Position)
 {
-	const ShaderPoint at = PointOnSquare(position.xy);
+	ShaderPoint at = PointOnSquare(position.xy);
+	at.IsForRays = true;
 	Surface surface = PlainSurface(at);
 	FillSurface(at, surface);
 	const float opacity = at.Material.Flags & MaterialIsCutout ? saturate(surface.Opacity) : 1;

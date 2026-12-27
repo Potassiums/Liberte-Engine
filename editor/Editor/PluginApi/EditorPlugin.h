@@ -1,8 +1,11 @@
 #pragma once
-// What a plugin can add to the editor: commands, which are at once menu entry, automation method and undo step, panels
-// for its window, and what Engine/PluginApi/Plugin.h offers to games as well.
+// What a plugin can add to the editor: commands, which are at once menu entry, automation method and undo step, what
+// its window is made of (pages, panels, viewport parts, Details parts, thumbnails of assets), and what
+// Engine/PluginApi/Plugin.h offers to games as well.
 #include "Editor/Commands/CommandText.h"
+#include "Editor/PluginApi/DetailsPart.h"
 #include "Editor/PluginApi/PanelView.h"
+#include "Editor/PluginApi/ViewportView.h"
 #include "Engine/PluginApi/Plugin.h"
 
 namespace Engine::Editor
@@ -68,11 +71,35 @@ public:
 	{
 		return AddPlain<A>(text, CommandKind::Query, std::move(run));
 	}
-	// A panel in the editor's window, beside Details until somebody puts it elsewhere. Agents do not see it, so it must
-	// not be the only way to anything: what it does it does with commands.
+
+	// --- the window. Agents see nothing of it, so none of it must be the only way to anything: what it does it does
+	// with commands ---
+
+	// A page of the bottom bar. It has a button as soon as there is a panel on it. It has to be usable as soon as it
+	// opens, without a "New" button: the first change makes the asset.
+	virtual Result<void> AddPage(const PageText& text) = 0;
+	// A panel, on a page or beside Details, until somebody puts it elsewhere.
 	virtual Result<void> AddPanel(const PanelText& text, std::unique_ptr<EditorPanel> panel) = 0;
+	virtual Result<void> AddViewportPart(const ViewportPartText& text, std::unique_ptr<ViewportPart> part) = 0;
+	virtual Result<void> AddDetailsPart(const DetailsPartText& text, std::unique_ptr<DetailsPart> part) = 0;
+	// How assets of a kind look in the Content Browser and wherever one is chosen, for a kind that has no picture yet:
+	//     registrar.AddThumbnail<Wave>([](const Wave& wave, uint32_t side) -> Result<Image> { ... });
+	// The picture may have any shape and be transparent in places. Its longer side should be `side` pixels; one that is
+	// more than four times as long is refused. It is made again when the asset changes.
+	template <class T, class Paint>
+	Result<void> AddThumbnail(Paint paint)
+	{
+		return AddThumbnailOf(T::s_AssetKind,
+			[paint = std::move(paint)](const void* asset, uint32_t side) -> Result<Image>
+			{ return paint(*static_cast<const T*>(asset), side); });
+	}
+	// The icon of a component or of a kind of asset that a plugin brings, by its full name: "example.buoys/Buoy".
+	// Entities with that component have it in the Outliner.
+	virtual Result<void> AddIcon(std::string_view name, ViewIcon icon) = 0;
 
 protected:
+	virtual Result<void> AddThumbnailOf(
+		std::string_view kind, std::function<Result<Image>(const void* asset, uint32_t side)> paint) = 0;
 	virtual Result<void> AddCommand(const CommandText& text, CommandKind kind, const Type& arguments,
 		std::function<Result<Json>(EditAccess* edit, const void* arguments)> run) = 0;
 
@@ -90,7 +117,11 @@ class EditorHost : public PluginHost
 {
 public:
 	virtual const WorldView& Scene() const = 0;
-	// Runs any command by its name, "Entity.Create", with its arguments as an object. Not from inside another command.
+	// What the user has selected, the main one last. The command "Selection.Set" selects.
+	virtual std::vector<EntityId> Selected() const = 0;
+	// Runs any command by its name, "Entity.Create", with its arguments as an object. Not from inside another command,
+	// and only queries while a viewport part, a Details part or a thumbnail is being drawn. What goes wrong is only in
+	// the answer: unlike with PanelView::Run nobody tells the user.
 	virtual Result<Json> Run(std::string_view command, const Json& arguments) = 0;
 };
 

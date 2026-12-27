@@ -50,6 +50,13 @@ void DetailsPanel::Draw(Workspace& workspace)
 	m_Sections.CarryOut();
 }
 
+void DetailsPanel::ForgetAsset()
+{
+	m_Asset = {};
+	m_AssetValues.reset();
+	m_AssetChanges = Json::MakeObject();
+}
+
 void DetailsPanel::DrawFilter(float reservedAtRight)
 {
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -288,7 +295,9 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	}
 	if (!type || !m_AssetValues || &m_AssetValues->GetType() != type)
 	{
-		if (problem.empty())
+		if (problem.empty() && PluginDetails::HasAnyFor(workspace, entry))
+			DrawPluginRows(workspace, entry);
+		else if (problem.empty())
 			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here",
 				entry.Whole ? "This is part of a file. The settings are on the file itself" : nullptr);
 		return;
@@ -344,10 +353,26 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	if (m_Sections.BeginSection("asset " + entry.Kind, isLive ? kind : "Import", IconOfAsset(entry.Kind),
 			changed ? std::format("{} changed", changed) : "", false))
 		listed = m_Sections.Rows().Draw(workspace, source, m_Filter);
+	if (m_Filter.Words.empty() && !m_Filter.HasOnlyChanged)
+		m_OfPlugins.DrawBelow(workspace, entry);
 	ImGui::EndDisabled();
 	ImGui::Dummy({1, Pixels(12)});
 	if (listed)
 		DragNamesWidth(workspace.Settings().NamesWidth);
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
+}
+
+void DetailsPanel::DrawPluginRows(Workspace& workspace, const AssetEntry& entry)
+{
+	ImGui::SetCursorScreenPos({ImGui::GetCurrentWindow()->InnerRect.Min.x, ImGui::GetCursorScreenPos().y});
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+	ImGui::BeginChild("rows", {0, 0}, 0, ImGuiWindowFlags_NoNavInputs);
+	ImGui::BeginDisabled(!workspace.IsEditing());
+	m_OfPlugins.DrawBelow(workspace, entry);
+	ImGui::EndDisabled();
+	ImGui::Dummy({1, Pixels(12)});
+	DragNamesWidth(workspace.Settings().NamesWidth);
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 }

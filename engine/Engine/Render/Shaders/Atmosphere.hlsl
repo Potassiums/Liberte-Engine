@@ -13,6 +13,7 @@ Texture2D<float4> g_Noise : register(t3, space0);
 SamplerState g_Clamp : register(s0, space0);
 SamplerState g_Turning : register(s1, space0); // Goes on across, but not up.
 SamplerState g_Wrap : register(s2, space0);
+#include "AirRay.hlsli"
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
 [[vk::image_format("rgba16f")]] RWTexture2DArray<float4> g_SidesOut : register(u1, space0);
 [[vk::image_format("rgba8")]] RWTexture2D<float4> g_NoiseOut : register(u2, space0);
@@ -80,57 +81,6 @@ SamplerState g_Wrap : register(s2, space0);
 	g_Out[at.xy] = float4(log2(max(second / count / (1 - again / count), 1e-12)), 1);
 }
 
-// The light of sun and moon that is scattered along a ray, step by step.
-struct AirRay
-{
-	float Radius; // Where it begins.
-	float3 Direction;
-	float CosineOfSun;
-	float CosineOfMoon;
-	float2 RayleighPhases; // Of the sun and of the moon.
-	float2 HazePhases;
-	float3 Light;
-	float3 Left; // How much of what is behind comes through.
-	float Way;
-};
-
-AirRay BeginRay(float height, float3 direction)
-{
-	AirRay ray;
-	ray.Radius = GroundRadius + height;
-	ray.Direction = direction;
-	ray.CosineOfSun = dot(direction, g_Moment.ToSun);
-	ray.CosineOfMoon = dot(direction, g_Moment.ToMoon);
-	ray.RayleighPhases = float2(RayleighPhase(ray.CosineOfSun), RayleighPhase(ray.CosineOfMoon));
-	const float glow = g_Moment.Air.HazeGlow;
-	ray.HazePhases = float2(HazePhase(ray.CosineOfSun, glow), HazePhase(ray.CosineOfMoon, glow));
-	ray.Light = 0;
-	ray.Left = 1;
-	ray.Way = 0;
-	return ray;
-}
-
-void GoOn(inout AirRay ray, float next)
-{
-	const float way = (ray.Way + next) * 0.5, there = RadiusAfter(ray.Radius, ray.Direction.y, way);
-	const float height = max(there - GroundRadius, 0);
-	const AirHere air = AirAt(g_Moment.Air, height);
-	const float3 kept = exp(-air.Loss * (next - ray.Way)), all = air.Rayleigh + air.Haze;
-	const float sunUp = (ray.Radius * g_Moment.ToSun.y + way * ray.CosineOfSun) / there;
-	const float moonUp = (ray.Radius * g_Moment.ToMoon.y + way * ray.CosineOfMoon) / there;
-	const float3 fromSun =
-		LightThrough(g_Through, g_Clamp, height, sunUp) *
-			(air.Rayleigh * ray.RayleighPhases.x + air.Haze * ray.HazePhases.x) +
-		LightScattered(g_Scattered, g_Clamp, height, sunUp) * all;
-	const float3 fromMoon =
-		LightThrough(g_Through, g_Clamp, height, moonUp) *
-			(air.Rayleigh * ray.RayleighPhases.y + air.Haze * ray.HazePhases.y) +
-		LightScattered(g_Scattered, g_Clamp, height, moonUp) * all;
-	ray.Light += ray.Left * (1 - kept) / air.Loss * (g_Moment.SunLight * fromSun + g_Moment.MoonLight * fromMoon);
-	ray.Left *= kept;
-	ray.Way = next;
-}
-
 [numthreads(8, 8, 1)] void AroundMain(uint3 at : SV_DispatchThreadID)
 {
 	uint2 size;
@@ -171,10 +121,7 @@ void GoOn(inout AirRay ray, float next)
 		const float4 there = mul(g_Frame.WorldFromClip, float4(uv * float2(2, -2) + float2(-1, 1), 1, 1));
 		direction = normalize(there.xyz / there.w - g_Frame.CameraPosition);
 	}
-	// As the sky is seen, so that what is far away fades into just what is drawn behind it.
-	direction.y = direction.y < 0 ? min(direction.y + SeenHeight(0), SeenHeight(0)) : SeenHeight(direction.y);
-	direction.xz *= sqrt(1 - direction.y * direction.y) / max(length(direction.xz), 1e-6);
-	AirRay ray = BeginRay(EyeHeight + clamp(g_Frame.CameraPosition.y * 0.001, 0.0, 20.0), direction);
+	AirRay ray = BeginRay(EyeHeight + clamp(g_Frame.CameraPosition.y * 0.001, 0.0, 20.0), AsHazeIsSeen(direction));
 	const uint steps = 2;
 	for (uint slice = 0; slice < AirVolumeSize; slice++)
 	{

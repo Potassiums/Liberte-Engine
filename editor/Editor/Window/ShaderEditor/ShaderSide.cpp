@@ -2,6 +2,7 @@
 // the node, and the HLSL that is made of the nodes.
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/ShaderEditor/ShaderPanel.h"
+#include "Engine/Assets/Material.h"
 #include "Engine/Render/Components.h"
 
 #include <imgui_internal.h>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 #include <numbers>
 
 namespace Engine::Editor::Ui
@@ -145,6 +147,14 @@ void ShaderPanel::DrawParameters()
 	bool isAny = false;
 	m_Changed.reset();
 	ImGui::BeginDisabled(!m_Workspace.IsEditing());
+	const size_t own = DrawOwnValues(width, isAny);
+	if (isAny && !ids.empty()) // What follows belongs to the nodes, and so to all materials that look as they say.
+	{
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		ImGui::GetWindowDrawList()->AddRectFilled(
+			{at.x, at.y + Pixels(3)}, {at.x + width, at.y + Pixels(4)}, s_Colors.Edge);
+		ImGui::Dummy({0, Pixels(7)});
+	}
 	for (const uint32_t id : ids)
 	{
 		ShaderNode& node = *m_Desk.Graph.Find(id);
@@ -164,38 +174,127 @@ void ShaderPanel::DrawParameters()
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	ImGui::SetCursorScreenPos({at.x + Pixels(8), at.y + Pixels(4)});
 	ImGui::PushTextWrapPos(width - Pixels(8));
-	ImGui::TextDisabled(
-		"%s", ids.empty() ? "Value, Color, Vector and Image Texture nodes are listed here." : "No matching parameters");
+	ImGui::TextDisabled("%s", ids.empty() && !own ? "Value, Color, Vector and Image Texture nodes are listed here."
+												  : "No matching parameters");
 	ImGui::PopTextWrapPos();
+}
+
+void ShaderPanel::DrawRowName(const RowName& name, ImVec2 at, ImVec2 size, float words)
+{
+	ImDrawList* list = ImGui::GetWindowDrawList();
+	const float padding = Pixels(8), line = Pixels(29);
+	const bool isActive = m_Desk.Now().Active == name.Node;
+	if (isActive)
+		list->AddRectFilled(at, {at.x + size.x, at.y + size.y}, s_Colors.Header);
+	ImGui::SetCursorScreenPos(at);
+	if (ImGui::InvisibleButton("name", {padding + words, line}))
+	{
+		m_Desk.Now().Pick(name.Node);
+		Frame(false);
+	}
+	NameItem(ImGui::GetItemID(), ("parameter " + name.Text).c_str());
+	const bool isHovered = ImGui::IsItemHovered();
+	Hint("Show this node");
+	DrawIcon(
+		list, name.Look, {at.x + padding, at.y + std::floor((line - Pixels(15)) / 2)}, Pixels(15), ColorOf(name.Sort));
+	TextIn(list, {at.x + padding + Pixels(22), at.y}, {at.x + padding + words - Pixels(4), at.y + line}, name.Text,
+		isActive || isHovered ? s_Colors.Bright : s_Colors.Text);
+}
+
+size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
+{
+	const Engine::Material* material = m_Desk.MaterialShown();
+	if (!material || m_Desk.IsDraft())
+		return 0;
+	const bool isLent = !m_Workspace.Edited.Assets().EditableTypeOf(m_Desk.Material()); // By a plugin.
+	// Two such nodes give the same, so any of them will do.
+	const auto user = [&](std::string_view output) -> uint32_t
+	{
+		for (const ShaderWire& wire : m_Desk.Graph.Wires)
+			if (const ShaderNode* from = m_Desk.Graph.Find(wire.From);
+				from && from->Kind == ShaderNodeKind::MaterialValues && wire.Output == output)
+				return from->Id;
+		return 0;
+	};
+	size_t count = 0;
+	const float padding = Pixels(8), line = Pixels(29), inside = width - 2 * padding, words = std::floor(inside * 0.5f);
+	// `draw` changes the value, and says what it is now.
+	const auto row = [&](uint32_t node, const char* title, const char* field, ShaderSort sort,
+						 const std::function<Edit(const char* id, float room, Json& value)>& draw)
+	{
+		if (!node)
+			return;
+		count++;
+		if (!HasWords(title, m_Filter))
+			return;
+		isAnyShown = true;
+		const ImVec2 at = ImGui::GetCursorScreenPos();
+		ImGui::PushID(field);
+		DrawRowName(
+			{title, sort == ShaderSort::Color ? Icon::Drop : Icon::Ruler, sort, node}, at, {width, line}, words);
+		ImGui::SetCursorScreenPos({at.x + padding + words, at.y + std::floor((line - FieldHeight()) / 2)});
+		Json value;
+		ImGui::BeginDisabled(isLent);
+		const Edit edit = draw((std::string("##parameter ") + title).c_str(), inside - words, value);
+		ImGui::EndDisabled();
+		if (edit.IsChanged || edit.IsTakenBack)
+			m_Workspace.Run("Asset.Set",
+				Json::MakeObject(
+					{{"Asset", m_Desk.Material().ToText()}, {"Values", Json::MakeObject({{field, std::move(value)}})}}),
+				{.MergeKey = m_Workspace.DragKey()});
+		if (edit.IsDone || edit.IsTakenBack)
+			m_Workspace.EndDrag();
+		ImGui::PopID();
+		ImGui::SetCursorScreenPos({at.x, at.y + line});
+		ImGui::Dummy({0, 0});
+	};
+	const auto color = [&](vec4 now, bool hasOpacity, bool isWithFourth)
+	{
+		return [=](const char* id, float room, Json& value)
+		{
+			vec4 shown = now;
+			const Edit edit = ColorField(id, shown, hasOpacity, room);
+			value = Json::MakeArray();
+			for (int i = 0; i < (isWithFourth ? 4 : 3); i++)
+				value.Append(double(shown[i]));
+			return edit;
+		};
+	};
+	const auto number = [&](float now, const NumberLook& look)
+	{
+		return [=](const char* id, float room, Json& value)
+		{
+			double shown = double(now);
+			const Edit edit = NumberField(id, shown, look, room);
+			value = shown;
+			return edit;
+		};
+	};
+	// It may be gone from the asset with the first of these commands, so all of it is a copy.
+	const Engine::Material now = *material;
+	const uint32_t opacity = user("Alpha"), emission = user("Emission");
+	row(user("Color") ? user("Color") : opacity, "Color", "Color", ShaderSort::Color,
+		color(now.Color, opacity != 0, true));
+	row(user("Metallic"), "Metallic", "Metalness", ShaderSort::Value, number(now.Metalness, {.Low = 0, .High = 1}));
+	row(user("Roughness"), "Roughness", "Roughness", ShaderSort::Value, number(now.Roughness, {.Low = 0, .High = 1}));
+	row(emission, "Emission", "Emission", ShaderSort::Color, color(vec4(now.Emission, 1), false, false));
+	row(emission, "Emission Strength", "EmissionStrength", ShaderSort::Value,
+		number(now.EmissionStrength, {.Low = 0, .Step = 0.01}));
+	return count;
 }
 
 void ShaderPanel::DrawParameter(ShaderNode& node, float width)
 {
-	ImDrawList* list = ImGui::GetWindowDrawList();
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const std::string name(TitleOf(node));
-	const bool isVector = node.Kind == ShaderNodeKind::Vector, isActive = m_Desk.Now().Active == node.Id,
-			   hasImage = InfoOf(node.Kind).HasImage;
+	const bool isVector = node.Kind == ShaderNodeKind::Vector, hasImage = InfoOf(node.Kind).HasImage;
 	const float padding = Pixels(8), line = Pixels(29), height = isVector ? line + Pixels(27) : line,
 				inside = width - 2 * padding, words = isVector ? inside : std::floor(inside * 0.5f);
-	if (isActive)
-		list->AddRectFilled(at, {at.x + width, at.y + height}, s_Colors.Header);
-	if (ImGui::InvisibleButton("name", {padding + words, line}))
-	{
-		m_Desk.Now().Pick(node.Id);
-		Frame(false);
-	}
-	NameItem(ImGui::GetItemID(), ("parameter " + name).c_str());
-	const bool isHovered = ImGui::IsItemHovered();
-	Hint("Show this node");
 	const Icon icon = hasImage                             ? Icon::Texture
 					  : node.Kind == ShaderNodeKind::Color ? Icon::Drop
 					  : isVector                           ? Icon::Axes
 														   : Icon::Ruler;
-	const ShaderSort sort = InfoOf(node.Kind).Outputs[0].Sort;
-	DrawIcon(list, icon, {at.x + padding, at.y + std::floor((line - Pixels(15)) / 2)}, Pixels(15), ColorOf(sort));
-	TextIn(list, {at.x + padding + Pixels(22), at.y}, {at.x + padding + words - Pixels(4), at.y + line}, name,
-		isActive || isHovered ? s_Colors.Bright : s_Colors.Text);
+	DrawRowName({name, icon, InfoOf(node.Kind).Outputs[0].Sort, node.Id}, at, {width, height}, words);
 
 	const float room = inside - words, top = at.y + std::floor((line - FieldHeight()) / 2);
 	ImGui::SetCursorScreenPos({at.x + padding + words, top});

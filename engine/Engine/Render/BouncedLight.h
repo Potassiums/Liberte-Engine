@@ -18,6 +18,12 @@ namespace Engine
 class BouncedLight
 {
 public:
+	// Both are shared with whoever else sends rays.
+	BouncedLight(std::shared_ptr<RayShapes> shapes, MaterialPictures& pictures)
+		: m_Shapes(std::move(shapes)),
+		  m_Pictures(pictures)
+	{
+	}
 	// `textures`: the layout of the table in which materials find theirs.
 	Result<void> Create(nvrhi::IDevice* device, nvrhi::IBindingLayout* textures);
 
@@ -44,12 +50,20 @@ public:
 	bool CanTraceRays() const { return m_HasRays; }
 	bool IsSettled() const { return !m_Shown || m_Shown->Probes.IsSettled(); }
 	void AddResources(nvrhi::BindingSetDesc& lighting) const; // For Lighting.hlsli.
+	struct Bound                                              // What Probes.hlsli reads.
+	{
+		nvrhi::IBuffer* Volumes = nullptr;
+		nvrhi::IBuffer* Places = nullptr;
+		nvrhi::ITexture* Light = nullptr;
+		nvrhi::ITexture* Sight = nullptr;
+	};
+	Bound Resources() const;
 
 private:
 	struct World
 	{
-		explicit World(nvrhi::IDevice* device)
-			: Rays(device),
+		World(nvrhi::IDevice* device, const std::shared_ptr<RayShapes>& shapes)
+			: Rays(device, shapes),
 			  Grounds(device),
 			  Probes(device)
 		{
@@ -65,11 +79,11 @@ private:
 	};
 
 	nvrhi::IDevice* m_Device = nullptr;
+	std::shared_ptr<RayShapes> m_Shapes;
+	MaterialPictures& m_Pictures;
 	bool m_HasRays = false;
 	ProbePasses m_Passes;
-	MaterialPictures m_Pictures;
 	std::map<uint64_t, std::unique_ptr<World>> m_Worlds; // By their numbers.
-	uint64_t m_Generation = 0;                           // Of the assets, when m_Pictures last heard of it.
 	uint64_t m_Round = 0;
 	World* m_Shown = nullptr; // That of the present picture, if it has any such light.
 	bool m_IsUpdating = false, m_NeedsRays = false;

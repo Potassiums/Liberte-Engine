@@ -16,7 +16,8 @@ void Describe(StructBuilder<ViewportOverlays>& type)
 {
 	type.Name("ViewportOverlays");
 	type.Field("Handles", &ViewportOverlays::Handles,
-		{.Note = "The gizmos and outlines of the selection, and icons for items without a surface"});
+		{.Note = "The gizmos and outlines of the selection, icons for items without a surface, and everything that "
+				 "plugins show in the viewport"});
 	type.Field("Grid", &ViewportOverlays::Grid);
 	type.Field("Colliders", &ViewportOverlays::Colliders, {.Note = "Green for solid colliders, yellow for triggers"});
 	type.Field("NavigationGizmo", &ViewportOverlays::NavigationGizmo);
@@ -32,6 +33,9 @@ void Describe(StructBuilder<ViewportOverlays>& type)
 			.Min = 0,
 			.Max = ViewportOverlays::LongestCameraPreview});
 	type.Field("FrameTime", &ViewportOverlays::FrameTime);
+	type.Field("HiddenParts", &ViewportOverlays::HiddenParts,
+		{.Note = "Viewport parts of plugins that are switched off, each as <plugin>/<Part>. Plugin.Read lists them as "
+				 "ViewportParts"});
 }
 
 float ViewportOverlays::ShapeOfCameras() const
@@ -227,6 +231,8 @@ void Describe(StructBuilder<Preferences>& type)
 	type.Field("NamesWidth", &Preferences::NamesWidth,
 		{.Note = "The share of a panel's width that property names take up", .Min = 0.15, .Max = 0.8});
 	type.Field("Page", &Preferences::Page, {.Note = "The height of the panels below the viewport"});
+	type.Field("PluginPage", &Preferences::PluginPage,
+		{.Note = "A page of a plugin, as <plugin>/<Page>. It is shown instead of Page while the plugin is active"});
 	type.Field("Canvas", &Preferences::Canvas, {.Note = "The view settings of every canvas with nodes or states"});
 	type.Field("Interface", &Preferences::Interface);
 	type.Field("Effects", &Preferences::Effects);

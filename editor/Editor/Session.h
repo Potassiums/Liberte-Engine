@@ -7,7 +7,7 @@
 #include "Editor/Light/LightBaking.h"
 #include "Editor/LoadProgress.h"
 #include "Editor/Plugin/EditorPlugins.h"
-#include "Editor/Plugin/PanelRegistry.h"
+#include "Editor/Plugin/WindowRegistry.h"
 #include "Editor/Preferences.h"
 #include "Editor/ProjectStart.h"
 #include "Editor/SceneStart.h"
@@ -67,8 +67,8 @@ public:
 
 	CommandRegistry& Commands() { return m_Commands; }
 	const CommandRegistry& Commands() const { return m_Commands; }
-	PanelRegistry& Panels() { return m_Panels; } // Those of plugins.
-	const PanelRegistry& Panels() const { return m_Panels; }
+	WindowRegistry& ForWindow() { return m_ForWindow; } // What plugins have for the editor's window.
+	const WindowRegistry& ForWindow() const { return m_ForWindow; }
 
 	// Runs a command with its arguments as an object. An edit that fails has changed nothing.
 	Result<Json> Run(
@@ -83,7 +83,9 @@ public:
 	// Asked for by a plugin whose own code is running, so none may be loaded or taken out before that is over.
 	Result<Json> RunForPlugin(std::string_view command, const Json& arguments);
 	// Code of a plugin that is called for something else than a command: what draws a panel of it. The same holds then.
-	Result<void> CallPlugin(const std::function<Result<void>()>& call);
+	// `isLooking`: whoever calls it still holds on to what it has read of the scene, so that nothing can be changed
+	// before it returns.
+	Result<void> CallPlugin(const std::function<Result<void>()>& call, bool isLooking = false);
 
 	// --- the game that is played. It has a world of its own, so the scene stays exactly as it was ---
 	const Simulation* Game() const { return m_Game.get(); } // Null: nothing is played.
@@ -118,6 +120,10 @@ public:
 	bool IsHidden(Entity entity) const; // By itself or by what is above it.
 	// What the user sees of the world that is shown. A prefab that has no sun gets one while it is open.
 	void GatherShown(RenderScene& scene);
+	GraphicsSettings Graphics() const; // Those of the game while it is played, else the project's.
+	// Whether shadows come from rays now, for which a light's Size counts, and not from maps, for which it is its
+	// ShadowSoftness.
+	bool HasRayShadows() const;
 	// The interface of the game, or of the scene that is edited, on a picture of this size. Good until the next command
 	// or step.
 	InterfaceLayout InterfaceFor(vec2 pixels);
@@ -149,6 +155,13 @@ public:
 	std::filesystem::path ProjectPictures() const;
 	// Called before the open project is closed by another one, whoever opens that.
 	void BeforeClosing(std::function<void()> run) { m_BeforeClosing = std::move(run); }
+	// Called before a plugin is taken out. Whoever keeps values of its types lets go of them: only its code can.
+	void BeforePluginGoes(std::function<void()> run) { m_BeforePluginGoes = std::move(run); }
+	void TellPluginGoes() const // Its loader says so.
+	{
+		if (m_BeforePluginGoes)
+			m_BeforePluginGoes();
+	}
 
 	bool WantsToQuit() const { return m_WantsToQuit; }
 
@@ -187,6 +200,8 @@ public:
 	void SetTrash(std::function<Result<void>(const std::filesystem::path& path)> trash) { m_Trash = std::move(trash); }
 
 	Result<std::string> Undo(); // The label of the step.
+	// See History::GiveUp. Not while a game is played or a group is open, whose step it would be.
+	void GiveUpStep(const std::string& mergeKey, uint64_t after);
 	Result<std::string> Redo();
 	// Everything run until EndGroup is one step. Groups may be nested: the outermost counts.
 	void BeginGroup(std::string label);
@@ -234,7 +249,7 @@ private:
 	std::vector<TransportKind> m_Transports; // The engine's own come first.
 	std::vector<LobbyKind> m_Lobbies;        // Likewise.
 	CommandRegistry m_Commands;
-	PanelRegistry m_Panels;
+	WindowRegistry m_ForWindow;
 
 	std::optional<ProjectSettings> m_Project;
 	std::filesystem::path m_ProjectFolder;
@@ -274,7 +289,7 @@ private:
 	Json m_SavedPreferences;
 
 	std::function<Result<void>(const std::filesystem::path& path)> m_Trash;
-	std::function<void()> m_BeforeClosing;
+	std::function<void()> m_BeforeClosing, m_BeforePluginGoes;
 	std::function<void(const LoadProgress& progress)> m_LoadFollower = [](const LoadProgress&) {};
 
 	std::vector<std::string> m_SurfaceExtensions;
@@ -285,7 +300,9 @@ private:
 	std::unique_ptr<EditorPlugins> m_Plugins;
 	std::vector<PluginUse> m_SyncedPlugins; // What the project named when they were loaded.
 	int m_RunDepth = 0;                     // Commands that run inside each other.
+	std::string m_RunKey;                   // The MergeKey of the outermost one, for all that it runs.
 	int m_PluginDepth = 0;                  // Of those the ones that plugins asked for, and other calls of their code.
+	bool m_IsLooking = false;               // One of those calls may change nothing.
 	bool m_IsEditing = false;
 	bool m_IsStepping = false;
 	bool m_LeavesOutTime = false;

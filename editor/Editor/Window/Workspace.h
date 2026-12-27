@@ -102,6 +102,8 @@ public:
 
 	std::vector<EntityId> Selected() const { return Edited.Selected(); }
 	void Select(std::vector<EntityId> entities);
+	// By a click on it in the viewport: with Ctrl it is added or taken away again, with Shift added. Null: beside all.
+	void SelectByClick(EntityId hit);
 	// The tools of the Modelling Mode, whether they can be seen or not.
 	Modeller& ModelTools() { return *m_Modeller; }
 	const Modeller& ModelTools() const { return *m_Modeller; }
@@ -116,6 +118,12 @@ public:
 
 	// Brings a panel to the front, and opens it if need be.
 	void Show(PanelId panel);
+	// The same for one of a plugin, by its id. They are all open but those that somebody has closed.
+	void ShowPluginPanel(const std::string& id);
+	void OpenPluginPanel(const std::string& id, bool isOpen = true); // Or closes it, wherever it is.
+	bool IsPluginPanelOpen(const std::string& id) const;
+	// Shows where assets of its kind are worked on: the page of a plugin, or Details.
+	void OpenOnPage(AssetId asset);
 	void ShowAsset(AssetId asset); // In the Content Browser.
 	void NoteUse(AssetId asset);   // Among those that were used last.
 	// Where something belongs that is made at this place in the world: while a prefab is open below its first entity,
@@ -144,6 +152,30 @@ public:
 
 	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true, true, true};
 	std::optional<PanelId> ToFront;
+	std::string PluginToFront; // Likewise, the id of a plugin's panel.
+	struct Opening
+	{
+		std::string Page; // Of a plugin.
+		AssetId Asset;
+		bool IsShown = false; // The page is in front, so its panels can be told.
+	};
+	std::optional<Opening> ToOpen;
+	// What parts of plugins want to have run. That is done when all is drawn, because it may change what is drawn or
+	// take the plugin out that asked for it.
+	struct AskedCommand
+	{
+		std::string Part; // Whose it is, by its id.
+		std::string Command;
+		Json Arguments;
+	};
+	std::vector<AskedCommand> Asked;
+	// The handle of a part was dragged and then given up with Esc. All that this led to is taken back after those.
+	struct GivenUpDrag
+	{
+		std::string Part;
+		uint64_t After = 0; // The number of the last step before it (History::LastNumber).
+	};
+	std::optional<GivenUpDrag> GivenUp;
 	PanelId InUse = PanelId::Viewport; // Where was clicked last.
 	bool WantsToRename = false;        // What is selected, in the Outliner or on the Interface page.
 	AssetId AssetToShow;
@@ -161,12 +193,25 @@ public:
 	bool IsAwake = false;
 	double LongestRest = std::numeric_limits<double>::infinity(); // Until the next picture.
 
+	// The part of a Ragdoll that is worked on, in Details and in the viewport alike.
+	struct RagdollChoice
+	{
+		EntityId Figure;
+		std::string Joint;
+		bool IsBend = false; // The handles turn what its joint can do, not its shape.
+	};
+	// Null: none. It is one only as long as its figure alone is selected.
+	RagdollChoice* PartInUse();
+	void ChoosePart(EntityId figure, std::string joint); // An empty joint: none.
+	bool ChangesBothSides = false; // Of a body: what is done to its left arm is done to its right.
+
 	// A key for RunOptions::MergeKey: the same as long as a value is being dragged, another one for the next drag.
 	std::string DragKey() const { return "drag " + std::to_string(m_Drag); }
 	void EndDrag() { m_Drag++; }
 
 private:
 	uint64_t m_Drag = 0;
+	std::optional<RagdollChoice> m_Part;
 	std::unique_ptr<Modeller> m_Modeller;
 	std::unique_ptr<TileTools> m_TileTools;
 	std::unique_ptr<TerrainTools> m_TerrainTools;
@@ -174,8 +219,13 @@ private:
 	std::unique_ptr<AssetPictures> m_Pictures;
 };
 
-// "CastsShadows" as people read it: "Cast Shadows". What only says that it is a switch is left out.
+// "CastsShadows" as people read it: "Cast Shadows". What only says that it is a switch is left out, and
+// "example.terrain/Brush" is a Brush.
 std::string WordsOf(std::string_view name);
+// The same for one of several to choose from: with its plugin, if another one would read the same.
+std::string WordsAmong(std::string_view name, const std::vector<std::string_view>& all);
+// The four after this also know what plugins gave icons to, once this was said. Null: nobody any more.
+void TakeIconsFrom(const WindowRegistry* registry);
 Icon IconOfAsset(std::string_view kind);
 ImU32 ColorOfAsset(std::string_view kind);
 Icon IconOfComponent(std::string_view name);

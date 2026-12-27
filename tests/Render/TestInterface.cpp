@@ -803,7 +803,7 @@ TEST_CASE("The parts that the panels of plugins are made of")
 	stage.MakeProject();
 	const auto add = [&](const char* id, ViewIcon icon, std::function<void(PanelView&)> draw)
 	{
-		REQUIRE(stage.Editor->Panels().AddOf("test", {.Id = id, .Label = id, .Icon = icon}, {},
+		REQUIRE(stage.Editor->ForWindow().AddPanel("test", {.Id = id, .Label = id, .Icon = icon}, {},
 			[draw = std::move(draw)](PanelView& view) -> Result<void>
 			{
 				draw(view);
@@ -1018,6 +1018,26 @@ TEST_CASE("The Shader Editor")
 	stage.FinishShaders();
 	const Image image = stage.Picture();
 	CHECK(Tests::CheckAgainstReference("ShaderEditor", image) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The grid of the play area in the Shader Editor")
+{
+	WindowStage stage;
+	stage.Run("Project.Create",
+		WriteJson(Json::MakeObject({{"Folder", PathToUtf8(stage.Folder / "Area")}, {"Scene", "PlayArea"}})));
+	stage.Rest();
+	stage.HalveBelowViewport();
+	const std::string box =
+		stage.Run("Entity.Find", R"({"Name": "Platform 1"})").Find("Entities")->AsArray()[0].Find("Entity")->AsString();
+	stage.Run("Selection.Set", R"({"Entities": [")" + box + "\"]}");
+	stage.Shared().Show(Ui::PanelId::ShaderEditor);
+	stage.Rest();
+	stage.Click("##on cube");
+	stage.MoveTo({800, 870}); // Where it opens no hint over the picture.
+	stage.FinishShaders();
+	const Image image = stage.Picture();
+	CHECK(Tests::CheckAgainstReference("ShaderGrid", image) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }
 

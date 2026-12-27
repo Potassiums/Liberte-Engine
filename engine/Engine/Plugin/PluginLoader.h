@@ -73,6 +73,7 @@ struct LoadedPlugin
 	std::unique_ptr<Plugin> Object; // The part for games; null if it has none.
 	bool IsStarted = false;
 	bool HasFailedToUpdate = false; // It is not asked again.
+	bool HasProvider = false;       // Of assets.
 	std::unique_ptr<PluginExtra> Extra;
 };
 

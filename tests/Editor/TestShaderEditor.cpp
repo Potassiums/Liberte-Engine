@@ -497,6 +497,62 @@ TEST_CASE_FIXTURE(NodesFixture, "A node gets a name of its own")
 	CHECK(InputOf(3, "Value").x == 0.75f);
 }
 
+TEST_CASE_FIXTURE(NodesFixture, "What a material brings along itself is set beside its nodes")
+{
+	const auto paint = [&] { return **Editor->Assets().Load<Material>(Paint); };
+	CHECK_FALSE(Has("parameter Roughness")); // Nothing asks for it yet.
+	Do("Shader.Add", R"("Nodes": [{"Id": 4, "Kind": "MaterialValues", "Position": [-900, 0]}],
+		"Wires": [[4, "Roughness", 1, "Roughness"], [4, "Color", 1, "BaseColor"]])");
+	Rest();
+	CHECK(Has("parameter Colour"));
+	CHECK(Has("parameter Roughness"));
+	CHECK_FALSE(Has("parameter Metallic"));
+	const ShaderGraph before = Graph();
+	DoubleClick("##parameter Roughness");
+	Press(ImGuiMod_Ctrl | ImGuiKey_A);
+	Type("0.75");
+	Press(ImGuiKey_Enter);
+	Rest();
+	CHECK(paint().Roughness == 0.75f);
+	const size_t steps = Editor->GetHistory().Position();
+	const ImVec2 at = PlaceOf("##parameter Roughness");
+	Drag(at, {at.x - 40, at.y});
+	CHECK(paint().Roughness < 0.75f);
+	CHECK(Editor->GetHistory().Position() == steps + 1); // All of the pull is one step.
+	Undo();
+	CHECK(paint().Roughness == 0.75f);
+	CHECK(paint().Color == vec4(1));
+	CHECK(Graph() == before); // The nodes, which other materials may share, are as they were.
+
+	// Esc closes the colours, and with that the drag is over: what comes next is a step of its own.
+	const size_t earlier = Editor->GetHistory().Position();
+	Click("##parameter Colour");
+	Rest();
+	const ImVec2 wheel = PlaceOf("hsv");
+	MoveTo(wheel);
+	Button(true);
+	MoveTo({wheel.x + 10, wheel.y + 10});
+	MoveTo({wheel.x + 20, wheel.y + 10});
+	Press(ImGuiKey_Escape);
+	Rest();
+	Button(false);
+	Rest();
+	CHECK(paint().Color != vec4(1));
+	Drag(at, {at.x - 40, at.y});
+	CHECK(paint().Roughness < 0.75f);
+	CHECK(Editor->GetHistory().Position() == earlier + 2);
+	Undo();
+	CHECK(paint().Roughness == 0.75f);
+	CHECK(paint().Color != vec4(1));
+
+	Click("parameter Roughness");
+	Rest();
+	Press(ImGuiKey_Delete); // Its name leads to the node.
+	Rest();
+	CHECK(Graph().Find(4) == nullptr);
+	CHECK_FALSE(Has("parameter Roughness"));
+}
+
 TEST_CASE_FIXTURE(NodesFixture, "Wires are cut with Ctrl and the right button")
 {
 	Do("Shader.Connect", R"("Wires": [[2, "Factor", 1, "Roughness"], [2, "Factor", 1, "Metallic"]])");
@@ -628,7 +684,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A colour that Esc leaves in the middle of a dra
 		Button(true);
 		MoveTo({at.x + 10, at.y + 10});
 		MoveTo({at.x + (isFirst ? 20 : -20), at.y + 10});
-		Press(ImGuiKey_Escape); // It closes the colours, and nobody says any more that the drag is over.
+		Press(ImGuiKey_Escape); // It closes the colours, and with that the drag is over.
 		Rest();
 		CHECK_FALSE(Has("hsv"));
 		Button(false);

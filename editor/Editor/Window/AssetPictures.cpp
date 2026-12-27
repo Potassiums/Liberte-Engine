@@ -3,6 +3,7 @@
 #include "Editor/View/SceneShapes.h"
 #include "Editor/Window/InterfaceRenderer.h"
 #include "Editor/Window/OwnPicture.h"
+#include "Editor/Window/PanelPictures.h"
 #include "Engine/Animation/Animator.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Material.h"
@@ -57,12 +58,6 @@ bool IsFlat(const std::string& kind)
 bool IsSurface(const std::string& kind)
 {
 	return kind == Material::s_AssetKind || kind == ShaderGraph::s_AssetKind;
-}
-
-bool HasPicture(const std::string& kind)
-{
-	return IsFlat(kind) || IsSurface(kind) || kind == Mesh::s_AssetKind || kind == Model::s_AssetKind ||
-		   kind == Prefab::s_AssetKind;
 }
 
 uint32_t VersionOf(const AssetDatabase& assets, AssetId id) // 0: it is missing.
@@ -211,10 +206,14 @@ void AssetPictures::WatchGrounds(Entry& entry)
 AssetPicture AssetPictures::Find(AssetId id)
 {
 	const AssetEntry* asset = m_Workspace.Edited.Assets().Find(id);
-	if (!m_Workspace.Frame.HasCard || !asset || !asset->Problem.empty() || !HasPicture(asset->Kind))
+	if (!m_Workspace.Frame.HasCard || !asset || !asset->Problem.empty())
+		return {};
+	const PluginThumbnail* painter = m_Workspace.Edited.ForWindow().ThumbnailFor(asset->Kind);
+	if (!painter && !WindowRegistry::HasOwnThumbnail(asset->Kind))
 		return {};
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
+	entry.IsDone &= entry.Painter == (painter ? painter->Number : 0);
 	WatchGrounds(entry);
 	const double wait = std::chrono::duration<double>(entry.NotBefore - std::chrono::steady_clock::now()).count();
 	if (!IsFresh(entry) && wait > 0)
@@ -361,6 +360,9 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	const AssetEntry* asset = assets.Find(id);
 	if (!asset) // It was deleted since it was wished for.
 		return Outcome::Nothing;
+	const PluginThumbnail* painter = m_Workspace.Edited.ForWindow().ThumbnailFor(asset->Kind);
+	if (!painter && !WindowRegistry::HasOwnThumbnail(asset->Kind)) // The painter has gone since.
+		return Outcome::Nothing;
 	const bool isPrefab = asset->Kind == Prefab::s_AssetKind;
 	if (isPrefab && (entry.Prefabs.empty() || !AreSame(entry.Prefabs)))
 	{
@@ -396,12 +398,15 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		return Outcome::Waits;
 
 	entry.IsDone = true;
+	entry.Painter = painter ? painter->Number : 0;
 	const nvrhi::TextureHandle before = std::exchange(entry.Texture, nullptr);
 	if (before)
 		m_Before.push_back(before);
 	// Without them it would look like something else.
 	if (!entry.TooLarge.empty() || (entry.LacksGround && !IsFlat(asset->Kind)))
 		return Outcome::Nothing;
+	if (painter)
+		return Paint(*asset, *painter, entry, commands);
 	if (IsFlat(asset->Kind))
 	{
 		const std::shared_ptr<const Image> picture = m_Shelf.PictureOf(id);
@@ -425,6 +430,42 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		return shown;
 	entry.Texture = Shrink(commands);
 	entry.HasGround = true;
+	return Outcome::Drawn;
+}
+
+AssetPictures::Outcome AssetPictures::Paint(
+	const AssetEntry& asset, const PluginThumbnail& painter, Entry& entry, nvrhi::ICommandList* commands)
+{
+	Image picture;
+	{
+		const Result<std::shared_ptr<const void>> data = m_Shelf.Load(asset.Id, asset.Kind);
+		if (!data || !*data) // Whoever loads it to use it says what is wrong with it.
+			return Outcome::Nothing;
+		const Result<void> good = m_Workspace.Edited.CallPlugin(
+			[&]() -> Result<void>
+			{
+				Result<Image> painted = painter.Paint(data->get(), AssetShelf::PictureSide);
+				if (!painted)
+					return painted.GetError();
+				picture = painted.Take();
+				return {};
+			},
+			true);
+		m_Shelf.Drop(asset.Id);
+		// From here on it counts as drawn, also when nothing came of it: asking the plugin took its time, and there may
+		// be hundreds of them.
+		if (!good) // It has none, or the plugin's guard has said why.
+			return Outcome::Drawn;
+	}
+	if (const Result<void> fits = CheckPicture(asset.Name, picture, 4 * AssetShelf::PictureSide); !fits)
+	{
+		Log::Warning("Plugin", "The thumbnail that {} made cannot be used: {}", painter.Owner, fits.GetError().Message);
+		return Outcome::Drawn;
+	}
+	const vec2 size(picture.Width, picture.Height);
+	entry.Texture = Copied(picture, commands);
+	entry.Shape = size / std::max(size.x, size.y);
+	entry.HasGround = false;
 	return Outcome::Drawn;
 }
 

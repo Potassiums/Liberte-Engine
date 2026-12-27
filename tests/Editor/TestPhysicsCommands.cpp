@@ -435,7 +435,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	Run("Play.Stop");
 	const std::string other = Create("Other");
 	CHECK_EQ(FailureOf("Physics.Read", With(R"({"Entity": $1})", {other})),
-		"\"Other\" has no Body, Character, Collider or Joint");
+		"\"Other\" has no Body, Character, Collider, Joint or Ragdoll");
 }
 
 // What is drawn must be what one bumps into: a thin plate just beside the lines meets nothing, and a little farther in

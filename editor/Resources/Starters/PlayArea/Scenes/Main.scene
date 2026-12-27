@@ -3,7 +3,7 @@
 	"kind": "Scene",
 	"versions": {
 		"Animator": 1,
-		"Atmosphere": 1,
+		"Atmosphere": 2,
 		"Body": 1,
 		"Camera": 1,
 		"Character": 1,
@@ -36,6 +36,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -44,7 +45,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "a0e7d38f2f9d8b85",
-					"Materials": [],
+					"Materials": ["72bb67d55159d37d"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -66,6 +67,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -74,7 +76,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "cfa1549c1d5bbcbe",
-					"Materials": [],
+					"Materials": ["140bb33b22da1c1b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -96,6 +98,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -104,7 +107,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "b48d3366aa27d2fa",
-					"Materials": [],
+					"Materials": ["140bb33b22da1c1b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -121,7 +124,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "fa414584f5a9fb47",
-					"Materials": [],
+					"Materials": ["d81169e354cce63e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -143,6 +146,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -168,6 +172,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -193,6 +198,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -218,6 +224,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -243,6 +250,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -268,6 +276,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -293,6 +302,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -318,6 +328,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -343,6 +354,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -368,6 +380,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -393,6 +406,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -401,7 +415,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "49925af4ba74c034",
-					"Materials": [],
+					"Materials": ["140bb33b22da1c1b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -418,7 +432,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "c4aaaccf14f47560",
-					"Materials": [],
+					"Materials": ["5f89d7f8988c194b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -444,6 +458,7 @@
 						[2, 0],
 						[2, 2]
 					],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -464,7 +479,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "d3d65dc5778c300c",
-					"Materials": [],
+					"Materials": ["5f89d7f8988c194b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -490,6 +505,7 @@
 						[3.4641, 0],
 						[3.4641, 2]
 					],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -510,7 +526,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "3dfb2b38954b48c9",
-					"Materials": [],
+					"Materials": ["5f89d7f8988c194b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -536,6 +552,7 @@
 						[5.495, 0],
 						[5.495, 2]
 					],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -561,6 +578,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -569,7 +587,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "8231a8584c40378e",
-					"Materials": [],
+					"Materials": ["a668346ce8fef2c6"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -591,6 +609,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -599,7 +618,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "b8b1c33341fdb0a4",
-					"Materials": [],
+					"Materials": ["a668346ce8fef2c6"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -621,6 +640,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -629,7 +649,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "5a587548776e539b",
-					"Materials": [],
+					"Materials": ["a668346ce8fef2c6"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -651,6 +671,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -659,7 +680,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "e35f0a0a92c2bb1f",
-					"Materials": [],
+					"Materials": ["a668346ce8fef2c6"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -681,6 +702,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -689,7 +711,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "a2882d0716807e94",
-					"Materials": [],
+					"Materials": ["a668346ce8fef2c6"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -711,6 +733,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -719,7 +742,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "54b1b64e8df4ae5d",
-					"Materials": [],
+					"Materials": ["54eb53b854bad20e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -741,6 +764,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -749,7 +773,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "54b1b34e8df4a944",
-					"Materials": [],
+					"Materials": ["54eb53b854bad20e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -771,6 +795,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -779,7 +804,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "54b1b44e8df4aaf7",
-					"Materials": [],
+					"Materials": ["54eb53b854bad20e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -801,6 +826,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -809,7 +835,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "54b1b14e8df4a5de",
-					"Materials": [],
+					"Materials": ["54eb53b854bad20e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -831,6 +857,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -839,7 +866,7 @@
 				},
 				"MeshRenderer": {
 					"Mesh": "54b1b24e8df4a791",
-					"Materials": [],
+					"Materials": ["54eb53b854bad20e"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -856,7 +883,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "7f2e1d1fe814e4cf",
-					"Materials": [],
+					"Materials": ["c22088da9360c71a"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -878,6 +905,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -903,6 +931,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -928,6 +957,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -948,7 +978,7 @@
 			"components": {
 				"MeshRenderer": {
 					"Mesh": "e43ad3423d25d0b0",
-					"Materials": [],
+					"Materials": ["140bb33b22da1c1b"],
 					"CastsShadows": true
 				},
 				"Transform": {
@@ -970,6 +1000,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -995,6 +1026,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1020,6 +1052,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1045,6 +1078,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1075,6 +1109,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1105,6 +1140,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1135,6 +1171,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1165,6 +1202,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1195,6 +1233,7 @@
 					"Radius": 0.18,
 					"Height": 1.6,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1276,7 +1315,9 @@
 					"Playing": "Idle",
 					"FadeSeconds": 0.2,
 					"Speed": 1,
-					"Start": 0.7
+					"Start": 0.7,
+					"Graph": null,
+					"Parameters": []
 				},
 				"Character": {
 					"Velocity": [0, 0, 0],
@@ -1293,6 +1334,7 @@
 					"Radius": 0.3,
 					"Height": 1.8,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1386,7 +1428,9 @@
 					"Playing": "Idle",
 					"FadeSeconds": 0.2,
 					"Speed": 1,
-					"Start": 0
+					"Start": 0,
+					"Graph": null,
+					"Parameters": []
 				},
 				"Character": {
 					"Velocity": [0, 0, 0],
@@ -1403,6 +1447,7 @@
 					"Radius": 0.3,
 					"Height": 1.8,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1496,7 +1541,9 @@
 					"Playing": "Idle",
 					"FadeSeconds": 0.2,
 					"Speed": 1,
-					"Start": 1.6
+					"Start": 1.6,
+					"Graph": null,
+					"Parameters": []
 				},
 				"Character": {
 					"Velocity": [0, 0, 0],
@@ -1513,6 +1560,7 @@
 					"Radius": 0.3,
 					"Height": 1.8,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0,
 					"IsTrigger": false,
@@ -1565,6 +1613,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0.5,
 					"IsTrigger": false,
@@ -1605,6 +1654,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0.5,
 					"IsTrigger": false,
@@ -1645,6 +1695,7 @@
 					"Radius": 0.5,
 					"Height": 2,
 					"Points": [],
+					"Mesh": null,
 					"Friction": 0.5,
 					"Bounce": 0.5,
 					"IsTrigger": false,
@@ -1688,6 +1739,7 @@
 					"MoonSize": 1,
 					"MoonFollowsDate": true,
 					"MoonPhase": 0.5,
+					"MoonBehind": 180,
 					"Stars": 1,
 					"MilkyWay": 1,
 					"Clouds": 0.4,

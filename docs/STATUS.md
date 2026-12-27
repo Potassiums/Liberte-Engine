@@ -1,12 +1,12 @@
 # Status
 
-**Milestones 0 (Foundations), 1 (Core), 2 (Automation), 3 (Renderer), 3A (skeletal animation) and 3B (the atmosphere) are done on
-Windows.** Linux and macOS are postponed. Of milestone 4, the editor, the plugin interface is done, and these parts of the window:
-viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modeling Mode, the Shader Editor, the
-Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
+**Milestones 0 (Foundations), 1 (Core), 2 (Automation), 3 (Renderer), 3A (skeletal animation), 3B (the atmosphere), 4 (Editor)
+and 4A (2D) are done on Windows.** Linux and macOS are postponed. The editor has the viewport, Outliner, Details, Lighting,
+Content Browser, log, history, playing in it, the Modeling Mode, the Shader Editor, the pages Animation, Interface and VFX, the
+project's settings, and an interface for plugins, which can add pages and parts of their own to the window.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6 (exporting) and 7 (the two games that prove it) are done on Windows, with a third game for 2D. Milestones 8
-(terrain) and 9 (global illumination) are done on Windows.
+(terrain), 9 (global illumination) and 10 (ray tracing) are done on Windows.
 Of networking (milestone 11) these are done: the lowest layer, its use in games, UDP with lobbies in the local network, and Steam
 with lobbies, friends and invitations, which has not been tried with Steam itself (N1 to N5 of `NETWORKING.md`).
 
@@ -41,10 +41,10 @@ out because it has no graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` to use one that is
   running (`README.md` says how).
-- 191 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
-  terrains, particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, global
-  illumination, history, playing, physics, sounds, network, screenshots, log. Each describes its arguments as a JSON Schema. The
-  parity test looks up every one of them through the automation interface.
+- 194 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+  terrains, particles, colliders, ragdolls, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere,
+  global illumination, history, playing, physics, sounds, network, screenshots, log. Each describes its arguments as a JSON
+  Schema. The parity test looks up every one of them through the automation interface.
 - A game is played in a copy of the scene, in real time or by an exact number of steps, with keys, sticks and pointer injected.
   Its entities and input actions can be read at any moment. Characters play their clips in it, objects fall and collide, and
   scripts run.
@@ -136,6 +136,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   editor, commands and queries, which are also automation methods and MCP tools.
 - It can have panels in the editor's window, made of the window's own parts. They dock like all others, keep
   their place, and run commands like everything else. One that throws shows the error in its place, and the rest keeps working.
+- It can also have pages of its own in the bottom bar, which open its types of assets; lines, icons, texts and draggable handles
+  in the viewport; rows in Details; and thumbnails and icons for its components and assets. The example plugin uses all of
+  them. **Nobody has used them with a real mouse yet.**
 - Plugins are loaded and unloaded with the project, and can be rebuilt and reloaded while it is open. Nothing is lost without
   them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they
@@ -182,7 +185,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The projects menu, in a window of its own or in front of the editor: recent projects, each with a picture of how it
   looked last, when that was, version, start scene, plugins and size. It works with the mouse and with the keyboard.
 - A new project starts as a 2D scene or as a play area with stairs, ramps, boxes, gaps, a tunnel, a doorway, balls and three
-  figures, all of it solid.
+  figures, all of it solid. Strong lines show a meter and thinner ones a quarter of one, on every side. They are drawn by a
+  shader (`Materials/Grid.shader`) that everybody can open, change and use on what they build. It is already compiled when the
+  project is created.
 - Other programs can use the editor while the menu is open.
 - 29 tests, most of them with a simulated mouse; 7 more draw both screens with the card and start the real program, never shown.
   Four new reference pictures were looked at before they were accepted. **Nobody has seen either on a real desktop yet.**
@@ -200,7 +205,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   **Nobody has used it with a real mouse yet.**
 
 **Shaders made of nodes** (`SHADERS.md` says how they work, how the page is used, what the limits are and how fast it is)
-- Nodes can define how a material looks: 37 kinds besides the Output, among them textures, noises, ramps, math, bumps, the time,
+- Nodes can define how a material looks: 38 kinds besides the Output, among them textures, noises, ramps, math, bumps, the time,
   and a piece of custom HLSL. The result is drawn everywhere, in the viewport, in screenshots and in a running game, opaque,
   cut out and transparent.
 - They are compiled in the editor, in the background, and kept in the project. The renderer without the editor draws them from
@@ -256,6 +261,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - On this machine the same game gives the same result to the last bit.
 - Tried through MCP with the real editor: a small level with slopes, crates, a ball and a figure, from the pictures to the played
   game. Two new reference pictures were looked at before they were accepted.
+- Characters fall down as ragdolls: the engine finds their parts and how far they bend, scripts push them, and a hit says which
+  joint it met, even while they stand (`RAGDOLLS.md`). A part that was not found well can be corrected in Details or with the
+  gizmo, on both sides of the body at once.
 - 1000 bodies in a heap take 3.3 ms a step, 1.9 in a flat scene; 10,000 bodies at rest take 0.9 ms.
 - An invalid value that a game calculates, like a speed divided by zero, is put back to what it was, and the log says so.
 
@@ -372,6 +380,21 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   everywhere 0.8 s.
 - Not tried: shaping it by hand for hours. All strokes came from tests.
 
+**Ray tracing** (`RAYTRACING.md` says how it works, what its limits are and how fast it is; milestone 10)
+- Two settings of a project: shadows by rays, which are sharp where a thing stands on the ground and grow softer the farther they fall,
+  and mirror images of what is really there, also of what stands behind the camera. Lights say how large they are.
+- Characters are in both as they stand now, and so are terrain, what is cut out, materials made of nodes and particles that are bodies.
+- They are the same in the viewport, in a camera's preview, in a played and in an exported game. A script switches them
+  while the game runs.
+- Soft shadows agree with a path tracer that shares no code with them, and a flat mirror with what an eye behind it would see. A
+  picture is right at once and never drags behind.
+- Without them, and on a card that traces no rays, every scene is drawn as before, to the pixel.
+- At 1920 x 1080 on a GeForce RTX 5070 shadows take about 1 ms on the card and mirror images 2 to 4 ms, by how much of the picture mirrors. The
+  feature project has both on and takes 4.0 ms for each step and picture, 99 of 100 within 4.7 ms.
+- `RenderTests.RayTracing` passes on the Radeon in the processor as well.
+- Not tried: a card that really cannot trace rays (the GeForce was told to do without), and one whose memory is full. **Nobody has used the
+  page Graphics of the Project Settings with a real mouse yet.**
+
 **Exported games** (`EXPORT.md` says what goes along, how a game is tried without a window and what the limits are)
 - **File > Export Game...** or one command makes a folder with a program that runs without the editor: under the game's name and
   with its icon, all scenes and assets in one packed file, and the plugins without their editor parts.
@@ -412,9 +435,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: what plugins can add to it besides panels: pages, parts of the viewport and of Details, thumbnails of
-  assets. None of these has a button until it works. A game cannot yet say itself whether it wants the pointer: it is
-  captured when the game asks how far the mouse moves.
+- **Of the window**: a game cannot yet say itself whether it wants the pointer: it is captured when the game asks how far the
+  mouse moves.
+- **Of plugins**: shader nodes, types of materials, project types and entries in the Create menu (`PLUGIN.md`).
 - **Of modeling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's
@@ -439,6 +462,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   The brief asks for none of them.
 - **Of terrain**: holes, layers that blend by their height, a projection from the sides for cliffs, plants that a
   brush scatters, erosion, loading a world piece by piece (`TERRAIN.md`). The brief asks for none of them.
+- **Of ray tracing**: glass, sprites, tile maps and particles that are pictures in mirror images, and materials made of nodes as they really look
+  there: rays know one picture of each, so a grid that a graph draws all around is only its average colour in a mirror (`RAYTRACING.md`, "Limits").
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
 - **Of exported games**: textures in a compressed format for graphics cards, which would take less memory and load faster; an
@@ -452,8 +477,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 1. Networking: the user tries Steam with two computers and two accounts (`NETWORKING.md`, "Try it with Steam"), with an exported test
    game that is kept outside this repository. What that shows decides what comes next. UDP between two computers has not been
    tried either ("Try it with two computers").
-2. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
-3. Ray tracing (10).
+2. The gaps that are listed above, near the end (the user, 26 December 2026).
+3. Ragdolls: getting up again, if a game needs it (`RAGDOLLS.md`, "Next").
 
 ## Questions for the user
 

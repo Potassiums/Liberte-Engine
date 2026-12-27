@@ -1,7 +1,7 @@
 #pragma once
-// What the panel of a plugin is drawn with: PanelView, made of what all other panels are made of. It remembers what is
-// folded, scrolled or typed there from one picture to the next. Everything in it may be left by an exception of the
-// plugin, so nothing of Dear ImGui is left open around a call into it.
+// What the panel of a plugin is drawn with, or its part of Details: PanelView, made of what all other panels are made
+// of. It remembers what is folded, scrolled or typed there from one picture to the next. Everything in it may be left
+// by an exception of the plugin, so nothing of Dear ImGui is left open around a call into it.
 #include "Editor/PluginApi/PanelView.h"
 #include "Editor/Window/PanelPictures.h"
 #include "Editor/Window/PropertyRows.h"
@@ -10,19 +10,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace Engine::Editor
-{
-struct PluginPanel;
-}
-
 namespace Engine::Editor::Ui
 {
-
-struct AskedCommand
-{
-	std::string Command;
-	Json Arguments;
-};
 
 class PanelParts final : public PanelView
 {
@@ -32,11 +21,15 @@ public:
 	{
 	}
 
-	// Around everything that the panel draws, in its window.
-	void Begin(const PluginPanel& panel);
-	void End();
-	// Once: what it wants to have run.
-	std::vector<AskedCommand> TakeAsked() { return std::exchange(m_Asked, {}); }
+	enum class Room : uint8_t
+	{
+		Panel, // All of a window.
+		Rows,  // Among the rows of others: as much as it needs, and there is no end to fill.
+	};
+	// Draws all of it, and hands on what it wants to have run. What goes wrong is told: then it runs nothing, because
+	// it was not done with thinking. `id`: whose it is.
+	Result<void> Draw(const std::string& id, const std::function<EditorHost&()>& host, Room room,
+		const std::function<Result<void>()>& draw);
 	PanelPictures& Pictures() { return m_Pictures; }
 
 	EditorHost& Host() override;
@@ -72,6 +65,8 @@ protected:
 	ViewFields DrawFields(std::string_view id, const Type& type, void* value, bool isEnabled) override;
 
 private:
+	void Begin();
+	void End();
 	struct Cell // Where one part lies: over the whole width, or beside others.
 	{
 		float Left = 0, Right = 0, Top = 0;
@@ -102,8 +97,9 @@ private:
 		const std::function<std::vector<uint64_t>(uint64_t)>& children, const ListState& state) const;
 
 	Workspace& m_Workspace;
-	const PluginPanel* m_Panel = nullptr; // Only while it is drawn.
-	std::vector<AskedCommand> m_Asked;
+	const std::function<EditorHost&()>* m_Host = nullptr; // Only while it is drawn.
+	Room m_Room = Room::Panel;
+	std::vector<std::pair<std::string, Json>> m_Asked;
 
 	std::unordered_map<std::string, int> m_Names; // Of the parts of this picture, and how often each was wanted.
 	std::optional<float> m_NamesTop;              // Where the first row with a name at its left is.
@@ -123,5 +119,7 @@ private:
 };
 
 Icon IconOf(ViewIcon icon);
+// What went wrong, in the place of what should be there. True: it is to be tried again.
+bool DrawProblem(const std::string& problem);
 
 } // namespace Engine::Editor::Ui

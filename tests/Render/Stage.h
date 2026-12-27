@@ -46,6 +46,7 @@ public:
 	std::unique_ptr<World> Scene;
 	std::unique_ptr<SceneRenderer> Renderer;
 	RenderCamera Eye;
+	GraphicsSettings Graphics; // Of all its pictures.
 
 private:
 	void Open(bool validation, bool rays = true);

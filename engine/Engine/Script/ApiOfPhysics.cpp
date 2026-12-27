@@ -15,6 +15,7 @@ struct ScriptHit
 	vec3 Position{0.0f};
 	vec3 Normal{0.0f};
 	float Distance = 0;
+	std::string Joint;
 };
 static void Describe(StructBuilder<ScriptHit>& type)
 {
@@ -25,6 +26,9 @@ static void Describe(StructBuilder<ScriptHit>& type)
 	type.Field("Position", &ScriptHit::Position, {.Note = "The position of the hit, in the world"});
 	type.Field("Normal", &ScriptHit::Normal, {.Note = "The normal of the surface, toward the origin of the query"});
 	type.Field("Distance", &ScriptHit::Distance, {.Unit = "m"});
+	type.Field("Joint", &ScriptHit::Joint,
+		{.Note = "Of its skeleton, if a Ragdoll falls, or stands and has a HitLayer: "
+				 "\"Head\". Otherwise it is empty"});
 }
 
 struct ScriptFilter
@@ -94,7 +98,7 @@ std::optional<ScriptHit> Tellable(const World& world, const std::optional<Physic
 	if (!hit)
 		return {};
 	const auto id = [&](Entity entity) { return world.IsAlive(entity) ? world.IdOf(entity) : EntityId(); };
-	return ScriptHit{id(hit->Thing), id(hit->Part), hit->Position, hit->Normal, hit->Distance};
+	return ScriptHit{id(hit->Thing), id(hit->Part), hit->Position, hit->Normal, hit->Distance, hit->Joint};
 }
 
 LuaSound PlaySound(ScriptCall& call, AssetId sound, std::optional<vec3> at, const std::optional<ScriptSound>& options)

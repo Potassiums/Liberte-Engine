@@ -400,9 +400,9 @@ void ParticlePainter::AddLook(const ParticleEmitter& emitter, const RenderPartic
 		{
 			if (mesh.Parts[part].IndexCount == 0)
 				continue;
-			const MaterialOnCard material =
-				assets.GetMaterial(look.Material ? look.Material : mesh.Parts[part].Material);
-			m_Bodies.push_back({index, count, m_BodyCount, &mesh, part, material,
+			const AssetId id = look.Material ? look.Material : mesh.Parts[part].Material;
+			const MaterialOnCard material = assets.GetMaterial(id);
+			m_Bodies.push_back({index, count, m_BodyCount, &mesh, part, id, material,
 				look.CastsShadows && material.Mode != MaterialMode::Transparent, box, source.Order});
 			m_BodyCount += count;
 		}

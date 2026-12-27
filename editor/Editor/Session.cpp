@@ -21,6 +21,7 @@
 #include "Editor/Commands/PluginCommands.h"
 #include "Editor/Commands/PrefabCommands.h"
 #include "Editor/Commands/ProjectCommands.h"
+#include "Editor/Commands/RagdollCommands.h"
 #include "Editor/Commands/RenderCommands.h"
 #include "Editor/Commands/ScriptCommands.h"
 #include "Editor/Commands/SessionCommands.h"
@@ -79,6 +80,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddTerrainCommands(m_Commands, *this);
 	AddMeshCommands(m_Commands, *this);
 	AddPhysicsCommands(m_Commands, *this);
+	AddRagdollCommands(m_Commands, *this);
 	AddInterfaceCommands(m_Commands, *this);
 	AddPlayCommands(m_Commands, *this);
 	AddNetworkCommands(m_Commands, *this);
@@ -146,14 +148,18 @@ static Result<Json> RunGuarded(const Command& command, EditContext* edit, const 
 
 Result<Json> Session::Run(const Command& command, const AnyValue& arguments, const RunOptions& options)
 {
-	m_RunDepth++;
+	if (m_RunDepth++ == 0)
+		m_RunKey = options.MergeKey;
 	const bool isOfPlugin = !command.Owner.empty();
 	Result<Json> result = command.Kind == CommandKind::Edit ? RunEdit(command, arguments, options)
 															: RunGuarded(command, nullptr, arguments.Data());
 	// After a plugin's command whoever ran it still holds the arguments, which need its code: Poll comes later.
 	if (!m_IsEditing)
 		FollowPrefabs();
-	if (--m_RunDepth == 0 && !isOfPlugin)
+	if (--m_RunDepth > 0)
+		return result;
+	m_RunKey.clear();
+	if (!isOfPlugin)
 		if (const std::vector<Error> problems = SyncPlugins(); result && result->IsObject() && !problems.empty())
 			result->Set("Problems", ToAnswer(problems));
 	return result;
@@ -163,16 +169,23 @@ Result<Json> Session::RunForPlugin(std::string_view command, const Json& argumen
 {
 	if (m_IsStepping)
 		return Error{std::format("{} was called during a step of the game, when no commands can be run", command)};
+	if (const Command* found = m_IsLooking ? m_Commands.Find(command) : nullptr;
+		found && found->Kind != CommandKind::Query)
+		return Error{std::format("{} cannot be run while the viewport, Details or a thumbnail is being drawn: only "
+								 "queries can. The Run of the view that a part receives waits until drawing is finished",
+			command)};
 	m_PluginDepth++;
 	Result<Json> result = Run(command, arguments);
 	m_PluginDepth--;
 	return result;
 }
 
-Result<void> Session::CallPlugin(const std::function<Result<void>()>& call)
+Result<void> Session::CallPlugin(const std::function<Result<void>()>& call, bool isLooking)
 {
 	m_PluginDepth++;
+	const bool wasLooking = std::exchange(m_IsLooking, isLooking || m_IsLooking);
 	Result<void> result = call();
+	m_IsLooking = wasLooking;
 	m_PluginDepth--;
 	return result;
 }
@@ -201,7 +214,7 @@ Result<Json> Session::RunEdit(const Command& command, const AnyValue& arguments,
 	else
 	{
 		const std::string& label = edit.Label().empty() ? command.Label : edit.Label();
-		AddStep(options.Label.empty() ? label : options.Label, edit.TakeChanges(), options.MergeKey, m_Selected);
+		AddStep(options.Label.empty() ? label : options.Label, edit.TakeChanges(), m_RunKey, m_Selected);
 	}
 	return result;
 }
@@ -683,6 +696,12 @@ Result<std::string> Session::Undo()
 	return m_History.Steps()[m_History.Position()].Label;
 }
 
+void Session::GiveUpStep(const std::string& mergeKey, uint64_t after)
+{
+	if (!m_Game && m_OpenGroups == 0)
+		m_History.GiveUp(Edited(), mergeKey, after, m_Selected);
+}
+
 Result<std::string> Session::Redo()
 {
 	if (const Result<void> good = CheckNotPlaying("redoing"); !good)
@@ -715,7 +734,7 @@ Result<void> Session::EndGroup()
 	if (m_OpenGroups == 0)
 		return Error{"no group is open. Edit.BeginGroup opens one"};
 	if (--m_OpenGroups == 0)
-		AddStep(std::move(m_GroupLabel), std::exchange(m_GroupChanges, {}), {}, m_GroupSelected);
+		AddStep(std::move(m_GroupLabel), std::exchange(m_GroupChanges, {}), m_RunKey, m_GroupSelected);
 	return {};
 }
 
@@ -796,7 +815,8 @@ void Session::GatherShown(RenderScene& scene)
 			.Color = light.Color * light.Intensity,
 			.CastsShadows = light.CastsShadows,
 			.ShadowSoftness = light.ShadowSoftness,
-			.ShadowDistance = light.ShadowDistance});
+			.ShadowDistance = light.ShadowDistance,
+			.Size = glm::radians(light.Size)});
 	}
 	if (m_Hidden.empty() || m_Game)
 		return;
@@ -806,6 +826,18 @@ void Session::GatherShown(RenderScene& scene)
 	std::erase_if(scene.Bounces, [&](const RenderBounces& box) { return IsHidden(box.Source); });
 	std::erase_if(scene.Particles, [&](const RenderParticles& source) { return IsHidden(source.Source); });
 	std::erase_if(scene.Lights, [&](const RenderLight& light) { return IsHidden(light.Source); });
+}
+
+GraphicsSettings Session::Graphics() const
+{
+	if (m_Game)
+		return m_Game->Graphics();
+	return m_Project ? m_Project->Graphics : GraphicsSettings();
+}
+
+bool Session::HasRayShadows() const
+{
+	return Graphics().RayTracedShadows && (!m_Card || m_Card->Adapter().RayTracing);
 }
 
 // --- playing ---

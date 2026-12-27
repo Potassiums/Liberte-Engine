@@ -7,6 +7,7 @@
 #include "Engine/Platform/Process.h"
 #include "Engine/Player/GamePicture.h"
 #include "Engine/Player/Player.h"
+#include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
 
 #define GLFW_INCLUDE_NONE
@@ -87,6 +88,49 @@ TEST_CASE("An exported game looks as in the editor")
 		CHECK_EQ(hidden.Find("GraphicsErrors")->AsInteger(), 0);
 		CHECK_EQ(ProblemsOf(hidden), "");
 	}
+}
+
+TEST_CASE("A new play area has its lines from the first picture on, and in the exported game")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path project = folder / "Area", target = folder / "Game";
+	SessionFixture stage(MakeEngineSystems());
+	stage.Run("Project.Create",
+		WriteJson(Json::MakeObject({{"Folder", PathToUtf8(project)}, {"Name", "Area"}, {"Scene", "PlayArea"}})));
+	const auto picture = [&](const char* arguments)
+	{
+		const Json answer = stage.Run("Render.Screenshot", arguments);
+		Result<Image> image = DecodePng(*DecodeBase64(answer.Find("Picture")->Find("Data")->AsString()));
+		REQUIRE(image.IsOk());
+		return image.Take();
+	};
+	// The build has compiled its shader, so there is nothing to wait for.
+	stage.Editor->Shaders().Poll();
+	CHECK_FALSE(stage.Editor->Shaders().IsBusy());
+	CHECK_EQ(
+		Tests::CheckAgainstReference("PlayArea",
+			picture(
+				R"({"Width": 960, "Height": 540, "From": [15, 9.5, 19], "At": [-1.1, 0.4, -5], "FieldOfView": 40})")),
+		"");
+	CHECK_EQ(
+		Tests::CheckAgainstReference("PlayAreaRamps",
+			picture(
+				R"({"Width": 960, "Height": 540, "From": [-3.5, 2.6, -1.5], "At": [-6.5, 0.7, -8.5], "FieldOfView": 55})")),
+		"");
+
+	const Json exported = stage.Run("Project.Export", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(target)}})));
+	stage.Run("Play.Start", R"({"Paused": true, "Seed": 5})");
+	stage.Run("Play.Step", R"({"Frames": 20})");
+	const Image here = picture(R"({"Width": 640, "Height": 360})");
+	REQUIRE(WriteTextFile(folder / "Recording.json",
+		R"({"Seed": 5, "Steps": 20, "Width": 640, "Height": 360, "Pictures": [{"Step": 20, "File": "There.png"}]})"));
+	const Json played =
+		StartGame(exported.Find("Program")->AsString(), {"--replay", PathToUtf8(folder / "Recording.json")});
+	CHECK_EQ(ProblemsOf(played), "");
+	const Result<Image> there = LoadPng(folder / "There.png");
+	REQUIRE_MESSAGE(there.IsOk(), there.GetError().Describe());
+	CHECK_LT(Compare(here, *there, 6).Share, 0.002);
+	CHECK_EQ((*stage.Editor->Card())->ErrorCount(), 0);
 }
 
 TEST_CASE("A game whose window is put away waits, unless others play in it")

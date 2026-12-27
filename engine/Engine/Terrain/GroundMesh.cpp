@@ -7,10 +7,6 @@
 namespace Engine
 {
 
-// What is so many metres away may consist of triangles a metre wide. It is less than what one ray of a probe stands
-// for.
-static constexpr float s_DistanceOfWidth = 16;
-
 GroundCut::GroundCut(ivec2 blocks, vec2 cellSize, std::span<const GroundPlace> places)
 	: m_Blocks(blocks),
 	  m_Steps(static_cast<size_t>(blocks.x) * static_cast<size_t>(blocks.y), 1)
@@ -47,7 +43,7 @@ void GroundCut::Cut(int level, ivec2 square, vec2 cellSize, std::span<const Grou
 	for (const GroundPlace& place : places)
 	{
 		const vec2 gap = glm::max(glm::max(vec2(first) - place.Last, place.First - vec2(last)), vec2(0));
-		width = std::min(width, std::max(place.Width, glm::length(gap * cellSize) / s_DistanceOfWidth));
+		width = std::min(width, std::max(place.Width, glm::length(gap * cellSize) / place.DistanceOfWidth));
 	}
 	const float cells = width / std::max(cellSize.x, cellSize.y);
 	int step = least;

@@ -267,6 +267,21 @@ TEST_CASE_FIXTURE(ProgramFixture, "What a plugin prints does not get between the
 	CHECK(where->Find("Url")->AsString().starts_with("http://127.0.0.1:"));
 }
 
+TEST_CASE_FIXTURE(ProgramFixture, "The shaders of a project are compiled without opening it")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path area = folder / "A new area";
+	std::filesystem::copy(PathFromUtf8(EDITOR_PROGRAM).parent_path() / "Resources/Starters/PlayArea", area,
+		std::filesystem::copy_options::recursive);
+	std::filesystem::remove_all(area / ".Shaders");
+	Tests::ChildProcess good(EDITOR_PROGRAM, {"--compile-shaders", PathToUtf8(area)});
+	CHECK_EQ(good.WaitForEnd(), 0);
+	CHECK_FALSE(std::filesystem::is_empty(area / ".Shaders"));
+	Tests::ChildProcess wrong(EDITOR_PROGRAM, {"--compile-shaders", PathToUtf8(folder.Path())});
+	CHECK_EQ(wrong.WaitForEnd(), 1);
+	CHECK_EQ(CountRunning(), 0); // It does not say that an editor runs here.
+}
+
 TEST_CASE_FIXTURE(ProgramFixture, "Several programs use one running editor")
 {
 	Tests::ChildProcess editor(EDITOR_PROGRAM, {"--headless"});

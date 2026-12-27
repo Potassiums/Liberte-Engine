@@ -5,6 +5,7 @@
 #include "Engine/Input/InputMap.h"
 #include "Engine/Network/GameNetwork.h"
 #include "Engine/Physics/PhysicsComponents.h"
+#include "Engine/Render/GraphicsSettings.h"
 
 #include <filesystem>
 #include <string>
@@ -48,6 +49,7 @@ struct ProjectSettings
 	InputMap Input;
 	std::vector<CollisionLayer> CollisionLayers;
 	AudioSettings Audio;
+	GraphicsSettings Graphics;
 	NetworkSettings Network;
 	std::vector<PluginUse> Plugins;
 };

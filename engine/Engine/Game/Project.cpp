@@ -55,6 +55,8 @@ void Describe(StructBuilder<ProjectSettings>& type)
 	type.Field("CollisionLayers", &ProjectSettings::CollisionLayers,
 		{.Note = "The layers for Collider.Layer: define here what collides with what"});
 	type.Field("Audio", &ProjectSettings::Audio, {.Note = "The overall volume, and the groups for SoundSource.Group"});
+	type.Field("Graphics", &ProjectSettings::Graphics,
+		{.Note = "The graphics settings. Scripts can change them with Graphics.Set while the game is running"});
 	type.Field("Network", &ProjectSettings::Network, {.Note = "Settings for playing together over the network"});
 	type.Field("Plugins", &ProjectSettings::Plugins, {.Note = "The plugins that it needs. Plugin.Use changes them"});
 	type.Check(

@@ -1,7 +1,7 @@
 # Plugins that only the tests load.
 set(testPlugins ${CMAKE_BINARY_DIR}/TestPlugins)
 AddEnginePlugin(Example FOLDER ${testPlugins}/Example MANIFEST Example/Plugin.json RUNTIME Example/Runtime.cpp
-	Example/Buoys.h EDITOR Example/Editor.cpp Example/Buoys.h)
+	Example/Buoys.h EDITOR Example/Editor.cpp Example/Window.cpp Example/Window.h Example/Buoys.h)
 AddEnginePlugin(Faulty FOLDER ${testPlugins}/Faulty MANIFEST Faulty/Plugin.json RUNTIME Faulty/Runtime.cpp Faulty/Fault.h
 	EDITOR Faulty/Editor.cpp Faulty/Fault.h)
 AddEnginePlugin(Stranger FOLDER ${testPlugins}/Stranger MANIFEST Stranger/Plugin.json RUNTIME Stranger/Runtime.cpp)

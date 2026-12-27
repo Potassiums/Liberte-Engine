@@ -33,6 +33,7 @@ public:
 		uint32_t First = 0; // Among the instances of all bodies.
 		const MeshOnCard* Mesh = nullptr;
 		uint32_t Part = 0;
+		AssetId MaterialId;
 		MaterialOnCard Material;
 		bool CastsShadows = false;
 		Bounds Box; // In which they are.

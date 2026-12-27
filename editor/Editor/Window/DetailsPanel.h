@@ -14,20 +14,25 @@ public:
 	explicit DetailsPanel(Workspace& workspace)
 		: m_Interface(workspace)
 	{
+		m_Sections.Show(m_OfPlugins);
 	}
 
 	void Update(Workspace& workspace) override;
 	void Draw(Workspace& workspace) override;
+	void DrawPictures(nvrhi::ICommandList* commands) { m_OfPlugins.DrawPictures(commands); }
+	void ForgetAsset(); // What it keeps of one, which may be of a type that a plugin brought. It is read again.
 
 private:
 	void DrawEntities(Workspace& workspace);
 	void DrawComponents(
 		Workspace& workspace, const std::vector<Entity>& entities, const PrefabPart* part, bool isDesigned);
 	void DrawAsset(Workspace& workspace, const AssetEntry& entry);
-	void DrawEffect(Workspace& workspace, const AssetEntry& entry); // In short: it is made on a page of its own.
+	void DrawPluginRows(Workspace& workspace, const AssetEntry& entry); // For one of which nothing else can be set.
+	void DrawEffect(Workspace& workspace, const AssetEntry& entry);     // In short: it is made on a page of its own.
 	void DrawFilter(float reservedAtRight);
 	void AcceptScripts(Workspace& workspace, const std::vector<EntityId>& entities);
 
+	PluginDetails m_OfPlugins;
 	ComponentSections m_Sections;
 	InterfaceDetails m_Interface; // Of what is seen on the screen of a game.
 	ComponentMenu m_Adding;

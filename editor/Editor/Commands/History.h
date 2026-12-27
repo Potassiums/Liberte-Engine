@@ -33,6 +33,9 @@ public:
 	void Add(std::string label, ChangeList changes, const std::string& mergeKey = {},
 		std::vector<EntityId> selected = {}, std::string about = {});
 	void EndMerging();
+	// What was dragged and then given up was never done: undoes the last step and forgets it, if it has this key and
+	// directly follows the one with that number.
+	void GiveUp(const Document& document, const std::string& mergeKey, uint64_t after, std::vector<EntityId>& selected);
 	void Clear();
 
 	bool CanUndo() const { return m_Position > 0; }
@@ -41,13 +44,15 @@ public:
 	void Redo(const Document& document, std::vector<EntityId>& selected);
 
 	const std::vector<Step>& Steps() const { return m_Steps; }
-	size_t Position() const { return m_Position; } // How many of the steps are done.
+	size_t Position() const { return m_Position; }               // How many of the steps are done.
+	uint64_t LastNumber() const { return NumberAt(m_Position); } // Of the last one that is done. 0: there is none.
 
 	// The same number means the same scene, also after going back and forth.
 	uint64_t State() const { return StateAt(m_Position); }
 	uint64_t StateAt(size_t position) const { return position == 0 ? m_FirstState : m_Steps[position - 1].State; }
 
 private:
+	uint64_t NumberAt(size_t position) const { return position == 0 ? 0 : m_Steps[position - 1].Number; }
 	void MakeRoom(); // For a step that was just added.
 
 	std::vector<Step> m_Steps;

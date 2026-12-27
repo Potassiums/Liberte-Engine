@@ -3,7 +3,9 @@
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Physics/CollisionLayers.h"
+#include "Engine/Physics/PhysicsHitParts.h"
 #include "Engine/Physics/PhysicsJoints.h"
+#include "Engine/Physics/PhysicsRagdolls.h"
 #include "Engine/Physics/PhysicsShapes.h"
 #include "Engine/Render/SpriteShape.h"
 #include "Engine/Terrain/Terrain.h"
@@ -61,6 +63,7 @@ constexpr float s_StillSide = 0.17f;
 constexpr float s_SameCorner = 2e-3f;
 // What is nearer than this to something below it is carried by it. A figure keeps 2 cm away from what it stands on.
 constexpr float s_CarriedGap = 0.05f;
+constexpr float s_LimbInertia = 4; // Of a ragdoll. With 1 it overbends by up to 90 degrees, with 4 by 20.
 
 struct Pose // Of an entity in the world.
 {
@@ -95,7 +98,7 @@ bool IsWithin(float value, float least, float most) // Not if it is no number.
 	return value >= least && value <= most;
 }
 
-enum class Motion : uint8_t
+enum class Movement : uint8_t
 {
 	Still,
 	Carried,   // It has no Body, or a static one, and something has moved it nevertheless.
@@ -126,16 +129,19 @@ struct Part // A collider.
 	uint64_t Members = 1;
 	uint64_t Meets = ~0ull;
 	std::unique_ptr<TilesShape> Tiles;
-	std::vector<MeshSource> Meshes; // Of a Convex and a Mesh.
-	std::unique_ptr<Land> Ground;   // Of a Terrain, if there is one.
-	PlacedShape Solid;              // On its thing. Without a shape: nothing of it is solid.
+	std::vector<MeshSource> Meshes;     // Of a Convex and a Mesh.
+	std::unique_ptr<Land> Ground;       // Of a Terrain, if there is one.
+	PlacedShape Solid;                  // On its thing. Without a shape: nothing of it is solid.
+	const std::string* Joint = nullptr; // Of a limb.
 };
 
 struct Thing // What moves as one.
 {
 	Entity At = Entity::None;
-	Motion How = Motion::Still;
+	Movement How = Movement::Still;
 	bool IsFigure = false;
+	bool IsLimb = false; // Of a Ragdoll. It is none of m_Things, and its At is the figure that it belongs to.
+	bool Rests = false;  // Because a Ragdoll falls in its place. Nothing of it is solid meanwhile.
 	bool HasBody = false;
 	Entity Bearer = Entity::None; // The figure above it. It is carried after that has walked, and they do not collide.
 	bool MustMake = true;
@@ -171,6 +177,7 @@ struct Contact // Of two parts, the one with the lower number first.
 	const Part* Parts[2] = {}; // Not to be looked into without knowing that they are still there.
 	Entity At[2] = {};
 	Entity PartAt[2] = {};
+	const std::string* Joints[2] = {}; // Of limbs. PhysicsRagdolls keeps them.
 	vec3 Position{0.0f};
 	vec3 Normal{0.0f}; // Towards the first one.
 	float Depth = 0;
@@ -283,14 +290,17 @@ JPH::RMat44 CenterOfMassPlace(const JPH::Shape& shape, const vec3& at, const qua
 
 class PhysicsWorld::Bodies final : public JPH::ContactListener,
 								   public JPH::CharacterContactListener,
-								   private PhysicsJoints::Host
+								   private PhysicsJoints::Host,
+								   private PhysicsRagdolls::Host
 {
 public:
 	Bodies(World& world, AssetView& assets, const std::vector<CollisionLayer>& layers)
 		: m_World(world),
 		  m_Assets(assets),
 		  m_Layers(layers),
-		  m_Joints(world, *this)
+		  m_Joints(world, *this),
+		  m_Ragdolls(world, assets, *this),
+		  m_HitParts(world, assets)
 	{
 		PrepareJolt();
 		Refresh(0);
@@ -301,6 +311,7 @@ public:
 	}
 	~Bodies() override
 	{
+		m_Ragdolls.Clear();
 		for (const std::unique_ptr<Thing>& thing : m_Things)
 			Unmake(*thing);
 	}
@@ -320,6 +331,9 @@ public:
 
 private:
 	class Filter;
+	// Calls run(thing, entity with the Ragdoll, Stance) for each character whose parts could be met on the way.
+	template <class Run>
+	void EachStance(const Filter& only, const vec3& from, const vec3& way, float radius, Run&& run) const;
 
 	// --- what the world says ---
 	void Refresh(float seconds);
@@ -336,6 +350,7 @@ private:
 	Entity OwnerOf(Entity collider) const; // The one with the Body.
 	void Regroup();
 	void Update(Thing& thing, float seconds);
+	void Rest(Thing& thing, Body* body);              // For as long as a ragdoll falls in its place.
 	bool TakeInParts(Thing& thing, const Pose& pose); // Whether any is another than before.
 	bool TakeInGround(Part& part);                    // The same, but not if only its heights and layers are others.
 	void MoveDynamic(Thing& thing, Body& body, const Pose& pose);
@@ -375,9 +390,16 @@ private:
 	void LiftWithGround(size_t first);                                       // From which one of m_Grounds on.
 	float LiftOf(Thing& thing, const Part& ground, const PlacedGround& now); // 0: it is not below the ground.
 	void FindCarried(const Thing& thing, const vec3& way, std::vector<Thing*>& out) const; // Some more than once.
+	template <class Run>
+	void EachThing(Run&& run) const // The limbs of ragdolls as well.
+	{
+		for (const auto* things : {&m_Things, &m_Limbs})
+			for (const std::unique_ptr<Thing>& thing : *things)
+				run(*thing);
+	}
 	static bool CanBeLifted(const Thing& thing)
 	{
-		return thing.Solid && (thing.How == Motion::Dynamic || thing.Figure);
+		return thing.Solid && (thing.How == Movement::Dynamic || thing.Figure);
 	}
 	Placement StandOf(Thing& thing) // A figure is where its Transform says: a script may have put it there just now.
 	{
@@ -391,9 +413,9 @@ private:
 	PlacedGround PlaceGround(const Part& ground, const std::shared_ptr<const Ground>& cells) const;
 	static bool IsSolidGround(const Part& part)
 	{
-		return part.Ground && part.Solid.Shape && part.Whole->Solid && part.Whole->How != Motion::Dynamic;
+		return part.Ground && part.Solid.Shape && part.Whole->Solid && part.Whole->How != Movement::Dynamic;
 	}
-	static bool Stops(const Part& ground, const Part& part);
+	bool Stops(const Part& ground, const Part& part) const;
 	static vec3 PlaceMiddle(const Part& part) // Of a body, in the world.
 	{
 		const JPH::Body& solid = *part.Whole->Solid;
@@ -437,8 +459,12 @@ private:
 	// `velocity`: that of the thing over the ground. `push`: the way it would be pushed.
 	static bool HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
 		const vec3& velocity, const JPH::SubShapeID& triangle);
-	static bool BelongTogether(const Thing& a, const Thing& b) // A figure and what it carries.
+	bool BelongTogether(const Thing& a, const Thing& b) const // A figure and what it carries.
 	{
+		if (a.IsLimb && b.IsLimb && a.Parts[0]->At == b.Parts[0]->At)
+			return false; // They know themselves which of them meet.
+		if ((a.IsLimb && m_World.IsInside(b.At, a.At)) || (b.IsLimb && m_World.IsInside(a.At, b.At)))
+			return true;
 		return a.Bearer == b.At || b.Bearer == a.At || (a.Bearer != Entity::None && a.Bearer == b.Bearer);
 	}
 
@@ -515,6 +541,15 @@ private:
 	}
 	mat4 PlaceOf(Entity entity) override { return PoseOf(entity).Matrix; }
 
+	// --- what ragdolls ask ---
+	JPH::Body* AddLimb(const Limb& limb) override;
+	void ChangeLimb(JPH::Body& body, const Limb& limb) override;
+	void RemoveLimb(JPH::Body& body) override;
+	void TakeIn(Thing& thing, const Limb& limb);
+	JPH::PhysicsSystem& SystemOfLimbs() override { return *m_System; }
+	Entity SolidAbove(Entity entity) const override;
+	bool HasLayer(std::string_view name) const override { return m_Layers.Find(name).has_value(); }
+
 	World& m_World;
 	AssetView& m_Assets;
 	CollisionLayers m_Layers;
@@ -539,6 +574,9 @@ private:
 	std::optional<MeshFinder> m_Meshes;
 	std::vector<MeshSource> m_FoundMeshes;
 	PhysicsJoints m_Joints;
+	PhysicsRagdolls m_Ragdolls;
+	std::vector<std::unique_ptr<Thing>> m_Limbs; // Of all ragdolls that fall.
+	mutable PhysicsHitParts m_HitParts;          // Of those that stand. It only remembers what it was asked.
 
 	float m_Seconds = 0;
 	std::vector<Part*> m_Grounds;        // Those of the shape Terrain, as they were found in this step.
@@ -578,7 +616,7 @@ Pose PhysicsWorld::Bodies::SoundPoseOf(const Thing& thing)
 	if (pose == thing.Place || IsSound(pose)) // Mostly it is the one of before, which is.
 		return pose;
 	Say(thing.At, "its Transform, or that of a parent, has no valid position, so it stays where it was");
-	if (thing.How == Motion::Dynamic || thing.How == Motion::Kinematic || thing.How == Motion::Figure)
+	if (thing.How == Movement::Dynamic || thing.How == Movement::Kinematic || thing.How == Movement::Figure)
 		Put(thing, thing.Place.Position(), thing.Place.Rotation);
 	return thing.Place;
 }
@@ -641,7 +679,7 @@ void PhysicsWorld::Bodies::ReadRules()
 	{
 		m_System->SetGravity(ToJolt(InPlane(now.Gravity)));
 		for (const std::unique_ptr<Thing>& thing : m_Things)
-			if (thing->Solid && thing->How == Motion::Dynamic)
+			if (thing->Solid && thing->How == Movement::Dynamic)
 				Interface().ActivateBody(thing->Solid->GetID());
 	}
 }
@@ -865,8 +903,10 @@ void PhysicsWorld::Bodies::Refresh(float seconds)
 	{
 		Regroup();
 		m_Joints.Gather();
+		m_Ragdolls.Gather();
 		m_WorldRevision = m_World.Revision();
 	}
+	m_Ragdolls.Refresh(m_Rules.IsFlat, seconds);
 	for (const std::unique_ptr<Thing>& thing : m_Things)
 		if (thing->Bearer == Entity::None || seconds == 0)
 			Update(*thing, seconds);
@@ -954,6 +994,13 @@ bool PhysicsWorld::Bodies::TakeInGround(Part& part)
 void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 {
 	Body* body = thing.HasBody ? TryGet(m_BodyOf, thing.At) : nullptr;
+	if (m_Ragdolls.Rests(thing.At))
+	{
+		Rest(thing, body);
+		return;
+	}
+	if (std::exchange(thing.Rests, false))
+		thing.MustMake = true;
 	if (body)
 	{
 		const Body& used = thing.Settings;
@@ -974,17 +1021,17 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		Reshape(thing);
 	switch (thing.How)
 	{
-	case Motion::Dynamic:
+	case Movement::Dynamic:
 		MoveDynamic(thing, *body, pose);
 		break;
-	case Motion::Kinematic:
+	case Movement::Kinematic:
 		MoveKinematic(thing, *body, pose, seconds);
 		break;
-	case Motion::Still:
-	case Motion::Carried:
+	case Movement::Still:
+	case Movement::Carried:
 		if (pose != thing.Place)
 		{
-			if (thing.How == Motion::Still)
+			if (thing.How == Movement::Still)
 			{
 				thing.HasMoved = true;
 				Make(thing, thing.Place);
@@ -997,11 +1044,29 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 			thing.WasCarried = false;
 		}
 		break;
-	case Motion::Figure:
+	case Movement::Figure:
 		break; // Walks later.
 	}
-	if (body && thing.How != Motion::Dynamic)
+	if (body && thing.How != Movement::Dynamic)
 		body->Pushes.clear();
+}
+
+void PhysicsWorld::Bodies::Rest(Thing& thing, Body* body)
+{
+	if (!std::exchange(thing.Rests, true))
+		Unmake(thing);
+	if (body)
+	{
+		body->Velocity = body->AngularVelocity = vec3(0);
+		body->Pushes.clear();
+	}
+	if (thing.IsFigure)
+	{
+		Character& character = *TryGet(m_Characters, thing.At);
+		character.Velocity = character.GroundVelocity = character.GroundNormal = vec3(0);
+		character.IsOnGround = character.IsAtWall = character.IsAtCeiling = false;
+		character.Ground = EntityId();
+	}
 }
 
 void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pose)
@@ -1165,13 +1230,13 @@ std::vector<PlacedShape> PhysicsWorld::Bodies::ShapesOf(Thing& thing)
 	for (const std::unique_ptr<Part>& part : thing.Parts)
 	{
 		part->Solid = {};
-		if (thing.How == Motion::Dynamic && part->Settings.Shape == ColliderShape::Mesh)
+		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Mesh)
 		{
 			Say(part->At, "its Collider is a Mesh, whose triangles cannot fall. Use Convex or several simple colliders "
 						  "for a Dynamic Body, or make the Body Kinematic or Static");
 			continue;
 		}
-		if (thing.How == Motion::Dynamic && part->Settings.Shape == ColliderShape::Terrain)
+		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Terrain)
 		{
 			Say(part->At,
 				"its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static, or remove it");
@@ -1198,15 +1263,15 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	const Body* body = thing.HasBody ? m_BodyOf->TryGet(thing.At) : nullptr;
 	thing.Settings = body ? *body : Body();
 	if (thing.IsFigure)
-		thing.How = Motion::Figure;
+		thing.How = Movement::Figure;
 	else if (body && body->Kind == BodyKind::Dynamic)
-		thing.How = Motion::Dynamic;
+		thing.How = Movement::Dynamic;
 	else if (body && body->Kind == BodyKind::Kinematic)
-		thing.How = Motion::Kinematic;
+		thing.How = Movement::Kinematic;
 	else
-		thing.How = thing.HasMoved ? Motion::Carried : Motion::Still;
-	const bool isDynamic = thing.How == Motion::Dynamic;
-	if (thing.How == Motion::Dynamic || thing.How == Motion::Kinematic || thing.IsFigure)
+		thing.How = thing.HasMoved ? Movement::Carried : Movement::Still;
+	const bool isDynamic = thing.How == Movement::Dynamic;
+	if (thing.How == Movement::Dynamic || thing.How == Movement::Kinematic || thing.IsFigure)
 	{
 		if (!m_Transforms->TryGet(thing.At))
 		{
@@ -1234,7 +1299,7 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	JPH::RefConst<JPH::Shape> shape = Join(shapes);
 	if (!shape)
 	{
-		if (!isDynamic && thing.How != Motion::Kinematic)
+		if (!isDynamic && thing.How != Movement::Kinematic)
 			return;
 		shape = new JPH::EmptyShape(); // It moves and meets nothing.
 	}
@@ -1251,14 +1316,14 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		thing.IsMixed |= part->Settings.IsOneWay || part->Members != thing.Parts[0]->Members;
 	}
 	JPH::BodyCreationSettings settings(shape, ToJolt(InPlane(pose.Position())), ToJolt(pose.Rotation),
-		isDynamic                    ? JPH::EMotionType::Dynamic
-		: thing.How == Motion::Still ? JPH::EMotionType::Static
-									 : JPH::EMotionType::Kinematic,
-		m_Layers.SetOf(members, thing.How != Motion::Still));
+		isDynamic                      ? JPH::EMotionType::Dynamic
+		: thing.How == Movement::Still ? JPH::EMotionType::Static
+									   : JPH::EMotionType::Kinematic,
+		m_Layers.SetOf(members, thing.How != Movement::Still));
 	settings.mUserData = reinterpret_cast<uint64_t>(&thing);
 	settings.mIsSensor = isTrigger;
 	// What of a trigger moves by itself has to notice walls as well.
-	settings.mCollideKinematicVsNonDynamic = isTrigger && thing.How != Motion::Still;
+	settings.mCollideKinematicVsNonDynamic = isTrigger && thing.How != Movement::Still;
 	// Contacts of several parts must not become one.
 	settings.mUseManifoldReduction = thing.Parts.size() == 1;
 	if (thing.IsFigure)
@@ -1297,7 +1362,7 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		settings.mMassPropertiesOverride.mMass = 1;
 		settings.mMassPropertiesOverride.mInertia = JPH::Mat44::sIdentity();
 	}
-	if (isDynamic || thing.How == Motion::Kinematic)
+	if (isDynamic || thing.How == Movement::Kinematic)
 	{
 		settings.mLinearVelocity = ToJolt(InPlane(body->Velocity));
 		settings.mAngularVelocity = Turning(*body);
@@ -1306,11 +1371,11 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	if (!thing.Solid)
 	{
 		Say(Entity::None, std::format("there are more than {} bodies. The others have no effect", s_MostBodies));
-		thing.How = Motion::Still;
+		thing.How = Movement::Still;
 		return;
 	}
-	Interface().AddBody(
-		thing.Solid->GetID(), thing.How == Motion::Still ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+	Interface().AddBody(thing.Solid->GetID(),
+		thing.How == Movement::Still ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
 	if (m_Seconds > 0)
 		WakeAround(*thing.Solid);
 }
@@ -1386,6 +1451,95 @@ void PhysicsWorld::Bodies::Reshape(Thing& thing)
 	for (const std::unique_ptr<Part>& part : thing.Parts)
 		if (IsSolidGround(*part) && part->Ground->Before)
 			WakeWhereOther(*part);
+}
+
+Entity PhysicsWorld::Bodies::SolidAbove(Entity entity) const
+{
+	for (Entity at = entity; at != Entity::None; at = m_World.ParentOf(at))
+		if (const auto found = m_ByEntity.find(at); found != m_ByEntity.end())
+			return found->second->At;
+	return Entity::None;
+}
+
+void PhysicsWorld::Bodies::TakeIn(Thing& thing, const Limb& limb)
+{
+	Part& part = *thing.Parts[0];
+	const std::optional<uint64_t> layer = m_Layers.Find(limb.Solid.Layer);
+	if (!layer)
+		Say(limb.At,
+			std::format("the project has no CollisionLayer named \"{}\", so it meets everything", limb.Solid.Layer));
+	thing.At = limb.Owner;
+	part.At = limb.At;
+	part.Joint = limb.Joint;
+	part.Settings = limb.Solid;
+	part.Members = layer.value_or(1);
+	part.Meets = m_Layers.MetBy(part.Members);
+}
+
+JPH::Body* PhysicsWorld::Bodies::AddLimb(const Limb& limb)
+{
+	auto thing = std::make_unique<Thing>();
+	thing->How = Movement::Dynamic;
+	thing->IsLimb = true;
+	thing->IsMixed = true; // What the figure carries is not in its way.
+	Part& part = *thing->Parts.emplace_back(std::make_unique<Part>());
+	part.Number = ++m_PartCount;
+	part.Whole = thing.get();
+	TakeIn(*thing, limb);
+	const Result<PlacedShape> placed =
+		MakeShape(part.Settings, {.Place = limb.Place, .UserData = reinterpret_cast<uint64_t>(&part)});
+	if (!placed)
+	{
+		Say(limb.At, placed.GetError().Message);
+		return nullptr;
+	}
+	part.Solid = *placed;
+	if (!m_System)
+		MakeSystem();
+	const JPH::RefConst<JPH::Shape> shape = Join(std::span(&*placed, 1));
+	JPH::BodyCreationSettings settings(shape, ToJolt(limb.Position), ToJolt(limb.Rotation), JPH::EMotionType::Dynamic,
+		m_Layers.SetOf(part.Members, true));
+	settings.mUserData = reinterpret_cast<uint64_t>(thing.get());
+	settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+	settings.mMassPropertiesOverride.mMass = limb.Mass;
+	// A foot of 1 kg with a whole body on it is bent out of its joint, unless it is as hard to turn as if it were
+	// wider.
+	settings.mInertiaMultiplier = s_LimbInertia;
+	settings.mEnhancedInternalEdgeRemoval = true;
+	settings.mMotionQuality = JPH::EMotionQuality::LinearCast; // An explosion throws a hand through a wall otherwise.
+	settings.mLinearDamping = settings.mAngularDamping = limb.Damping;
+	settings.mLinearVelocity =
+		ToJolt(limb.Velocity + glm::cross(limb.Turning, limb.Rotation * FromJolt(shape->GetCenterOfMass())));
+	settings.mAngularVelocity = ToJolt(limb.Turning);
+	thing->Solid = Interface().CreateBody(settings);
+	if (!thing->Solid)
+	{
+		Say(Entity::None, std::format("there are more than {} bodies. The others do nothing", s_MostBodies));
+		return nullptr;
+	}
+	Interface().AddBody(thing->Solid->GetID(), JPH::EActivation::Activate);
+	m_Limbs.push_back(std::move(thing));
+	return m_Limbs.back()->Solid;
+}
+
+void PhysicsWorld::Bodies::ChangeLimb(JPH::Body& body, const Limb& limb)
+{
+	Thing& thing = ThingOf(body);
+	TakeIn(thing, limb);
+	body.GetMotionProperties()->SetLinearDamping(limb.Damping);
+	body.GetMotionProperties()->SetAngularDamping(limb.Damping);
+	Interface().SetObjectLayer(body.GetID(), m_Layers.SetOf(thing.Parts[0]->Members, true));
+	Interface().ActivateBody(body.GetID());
+}
+
+void PhysicsWorld::Bodies::RemoveLimb(JPH::Body& body)
+{
+	Thing& thing = ThingOf(body);
+	m_Gone.insert(thing.Parts[0]->Number);
+	WakeAround(body);
+	Interface().RemoveBody(body.GetID());
+	Interface().DestroyBody(body.GetID());
+	std::erase_if(m_Limbs, [&](const std::unique_ptr<Thing>& limb) { return limb.get() == &thing; });
 }
 
 void PhysicsWorld::Bodies::WakeAround(const JPH::Body& solid)
@@ -1467,6 +1621,8 @@ void PhysicsWorld::Bodies::Step(float seconds)
 			Settle(*thing);
 		else
 			WriteBack(*thing);
+	m_Ragdolls.WriteBack();
+	m_HitParts.Forget();
 	m_WorldRevision = m_World.Revision();
 	GatherTouches();
 }
@@ -1493,10 +1649,10 @@ bool PhysicsWorld::Bodies::Put(const Thing& thing, const vec3& position, const q
 
 void PhysicsWorld::Bodies::WriteBack(Thing& thing)
 {
-	if (!thing.Solid || (thing.How != Motion::Dynamic && thing.How != Motion::Kinematic))
+	if (!thing.Solid || (thing.How != Movement::Dynamic && thing.How != Movement::Kinematic))
 		return;
 	const bool isAwake = thing.Solid->IsActive();
-	if (thing.How == Motion::Kinematic && (thing.WasCarried || !isAwake))
+	if (thing.How == Movement::Kinematic && (thing.WasCarried || !isAwake))
 		return;
 	Body& body = *TryGet(m_BodyOf, thing.At);
 	const bool sleepsOn = !isAwake && body.IsAsleep && thing.Depth == 0;
@@ -1510,7 +1666,7 @@ void PhysicsWorld::Bodies::WriteBack(Thing& thing)
 		return;
 	thing.Written = *m_Transforms->TryGet(thing.At);
 	thing.Place = PoseOf(thing.At);
-	if (thing.How == Motion::Dynamic)
+	if (thing.How == Movement::Dynamic)
 	{
 		body.Velocity = FromJolt(thing.Solid->GetLinearVelocity());
 		body.AngularVelocity = glm::degrees(FromJolt(thing.Solid->GetAngularVelocity()));
@@ -1682,7 +1838,7 @@ PlacedGround PhysicsWorld::Bodies::PlaceGround(const Part& ground, const std::sh
 		MultiplyPlaces(ground.Ground->CellsFromThing, glm::inverse(place))};
 }
 
-bool PhysicsWorld::Bodies::Stops(const Part& ground, const Part& part)
+bool PhysicsWorld::Bodies::Stops(const Part& ground, const Part& part) const
 {
 	const Thing &land = *ground.Whole, &thing = *part.Whole;
 	return part.Solid.Shape && thing.Solid && (ground.Meets & part.Members) != 0 && !BelongTogether(land, thing) &&
@@ -1724,6 +1880,9 @@ void PhysicsWorld::Bodies::FindCarried(const Thing& thing, const vec3& way, std:
 	m_Joints.FindHeldTo(solid, way, held);
 	for (const JPH::Body* other : held)
 		out.push_back(&ThingOf(*other));
+	for (const std::unique_ptr<Thing>& limb : m_Limbs)
+		if (thing.IsLimb && limb.get() != &thing && limb->Parts[0]->At == thing.Parts[0]->At) // Of the same figure.
+			out.push_back(limb.get());
 
 	JPH::CollideShapeSettings settings;
 	settings.mMaxSeparationDistance = s_CarriedGap;
@@ -1757,10 +1916,13 @@ void PhysicsWorld::Bodies::LiftWithGround(size_t first)
 		const PlacedGround now = PlaceGround(*ground, ground->Ground->Cells);
 		const vec3 upright = glm::normalize(vec3(now.WorldFromCells[1]));
 		std::vector<std::pair<float, Thing*>> sunk;
-		for (const std::unique_ptr<Thing>& thing : m_Things)
-			if (CanBeLifted(*thing))
-				if (const float lift = LiftOf(*thing, *ground, now); lift > 0)
-					sunk.emplace_back(lift, thing.get());
+		EachThing(
+			[&](Thing& thing)
+			{
+				if (CanBeLifted(thing))
+					if (const float lift = LiftOf(thing, *ground, now); lift > 0)
+						sunk.emplace_back(lift, &thing);
+			});
 		// What goes farthest comes first, so nobody is left who could take farther what it carries.
 		std::ranges::stable_sort(sunk, std::ranges::greater(), &std::pair<float, Thing*>::first);
 		std::vector<Thing*> lifted, carried;
@@ -1785,20 +1947,21 @@ void PhysicsWorld::Bodies::LiftWithGround(size_t first)
 		if (sunk.empty())
 			continue;
 		// In the order of the things: what wakes up first is moved first, and each run has to be the same.
-		for (const std::unique_ptr<Thing>& thing : m_Things)
-		{
-			if (thing->Lift == 0)
-				continue;
-			const Placement place = StandOf(*thing);
-			const vec3 to = place.Position + upright * std::exchange(thing->Lift, 0.0f);
-			if (thing->Figure)
-				Put(*thing, to, place.Rotation);
-			else
+		EachThing(
+			[&](Thing& thing)
 			{
-				WakeAround(*thing->Solid); // What only leaned on it.
-				Interface().SetPosition(thing->Solid->GetID(), ToJolt(to), JPH::EActivation::Activate);
-			}
-		}
+				if (thing.Lift == 0)
+					return;
+				const Placement place = StandOf(thing);
+				const vec3 to = place.Position + upright * std::exchange(thing.Lift, 0.0f);
+				if (thing.Figure)
+				{
+					Put(thing, to, place.Rotation);
+					return;
+				}
+				WakeAround(*thing.Solid); // What only leaned on it.
+				Interface().SetPosition(thing.Solid->GetID(), ToJolt(to), JPH::EActivation::Activate);
+			});
 	}
 }
 
@@ -1810,20 +1973,21 @@ void PhysicsWorld::Bodies::NoteWhatIsAbove()
 		if (!IsSolidGround(*ground))
 			continue;
 		const PlacedGround placed = PlaceGround(*ground, ground->Ground->Cells);
-		for (const std::unique_ptr<Thing>& thing : m_Things)
-		{
-			if (thing->How != Motion::Dynamic || !thing->Solid || !thing->Solid->IsActive())
-				continue;
-			for (const std::unique_ptr<Part>& part : thing->Parts)
+		EachThing(
+			[&](const Thing& thing)
 			{
-				if (!Stops(*ground, *part))
-					continue;
-				const vec3 inCells(placed.CellsFromWorld * vec4(PlaceMiddle(*part), 1));
-				const std::optional<float> height = HeightOver(*placed.Cells, inCells);
-				if (!height || *height >= 0)
-					m_Above.push_back({part.get(), ground, inCells, !height});
-			}
-		}
+				if (thing.How != Movement::Dynamic || !thing.Solid || !thing.Solid->IsActive())
+					return;
+				for (const std::unique_ptr<Part>& part : thing.Parts)
+				{
+					if (!Stops(*ground, *part))
+						continue;
+					const vec3 inCells(placed.CellsFromWorld * vec4(PlaceMiddle(*part), 1));
+					const std::optional<float> height = HeightOver(*placed.Cells, inCells);
+					if (!height || *height >= 0)
+						m_Above.push_back({part.get(), ground, inCells, !height});
+				}
+			});
 	}
 }
 
@@ -1986,6 +2150,7 @@ void PhysicsWorld::Bodies::Note(const Part& first, const Part& second, Contact c
 		contact.Parts[i] = parts[i];
 		contact.At[i] = parts[i]->Whole->At;
 		contact.PartAt[i] = parts[i]->At;
+		contact.Joints[i] = parts[i]->Joint;
 	}
 	if (!isInOrder)
 		contact.Normal = -contact.Normal;
@@ -2008,6 +2173,8 @@ void PhysicsWorld::Bodies::Note(const JPH::Body& first, const JPH::Body& second,
 	};
 	settings.mCombinedFriction = std::sqrt(frictionOf(a, first) * frictionOf(b, second));
 	settings.mCombinedRestitution = std::max(a.Settings.Bounce, b.Settings.Bounce);
+	if (a.At == b.At) // An arm that lies on its own chest is nothing to be told.
+		return;
 	Contact contact;
 	contact.IsTrigger = a.Settings.IsTrigger || b.Settings.IsTrigger;
 	settings.mIsSensor |= contact.IsTrigger;
@@ -2091,7 +2258,9 @@ void PhysicsWorld::Bodies::GatherTouches()
 				.IsTrigger = contact.IsTrigger,
 				.Position = contact.Position,
 				.Normal = i == 0 ? contact.Normal : -contact.Normal,
-				.Speed = contact.Speed});
+				.Speed = contact.Speed,
+				.Joint = contact.Joints[i] ? *contact.Joints[i] : "",
+				.OtherJoint = contact.Joints[1 - i] ? *contact.Joints[1 - i] : ""});
 }
 
 // --- questions ---
@@ -2106,12 +2275,23 @@ public:
 		  m_SeesTriggers(filter.SeesTriggers)
 	{
 		if (const auto except = bodies.m_ByEntity.find(filter.Except); except != bodies.m_ByEntity.end())
-			m_Except = except->second;
+			m_Except = except->second->At;
+		else if (filter.Except != Entity::None)
+			m_Except = bodies.m_Ragdolls.OwnerOf(filter.Except);
+		m_ExceptNamed = filter.Except;
 		if (filter.Layers.empty())
 			return;
 		m_Members = 0;
 		for (const std::string& name : filter.Layers)
 			m_Members |= bodies.m_Layers.Find(name).value_or(0);
+	}
+	bool SeesStanding(Entity thing, Entity figure, const Ragdoll& ragdoll) const
+	{
+		const World& world = m_Bodies.m_World;
+		if (ragdoll.HitLayer.empty() || (m_Except != Entity::None && m_Except == thing) ||
+			(m_Except == Entity::None && world.IsAlive(m_ExceptNamed) && world.IsInside(figure, m_ExceptNamed)))
+			return false;
+		return (m_Bodies.m_Layers.Find(ragdoll.HitLayer).value_or(0) & m_Members) != 0;
 	}
 	bool ShouldCollide(JPH::ObjectLayer layer) const override
 	{
@@ -2120,7 +2300,7 @@ public:
 	bool ShouldCollide(const JPH::BodyID&) const override { return true; }
 	bool ShouldCollideLocked(const JPH::Body& body) const override
 	{
-		return &ThingOf(body) != m_Except && (m_SeesTriggers || !body.IsSensor());
+		return (m_Except == Entity::None || ThingOf(body).At != m_Except) && (m_SeesTriggers || !body.IsSensor());
 	}
 	bool ShouldCollide(const JPH::Shape* shape, const JPH::SubShapeID&) const override
 	{
@@ -2137,16 +2317,36 @@ public:
 private:
 	const Bodies& m_Bodies;
 	bool m_SeesTriggers;
-	const Thing* m_Except = nullptr;
+	Entity m_Except = Entity::None;
+	Entity m_ExceptNamed = Entity::None; // For figures of which nothing is solid.
 	uint64_t m_Members = ~0ull;
 };
+
+template <class Run>
+void PhysicsWorld::Bodies::EachStance(
+	const Filter& only, const vec3& from, const vec3& way, float radius, Run&& run) const
+{
+	m_Ragdolls.EachStanding(
+		[&](Entity figure)
+		{
+			const Ragdoll* ragdoll = std::as_const(m_World).TryGet<Ragdoll>(figure);
+			if (!ragdoll)
+				return;
+			const Entity above = SolidAbove(figure), thing = above == Entity::None ? figure : above;
+			if (!only.SeesStanding(thing, figure, *ragdoll))
+				return;
+			if (const PhysicsHitParts::Stance* stance = m_HitParts.Get(figure);
+				stance && stance->IsNear(from, way, radius))
+				run(thing, figure, *stance);
+		});
+}
 
 std::optional<PhysicsHit> PhysicsWorld::Bodies::CastRay(
 	const vec3& from, const vec3& direction, float length, const PhysicsFilter& filter) const
 {
 	const vec3 way = InPlane(direction);
 	const float size = glm::length(way);
-	if (!m_System || !IsSound(from) || !IsSound(way) || !(size > 0) || !(length > 0))
+	if (!IsSound(from) || !IsSound(way) || !(size > 0) || !(length > 0))
 		return {};
 	length = std::min(length, s_FarthestLook);
 	const JPH::RRayCast ray(ToJolt(InPlane(from)), ToJolt(way / size * length));
@@ -2154,14 +2354,34 @@ std::optional<PhysicsHit> PhysicsWorld::Bodies::CastRay(
 	settings.mTreatConvexAsSolid = false;
 	JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> closest;
 	const Filter only(*this, filter);
-	m_System->GetNarrowPhaseQueryNoLock().CastRay(ray, settings, closest, {}, only, only, only);
-	if (!closest.HadHit())
-		return {};
-	const JPH::Body& solid = *TryGetSolid(closest.mHit.mBodyID);
-	const JPH::RVec3 at = ray.GetPointOnRay(closest.mHit.mFraction);
-	const Part& part = PartOf(solid, closest.mHit.mSubShapeID2);
-	return PhysicsHit{part.Whole->At, part.At, FromJolt(at),
-		FromJolt(solid.GetWorldSpaceSurfaceNormal(closest.mHit.mSubShapeID2, at)), closest.mHit.mFraction * length};
+	std::optional<PhysicsHit> hit;
+	const auto take = [&](Entity thing, Entity part, const std::string* joint, const auto& solid)
+	{
+		const JPH::RVec3 at = ray.GetPointOnRay(closest.mHit.mFraction);
+		hit = PhysicsHit{thing, part, FromJolt(at),
+			FromJolt(solid.GetWorldSpaceSurfaceNormal(closest.mHit.mSubShapeID2, at)), closest.mHit.mFraction * length,
+			joint ? *joint : ""};
+	};
+	if (m_System)
+		m_System->GetNarrowPhaseQueryNoLock().CastRay(ray, settings, closest, {}, only, only, only);
+	if (closest.HadHit())
+	{
+		const JPH::Body& solid = *TryGetSolid(closest.mHit.mBodyID);
+		const Part& part = PartOf(solid, closest.mHit.mSubShapeID2);
+		take(part.Whole->At, part.At, part.Joint, solid);
+	}
+	EachStance(only, InPlane(from), way / size * length, 0,
+		[&](Entity thing, Entity figure, const PhysicsHitParts::Stance& stance)
+		{
+			for (const PhysicsHitParts::Part& part : stance.Parts)
+			{
+				const float before = closest.GetEarlyOutFraction();
+				part.Solid.CastRay(ray, settings, closest);
+				if (closest.GetEarlyOutFraction() < before)
+					take(thing, figure, part.Joint, part.Solid);
+			}
+		});
+	return hit;
 }
 
 Result<PlacedShape> PhysicsWorld::Bodies::ShapeToLookWith(const Collider& shape, const quat& rotation) const
@@ -2179,8 +2399,7 @@ std::optional<PhysicsHit> PhysicsWorld::Bodies::CastShape(const Collider& shape,
 {
 	const vec3 way = InPlane(direction);
 	const float size = glm::length(way);
-	if (!m_System || !IsSound(Pose{glm::translate(mat4(1), from), rotation}) || !IsSound(way) || !(size > 0) ||
-		!(length > 0))
+	if (!IsSound(Pose{glm::translate(mat4(1), from), rotation}) || !IsSound(way) || !(size > 0) || !(length > 0))
 		return {};
 	length = std::min(length, s_FarthestLook);
 	const Result<PlacedShape> made = ShapeToLookWith(shape, rotation);
@@ -2194,19 +2413,39 @@ std::optional<PhysicsHit> PhysicsWorld::Bodies::CastShape(const Collider& shape,
 	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> closest;
 	const Filter only(*this, filter);
 	const JPH::RVec3 base = start.GetTranslation(); // Places count from there, so that they are exact far away as well.
-	m_System->GetNarrowPhaseQueryNoLock().CastShape(cast, settings, base, closest, {}, only, only, only);
-	if (!closest.HadHit())
-		return {};
-	const Part& part = PartOf(*TryGetSolid(closest.mHit.mBodyID2), closest.mHit.mSubShapeID2);
-	return PhysicsHit{part.Whole->At, part.At, FromJolt(base + closest.mHit.mContactPointOn2),
-		FromJolt(-closest.mHit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())), closest.mHit.mFraction * length};
+	std::optional<PhysicsHit> hit;
+	const auto take = [&](Entity thing, Entity part, const std::string* joint)
+	{
+		hit = PhysicsHit{thing, part, FromJolt(base + closest.mHit.mContactPointOn2),
+			FromJolt(-closest.mHit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())), closest.mHit.mFraction * length,
+			joint ? *joint : ""};
+	};
+	if (m_System)
+		m_System->GetNarrowPhaseQueryNoLock().CastShape(cast, settings, base, closest, {}, only, only, only);
+	if (closest.HadHit())
+	{
+		const Part& part = PartOf(*TryGetSolid(closest.mHit.mBodyID2), closest.mHit.mSubShapeID2);
+		take(part.Whole->At, part.At, part.Joint);
+	}
+	EachStance(only, FromJolt(base), way / size * length, whole->GetLocalBounds().GetExtent().Length(),
+		[&](Entity thing, Entity figure, const PhysicsHitParts::Stance& stance)
+		{
+			for (const PhysicsHitParts::Part& part : stance.Parts)
+			{
+				const float before = closest.GetEarlyOutFraction();
+				part.Solid.CastShape(cast, settings, base, closest);
+				if (closest.GetEarlyOutFraction() < before)
+					take(thing, figure, part.Joint);
+			}
+		});
+	return hit;
 }
 
 std::vector<Entity> PhysicsWorld::Bodies::Overlap(
 	const Collider& shape, const vec3& at, const quat& rotation, const PhysicsFilter& filter) const
 {
 	const Result<PlacedShape> made = ShapeToLookWith(shape, rotation);
-	if (!m_System || !IsSound(Pose{glm::translate(mat4(1), at), rotation}) || !made)
+	if (!IsSound(Pose{glm::translate(mat4(1), at), rotation}) || !made)
 		return {};
 	const JPH::RefConst<JPH::Shape> whole = Join(std::span(&*made, 1));
 	const JPH::RMat44 place = CenterOfMassPlace(*whole, InPlane(at), rotation);
@@ -2215,8 +2454,9 @@ std::vector<Entity> PhysicsWorld::Bodies::Overlap(
 	JPH::CollideShapeSettings settings;
 	// Who looks from inside of a closed mesh sees all its triangles from behind, and has to notice them as well.
 	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
-	m_System->GetNarrowPhaseQueryNoLock().CollideShape(
-		whole, JPH::Vec3::sOne(), place, settings, place.GetTranslation(), hits, {}, only, only, only);
+	if (m_System)
+		m_System->GetNarrowPhaseQueryNoLock().CollideShape(
+			whole, JPH::Vec3::sOne(), place, settings, place.GetTranslation(), hits, {}, only, only, only);
 	std::vector<const Part*> parts;
 	for (const JPH::CollideShapeResult& hit : hits.mHits)
 		parts.push_back(&PartOf(*TryGetSolid(hit.mBodyID2), hit.mSubShapeID2));
@@ -2225,17 +2465,30 @@ std::vector<Entity> PhysicsWorld::Bodies::Overlap(
 	for (const Part* part : parts)
 		if (std::ranges::find(out, part->Whole->At) == out.end())
 			out.push_back(part->Whole->At);
+	EachStance(only, FromJolt(place.GetTranslation()), vec3(0), whole->GetLocalBounds().GetExtent().Length(),
+		[&](Entity thing, Entity, const PhysicsHitParts::Stance& stance)
+		{
+			if (std::ranges::find(out, thing) != out.end())
+				return;
+			JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> any;
+			for (const PhysicsHitParts::Part& part : stance.Parts)
+				if (!any.HadHit())
+					part.Solid.CollideShape(whole, JPH::Vec3::sOne(), place, settings, place.GetTranslation(), any);
+			if (any.HadHit())
+				out.push_back(thing);
+		});
 	return out;
 }
 
 PhysicsCounts PhysicsWorld::Bodies::Counts() const
 {
 	PhysicsCounts counts;
-	counts.Things = static_cast<uint32_t>(m_Things.size());
+	counts.Things = static_cast<uint32_t>(m_Things.size()) + m_Ragdolls.CountLimbs();
+	counts.Awake = m_Ragdolls.CountAwake();
 	counts.Touches = static_cast<uint32_t>(m_Contacts.size());
 	counts.Joints = m_Joints.CountHeld();
 	for (const std::unique_ptr<Thing>& thing : m_Things)
-		counts.Awake += thing->How != Motion::Still && thing->Solid && thing->Solid->IsActive() ? 1 : 0;
+		counts.Awake += thing->How != Movement::Still && thing->Solid && thing->Solid->IsActive() ? 1 : 0;
 	return counts;
 }
 

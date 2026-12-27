@@ -15,8 +15,8 @@ class MaterialPictures
 public:
 	Result<void> Create(nvrhi::IDevice* device);
 
-	// Before Get, if assets or shaders have changed since the last time: all are drawn anew.
-	void DropWhatChanged(RenderAssets& assets);
+	// Before Get, for each picture: if assets or shaders have changed since the last time all are drawn anew.
+	void Begin(RenderAssets& assets);
 	// Between the two of RenderAssets: where the plain material is in the buffer of materials. That of the material
 	// itself if it has no shader, or if there is no room for more textures.
 	uint32_t Get(AssetId id, const MaterialOnCard& material, RenderAssets& assets);
@@ -36,6 +36,7 @@ private:
 		bool IsKnown = false;    // Since the last change.
 		bool HasNoRoom = false;  // In the table.
 	};
+	void DropWhatChanged(RenderAssets& assets);
 	bool Make(Picture& picture, RenderAssets& assets);
 	void Shrink(nvrhi::ICommandList* commands, nvrhi::ITexture* texture);
 
@@ -46,6 +47,7 @@ private:
 	CachedBindings m_Set;
 	std::unordered_map<AssetId, Picture> m_Pictures;
 	std::unordered_map<uint32_t, nvrhi::GraphicsPipelineHandle> m_Pipelines; // By the numbers of shaders.
+	uint64_t m_Generation = 0;                                               // Of the assets.
 	bool m_HasNew = false;
 };
 

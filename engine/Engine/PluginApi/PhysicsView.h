@@ -28,6 +28,9 @@ struct PhysicsHit
 	vec3 Position{0.0f};
 	vec3 Normal{0.0f}; // Of the surface, towards who asks.
 	float Distance = 0;
+	// Of the skeleton, if it is a part of a Ragdoll that falls, or one that stands and was met in its HitLayer. The
+	// Part is then the entity with that.
+	std::string Joint;
 };
 
 enum class TouchPhase : uint8_t
@@ -49,6 +52,8 @@ struct Touch
 	vec3 Position{0.0f};    // Where, or where it last was. In a TileMap that tells which tile it is.
 	vec3 Normal{0.0f};      // Of the other's surface, towards this one.
 	float Speed = 0;        // How fast they came together, when it Begins: for sounds and damage. In m/s.
+	std::string Joint;      // As in PhysicsHit.
+	std::string OtherJoint;
 };
 
 // A joint that had to hold more than it can.

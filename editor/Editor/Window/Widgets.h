@@ -41,6 +41,7 @@ void EmptyNote(Icon icon, const char* text, const char* more = nullptr, float bu
 void LabelAtPointer(ImDrawList* list, std::string_view text);
 // What hovering over the last item tells.
 void Hint(std::string_view text, const char* keys = nullptr);
+void ShowHint(std::string_view text, const char* keys = nullptr); // Now, whatever is hovered.
 
 // --- at the side of a canvas ---
 
@@ -68,7 +69,8 @@ struct ButtonLook
 };
 bool Button(
 	const char* label, Icon icon, const ButtonLook& look = {}, std::string_view hint = {}, const char* keys = nullptr);
-void ToolGap(); // A line between groups of buttons.
+float ButtonWidth(Icon icon, std::string_view words, const ButtonLook& look = {}); // Without its Count.
+void ToolGap();                                                                    // A line between groups of buttons.
 
 // A button on the viewport's picture: with round ends, and seen through.
 struct PillLook
@@ -131,6 +133,9 @@ void DragNamesWidth(float& share, float top = -std::numeric_limits<float>::infin
 // The strip over a component or a group, which folds what is below it. Returns whether that is shown.
 bool Section(
 	const char* label, bool& isOpen, Icon icon = Icon::None, std::string_view remark = {}, float reservedAtRight = 0);
+
+// A row over some others in a component, which folds them. `id`: of the item. Returns whether they are shown.
+bool FoldingRow(const char* id, std::string_view name, std::string_view remark, std::string_view hint, bool& isFolded);
 
 // --- tabs and menus ---
 

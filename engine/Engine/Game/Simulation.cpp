@@ -17,7 +17,8 @@ Simulation::Simulation(std::unique_ptr<World> content, AssetDatabase& assets, co
 	  m_Input(settings.Input, std::move(inputPreferences)),
 	  m_Interface(*m_Content, assets, 1.0 / settings.StepsPerSecond),
 	  m_Network(settings.Network, settings.Name, std::move(network)),
-	  m_Scripts({*m_Content, assets, m_Input, m_Interface, m_Physics, m_Audio, m_Prefabs, m_Network},
+	  m_Graphics(settings.Graphics),
+	  m_Scripts({*m_Content, assets, m_Input, m_Interface, m_Physics, m_Audio, m_Prefabs, m_Network, m_Graphics},
 		  1.0 / settings.StepsPerSecond, std::move(scripts)),
 	  m_StepSeconds(1.0 / settings.StepsPerSecond)
 {

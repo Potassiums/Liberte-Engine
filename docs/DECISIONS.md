@@ -1351,3 +1351,122 @@ again anywhere.
 one side would have to move its entity, and move everything below it back: one change in two files, of which either can be saved
 without the other, and other scenes with the same ground would find their land beside their houses. With the origin in the
 ground, `Terrain.Resize` changes that and nothing else.
+
+## What plugins add to the window
+
+How they do it is in `PLUGIN.md`.
+
+**320. Plugins show things in the viewport through a small set of parts: lines, faces, texts, icons and handles.** They are given in
+metres and in the world, and the window draws them, so they look and work like the engine's own icons and arrows: a click selects,
+a drag snaps, Esc takes it back. Esc does not leave it to the part to calculate its old value from the old place, which would not
+give the same number: the step of that drag is undone and forgotten. Rejected: giving plugins Dear ImGui's drawing list or the
+graphics card, which would tie every plugin to one version of them. `PLUGIN.md` rules both out for panels, too.
+
+**321. While a viewport part or a Details part draws, its plugin can only read.** The world that it draws is being used by the
+window at that moment. What it wants to change waits until the picture is finished (`ViewportView::Run`, `PanelView::Run`), and
+`EditorHost::Run` refuses everything but queries until then. Panels keep the freedom they had, because they are drawn when nothing
+else is.
+
+**322. A plugin's page is remembered beside the engine's page and not in its place.** So General comes to the front when the plugin
+is taken out, and the plugin's page returns with it, also after a restart. A page opens only kinds of assets that plugins bring: two
+editors for one material would leave open which of them a double click means. When two plugins name the same kind, the first one keeps the
+double click and the log says so: that is no reason to refuse the second one with all that it has. Thumbnails and icons follow
+the same rule.
+
+**323. A plugin paints its thumbnails on the window's thread**, because its code can be called nowhere else, and gets the asset as it was
+read for that, by the same rules as for all others. One is painted at a time between two pictures of the window, as for prefabs.
+Kinds that the engine draws are refused, so a plugin cannot change how a texture looks in somebody's project.
+
+## Ragdolls
+
+How they work is in `RAGDOLLS.md`.
+
+**290. A ragdoll is a component that finds its parts by itself, not an asset that somebody has to make.** Most characters need nothing but the
+component. Its parts are no entities either: each figure would put 17 of them into the outliner. The price: a script cannot put a
+component on a forearm; what is to hang there uses `JointAttachment`. An asset can be added later without breaking anything.
+
+**291. While a ragdoll falls, its entity stays and whoever steered it stands still.** If physics moved the entity too, it and the scripts would both
+do so. A `Character` that went on would push others about where nobody is seen any more.
+
+**292. How far a joint bends is told by its name.** The geometry alone cannot tell a knee from an elbow. Names that say nothing get a joint of medium
+width instead of a message, because a spider should fall as well. Rejected: a list in which one says what is what, before anything falls.
+
+**293. Limbs of a ragdoll are four times as hard to turn as they should be.** A foot of 1 kg with a body of 70 kg on it is bent out of its joint
+otherwise. Jolt's own help for that makes neighbours equally heavy, and then a hand hits as hard as a chest.
+
+**294. The limbs of who stands are no bodies; rays meet them all the same.** 17 bodies for each character would have to be moved in every step, and be
+kept from touching anything, for the few steps in which somebody shoots. Placed when they are asked for, they are also exactly where the
+animation is seen, and not a step behind. The price: triggers and touches never notice a single limb of somebody who stands.
+
+**295. What is held in a hand is told by the mesh, not by its name.** Weapons that are skinned to the character's own skeleton would otherwise be limbs of
+a metre's length. A mesh counts as held when all of it follows joints below a hand.
+
+**296. A Ragdoll keeps only what of its parts is other than found.** A list of all parts, written once and then edited, would be simpler to read, but it would
+stay as it was when the model gets longer arms or the finding gets better. What is a change is told by comparing with what was found, so a value
+that is typed back to what it was is none. The price: whoever finds parts differently in a later version changes characters that nobody touched.
+
+**297. Towards is one rotation, not the two directions behind it.** The axis and the side have to be at a right angle, and rings turn both at once. A hinge
+keeps its axis at a right angle to the bone whatever is set, or a knee would turn its shin around instead of bending it.
+
+## The grid of the play area
+
+**316. The grid is calculated, by a node that anybody can use.** It was a picture of 512 x 512 pixels on UVs that a script
+had laid out. Such a picture is blurred from close by, and needs UVs in metres on everything that it is to lie on. The node
+`Grid Texture` works out how much of a pixel lines cover, and lies on all sides of a thing without any UVs. Rejected: a
+special material of the engine's own, which could not be opened, changed or joined with anything in the Shader Editor; and
+planes that are blended where they meet, which show two grids on every ramp.
+
+**317. Lines belong to the thing, unless they are told to follow the world.** A block that moves carries its lines along, one
+that is turned keeps them along its edges, and both have whole squares from their middle on. For ground and walls that are
+built of many blocks the other way is better, because their lines go on from one to the next; so both are there (`Follows`).
+Either way a square is a metre on every side, however the thing and its parents are scaled.
+
+**318. The build compiles the shaders of the starters.** A compiled shader fits one version of the engine's own shader files,
+so in the repository it would be stale after nearly every change to the renderer. Without it a new project would show plain
+colours for a moment, until the editor has compiled it. So the editor has an option for that, `--compile-shaders`, which the
+build uses, and which checks the shaders of any project without opening it. It asks for a project's folder, because opening
+one lays a label beside every file that is an asset. The build also takes files out of the copied resources that are gone
+from the source: in old build folders the picture of the grid would have been copied into every new project for good.
+
+**319. The seven materials of the play area share one shader**, and each brings its colour and roughness along. One place
+says how the lines look, and one shader is compiled instead of seven. So that somebody who opens it in the Shader Editor
+finds the colour, the list beside the canvas shows what the nodes get out of the material itself. A change to the lines
+changes all seven; who wants others for one of them copies the shader.
+
+## Ray tracing
+
+Read on 26 and 27 December 2026. `RAYTRACING.md` says how it works.
+
+**330. Shadows and reflections by rays are two settings of the project, both off to begin with.** The brief wants them "as a setting". They
+belong to the game and not to a scene: a player who turns them off means everywhere. `Graphics.Set` lets a game's own menu do that,
+for as long as it is played; what a player chose is kept as every other choice is, with `Game.Save`. The editor's viewport shows
+what the project says, so that nobody lights a scene for shadows that the game does not have. There is no third setting for
+quality: few plain ones were asked for, and what they cost is known (`RAYTRACING.md`, "Speed").
+
+**331. Each view has its own scene for rays, and shapes are shared between all of them.** The ground is cut fine around one eye,
+characters are only in where they matter to one picture, and the probes' scene must not hear of characters at all, or no light would
+ever come to rest. What takes memory and time is the structure of each mesh, and of that there is one. Rejected: one scene for each
+world, which would have to be right for every eye that looks at it.
+
+**332. No picture is made out of the ones before it.** Engines that trace rays mostly gather them over many pictures, and pay for it
+with shadows that drag behind and light that swims where something was hidden. That takes the motion of every pixel, which nothing here
+knows yet, and a picture for a file would need many of them. Here neighbours help each other instead: pixels side by side ask for different
+places of a light, and what belongs to the same surface is averaged. A picture is right at once and the same every time, so tests can compare
+it. The price is that reflections in rough surfaces stay a little uneven.
+
+**333. Shadows are found before the surfaces are drawn, and kept as numbers beside the picture.** Then the surfaces' shaders, those out of nodes
+too, stay what they are and only read another number. There is room for eight lights at one place; lamps that cannot shine on the same place
+share a number. What goes beyond that keeps its shadow map, as do glass, sprites and particles, which are nowhere in that picture.
+
+**334. A light says how large it is, beside how soft its shadow maps are.** `ShadowSoftness` is a width in metres, everywhere the same, and has no
+meaning for rays; a sun of half a degree has none for shadow maps. One number for both would change every scene that there is as soon
+as the setting is turned on or off. The simple lighting shows the one that counts now, under the same name.
+
+**335. Rays that begin on ground begin on top of the rays' own ground.** The ground that is drawn slides from one level of detail into the next in
+every picture, and its triangles cannot be those of the rays. A place that lies a little under theirs would stand in its own shadow. A field of
+heights has no caves, so ground close above a place that is seen is always a mistake and never a shadow. Close is a metre and a sixteenth
+of the way to the eye, more than the two ever differ: what lies deeper is a cellar, and dark. Rejected: moving the start of the
+rays far away from the surface, which lets light creep under everything that stands on it.
+
+**336. Surfaces up to a roughness of 0.4 mirror by rays, from 0.6 on none do.** What is rougher blurs its surroundings so much that the sky and the probes
+say as much, and rays would only bring unrest. In a mirror image a mirror shows the sky and the probes and no further image.

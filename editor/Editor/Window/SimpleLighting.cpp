@@ -199,13 +199,22 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 			}
 		}
 		Number("Brightness", "Intensity", light.Intensity, {.Low = 0, .High = 10, .Standard = 3.0});
-		Number("Size", "ShadowSoftness", light.ShadowSoftness,
-			{.Low = 0,
-				.High = 1,
-				.Step = 0.005,
-				.Unit = "m",
-				.Note = "How soft the edges of its shadows are",
-				.Standard = 0.03});
+		if (m_Workspace->Edited.HasRayShadows())
+			Number("Size", "Size", light.Size,
+				{.Low = 0,
+					.High = 10,
+					.Step = 0.01,
+					.Unit = "\u00b0",
+					.Note = "How wide it is in the sky, and so how soft its shadows grow",
+					.Standard = 0.53});
+		else
+			Number("Size", "ShadowSoftness", light.ShadowSoftness,
+				{.Low = 0,
+					.High = 1,
+					.Step = 0.005,
+					.Unit = "m",
+					.Note = "How soft the edges of its shadows are",
+					.Standard = 0.03});
 		Color("Color", "Color", light.Color);
 	}
 	ImGui::PopID();

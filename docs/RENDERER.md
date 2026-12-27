@@ -18,8 +18,11 @@ one for each viewport.
 | 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colors each pixel once |
 | 5a | Particles | `ParticlePainter`, `Particle….hlsl` | Moves them, now that there is a depth to collide with, sorts them, and writes those that are meshes as instances. Their depth is added to step 5, and their shadows make step 4 wait until here (`PARTICLES.md`) |
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
+| 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that supports ray tracing: where everything is in this frame, with characters and the bodies of particles in their present shape (`RAYTRACING.md`) |
+| 6b | Shadows by rays | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights whose shadows are traced get no map in step 4, unless something is drawn that needs one |
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
+| 8a | Mirror images by rays | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: what step 7 left out of the light of smooth surfaces |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
@@ -108,8 +111,8 @@ these by hand and compares.
 | Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: decals, depth of field, motion blur, reflections of what is in the scene. Haze comes only with an atmosphere.
-Ray-traced shadows and reflections are milestone 10 (`DECISIONS.md`, 12). `RayScene` is there for them.
+Not there: decals, depth of field, motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
+rays are traced, and there these limits of shadow maps do not count (`RAYTRACING.md`).
 
 ## Tests
 
@@ -121,8 +124,8 @@ Ray-traced shadows and reflections are milestone 10 (`DECISIONS.md`, 12). `RaySc
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
 
-Characters, the atmosphere, light that bounces, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
-`GLOBAL_ILLUMINATION.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
+Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
+`GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
 
 `tests/Assets/Showcase` has every feature of a glTF material and light once. `tools/MakeShowcase.py` makes it.
 
@@ -144,7 +147,7 @@ It draws 1920 x 1080 while the camera moves. On 23 December 2026, on a GeForce R
 | With 20,000 boxes more | 11,393 | 7.7 ms | 11.8 ms | 7.6 ms | 2.3 ms |
 
 60 pictures a second leave 16.7 ms for each. While other programs kept the processor busy, the last scene took 9 to 10 ms.
-What light that bounces costs is in `GLOBAL_ILLUMINATION.md`.
+What light that bounces costs is in `GLOBAL_ILLUMINATION.md`, and what rays do in `RAYTRACING.md`.
 
 Terrain with a sun, its shadows and four layers with textures and bumps, on 26 December 2026 (`--test-case="How long terrain takes"`):
 

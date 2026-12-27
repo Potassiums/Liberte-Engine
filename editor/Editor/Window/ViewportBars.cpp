@@ -203,6 +203,7 @@ void ViewportPanel::DrawOverlaysMenu(Workspace& workspace)
 		item("Compass", Icon::Compass, shown.Compass, "Shows north and the direction of the sun");
 		item("Camera Preview", Icon::Camera, shown.CameraPreview, "Shows the view of the selected camera");
 		item("Frame Time", Icon::Clock, shown.FrameTime, "How long a frame takes");
+		m_OfPlugins.DrawMenuItems(workspace);
 		ImGui::PopItemFlag();
 		EndPopupMenu();
 	}

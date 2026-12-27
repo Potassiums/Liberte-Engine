@@ -128,11 +128,15 @@ void BrowserPanel::OpenEntry(Workspace& workspace, Entry entry)
 			SwitchListening(workspace, file.Asset);
 		if (file.Kind == "Script")
 			workspace.OpenScript(file.Asset);
-		workspace.Show(file.Kind == "Shader"           ? PanelId::ShaderEditor
-					   : file.Kind == "Animation"      ? PanelId::Timeline
-					   : file.Kind == "AnimationGraph" ? PanelId::AnimationGraph
-					   : file.Kind == "ParticleEffect" ? PanelId::Effects
-													   : PanelId::Details);
+		const PanelId panel = file.Kind == "Shader"           ? PanelId::ShaderEditor
+							  : file.Kind == "Animation"      ? PanelId::Timeline
+							  : file.Kind == "AnimationGraph" ? PanelId::AnimationGraph
+							  : file.Kind == "ParticleEffect" ? PanelId::Effects
+															  : PanelId::Details;
+		if (panel == PanelId::Details)
+			workspace.OpenOnPage(file.Asset); // Of a kind that a plugin brings there may be one.
+		else
+			workspace.Show(panel);
 	}
 }
 
@@ -564,8 +568,15 @@ void BrowserPanel::DrawEmptyMenu(Workspace& workspace)
 		DeedItem(workspace, Deed::NewFolder, {});
 		if (BeginMenu("New", Icon::CreateNew))
 		{
-			for (const AssetImporter& importer : workspace.Edited.Assets().Importers())
-				if (importer.Content && MenuItem(WordsOf(importer.Kind).c_str(), IconOfAsset(importer.Kind)))
+			const std::list<AssetImporter>& importers = workspace.Edited.Assets().Importers();
+			std::vector<std::string_view> names;
+			for (const AssetImporter& importer : importers)
+				if (importer.Content)
+					names.push_back(importer.Kind);
+			for (const AssetImporter& importer : importers)
+				if (importer.Content &&
+					MenuItem(std::format("{}###{}", WordsAmong(importer.Kind, names), importer.Kind).c_str(),
+						IconOfAsset(importer.Kind)))
 					m_Later.push_back([this, &workspace, &importer] { MakeAsset(workspace, importer); });
 			EndMenu();
 		}

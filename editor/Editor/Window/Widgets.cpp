@@ -144,8 +144,12 @@ void LabelAtPointer(ImDrawList* list, std::string_view text)
 
 void Hint(std::string_view text, const char* keys)
 {
-	if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
-		return;
+	if (!text.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+		ShowHint(text, keys);
+}
+
+void ShowHint(std::string_view text, const char* keys)
+{
 	const Unzoomed whole; // On a canvas too.
 	if (!ImGui::BeginTooltip())
 		return;
@@ -208,6 +212,32 @@ void DrawHelp(std::initializer_list<std::pair<const char*, const char*>> lines, 
 
 // --- buttons ---
 
+namespace
+{
+
+struct ButtonParts
+{
+	float Height, Glyph, Padding, Gap, Arrow;
+};
+ButtonParts PartsOf(Icon icon, bool hasWords, const ButtonLook& look)
+{
+	const float height = look.Height > 0 ? look.Height : FieldHeight();
+	return {.Height = height,
+		.Glyph = icon == Icon::None ? 0 : Pixels(look.IconSize),
+		.Padding = hasWords ? Pixels(8) : std::floor((height - Pixels(look.IconSize)) / 2),
+		.Gap = icon != Icon::None && hasWords ? Pixels(6) : 0,
+		.Arrow = look.Opens ? Pixels(14) : 0};
+}
+
+} // namespace
+
+float ButtonWidth(Icon icon, std::string_view words, const ButtonLook& look)
+{
+	const ButtonParts parts = PartsOf(icon, !words.empty(), look);
+	return look.Width > 0 ? look.Width
+						  : std::ceil(2 * parts.Padding + parts.Glyph + parts.Gap + TextWidth(words) + parts.Arrow);
+}
+
 bool Button(const char* label, Icon icon, const ButtonLook& look, std::string_view hint, const char* keys)
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -216,10 +246,7 @@ bool Button(const char* label, Icon icon, const ButtonLook& look, std::string_vi
 	const ImGuiID id = window->GetID(label);
 	const std::string_view shown = ShownPart(label);
 	const bool hasWords = !shown.empty();
-	const float height = look.Height > 0 ? look.Height : FieldHeight(),
-				glyph = icon == Icon::None ? 0 : Pixels(look.IconSize),
-				padding = hasWords ? Pixels(8) : std::floor((height - Pixels(look.IconSize)) / 2),
-				gap = icon != Icon::None && hasWords ? Pixels(6) : 0, arrow = look.Opens ? Pixels(14) : 0;
+	const auto [height, glyph, padding, gap, arrow] = PartsOf(icon, hasWords, look);
 	float digits = 0, well = 0;
 	if (look.Count)
 	{
@@ -438,6 +465,7 @@ struct NumberDrag
 	bool IsOver = false; // Esc ended it, though the button is still down.
 };
 NumberDrag s_Drag;
+ImGuiID s_ColorDrag = 0; // The field whose colours are being dragged.
 
 // What was in the field when typing began: a number that goes on changing by itself is not one that was typed.
 struct NumberTyping
@@ -784,6 +812,7 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
 	if (window->SkipItems)
 		return {};
+	const ImGuiID field = window->GetID(id);
 	const ImVec2 at = window->DC.CursorPos, end{at.x + width, at.y + FieldHeight()};
 	const bool isPressed = ImGui::InvisibleButton(id, {width, FieldHeight()}), isHovered = ImGui::IsItemHovered();
 	ImDrawList* list = window->DrawList;
@@ -836,7 +865,13 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 		}
 		ImGui::EndPopup();
 	}
+	else if (s_ColorDrag == field)
+		edit.IsDone = true; // Esc closed it in the middle of a drag, and nothing in it can say so any more.
 	ImGui::PopID();
+	if (edit.IsDone || edit.IsTakenBack)
+		s_ColorDrag = 0;
+	else if (edit.IsChanged)
+		s_ColorDrag = field;
 	return edit;
 }
 
@@ -940,6 +975,32 @@ bool Section(const char* label, bool& isOpen, Icon icon, std::string_view remark
 	TextIn(list, {x, box.Min.y}, {right, bottom}, ShownPart(label), s_Colors.Bright);
 	PopFace();
 	return isOpen;
+}
+
+bool FoldingRow(const char* id, std::string_view name, std::string_view remark, std::string_view hint, bool& isFolded)
+{
+	const ImGuiWindow* window = ImGui::GetCurrentWindow();
+	ImDrawList* list = window->DrawList;
+	const float left = window->InnerRect.Min.x, right = window->InnerRect.Max.x, height = Pixels(28);
+	const ImVec2 at(left, ImGui::GetCursorScreenPos().y);
+	ImGui::SetCursorScreenPos(at);
+	if (ImGui::InvisibleButton(id, {right - left, height}))
+		isFolded = !isFolded;
+	NameItem(ImGui::GetItemID(), id);
+	const bool isHovered = ImGui::IsItemHovered();
+	Hint(hint);
+	if (isHovered)
+		list->AddRectFilled(at, {right, at.y + height}, s_Colors.Hover);
+	list->AddRectFilled({left, at.y + height - 1}, {right, at.y + height}, s_Colors.Line);
+	DrawIcon(list, isFolded ? Icon::Right : Icon::Down,
+		{left + Pixels(6), at.y + std::floor((height - Pixels(10)) / 2)}, Pixels(10), s_Colors.Dim);
+	const float end = right - Pixels(10), from = end - TextWidth(remark);
+	TextIn(list, {left + Pixels(20), at.y}, {from - Pixels(6), at.y + height}, name,
+		isHovered ? s_Colors.Bright : s_Colors.Text);
+	TextIn(list, {from, at.y}, {end + 1, at.y + height}, remark, s_Colors.Dim);
+	ImGui::SetCursorScreenPos(at);
+	ImGui::Dummy({1, height});
+	return !isFolded;
 }
 
 // --- tabs and menus ---

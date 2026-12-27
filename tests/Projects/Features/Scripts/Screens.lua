@@ -26,6 +26,7 @@ end
 function Screens:Try()
 	Wait()
 	self:Look()
+	self:Draw()
 	self:Change()
 	WaitUntil(function() return Shared.Done and Shared.Done.Keys and Shared.Done.Walker end)
 	self:Choose()
@@ -41,6 +42,15 @@ function Screens:Look()
 	local middle = pixels * Vec2(0.5, 326 / 360)
 	That(Interface.At(middle).Parent == slot.Parent, "At finds the slot in the middle")
 	That(Interface.At(Vec2(-5, -5)) == nil, "At beside the picture")
+end
+
+function Screens:Draw() -- Another way, as a player may choose in a menu, and then as before.
+	local before = Graphics.Get()
+	Graphics.Set({ RayTracedShadows = not before.RayTracedShadows })
+	local now = Graphics.Get()
+	That(now.RayTracedShadows ~= before.RayTracedShadows, "Set")
+	That(now.RayTracedReflections == before.RayTracedReflections, "what Set was not told of")
+	Graphics.Set(before)
 end
 
 function Screens:Change()

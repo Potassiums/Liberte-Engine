@@ -14,6 +14,7 @@
 #include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/SkyMaps.h"
 #include "Engine/Render/TerrainPainter.h"
+#include "Engine/Render/ViewRays.h"
 #include "Engine/Sky/Daylight.h"
 
 #include <nvrhi/utils.h>
@@ -77,7 +78,7 @@ using nvrhi::TextureSubresourceSet;
 static_assert(Shaders::CascadeCount == s_CascadeCount);
 static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterRows == LightGrid::Rows &&
 			  Shaders::ClusterSlices == LightGrid::Slices);
-static_assert(sizeof(Shaders::FrameConstants) == 336 && sizeof(Shaders::Instance) == 64 &&
+static_assert(sizeof(Shaders::FrameConstants) == 352 && sizeof(Shaders::Instance) == 64 &&
 			  sizeof(Shaders::MaterialData) == 96 && sizeof(Shaders::LightData) == 64 &&
 			  sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
 			  sizeof(Shaders::SkyMoment) == 272);
@@ -111,6 +112,9 @@ public:
 	bool IsNew = true;  // Nothing was drawn yet, so there is nothing to adapt from.
 	double Seconds = 0; // Since the first picture.
 	AirVolume Haze;
+	std::unique_ptr<ViewRays> Rays; // Null: it sends none.
+	// With these settings the card had no room for them at this size.
+	std::optional<GraphicsSettings> TooMuchForRays;
 
 	CachedBindings Lighting, Atmosphere, MakeDistances, ComputeOcclusion, BlurOcclusion, BeginExposure, CountLight,
 		ChooseExposure, Tone, SmoothEdges, Copy, MaskDepth, Overlay, Faces, Lines;
@@ -145,6 +149,7 @@ public:
 		if (Size == size)
 			return true;
 		Size = size;
+		TooMuchForRays.reset();
 		Mask = nullptr;
 		const auto make = [&](const char* name, Format format, bool isTarget, uvec2 extent, uint32_t mips = 1)
 		{
@@ -251,8 +256,11 @@ struct Skin // A mesh that follows the joints of a character.
 {
 	const MeshOnCard* Mesh = nullptr;
 	const RenderCharacter* Character = nullptr;
-	bool IsSeen = false;      // By the camera or a light.
+	size_t Thing = 0; // In the scene.
+	Bounds Box;
+	bool IsSeen = false;      // By the camera or a light, or rays may meet it.
 	uint32_t FirstVertex = 0; // Where its moved vertices are.
+	uint64_t Form = 0;        // Another number when they are elsewhere in the model.
 };
 
 struct Batch // Items with everything but their places in common.
@@ -397,6 +405,12 @@ Frustum FrustumOfSun(const mat4& clipFromWorld)
 	return frustum;
 }
 
+template <class T>
+uint64_t HashOf(const T& value, uint64_t seed)
+{
+	return HashBytes(std::as_bytes(std::span(&value, 1)), seed);
+}
+
 uint64_t HashOfSky(const SkyPicture& sky, vec3 color)
 {
 	const nvrhi::ITexture* picture = sky.Picture;
@@ -423,7 +437,10 @@ struct SceneRenderer::Parts
 	ParticlePainter Particles;
 	NodePictures Nodes;
 	InterfacePainter Interface;
+	std::shared_ptr<RayShapes> Shapes;
+	MaterialPictures Pictures; // For rays.
 	BouncedLight Bounces;
+	RayTracer Rays;
 
 	nvrhi::ShaderHandle ShadowVertex, ShadowCutoutVertex, ShadowCutoutPixel, PrepassVertex, PrepassPixel,
 		PrepassCutoutPixel, SurfaceVertex, SurfacePixel, SkyVertex, SkyPixel, AtmospherePixel, MaskVertex, MaskPixel,
@@ -457,7 +474,9 @@ struct SceneRenderer::Parts
 	Parts(nvrhi::IDevice* device, AssetDatabase& assets)
 		: Device(device),
 		  Assets(device, assets),
-		  Particles(assets)
+		  Particles(assets),
+		  Shapes(std::make_shared<RayShapes>(device)),
+		  Bounces(Shapes, Pictures)
 	{
 	}
 
@@ -539,7 +558,9 @@ Result<void> SceneRenderer::Parts::Create()
 			 Particles.Create(Device),
 			 Nodes.Create(Device),
 			 Interface.Create(Device),
+			 Pictures.Create(Device),
 			 Bounces.Create(Device, Assets.TextureLayout()),
+			 Rays.Create(Device, Assets.TextureLayout()),
 			 MoveSkins.Create(Device, {"SkinMain", s_SkinSkinMain}),
 			 MakeDistances.Create(Device, {"DistanceMain", s_OcclusionDistanceMain}),
 			 ShrinkDistances.Create(Device, {"ShrinkMain", s_OcclusionShrinkMain}),
@@ -553,9 +574,11 @@ Result<void> SceneRenderer::Parts::Create()
 			 Tone.Create(Device, screen, {"TonePixel", s_FinishTonePixel}),
 			 SmoothEdges.Create(Device, screen, {"EdgePixel", s_FinishEdgePixel}),
 			 Copy.Create(Device, screen, {"CopyPixel", s_FinishCopyPixel}),
-			 Overlay.Create(Device, screen, {"OverlayPixel", s_OverlayOverlayPixel}, true),
-			 Faces.Create(Device, {"FaceVertex", s_OverlayFaceVertex}, {"FacePixel", s_OverlayFacePixel}, true),
-			 Lines.Create(Device, {"LineVertex", s_OverlayLineVertex}, {"LinePixel", s_OverlayLinePixel}, true),
+			 Overlay.Create(Device, screen, {"OverlayPixel", s_OverlayOverlayPixel}, ScreenMix::Covered),
+			 Faces.Create(
+				 Device, {"FaceVertex", s_OverlayFaceVertex}, {"FacePixel", s_OverlayFacePixel}, ScreenMix::Covered),
+			 Lines.Create(
+				 Device, {"LineVertex", s_OverlayLineVertex}, {"LinePixel", s_OverlayLinePixel}, ScreenMix::Covered),
 		 })
 		if (!created)
 			return created;
@@ -598,12 +621,13 @@ Result<void> SceneRenderer::Parts::Create()
 	ShadowLayout = layout({Item::PushConstants(0, sizeof(Shaders::ShadowPush)), Item::StructuredBuffer_SRV(0),
 		Item::StructuredBuffer_SRV(1), Item::StructuredBuffer_SRV(2), Item::StructuredBuffer_SRV(24),
 		Item::Sampler(0).setSize(Shaders::SamplerCount)});
-	LightingLayout = layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4),
-		Item::StructuredBuffer_SRV(5), Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8),
-		Item::Texture_SRV(9), Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12),
-		Item::StructuredBuffer_SRV(13), Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16),
-		Item::StructuredBuffer_SRV(17), Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34),
-		Item::Sampler(18), Item::Sampler(19)});
+	LightingLayout =
+		layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4), Item::StructuredBuffer_SRV(5),
+			Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8), Item::Texture_SRV(9),
+			Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12), Item::StructuredBuffer_SRV(13),
+			Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16), Item::StructuredBuffer_SRV(17),
+			Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34), Item::Texture_SRV(35),
+			Item::Texture_SRV(36), Item::Texture_UAV(0), Item::Texture_UAV(1), Item::Sampler(18), Item::Sampler(19)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)
 		return Error{"the renderer's resources could not be created"};
@@ -769,8 +793,9 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 	Order.clear();
 	Places.clear();
 	Skins.clear();
-	for (const RenderThing& thing : scene.Things)
+	for (size_t number = 0; number < scene.Things.size(); number++)
 	{
+		const RenderThing& thing = scene.Things[number];
 		const MeshOnCard& mesh =
 			thing.Edited ? Assets.GetMesh(thing.Edited->Content) : Assets.GetMesh(thing.Renderer->Mesh);
 		const bool isSkin = mesh.Weights && thing.Character >= 0;
@@ -786,7 +811,7 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		{
 			moved = Transformed(
 				BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box), world);
-			Skins.push_back({&mesh, character});
+			Skins.push_back({&mesh, character, number, moved});
 		}
 		float scale = 1; // In a view of lines: how much larger it is in the world than as a mesh.
 		if (isWireframe)
@@ -888,6 +913,7 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 			const mat4 rows = glm::transpose(PlaceOf(skin->Mesh->SkinJoints[i], joints[i], skin->Character->Places));
 			JointMatrices.push_back({rows[0], rows[1], rows[2]});
 		}
+		skin->Form = HashBytes(std::as_bytes(std::span(JointMatrices).last(joints.size())));
 	}
 	if (seen.empty())
 		return;
@@ -902,6 +928,7 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 					.setIsVertexBuffer(true)
 					.setCanHaveRawViews(true)
 					.setCanHaveUAVs(true)
+					.setIsAccelStructBuildInput(Rays.IsPossible())
 					.enableAutomaticStateTracking(ResourceStates::VertexBuffer));
 		};
 		MovedPositions = make("MovedPositions", sizeof(vec3));
@@ -1047,6 +1074,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	// --- what there is ---
 
+	parts.Shapes->BeginRound();
 	parts.BeginAssets(commands);
 	const bool haveChanged = std::exchange(parts.HaveAssetsChanged, false);
 	parts.Gather(scene, view.Overlay, eye, vec2(size), haveChanged, isWireframe);
@@ -1058,8 +1086,19 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const bool hasInterface = view.Interface && isPicture;
 	if (hasInterface)
 		parts.Interface.Gather({view.Interface, 1}, parts.Assets);
+	parts.Pictures.Begin(parts.Assets);
 	if (isPicture)
 		parts.Bounces.Gather(scene, parts.Assets, &buffers, view.BounceSeconds.value_or(view.Seconds), view.Bake);
+	if (!isPicture || view.Bake || !parts.Rays.IsPossible() || view.Graphics == GraphicsSettings{} ||
+		buffers.TooMuchForRays == view.Graphics)
+		buffers.Rays = nullptr;
+	else
+	{
+		if (!buffers.Rays)
+			buffers.Rays = std::make_unique<ViewRays>(device, parts.Shapes);
+		parts.Rays.Gather(*buffers.Rays, scene, parts.Particles.Bodies(), eye, aspect, parts.Assets, parts.Pictures);
+	}
+	ViewRays* rays = buffers.Rays.get();
 	parts.Assets.GetMaterial({}); // So that there is at least one: an empty buffer cannot be bound.
 	parts.Assets.End();
 	buffers.Timer.Begin(commands, "SkyMaps");
@@ -1110,6 +1149,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		fromSky.CastsShadows = scene.Air->CastsShadows;
 		fromSky.ShadowSoftness = scene.Air->ShadowSoftness;
 		fromSky.ShadowDistance = scene.Air->ShadowDistance;
+		fromSky.Size = 2 * day->LightRadius;
 		suns.push_back(&fromSky);
 	}
 	const auto brightness = [](const RenderLight* light)
@@ -1120,26 +1160,50 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	std::ranges::stable_sort(
 		lamps, {}, [&](const RenderLight& light) { return glm::distance(light.Position, eye.Position) - light.Range; });
 
+	// Rays ask for what is solid in the picture. Whatever one sees through still needs maps.
+	const bool hasShadowedSun = std::ranges::any_of(suns, [](const RenderLight* sun) { return sun->CastsShadows; });
+	std::vector<uint32_t> rayShadows(lamps.size(), 0);
+	if (rays && view.Graphics.RayTracedShadows)
+		rayShadows = ShareRayShadows(lamps, hasShadowedSun ? 2 : 1);
+	if (rays && !parts.Rays.MakePictures(*rays, size, view.Graphics,
+					std::ranges::any_of(rayShadows, [](uint32_t number) { return number > 4; })))
+	{
+		Log::Error(
+			"Render", "The graphics card has no memory left for ray tracing in a picture of {} x {}", size.x, size.y);
+		buffers.Rays = nullptr;
+		buffers.TooMuchForRays = view.Graphics;
+		rays = nullptr;
+		std::ranges::fill(rayShadows, 0);
+	}
+	const bool hasRayShadows = rays && view.Graphics.RayTracedShadows;
+	const bool needsMaps = !hasRayShadows || !scene.Flats.empty() || !parts.Particles.Flats().empty() ||
+						   std::ranges::any_of(items, [&](const DrawItem& item)
+							   { return item.Mode == MaterialMode::Transparent && seen.Touches(item.Box); });
+
 	std::vector<Shaders::LightData> lights;
+	std::vector<float> lightRadii;               // For the rays.
 	std::vector<ShadowMap> maps(s_CascadeCount); // First the sun's.
 	int shadowedSun = -1;
 	for (const RenderLight* sun : suns)
 	{
+		Shaders::LightData data{};
 		if (sun->CastsShadows && shadowedSun < 0)
 		{
 			shadowedSun = static_cast<int>(lights.size());
+			data.RayShadow = hasRayShadows ? 1 : 0;
 			std::ranges::copy(
 				FitCascades(eye, aspect, sun->Direction, sun->ShadowDistance, s_SunShadowSize), maps.begin());
 		}
-		Shaders::LightData data{};
 		data.Color = sun->Color;
 		data.Direction = sun->Direction;
 		data.ShadowSoftness = sun->ShadowSoftness;
 		data.FirstShadow = -1;
 		lights.push_back(data);
+		lightRadii.push_back(std::tan(std::min(sun->Size, 3.0f) / 2));
 	}
-	for (const RenderLight& lamp : lamps)
+	for (size_t number = 0; number < lamps.size(); number++)
 	{
+		const RenderLight& lamp = lamps[number];
 		const bool isSpot = lamp.Kind == RenderLight::LightKind::Spot;
 		Shaders::LightData data{};
 		data.Kind = isSpot ? Shaders::LightIsSpot : Shaders::LightIsPoint;
@@ -1155,7 +1219,9 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			data.ConeOffset = -outer * data.ConeScale;
 		}
 		data.FirstShadow = -1;
-		if (lamp.CastsShadows && isPicture)
+		data.RayShadow = rayShadows[number];
+		lightRadii.push_back(lamp.Size / 2);
+		if (lamp.CastsShadows && isPicture && (needsMaps || data.RayShadow == 0))
 		{
 			const int sides = isSpot ? 1 : 6;
 			if (maps.size() - s_CascadeCount + static_cast<size_t>(sides) <= s_MostLampShadows)
@@ -1165,11 +1231,13 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 					maps.push_back(
 						isSpot ? SpotShadow(lamp, s_LampShadowSize) : PointShadow(lamp, side, s_LampShadowSize));
 			}
-			else
+			else if (data.RayShadow == 0)
 				m_Statistics.LampsWithoutTheirShadow++;
 		}
 		lights.push_back(data);
 	}
+	m_Statistics.RayShadows = static_cast<uint32_t>(
+		std::ranges::count_if(lights, [](const Shaders::LightData& light) { return light.RayShadow > 0; }));
 	const LightGrid grid =
 		MakeLightGrid(lamps, viewFromWorld, vec2(clipFromView[0][0], clipFromView[1][1]), isOrthographic);
 
@@ -1218,7 +1286,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	}
 	std::vector<std::vector<Batch>> shadowBatches(maps.size());
 	std::vector<std::vector<TerrainPainter::Run>> shadowGround(maps.size());
-	for (size_t i = 0; i < s_CascadeCount && shadowedSun >= 0 && isPicture; i++)
+	const bool hasSunMaps = shadowedSun >= 0 && isPicture && needsMaps;
+	for (size_t i = 0; i < s_CascadeCount && hasSunMaps; i++)
 	{
 		const Frustum frustum = FrustumOfSun(maps[i].ClipFromWorld);
 		shadowBatches[i] = collect(shadowCasters, frustum);
@@ -1291,6 +1360,29 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	m_Statistics.TileSquares = parts.Flats.TileSquares();
 	for (const TerrainPainter::Run& run : ground)
 		m_Statistics.TerrainPatches += run.Count;
+	std::vector<std::pair<size_t, size_t>> walkers; // Skins that rays may meet, and which of the rays' own they are.
+	if (rays)
+	{
+		RayReach reach{.Eye = eye, .Seen = seen, .HasMirrors = view.Graphics.RayTracedReflections};
+		if (shadowedSun >= 0)
+			reach.AlongSun = suns[static_cast<size_t>(shadowedSun)]->Direction;
+		for (const RenderLight& lamp : lamps)
+			if (lamp.CastsShadows)
+				reach.Lamps.push_back(&lamp);
+		size_t skin = 0; // Both are in the order of the scene.
+		for (size_t i = 0; i < rays->Skins.size(); i++)
+		{
+			while (skin < parts.Skins.size() && parts.Skins[skin].Thing < rays->Skins[i].Thing)
+				skin++;
+			if (skin == parts.Skins.size() || parts.Skins[skin].Thing != rays->Skins[i].Thing)
+				continue;
+			if (parts.Skins[skin].IsSeen || reach.Has(parts.Skins[skin].Box))
+			{
+				parts.Skins[skin].IsSeen = true;
+				walkers.emplace_back(skin, i);
+			}
+		}
+	}
 	m_Statistics.Skinned =
 		static_cast<uint32_t>(std::ranges::count(parts.Skins, true, [](const Skin& skin) { return skin.IsSeen; }));
 	m_Statistics.Lamps = static_cast<uint32_t>(lamps.size());
@@ -1328,6 +1420,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.SunShadowTexel = 1.0f / s_SunShadowSize;
 	frame.LampShadowTexel = 1.0f / s_LampShadowSize;
 	frame.Show = static_cast<uint32_t>(view.Show);
+	const bool hasMirrors = rays && view.Graphics.RayTracedReflections;
+	frame.TracesMirrors = hasMirrors ? 1 : 0;
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
@@ -1561,7 +1655,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	}
 
 	buffers.Timer.Begin(commands, "SunShadows");
-	for (size_t map = 0; map < s_CascadeCount && shadowedSun >= 0 && isPicture; map++)
+	for (size_t map = 0; map < s_CascadeCount && hasSunMaps; map++)
 		drawShadows(map);
 	buffers.Timer.End(commands);
 	buffers.Timer.Begin(commands, "LampShadows");
@@ -1620,8 +1714,52 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			groupsX, groupsY);
 		buffers.Timer.End(commands);
 	}
-	else if (parts.Particles.IsSoft())
+	else if (parts.Particles.IsSoft() || rays)
 		makeDistances();
+
+	// --- rays ---
+
+	if (rays)
+	{
+		buffers.Timer.Begin(commands, "ViewRays");
+		for (const auto& [number, own] : walkers)
+		{
+			const Skin& skin = parts.Skins[number];
+			const RaySkin& mesh = rays->Skins[own];
+			const RenderThing& thing = scene.Things[skin.Thing];
+			if (!HasPlaceForRays(skin.Character->WorldFromModel))
+				continue;
+			const uint64_t who = HashOf(uvec2(skin.Mesh->Number, skin.Mesh->Version), HashOf(thing.Source, 0));
+			const RayShape shape{.Positions = parts.MovedPositions,
+				.Attributes = parts.MovedAttributes,
+				.Indices = skin.Mesh->Indices,
+				.VertexCount = skin.Mesh->VertexCount,
+				.FirstVertex = skin.FirstVertex,
+				.Parts = skin.Mesh->Parts};
+			rays->Scene.AddMoving(who, skin.Form, shape, skin.Character->WorldFromModel, mesh.Surfaces,
+				thing.Renderer->CastsShadows, skin.Box);
+		}
+		parts.Rays.Finish(commands, *rays, parts.Particles.Emitters() > 0 ? parts.Instances.Get() : nullptr,
+			static_cast<uint32_t>(parts.Places.size()));
+		parts.Pictures.Draw(commands, parts.Assets);
+		if (!walkers.empty()) // Rays read them by their addresses.
+		{
+			commands->setBufferState(parts.MovedPositions, ResourceStates::ShaderResource);
+			commands->setBufferState(parts.MovedAttributes, ResourceStates::ShaderResource);
+		}
+		buffers.Timer.End(commands);
+		m_Statistics.RayThings = rays->Scene.Things();
+		m_Statistics.RayCharacters = static_cast<uint32_t>(walkers.size());
+		m_Statistics.RayShapesMoved = rays->Scene.ShapesMoved();
+	}
+	const RayTracer::Seen seenByRays{size, parts.Frame, buffers.Normals, buffers.Distances, &parts.Assets};
+	if (hasRayShadows)
+	{
+		buffers.Timer.Begin(commands, "RayShadows");
+		parts.Rays.TraceShadows(commands, *rays, seenByRays,
+			{parts.Lights.Get(), parts.Clusters.Get(), parts.ClusterLights.Get(), lightRadii});
+		buffers.Timer.End(commands);
+	}
 
 	// --- light ---
 
@@ -1672,7 +1810,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		.addItem(BindingSetItem::Sampler(18, parts.Compare))
 		.addItem(BindingSetItem::Sampler(19, parts.Smooth));
 	parts.Bounces.AddResources(lighting);
+	parts.Rays.AddResources(commands, lighting, rays);
 	lightingSet = buffers.Lighting.Get(device, parts.LightingLayout, lighting);
+	if (hasMirrors)
+		parts.Rays.BeginMirrors(commands, *rays);
 	buffers.Timer.Begin(commands, "Surfaces");
 	if (!isWireframe)
 	{
@@ -1696,6 +1837,14 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		state.viewport.addViewportAndScissorRect(buffers.SurfaceTarget->getFramebufferInfo().getViewport());
 		commands->setGraphicsState(state);
 		commands->draw(nvrhi::DrawArguments().setVertexCount(3));
+		buffers.Timer.End(commands);
+	}
+	if (hasMirrors)
+	{
+		buffers.Timer.Begin(commands, "RayMirrors");
+		parts.Rays.TraceMirrors(commands, *rays, seenByRays,
+			{&scene, suns, eye.Position, &parts.Sky, &parts.Air, day != nullptr, &parts.Bounces, buffers.Exposure},
+			buffers.SurfaceTarget);
 		buffers.Timer.End(commands);
 	}
 	if (isPicture)

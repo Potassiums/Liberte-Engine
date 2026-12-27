@@ -59,7 +59,8 @@ std::optional<vec3> OnPlane(const ViewPicture& picture, vec2 pointer, vec3 throu
 		return {};
 	const float distance = glm::dot(through - ray.From, normal) / down;
 	const float farthest = std::max(40.0f, 12 * glm::distance(through, ray.From));
-	if (!(distance > 0 && distance <= farthest))
+	const bool isAhead = distance > 0 || picture.Eye.Lens.Kind == Projection::Orthographic; // There nothing is behind.
+	if (!(isAhead && std::abs(distance) <= farthest))
 		return {};
 	return ray.From + ray.Direction * distance;
 }

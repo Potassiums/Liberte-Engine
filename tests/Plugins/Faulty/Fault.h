@@ -20,4 +20,9 @@ inline void ThrowIn(std::string_view place)
 		throw std::runtime_error("thrown in " + std::string(place));
 }
 
+struct Thing // What its provider has.
+{
+	static constexpr const char* s_AssetKind = "example.faulty/Thing";
+};
+
 } // namespace Faulty

@@ -1,6 +1,8 @@
 #include "Engine/Physics/PhysicsComponents.h"
 
 #include "Engine/Math/Outline.h"
+#include "Engine/Physics/RagdollValues.h"
+#include "Engine/Reflect/Value.h"
 
 #include <algorithm>
 #include <cmath>
@@ -143,6 +145,59 @@ void Describe(StructBuilder<Character>& type)
 		{.Note = "The force with which it pushes bodies in its way. 0: it treats them like walls",
 			.Unit = "N",
 			.Min = 0});
+}
+
+void Describe(StructBuilder<RagdollChange>& type)
+{
+	type.Name("RagdollChange").Note("Ragdoll.SetPart writes them");
+	type.Field("Joint", &RagdollChange::Joint, {.Note = "Of its skeleton", .IsRequired = true});
+	type.Field("Values", &RagdollChange::Values,
+		{.Note = "What of the part is not as it was found, by the names that Ragdoll.Read has for it: "
+				 "{\"Radius\": 0.06}"});
+	type.Check(
+		[](const RagdollChange& change) -> Result<void>
+		{
+			RagdollPartValues values;
+			return change.Values.IsNull()
+					   ? Result<void>()
+					   : SetFields(TypeOf<RagdollPartValues>(), &values, change.Values, change.Joint);
+		});
+}
+
+void Describe(StructBuilder<Ragdoll>& type)
+{
+	type.Name("Ragdoll").Note(
+		"Lets a character fall down as a body does. It goes beside the Animator: once it IsOn, physics moves the "
+		"joints "
+		"of the skeleton, from the pose and as fast as they moved before. It finds the parts of the body and how far "
+		"they bend by itself, and Ragdoll.Read tells them. The entity stays where it is, and the nearest Character or "
+		"Body on it or above it stands still meanwhile and is not solid");
+	type.Field("IsOn", &Ragdoll::IsOn, {.Note = "It falls. Off: the Animator moves it"});
+	type.Field("Mass", &Ragdoll::Mass,
+		{.Note = "Of the whole, shared out by the size of its parts. Counts when it begins to fall",
+			.Unit = "kg",
+			.Min = 0.01,
+			.Max = 1e6});
+	type.Field("Friction", &Ragdoll::Friction,
+		{.Note = "0 is as slippery as ice. The two that touch count together", .Min = 0, .Max = 10});
+	type.Field("Damping", &Ragdoll::Damping,
+		{.Note = "What slows its parts down everywhere, like air. 0: nothing", .Min = 0, .Max = 100});
+	type.Field("Stiffness", &Ragdoll::Stiffness,
+		{.Note = "How hard its joints are to bend. 0: limp as a rag. 1: they can just hold what hangs on them",
+			.Min = 0,
+			.Max = 100});
+	type.Field("Layer", &Ragdoll::Layer,
+		{.Note = "One of the project's CollisionLayers, for all its parts. Empty: it meets everything"});
+	type.Field("HitLayer", &Ragdoll::HitLayer,
+		{.Note = "One of the project's CollisionLayers, in which rays and shapes meet its parts also while it stands, "
+				 "where "
+				 "the Animator has them. So a shot knows whether it met the head. They stop nobody, and what is held "
+				 "in a "
+				 "hand is none of them. Empty: only its Collider is met"});
+	type.Field("Parts", &Ragdoll::Parts,
+		{.Note = "Those that are to be other than they were found. Counts from the next fall or shot on",
+			.KeyedBy = "Joint",
+			.IsSet = true});
 }
 
 void Describe(EnumBuilder<JointKind>& type)

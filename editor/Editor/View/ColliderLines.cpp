@@ -1,5 +1,6 @@
 #include "Editor/View/ColliderLines.h"
 
+#include "Editor/View/RagdollFigure.h"
 #include "Engine/Math/Outline.h"
 #include "Engine/Physics/JointShape.h"
 #include "Engine/Physics/PhysicsWorld.h"
@@ -344,9 +345,58 @@ void AddJoint(
 	}
 }
 
+void AddPart(LineMaker& lines, const RagdollFigure& figure, size_t number, const vec4& color)
+{
+	const Collider& collider = figure.Shape->Parts[number].Solid;
+	if (const Result<SolidShape> solid = Measure(collider, ToMatrix(figure.PlaceOf(number)), false))
+	{
+		lines.Begin(ToMatrix({.Position = solid->Position, .Rotation = solid->Rotation}), color);
+		AddSolid(lines, collider, *solid, false);
+	}
+}
+
+// Within what its bone can point. `reach`: how far it is drawn, in halves of the part's length.
+void AddBend(LineMaker& lines, const RagdollFigure& figure, size_t number, float reach)
+{
+	const RagdollPart& part = figure.Shape->Parts[number];
+	if (part.Parent < 0)
+		return;
+	const Placement& stand = figure.Stands[number];
+	const quat& above = figure.Stands[static_cast<size_t>(part.Parent)].Rotation;
+	const vec3 axis = above * part.OfParent.Axis, side = above * part.OfParent.Side;
+	const float size = stand.Scale.x * reach *
+					   (part.Solid.Shape == ColliderShape::Box
+							   ? std::max({part.Solid.Size.x, part.Solid.Size.y, part.Solid.Size.z}) / 2
+							   : part.Solid.Height / 2);
+	lines.Begin(mat4(1), JointColor);
+	if (part.IsHinge)
+	{
+		AddArc(lines, stand.Position, axis, side * size, -part.Twist, part.Twist);
+		for (const float end : {-part.Twist, part.Twist})
+			lines.Add(stand.Position, stand.Position + glm::angleAxis(end, axis) * side * size);
+		return;
+	}
+	const vec3 across = glm::cross(axis, side);
+	vec3 last(0);
+	for (int i = 0; i <= 2 * s_HalfCircle; i++)
+	{
+		const float around = s_HalfTurn * static_cast<float>(i) / s_HalfCircle;
+		const float most = 1 / std::hypot(std::cos(around) / part.Swing, std::sin(around) / part.Aside);
+		const vec3 rim =
+			stand.Position +
+			(axis * std::cos(most) + (side * std::cos(around) + across * std::sin(around)) * std::sin(most)) * size;
+		if (i > 0)
+			lines.Add(last, rim);
+		if (i % (s_HalfCircle / 2) == 0)
+			lines.Add(stand.Position, rim);
+		last = rim;
+	}
+}
+
 } // namespace
 
-std::vector<RenderLine> LinesOfColliders(const World& world, SceneShapes& shapes, AnimationPlayer& animations)
+std::vector<RenderLine> LinesOfColliders(
+	const World& world, SceneShapes& shapes, AnimationPlayer& animations, Entity withoutRagdoll)
 {
 	std::vector<RenderLine> out;
 	const bool isFlat = FindRules(world).Rules.IsFlat;
@@ -388,7 +438,43 @@ std::vector<RenderLine> LinesOfColliders(const World& world, SceneShapes& shapes
 	AddMeshes(lines, meshes);
 	world.Each<Joint>(
 		[&](Entity entity, const Joint& joint) { AddJoint(lines, world, entity, joint, animations, isFlat); });
+	if (!isFlat)
+		world.Each<Ragdoll>(
+			[&](Entity entity, const Ragdoll&)
+			{
+				if (entity == withoutRagdoll)
+					return;
+				const Result<RagdollFigure> figure = FindRagdollFigure(world, shapes.Assets(), animations, entity);
+				for (size_t i = 0; figure && i < figure->Stands.size(); i++)
+				{
+					AddPart(lines, *figure, i, SolidColor);
+					AddBend(lines, *figure, i, 0.6f);
+				}
+			});
 	return out;
+}
+
+void AppendRagdollLines(const World& world, Entity entity, SceneShapes& shapes, AnimationPlayer& animations,
+	std::string_view joint, float width, std::vector<RenderLine>& lines)
+{
+	const Result<RagdollFigure> figure = FindRagdollFigure(world, shapes.Assets(), animations, entity);
+	if (!figure)
+		return;
+	const int chosen = figure->Shape->Find(joint);
+	LineMaker maker(lines, false);
+	for (size_t i = 0; i < figure->Stands.size(); i++)
+		if (static_cast<int>(i) != chosen)
+			AddPart(maker, *figure, i, SolidColor * vec4(1, 1, 1, chosen < 0 ? 1.0f : 0.6f));
+	if (chosen < 0)
+		return;
+	const size_t before = lines.size();
+	AddBend(maker, *figure, static_cast<size_t>(chosen), 1.8f); // Out of the body, where it can be seen.
+	AddPart(maker, *figure, static_cast<size_t>(chosen), ChosenColor);
+	for (size_t i = before; i < lines.size(); i++)
+	{
+		lines[i].Width = width;
+		lines[i].Behind = 0.6f; // It often lies in what it belongs to.
+	}
 }
 
 } // namespace Engine::Editor

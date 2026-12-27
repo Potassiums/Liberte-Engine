@@ -190,6 +190,51 @@ TEST_CASE_FIXTURE(ShaderFixture, "Shaders are compiled when they change and kept
 	CHECK_FALSE(next.IsBusy());
 }
 
+TEST_CASE_FIXTURE(ShaderFixture, "All shaders of a folder are compiled without opening it as a project")
+{
+	ShaderGraph graph;
+	ShaderNode own = MakeShaderNode(ShaderNodeKind::Expression);
+	own.Id = 2;
+	graph.Nodes.push_back(own);
+	REQUIRE(graph.Connect({2, "Vector", 1, "BaseColor"}).IsOk());
+	const AssetId id = Make(graph), other = Make(ShaderGraph(), "More/Plain.shader");
+	const std::filesystem::path folder = Folder.Path() / "Game";
+	CHECK(CompileShadersIn(folder).empty());
+	for (const AssetId each : {id, other})
+		CHECK(std::filesystem::exists(CompiledShaderPath(folder, each)));
+	// Whoever opens it has nothing left to do.
+	Editor->Shaders().Poll();
+	CHECK_FALSE(Editor->Shaders().IsBusy());
+
+	// What is wrong with other files is not asked here: some may be of plugins, which this does not load.
+	REQUIRE(WriteTextFile(folder / "High.wave.asset", "nothing that can be read"));
+	CHECK(CompileShadersIn(folder).empty());
+
+	graph.Find(2)->Code = "nonsense";
+	Change(id, graph);
+	const std::vector<Error> wrong = CompileShadersIn(folder);
+	REQUIRE(wrong.size() == 1);
+	CHECK(wrong[0].File == "Rust.shader");
+	CHECK(wrong[0].Message.starts_with("node 2: "));
+	REQUIRE(WriteTextFile(folder / "More/Plain.shader", "{"));
+	REQUIRE(WriteTextFile(folder / "Rust.shader.asset", "{"));
+	const std::vector<Error> unreadable = CompileShadersIn(folder);
+	REQUIRE(unreadable.size() == 2);
+	CHECK(unreadable[0].File.ends_with("Rust.shader.asset"));
+	CHECK(unreadable[1].File.ends_with("More/Plain.shader"));
+}
+
+TEST_CASE("Only in a project, or in what one begins with, are shaders looked for")
+{
+	const Tests::TemporaryFolder folder;
+	REQUIRE(WriteTextFile(folder / "Pictures/Notes.lua", "return {}"));
+	const std::vector<Error> wrong = CompileShadersIn(folder / "Pictures");
+	REQUIRE(wrong.size() == 1);
+	CHECK(wrong[0].Message.starts_with("there is no project"));
+	CHECK_FALSE(std::filesystem::exists(folder / "Pictures/Notes.lua.asset")); // Nothing was written there.
+	CHECK(CompileShadersIn(folder / "Nowhere").size() == 1);
+}
+
 TEST_CASE("Single nodes are compiled for as long as somebody asks for them")
 {
 	NodeShaders shaders;

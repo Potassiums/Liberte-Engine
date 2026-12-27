@@ -30,6 +30,7 @@ enum class ShaderNodeKind : uint8_t
 	NoiseTexture,
 	VoronoiTexture,
 	CheckerTexture,
+	GridTexture,
 	GradientTexture,
 	WaveTexture,
 	Mix,

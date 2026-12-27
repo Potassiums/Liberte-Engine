@@ -85,6 +85,8 @@ public:
 	}
 	bool CanCollide(const JPH::CollisionGroup& a, const JPH::CollisionGroup& b) const override
 	{
+		if (a.GetGroupFilter() != b.GetGroupFilter()) // The numbers of a ragdoll's parts mean something else.
+			return true;
 		const uint64_t first = a.GetSubGroupID(), second = b.GetSubGroupID();
 		return !Counts.contains((std::min(first, second) + 1) << 32 | (std::max(first, second) + 1));
 	}

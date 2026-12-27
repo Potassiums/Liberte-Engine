@@ -78,6 +78,7 @@ Surface GetSurface(MaterialData material, Drawn input, bool isFront)
 	return surface;
 }
 
+[earlydepthstencil] // What is hidden writes nothing, also not beside the picture (Lighting.hlsli).
 float4 SurfacePixel(Drawn input, bool isFront : SV_IsFrontFace) : SV_Target
 {
 	const MaterialData material = g_Materials[input.Material];

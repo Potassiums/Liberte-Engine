@@ -28,12 +28,12 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   `Engine/Animation` (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read
   `docs/ATMOSPHERE.md`), `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device,
   swapchain, and the renderer with its `Shaders`: read `docs/RENDERER.md`; light that bounces and the scene for rays: read
-  `docs/GLOBAL_ILLUMINATION.md`; sprites and tile maps: read `docs/2D.md`),
+  `docs/GLOBAL_ILLUMINATION.md`; shadows and mirror images by rays: read `docs/RAYTRACING.md`; sprites and tile maps: read `docs/2D.md`),
   `Engine/Modelling` (meshes and lines that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is
-  solid, what moves and what holds together: read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects
-  that the graphics card moves: read `docs/PARTICLES.md`), `Engine/Terrain` (ground that can be shaped and painted: read
-  `docs/TERRAIN.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
-  nowhere else), `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
+  solid, what moves and what holds together: read `docs/PHYSICS.md`, and for characters that fall `docs/RAGDOLLS.md`; Jolt is
+  used nowhere else), `Engine/Particles` (effects that the graphics card moves: read `docs/PARTICLES.md`), `Engine/Terrain`
+  (ground that can be shaped and painted: read `docs/TERRAIN.md`), `Engine/Audio` (sounds, where they are, and what comes
+  out: read `docs/AUDIO.md`; miniaudio is used nowhere else), `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
   `Engine/Network` (messages between games, who is in a session, lobbies, and the network of a game: read `docs/NETWORKING.md`;
   ENet is used nowhere else), `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used
   nowhere else), `Engine/Game`
@@ -71,7 +71,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   tool follow from that. Its notes are all an agent gets to read: say there what it cannot guess.
 - **A kind of asset**: a type with `s_AssetKind`, an `AssetImporter` and one `AddImporter` in `AssetDatabase`
   (`Engine/Assets/Material.h` is the pattern for one that the editor makes). A component names it by an `AssetId` whose field has
-  an `AssetKind`; checks and messages follow.
+  an `AssetKind`; checks and messages follow. It also needs a line in `s_OwnKinds` (`Editor/Plugin/WindowRegistry.cpp`), which says
+  what plugins may add to it.
 - **Something that is drawn**: the last part of `docs/RENDERER.md`.
 - **Something scripts can call**: one `api.Function` in an `ApiOf….cpp` of `Engine/Script`, a use of it in
   `tests/Projects/Features`, whose test names what is missing, and the new `LUA_API.md` from `tests/Output`. A component needs
@@ -99,8 +100,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
 
 - No test opens a window or plays a sound: somebody is working on this computer. On Windows start test programs through `ctest` or
   `TestStarter`, never directly, because a missing DLL opens a window before `main` can prevent it. Windows of tests are made
-  with `Visible = false`, and `editor` is started with `--headless`, `--mcp` or `--hidden`: without an option it opens its window.
-  `--sound` is for people only. What something sounds like is read off its samples (`docs/AUDIO.md`).
+  with `Visible = false`, and `editor` is started with `--headless`, `--mcp`, `--hidden` or `--compile-shaders`: without an
+  option it opens its window. `--sound` is for people only. What something sounds like is read off its samples (`docs/AUDIO.md`).
 - No test is heard outside this computer: the test programs set `ENGINE_ONLY_THIS_COMPUTER`, and whatever opens a socket has to keep to it
   (`IsOnlyThisComputer` in `Engine/Network/OnlyThisComputer.h`). None starts the real Steam either: `tests/Plugins/LocalSteam` stands in for it.
 - `engine` knows nothing of `editor`. Neither includes anything a plugin brings. Nothing here names a particular game.

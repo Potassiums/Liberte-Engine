@@ -245,28 +245,7 @@ size_t ParameterRows::Draw(Workspace& workspace, const std::vector<EntityId>& id
 
 bool ParameterRows::DrawHead(const std::string& remark)
 {
-	const ImGuiWindow* window = ImGui::GetCurrentWindow();
-	ImDrawList* list = window->DrawList;
-	const float left = window->InnerRect.Min.x, right = window->InnerRect.Max.x, height = Pixels(RowPoints);
-	const ImVec2 at(left, ImGui::GetCursorScreenPos().y);
-	ImGui::SetCursorScreenPos(at);
-	if (ImGui::InvisibleButton(Say().Id, {right - left, height}))
-		m_IsFolded = !m_IsFolded;
-	NameItem(ImGui::GetItemID(), Say().Id);
-	const bool isHovered = ImGui::IsItemHovered();
-	Hint(Say().Note);
-	if (isHovered)
-		list->AddRectFilled(at, {right, at.y + height}, s_Colors.Hover);
-	list->AddRectFilled({left, at.y + height - 1}, {right, at.y + height}, s_Colors.Line);
-	DrawIcon(list, m_IsFolded ? Icon::Right : Icon::Down,
-		{left + Pixels(6), at.y + std::floor((height - Pixels(10)) / 2)}, Pixels(10), s_Colors.Dim);
-	const float end = right - Pixels(10), from = end - TextWidth(remark);
-	TextIn(list, {left + Pixels(20), at.y}, {from - Pixels(6), at.y + height}, "Parameters",
-		isHovered ? s_Colors.Bright : s_Colors.Text);
-	TextIn(list, {from, at.y}, {end + 1, at.y + height}, remark, s_Colors.Dim);
-	ImGui::SetCursorScreenPos(at);
-	ImGui::Dummy({1, height});
-	return !m_IsFolded;
+	return FoldingRow(Say().Id, "Parameters", remark, Say().Note, m_IsFolded);
 }
 
 void ParameterRows::DrawUnknown(

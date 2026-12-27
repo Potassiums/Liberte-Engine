@@ -90,6 +90,13 @@ ShaderSocket Gives(const char* title, ShaderSort sort, const char* note = "")
 	return Socket(title, sort, Look::None, vec3(0), note);
 }
 
+ShaderSocket Metres(const char* title, float standard, double min, double max, const char* note)
+{
+	ShaderSocket socket = Number(title, standard, min, max, 0.001, "m");
+	socket.Note = note;
+	return socket;
+}
+
 ShaderSocket InGroup(uint8_t group, ShaderSocket socket)
 {
 	socket.Group = group;
@@ -236,6 +243,21 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Family = F::Texture,
 		.Inputs = {alongUv, Color("Color 1", s_Light), Color("Color 2", vec3(0.03f)), Number("Scale", 5, 0, 0, 0.1)},
 		.Outputs = {Gives("Color", color), Gives("Factor", value)}});
+	ShaderSocket parts = Number("Parts", 4, 1, 100, 1);
+	parts.Note = "Thin lines cut each square into so many along each side. 1: there are none";
+	add({.Kind = K::GridTexture,
+		.Title = "Grid Texture",
+		.Family = F::Texture,
+		.Note = "Lines as wide as they are set, sharp from close by and without flicker far away. Without a wire into "
+				"Vector it lies on every side of a thing in real metres, however that is turned or scaled",
+		.Width = 200,
+		.Inputs = {Along("Vector", Source::Sides), Color("Colour", s_Light), Color("Line Colour", vec3(0.2f)),
+			Metres("Size", 1, 0.001, 1000, "Of a square"), Metres("Thickness", 0.035f, 0, 1000, "Of its lines"),
+			InGroup(1, std::move(parts)), InGroup(1, Metres("Thin Thickness", 0.015f, 0, 1000, "Of the thin lines")),
+			InGroup(1, Share("Thin Strength", 0.7f, "How much of the lines' colour the thin ones have"))},
+		.Outputs = {Gives("Colour", color), Gives("Lines", value, "1 on a line, 0 between them")},
+		.Choices = {Choice("Follows", {"Thing", "World"})},
+		.Groups = {"Thin Lines"}});
 	add({.Kind = K::GradientTexture,
 		.Title = "Gradient Texture",
 		.Family = F::Texture,

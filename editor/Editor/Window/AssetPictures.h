@@ -1,6 +1,7 @@
 #pragma once
 // Small pictures of assets, for the Content Browser and wherever one is chosen: a texture as it is, a material on a
-// ball, the whole of a mesh, a model or a prefab, a font in its own letters, a terrain from above. They are made
+// ball, the whole of a mesh, a model or a prefab, a font in its own letters, a terrain from above, and what plugins
+// paint for the kinds that they bring. They are made
 // between two pictures of the window, one after the other and only of what can be seen, and made anew when anything of
 // it changes. Until then the icon is shown, or how it was before.
 #include "Editor/Window/AssetPicture.h"
@@ -36,7 +37,8 @@ private:
 		nvrhi::TextureHandle Texture; // Null: there is none, or not yet.
 		vec2 Shape{1.0f};
 		bool HasGround = false;
-		bool IsDone = false; // It is what comes of these:
+		uint64_t Painter = 0; // Which plugin's painter made it. 0: none, the engine did.
+		bool IsDone = false;  // It is what comes of these:
 		std::vector<Use> Uses;
 		// Of the terrains in it, which change without their assets.
 		std::vector<std::pair<AssetId, std::weak_ptr<const void>>> Grounds;
@@ -67,6 +69,8 @@ private:
 	void ReadPrefab(AssetId id, Entry& entry);
 	bool HasAll(Entry& entry, std::vector<AssetId> assets);
 	Outcome Make(AssetId id, Entry& entry, nvrhi::ICommandList* commands);
+	// By a plugin. On this thread, because only here its code can be called.
+	Outcome Paint(const AssetEntry& asset, const PluginThumbnail& painter, Entry& entry, nvrhi::ICommandList* commands);
 	std::unique_ptr<World> Arrange(const AssetEntry& asset, const PrefabContent* prefab);
 	bool Prepare();
 	Outcome Show(const World& world, bool isBall, nvrhi::ICommandList* commands);

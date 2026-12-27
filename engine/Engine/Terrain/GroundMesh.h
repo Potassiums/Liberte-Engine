@@ -14,6 +14,10 @@ struct GroundPlace // Where a ground has to be exact.
 {
 	vec2 First{0.0f}, Last{0.0f}; // In cells. It may lie beside the ground.
 	float Width = 1;              // Metres: so wide its triangles may be there.
+	// What is so many metres away from it may consist of triangles a metre wide. This is less than what one ray of a
+	// probe stands for.
+	float DistanceOfWidth = 16;
+	bool operator==(const GroundPlace&) const = default;
 };
 
 struct GroundPiece // A rectangle of whole blocks.

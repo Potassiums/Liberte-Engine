@@ -43,9 +43,13 @@ public:
 
 	// All animators of a world, and what hangs on their joints.
 	void Advance(World& world, float seconds, uint64_t step);
+	// Only what hangs on joints that an Animator does not move itself now, once they have been moved.
+	void PlaceAttachedToHeld(World& world);
 	// Where the joint is that the entity hangs on, seen from the entity with the Animator, which is returned as well.
 	// None: it hangs on nothing that is there.
 	Entity FindJoint(const World& world, Entity attached, mat4& place);
+	// Of the entity with the Animator, whose skeleton that is.
+	mat4 PlaceInWorld(const World& world, Entity animated, const Skeleton& skeleton, int joint);
 
 private:
 	struct BoundClip
@@ -97,6 +101,8 @@ private:
 		size_t operator()(const ClipKey& key) const { return key.Clip.Value * 31 + key.Skeleton.Value; }
 	};
 
+	void PlaceAttached(World& world, bool onlyToHeld);
+	mat4 PlaceInEntity(const World& world, Entity animated, const Skeleton& skeleton, int joint);
 	void DropWhatChanged();
 	void SayOnce(const std::string& message);
 	const std::shared_ptr<const Skeleton>& GetSkeleton(AssetId id);

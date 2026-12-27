@@ -247,6 +247,15 @@ The result of Sound.Play. It has no effect once the sound is over.
 | `playingSound:SetPitch(pitch: number)` | 2 is twice as fast and one octave higher. |
 | `playingSound:Move(place: Vec3)` | Moves a sound that was started with Sound.PlayAt. |
 
+## Graphics
+
+What the game asks of the graphics card. It begins with what the project says, and stays as it is from one scene to the next.
+
+| | |
+|---|---|
+| `Graphics.Get(): GraphicsSettings` | As it is now. |
+| `Graphics.Set(settings: GraphicsSettings)` | What the table does not name stays as it is. |
+
 ## Interface
 
 The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, a Picture, a Label or a Button, which are changed like any others: self.Entity.Label.Text = "3".
@@ -362,13 +371,15 @@ A contact between two objects, seen from the one whose script is called.
 
 | Field | Type | |
 |---|---|---|
-| `Other` | Entity | nil if it no longer exists |
-| `Part` | Entity | The entity with the Collider that is touched, if a body has several |
-| `OtherPart` | Entity | The same for the other object |
-| `IsTrigger` | boolean | One of the two is a trigger, so nothing is blocked |
-| `Position` | Vec3 | The position, in the world |
-| `Normal` | Vec3 | The normal of the other object's surface, toward this one |
-| `Speed` | number in m/s | The speed at which they met |
+| `Other` | Entity | Nil if it is gone already |
+| `Part` | Entity | With the Collider that touches, if a body has several |
+| `OtherPart` | Entity | The same of the other one |
+| `IsTrigger` | boolean | One of the two is a trigger, so nothing is stopped |
+| `Position` | Vec3 | Where, in the world |
+| `Normal` | Vec3 | Of the other's surface, towards this one |
+| `Speed` | number in m/s | How fast they came together |
+| `Joint` | string | Of its skeleton, if a Ragdoll falls: "Head". Otherwise it is empty |
+| `OtherJoint` | string | The same of the other one |
 
 ### JointBreak
 
@@ -469,6 +480,7 @@ The result of a physics query.
 | `Position` | Vec3 | The position of the hit, in the world |
 | `Normal` | Vec3 | The normal of the surface, toward the origin of the query |
 | `Distance` | number in m |  |
+| `Joint` | string | Of its skeleton, if a Ragdoll falls, or stands and has a HitLayer: "Head". Otherwise it is empty |
 
 ### SoundOptions
 
@@ -486,6 +498,13 @@ How a sound is played, with the same settings as a SoundSource.
 | `FadeSeconds` | number, at least 0 s | How long it fades in |
 | `Start` | number, at least 0 s | The position in the sound at which it starts |
 | `Priority` | integer | Higher ones are kept when too many sounds are playing |
+
+### GraphicsSettings
+
+| Field | Type | |
+|---|---|---|
+| `RayTracedShadows` | boolean | Shadows are sharp where things touch and grow softer the farther they fall. Without a graphics card that can trace rays they stay as they are |
+| `RayTracedReflections` | boolean | Smooth surfaces mirror what is around them, also what is not in the picture. Without a graphics card that can trace rays they stay as they are |
 
 ### SessionOptions
 
@@ -757,8 +776,9 @@ A sun: shines along -Z with the same strength everywhere.
 | `Color` | Vec3, at least 0 | Linear |
 | `Intensity` | number, at least 0 lx | At 3.14 a white surface has the brightest white of a screen, with exposure 0 |
 | `CastsShadows` | boolean |  |
-| `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
-| `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the camera. Shorter distances make them sharper |
+| `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `ShadowDistance` | number, 1 to 10000 m | No shadows farther from the camera than this. The shorter, the sharper they are |
+| `Size` | number, 0 to 90 degrees | How wide it is in the sky. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### EditableMesh
 
@@ -925,7 +945,8 @@ Shines in all directions.
 | `Intensity` | number, at least 0 cd |  |
 | `Range` | number, at least 0.01 m | The light fades to nothing at this distance |
 | `CastsShadows` | boolean | Costs as much as six spot lights with shadows |
-| `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
+| `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### PostEffects
 
@@ -943,6 +964,30 @@ How light is turned into the final image. A scene only needs one.
 | `Occlusion` | number, 0 to 1 | The strength of shading in corners and where objects touch. 0: none |
 | `OcclusionRadius` | number, 0.01 to 20 m | The maximum distance between surfaces for this shading |
 | `AntiAliasing` | boolean | Smooths jagged edges |
+
+### Ragdoll
+
+Lets a character fall down as a body does. It goes beside the Animator: once it IsOn, physics moves the joints of the skeleton, from the pose and as fast as they moved before. It finds the parts of the body and how far they bend by itself, and Ragdoll.Read tells them. The entity stays where it is, and the nearest Character or Body on it or above it stands still meanwhile and is not solid.
+
+| Field | Type | |
+|---|---|---|
+| `IsOn` | boolean | It falls. Off: the Animator moves it |
+| `Mass` | number, 0.01 to 1000000 kg | Of the whole, shared out by the size of its parts. Counts when it begins to fall |
+| `Friction` | number, 0 to 10 | 0 is as slippery as ice. The two that touch count together |
+| `Damping` | number, 0 to 100 | What slows its parts down everywhere, like air. 0: nothing |
+| `Stiffness` | number, 0 to 100 | How hard its joints are to bend. 0: limp as a rag. 1: they can just hold what hangs on them |
+| `Layer` | string | One of the project's CollisionLayers, for all its parts. Empty: it meets everything |
+| `HitLayer` | string | One of the project's CollisionLayers, in which rays and shapes meet its parts also while it stands, where the Animator has them. So a shot knows whether it met the head. They stop nobody, and what is held in a hand is none of them. Empty: only its Collider is met |
+| `Parts` | list of RagdollChange | Those that are to be other than they were found. Counts from the next fall or shot on |
+
+While a game is played:
+
+| | |
+|---|---|
+| `ragdoll:Push(impulse: Vec3)` | Throws the whole body, by impulse / Mass. In kg m/s, with the next step of the physics, and only while it IsOn. |
+| `ragdoll:PushAt(impulse: Vec3, place: Vec3)` | The same where something hits it, so that the part there is thrown the most: the Position of a shot's Hit. |
+| `ragdoll:PlaceOf(joint: string): Vec3` | Where a joint of its skeleton is in the world, also while it does not fall: for a camera that follows it. |
+| `ragdoll.IsAsleep: boolean` | It lies still, and costs nothing until something touches it. |
 
 ### Scripts
 
@@ -1015,7 +1060,8 @@ Shines along -Z, in a cone.
 | `InnerAngle` | number, 0 to 89 degrees | From the center to where it starts to fade |
 | `OuterAngle` | number, 0.1 to 89 degrees | From the center to where it has faded completely |
 | `CastsShadows` | boolean |  |
-| `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
+| `ShadowSoftness` | number, 0 to 10 m | How far the edge of a shadow is blurred to each side |
+| `Size` | number, 0 to 100 m | Its width. The wider, the softer are shadows that are traced by rays (project setting Graphics) |
 
 ### SpriteAnimator
 
@@ -1164,6 +1210,15 @@ As in ["Rate", 40], for a vector ["Wind", 1, 0, 2], and for a color ["Tint", 1, 
 | `Y` | number | The green of a color |
 | `Z` | number | The blue of a color |
 | `W` | number | The opacity of a color |
+
+### RagdollChange
+
+Ragdoll.SetPart writes them.
+
+| Field | Type | |
+|---|---|---|
+| `Joint` | string | Of its skeleton |
+| `Values` | any | What of the part is not as it was found, by the names that Ragdoll.Read has for it: {"Radius": 0.06} |
 
 ### ScriptUse
 

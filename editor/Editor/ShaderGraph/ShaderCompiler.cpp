@@ -18,6 +18,7 @@
 #endif
 #include <dxcapi.h>
 
+#include <Embedded/Clusters.h>
 #include <Embedded/Common.h>
 #include <Embedded/Graph.h>
 #include <Embedded/GraphParts.h>
@@ -25,6 +26,7 @@
 #include <Embedded/NodePicture.h>
 #include <Embedded/ProbeTypes.h>
 #include <Embedded/Probes.h>
+#include <Embedded/Reflect.h>
 #include <Embedded/Scene.h>
 #include <Embedded/SharedTypes.h>
 #include <Embedded/ShownSurface.h>
@@ -105,7 +107,9 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"SharedTypes.hlsli", Embedded::s_SharedTypes},
 		{"Scene.hlsli", Embedded::s_Scene},
 		{"Surface.hlsli", Embedded::s_Surface},
+		{"Clusters.hlsli", Embedded::s_Clusters},
 		{"ProbeTypes.hlsli", Embedded::s_ProbeTypes},
+		{"Reflect.hlsli", Embedded::s_Reflect},
 		{"Probes.hlsli", Embedded::s_Probes},
 		{"Lighting.hlsli", Embedded::s_Lighting},
 		{"ShownSurface.hlsli", Embedded::s_ShownSurface},

@@ -126,6 +126,16 @@ void AssetShelf::Tidy()
 	Kept<GroundBook>().DropWhatIsGone();
 }
 
+void AssetShelf::Drop(AssetId id)
+{
+	const auto thing = m_Things.find(id);
+	if (thing == m_Things.end())
+		return;
+	m_Bytes -= thing->second.Bytes;
+	m_Things.erase(thing);
+	m_LetGo++;
+}
+
 // --- how it gets here ---
 
 void AssetShelf::Take()

@@ -143,6 +143,7 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 		{"Prefab.Changes", With(R"({"Entity": $1})", {entity})},
 		{"Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 0, 0]})"},
 		{"Physics.Overlap", R"({"At": [0, 0, 0]})"},
+		{"Ragdoll.Read", With(R"({"Entity": $1})", {entity})},
 		{"Script.Read", R"({"Script": "Scripts/Player.lua"})"},
 		{"Network.ReadFriends", R"({"Service": "local"})"},
 	};
@@ -156,11 +157,11 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 			const auto given = arguments.find(command->Id);
 			const Result<Json> result =
 				Editor->Run(command->Id, *ReadJson(given == arguments.end() ? "{}" : given->second));
-			// There is neither a project here nor an animation, a graph, a texture, a shader, a prefab, a terrain, a
-			// plugin or a game that runs.
+			// There is neither a project here nor an animation, a graph, a skeleton, a texture, a shader, a prefab, a
+			// terrain, a plugin or a game that runs.
 			const std::set<std::string> failing{"Project.Read", "Animation.Read", "AnimationGraph.Read", "Sheet.Read",
 				"Shader.Read", "Prefab.Changes", "Terrain.Read", "Plugin.Read", "Sound.Levels", "Script.Read",
-				"Script.Problems", "Network.ReadFriends"};
+				"Script.Problems", "Network.ReadFriends", "Ragdoll.Read"};
 			CHECK_EQ(result.IsOk(), !failing.contains(command->Id));
 			count++;
 		}

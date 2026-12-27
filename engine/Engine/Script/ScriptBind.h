@@ -57,6 +57,7 @@ template <class T>
 struct PartOf // A component of this type.
 {
 	T* Is = nullptr;
+	Entity At = Entity::None;
 	T* operator->() const { return Is; }
 };
 template <AssetType T>
@@ -251,7 +252,8 @@ struct LuaType<PartOf<T>>
 	}
 	static PartOf<T> Get(lua_State* L, int i, const ValueName&)
 	{
-		return {static_cast<T*>(ScriptState::Of(L).Game().Locate(*ObjectAt<LuaPart>(L, i, ObjectKind::Part)).Value)};
+		const LuaPart& part = *ObjectAt<LuaPart>(L, i, ObjectKind::Part);
+		return {static_cast<T*>(ScriptState::Of(L).Game().Locate(part).Value), part.At};
 	}
 };
 template <>
@@ -590,6 +592,7 @@ void AddGameApi(ApiBuilder& api);
 void AddPhysicsApi(ApiBuilder& api);
 void AddTerrainApi(ApiBuilder& api);
 void AddSoundApi(ApiBuilder& api);
+void AddGraphicsApi(ApiBuilder& api);
 void AddInterfaceApi(ApiBuilder& api);
 void AddNetworkApi(ApiBuilder& api);
 void AddScriptApi(ApiBuilder& api);

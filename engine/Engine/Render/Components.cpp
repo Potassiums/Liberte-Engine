@@ -51,6 +51,11 @@ constexpr FieldOptions Candela = {.Unit = "cd", .Min = 0};
 constexpr FieldOptions LightRange = {.Note = "The light fades to nothing at this distance", .Unit = "m", .Min = 0.01};
 constexpr FieldOptions Softness = {
 	.Note = "The blur of a shadow's edge, to each side", .Unit = "m", .Min = 0, .Max = 10};
+constexpr FieldOptions LampSize = {
+	.Note = "Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics)",
+	.Unit = "m",
+	.Min = 0,
+	.Max = 100};
 
 } // namespace
 
@@ -69,6 +74,13 @@ void Describe(StructBuilder<DirectionalLight>& type)
 			.Unit = "m",
 			.Min = 1,
 			.Max = 10000});
+	type.Field("Size", &DirectionalLight::Size,
+		{.Note =
+				"How wide it is in the sky. The wider, the softer are shadows that are traced by rays (project setting "
+				"Graphics)",
+			.Unit = "degrees",
+			.Min = 0,
+			.Max = 90});
 }
 
 void Describe(StructBuilder<PointLight>& type)
@@ -79,6 +91,7 @@ void Describe(StructBuilder<PointLight>& type)
 	type.Field("Range", &PointLight::Range, LightRange);
 	type.Field("CastsShadows", &PointLight::CastsShadows, {.Note = "Costs as much as six spot lights with shadows"});
 	type.Field("ShadowSoftness", &PointLight::ShadowSoftness, Softness);
+	type.Field("Size", &PointLight::Size, LampSize);
 }
 
 void Describe(StructBuilder<SpotLight>& type)
@@ -93,6 +106,7 @@ void Describe(StructBuilder<SpotLight>& type)
 		{.Note = "From the center to where it has faded completely", .Unit = "degrees", .Min = 0.1, .Max = 89});
 	type.Field("CastsShadows", &SpotLight::CastsShadows);
 	type.Field("ShadowSoftness", &SpotLight::ShadowSoftness, Softness);
+	type.Field("Size", &SpotLight::Size, LampSize);
 	type.Check(
 		[](const SpotLight& light) -> Result<void>
 		{

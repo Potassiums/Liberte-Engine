@@ -2,6 +2,7 @@
 // The pictures that a plugin's panel shows. It gives their pixels in every picture of the window, and they are put onto
 // the card only when they are other ones.
 #include "Engine/Core/Image.h"
+#include "Engine/Core/Result.h"
 
 #include <imgui.h>
 #include <nvrhi/nvrhi.h>
@@ -11,6 +12,10 @@
 
 namespace Engine::Editor::Ui
 {
+
+inline constexpr uint32_t s_LargestPicture = 16384;
+// Of what a plugin gave: whether it has no more than `most` pixels each way, and as many as its size says.
+Result<void> CheckPicture(std::string_view id, const Image& image, uint32_t most);
 
 class PanelPictures
 {

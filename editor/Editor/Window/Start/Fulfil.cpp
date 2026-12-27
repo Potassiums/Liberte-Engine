@@ -57,7 +57,8 @@ void KeepPicture(Session& session)
 	RenderScene scene;
 	session.GatherShown(scene);
 	const RenderCamera eye = session.View().Eye(session.Shapes().BoundsOf(scene));
-	const Result<Image> picture = (*renderer)->Picture(scene, eye, uvec2(704, 528));
+	const Result<Image> picture = (*renderer)->Picture(
+		scene, RenderView{.Eye = eye, .Graphics = session.Graphics(), .Dither = false}, uvec2(704, 528));
 	const Result<void> kept =
 		picture ? WriteFile(PictureOfProject(folder, PathToUtf8(session.ProjectFolder())), EncodePng(*picture))
 				: Result<void>(picture.GetError());

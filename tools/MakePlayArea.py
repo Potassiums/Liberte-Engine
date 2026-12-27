@@ -1,32 +1,21 @@
 """Makes the shapes of editor/Resources/Starters/PlayArea: a small playground for trying out movement, with stairs,
-ramps, boxes, gaps, a tunnel, a doorway and poles. One square of the grid on them is one metre. Needs Pillow.
+ramps, boxes, gaps, a tunnel, a doorway and poles.
 
     python tools/MakePlayArea.py editor/Resources/Starters/PlayArea/Models
 
-What is solid, the balls, the figures and the light are in the starter's scene, which was made in the editor.
+What is solid, the balls, the figures and the light are in the starter's scene, which was made in the editor, and so were
+the materials with the grid on them: Materials/Grid.shader draws it, and the others there give it their colours. Those in
+the model itself are plain.
 """
 import math
 import sys
 from pathlib import Path
 
 from GltfWriter import Gltf
-from PIL import Image, ImageDraw
 
-GRID = 512  # Pixels for a metre.
-MATERIALS = {"Floor": ("a9b7c4", 0.85), "Wall": ("d5dee6", 0.8), "Stairs": ("2a62e8", 0.6), "Ramps": ("22c3dc", 0.6),
-             "Boxes": ("2b4796", 0.6), "Gaps": ("12a3c4", 0.6), "Tunnel": ("6fe3f2", 0.6)}  # Colour and roughness.
+MATERIALS = {"Floor": ("9ca9b5", 0.85), "Wall": ("c5cdd5", 0.8), "Stairs": ("265ad7", 0.6), "Ramps": ("1eb4cc", 0.6),
+             "Boxes": ("27418a", 0.6), "Gaps": ("0f97b5", 0.6), "Tunnel": ("66d2e0", 0.6)}  # Colour and roughness.
 LANDING = 2  # How high the stairs and the ramps climb, in metres.
-
-
-def make_grid():
-    grid = Image.new("RGB", (GRID, GRID), (236, 236, 236))
-    draw = ImageDraw.Draw(grid)
-    for i in range(1, 4):
-        at = i * GRID // 4
-        draw.line([(at, 0), (at, GRID)], fill=(220, 220, 220), width=3)
-        draw.line([(0, at), (GRID, at)], fill=(220, 220, 220), width=3)
-    draw.rectangle([0, 0, GRID - 1, GRID - 1], outline=(150, 150, 150), width=9)
-    return grid
 
 
 def linear(color):
@@ -36,8 +25,9 @@ def linear(color):
 
 
 def shape_of(faces, axis=None):
-    """Flat faces, their corners counter-clockwise from outside, with the grid on them. `axis`: where an upright round
-    thing has its middle, so that its sides look round."""
+    """Flat faces, their corners counter-clockwise from outside. `axis`: where an upright round thing has its middle, so
+    that its sides look round. The texture coordinates are metres, for pictures that somebody puts on it: the grid needs
+    none."""
     positions, normals, uvs, indices = [], [], [], []
     for face in faces:
         u = [face[1][i] - face[0][i] for i in range(3)]
@@ -45,8 +35,7 @@ def shape_of(faces, axis=None):
         normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
         length = math.sqrt(sum(x * x for x in normal))
         normal = [x / length for x in normal]
-        # The grid is laid on from the side it is seen from best, and stretched along a slope.
-        side = max(range(3), key=lambda i: abs(normal[i]) + (0.001 if i == 1 else 0))
+        slant = math.hypot(normal[0], normal[2])
         first = len(positions)
         for x, y, z in face:
             positions.append((x, y, z))
@@ -56,8 +45,8 @@ def shape_of(faces, axis=None):
                 normals.append([away[0] / radius, 0, away[1] / radius])
             else:
                 normals.append(normal)
-            slope = 1 / abs(normal[1]) if abs(normal[1]) > 0.3 else 1
-            uvs.append([(z, -y), (x, z * slope), (x, -y)][side])
+            across, up = ((x * normal[2] - z * normal[0]) / slant, y / slant) if slant > 0.01 else (x, -z)
+            uvs.append((across, -up))
         for i in range(1, len(face) - 1):
             indices += [first, first + i, first + i + 1]
     return dict(positions=positions, normals=normals, uvs=uvs, indices=indices)
@@ -90,11 +79,9 @@ def pole(x, z, radius, height, sides=24):
 
 
 def make_area():
-    area = Gltf("PlayArea", scene=0, scenes=[{"nodes": []}], nodes=[], meshes=[], materials=[], textures=[], images=[],
-                accessors=[], bufferViews=[],
-                samplers=[{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
-    grid = {"baseColorTexture": {"index": area.texture("Grid")}}
-    materials = {name: area.material(name, linear(color), 0, roughness, grid)
+    area = Gltf("PlayArea", scene=0, scenes=[{"nodes": []}], nodes=[], meshes=[], materials=[], accessors=[],
+                bufferViews=[])
+    materials = {name: area.material(name, linear(color), 0, roughness)
                  for name, (color, roughness) in MATERIALS.items()}
     materials["Poles"] = area.material("Poles", linear("ff7a45"), 0, 0.5)
 
@@ -133,5 +120,4 @@ def make_area():
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
-    make_grid().save(folder / "Grid.png")
     (folder / "PlayArea.glb").write_bytes(make_area().binary())
