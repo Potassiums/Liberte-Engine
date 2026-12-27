@@ -66,13 +66,20 @@ Result<Image> GamePicture::Take(GraphicsDevice& card, Simulation& game, uvec2 si
 	const nvrhi::FramebufferHandle target =
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(texture));
 	m_SceneNumber = ~0ull;
-	for (int i = 0; i < 3; i++)
+	constexpr int Most = 1000;
+	for (int i = 0; i < 3 || (m_Renderer.Statistics().HasUnsettledLight && i < Most); i++)
 	{
+		m_FreshPictures = 0; // Each is to be the one that is right at once.
 		const nvrhi::CommandListHandle commands = device->createCommandList();
 		commands->open();
 		Draw(commands, target, game, 0, share);
 		commands->close();
 		device->executeCommandList(commands);
+		if (i % SceneRenderer::s_PicturesAhead == SceneRenderer::s_PicturesAhead - 1)
+		{
+			device->waitForIdle();
+			device->runGarbageCollection();
+		}
 	}
 	return card.ReadBack(texture);
 }

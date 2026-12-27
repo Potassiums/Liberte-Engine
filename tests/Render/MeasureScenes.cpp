@@ -6,6 +6,7 @@
 #include "Engine/Interface/InterfaceLayout.h"
 #include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
 #include "Render/Stage.h"
 
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <functional>
 #include <iostream>
 #include <random>
 
@@ -29,8 +31,9 @@ static float Percentile(std::vector<float> values, float share)
 	return values[static_cast<size_t>(share * static_cast<float>(values.size() - 1))];
 }
 
-// Pictures as a game draws them: a new one each time, no more than two of them waiting for the card.
-static void Measure(Stage& stage, const char* name, uvec2 size)
+// Pictures as a game draws them: a new one each time, no more than two of them waiting for the card. `change`: what
+// happens in the scene before each.
+static void Measure(Stage& stage, const char* name, uvec2 size, const std::function<void(int)>& change = {})
 {
 	using Clock = std::chrono::steady_clock;
 	nvrhi::IDevice* device = stage.Card->Nvrhi();
@@ -59,6 +62,8 @@ static void Measure(Stage& stage, const char* name, uvec2 size)
 			stage.Eye.Position = start.Position + vec3(way, 0, 0);
 		else
 			stage.Eye.Rotation = FromEulerDegrees({0, 15 * way, 0}) * start.Rotation;
+		if (change)
+			change(i);
 		const Clock::time_point begin = Clock::now();
 		MoveClocks(*stage.Scene, 1.0 / 60);
 		StepParticles(*stage.Scene, stage.Assets, 1.0 / 60);
@@ -105,6 +110,9 @@ static void Measure(Stage& stage, const char* name, uvec2 size)
 					 name, size.x, size.y, statistics.Parts, statistics.DrawCalls,
 					 static_cast<double>(statistics.Triangles) / 1e6, statistics.Lamps, statistics.LampShadowMaps)
 			  << '\n';
+	if (statistics.Probes > 0)
+		std::cout << std::format("  {} probes, {} rays for the last picture", statistics.Probes, statistics.ProbeRays)
+				  << '\n';
 	std::cout << std::format("  a picture: {:.2f} ms, 99 of 100 within {:.2f} ms, longest {:.2f} ms",
 					 Percentile(frames, 0.5f), Percentile(frames, 0.99f), Percentile(frames, 1))
 			  << '\n';
@@ -114,12 +122,56 @@ static void Measure(Stage& stage, const char* name, uvec2 size)
 		Percentile(processor, 0.5f), Percentile(processor, 0.99f), Percentile(processor, 0.05f),
 		Percentile(gathering, 0.5f), Percentile(gathering, 0.05f));
 	float sum = 0;
-	for (const auto& [pass, times] : passes)
+	for (auto& [pass, times] : passes)
 	{
+		times.resize(frames.size()); // It took no time in those pictures that did without it.
 		sum += Percentile(times, 0.5f);
 		std::cout << std::format("    {:<18}{:.3f} ms", pass, Percentile(times, 0.5f)) << '\n';
 	}
 	std::cout << std::format("    {:<18}{:.3f} ms on the card", "together", sum) << '\n';
+}
+
+TEST_CASE("How long light that bounces takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase", "Skies"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	stage.SetSky({.Texture = stage.Id("Skies/kloofendal_48d_partly_cloudy_puresky.hdr"), .Intensity = 0.5f});
+	const uvec2 size(1920, 1080);
+	Measure(stage, "Showcase without", size);
+	const Entity box = stage.Put("Bounces", vec3(0, 2, 0));
+	stage.Scene->Add<GlobalIllumination>(box, {.Size = vec3(12, 5, 12)});
+	Measure(stage, "Showcase in a box, at rest", size);
+	const Entity lamp = stage.Put("Lamp", vec3(0, 2, 2));
+	stage.Scene->Add<PointLight>(lamp, {.Intensity = 5, .Range = 20, .CastsShadows = false});
+	const auto moveLamp = [&](int i)
+	{ stage.Scene->TryGet<Transform>(lamp)->Position.x = std::sin(static_cast<float>(i) * 0.05f) * 3; };
+	Measure(stage, "The same with a lamp that never rests", size, moveLamp);
+
+	// Things that never rest: probes near them have to look around again as well.
+	std::vector<Entity> crates;
+	for (int i = 0; i < 10; i++)
+		crates.push_back(stage.Put(std::format("Crate {}", i).c_str(), "Cube", {.Color = vec4(0.8f, 0.4f, 0.2f, 1)},
+			vec3(float(i % 5) * 2 - 4, 1, float(i / 5) * 4 - 2), vec3(0), vec3(0.5f)));
+	const auto moveAll = [&](int i)
+	{
+		moveLamp(i);
+		for (size_t crate = 0; crate < crates.size(); crate++)
+			stage.Scene->TryGet<Transform>(crates[crate])->Position.y =
+				1 + 0.5f * std::sin(static_cast<float>(i) * 0.05f + static_cast<float>(crate));
+	};
+	Measure(stage, "And ten crates that never rest", size, moveAll);
+
+	for (int i = 1; i < 100; i++)
+	{
+		const Entity copy = stage.PutModel("Showcase/Showcase.gltf");
+		stage.Scene->TryGet<Transform>(copy)->Position = vec3((i % 10) * 12 - 54, 0, (i / 10) * 12 - 54);
+	}
+	stage.Scene->Remove<GlobalIllumination>(box);
+	Measure(stage, "A hundred of them without", size, moveAll);
+	stage.Scene->Add<GlobalIllumination>(box, {.Size = vec3(120, 6, 120)});
+	Measure(stage, "A hundred of them in one box, with the lamp and the crates", size, moveAll);
+	Measure(stage, "The same at rest", size);
 }
 
 TEST_CASE("How long pictures of 1920 x 1080 take" * doctest::skip())

@@ -8,12 +8,14 @@
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Shared.h"
 #include "Engine/Modelling/EditMesh.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Render/GraphShaders.h"
 #include "Engine/Render/Mips.h"
 #include "Engine/Render/Passes.h"
 #include "Engine/Render/Shaders/SharedTypes.hlsli"
 #include "Engine/Render/SpriteShape.h"
 
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -70,6 +72,10 @@ public:
 	// since the last time: what was remembered of a mesh may be of one that is gone.
 	bool Begin(nvrhi::ICommandList* commands);
 	void End();
+	// Another number each time that Begin found changes: nothing that was got before holds any longer.
+	uint64_t Generation() const { return m_Generation; }
+	// Another number when something has changed that things may look like: a mesh, a texture, a material or a shader.
+	uint64_t LookVersion() const { return m_LookVersion; }
 
 	const MeshOnCard& GetMesh(AssetId id);
 	const MeshOnCard& GetMesh(const Shared<EditMesh>& mesh); // Until it is gone or another was put in its place.
@@ -80,6 +86,7 @@ public:
 	SkyPicture GetSkyPicture(AssetId id);
 	SkyPicture GetSkyPicture(const std::shared_ptr<const Texture>& own); // One that is no asset.
 	const SheetOnCard& GetSheet(AssetId id);                             // No id: a plain one.
+	std::shared_ptr<const BakedLight> GetBakedLight(AssetId id);         // Null: it cannot be loaded.
 	// Which of the frames in the buffer it is, and its shape. If the sheet has none of this number, that is said once
 	// and it is the one that nobody overlooks.
 	struct FrameOnCard
@@ -88,6 +95,13 @@ public:
 		FrameShape Shape;
 	};
 	FrameOnCard GetFrame(AssetId id, const SheetOnCard& sheet, int number);
+
+	// Room in the table for a texture that somebody else keeps, and which nothing may drop while it is looked at there.
+	// Nothing: the table is full.
+	std::optional<uint32_t> TakePlace(nvrhi::ITexture* texture);
+	void FreePlace(uint32_t place) { m_FreePlaces.push_back(place); }
+	// One more in the buffer, between Begin and End: as another one, but with these textures alone.
+	uint32_t AddPlainMaterial(uint32_t like, uint32_t color, uint32_t metalRough, uint32_t emission);
 
 	GraphShaders& Shaders() { return m_Shaders; }
 	const GraphShaders& Shaders() const { return m_Shaders; }
@@ -125,8 +139,11 @@ private:
 
 	nvrhi::IDevice* m_Device;
 	AssetView* m_Source;
+	bool m_HasRays; // The card can trace them, through these meshes too.
 	nvrhi::ICommandList* m_Commands = nullptr;
 	uint64_t m_Revision = 0;
+	uint64_t m_Generation = 0;
+	uint64_t m_LookVersion = 0, m_LookHash = 0;
 
 	std::unordered_map<AssetId, MeshOnCard> m_Meshes;
 	struct EditedOnCard
@@ -145,6 +162,7 @@ private:
 	bool m_MaterialsChanged = false;
 	GraphShaders m_Shaders;
 	std::unordered_map<AssetId, SheetOnCard> m_Sheets;
+	std::unordered_map<AssetId, std::pair<std::shared_ptr<const BakedLight>, uint32_t>> m_BakedLights;
 	std::vector<Shaders::FrameData> m_FrameData;
 	GrowingBuffer m_Frames{"Frames", sizeof(Shaders::FrameData)};
 	bool m_FramesChanged = false;

@@ -1,6 +1,8 @@
 #include "Engine/Render/RenderAssets.h"
 
 #include "Engine/Assets/BuiltIn.h"
+#include "Engine/Assets/Model.h"
+#include "Engine/Core/Hash.h"
 #include "Engine/Core/Log.h"
 
 #include <glm/gtc/packing.hpp>
@@ -45,10 +47,11 @@ int16_t PackUnit(float value)
 RenderAssets::RenderAssets(nvrhi::IDevice* device, AssetDatabase& assets)
 	: m_Device(device),
 	  m_Source(&assets),
+	  m_HasRays(device->queryFeatureSupport(nvrhi::Feature::RayQuery)),
 	  m_Shaders(device, assets)
 {
 	m_TextureLayout = device->createBindlessLayout(nvrhi::BindlessLayoutDesc()
-			.setVisibility(nvrhi::ShaderType::AllGraphics)
+			.setVisibility(nvrhi::ShaderType::All) // Rays read them as well, while they are computed.
 			.setMaxCapacity(Shaders::MostTextures)
 			.addRegisterSpace(nvrhi::BindingLayoutItem::Texture_SRV(1)));
 	m_Table = device->createDescriptorTable(m_TextureLayout);
@@ -68,6 +71,18 @@ RenderAssets::RenderAssets(nvrhi::IDevice* device, AssetDatabase& assets)
 	}
 }
 
+std::shared_ptr<const BakedLight> RenderAssets::GetBakedLight(AssetId id)
+{
+	if (const auto found = m_BakedLights.find(id); found != m_BakedLights.end())
+		return found->second.first;
+	const Result<std::shared_ptr<const BakedLight>> light = m_Source->Load<BakedLight>(id);
+	if (!light)
+		Complain(id, light.GetError());
+	const AssetEntry* entry = m_Source->Find(id);
+	return m_BakedLights.emplace(id, std::pair{light ? *light : nullptr, entry ? entry->Version : 0})
+		.first->second.first;
+}
+
 void RenderAssets::Complain(AssetId id, const Error& error)
 {
 	if (!IsQuiet && m_Complained.insert(id).second)
@@ -78,8 +93,19 @@ bool RenderAssets::Begin(nvrhi::ICommandList* commands)
 {
 	m_Commands = commands;
 	std::erase_if(m_EditedMeshes, [](const auto& mesh) { return mesh.second.Source.expired(); });
-	if (m_Revision == m_Source->Revision() && !m_Shaders.HasNews())
+	const bool haveShadersChanged = m_Shaders.HasNews();
+	if (m_Revision == m_Source->Revision() && !haveShadersChanged)
 		return false;
+	uint64_t look = 0;
+	for (const AssetEntry* entry : m_Source->All())
+		if (entry->Kind == Mesh::s_AssetKind || entry->Kind == Model::s_AssetKind ||
+			entry->Kind == Texture::s_AssetKind || entry->Kind == Material::s_AssetKind ||
+			entry->Kind == ShaderGraph::s_AssetKind)
+			look += HashBytes(std::as_bytes(std::span(&entry->Id, 1)), entry->Version + 1);
+	if (look != m_LookHash || haveShadersChanged)
+		m_LookVersion++;
+	m_LookHash = look;
+	m_Generation++;
 	DropWhatChanged();
 	m_Revision = m_Source->Revision();
 	return true;
@@ -95,6 +121,7 @@ void RenderAssets::DropWhatChanged()
 	m_Complained.clear();
 	std::erase_if(m_Meshes, [&](const auto& mesh) { return isStale(mesh.first, mesh.second.Version); });
 	std::erase_if(m_SkyPictures, [&](const auto& sky) { return isStale(sky.first, sky.second.second); });
+	std::erase_if(m_BakedLights, [&](const auto& light) { return isStale(light.first, light.second.second); });
 	// No picture that is still being drawn may lose a texture, or see another one in its place in the table.
 	std::vector<uint32_t> places;
 	std::vector<nvrhi::TextureHandle> textures;
@@ -185,8 +212,13 @@ MeshOnCard RenderAssets::Upload(const Mesh& mesh)
 		[&](nvrhi::BufferHandle& buffer, const auto& data, nvrhi::BufferDesc desc, nvrhi::ResourceStates state)
 	{
 		const size_t bytes = data.size() * sizeof(data[0]);
+		desc.setIsAccelStructBuildInput(m_HasRays);
 		buffer = m_Device->createBuffer(desc.setByteSize(bytes).enableAutomaticStateTracking(state));
 		m_Commands->writeBuffer(buffer, data.data(), bytes);
+		// Shaders find them by their addresses, and nobody would wait for the writing for those.
+		if (m_HasRays)
+			m_Commands->setPermanentBufferState(
+				buffer, state | nvrhi::ResourceStates::ShaderResource | nvrhi::ResourceStates::AccelStructBuildInput);
 	};
 	nvrhi::BufferDesc vertices = nvrhi::BufferDesc().setIsVertexBuffer(true).setDebugName("Vertices");
 	out.VertexCount = static_cast<uint32_t>(mesh.Positions.size());
@@ -290,14 +322,7 @@ uint32_t RenderAssets::GetTexture(AssetId id, TextureUse use, bool& hasFailed)
 			out.Texture = Upload(**texture, use, entry->Name);
 			out.Sampler = static_cast<uint32_t>(settings.Filter) * 9 + static_cast<uint32_t>(settings.WrapU) * 3 +
 						  static_cast<uint32_t>(settings.WrapV);
-			if (m_FreePlaces.empty())
-				out.Place = m_NextPlace++;
-			else
-			{
-				out.Place = m_FreePlaces.back();
-				m_FreePlaces.pop_back();
-			}
-			m_Device->writeDescriptorTable(m_Table, nvrhi::BindingSetItem::Texture_SRV(out.Place, out.Texture));
+			out.Place = *TakePlace(out.Texture);
 		}
 		found = m_TexturesOnCard.emplace(key, std::move(out)).first;
 	}
@@ -307,6 +332,37 @@ uint32_t RenderAssets::GetTexture(AssetId id, TextureUse use, bool& hasFailed)
 		return Shaders::NoTexture;
 	}
 	return found->second.Place | found->second.Sampler << 24;
+}
+
+std::optional<uint32_t> RenderAssets::TakePlace(nvrhi::ITexture* texture)
+{
+	if (m_FreePlaces.empty() && m_NextPlace >= Shaders::MostTextures)
+		return {};
+	uint32_t place = m_NextPlace;
+	if (m_FreePlaces.empty())
+		m_NextPlace++;
+	else
+	{
+		place = m_FreePlaces.back();
+		m_FreePlaces.pop_back();
+	}
+	m_Device->writeDescriptorTable(m_Table, nvrhi::BindingSetItem::Texture_SRV(place, texture));
+	return place;
+}
+
+uint32_t RenderAssets::AddPlainMaterial(uint32_t like, uint32_t color, uint32_t metalRough, uint32_t emission)
+{
+	Shaders::MaterialData data = m_MaterialData[like];
+	data.Color = vec4(1);
+	data.Metalness = data.Roughness = 1;
+	data.Emission = vec3(1);
+	data.ColorTexture = color;
+	data.MetalRoughTexture = metalRough;
+	data.EmissionTexture = emission;
+	data.NormalTexture = data.OcclusionTexture = Shaders::NoTexture;
+	m_MaterialData.push_back(data);
+	m_MaterialsChanged = true;
+	return static_cast<uint32_t>(m_MaterialData.size()) - 1;
 }
 
 uint32_t RenderAssets::AddMaterial(const Material& material)

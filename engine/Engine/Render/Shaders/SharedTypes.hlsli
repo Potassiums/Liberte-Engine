@@ -13,6 +13,7 @@ using float4 = vec4;
 using float4x4 = mat4;
 using uint = uint32_t;
 using uint2 = uvec2;
+using uint3 = uvec3;
 #endif
 
 static const uint NoTexture = 0xffffffff;
@@ -88,7 +89,7 @@ struct FrameConstants
 	float AirPerMetre; // How much of the reach of the haze's volume a metre is. 0: there is no haze.
 	float Seconds;	   // That this view has been drawn for.
 	float Clock;	   // Seconds of the game. Shaders made of nodes move by it.
-	uint Unused0;
+	uint ProbeVolumes; // Boxes in which light bounces.
 };
 
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.

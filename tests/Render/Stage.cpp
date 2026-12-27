@@ -14,18 +14,18 @@ Stage::Stage()
 	Open(true);
 }
 
-Stage::Stage(std::initializer_list<const char*> folders, bool validation)
+Stage::Stage(std::initializer_list<const char*> folders, bool validation, bool rays)
 {
 	for (const char* folder : folders)
 		std::filesystem::copy(
 			PathFromUtf8(TESTS_FOLDER) / "Assets" / folder, Folder / folder, std::filesystem::copy_options::recursive);
-	Open(validation);
+	Open(validation, rays);
 }
 
-void Stage::Open(bool validation)
+void Stage::Open(bool validation, bool rays)
 {
 	Result<std::unique_ptr<GraphicsDevice>> device =
-		GraphicsDevice::Create({.Adapter = "", .Validation = validation, .SurfaceExtensions = {}});
+		GraphicsDevice::Create({.Adapter = "", .Validation = validation, .RayTracing = rays, .SurfaceExtensions = {}});
 	REQUIRE_MESSAGE(device.IsOk(), device.GetError().Describe());
 	Card = device.Take();
 	for (const Error& problem : Assets.Open(Folder.Path()))

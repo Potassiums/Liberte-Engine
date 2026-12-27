@@ -31,6 +31,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Particles.clear();
 	scene.Characters.clear();
 	scene.Lights.clear();
+	scene.Bounces.clear();
+	scene.World = world.Number();
 	scene.Background = {};
 	scene.Air.reset();
 	scene.Effects = {};
@@ -52,6 +54,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	const World::Lookup<TileMap> maps(world);
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const World::Lookup<ParticleSource> particles(world);
+	const World::Lookup<GlobalIllumination> bounces(world);
 	const World::Lookup<Sky> skies(world);
 	const World::Lookup<Atmosphere> atmospheres(world);
 	const World::Lookup<PostEffects> allEffects(world);
@@ -141,6 +144,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				.Seconds = source->Seconds,
 				.Seed = source->Seed != 0 ? static_cast<uint64_t>(source->Seed) : world.IdOf(entity).Value,
 				.Order = order++});
+		if (const auto* bounce = bounces.TryGet(entity))
+			scene.Bounces.push_back({world.IdOf(entity), here.Place, bounce});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)
 		{
 			scene.Background = *sky;

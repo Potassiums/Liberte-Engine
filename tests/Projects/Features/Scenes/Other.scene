@@ -4,6 +4,7 @@
 	"versions": {
 		"Camera": 1,
 		"DirectionalLight": 1,
+		"GlobalIllumination": 1,
 		"MeshRenderer": 1,
 		"Scripts": 1,
 		"Sky": 1,
@@ -109,6 +110,24 @@
 					"Mesh": "19b3a504c12c727f",
 					"Materials": ["6bde06d81e5155a9"],
 					"CastsShadows": true
+				},
+				"Transform": {
+					"Position": [0, 0.5, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "59292dbbe922d5da",
+			"name": "Bounces",
+			"components": {
+				"GlobalIllumination": {
+					"Mode": "Baked",
+					"Size": [6, 2, 6],
+					"Spacing": 1.5,
+					"Intensity": 1,
+					"Baked": "033f094738167eae"
 				},
 				"Transform": {
 					"Position": [0, 0.5, 0],

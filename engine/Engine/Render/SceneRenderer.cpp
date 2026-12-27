@@ -1,8 +1,10 @@
 #include "Engine/Render/SceneRenderer.h"
 
+#include "Engine/Core/Hash.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Modelling/ModellingComponents.h"
 #include "Engine/Render/AtmosphereMaps.h"
+#include "Engine/Render/BouncedLight.h"
 #include "Engine/Render/Cascades.h"
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
@@ -23,6 +25,7 @@
 #include <numbers>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 #include "Shaders/AtmosphereSkyAtmospherePixel.h"
 #include "Shaders/BloomDownMain.h"
@@ -380,6 +383,12 @@ Frustum FrustumOfSun(const mat4& clipFromWorld)
 	return frustum;
 }
 
+uint64_t HashOfSky(const SkyPicture& sky, vec3 color)
+{
+	const nvrhi::ITexture* picture = sky.Picture;
+	return HashBytes(std::as_bytes(std::span(&picture, 1)), HashBytes(std::as_bytes(std::span(&color, 1))));
+}
+
 BindingSetItem Mip(BindingSetItem item, uint32_t mip)
 {
 	item.subresources = TextureSubresourceSet(mip, 1, 0, 1);
@@ -399,6 +408,7 @@ struct SceneRenderer::Parts
 	ParticlePainter Particles;
 	NodePictures Nodes;
 	InterfacePainter Interface;
+	BouncedLight Bounces;
 
 	nvrhi::ShaderHandle ShadowVertex, ShadowCutoutVertex, ShadowCutoutPixel, PrepassVertex, PrepassPixel,
 		PrepassCutoutPixel, SurfaceVertex, SurfacePixel, SkyVertex, SkyPixel, AtmospherePixel, MaskVertex, MaskPixel,
@@ -437,7 +447,8 @@ struct SceneRenderer::Parts
 	}
 
 	Result<void> Create();
-	bool BeginAssets(nvrhi::ICommandList* commands); // Whether any have changed.
+	void BeginAssets(nvrhi::ICommandList* commands);
+	bool HaveAssetsChanged = false; // Since the last picture of a scene, whatever else was drawn meanwhile.
 	void MakeShadowMaps(
 		nvrhi::TextureHandle& texture, std::vector<nvrhi::FramebufferHandle>& targets, uint32_t size, uint32_t slices);
 	nvrhi::BindingSetDesc SceneResources(bool isShadow) const;
@@ -512,6 +523,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Particles.Create(Device),
 			 Nodes.Create(Device),
 			 Interface.Create(Device),
+			 Bounces.Create(Device, Assets.TextureLayout()),
 			 MoveSkins.Create(Device, {"SkinMain", s_SkinSkinMain}),
 			 MakeDistances.Create(Device, {"DistanceMain", s_OcclusionDistanceMain}),
 			 ShrinkDistances.Create(Device, {"ShrinkMain", s_OcclusionShrinkMain}),
@@ -570,11 +582,12 @@ Result<void> SceneRenderer::Parts::Create()
 	ShadowLayout = layout({Item::PushConstants(0, sizeof(Shaders::ShadowPush)), Item::StructuredBuffer_SRV(0),
 		Item::StructuredBuffer_SRV(1), Item::StructuredBuffer_SRV(2), Item::StructuredBuffer_SRV(24),
 		Item::Sampler(0).setSize(Shaders::SamplerCount)});
-	LightingLayout =
-		layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4), Item::StructuredBuffer_SRV(5),
-			Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8), Item::Texture_SRV(9),
-			Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12), Item::StructuredBuffer_SRV(13),
-			Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16), Item::Sampler(18), Item::Sampler(19)});
+	LightingLayout = layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4),
+		Item::StructuredBuffer_SRV(5), Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8),
+		Item::Texture_SRV(9), Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12),
+		Item::StructuredBuffer_SRV(13), Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16),
+		Item::StructuredBuffer_SRV(17), Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(29),
+		Item::Sampler(18), Item::Sampler(19)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)
 		return Error{"the renderer's resources could not be laid out"};
@@ -917,16 +930,16 @@ void SceneRenderer::LeaveRemarksToOthers()
 	m_Parts->Assets.IsQuiet = true;
 }
 
-bool SceneRenderer::Parts::BeginAssets(nvrhi::ICommandList* commands)
+void SceneRenderer::Parts::BeginAssets(nvrhi::ICommandList* commands)
 {
 	if (!Assets.Begin(commands))
-		return false;
+		return;
+	HaveAssetsChanged = true;
 	const std::vector<uint32_t> dropped = Assets.Shaders().TakeDropped();
 	std::erase_if(Pipelines,
 		[&](const auto& pipeline) { return std::ranges::find(dropped, pipeline.first.Shader) != dropped.end(); });
 	SkinSets.clear();
 	Bindings.clear();
-	return true;
 }
 
 void SceneRenderer::DrawNodes(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* target,
@@ -943,6 +956,11 @@ void SceneRenderer::DrawInterfaces(
 	m_Parts->Interface.Gather(layouts, m_Parts->Assets);
 	m_Parts->Assets.End();
 	m_Parts->Interface.Draw(commands, target, m_Parts->Assets, true);
+}
+
+bool SceneRenderer::CanTraceRays() const
+{
+	return m_Parts->Bounces.CanTraceRays();
 }
 
 std::shared_ptr<ViewBuffers> SceneRenderer::MakeBuffers() const
@@ -974,7 +992,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	// --- what there is ---
 
-	const bool haveChanged = parts.BeginAssets(commands);
+	parts.BeginAssets(commands);
+	const bool haveChanged = std::exchange(parts.HaveAssetsChanged, false);
 	parts.Gather(scene, view.Overlay, eye, aspect, haveChanged, isWireframe);
 	const std::vector<DrawItem>& items = parts.Items;
 	const Daylight* day = scene.Air ? &parts.Day.Of(*scene.Air) : nullptr;
@@ -984,6 +1003,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const bool hasInterface = view.Interface && isPicture;
 	if (hasInterface)
 		parts.Interface.Gather({view.Interface, 1}, parts.Assets);
+	if (isPicture)
+		parts.Bounces.Gather(scene, parts.Assets, &buffers, view.BounceSeconds.value_or(view.Seconds), view.Bake);
 	parts.Assets.GetMaterial({}); // So that there is at least one: an empty buffer cannot be bound.
 	parts.Assets.End();
 	buffers.Timer.Begin(commands, "SkyMaps");
@@ -1242,6 +1263,21 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
+	if (isPicture)
+	{
+		BouncedLight::Sky around{&parts.Sky, 0, frame.SkyLight, frame.SkyTurnX, frame.SkyTurnZ};
+		around.Hash =
+			day ? HashBytes(std::as_bytes(std::span(&day->Moment, 1))) : HashOfSky(sky, scene.Background.Color);
+		parts.Bounces.Update(commands, scene, suns, around, parts.Assets, buffers.Timer);
+		frame.ProbeVolumes = parts.Bounces.Volumes();
+		m_Statistics.ProbeVolumes = parts.Bounces.Volumes();
+		m_Statistics.Probes = parts.Bounces.Probes();
+		m_Statistics.ProbeRays = parts.Bounces.RaysSent();
+		m_Statistics.HasUnsettledLight = !parts.Bounces.IsSettled();
+		m_Statistics.HasMotion |= m_Statistics.HasUnsettledLight;
+	}
+	if (view.Bake)
+		return;
 	commands->writeBuffer(parts.Frame, &frame, sizeof(frame));
 
 	std::vector<Shaders::ShadowView> shadowViews;
@@ -1506,25 +1542,26 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		buffers.Timer.End(commands);
 	}
 	const AirVolume& haze = day && buffers.Haze.Left ? buffers.Haze : parts.Air.NoHaze(commands);
-	lightingSet = buffers.Lighting.Get(device, parts.LightingLayout,
-		nvrhi::BindingSetDesc()
-			.addItem(BindingSetItem::StructuredBuffer_SRV(3, parts.Lights.Get()))
-			.addItem(BindingSetItem::StructuredBuffer_SRV(4, parts.Clusters.Get()))
-			.addItem(BindingSetItem::StructuredBuffer_SRV(5, parts.ClusterLights.Get()))
-			.addItem(BindingSetItem::StructuredBuffer_SRV(6, parts.ShadowViews.Get()))
-			.addItem(BindingSetItem::Texture_SRV(7, parts.SunShadows))
-			.addItem(BindingSetItem::Texture_SRV(
-				8, parts.LampShadows, Format::UNKNOWN, nvrhi::AllSubresources, nvrhi::TextureDimension::Texture2DArray))
-			.addItem(BindingSetItem::Texture_SRV(9, buffers.Occlusion))
-			.addItem(BindingSetItem::Texture_SRV(10, parts.Sky.Reflection()))
-			.addItem(BindingSetItem::Texture_SRV(11, parts.Sky.Diffuse()))
-			.addItem(BindingSetItem::Texture_SRV(12, parts.Sky.Table()))
-			.addItem(BindingSetItem::StructuredBuffer_SRV(13, buffers.Exposure))
-			.addItem(BindingSetItem::Texture_SRV(14, parts.Sky.Picture()))
-			.addItem(BindingSetItem::Texture_SRV(15, haze.Light))
-			.addItem(BindingSetItem::Texture_SRV(16, haze.Left))
-			.addItem(BindingSetItem::Sampler(18, parts.Compare))
-			.addItem(BindingSetItem::Sampler(19, parts.Smooth)));
+	nvrhi::BindingSetDesc lighting;
+	lighting.addItem(BindingSetItem::StructuredBuffer_SRV(3, parts.Lights.Get()))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(4, parts.Clusters.Get()))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(5, parts.ClusterLights.Get()))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(6, parts.ShadowViews.Get()))
+		.addItem(BindingSetItem::Texture_SRV(7, parts.SunShadows))
+		.addItem(BindingSetItem::Texture_SRV(
+			8, parts.LampShadows, Format::UNKNOWN, nvrhi::AllSubresources, nvrhi::TextureDimension::Texture2DArray))
+		.addItem(BindingSetItem::Texture_SRV(9, buffers.Occlusion))
+		.addItem(BindingSetItem::Texture_SRV(10, parts.Sky.Reflection()))
+		.addItem(BindingSetItem::Texture_SRV(11, parts.Sky.Diffuse()))
+		.addItem(BindingSetItem::Texture_SRV(12, parts.Sky.Table()))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(13, buffers.Exposure))
+		.addItem(BindingSetItem::Texture_SRV(14, parts.Sky.Picture()))
+		.addItem(BindingSetItem::Texture_SRV(15, haze.Light))
+		.addItem(BindingSetItem::Texture_SRV(16, haze.Left))
+		.addItem(BindingSetItem::Sampler(18, parts.Compare))
+		.addItem(BindingSetItem::Sampler(19, parts.Smooth));
+	parts.Bounces.AddResources(lighting);
+	lightingSet = buffers.Lighting.Get(device, parts.LightingLayout, lighting);
 	buffers.Timer.Begin(commands, "Surfaces");
 	if (!isWireframe)
 	{
@@ -1780,14 +1817,21 @@ Result<Image> SceneRenderer::Picture(const RenderScene& scene, const RenderView&
 	const nvrhi::FramebufferHandle target =
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
 	// How bright a scene is only shows once it was drawn; and how exactly depends on that as well.
+	// Light that bounces between very many probes takes several as well, each short enough for a slow card.
 	const int rounds = scene.Effects.AutoExposure ? 3 : 1;
-	for (int i = 0; i < rounds; i++)
+	constexpr int Most = 1000;
+	for (int i = 0; i < rounds || (m_Statistics.HasUnsettledLight && i < Most); i++)
 	{
 		const nvrhi::CommandListHandle commands = device->createCommandList();
 		commands->open();
 		Render(commands, target, scene, view, *buffers);
 		commands->close();
 		device->executeCommandList(commands);
+		if (i % s_PicturesAhead == s_PicturesAhead - 1)
+		{
+			device->waitForIdle();
+			device->runGarbageCollection();
+		}
 	}
 	Result<Image> image = m_Device.ReadBack(picture);
 	device->runGarbageCollection();

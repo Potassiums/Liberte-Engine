@@ -657,6 +657,18 @@ A mesh that is made and changed in the editor's Modelling Mode. A MeshRenderer w
 |---|---|---|
 | `Content` | table | Changed only as a whole, best by the Mesh commands |
 
+### GlobalIllumination
+
+Light that bounces off walls and floors, in a box around the entity. There it takes the place of the light of the sky, which then only comes in where there is a way for it.
+
+| Field | Type | |
+|---|---|---|
+| `Mode` | "Live" or "Baked" | Live: follows everything that moves, on graphics cards that can trace rays; on others what is Baked is used. Baked: stays as it was baked |
+| `Size` | Vec3, 0.01 to 100000 m | Of the box. It should take in the walls around |
+| `Spacing` | number, 0.05 to 1000 m | Between two places where light is measured. Walls thinner than a fifth of it let light through. A box has at most 16384 such places, and they stand farther apart if it takes that |
+| `Intensity` | number, 0 to 100 | Of light that has bounced. Only 1 is as bright as in reality |
+| `Baked` | BakedLight | GlobalIllumination.Bake makes it |
+
 ### Joint
 
 Holds the Body on this entity, or on the nearest one above it, to another body or to the world. An entity that is held in several places has more of them on entities below it. What counts as 0 is how the two stand when the game begins, so place them as they belong together. In a flat scene it holds in the plane of X and Y.

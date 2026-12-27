@@ -1,5 +1,6 @@
 #pragma once
 // Light that falls on a surface: suns and lamps with their shadows, and what comes from the sky.
+#include "ProbeTypes.hlsli"
 #include "Scene.hlsli"
 #include "Surface.hlsli"
 
@@ -18,8 +19,13 @@ StructuredBuffer<ExposureState> g_Exposure : register(t13, space2);
 TextureCube<float4> g_SkyPicture : register(t14, space2);
 Texture3D<float4> g_AirLight : register(t15, space2); // What the haze before the camera adds,
 Texture3D<float4> g_AirLeft : register(t16, space2);  // and how much comes through it.
+StructuredBuffer<ProbeVolume> g_ProbeVolumes : register(t17, space2); // Light that bounces. The finest first.
+StructuredBuffer<float4> g_ProbePlaces : register(t18, space2);
+Texture2D<float4> g_ProbeLight : register(t19, space2);
+Texture3D<float> g_ProbeSight : register(t29, space2);
 SamplerComparisonState g_ShadowSampler : register(s18, space2);
 SamplerState g_Smooth : register(s19, space2);
+#include "Probes.hlsli"
 
 // 32 points spread evenly over a disk.
 static const float2 DiskPoints[32] = {
@@ -169,13 +175,48 @@ float3 BounceOcclusion(float visible, float3 color)
 	return max(visible, ((visible * a + b) * visible + c) * visible);
 }
 
-float3 LightFromSky(Surface surface, Reflection reflection, float screenOcclusion)
+// Where probes know what light comes from around, that takes the place of the sky's. All with its intensity already.
+void LookAround(Surface surface, float3 position, float3 mirrored, inout float3 irradiance, inout float3 reflected)
+{
+	const float3 sky = irradiance;
+	const float3 skyAhead = g_SkyDiffuse.SampleLevel(g_Smooth, TurnToSky(mirrored), 0).rgb * g_Frame.SkyLight;
+	float3 around = 0, ahead = 0;
+	float left = 1;
+	for (uint i = 0; i < g_Frame.ProbeVolumes && left > 0; i++)
+	{
+		const ProbeVolume volume = g_ProbeVolumes[i];
+		float share;
+		const ProbeLight light =
+			SampleVolume(volume, position, surface.Normal, surface.FlatNormal, mirrored, true, share);
+		if (share <= 0)
+			continue;
+		// What is in it beside the sky has bounced.
+		const float more = volume.Intensity - 1;
+		around += (light.Around.rgb + more * max(light.Around.rgb - light.Around.a * sky, 0)) * share * left;
+		// The sky is mirrored as sharply as ever, as much of it as is seen there, and what else there is only roughly.
+		const float3 bounced = max(light.Mirrored.rgb - light.Mirrored.a * skyAhead, 0) * volume.Intensity;
+		ahead += (light.Mirrored.a * reflected + bounced) * share * left;
+		left *= 1 - share;
+	}
+	irradiance = around + sky * left;
+	reflected = ahead + reflected * left;
+}
+
+float3 LightFromSky(Surface surface, Reflection reflection, float3 position, float screenOcclusion)
 {
 	const float visible = min(surface.Occlusion, screenOcclusion);
-	const float3 irradiance = g_SkyDiffuse.SampleLevel(g_Smooth, TurnToSky(surface.Normal), 0).rgb;
+	float3 irradiance = g_SkyDiffuse.SampleLevel(g_Smooth, TurnToSky(surface.Normal), 0).rgb;
 	const float3 mirrored = reflect(-reflection.ToEye, surface.Normal);
-	const float3 reflected =
+	float3 reflected =
 		g_SkyReflection.SampleLevel(g_Smooth, TurnToSky(mirrored), surface.Roughness * g_Frame.SkyLastMip).rgb;
+	float strength = g_Frame.SkyLight;
+	if (g_Frame.ProbeVolumes > 0)
+	{
+		irradiance *= strength;
+		reflected *= strength;
+		strength = 1;
+		LookAround(surface, position, mirrored, irradiance, reflected);
+	}
 
 	// Fdez-Aguera 2019: what is reflected once, and what is after more bounces between the microfacets.
 	const float3 once = reflection.Specular * reflection.Table.x + reflection.Table.y;
@@ -188,7 +229,7 @@ float3 LightFromSky(Surface surface, Reflection reflection, float screenOcclusio
 	const float hidden = saturate(pow(reflection.NDotV + visible, exp2(-16 * reflection.Alpha - 1)) - 1 + visible);
 	const float horizon = Square(saturate(1 + 1.3 * dot(mirrored, surface.FlatNormal)));
 	return (diffuse * irradiance * BounceOcclusion(visible, surface.Color) + once * reflected * hidden * horizon) *
-		   g_Frame.SkyLight;
+		   strength;
 }
 
 // A surface as it is seen through the air before it. Both kinds of light are multiplied with the exposure already.
@@ -219,7 +260,7 @@ float3 Shade(Surface surface, float3 position, float2 pixel, float screenOcclusi
 	const float3 toEye =
 		g_Frame.IsOrthographic ? -g_Frame.CameraForward : normalize(g_Frame.CameraPosition - position);
 	const Reflection reflection = GetReflection(surface, toEye);
-	float3 light = surface.Emission + LightFromSky(surface, reflection, screenOcclusion);
+	float3 light = surface.Emission + LightFromSky(surface, reflection, position, screenOcclusion);
 
 	for (uint i = 0; i < g_Frame.SunCount; i++)
 	{

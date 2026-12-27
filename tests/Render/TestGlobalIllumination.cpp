@@ -1,0 +1,798 @@
+#include "Engine/Assets/BuiltIn.h"
+#include "Engine/Core/File.h"
+#include "Engine/Render/GlobalIllumination.h"
+#include "Engine/Render/LightBaker.h"
+#include "Render/PathTracer.h"
+#include "Render/ReferenceImage.h"
+#include "Render/Stage.h"
+
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <limits>
+
+using namespace Engine;
+using namespace Tests;
+
+TEST_SUITE_BEGIN("GlobalIllumination");
+
+namespace
+{
+
+// Light that follows what happens needs a card that traces rays. The others show what was baked.
+bool CanFollow(const Stage& stage)
+{
+	if (!stage.Card->Adapter().RayTracing)
+		MESSAGE("not tried: this card traces no rays");
+	return stage.Card->Adapter().RayTracing;
+}
+
+PostEffects Plain() // Only what a surface sends back.
+{
+	PostEffects effects;
+	effects.Tone = Tonemapper::None;
+	effects.Bloom = 0;
+	effects.Occlusion = 0;
+	effects.AntiAliasing = false;
+	return effects;
+}
+
+vec3 LightAt(const Image& image, uint32_t x, uint32_t y)
+{
+	vec3 light;
+	for (int channel = 0; channel < 3; channel++)
+	{
+		const float value = static_cast<float>(image.At(x, y)[channel]) / 255;
+		light[channel] = value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+	}
+	return light;
+}
+
+// Builds what the path tracer looks at out of the engine's own things.
+void Build(Stage& stage, const TracedRoom& room)
+{
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = room.Sky});
+	int number = 0;
+	for (const TracedBox& box : room.Boxes)
+		stage.Put(std::format("Box{}", number++).c_str(), "Cube",
+			{.Color = vec4(box.Color, 1), .Roughness = 1, .Emission = box.Emission}, (box.Min + box.Max) * 0.5f,
+			vec3(0), box.Max - box.Min);
+	for (const TracedLamp& lamp : room.Lamps)
+		stage.Scene->Add<PointLight>(stage.Put("Lamp", lamp.Position),
+			{.Color = lamp.Color, .Intensity = 1, .Range = 1000, .CastsShadows = true, .ShadowSoftness = 0.01f});
+	if (room.Sun != vec3(0))
+	{
+		const Entity sun = stage.Put("Sun", vec3(0));
+		stage.Scene->TryGet<Transform>(sun)->Rotation = LookRotation(-room.ToSun);
+		stage.Scene->Add<DirectionalLight>(sun, {.Color = room.Sun, .Intensity = 1, .CastsShadows = true});
+	}
+}
+
+Entity AddLight(Stage& stage, vec3 center, vec3 size, float spacing = 1)
+{
+	const Entity entity = stage.Put("Light that bounces", center);
+	stage.Scene->Add<GlobalIllumination>(entity, {.Size = size, .Spacing = spacing});
+	return entity;
+}
+
+// Four metres wide and deep and three high, with walls 20 cm thick, one red and one green, and a box on the floor.
+TracedRoom ColouredRoom()
+{
+	const vec3 white(0.75f), red(0.75f, 0.06f, 0.05f), green(0.08f, 0.55f, 0.08f);
+	TracedRoom room;
+	room.Boxes = {
+		{vec3(-2.2f, -0.2f, -2.2f), vec3(2.2f, 0, 2.2f), white},
+		{vec3(-2.2f, 3, -2.2f), vec3(2.2f, 3.2f, 2.2f), white},
+		{vec3(-2.2f, 0, -2.2f), vec3(-2, 3, 2.2f), red},
+		{vec3(2, 0, -2.2f), vec3(2.2f, 3, 2.2f), green},
+		{vec3(-2, 0, -2.2f), vec3(2, 3, -2), white},
+		{vec3(-2, 0, 2), vec3(2, 3, 2.2f), white},
+		{vec3(0.4f, 0, -1.2f), vec3(1.3f, 1.2f, -0.3f), white},
+	};
+	room.Lamps = {{vec3(-0.3f, 2.3f, -0.2f), vec3(2)}};
+	return room;
+}
+
+float Brightest(const Image& image)
+{
+	float brightest = 0;
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+			for (int channel = 0; channel < 3; channel++)
+				brightest = std::max(brightest, LightAt(image, x, y)[channel]);
+	return brightest;
+}
+
+float Average(const Image& image)
+{
+	double sum = 0;
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+			sum += LightAt(image, x, y).y;
+	return static_cast<float>(sum / (double(image.Width) * image.Height));
+}
+
+// On average, as a share of how bright the second one is.
+float Difference(const Image& one, const Image& other)
+{
+	double sum = 0, all = 0;
+	for (uint32_t y = 0; y < one.Height; y++)
+		for (uint32_t x = 0; x < one.Width; x++)
+			for (int channel = 0; channel < 3; channel++)
+			{
+				sum += std::abs(LightAt(one, x, y)[channel] - LightAt(other, x, y)[channel]);
+				all += LightAt(other, x, y)[channel];
+			}
+	return static_cast<float>(sum / all);
+}
+
+// A view that sees one picture after the other, as in a game, and no single one that has to be right at once.
+class Player
+{
+public:
+	Player(Stage& stage, uvec2 size)
+		: m_Stage(stage),
+		  m_Size(size),
+		  m_Buffers(stage.Renderer->MakeBuffers())
+	{
+		nvrhi::IDevice* device = stage.Card->Nvrhi();
+		m_Picture = device->createTexture(nvrhi::TextureDesc()
+				.setWidth(size.x)
+				.setHeight(size.y)
+				.setFormat(nvrhi::Format::RGBA8_UNORM)
+				.setIsRenderTarget(true)
+				.enableAutomaticStateTracking(nvrhi::ResourceStates::RenderTarget));
+		m_Target = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(m_Picture));
+	}
+
+	void Play(int pictures, float seconds = 1.0f / 60)
+	{
+		nvrhi::IDevice* device = m_Stage.Card->Nvrhi();
+		for (int i = 0; i < pictures; i++)
+		{
+			const nvrhi::CommandListHandle commands = device->createCommandList();
+			commands->open();
+			m_Stage.Renderer->Render(commands, m_Target, GatherScene(*m_Stage.Scene, m_Stage.Renderer->Animations()),
+				{.Eye = m_Stage.Eye, .Seconds = seconds, .Dither = false}, *m_Buffers);
+			commands->close();
+			device->executeCommandList(commands);
+			device->waitForIdle();
+			device->runGarbageCollection();
+		}
+	}
+
+	Image Look() const
+	{
+		Result<Image> image = m_Stage.Card->ReadBack(m_Picture);
+		REQUIRE_MESSAGE(image.IsOk(), image.GetError().Describe());
+		return image.Take();
+	}
+
+private:
+	Stage& m_Stage;
+	uvec2 m_Size;
+	std::shared_ptr<ViewBuffers> m_Buffers;
+	nvrhi::TextureHandle m_Picture;
+	nvrhi::FramebufferHandle m_Target;
+};
+
+struct Agreement
+{
+	double Average = 0; // How far the light that bounced is off, as a share of what there is on average.
+	double Worst = 0;
+	double Lean = 0; // How much more of it there is altogether than there should be.
+};
+
+Agreement CompareWithPaths(Stage& stage, const TracedRoom& room, uvec2 size, uint32_t step, uint32_t paths)
+{
+	const Image with = stage.Picture(size);
+	Entity entity = Entity::None;
+	stage.Scene->Each<GlobalIllumination>([&](Entity one, GlobalIllumination&) { entity = one; });
+	const GlobalIllumination light = *stage.Scene->TryGet<GlobalIllumination>(entity);
+	stage.Scene->Remove<GlobalIllumination>(entity);
+	const Image without = stage.Picture(size);
+	stage.Scene->Add<GlobalIllumination>(entity, light);
+
+	std::vector<vec3> directions;
+	std::vector<uvec2> pixels;
+	const float height = std::tan(glm::radians(stage.Eye.Lens.FieldOfView) * 0.5f);
+	const float width = height * static_cast<float>(size.x) / static_cast<float>(size.y);
+	for (uint32_t y = step / 2; y < size.y; y += step)
+		for (uint32_t x = step / 2; x < size.x; x += step)
+		{
+			const vec2 at = (vec2(x, y) + 0.5f) / vec2(size) * 2.0f - 1.0f;
+			directions.push_back(stage.Eye.Rotation * glm::normalize(vec3(at.x * width, -at.y * height, -1)));
+			pixels.push_back({x, y});
+		}
+	const std::vector<TracedLight> traced = TracePaths(room, stage.Eye.Position, directions, paths);
+	double sum = 0, off = 0, worst = 0, more = 0;
+	for (size_t i = 0; i < pixels.size(); i++)
+	{
+		// Without probes everything gets the whole light of the sky, so that is taken away too.
+		const vec3 drawn = LightAt(with, pixels[i].x, pixels[i].y),
+				   straight = LightAt(without, pixels[i].x, pixels[i].y);
+		if (std::max({drawn.x, drawn.y, drawn.z}) >= 1)
+			continue; // Brighter than a picture can be.
+		const vec3 bounced = room.Sky == vec3(0) ? drawn - straight : drawn - traced[i].Straight;
+		for (int channel = 0; channel < 3; channel++)
+		{
+			const double difference = double(bounced[channel]) - double(traced[i].Bounced[channel]);
+			sum += traced[i].Bounced[channel];
+			more += difference;
+			off += std::abs(difference);
+			worst = std::max(worst, std::abs(difference));
+		}
+	}
+	const double average = sum / double(pixels.size() * 3);
+	return {off / sum, worst / average, more / sum};
+}
+
+std::string Describe(const Agreement& agreement)
+{
+	return std::format("off by {:.1f} % on average, {:.1f} % at worst, {:+.1f} % altogether", agreement.Average * 100,
+		agreement.Worst * 100, agreement.Lean * 100);
+}
+
+// A material that the stage has put into the folder gets another colour.
+void Paint(Stage& stage, const char* name, vec4 color)
+{
+	const AssetId id = stage.Scene->TryGet<MeshRenderer>(stage.Find(name))->Materials[0];
+	AnyValue values = stage.Assets.ReadValues(id).Take();
+	static_cast<Material*>(values.Data())->Color = color;
+	REQUIRE(stage.Assets.WriteValues(id, values).IsOk());
+}
+
+// The light of all boxes from nothing, as if the scene had never been seen before.
+Image Anew(Stage& stage, uvec2 size)
+{
+	std::vector<std::pair<Entity, GlobalIllumination>> boxes;
+	stage.Scene->Each<GlobalIllumination>(
+		[&](Entity entity, const GlobalIllumination& box) { boxes.push_back({entity, box}); });
+	for (const auto& [entity, box] : boxes)
+		stage.Scene->TryGet<GlobalIllumination>(entity)->Size *= 0.5f;
+	stage.Picture(size);
+	for (const auto& [entity, box] : boxes)
+		*stage.Scene->TryGet<GlobalIllumination>(entity) = box;
+	return stage.Picture(size);
+}
+
+} // namespace
+
+TEST_CASE("A room with coloured walls agrees with paths of light that were followed one by one")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	const TracedRoom room = ColouredRoom();
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Agreement agreement = CompareWithPaths(stage, room, {320, 200}, 20, 1000);
+	MESSAGE(Describe(agreement));
+	CHECK_LT(agreement.Average, 0.1);
+	CHECK_EQ(stage.Errors(), 0);
+	CHECK_EQ(CheckAgainstReference("ColouredRoom", stage.Picture()), "");
+
+	// However the probes stand: in a box that is turned against the room, and higher along one side than along another.
+	const Entity light = stage.Find("Light that bounces");
+	stage.Scene->TryGet<Transform>(light)->Rotation = FromEulerDegrees({10, 30, 5});
+	stage.Scene->TryGet<GlobalIllumination>(light)->Size = vec3(7.4f, 5, 7.4f);
+	const Agreement turned = CompareWithPaths(stage, room, {320, 200}, 20, 1000);
+	MESSAGE("turned: " << Describe(turned));
+	CHECK_LT(turned.Average, 0.12);
+
+	// And of twice the brightness there is twice as much, on top of what comes straight from the lamp.
+	GlobalIllumination& box = *stage.Scene->TryGet<GlobalIllumination>(light);
+	const float once = Average(stage.Picture({160, 100}));
+	box.Intensity = 0;
+	const float none = Average(stage.Picture({160, 100}));
+	box.Intensity = 0.5f;
+	CHECK_EQ(Average(stage.Picture({160, 100})) - none, doctest::Approx((once - none) / 2).epsilon(0.02));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Sky and sun come into a room through its window, and only there")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	TracedRoom room = ColouredRoom();
+	room.Lamps.clear();
+	TracedBox& wall = room.Boxes[3]; // The green one, with a hole in it.
+	const vec3 green = wall.Color;
+	wall = {vec3(2, 0, -2.2f), vec3(2.2f, 0.8f, 2.2f), green};
+	room.Boxes.push_back({vec3(2, 2.2f, -2.2f), vec3(2.2f, 3, 2.2f), green});
+	room.Boxes.push_back({vec3(2, 0.8f, -2.2f), vec3(2.2f, 2.2f, -0.8f), green});
+	room.Boxes.push_back({vec3(2, 0.8f, 0.8f), vec3(2.2f, 2.2f, 2.2f), green});
+	room.Sky = vec3(0.5f, 0.7f, 1);
+	room.Sun = vec3(4, 3.5f, 3);
+	room.ToSun = glm::normalize(vec3(1, 0.7f, 0.1f));
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f), 0.5f);
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(-0.6f, 1.3f, -2), 75);
+	const Agreement agreement = CompareWithPaths(stage, room, {320, 200}, 20, 2000);
+	MESSAGE(Describe(agreement));
+	CHECK_LT(agreement.Average, 0.15);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light goes on bouncing between walls that glow as long as it does in reality")
+{
+	// All walls are alike, so each place sees the same everywhere: what glows, and the share that comes back of that
+	// sum.
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	TracedRoom room = ColouredRoom();
+	room.Lamps.clear();
+	room.Boxes.pop_back();
+	for (TracedBox& box : room.Boxes)
+	{
+		box.Color = vec3(0.5f);
+		box.Emission = vec3(0.2f);
+	}
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Agreement agreement = CompareWithPaths(stage, room, {320, 200}, 20, 200);
+	MESSAGE(Describe(agreement));
+	CHECK_LT(agreement.Average, 0.05);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light bounces the same by night as under a sun, once the exposure is right for it")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	PointLight& lamp = *stage.Scene->TryGet<PointLight>(stage.Find("Lamp"));
+	PostEffects& effects = *stage.Scene->TryGet<PostEffects>(stage.Find("Effects"));
+	const Image before = stage.Picture({160, 100});
+	const float intensity = lamp.Intensity;
+	for (const float stops : {-15.0f, 16.0f}) // Some thousandths of a lux, and some hundred thousand.
+	{
+		CAPTURE(stops);
+		lamp.Intensity = intensity * std::exp2(stops);
+		effects.Exposure = -stops;
+		CHECK_LT(Difference(stage.Picture({160, 100}), before), 0.01f);
+	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("In a closed white room light comes to rest only when all of it is there")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	TracedRoom room = ColouredRoom();
+	for (TracedBox& box : room.Boxes)
+		box.Color = vec3(1);
+	room.Lamps[0].Color = vec3(0.05f);
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Image atOnce = stage.Picture({160, 100});
+	CHECK_LT(Brightest(atOnce), 1);
+	PointLight& lamp = *stage.Scene->TryGet<PointLight>(stage.Find("Lamp"));
+	Player player(stage, {160, 100});
+	lamp.Intensity = 0;
+	player.Play(200);
+	const float dark = Average(player.Look());
+	lamp.Intensity = 1;
+	player.Play(200); // Until it rests.
+	CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+	const float once = Average(player.Look());
+	for (int i = 0; i < 4; i++) // It would go on getting brighter if there were still something missing.
+	{
+		lamp.Range += 1;
+		player.Play(200);
+	}
+	const float finally = Average(player.Look());
+	CHECK_GT(finally, dark * 1.2f);
+	CHECK_EQ(once, doctest::Approx(finally).epsilon(0.03));
+	CHECK_EQ(Average(atOnce), doctest::Approx(finally).epsilon(0.03));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("No light leaks through a wall that is 20 cm thick")
+{
+	// A closed room in the brightest sun, and beside it another one with a lamp in it, turned and moved in all ways
+	// against the probes. Whatever is seen in the dark one has come through a wall.
+	for (const float degrees : {0.0f, 30.0f, 45.0f})
+		for (const float moved : {0.0f, 0.23f, 0.5f, 0.71f})
+		{
+			CAPTURE(degrees);
+			CAPTURE(moved);
+			Stage stage;
+			if (!CanFollow(stage))
+				return;
+			TracedRoom room;
+			const vec3 white(0.9f);
+			room.Boxes = {
+				{vec3(-2.2f, -0.2f, -2.2f), vec3(6.4f, 0, 2.2f), white},
+				{vec3(-2.2f, 3, -2.2f), vec3(6.4f, 3.2f, 2.2f), white},
+				{vec3(-2.2f, 0, -2.2f), vec3(-2, 3, 2.2f), white},
+				{vec3(2, 0, -2), vec3(2.2f, 3, 2), white},
+				{vec3(6.2f, 0, -2.2f), vec3(6.4f, 3, 2.2f), white},
+				{vec3(-2, 0, -2.2f), vec3(6.2f, 3, -2), white},
+				{vec3(-2, 0, 2), vec3(6.2f, 3, 2.2f), white},
+			};
+			room.Lamps = {{vec3(4.2f, 1.5f, 0), vec3(1000)}};
+			room.Sky = vec3(100);
+			room.Sun = vec3(1000);
+			room.ToSun = glm::normalize(vec3(-0.6f, 1, 0.4f));
+			Build(stage, room);
+			const Entity light = AddLight(stage, vec3(2 + moved, 1.5f + moved * 0.6f, moved * 0.8f), vec3(13, 9, 11));
+			stage.Scene->TryGet<Transform>(light)->Rotation = FromEulerDegrees({0, degrees, degrees * 0.5f});
+			stage.Look(vec3(-1.5f, 1.6f, 1.5f), vec3(2, 1.4f, -2), 90);
+			CHECK_EQ(Brightest(stage.Picture({160, 100})), 0);
+			stage.Look(vec3(1.5f, 0.4f, -1.5f), vec3(-2, 1.8f, 2), 90);
+			CHECK_EQ(Brightest(stage.Picture({160, 100})), 0);
+			CHECK_EQ(stage.Errors(), 0);
+			// And that it is dark there is not because nothing is computed at all.
+			stage.Look(vec3(3, 1.6f, 1.5f), vec3(6, 1.4f, -2), 90);
+			CHECK_GT(Average(stage.Picture({160, 100})), 0.9f);
+		}
+}
+
+TEST_CASE("Light that bounces has followed a lamp within half a second")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	Transform& lamp = *stage.Scene->TryGet<Transform>(stage.Find("Lamp"));
+	lamp.Position = vec3(-1.4f, 0.6f, -1);
+	Player player(stage, {160, 100});
+	player.Play(60);
+	const Image before = player.Look();
+	CHECK_LT(Difference(before, stage.Picture({160, 100})), 0.02f);
+
+	lamp.Position = vec3(1.5f, 2.4f, 1);
+	const Image right = stage.Picture({160, 100});
+	CHECK_GT(Difference(before, right), 0.2f); // Else there would be nothing to follow.
+	lamp.Position = vec3(-1.4f, 0.6f, -1);
+	player.Play(60);
+	lamp.Position = vec3(1.5f, 2.4f, 1);
+	player.Play(30);
+	CHECK_LT(Difference(player.Look(), right), 0.03f);
+
+	// Then the light comes to rest, and costs nothing more.
+	player.Play(200);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+	CHECK_FALSE(stage.Renderer->Statistics().HasMotion);
+	CHECK_LT(Difference(player.Look(), right), 0.02f);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light finds its way through a door as soon as it opens, and stays out once it is shut")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	TracedRoom room = ColouredRoom();
+	room.Boxes.pop_back();
+	room.Boxes.push_back({vec3(-0.1f, 0, -2), vec3(0.1f, 3, 2), vec3(0.75f)});
+	room.Lamps[0].Position = vec3(-1, 1.6f, 0);
+	Build(stage, room);
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f), 0.5f);
+	stage.Look(vec3(0.4f, 1.6f, 1.8f), vec3(2, 1.3f, -2), 75);
+	const Image shut = stage.Picture({160, 100});
+	CHECK_EQ(Brightest(shut), 0);
+	Transform& door = *stage.Scene->TryGet<Transform>(stage.Find("Box6"));
+	const vec3 place = door.Position;
+	door.Position.y = 2.9f; // Up through the ceiling, but for a rest.
+	const Image open = stage.Picture({160, 100});
+	CHECK_GT(Average(open), 0.02f);
+	CHECK_EQ(Compare(open, Anew(stage, {160, 100}), 0).Greatest, 0);
+
+	door.Position = place;
+	Player player(stage, {160, 100});
+	player.Play(60);
+	door.Position.y = 2.9f;
+	player.Play(30);
+	CHECK_LT(Difference(player.Look(), open), 0.05f);
+	door.Position = place;
+	player.Play(30);
+	CHECK_LT(Average(player.Look()), 0.01f * Average(open));
+	// What was moved to and fro leaves nothing behind.
+	CHECK_EQ(Compare(stage.Picture({160, 100}), shut, 0).Greatest, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Light of lamps does not come through what has two sides, whichever of them faces the lamp")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	stage.Scene->TryGet<Transform>(stage.Find("Lamp"))->Position = vec3(-1.6f, 1.5f, 0);
+	stage.Scene->Destroy(stage.Find("Box6"));
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f), 0.5f);
+	stage.Look(vec3(-0.6f, 1.6f, 1.9f), vec3(2, 1.3f, -1.5f), 75);
+	const float without = Average(stage.Picture({160, 100}));
+	for (const float degrees : {90.0f, -90.0f})
+	{
+		const std::string name = std::format("Curtain {}", degrees);
+		const Entity curtain =
+			stage.Put(name.c_str(), "Plane", {.IsTwoSided = true, .Color = vec4(0.5f, 0.5f, 0.5f, 1)},
+				vec3(-1.05f, 1.5f, 0), vec3(0, 0, degrees), vec3(3.4f, 1, 4.4f));
+		CHECK_LT(Average(stage.Picture({160, 100})), 0.05f * without);
+		stage.Scene->Destroy(curtain);
+	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Another colour shows in the light that bounces, whatever was drawn in between")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const uvec2 size(160, 100);
+	const std::unique_ptr<World> copy = stage.Scene->Copy();
+	const auto drawCopy = [&]
+	{ return stage.Renderer->Picture(GatherScene(*copy, stage.Renderer->Animations()), stage.Eye, size).Take(); };
+	const Image before = stage.Picture(size);
+	CHECK_EQ(Compare(before, drawCopy(), 0).Greatest, 0);
+
+	Paint(stage, "Box2", vec4(0.1f, 0.2f, 0.9f, 1));
+	stage.Picture(size, RenderShow::Normals); // Hears of it first, and has no use for it.
+	const Image after = stage.Picture(size);
+	CHECK_GT(Difference(after, before), 0.05f);
+	CHECK_EQ(Compare(after, drawCopy(), 0).Greatest, 0); // Another scene with the same material.
+	CHECK_EQ(Compare(after, Anew(stage, size), 0).Greatest, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Things without a place or a thickness are no trouble for light that bounces")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	const Entity light = AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const uvec2 size(160, 100);
+	const Image before = stage.Picture(size);
+	const float none = std::numeric_limits<float>::quiet_NaN(), endless = std::numeric_limits<float>::infinity();
+	stage.Put("Flat", "Cube", {}, vec3(0, -3, 0), vec3(0), vec3(1, 0, 1));
+	stage.Put("Nowhere", "Cube", {}, vec3(none));
+	stage.Put("Far", "Cube", {}, vec3(endless, 0, 0));
+	stage.Put("Large", "Cube", {}, vec3(0, -3, 0), vec3(0), vec3(1e30f));
+	stage.Scene->Add<GlobalIllumination>(stage.Put("Box nowhere", vec3(0, none, 0)), {});
+	stage.Scene->Add<GlobalIllumination>(stage.Put("Endless box", vec3(0), vec3(0), vec3(1e20f)), {});
+	CHECK_LT(Difference(stage.Picture(size), before), 1e-3f);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 1);
+	stage.Scene->Destroy(light);
+	stage.Picture(size);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("White things in white surroundings cannot be seen where light bounces either")
+{
+	// The sky must not count twice, neither in what falls on things nor in what they mirror.
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.SetSky({.Color = vec3(0.5f)});
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	for (const float metalness : {0.0f, 1.0f})
+		for (const float roughness : {0.1f, 0.5f, 1.0f})
+		{
+			const std::string name = std::format("Ball {} {}", metalness, roughness);
+			stage.Put(name.c_str(), "Sphere", {.Color = vec4(1), .Metalness = metalness, .Roughness = roughness},
+				vec3(roughness * 3 - 1.5f, metalness * 1.4f, 0));
+		}
+	AddLight(stage, vec3(0, 0.7f, 0), vec3(5, 4, 3));
+	stage.Look(vec3(0, 0.7f, 5), vec3(0, 0.7f, 0));
+	const Image image = stage.Picture({200, 120});
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+			REQUIRE_EQ(LightAt(image, x, y).y, doctest::Approx(0.5).epsilon(0.06));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("What stands at the side of a box and looks out of it is as bright as without the box")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0.6f)});
+	stage.Look(vec3(5, 4, 6), vec3(0), 40);
+	// A room that is open in front and above, seen from outside, and a box that ends just where it does.
+	const Material white{.Color = vec4(0.75f, 0.75f, 0.75f, 1), .Roughness = 1};
+	stage.Put("Floor", "Cube", white, vec3(0, -1.1f, 0), vec3(0), vec3(4, 0.2f, 4));
+	stage.Put("Left", "Cube", white, vec3(-1.9f, 0.1f, 0), vec3(0), vec3(0.2f, 2.2f, 4));
+	stage.Put("Right", "Cube", white, vec3(1.9f, 0.1f, 0), vec3(0), vec3(0.2f, 2.2f, 4));
+	const Image before = stage.Picture({320, 200});
+	AddLight(stage, vec3(0, 0, 0), vec3(4, 2.4f, 4));
+	const Image after = stage.Picture({320, 200});
+	const auto lightOf = [&](const Image& image, vec3 place)
+	{
+		const vec3 seen = glm::inverse(stage.Eye.Rotation) * (place - stage.Eye.Position);
+		const float scale = 100 / (-seen.z * std::tan(glm::radians(stage.Eye.Lens.FieldOfView) / 2));
+		return LightAt(image, uint32_t(160 + seen.x * scale), uint32_t(100 - seen.y * scale)).y;
+	};
+	for (const vec3 place : {vec3(2, 0.2f, 0.5f), vec3(2, 0.2f, 1.7f), vec3(1.9f, 1.2f, 0), vec3(1.9f, 0.2f, 2),
+			 vec3(-1.9f, 0.2f, 2), vec3(0, -1.1f, 2)})
+		CHECK_MESSAGE(lightOf(after, place) == doctest::Approx(lightOf(before, place)).epsilon(0.03),
+			std::format("at {}, {}, {}", place.x, place.y, place.z));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Where light bounces, too, a scene gives the same picture every time")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	const Entity light = AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Image first = stage.Picture({160, 100});
+	CHECK_EQ(Compare(first, stage.Picture({160, 100}), 0).Greatest, 0);
+	Transform& lamp = *stage.Scene->TryGet<Transform>(stage.Find("Lamp"));
+	const vec3 place = lamp.Position;
+	lamp.Position = vec3(1, 1, 1);
+	Player player(stage, {160, 100});
+	player.Play(3);
+	CHECK_GT(Compare(first, stage.Picture({160, 100}), 0).Greatest, 0);
+	lamp.Position = place;
+	CHECK_EQ(Compare(first, stage.Picture({160, 100}), 0).Greatest, 0);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 1);
+	stage.Scene->Destroy(light);
+	stage.Picture({160, 100});
+	CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+namespace
+{
+
+AssetId Bake(Stage& stage, Entity entity, const std::string& name)
+{
+	Result<std::unique_ptr<LightBaker>> baker =
+		LightBaker::Begin(*stage.Card, *stage.Renderer, *stage.Scene, stage.Scene->IdOf(entity));
+	REQUIRE_MESSAGE(baker.IsOk(), baker.GetError().Describe());
+	float share = 0;
+	for (int steps = 0;; steps++)
+	{
+		REQUIRE_LT(steps, 100000);
+		const Result<bool> isDone = (*baker)->Step();
+		REQUIRE_MESSAGE(isDone.IsOk(), isDone.GetError().Describe());
+		CHECK_GE((*baker)->Share(), share);
+		share = (*baker)->Share();
+		if (*isDone)
+			break;
+		stage.Card->Nvrhi()->waitForIdle();
+	}
+	CHECK_EQ(share, 1);
+	const Result<void> written = WriteFile(stage.Assets.Folder() / name, WriteBakedLight((*baker)->Take()));
+	REQUIRE_MESSAGE(written.IsOk(), written.GetError().Describe());
+	CHECK(stage.Assets.Refresh().empty());
+	return stage.Id(name);
+}
+
+} // namespace
+
+TEST_CASE("Baked light looks as the live one does, also on a card that traces no rays")
+{
+	TemporaryFolder folder;
+	Image live, baked;
+	std::vector<std::byte> file;
+	const auto look = [](Stage& stage) { stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75); };
+	{
+		Stage stage;
+		if (!CanFollow(stage))
+			return;
+		Build(stage, ColouredRoom());
+		const Entity entity = AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+		look(stage);
+		live = stage.Picture({160, 100});
+		GlobalIllumination& light = *stage.Scene->TryGet<GlobalIllumination>(entity);
+		light.Baked = Bake(stage, entity, "Room.bakedlight");
+		file = ReadFile(stage.Assets.Folder() / "Room.bakedlight").Take();
+		CHECK_EQ(Compare(live, stage.Picture({160, 100}), 0).Greatest, 0); // It is still live.
+		light.Mode = LightBounce::Baked;
+		baked = stage.Picture({160, 100});
+		CHECK_LT(Difference(baked, live), 0.02f);
+		CHECK_EQ(stage.Renderer->Statistics().ProbeVolumes, 1);
+		CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+
+		// The whole room somewhere else, and turned: the light goes along.
+		const quat turn = FromEulerDegrees({20, 70, 10});
+		const vec3 away(30, -5, 12);
+		stage.Scene->Each<Transform>(
+			[&](Entity, Transform& at)
+			{
+				at.Position = turn * at.Position + away;
+				at.Rotation = turn * at.Rotation;
+			});
+		stage.Eye.Position = turn * stage.Eye.Position + away;
+		stage.Eye.Rotation = turn * stage.Eye.Rotation;
+		CHECK_LT(Difference(stage.Picture({160, 100}), baked), 0.02f);
+
+		// It stays as it was baked, whatever happens in the room.
+		stage.Scene->TryGet<PointLight>(stage.Find("Lamp"))->Intensity = 0;
+		CHECK_GT(Average(stage.Picture({160, 100})), 0.1f * Average(live));
+		light.Mode = LightBounce::Live;
+		CHECK_EQ(Brightest(stage.Picture({160, 100})), 0);
+		CHECK_EQ(stage.Errors(), 0);
+	}
+
+	Stage other({}, true, false);
+	CHECK_FALSE(other.Renderer->CanTraceRays());
+	Build(other, ColouredRoom());
+	const Entity entity = AddLight(other, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	look(other);
+	const Image without = other.Picture({160, 100});
+	CHECK_EQ(other.Renderer->Statistics().ProbeVolumes, 0);
+	CHECK_GT(Difference(without, live), 0.2f);
+	REQUIRE(WriteFile(other.Assets.Folder() / "Room.bakedlight", file).IsOk());
+	CHECK(other.Assets.Refresh().empty());
+	other.Scene->TryGet<GlobalIllumination>(entity)->Baked = other.Id("Room.bakedlight");
+	CHECK_EQ(Compare(other.Picture({160, 100}), baked, 0).Greatest, 0);
+
+	const Result<std::unique_ptr<LightBaker>> baker =
+		LightBaker::Begin(*other.Card, *other.Renderer, *other.Scene, other.Scene->IdOf(entity));
+	REQUIRE_FALSE(baker.IsOk());
+	CHECK_NE(baker.GetError().Message.find("traces rays"), std::string::npos);
+	CHECK_EQ(other.Errors(), 0);
+}
+
+TEST_CASE("Light in a very large box is computed in several goes, and baked beside a box that is baked already")
+{
+	Stage stage;
+	if (!CanFollow(stage))
+		return;
+	Build(stage, ColouredRoom());
+	const Entity small = AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
+	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
+	const Image live = stage.Picture({160, 100});
+	GlobalIllumination& light = *stage.Scene->TryGet<GlobalIllumination>(small);
+	light.Baked = Bake(stage, small, "Small.bakedlight");
+	light.Mode = LightBounce::Baked;
+	const Entity large = AddLight(stage, vec3(0, 1.5f, 0), vec3(30), 1.1f);
+	const Image both = stage.Picture({160, 100});
+	CHECK_FALSE(stage.Renderer->Statistics().HasUnsettledLight);
+	CHECK_GT(stage.Renderer->Statistics().Probes, 10000); // More than one picture computes from nothing.
+	CHECK_LT(Difference(both, live), 0.02f);              // The finer box has the say.
+	// The large one by itself, which is a little coarser.
+	stage.Scene->Remove<GlobalIllumination>(small);
+	const Image alone = stage.Picture({160, 100});
+	CHECK_FALSE(stage.Renderer->Statistics().HasUnsettledLight);
+	CHECK_LT(Difference(alone, live), 0.12f);
+	// In a game that begins it is there after a moment, too, though not all of it was computed at once.
+	Player player(stage, {160, 100});
+	stage.Scene->TryGet<GlobalIllumination>(large)->Size = vec3(29);
+	player.Play(40);
+	CHECK_LT(Difference(player.Look(), alone), 0.12f);
+	stage.Scene->Add<GlobalIllumination>(
+		small, {.Mode = LightBounce::Baked, .Size = vec3(4.4f, 3.4f, 4.4f), .Baked = stage.Id("Small.bakedlight")});
+	stage.Scene->TryGet<GlobalIllumination>(large)->Size = vec3(8);
+	const AssetId baked = Bake(stage, large, "Large.bakedlight");
+	const Result<std::shared_ptr<const BakedLight>> read = stage.Assets.Load<BakedLight>(baked);
+	REQUIRE(read.IsOk());
+	CHECK_EQ((*read)->Count, uvec3(8));
+	GlobalIllumination& around = *stage.Scene->TryGet<GlobalIllumination>(large);
+	around.Baked = baked;
+	around.Mode = LightBounce::Baked;
+	CHECK_LT(Difference(stage.Picture({160, 100}), live), 0.02f);
+	stage.Scene->Remove<GlobalIllumination>(small);
+	CHECK_LT(Difference(stage.Picture({160, 100}), live), 0.12f);
+	CHECK_EQ(stage.Renderer->Statistics().ProbeRays, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_SUITE_END();

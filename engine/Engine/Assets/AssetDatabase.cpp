@@ -11,6 +11,7 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Interface/Font.h"
 #include "Engine/Particles/ParticleEffect.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Script/Script.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/World/Prefab.h"
@@ -96,6 +97,7 @@ AssetDatabase::AssetDatabase()
 	AddImporter(MakeScriptImporter());
 	AddImporter(MakePrefabImporter());
 	AddImporter(MakeParticleEffectImporter());
+	AddImporter(MakeBakedLightImporter());
 	ListBuiltIn();
 }
 

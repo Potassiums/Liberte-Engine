@@ -179,6 +179,7 @@ elseif(EXISTS ${CMAKE_SOURCE_DIR}/.deps/validation/install/share/vulkan/explicit
 	set(renderEnvironment "ENVIRONMENT;VK_ADD_LAYER_PATH=${CMAKE_SOURCE_DIR}/.deps/validation/install/share/vulkan/explicit_layer.d")
 endif()
 AddSuite(RenderTests Render LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests GlobalIllumination LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Shaders LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests ShaderChanges LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Scenes LABELS gpu ${renderEnvironment})

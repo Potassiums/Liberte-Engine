@@ -5,6 +5,7 @@
 #include "Engine/Math/Bounds.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Entity.h"
@@ -81,13 +82,22 @@ struct RenderLight
 	float ShadowDistance = 0;
 };
 
+struct RenderBounces // A box in which light bounces.
+{
+	EntityId Id;
+	mat4 WorldFromLocal{1.0f};
+	const GlobalIllumination* Component = nullptr; // In the world, as above.
+};
+
 struct RenderScene
 {
+	uint64_t World = 0; // Its number: what light has done there is kept from picture to picture.
 	std::vector<RenderThing> Things;
 	std::vector<RenderFlat> Flats;          // In their order in the outliner, as the things.
 	std::vector<RenderParticles> Particles; // The same.
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
+	std::vector<RenderBounces> Bounces;
 	Sky Background;
 	// In place of the background's Texture: one that is no asset, for a picture that belongs to no scene.
 	std::shared_ptr<const Texture> Surroundings;

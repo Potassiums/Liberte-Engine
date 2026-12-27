@@ -38,7 +38,9 @@ TEST_CASE("A room with everything there is")
 	stage.Start();
 	stage.Step(50);
 	stage.ExpectNoProblems();
-	CHECK_EQ(Tests::CheckAgainstReference("ProjectFeatures", PictureOf(stage)), "");
+	const Image picture = PictureOf(stage);
+	if ((*stage.Editor->Card())->Adapter().RayTracing) // Else no light bounces in it.
+		CHECK_EQ(Tests::CheckAgainstReference("ProjectFeatures", picture), "");
 }
 
 TEST_SUITE_END();

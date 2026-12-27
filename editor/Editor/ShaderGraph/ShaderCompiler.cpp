@@ -23,6 +23,8 @@
 #include <Embedded/GraphParts.h>
 #include <Embedded/Lighting.h>
 #include <Embedded/NodePicture.h>
+#include <Embedded/ProbeTypes.h>
+#include <Embedded/Probes.h>
 #include <Embedded/Scene.h>
 #include <Embedded/SharedTypes.h>
 #include <Embedded/ShownSurface.h>
@@ -103,6 +105,8 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"SharedTypes.hlsli", Embedded::s_SharedTypes},
 		{"Scene.hlsli", Embedded::s_Scene},
 		{"Surface.hlsli", Embedded::s_Surface},
+		{"ProbeTypes.hlsli", Embedded::s_ProbeTypes},
+		{"Probes.hlsli", Embedded::s_Probes},
 		{"Lighting.hlsli", Embedded::s_Lighting},
 		{"ShownSurface.hlsli", Embedded::s_ShownSurface},
 		{"Graph.hlsli", Embedded::s_GraphParts},

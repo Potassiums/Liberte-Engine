@@ -25,7 +25,9 @@ nvrhi::ShaderHandle MakeShader(nvrhi::IDevice* device, nvrhi::ShaderType stage, 
 class ComputePass
 {
 public:
-	Result<void> Create(nvrhi::IDevice* device, const ShaderCode& code);
+	// `textures`: it reads textures by their places in a table, that it is given whenever it runs.
+	Result<void> Create(nvrhi::IDevice* device, const ShaderCode& code, nvrhi::IBindingLayout* textures = nullptr);
+	void UseTextures(nvrhi::IDescriptorTable* table) { m_Table = table; }
 	nvrhi::BindingSetHandle Bind(const nvrhi::BindingSetDesc& resources);
 	void Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resources, uint32_t groupsX, uint32_t groupsY = 1,
 		uint32_t groupsZ = 1) const
@@ -45,7 +47,8 @@ private:
 
 	nvrhi::IDevice* m_Device = nullptr;
 	nvrhi::ShaderHandle m_Shader;
-	nvrhi::BindingLayoutHandle m_Layout;
+	nvrhi::BindingLayoutHandle m_Layout, m_TextureLayout;
+	nvrhi::DescriptorTableHandle m_Table;
 	nvrhi::ComputePipelineHandle m_Pipeline;
 };
 
