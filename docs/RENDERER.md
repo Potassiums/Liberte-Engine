@@ -11,6 +11,7 @@ one for each viewport.
 |---|---|---|---|
 | 1 | Assets | `RenderAssets` | Takes meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded is checkered in magenta and said once in the log |
 | 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky is another one: a cube, six blurred ones for rough reflections, one for matt surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
+| 2a | Light that bounces | `BouncedLight`, `Probe….hlsl` | Only with a `GlobalIllumination`: builds the scene for rays and measures the light around each probe (`GLOBAL_ILLUMINATION.md`). Step 7 looks it up |
 | 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
 | 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colours each pixel once |
@@ -59,6 +60,8 @@ these by hand and compares.
   on a card without them the log warns, and parts of these shadows are missing.
 - The sky lights by its picture (`.hdr`, twice as wide as high) or by one colour. Its middle is ahead, along -Z.
 - An `Atmosphere` takes the place of that sky and of all suns.
+- In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one not
+  a single number is computed in another way.
 
 ## Limits
 
@@ -72,7 +75,7 @@ these by hand and compares.
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
 Not there: decals, depth of field, motion blur, reflections of what is in the scene. Haze comes only with an atmosphere.
-Global illumination is milestone 9, ray tracing 10 (`DECISIONS.md`, 12).
+Ray-traced shadows and reflections are milestone 10 (`DECISIONS.md`, 12). `RayScene` is there for them.
 
 ## Tests
 
@@ -84,7 +87,8 @@ Global illumination is milestone 9, ray tracing 10 (`DECISIONS.md`, 12).
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
 
-Characters, the atmosphere, sprites and particles have their own (`ANIMATION.md`, `ATMOSPHERE.md`, `2D.md`, `PARTICLES.md`).
+Characters, the atmosphere, light that bounces, sprites and particles have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
+`GLOBAL_ILLUMINATION.md`, `2D.md`, `PARTICLES.md`).
 
 `tests/Assets/Showcase` has every feature of a glTF material and light once. `tools/MakeShowcase.py` makes it.
 
@@ -106,6 +110,7 @@ It draws 1920 x 1080 while the camera moves. On 23 December 2026, on a GeForce R
 | With 20,000 boxes more | 11,393 | 7.7 ms | 11.8 ms | 7.6 ms | 2.3 ms |
 
 60 pictures a second leave 16.7 ms for each. While other programs kept the processor busy, the last scene took 9 to 10 ms.
+What light that bounces costs is in `GLOBAL_ILLUMINATION.md`.
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 

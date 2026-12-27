@@ -1,5 +1,6 @@
 // How long pictures take. Skipped by the tests, because a busy computer says nothing about it; docs/RENDERER.md says
 // how to run it, and what came out.
+#include "Editor/ProjectFixture.h"
 #include "Editor/ShaderGraph/ShaderMaker.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
@@ -53,7 +54,7 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	std::vector<std::pair<std::string, std::vector<float>>> passes;
 	const RenderCamera start = stage.Eye;
 	RenderScene scene;
-	constexpr int Warmup = 60, Count = 600;
+	constexpr int Warmup = 240, Count = 600; // First light that bounces comes to rest.
 	Clock::time_point last = Clock::now();
 	for (int i = 0; i < Warmup + Count; i++)
 	{
@@ -172,6 +173,61 @@ TEST_CASE("How long light that bounces takes at 1920 x 1080" * doctest::skip())
 	stage.Scene->Add<GlobalIllumination>(box, {.Size = vec3(120, 6, 120)});
 	Measure(stage, "A hundred of them in one box, with the lamp and the crates", size, moveAll);
 	Measure(stage, "The same at rest", size);
+}
+
+TEST_CASE("How long the project with everything there is takes at 1920 x 1080" * doctest::skip())
+{
+	using Clock = std::chrono::steady_clock;
+	Editor::ProjectFixture stage("Features");
+	stage.Start();
+	stage.Step(60);
+	SceneRenderer& renderer = **stage.Editor->Renderer();
+	stage.Editor->Shaders().Finish();
+	nvrhi::IDevice* device = (*stage.Editor->Card())->Nvrhi();
+	MESSAGE((*stage.Editor->Card())->Adapter().Name);
+	const nvrhi::TextureHandle picture = device->createTexture(nvrhi::TextureDesc()
+			.setWidth(1920)
+			.setHeight(1080)
+			.setFormat(nvrhi::Format::RGBA8_UNORM)
+			.setIsRenderTarget(true)
+			.enableAutomaticStateTracking(nvrhi::ResourceStates::RenderTarget));
+	const nvrhi::FramebufferHandle target =
+		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
+	const std::shared_ptr<ViewBuffers> buffers = renderer.MakeBuffers();
+	RenderScene scene;
+	std::vector<float> frames, onCard, bouncing;
+	for (int i = 0; i < 600; i++)
+	{
+		const Clock::time_point begin = Clock::now();
+		stage.Step(1);
+		const World& world = stage.Editor->Shown();
+		GatherScene(world, renderer.Animations(), scene);
+		const RenderCamera eye = CameraOf(world, FindCamera(world), renderer.Animations());
+		const nvrhi::CommandListHandle commands = device->createCommandList();
+		commands->open();
+		renderer.Render(commands, target, scene, {.Eye = eye, .Seconds = 1.0f / 60}, *buffers);
+		commands->close();
+		device->executeCommandList(commands);
+		device->waitForIdle();
+		device->runGarbageCollection();
+		frames.push_back(std::chrono::duration<float, std::milli>(Clock::now() - begin).count());
+		float all = 0, light = 0;
+		for (const PassTimer::Pass& pass : renderer.Statistics().Passes)
+		{
+			all += pass.Milliseconds;
+			if (const std::string_view name = pass.Name;
+				name == "RayScene" || name == "ProbeSight" || name == "ProbeRays")
+				light += pass.Milliseconds;
+		}
+		onCard.push_back(all);
+		bouncing.push_back(light);
+	}
+	std::cout << std::format("{} probes, {} rays for the last picture\n  a step and its picture: {:.2f} ms, 99 of 100 "
+							 "within {:.2f} ms\n  on the card: {:.2f} ms, 99 of 100 within {:.2f} ms; {:.3f} ms of it, "
+							 "99 of 100 within {:.3f} ms, for light that bounces\n",
+		renderer.Statistics().Probes, renderer.Statistics().ProbeRays, Percentile(frames, 0.5f),
+		Percentile(frames, 0.99f), Percentile(onCard, 0.5f), Percentile(onCard, 0.99f), Percentile(bouncing, 0.5f),
+		Percentile(bouncing, 0.99f));
 }
 
 TEST_CASE("How long pictures of 1920 x 1080 take" * doctest::skip())

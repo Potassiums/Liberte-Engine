@@ -16,6 +16,7 @@ exactly as before, by the engine's own shader.
 | `CompiledShader` | `Engine/ShaderGraph` | The result as a file: `.Shaders/<id>.spirv` in the project |
 | `GraphShaders` | `Engine/Render` | Takes shaders and their values to the card |
 | `Surface.hlsli`, `Graph.hlsli`, `Graph.hlsl` | `Render/Shaders` | The surface that is filled, what the nodes are made with, and the entries for each pass |
+| `NodePicture.hlsl` | the same | What nodes make of a square: the pictures under them, and what a material looks like for rays (`GLOBAL_ILLUMINATION.md`) |
 
 **Numbers, colours and textures are not compiled in.** They lie in a buffer (`g_ShaderValues`), and `Instance.FirstValue`
 says where those of a shader begin. So a number that is dragged shows at once; only other nodes, wires, choices and code are

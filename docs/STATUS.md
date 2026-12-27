@@ -6,6 +6,7 @@ viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in
 Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D.
+Milestone 9, global illumination, is done.
 
 ## What works
 
@@ -37,8 +38,9 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 162 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
-  particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, history, playing,
+- 166 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+  particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, global illumination,
+  history, playing,
   physics, sounds, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for every one of them over
   the wire.
 - A game is played in a copy of the scene, in real time or by an exact number of steps, with keys, sticks and pointer injected.
@@ -106,6 +108,23 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A sky that is another one in every picture costs 0.16 ms on the GeForce RTX 5070.
 - An agent asks where everything stands and places the sun by its height. Tried through MCP with the real editor.
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
+
+**Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
+- Light bounces off walls and floors in a box that one click puts around the scene. A lamp that moves, a door that opens and the
+  sun going down are followed within half a second. Everything that is drawn receives it; characters, sprites and particles give
+  none back.
+- Where the graphics card traces rays the light is computed while the game runs. For others it is baked into a file, beside the
+  work, with a button or a command.
+- A room with coloured walls agrees with a path tracer that shares no code with it to 8 % on average, one that glows with what is
+  worked out by hand to 3 %. **Nothing leaks through a wall of 20 cm**: every pixel behind one is exactly black, in twelve
+  arrangements. Corners are up to a third too bright where the probes stand a metre apart.
+- Measured at 1920 x 1080 on the GeForce: 0.4 ms more for a picture at rest, 0.1 to 0.2 ms on top while things move, and 3 ms with the
+  most probes a box can have. The feature project takes 1.6 ms on the card.
+- Scenes without it look exactly as before: of the pictures of scenes only the feature project's has changed, which has such a box
+  itself now.
+- Four commands. An agent put a box around a scene, baked it and drew it through MCP with the real editor.
+- Drawn on both cards here, and on the GeForce as if it could trace no rays. No card that really cannot was tried. **Nobody
+  has used it with a real mouse yet.**
 
 **Plugins** (`PLUGIN.md` says how they work and how to make one)
 - A plugin adds component types, systems, importers, assets from outside of the project, settings, and in the editor commands
@@ -357,6 +376,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
 - **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
   them as limits.
+- **Of global illumination**: characters that throw light back, glass that colours what goes through it. The brief asks for
+  neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
 - **Of 2D**: brushes that choose the tiles at edges and corners by themselves, clips that are put together over the picture.
   Normal maps on sprites and shadows from them are limits, not plans.
 - **Of a game's interface**: lists that scroll, fields to type into, sliders ready made, words of another colour in a text,
@@ -375,7 +396,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 ## Next
 
 1. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
-2. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
+2. Terrain (8), ray tracing (10), games over a network (11).
 
 ## Questions for the user
 

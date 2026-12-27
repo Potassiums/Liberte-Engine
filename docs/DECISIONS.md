@@ -1110,20 +1110,26 @@ well, which would touch every part that uses an asset.
 
 How it works is in `GLOBAL_ILLUMINATION.md`. Numbers 220 to 249 belong to terrain, which was made at the same time.
 
-**250. Light that bounces comes from probes that stand in a grid in a box**, and the box is a component that is placed like any
-other thing. Each pixel mixes the probes around it, whether it belongs to a wall, a pane of glass or a particle, and the same
-probes can be written to a file for cards without ray queries, which the milestone asks for. Rejected: rays from each pixel,
-whose noise has to be averaged over many pictures by where each pixel was before, which nothing here knows, and which leave
-nothing to bake; probes that go along with the camera, for which the same holds, and with which a room looks different depending
-on where one came from; pictures of light on the surfaces of meshes, which need texture coordinates that most meshes have not,
-and cannot light what moves.
+**250. Light that bounces comes from probes that stand in a grid in a box**, and the box is a component that is placed like
+any other thing. Each pixel mixes the probes around it, whether it belongs to a wall, a pane of glass or a particle, and the
+same probes can be written to a file for cards without ray queries, which the milestone asks for. Rejected: rays from each
+pixel, whose noise has to be averaged over many pictures by where each pixel was before, which nothing here knows, and which
+leave nothing to bake; probes that go along with the camera, for which the same holds, and with which a room looks different
+depending on where one came from; pictures of light on the surfaces of meshes, which need texture coordinates that most meshes
+have not, and cannot light what moves. A probe stands in the middle of each cell of the box and not at its corners: there the
+box of a whole scene has the ground and the backs of the outer walls, where a probe is of no use, and the test room was a
+quarter too bright because its walls had to ask probes farther inside.
 
-**251. A probe knows exactly which places around it it can see.** The usual way (Majercik et al. 2019) keeps how far away things
-are in each direction, with their spread, and guesses from that whether a place is hidden. The guess is never quite zero, so a
-dark room beside a sunny street is not dark, and an exposure that follows the scene shows it. Here a probe traces a short ray to
-each of 12 x 12 x 12 places as far as the next probes, and keeps yes or no. Seen or not is then read from a small solid texture
-and is exactly nothing behind a wall that is thicker than the places are apart: 18 cm at the usual metre between probes. That is a
-promise one can calculate with, it costs less to read than distances, and the rays are only traced where something has moved.
+**251. A probe knows exactly which places around it it can see.** The usual way (Majercik et al. 2019) keeps how far away
+things are in each direction, with their spread, and guesses from that whether a place is hidden. The guess is never quite
+zero, so a dark room beside a sunny street is not dark, and an exposure that follows the scene shows it. Here a probe traces a
+short ray to each of 12 x 12 x 12 places as far as the next probes, and keeps how deep the place lies behind the first surface
+on the way. A place in between is then read from a small solid texture, and nothing comes from a probe for which it lies
+deeper than about 12 cm, at the usual metre between probes. So behind a wall of 20 cm the light is exactly nothing, which a
+test holds to. It costs less to read than distances, and the rays are only traced where something has moved. First only yes or
+no was kept. That is an eighth of the size in a file, but it leaked in the corners of rooms that stand at a slant to the
+probes: what lies between places that are 18 cm apart reaches 31 cm across them there. Depths can be mixed between places and
+stay right for an even wall, however it stands.
 
 **252. The rays of a probe are always the same 512**, spread evenly and turned for each probe, 64 in each round of eight. What is
 shown is the average of the last eight rounds. So nothing flickers in a scene that stands still, not even a little; a change is
@@ -1149,5 +1155,16 @@ which would need all materials, textures and nodes a second time; and light that
 change: it looks wrong as soon as the sun moves, which is most of what bounces.
 
 **256. A material made of nodes throws back what it looks like as a flat square.** Its nodes cannot be run where a ray hits,
-because each such material is a program of its own. So each is drawn once into a small picture of its colour and its glow, and
-rays look there. What depends on the place in the world is not at its place then, but its average is right.
+because each such material is a program of its own. So each is drawn once into small pictures of its colour, its metalness and
+roughness, and its glow, and rays meet a plain material with these pictures. What depends on the place in the world is not at
+its place then, but its average is right.
+
+**257. The box is made to fit by itself, and is found where the other light is.** "Add Global Illumination" in the Lighting panel
+puts one around everything that has a mesh, and that is all it takes: it is live at once. The simple settings are whether it is
+live or baked, how bright it is and how close the probes stand, with one button to fit it anew and one to bake. Its size is set
+in Details like that of anything else. Rejected: a box that always is as large as the scene by itself, because one distant
+mountain would then pull all probes apart.
+
+**258. What ends where the box ends and looks out of it belongs to the outside.** A box that just fits has the outer sides of
+its walls on its own sides, no probe stands before them, and they were black. Now they have the light of the sky, as they do
+without a box.

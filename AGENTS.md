@@ -27,7 +27,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   `Engine/Input`, `Engine/Platform` (window), `Engine/Assets` (the database, glTF, materials, textures), `Engine/Animation`
   (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read `docs/ATMOSPHERE.md`),
   `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device, swapchain, and the renderer
-  with its `Shaders`: read `docs/RENDERER.md`; sprites and tile maps: read `docs/2D.md`), `Engine/Modelling` (meshes and lines
+  with its `Shaders`: read `docs/RENDERER.md`; light that bounces and the scene for rays: read `docs/GLOBAL_ILLUMINATION.md`;
+  sprites and tile maps: read `docs/2D.md`), `Engine/Modelling` (meshes and lines
   that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is solid, what moves and what holds together:
   read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects that the graphics card moves: read
   `docs/PARTICLES.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
@@ -38,7 +39,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   without log, `Math` and `Reflect` are `engine_base`, a library that plugins link too, so it must keep no state
 - `editor/`: `editor_core`, a library with everything (`Editor/Session.h`, `Editor/Commands`, `Editor/View` (the camera,
   picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to
-  clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Audio` (what is
+  clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Light` (bakes light
+  beside the work), `Editor/Audio` (what is
   heard of the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and
   what a drag makes of that), `Editor/Tiles` (brushes and strokes on a map of tiles), `Editor/Script` (what scripts can call, in
   words), `Editor/Export` (makes a game's folder),
