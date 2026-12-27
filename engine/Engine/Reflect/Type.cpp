@@ -9,7 +9,9 @@ namespace Engine
 
 const Field* Type::FindField(std::string_view name) const
 {
-	const auto found = std::ranges::find(Fields, name, &Field::Name);
+	auto found = std::ranges::find(Fields, name, &Field::Name);
+	if (found == Fields.end() && !name.empty())
+		found = std::ranges::find(Fields, name, &Field::FormerName);
 	return found == Fields.end() ? nullptr : &*found;
 }
 
@@ -109,14 +111,20 @@ Result<void> CheckType(const Type& type)
 			return Error{std::format("{} has '{}' twice", type.Name, name)};
 		return {};
 	};
+	const auto checkNames = [&](const auto& part) -> Result<void>
+	{
+		if (const Result<void> good = checkName(part.Name); !good || part.FormerName.empty())
+			return good;
+		return checkName(part.FormerName);
+	};
 	if (type.Kind == TypeKind::Enum && type.Values.empty())
 		return Error{std::format("{} has no values", type.Name)};
 	for (const EnumValue& value : type.Values)
-		if (const Result<void> good = checkName(value.Name); !good)
+		if (const Result<void> good = checkNames(value); !good)
 			return good;
 	for (const Field& field : type.Fields)
 	{
-		if (const Result<void> good = checkName(field.Name); !good)
+		if (const Result<void> good = checkNames(field); !good)
 			return good;
 		if (field.Min > field.Max)
 			return Error{std::format("{}.{} has a minimum above its maximum", type.Name, field.Name)};

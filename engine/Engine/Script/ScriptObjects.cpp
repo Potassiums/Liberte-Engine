@@ -442,10 +442,12 @@ void PushTypeMembers(lua_State* L, const Type& type, const LuaPart& part)
 			lua_pop(L, 1);
 		}
 		for (size_t i = 0; i < type.Fields.size(); i++)
-		{
-			lua_pushinteger(L, static_cast<lua_Integer>(i));
-			lua_setfield(L, made, type.Fields[i].Name.c_str());
-		}
+			for (const std::string& name : {type.Fields[i].Name, type.Fields[i].FormerName})
+				if (!name.empty())
+				{
+					lua_pushinteger(L, static_cast<lua_Integer>(i));
+					lua_setfield(L, made, name.c_str());
+				}
 		lua_pushvalue(L, made);
 		lua_rawsetp(L, made - 1, key);
 	}

@@ -213,17 +213,27 @@ Result<void> ReadStruct(const Type& type, void* value, const Json& json, const s
 	if (!json.IsObject())
 		return WrongValue(type, json, name, nullptr);
 	for (const Json::Member& member : json.AsObject())
-		if (!type.FindField(member.Name))
+	{
+		const Field* const field = type.FindField(member.Name);
+		if (!field)
 		{
 			const std::vector<std::string> known = NamesOf(type.Fields);
 			return member.Value.ErrorHere(std::format("{} has no field '{}'.{} It has {}", name, member.Name,
 				Suggest(member.Name, known), known.empty() ? "none" : JoinWords(known)));
 		}
+		if (field->Name != member.Name && json.Find(field->Name))
+			return member.Value.ErrorHere(std::format("{} has both '{}' and '{}', which is the former name of the same "
+													  "field",
+				name, field->Name, member.Name));
+	}
 	AnyValue read(type);
 	for (const Field& field : type.Fields)
 	{
 		const std::string fieldName = name + "." + field.Name;
-		if (const Json* member = json.Find(field.Name))
+		const Json* member = json.Find(field.Name);
+		if (!member && !field.FormerName.empty())
+			member = json.Find(field.FormerName);
+		if (member)
 		{
 			void* target = static_cast<std::byte*>(read.Data()) + field.Offset;
 			if (const Result<void> good = FromJson(*field.ValueType, target, *member, fieldName, &field); !good)
@@ -475,7 +485,8 @@ Result<void> FromJson(const Type& type, void* value, const Json& json, const std
 	{
 		if (json.IsString())
 			for (const EnumValue& candidate : type.Values)
-				if (candidate.Name == json.AsString())
+				if (candidate.Name == json.AsString() ||
+					(!candidate.FormerName.empty() && candidate.FormerName == json.AsString()))
 				{
 					StoreInteger(type, value, candidate.Value);
 					return {};
@@ -857,10 +868,47 @@ Json FindChanges(const Type& type, const void* before, const void* now)
 	return out;
 }
 
+// "Links[0].Opens" with the names that the fields have now.
+static std::string PathOfNow(const Type& type, std::string_view path)
+{
+	std::string out;
+	const Type* at = &type; // Null: nobody knows what is there.
+	while (!path.empty())
+	{
+		size_t end = 1; // The '.' behind an element or a field.
+		if (path[0] == '[')
+		{
+			end = std::min(path.find(']'), path.size() - 1) + 1;
+			at = at && at->Kind == TypeKind::List ? at->Element : nullptr;
+			out += path.substr(0, end);
+		}
+		else if (path[0] == '.')
+			out += '.';
+		else
+		{
+			end = std::min(path.find_first_of(".["), path.size());
+			const Field* const field =
+				at && at->Kind == TypeKind::Struct ? at->FindField(path.substr(0, end)) : nullptr;
+			at = field ? field->ValueType : nullptr;
+			out += field ? std::string_view(field->Name) : path.substr(0, end);
+		}
+		path.remove_prefix(end);
+	}
+	return out;
+}
+
+Json WithNewNames(const Type& type, const Json& values)
+{
+	Json out = Json::MakeObject();
+	for (const Json::Member& value : values.AsObject())
+		out.Set(PathOfNow(type, value.Name), value.Value);
+	return out;
+}
+
 Result<Json> UpgradeChanges(const Type& type, int version, const Json& changes, const std::string& name)
 {
 	if (version == type.Version)
-		return changes;
+		return changes.IsObject() ? WithNewNames(type, changes) : changes;
 	if (!changes.IsObject())
 		return changes.ErrorHere(std::format("{} has to be an object, not {}", name, changes.DescribeValue()));
 	Json whole = Json::MakeObject(), paths = Json::MakeObject();
@@ -877,7 +925,7 @@ Result<Json> UpgradeChanges(const Type& type, int version, const Json& changes, 
 			out.Set(change.Name, change.Value);
 	for (const Json::Member& change : paths.AsObject())
 		out.Set(change.Name, change.Value);
-	return out;
+	return WithNewNames(type, out);
 }
 
 bool Counts(const Type& type, const Field& field, const void* value)

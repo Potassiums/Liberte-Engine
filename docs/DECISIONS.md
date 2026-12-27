@@ -945,9 +945,11 @@ fire wants to go on working on the fire. The pin is for those who place one effe
 that is not its `Size`. When somebody resizes it or types a number, that size is written and `Grow` is switched off, but only for the
 direction that changed: the other one stays as it was.
 
-**189. What was called a Screen is now a Canvas** (the user, 25 December 2026). A component can say what it was called
-before (`FormerName`): scenes, prefabs, their instances and scripts that have the old name continue to work, and are
-saved with the new one. That is not an `Upgrade`, because the name is looked up before it is known which component it is.
+**189. What was called a Screen is now a Canvas** (the user, 25 December 2026). A component can say what it was called before
+(`FormerName`): scenes, prefabs, their instances and scripts that have the old name continue to work, and are saved with the new
+one. That is not an `Upgrade`, because the name is looked up before it is known which component it is. Fields and values of enums
+can say it too (27 December 2026). An `Upgrade` would not do for them either: what is different about a copy of a prefab is kept
+under paths such as `Links[0].Opens`, which upgrades do not see, and scripts name fields as well.
 
 **190. A Canvas keeps its place on the paper, in the scene** (the user, 25 December 2026). Whoever lays menus out side by side wants to
 find them there tomorrow, and so does whoever else works on that scene. The game does not read it. Those that nobody placed, as in

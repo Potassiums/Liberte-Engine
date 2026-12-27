@@ -81,6 +81,8 @@ struct FieldOptions
 	bool IsSet = false;
 	// Of an entity: the component that it is about. The editor offers only those that have it.
 	std::string_view Having = {};
+	// What older files and scripts call it: it is found by this name as well, and written with the new one.
+	std::string_view FormerName = {};
 };
 // Where an asset of every kind is right.
 inline constexpr std::string_view AnyAssetKind = "Any";
@@ -108,6 +110,7 @@ struct Field
 	std::string KeyedBy;
 	bool IsSet = false;
 	std::string Having;
+	std::string FormerName;
 };
 
 struct EnumValue
@@ -115,6 +118,7 @@ struct EnumValue
 	std::string Name;
 	int64_t Value = 0;
 	std::string Note;
+	std::string FormerName; // As that of a field.
 };
 
 // Changes data that was written as `From` to what version From + 1 expects.
@@ -159,7 +163,7 @@ struct Type
 	// What cannot be said of one field alone ("Near has to be less than Far"). May be empty.
 	std::function<Result<void>(const void*)> Check;
 
-	const Field* FindField(std::string_view name) const;
+	const Field* FindField(std::string_view name) const; // By its former name as well.
 };
 
 namespace Detail
@@ -260,7 +264,7 @@ private:
 		m_Type.Fields.push_back({std::string(name), &TypeOf<V>(), offset, std::string(options.Note),
 			std::string(options.Unit), options.Min, options.Max, options.IsColor, options.IsRequired,
 			std::string(options.AssetKind), Detail::ReadConditions(options.GoesWith), options.IsWhole,
-			std::string(options.KeyedBy), options.IsSet, std::string(options.Having)});
+			std::string(options.KeyedBy), options.IsSet, std::string(options.Having), std::string(options.FormerName)});
 		return *this;
 	}
 
@@ -280,9 +284,10 @@ public:
 		m_Type.Name = name;
 		return *this;
 	}
-	EnumBuilder& Value(std::string_view name, T value, std::string_view note = {})
+	EnumBuilder& Value(std::string_view name, T value, std::string_view note = {}, std::string_view formerName = {})
 	{
-		m_Type.Values.push_back({std::string(name), static_cast<int64_t>(value), std::string(note)});
+		m_Type.Values.push_back(
+			{std::string(name), static_cast<int64_t>(value), std::string(note), std::string(formerName)});
 		return *this;
 	}
 

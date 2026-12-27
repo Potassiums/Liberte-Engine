@@ -174,6 +174,43 @@ struct Unnamed
 {
 };
 void Describe(StructBuilder<Unnamed>&) {}
+struct Older
+{
+	int Speed = 1;
+	Mood Now = Mood::Calm;
+};
+enum class Way : uint8_t
+{
+	Up,
+	Down,
+};
+void Describe(EnumBuilder<Way>& type)
+{
+	type.Name("Way").Value("Up", Way::Up, {}, "High").Value("Down", Way::Down);
+}
+struct Renewed
+{
+	int Speed = 1;
+	Way Goes = Way::Down;
+	std::vector<Older> Parts;
+};
+void Describe(StructBuilder<Older>& type)
+{
+	type.Name("Older").Field("Speed", &Older::Speed, {.FormerName = "Pace"}).Field("Now", &Older::Now);
+}
+void Describe(StructBuilder<Renewed>& type)
+{
+	type.Name("Renewed").Field("Speed", &Renewed::Speed, {.FormerName = "Pace"}).Field("Goes", &Renewed::Goes);
+	type.Field("Parts", &Renewed::Parts, {.FormerName = "Pieces"});
+}
+struct TakenName // Nobody could say which of them is meant.
+{
+	int Speed = 1, Pace = 1;
+};
+void Describe(StructBuilder<TakenName>& type)
+{
+	type.Name("TakenName").Field("Speed", &TakenName::Speed, {.FormerName = "Pace"}).Field("Pace", &TakenName::Pace);
+}
 struct NoWayUp
 {
 };
@@ -348,6 +385,7 @@ TEST_CASE("Descriptions that make no sense are refused")
 		"'' is not a valid name for a type: use letters and digits, starting with a letter");
 	CHECK_EQ(CheckType(TypeOf<NoWayUp>()).GetError().Message,
 		"NoWayUp is at version 3, but there is not exactly one upgrade from version 2");
+	CHECK_EQ(CheckType(TypeOf<TakenName>()).GetError().Message, "TakenName has 'Pace' twice");
 	CHECK_EQ(CheckType(TypeOf<LooksDown>()).GetError().Message,
 		"LooksDown.Size depends on 'Kind', which is not a field above it");
 	CHECK_EQ(
@@ -530,6 +568,33 @@ TEST_CASE("Elements with keys are found, made and taken away by them, and compar
 	// However it is written, it is kept in the order of the names.
 	CHECK_EQ(set(R"({"Tools[0].Settings": [{"Name": "Rate", "Amount": 2}, {"Name": "Depth", "Amount": 1}]})"), "");
 	CHECK(AreEqual(TypeOf<std::vector<Setting>>(), &now.Tools[0].Settings, &before.Tools[0].Settings));
+}
+
+TEST_CASE("A field and a value are found by their former name and written with the new one")
+{
+	const Type& type = TypeOf<Renewed>();
+	REQUIRE(CheckType(type).IsOk());
+	const auto read = [&](std::string_view json) -> std::string
+	{
+		const Result<Renewed> value = FromJson<Renewed>(*ReadJson(json), "Renewed");
+		return value ? WriteJson(ToJson(*value), JsonStyle::Compact) : value.GetError().Message;
+	};
+	CHECK_EQ(read(R"({"Pace": 5, "Goes": "High", "Pieces": [{"Pace": 2}]})"),
+		R"({"Speed":5,"Goes":"Up","Parts":[{"Speed":2,"Now":"Calm"}]})");
+	CHECK_EQ(read(R"({"Speed": 5, "Pace": 6})"),
+		"Renewed has both 'Speed' and 'Pace', which is the former name of the same field");
+	// Messages only name what it is called now.
+	CHECK_EQ(read(R"({"Pcae": 5})"), "Renewed has no field 'Pcae'. It has Speed, Goes and Parts");
+	CHECK_EQ(read(R"({"Goes": "Hihg"})").find("High"), std::string::npos);
+
+	Renewed value{.Parts = {{}, {}}};
+	REQUIRE(SetFields(type, &value, *ReadJson(R"({"Pieces[1].Pace": 7})"), "Renewed").IsOk());
+	CHECK_EQ(value.Parts[1].Speed, 7);
+
+	const auto changes = [&](std::string_view json)
+	{ return WriteJson(*UpgradeChanges(type, 1, *ReadJson(json), "Renewed"), JsonStyle::Compact); };
+	CHECK_EQ(changes(R"({"Pace": 5, "Pieces[1].Pace": 7, "Pieces[0].Gone.Pace": 1, "Odd[": 2})"),
+		R"({"Speed":5,"Parts[1].Speed":7,"Parts[0].Gone.Pace":1,"Odd[":2})");
 }
 
 TEST_CASE("Changes of an older version become those of the present one")
