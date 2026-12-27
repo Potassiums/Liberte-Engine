@@ -212,8 +212,9 @@ TEST_CASE("A script that wants too much memory is stopped, and the memory comes 
 function Thing:Update()
 	if not self.Done then
 		self.Done = true
-		local all = {}
-		for i = 1, 100000 do all[i] = string.rep("x", 100000) .. i end
+		-- Letter by letter it takes so long with a sanitizer that the time runs out before the memory does.
+		local all, piece = {}, string.rep("x", 1000)
+		for i = 1, 100000 do all[i] = string.rep(piece, 100) .. i end
 	end
 end
 return Thing
