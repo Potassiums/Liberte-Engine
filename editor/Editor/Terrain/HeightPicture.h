@@ -14,7 +14,8 @@ struct HeightPictureOptions
 // A PNG, or a .raw or .r16 file, which is nothing but numbers of sixteen bits.
 Result<GreyImage> ReadHeightPicture(const std::filesystem::path& path, const HeightPictureOptions& options);
 
-// How many cells a terrain gets to show as much as there is in it.
+// How many cells a terrain gets to show as much as there is in it. A picture that is larger than a terrain can be keeps
+// its form.
 ivec2 CellsFor(const GreyImage& picture);
 
 // Its heights between those of black and white for so many cells, from edge to edge. If it has more pixels than that,

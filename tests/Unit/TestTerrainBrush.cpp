@@ -175,22 +175,86 @@ TEST_CASE("A line of points makes one even ridge")
 
 TEST_CASE("A spray counts how long it is over a place, however its way is cut into strokes")
 {
-	const PlacedGround ground = PlaceAs(Ground({2, 1}));
-	const std::vector<vec3> way{
-		{-9, 0, 2}, {-5, 0, 1}, {-1, 0, 0}, {-1, 0, 0}, {2, 0, 0}, {30, 0, 0}, {500, 0, 0}, {6, 0, 3}};
-	const auto spray = [&](const Ground& on, size_t from, size_t count)
+	// On a tilted ground, what has been raised already lies over places farther down.
+	const mat4 places[] = {
+		mat4(1.0f), LocalMatrix({.Position = {3, 40, 5}, .Rotation = FromEulerDegrees({20, 50, 0})})};
+	for (const mat4& place : places)
 	{
-		const auto first = way.begin() + static_cast<std::ptrdiff_t>(from);
-		// As strong as it is for so many of the points.
-		return Sculpt(With(ground, on),
-			{.Way = {.Points = {first, first + static_cast<std::ptrdiff_t>(count)}, .Radius = 7, .IsSpray = true},
-				.Amount = static_cast<float>(count)});
+		INFO("place ", &place - places);
+		const PlacedGround ground = PlaceAs(Ground({2, 1}), place);
+		std::vector<vec3> way{
+			{-9, 0, 2}, {-5, 0, 1}, {-1, 0, 0}, {-1, 0, 0}, {2, 0, 0}, {30, 0, 0}, {500, 0, 0}, {6, 0, 3}};
+		for (vec3& point : way)
+			point = vec3(place * vec4(point, 1));
+		const auto spray = [&](const Ground& on, size_t from, size_t count)
+		{
+			const auto first = way.begin() + static_cast<std::ptrdiff_t>(from);
+			// As strong as it is for so many of the points.
+			return Sculpt(With(ground, on),
+				{.Way = {.Points = {first, first + static_cast<std::ptrdiff_t>(count)}, .Radius = 7, .IsSpray = true},
+					.Amount = 3 * static_cast<float>(count)});
+		};
+		const Ground whole = spray(*ground.Cells, 0, 8);
+		CHECK_LT(Difference(whole, spray(spray(spray(*ground.Cells, 0, 1), 1, 4), 5, 3)), 1e-4f);
+		// A place that only one of them reaches gets the share of one: 3 metres here.
+		CHECK_EQ(whole.CornerAt({128 + 30, 64}), doctest::Approx(3));
+		CHECK_GT(whole.CornerAt({128 - 1, 64}), 9); // And here it stood longest.
+
+		// Where it stands still it stays, also when the hill below it is higher than the brush is wide.
+		SculptStroke still{.Way = {.Points = {way[2]}, .Radius = 7, .IsSpray = true}, .Amount = 0.25f};
+		Ground hill = *ground.Cells;
+		for (int i = 0; i < 60; i++)
+			hill = Sculpt(With(ground, hill), still);
+		still.Amount = 15;
+		CHECK_EQ(hill.CornerAt({128 - 1, 64}), doctest::Approx(15));
+		CHECK_LT(Difference(hill, Sculpt(ground, still)), 1e-3f);
+	}
+}
+
+TEST_CASE("What a line costs does not grow with points that make no difference")
+{
+	const PlacedGround ground = PlaceAs(MakeGround({3, 3}, [](vec2 at) { return at.x * 0.1f + at.y * 0.05f; }));
+	const std::vector<vec3> corner{{-100, 0, 20}, {0, 0, 20}, {0, 0, -100}};
+	// The same way, but drawn with a hand that trembles by a few centimetres.
+	std::vector<vec3> drawn;
+	const auto draw = [&](vec3 from, vec3 to, vec3 aside)
+	{
+		for (int i = 0; i < 4000; i++)
+			drawn.push_back(glm::mix(from, to, static_cast<float>(i) / 4000) + aside * (i % 3 == 1 ? 0.03f : 0.0f));
 	};
-	const Ground whole = spray(*ground.Cells, 0, 8);
-	CHECK_LT(Difference(whole, spray(spray(spray(*ground.Cells, 0, 1), 1, 4), 5, 3)), 1e-4f);
-	// A place that only one of them reaches gets the share of one: 1 metre here.
-	CHECK_EQ(whole.CornerAt({128 + 30, 64}), doctest::Approx(1));
-	CHECK_GT(whole.CornerAt({128 - 1, 64}), 3); // And here it stood longest.
+	draw(corner[0], corner[1], {0, 0, 1});
+	draw(corner[1], corner[2], {1, 0, 0});
+	drawn.push_back(corner[2]);
+
+	SculptStroke stroke{.Way = {.Radius = 40}};
+	for (const TerrainTool tool : {TerrainTool::Raise, TerrainTool::Ramp})
+	{
+		INFO("tool ", static_cast<int>(tool));
+		stroke.Tool = tool;
+		stroke.Way.Points = corner;
+		const Ground wanted = Sculpt(ground, stroke);
+		const double work = WorkOf(ground, stroke.Way);
+		const float most = Difference(wanted, *ground.Cells);
+		CHECK_GT(most, 0.9f);
+		stroke.Way.Points = drawn;
+		CHECK_LT(Difference(wanted, Sculpt(ground, stroke)), most / 200);
+		CHECK_LT(WorkOf(ground, stroke.Way), 2 * work);
+		// Two pieces, and each has to do with at least as many cells as a single point.
+		CHECK_GT(work, 2 * std::numbers::pi * 40 * 40);
+	}
+	// Each of a spray counts, and so does a line that goes to and fro.
+	stroke.Way.IsSpray = true;
+	const double spray = WorkOf(ground, stroke.Way);
+	CHECK_GT(spray, 8000 * std::numbers::pi * 40 * 40);
+	stroke.Way = {.Radius = 40};
+	for (int i = 0; i <= 1000; i++)
+		stroke.Way.Points.push_back({i % 2 * 20, 0, i * 0.01f});
+	CHECK_GT(WorkOf(ground, stroke.Way), 1000 * std::numbers::pi * 40 * 40);
+	// It cannot be more than all of the ground for each.
+	stroke.Way = {.Points = {{0, 0, 0}}, .Radius = 1e6f};
+	CHECK_EQ(WorkOf(ground, stroke.Way), doctest::Approx(385 * 385).epsilon(0.02));
+	stroke.Way.Radius = 0;
+	CHECK_EQ(WorkOf(ground, stroke.Way), 0);
 }
 
 TEST_CASE("Every tool goes over the borders of blocks without a seam, and touches nothing beyond its radius")
@@ -323,6 +387,37 @@ TEST_CASE("A ramp climbs evenly from the ground at its first point to that at it
 	CHECK_EQ(bent.CornerAt({64, 64}), doctest::Approx(5).epsilon(1e-3));
 	CHECK_EQ(bent.CornerAt({64, 104}), doctest::Approx(10).epsilon(1e-3));
 	CHECK_EQ(bent.CornerAt({44, 64}), doctest::Approx(2.5).epsilon(1e-3));
+}
+
+TEST_CASE("A ground that stands like a wall is brought to no height in the world")
+{
+	const Ground hills = MakeHills({1, 1});
+	// Turned by 90 degrees, its up is not exactly level in numbers.
+	for (const vec3 turn : {vec3(90, 0, 0), vec3(-90, 0, 0), vec3(89.998f, 0, 0), vec3(0, 30, 90)})
+	{
+		INFO("turned by ", turn.x, " ", turn.y, " ", turn.z);
+		const PlacedGround wall =
+			PlaceAs(hills, LocalMatrix({.Position = {5, 6, 7}, .Rotation = FromEulerDegrees(turn)}));
+		const GroundScale scale(wall);
+		CHECK(scale.IsWall());
+		CHECK_FALSE(std::isfinite(scale.FromWorld({60, 70}, 3)));
+		CHECK(Level(wall, 4).HasSameBlocks(hills));
+		SculptStroke stroke{.Tool = TerrainTool::Flatten,
+			.Way = {.Points = {WorldOf(wall, {60, 70}), WorldOf(wall, {90, 50})}, .Radius = 12},
+			.Height = 4.0f};
+		CHECK(Sculpt(wall, stroke).HasSameBlocks(hills));
+		stroke.Height = {};
+		CHECK(Sculpt(wall, stroke).HasSameBlocks(hills));
+		stroke.Tool = TerrainTool::Ramp;
+		CHECK(Sculpt(wall, stroke).HasSameBlocks(hills));
+		// What goes by the ground itself does as it does elsewhere.
+		stroke.Tool = TerrainTool::Raise;
+		const Ground raised = Sculpt(wall, stroke);
+		for (const ivec2 corner : {ivec2(60, 70), ivec2(75, 60), ivec2(90, 50)})
+			CHECK_EQ(raised.CornerAt(corner), doctest::Approx(hills.CornerAt(corner) + 1).epsilon(1e-3));
+	}
+	const PlacedGround steep = PlaceAs(hills, LocalMatrix({.Rotation = FromEulerDegrees({89, 0, 0})}));
+	CHECK_FALSE(GroundScale(steep).IsWall());
 }
 
 TEST_CASE("Noise is the same land at the same place, neither higher nor lower in the mean")

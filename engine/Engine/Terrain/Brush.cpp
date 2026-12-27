@@ -8,6 +8,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <numbers>
 
 namespace Engine
 {
@@ -34,6 +35,41 @@ struct Weights
 	}
 };
 
+// A line without the points that it does not need: it passes nearer than `tolerance` to where they were. Each place on
+// the ground costs more the more points there are, and a way that somebody has drawn can have thousands of them.
+std::vector<vec2> WithoutNeedless(const std::vector<vec2>& points, const GroundScale& scale, float tolerance)
+{
+	const auto isNearAll = [&](size_t from, size_t to)
+	{
+		const vec2 along = scale.ToMetres(points[to] - points[from]);
+		const float squared = glm::dot(along, along);
+		for (size_t i = from + 1; i < to; i++)
+		{
+			const vec2 away = scale.ToMetres(points[i] - points[from]);
+			const float share = squared > 0 ? std::clamp(glm::dot(away, along) / squared, 0.0f, 1.0f) : 0;
+			if (!(glm::length(away - along * share) <= tolerance))
+				return false;
+		}
+		return true;
+	};
+	std::vector<vec2> kept{points.front()};
+	for (size_t at = 0; at + 1 < points.size();)
+	{
+		// Ahead in steps twice as long each time, and then back in halves: looking at each point after the other from
+		// each would take longer than what it saves.
+		size_t next = at + 1, step = 1;
+		const auto isGood = [&] { return next + step < points.size() && isNearAll(at, next + step); };
+		for (; isGood(); step *= 2)
+			next += step;
+		for (step /= 2; step > 0; step /= 2)
+			if (isGood())
+				next += step;
+		kept.push_back(points[next]);
+		at = next;
+	}
+	return kept;
+}
+
 // The way of a brush on a ground. What it finds out about a corner depends on the corner alone and not on the part it
 // is asked with, so blocks that meet there get the same.
 class BrushOnGround
@@ -49,6 +85,7 @@ public:
 	vec2 Start() const { return m_Pieces.front().From; } // In cells.
 	vec2 End() const { return m_End; }
 	std::optional<Weights> In(ivec2 first, ivec2 last) const; // None: it does not get there.
+	double Work() const;                                      // See WorkOf.
 
 private:
 	// Of the line from one point to the next, or a point alone.
@@ -61,6 +98,9 @@ private:
 	};
 	// Which way a place lies from the start of a piece, and how much of the piece lies before the nearest place on it.
 	float DistanceTo(const Piece& piece, vec2 place, float& share) const;
+	static constexpr int s_Tile = 16; // Pieces are chosen for so many places to a side at a time.
+	// How far a place in a rectangle can be from its middle, and a little more because all of this is rounded.
+	float ExtentOf(vec2 halfSize) const;
 	// Those that can matter between two places in cells.
 	std::vector<const Piece*> Choose(const std::vector<const Piece*>& pieces, vec2 low, vec2 high) const;
 
@@ -86,7 +126,8 @@ BrushOnGround::BrushOnGround(
 	if (way.Radius > 0 && std::isfinite(way.Radius))
 		for (const vec3 point : way.Points)
 		{
-			const vec2 cells = scale.CellsAt(point);
+			// What a stroke has raised already must not shift the points that come after it.
+			const vec2 cells = isSpray ? scale.CellsAlongUp(point) : scale.CellsAt(point);
 			if (std::isfinite(cells.x) && std::isfinite(cells.y))
 				points.push_back(cells);
 		}
@@ -103,6 +144,11 @@ BrushOnGround::BrushOnGround(
 	m_First = ivec2(glm::clamp(glm::floor(low - reach), vec2(-1), size + 1.0f));
 	m_Last = ivec2(glm::clamp(glm::ceil(high + reach), vec2(-1), size + 1.0f));
 
+	// Of the radius. With a soft edge, being off by that much makes the brush stronger or weaker by less than a
+	// hundredth.
+	constexpr float Tolerance = 0.002f;
+	if (!isSpray)
+		points = WithoutNeedless(points, scale, way.Radius * Tolerance);
 	for (size_t i = 0; i < points.size(); i++)
 	{
 		Piece piece{.From = points[i]};
@@ -130,13 +176,17 @@ float BrushOnGround::DistanceTo(const Piece& piece, vec2 place, float& share) co
 	return glm::length(away - piece.Along * share);
 }
 
+float BrushOnGround::ExtentOf(vec2 halfSize) const
+{
+	return 1.01f *
+		   std::max(glm::length(m_Scale.ToMetres(halfSize)), glm::length(m_Scale.ToMetres({halfSize.x, -halfSize.y})));
+}
+
 std::vector<const BrushOnGround::Piece*> BrushOnGround::Choose(
 	const std::vector<const Piece*>& pieces, vec2 low, vec2 high) const
 {
-	const vec2 middle = (low + high) * 0.5f, size = glm::max(high - low, vec2(1)) * 0.5f;
-	// How far a place between them can be from their middle, and a little more because all of this is rounded.
-	const float extent =
-		1.01f * std::max(glm::length(m_Scale.ToMetres(size)), glm::length(m_Scale.ToMetres({size.x, -size.y})));
+	const vec2 middle = (low + high) * 0.5f;
+	const float extent = ExtentOf(glm::max(high - low, vec2(1)) * 0.5f);
 	std::vector<float> distances;
 	distances.reserve(pieces.size());
 	float nearest = m_Way.Radius;
@@ -167,11 +217,10 @@ std::optional<Weights> BrushOnGround::In(ivec2 first, ivec2 last) const
 	if (!m_IsSpray)
 		weights.Shares.resize(count);
 	bool isAny = false;
-	constexpr int Tile = 16;
-	for (ivec2 low = first; low.y <= last.y; low.y += Tile)
-		for (low.x = first.x; low.x <= last.x; low.x += Tile)
+	for (ivec2 low = first; low.y <= last.y; low.y += s_Tile)
+		for (low.x = first.x; low.x <= last.x; low.x += s_Tile)
 		{
-			const ivec2 high = glm::min(low + Tile - 1, last);
+			const ivec2 high = glm::min(low + s_Tile - 1, last);
 			const std::vector<const Piece*> close = Choose(pieces, vec2(low) + m_Inside, vec2(high) + m_Inside);
 			if (close.empty())
 				continue;
@@ -203,6 +252,19 @@ std::optional<Weights> BrushOnGround::In(ivec2 first, ivec2 last) const
 				}
 		}
 	return isAny ? std::optional(std::move(weights)) : std::nullopt;
+}
+
+double BrushOnGround::Work() const
+{
+	const ivec2 size = m_Last - m_First + 1;
+	const vec2 cell = m_Scale.CellSize();
+	// A piece is chosen for a tile whose middle is an extent beyond the radius away, and then for all of the tile.
+	const double all = double(size.x) * size.y, area = double(cell.x) * cell.y,
+				 reach = m_Way.Radius + 2.0 * ExtentOf(vec2(s_Tile * 0.5f));
+	double sum = 0;
+	for (const Piece& piece : m_Pieces)
+		sum += std::min(all, (std::numbers::pi * reach + 2.0 * piece.Length) * reach / area);
+	return sum;
 }
 
 // --- smoothing ---
@@ -383,6 +445,12 @@ float BrushWay::StrengthAt(float distance) const
 	return share * share * (3 - 2 * share);
 }
 
+double WorkOf(const PlacedGround& ground, const BrushWay& way)
+{
+	const GroundScale scale(ground);
+	return BrushOnGround(ground, scale, way, way.IsSpray, 0).Work();
+}
+
 void Describe(EnumBuilder<TerrainTool>& type)
 {
 	type.Name("TerrainTool");
@@ -408,10 +476,11 @@ GroundScale::GroundScale(const PlacedGround& ground)
 	const vec3 across = alongZ - first * m_XZ; // The two need not stand upright on each other.
 	m_ZZ = glm::length(across);
 	m_Origin = {glm::dot(vec3(world[3]), first), glm::dot(vec3(world[3]), across / m_ZZ)};
-	m_HeightPerMetre = (up.y < 0 ? -1.0f : 1.0f) / glm::length(up);
+	// Turned by 90 degrees it is not exactly 0, and dividing by what is left would make spikes of kilometres.
+	m_Up = std::abs(up.y) < 1e-4f * glm::length(up) ? 0 : up.y;
+	m_HeightPerMetre = (m_Up < 0 ? -1.0f : 1.0f) / glm::length(up);
 	m_XUp = alongX.y;
 	m_ZUp = alongZ.y;
-	m_Up = up.y;
 	m_Base = world[3].y;
 	// By less than what could be seen from one end to the other.
 	const vec2 size(ground.Cells->Cells());
@@ -438,10 +507,16 @@ float GroundScale::Steepness(vec2 slope) const
 	return glm::degrees(std::atan2(glm::length(vec2(normal.x, normal.z)), std::abs(normal.y)));
 }
 
+vec2 GroundScale::CellsAlongUp(vec3 world) const
+{
+	const vec3 at(m_Ground.CellsFromWorld * vec4(world, 1));
+	return {at.x, at.z};
+}
+
 vec2 GroundScale::CellsAt(vec3 world) const
 {
 	const vec3 at(m_Ground.CellsFromWorld * vec4(world, 1));
-	if (m_IsLevel)
+	if (m_IsLevel || IsWall()) // Straight below a place beside a wall there is nothing of it.
 		return {at.x, at.z};
 	// On a tilted ground it matters how high a place is. What lies on it is there, also under what hangs over it.
 	const std::optional<float> height = m_Ground.Cells->HeightAt({at.x, at.z});

@@ -104,10 +104,12 @@ Result<GreyImage> ReadHeightPicture(const std::filesystem::path& path, const Hei
 ivec2 CellsFor(const GreyImage& picture)
 {
 	// Heights lie at the corners of cells, of which there is one more. Many pictures leave that one out.
-	const auto cells = [](uint32_t pixels)
+	const double longest = std::max(picture.Width, picture.Height) - 1.0;
+	const double scale = std::min(1.0, Ground::MostBlocks * Ground::BlockCells / longest);
+	const auto cells = [&](uint32_t pixels)
 	{
-		const int blocks = (static_cast<int>(pixels) - 1 + Ground::BlockCells / 2) / Ground::BlockCells;
-		return std::clamp(blocks, 1, Ground::MostBlocks) * Ground::BlockCells;
+		const long blocks = std::lround((pixels - 1.0) * scale / Ground::BlockCells);
+		return std::max(static_cast<int>(blocks), 1) * Ground::BlockCells;
 	};
 	return {cells(picture.Width), cells(picture.Height)};
 }

@@ -14,7 +14,9 @@ namespace Engine
 // Where a brush goes. It is round, seen from above on the ground, and weaker towards its edge.
 struct BrushWay
 {
-	std::vector<vec3> Points; // In the world. Only where they are over the ground counts, not how high.
+	// In the world. Only where they are over the ground counts, not how high. Those of a spray lie on it, or did when
+	// the stroke began: if the ground is tilted, how high they are says where on it they are.
+	std::vector<vec3> Points;
 	float Radius = 10;
 	float Falloff = 0.5f; // From the edge inwards, over so much of the radius, it grows to its full strength.
 	// False: it goes along the line through the points, and each place changes once, by how near the line comes to it.
@@ -24,6 +26,10 @@ struct BrushWay
 	// How strong it is at a place: 0 to 1. From its centre in lengths of the radius.
 	float StrengthAt(float distance) const;
 };
+// How many times a place on the ground has to be compared with a point of the way, or a piece of its line, at most: for
+// refusing what would take too long. A thousand million of them can take a second. Points that make no difference to a
+// line do not count.
+double WorkOf(const PlacedGround& ground, const BrushWay& way);
 
 enum class TerrainTool
 {
@@ -89,8 +95,11 @@ public:
 	vec2 Reach(float metres) const;
 	// What has to be added to a height of the ground so that it lies so many metres higher.
 	float ToHeight(float metres) const { return metres * m_HeightPerMetre; }
-	// How high a height of the ground at a place in cells is in the world, and the other way round. No number if the
-	// ground stands like a wall.
+	// Whether the ground stands upright, or so nearly that it makes no difference. Then what is raised on it gets no
+	// higher in the world.
+	bool IsWall() const { return m_Up == 0; }
+	// How high a height of the ground at a place in cells is in the world, and the other way round: no number that is
+	// finite if it is a wall.
 	float InWorld(vec2 cells, float height) const { return Plane(cells) + m_Up * height; }
 	float FromWorld(vec2 cells, float height) const { return (height - Plane(cells)) / m_Up; }
 	bool IsLevel() const { return m_IsLevel; } // Not tilted.
@@ -98,6 +107,9 @@ public:
 	float Steepness(vec2 slope) const;
 	// Over or below which place in cells one in the world is. It may be beside the edge.
 	vec2 CellsAt(vec3 world) const;
+	// The same along the ground's own up and not that of the world. So a place that was on the ground once keeps its
+	// cells, whatever has been done to the heights since.
+	vec2 CellsAlongUp(vec3 world) const;
 
 private:
 	float Plane(vec2 cells) const { return m_XUp * cells.x + m_ZUp * cells.y + m_Base; }

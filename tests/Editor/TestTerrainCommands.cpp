@@ -1,5 +1,6 @@
 // Making, shaping, painting and importing terrains by command, that each is one step, and what becomes of their files.
 #include "Editor/SessionFixture.h"
+#include "Editor/Terrain/HeightPicture.h"
 #include "Engine/Core/Deflate.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Image.h"
@@ -317,6 +318,45 @@ TEST_CASE_FIXTURE(TerrainFixture, "What a brush cannot do is said before anythin
 	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1})", {entity}), "\"Terrain\" is scaled to nothing");
 }
 
+TEST_CASE_FIXTURE(TerrainFixture, "What would take too long is refused, but a line can have many points")
+{
+	const std::string entity = Run("Terrain.Create", R"({"IsSolid": false})").Find("Entity")->AsString();
+	// To and fro beside a line of 200 m.
+	const auto arguments = [](float aside, bool isSpray)
+	{
+		std::string points;
+		for (int i = 0; i < 10'000; i++)
+			points += std::format("{}[{}, 0, {:.2f}]", i == 0 ? "" : ", ", i % 2 == 0 ? aside : -aside, i * 0.02 - 100);
+		return std::format(
+			R"({{"Entity": $1, "Tool": "Raise", "Radius": 600, "IsSpray": {}, "Points": [{}]}})", isSpray, points);
+	};
+	const std::string said =
+		"a brush with 10000 points and a Radius of 600 m takes too long. Give it fewer points, or a smaller Radius";
+	CHECK_EQ(Refusal("Terrain.Sculpt", arguments(0.1f, true), {entity}), said);
+	CHECK_EQ(Refusal("Terrain.Sculpt", arguments(20, false), {entity}), said);
+	// So near to each other they are one straight line for a brush of this size.
+	CHECK(Do("Terrain.Sculpt", arguments(0.1f, false), {entity}).Find("Changed")->AsBool());
+	CHECK_EQ(HeightAt(entity, 0, 0), doctest::Approx(1));
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "A terrain that stands like a wall cannot be brought to heights in the world")
+{
+	const std::string entity = MakeTerrain();
+	Put(entity, {.Rotation = FromEulerDegrees({90, 0, 0})});
+	const std::string said =
+		"\"Terrain\" stands upright like a wall, so its ground cannot be brought to a height in the "
+		"world. Turn it so that it lies";
+	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1, "Height": 3})", {entity}), said);
+	CHECK_EQ(Refusal("Terrain.Import", R"({"Entity": $1, "File": "Hills.png"})", {entity}), said);
+	for (const char* tool : {"Flatten", "Ramp"})
+		CHECK_EQ(
+			Refusal("Terrain.Sculpt",
+				std::format(R"({{"Entity": $1, "Tool": "{}", "Points": [[0, 0, 0], [20, 0, 0]]}})", tool), {entity}),
+			said);
+	Do("Terrain.Sculpt", R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]]})", {entity});
+	CHECK_EQ(GroundOf(entity)->CornerAt({128, 128}), doctest::Approx(1));
+}
+
 TEST_CASE_FIXTURE(TerrainFixture, "What is changed gets into the file, and what others save into it is taken over")
 {
 	const std::string entity = MakeTerrain();
@@ -562,6 +602,40 @@ TEST_CASE_FIXTURE(TerrainFixture, "Heights come from the bare numbers of a RAW f
 		"false");
 }
 
+TEST_CASE("A picture that is larger than a terrain can be keeps its form")
+{
+	const auto cells = [](uint32_t width, uint32_t height)
+	{ return CellsFor(GreyImage{.Width = width, .Height = height}); };
+	CHECK_EQ(cells(4097, 2049), ivec2(4096, 2048));
+	CHECK_EQ(cells(8192, 4096), ivec2(4096, 2048));
+	CHECK_EQ(cells(4096, 16384), ivec2(1024, 4096));
+	CHECK_EQ(cells(5000, 3000), ivec2(4096, 2432)); // 2457 of 4096, and that is 19.2 times 128.
+	CHECK_EQ(cells(16384, 16384), ivec2(4096));
+	CHECK_EQ(cells(16384, 2), ivec2(4096, 128));
+	// Smaller ones: as many as they have, rounded.
+	CHECK_EQ(cells(192, 193), ivec2(128, 256));
+	CHECK_EQ(cells(1000, 2), ivec2(1024, 128));
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "A ground gets no larger than what fits into every terrain that shows it")
+{
+	const std::string entity = MakeTerrain(), ground = Get<Terrain>(entity).Ground.ToText();
+	Do("Terrain.Create", R"({"IsSolid": false, "Name": "Copy", "Spacing": 100, "Ground": $1})", {ground});
+	REQUIRE(WriteFile(Game / "Long.raw", MakeRaw(
+											 385, 2, [](int x, int) { return static_cast<uint16_t>(x); }, false))
+			.IsOk());
+	const std::string file = R"("File": "Long.raw", "Width": 385)";
+	CHECK_EQ(Refusal("Terrain.Import", R"({"Entity": $1, )" + file + "}", {entity}),
+		"\"Copy\" shows the same ground: 384 x 128 cells of 100 m are 38400 m to a side, and 32768 are the most. Make "
+		"Spacing smaller, or give Resizes false");
+	CHECK_EQ(Refusal("Terrain.Resize", R"({"Entity": $1, "East": 128})", {entity}),
+		"\"Copy\" shows the same ground: 384 x 256 cells of 100 m are 38400 m to a side, and 32768 are the most");
+	CHECK_EQ(GroundOf(entity)->Cells(), ivec2(256));
+	// As large as it is, it fits.
+	CHECK(
+		Do("Terrain.Import", R"({"Entity": $1, "Resizes": false, )" + file + "}", {entity}).Find("Changed")->AsBool());
+}
+
 TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain gets larger or smaller")
 {
 	const std::string entity = MakeTerrain(R"(, "Spacing": 0.5)");
@@ -675,6 +749,53 @@ TEST_CASE_FIXTURE(TerrainFixture, "Things are put on the ground, and turned with
 	Do("Entity.Delete", R"({"Entities": [$1]})", {entity});
 	CHECK_EQ(Refusal("Entity.PlaceOnGround", R"({"Entities": [$1]})", {roof}),
 		"there is no terrain below or above \"Terrain\"");
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "Mirrored and stretched things are turned no more than the ground asks for")
+{
+	const std::string entity = MakeTerrain(), thing = Create("Thing"), parent = Create("Parent"),
+					  child = Create("Child", parent);
+	const auto matrixOf = [&](const std::string& id) { return WorldMatrix(Editor->Scene(), Find(id)); };
+	const auto place = [&](const Transform& terrain, vec3 scale)
+	{
+		Put(entity, terrain);
+		Put(thing, {.Position = {10, 4, 3}, .Rotation = FromEulerDegrees({0, 30, 0}), .Scale = scale});
+		Put(parent, {.Position = {-9, 2, 5}, .Rotation = FromEulerDegrees({0, -70, 0}), .Scale = scale});
+		Put(child, {.Position = {1, 6, 2}, .Rotation = FromEulerDegrees({0, 20, 0}), .Scale = {1, 1, -1}});
+		const std::vector<mat4> before{matrixOf(thing), matrixOf(child)};
+		Do("Entity.PlaceOnGround", R"({"Entities": [$1, $2], "Aligns": true})", {thing, child});
+		return before;
+	};
+
+	// They stand upright on level ground already: nothing changes but how high they are.
+	for (const vec3 scale : {vec3(1, 1, -1), vec3(-1, 1, 1), vec3(-2, 3, -1)})
+	{
+		INFO("scale ", scale.x, " ", scale.y, " ", scale.z);
+		std::vector<mat4> wanted = place({.Position = {0, 7, 0}}, scale);
+		const mat4 now[] = {matrixOf(thing), matrixOf(child)};
+		for (size_t i = 0; i < wanted.size(); i++)
+		{
+			wanted[i][3].y = 7;
+			for (int column = 0; column < 4; column++)
+				CHECK_LT(glm::length(now[i][column] - wanted[i][column]), 1e-4f);
+		}
+	}
+
+	// Going up to +X by as much. What was upside down stands on its feet afterwards.
+	const float half = std::sqrt(0.5f);
+	const vec3 up(-half, half, 0);
+	for (const vec3 scale : {vec3(1, 1, -1), vec3(-1, 1, 1), vec3(-2, 3, -1), vec3(1, -1, 1)})
+	{
+		INFO("scale ", scale.x, " ", scale.y, " ", scale.z);
+		const std::vector<mat4> before = place({.Rotation = FromEulerDegrees({0, 0, 45})}, scale);
+		const mat4 now[] = {matrixOf(thing), matrixOf(child)};
+		for (size_t i = 0; i < before.size(); i++)
+		{
+			CHECK_LT(glm::length(glm::normalize(vec3(now[i][1])) - up), 1e-4f);
+			CHECK_LT(glm::length(vec3(now[i][3]) - vec3(before[i][3].x, before[i][3].x, before[i][3].z)), 1e-3f);
+			CHECK_EQ(glm::determinant(mat3(now[i])), doctest::Approx(glm::determinant(mat3(before[i]))).epsilon(1e-3));
+		}
+	}
 }
 
 TEST_SUITE_END();

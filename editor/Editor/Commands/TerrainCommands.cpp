@@ -16,7 +16,6 @@
 #include <cmath>
 #include <format>
 #include <functional>
-#include <numbers>
 #include <unordered_set>
 
 namespace Engine::Editor
@@ -27,8 +26,8 @@ namespace
 
 constexpr size_t s_MostPoints = 10'000;
 constexpr size_t s_MostHeights = 65'536;
-constexpr float s_LongestSide = 32'768;         // Metres. Farther out places are no longer exact enough to stand on.
-constexpr double s_MostSprayed = 2'000'000'000; // How often a point meets a cell.
+constexpr float s_LongestSide = 32'768;      // Metres. Farther out places are no longer exact enough to stand on.
+constexpr double s_MostWork = 2'000'000'000; // Of a brush: see WorkOf.
 constexpr int s_MostCells = Ground::MostBlocks * Ground::BlockCells;
 
 constexpr std::string_view s_EntityNote = "The one with the Terrain";
@@ -97,7 +96,8 @@ void DescribeWay(StructBuilder<T>& type)
 		{.Note = "0: as strong up to its edge. 1: it gets weaker from its middle on", .Min = 0, .Max = 1});
 	type.Field("IsSpray", static_cast<bool T::*>(&BrushArguments::IsSpray),
 		{.Note = "False: each place changes once, by how near the line comes to it. True: each point is a place where "
-				 "the brush stood for an equal part of the time, as in a drag of the mouse"});
+				 "the brush stood for an equal part of the time, as in a drag of the mouse. If the terrain is tilted, "
+				 "such points have to lie on it"});
 }
 
 struct SculptArguments : BrushArguments
@@ -247,8 +247,11 @@ void Describe(StructBuilder<ImportArguments>& type)
 	type.Field("Lowest", &ImportArguments::Lowest, {.Note = "How high black is in the world", .Unit = "m"});
 	type.Field("Highest", &ImportArguments::Highest, {.Note = "How high white is in the world", .Unit = "m"});
 	type.Field("Resizes", &ImportArguments::Resizes,
-		{.Note = "True: the terrain gets as many cells as the picture has pixels, rounded to 128. If that is another "
-				 "size, all of it is of the first layer again. False: the picture is stretched over it"});
+		{.Note =
+				"True: the terrain gets as many cells as the picture has pixels, rounded to 128 and at most 4096 along "
+				"its longer side. If that is another size, all of it is of the first layer again. False: the picture "
+				"is "
+				"stretched over it"});
 	type.Field("FlipsZ", &ImportArguments::FlipsZ,
 		{.Note = "False: the picture's upper edge lies at -Z. True: at +Z, as some programs save them"});
 	type.Field("Width", &ImportArguments::Width,
@@ -431,6 +434,17 @@ Result<Json> Put(EditContext& edit, const Target& target, Ground changed)
 	return Json::MakeObject({{"Changed", isOther}});
 }
 
+// For what brings the ground to heights in the world.
+Result<void> CheckNoWall(const EditContext& edit, const Target& target)
+{
+	if (!GroundScale(target.Placed).IsWall())
+		return {};
+	return Error{
+		std::format("\"{}\" stands upright like a wall, so its ground cannot be brought to a height in the world. "
+					"Turn it so that it lies",
+			edit.Scene().NameOf(target.At))};
+}
+
 Result<void> CheckSides(ivec2 cells, float spacing)
 {
 	const float longest = static_cast<float>(std::max(cells.x, cells.y)) * spacing;
@@ -438,6 +452,22 @@ Result<void> CheckSides(ivec2 cells, float spacing)
 		return {};
 	return Error{std::format("{} x {} cells of {} m are {} m to a side, and {} are the most", cells.x, cells.y, spacing,
 		longest, s_LongestSide)};
+}
+
+// All entities that show a ground which is to get so many cells. An error if one of them would get too wide.
+Result<std::vector<Entity>> FindShowing(const World& world, const Target& target, ivec2 cells)
+{
+	std::vector<Entity> all;
+	for (const Entity entity : world.InOrder())
+		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->Ground == target.Id)
+		{
+			if (const Result<void> good = CheckSides(cells, terrain->Spacing); !good)
+				return entity == target.At ? good.GetError()
+										   : Error{std::format("\"{}\" shows the same ground: {}", world.NameOf(entity),
+												 good.GetError().Message)};
+			all.push_back(entity);
+		}
+	return all;
 }
 
 Result<void> CheckMultiple(const char* name, int cells)
@@ -521,21 +551,19 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-Result<void> CheckWay(const BrushArguments& arguments, const PlacedGround& ground)
+Result<void> CheckWay(const BrushWay& way, const PlacedGround& ground)
 {
-	const size_t count = arguments.Points.size();
+	const size_t count = way.Points.size();
 	if (count == 0)
 		return Error{"Points is empty. The brush needs at least one place to go to"};
 	if (count > s_MostPoints)
 		return Error{std::format("{} points are more than the {} that one stroke can have. Split it, or leave some out",
 			count, s_MostPoints)};
-	const vec2 cell = GroundScale(ground).CellSize(), size = vec2(ground.Cells->Cells());
-	const double reached = std::min(
-		std::numbers::pi * std::pow(arguments.Radius, 2.0) / (double(cell.x) * cell.y), double(size.x) * size.y);
-	if (arguments.IsSpray && reached * static_cast<double>(count) > s_MostSprayed)
-		return Error{std::format("a spray with {} points and a Radius of {} m takes too long. Give it fewer points, or "
-								 "IsSpray false",
-			count, arguments.Radius)};
+	if (WorkOf(ground, way) > s_MostWork)
+		return Error{
+			std::format("a brush with {} points and a Radius of {} m takes too long. Give it fewer points, or a "
+						"smaller Radius",
+				count, way.Radius)};
 	return {};
 }
 
@@ -571,9 +599,11 @@ Result<Json> SculptGround(Session& session, EditContext& edit, const SculptArgum
 	const Result<Target> target = FindTarget(session, edit, arguments.Entity);
 	if (!target)
 		return target.GetError();
-	if (const Result<void> good = CheckWay(arguments, target->Placed); !good)
-		return good.GetError();
 	const TerrainTool tool = arguments.Tool;
+	BrushWay way = arguments.Way();
+	way.IsSpray = way.IsSpray && tool != TerrainTool::Ramp; // It has no meaning without a line.
+	if (const Result<void> good = CheckWay(way, target->Placed); !good)
+		return good.GetError();
 	const bool isInMetres = tool == TerrainTool::Raise || tool == TerrainTool::Lower || tool == TerrainTool::Noise;
 	if (!isInMetres && arguments.Amount > 1)
 		return Error{std::format("Amount is {}, but for this Tool it says how much of the way it goes: 0 to 1. Only "
@@ -584,10 +614,13 @@ Result<Json> SculptGround(Session& session, EditContext& edit, const SculptArgum
 	const Result<std::optional<float>> height = ReadOptional(arguments.Height, "Terrain.Sculpt.Height");
 	if (!height)
 		return height.GetError();
+	if (tool == TerrainTool::Flatten || tool == TerrainTool::Ramp)
+		if (const Result<void> good = CheckNoWall(edit, *target); !good)
+			return good.GetError();
 	edit.SetLabel(StepNameOf(tool));
 	return Put(edit, *target,
 		Sculpt(target->Placed, {.Tool = tool,
-								   .Way = arguments.Way(),
+								   .Way = std::move(way),
 								   .Amount = arguments.Amount,
 								   .Height = *height,
 								   .Scale = arguments.Scale,
@@ -600,7 +633,7 @@ Result<Json> PaintGround(Session& session, EditContext& edit, const PaintArgumen
 	if (!target)
 		return target.GetError();
 	for (const Result<void>& good :
-		{CheckWay(arguments, target->Placed), CheckSlopes(arguments.SlopeFrom, arguments.SlopeTo)})
+		{CheckWay(arguments.Way(), target->Placed), CheckSlopes(arguments.SlopeFrom, arguments.SlopeTo)})
 		if (!good)
 			return good.GetError();
 	return Put(edit, *target,
@@ -635,6 +668,8 @@ Result<Json> LevelGround(Session& session, EditContext& edit, const LevelArgumen
 	const Result<Target> target = FindTarget(session, edit, arguments.Entity);
 	if (!target)
 		return target.GetError();
+	if (const Result<void> good = CheckNoWall(edit, *target); !good)
+		return good.GetError();
 	return Put(edit, *target, Level(target->Placed, arguments.Height));
 }
 
@@ -667,6 +702,8 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	const Result<Target> target = FindTarget(session, edit, arguments.Entity);
 	if (!target)
 		return target.GetError();
+	if (const Result<void> good = CheckNoWall(edit, *target); !good)
+		return good.GetError();
 	if (arguments.File.empty())
 		return Error{"File is empty. It names a picture of heights"};
 	const Result<GreyImage> picture = ReadHeightPicture(session.ProjectFolder() / PathFromUtf8(arguments.File),
@@ -678,9 +715,9 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	const ivec2 wanted = CellsFor(*picture);
 	if (arguments.Resizes && wanted != placed.Cells->Cells())
 	{
+		if (const Result<std::vector<Entity>> all = FindShowing(edit.Scene(), *target, wanted); !all)
+			return Error{all.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
 		Terrain terrain = *edit.Scene().TryGet<Terrain>(target->At);
-		if (const Result<void> good = CheckSides(wanted, terrain.Spacing); !good)
-			return Error{good.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
 		terrain.Dug = std::make_shared<const Ground>(wanted / Ground::BlockCells);
 		placed = *PlaceGround(terrain, session.Assets(), WorldMatrix(edit.Scene(), target->At, session.Animations()));
 	}
@@ -742,18 +779,13 @@ Result<Json> Resize(Session& session, EditContext& edit, const ResizeArguments& 
 	if (has.x + std::min(margins.West, margins.East) <= 0 || has.y + std::min(margins.North, margins.South) <= 0)
 		return Error{"nothing of the old land would be left"};
 	const World& world = edit.Scene();
-	std::vector<Entity> all;
-	for (const Entity entity : world.InOrder())
-		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->Ground == target->Id)
-		{
-			if (const Result<void> good = CheckSides(blocks * Each, terrain->Spacing); !good)
-				return good.GetError();
-			all.push_back(entity);
-		}
+	const Result<std::vector<Entity>> all = FindShowing(world, *target, blocks * Each);
+	if (!all)
+		return all.GetError();
 	Result<Json> answer = Put(edit, *target, Resized(before, margins));
 	const vec2 shift = margins.Shift();
 	if (shift != vec2(0))
-		for (const Entity entity : all)
+		for (const Entity entity : *all)
 		{
 			const float spacing = world.TryGet<Terrain>(entity)->Spacing;
 			Shift(edit, entity, vec3(shift.x, 0, shift.y) * spacing);
@@ -970,9 +1002,11 @@ Result<Json> PlaceOnGround(Session& session, EditContext& edit, const PlaceOnGro
 		local.Position = vec3(toLocal * vec4(footing->Place + up * arguments.Offset, 1));
 		if (arguments.Aligns)
 		{
-			const quat rotation = FromMatrix(matrix).Rotation;
-			const quat turn = TurnBetween(glm::normalize(rotation * vec3(0, 1, 0)), up);
-			local.Rotation = FromMatrix(toLocal * glm::mat4_cast(turn) * mat4(mat3(matrix))).Rotation;
+			// Where its top and the terrain's up are for its parent. So nothing that is mirrored or stretched has to be
+			// taken apart into a turn and a scale, and what stands upright already stays as it is.
+			const vec3 top = local.Rotation * vec3(0, local.Scale.y < 0 ? -1 : 1, 0);
+			const quat turn = TurnBetween(glm::normalize(top), glm::normalize(mat3(toLocal) * up));
+			local.Rotation = glm::normalize(turn * local.Rotation);
 		}
 		edit.SetComponent(entity, local);
 	}
