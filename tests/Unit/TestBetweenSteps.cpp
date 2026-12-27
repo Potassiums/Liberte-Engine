@@ -3,6 +3,7 @@
 #include "Engine/Game/Simulation.h"
 #include "Engine/Render/BetweenSteps.h"
 #include "Engine/Render/SceneRenderer.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/ComponentRegistry.h"
 #include "Engine/World/Transform.h"
 
@@ -90,6 +91,25 @@ TEST_CASE("A picture shows things on their way from one step to the next")
 	stage.See(5, 0.5); // 2.5 of the 3 steps.
 	CHECK_EQ(stage.X(cart), doctest::Approx(1.4f));
 	CHECK_EQ(stage.View.Clock, doctest::Approx(4.5 / 60));
+}
+
+TEST_CASE("A terrain that moves is seen on its way as well, whatever is dug in it meanwhile")
+{
+	Stage stage;
+	const Entity island = stage.Content.Create("Island");
+	stage.Content.Add<Transform>(island);
+	Terrain& terrain = stage.Content.Add<Terrain>(island);
+	terrain.Dug = std::make_shared<const Ground>(ivec2(1));
+	stage.See(1, 0.5);
+	stage.Put(island, Stage::At({0, 0.4f, 0}));
+	terrain.Dug =
+		std::make_shared<const Ground>(terrain.Dug->WithHeights({0, 0}, {9, 9}, [](ivec2, float) { return 3.0f; }));
+	const RenderScene& scene = stage.See(2, 0.25);
+	REQUIRE_EQ(scene.Terrains.size(), 1);
+	CHECK_EQ(scene.Terrains[0].WorldFromLocal[3].y, doctest::Approx(0.1f));
+	CHECK_EQ(scene.Terrains[0].Component->Dug, terrain.Dug);
+	stage.Put(island, Stage::At({0, 90, 0})); // Put elsewhere.
+	CHECK_EQ(stage.See(3, 0.25).Terrains[0].WorldFromLocal[3].y, 90);
 }
 
 TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")

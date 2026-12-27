@@ -330,6 +330,20 @@ TEST_CASE("The picture of a terrain follows when nobody works on it any more, an
 	stage.Rest();
 	CHECK_EQ(stage.Shared().Pictures().Find(*land).Texture, same);
 
+	// Not after each step of a stroke, but when the file is written.
+	const std::string entity =
+		stage.Run("Terrain.Create", std::format(R"({{"Ground": "{}"}})", land->ToText())).Find("Entity")->AsString();
+	stage.Run("Terrain.Sculpt",
+		std::format(
+			R"({{"Entity": "{}", "Tool": "Raise", "Points": [[60, 0, 0]], "Radius": 30, "Amount": 25}})", entity));
+	REQUIRE(stage.Editor->HasUnsavedGrounds());
+	stage.Step();
+	stage.Step();
+	CHECK_EQ(stage.Shared().Pictures().Find(*land).Texture, same);
+	CHECK_FALSE(stage.Shared().Pictures().IsBusy());
+	REQUIRE(stage.Editor->SaveGrounds());
+	CHECK(Differences(hills, stage.PictureOf(*land)) > 300);
+
 	const AssetId place = stage.MakePrefab("Place.prefab",
 		std::format(R"({{"Transform": {{}}, "Terrain": {{"Ground": "{}", "Layer1": {{"Color": [0.6, 0.02, 0.02]}}}}}})",
 			land->ToText()));

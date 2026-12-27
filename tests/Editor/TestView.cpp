@@ -378,6 +378,52 @@ TEST_CASE_FIXTURE(ViewFixture, "The ground of a terrain is hit from above, frame
 	CHECK(pick().Find("Entity")->IsNull());
 }
 
+TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is turned, stretched and mirrored")
+{
+	const Tests::TemporaryFolder folder;
+	Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}})));
+	const Result<AssetId> land = Editor->Assets().Create(
+		"Land.terrain", PackGround(Ground({1, 1}).WithHeights({0, 0}, {128, 128},
+							[](ivec2 corner, float) { return static_cast<float>(corner.x) * 0.25f; })));
+	REQUIRE(land);
+	for (const char* place : {R"({"Rotation": [0, 0, 25]})", R"({"Scale": [-1, 1, 1]})",
+			 R"({"Position": [3, -4, 5], "Rotation": [15, 70, -20], "Scale": [-0.5, 2, 1.5]})"})
+	{
+		CAPTURE(place);
+		const std::string terrain = Run("Entity.Create",
+			std::format(R"({{"Name": "Land", "Components": {{"Transform": {}, "Terrain": {{"Ground": "{}"}}}}}})",
+				place, land->ToText()))
+										.Find("Entity")
+										->AsString();
+		const Entity entity = Editor->Scene().Find(*EntityId::Parse(terrain));
+		const std::optional<PlacedGround> ground = PlaceGround(
+			*Editor->Scene().TryGet<Terrain>(entity), Editor->Assets(), WorldMatrix(Editor->Scene(), entity));
+		REQUIRE(ground);
+		// Straight down onto one of its places, that lies between two corners in each direction.
+		const vec3 at = vec3(ground->WorldFromCells * vec4(20.5f, 20.5f * 0.25f, 70.5f, 1));
+		const vec3 up = ground->NormalOn(at);
+		const auto look = [&](float side)
+		{
+			const vec3 from = at + up * (side * 10);
+			Run("View.Set", std::format(R"({{"From": [{}, {}, {}], "At": [{}, {}, {}]}})", from.x, from.y, from.z, at.x,
+								at.y, at.z));
+			return Run("View.Pick", R"({"At": [640, 360]})");
+		};
+		const Json hit = look(1);
+		REQUIRE_EQ(hit.Find("Entity")->AsString(), terrain);
+		CheckNear(*FromJson<vec3>(*hit.Find("Position"), "Position"), at, 0.01f);
+		const vec3 normal = *FromJson<vec3>(*hit.Find("Normal"), "Normal");
+		CHECK_GT(glm::dot(normal, up), 0.5f);
+		// Square to two lines that lie in it.
+		const vec3 along(ground->WorldFromCells * vec4(1, 0.25f, 0, 0)),
+			across(ground->WorldFromCells * vec4(0, 0, 1, 0));
+		CHECK_LT(std::abs(glm::dot(normal, glm::normalize(along))), 1e-3f);
+		CHECK_LT(std::abs(glm::dot(normal, glm::normalize(across))), 1e-3f);
+		CHECK(look(-1).Find("Entity")->IsNull());
+		Run("Entity.Delete", With(R"({"Entities": [$1]})", {terrain}));
+	}
+}
+
 TEST_CASE_FIXTURE(ViewFixture, "Both sides of a surface are hit if its material shows both")
 {
 	const Tests::TemporaryFolder folder;
