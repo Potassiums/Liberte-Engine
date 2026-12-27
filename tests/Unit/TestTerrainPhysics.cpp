@@ -214,7 +214,7 @@ TEST_CASE_FIXTURE(Grounded, "Nothing catches where blocks meet that are a little
 	{
 		const quat turn = glm::angleAxis(glm::radians(degrees), vec3(0, 1, 0));
 		const auto height = static_cast<float>(sliders.size() * 2);
-		// What is 8960 m from its middle, where its last blocks but one and but two meet, lies in the middle here.
+		// What is 8960 m from its middle, where its last block and the last but one meet, lies in the middle here.
 		const Entity land = Lay("Land", turn * vec3(-8960, 0, -5) + vec3(0, height, 0), wide);
 		Content.TryGet<Transform>(land)->Rotation = turn;
 		TerrainOf(land).Spacing = 10;
@@ -290,6 +290,87 @@ TEST_CASE_FIXTURE(Grounded, "Fast things slide over gentle bends, and what is ca
 		CHECK_LT(std::abs(std::abs(hit->Normal.x) - (isSharp ? 0 : std::sin(slope))), 0.003f);
 		CHECK_GT(hit->Normal.y, 0.999f);
 	}
+}
+
+TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
+{
+	Lay("Flat", vec3(0), Ground({2, 1}));
+	std::vector<Entity> fast;
+	for (int i = 0; i < 12; i++)
+	{
+		const float sunk = 0.0009f * static_cast<float>(i % 6), before = 3 + 0.07f * static_cast<float>(i);
+		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
+										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
+		fast.push_back(MakeBody("Fast", {-before, 0.25f - sunk, i * 2 - 11}, collider,
+			{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+	}
+	for (int i = 0; i < 20; i++)
+	{
+		Step();
+		for (size_t j = 0; j < fast.size(); j++)
+		{
+			CAPTURE(i);
+			CAPTURE(j);
+			CHECK_GT(BodyOf(fast[j]).Velocity.x, 29.9f);
+			CHECK_LT(std::abs(BodyOf(fast[j]).Velocity.y), 0.1f);
+		}
+	}
+	for (const Entity entity : fast)
+		CHECK_GT(At(entity).x, 5);
+
+	// Over hills it is as if they lay in the middle of a block.
+	Grounded across, within;
+	const auto hills = [](int first)
+	{
+		return Ground({2, 1}).WithHeights(
+			{0, 0}, {256, 128}, [&](ivec2 corner, float) { return HillAt(corner + ivec2(first, 0)); });
+	};
+	const Entity one = across.Lay("Land", vec3(0), hills(0));
+	within.Lay("Land", vec3(-64, 0, 0), hills(-64));
+	std::vector<std::pair<Entity, Entity>> pairs;
+	for (int i = 0; i < 12; i++)
+	{
+		const vec3 at(-12.0f - 0.07f * static_cast<float>(i), 0, i * 4 - 22);
+		const vec3 start = at + vec3(0, across.PlacedOf(one).PlaceAt(at)->y + 0.3f, 0);
+		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
+										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
+		const Body body{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}};
+		pairs.emplace_back(
+			across.MakeBody("Fast", start, collider, body), within.MakeBody("Fast", start, collider, body));
+	}
+	for (int i = 0; i < 40; i++)
+	{
+		across.Step();
+		within.Step();
+		for (const auto& [here, there] : pairs)
+		{
+			CAPTURE(i);
+			CAPTURE(across.At(here).x);
+			CHECK_LT(glm::distance(across.BodyOf(here).Velocity, within.BodyOf(there).Velocity), 0.5f);
+		}
+	}
+
+	// A wall right there stops them as one does ten metres further on.
+	Grounded steps;
+	const Entity step = steps.Lay("Step", vec3(0), Ground({2, 1}));
+	std::vector<Entity> stopped;
+	for (const int far : {0, 10})
+	{
+		steps.Level(step, {far, far * 3 - 32}, {64, far * 3 - 2}, 2);
+		for (int i = 0; i < 6; i++)
+			stopped.push_back(steps.MakeBody("Fast",
+				{static_cast<float>(far) - 4 - 0.07f * static_cast<float>(i), 0.25f + 0.33f * static_cast<float>(i),
+					far * 3 - 28 + i * 4},
+				{.Size = vec3(0.5f), .Friction = 0}, {.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+	}
+	for (int i = 0; i < 30; i++)
+	{
+		steps.Step();
+		for (size_t j = 0; j < 6; j++)
+			CHECK_LT(glm::distance(steps.At(stopped[j]) + vec3(10, 0, 30), steps.At(stopped[j + 6])), 0.05f);
+	}
+	for (size_t j = 0; j < 5; j++)
+		CHECK_LT(steps.At(stopped[j]).x, 0.5f);
 }
 
 TEST_CASE_FIXTURE(Grounded, "A figure walks over hills and over where blocks meet, and a ball rolls into a valley")

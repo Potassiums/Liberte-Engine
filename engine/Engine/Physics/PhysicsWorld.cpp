@@ -432,6 +432,9 @@ private:
 	bool Carries(const JPH::Body& platform, const Part& part, const Part& other, const vec3& push, float depth,
 		const vec3& velocity) const;
 	bool WereTouching(const Part& first, const Part& second) const;
+	// Whether something hits the line where two blocks of a terrain meet, though the ground goes on evenly there.
+	static bool HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
+		const JPH::CollideShapeResult& hit);
 	static bool BelongTogether(const Thing& a, const Thing& b) // A figure and what it carries.
 	{
 		return a.Bearer == b.At || b.Bearer == a.At || (a.Bearer != Entity::None && a.Bearer == b.Bearer);
@@ -1884,11 +1887,49 @@ bool PhysicsWorld::Bodies::Carries(const JPH::Body& platform, const Part& part, 
 	return rising < 0.1f && depth <= s_SunkInWhenComing - rising * m_Seconds * 1.5f;
 }
 
-JPH::ValidateResult PhysicsWorld::Bodies::OnContactValidate(
-	const JPH::Body& first, const JPH::Body& second, JPH::RVec3Arg, const JPH::CollideShapeResult& hit)
+// What is IsFast is cast along its way, and for that each edge at the rim of a block is one that things can hit: a
+// block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there. Inside a
+// block Jolt leaves out the edges that are none.
+bool PhysicsWorld::Bodies::HitsSeam(
+	const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push, const JPH::CollideShapeResult& hit)
 {
+	constexpr float isLevel = 0.995f; // The cosine of 6 degrees: then it is the triangle that is hit and not its edge.
+	if (glm::dot(FromJolt(solid.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, ToJolt(place))), push) > isLevel)
+		return false;
+	const JPH::Quat turned = solid.GetRotation();
+	const vec3 inCells(
+		land.CellsFromThing * vec4(FromJolt(turned.Conjugated() * (ToJolt(place) - solid.GetPosition())), 1));
+	const vec2 at(inCells.x, inCells.z), cells(land.Cells->Cells());
+	const vec2 away = glm::abs(at - glm::round(at / float(Ground::BlockCells)) * float(Ground::BlockCells));
+	if (std::min(away.x, away.y) > 0.02f)
+		return false;
+	// Whatever touches an edge from outside has all of the ground around it on the other side.
+	const std::optional<float> height = land.Cells->HeightAt(glm::clamp(at, vec2(0), cells));
+	for (int i = 0; height && i < 8; i++)
+	{
+		const float angle = glm::radians(22.5f + 45 * static_cast<float>(i)); // Along no edge of a triangle.
+		const vec2 beside = vec2(std::cos(angle), std::sin(angle)) * 0.2f;
+		if (const std::optional<float> there = land.Cells->HeightAt(at + beside))
+		{
+			const vec3 way = mat3(land.ThingFromCells) * vec3(beside.x, *there - *height, beside.y);
+			if (glm::dot(FromJolt(turned * ToJolt(way)), push) > 0.05f * glm::length(way))
+				return true;
+		}
+	}
+	return false;
+}
+
+JPH::ValidateResult PhysicsWorld::Bodies::OnContactValidate(
+	const JPH::Body& first, const JPH::Body& second, JPH::RVec3Arg base, const JPH::CollideShapeResult& hit)
+{
+	const bool isCast =
+		first.IsDynamic() && first.GetMotionProperties()->GetMotionQuality() == JPH::EMotionQuality::LinearCast;
+	if (const Land* land = isCast ? PartOf(second, hit.mSubShapeID2).Ground.get() : nullptr;
+		land && HitsSeam(second, *land, FromJolt(base + hit.mContactPointOn2),
+					-FromJolt(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())), hit))
+		return JPH::ValidateResult::RejectContact;
 	if (!ThingOf(first).IsMixed && !ThingOf(second).IsMixed)
-		return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+		return isCast ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
 	const Part& a = PartOf(first, hit.mSubShapeID1);
 	const Part& b = PartOf(second, hit.mSubShapeID2);
 	if ((a.Meets & b.Members) == 0 || BelongTogether(*a.Whole, *b.Whole))
