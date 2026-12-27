@@ -11,6 +11,7 @@
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/Script.h"
 #include "Engine/Sky/Atmosphere.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 
@@ -39,6 +40,7 @@ void AddEngineComponents(ComponentRegistry& components)
 	Add<PhysicsRules>(components);
 	Add<SoundSource>(components);
 	Add<ParticleSource>(components);
+	Add<Terrain>(components);
 	Add<SoundListener>(components);
 	Add<Canvas>(components);
 	Add<CanvasFolder>(components);

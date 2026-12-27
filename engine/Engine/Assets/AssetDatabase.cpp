@@ -13,6 +13,7 @@
 #include "Engine/Particles/ParticleEffect.h"
 #include "Engine/Script/Script.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
+#include "Engine/Terrain/GroundFile.h"
 #include "Engine/World/Prefab.h"
 
 #include <algorithm>
@@ -96,6 +97,7 @@ AssetDatabase::AssetDatabase()
 	AddImporter(MakeScriptImporter());
 	AddImporter(MakePrefabImporter());
 	AddImporter(MakeParticleEffectImporter());
+	AddImporter(MakeGroundImporter());
 	ListBuiltIn();
 }
 

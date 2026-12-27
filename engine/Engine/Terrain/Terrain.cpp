@@ -1,0 +1,183 @@
+#include "Engine/Terrain/Terrain.h"
+
+#include "Engine/Core/Log.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Engine
+{
+
+void Describe(StructBuilder<TerrainLayer>& type)
+{
+	type.Name("TerrainLayer").Note("What the ground is like where this layer is painted");
+	type.Field("Material", &TerrainLayer::Material,
+		{.Note = "It is laid over the ground from above. Without one the layer is of one colour. A material's Shader, "
+				 "Mode and Emission do not count here",
+			.AssetKind = "Material"});
+	type.Field("Color", &TerrainLayer::Color, {.Note = "Without a Material", .Min = 0, .Max = 1, .IsColor = true});
+	type.Field("Roughness", &TerrainLayer::Roughness,
+		{.Note = "Without a Material. 0: like a mirror. 1: dull", .Min = 0, .Max = 1});
+	type.Field("Size", &TerrainLayer::Size,
+		{.Note = "After so much ground the pictures of the Material begin anew",
+			.Unit = "m",
+			.Min = 0.01,
+			.Max = 10000});
+	type.Field("Friction", &TerrainLayer::Friction,
+		{.Note = "For what stands or rolls on it, if a Collider of shape Terrain makes it solid", .Min = 0, .Max = 10});
+}
+
+void Describe(StructBuilder<Terrain>& type)
+{
+	type.Name("Terrain").Note(
+		"Hills and valleys as wide as a level, painted with four layers. It lies around its entity, which is in its "
+		"middle "
+		"at height 0. Terrain.Create makes one with its ground, Terrain.Sculpt and Terrain.Paint change it");
+	type.Field("Ground", &Terrain::Ground,
+		{.Note = "The heights and what is painted: a .terrain file. Two terrains with the same one change together",
+			.AssetKind = "Terrain"});
+	type.Field("Spacing", &Terrain::Spacing,
+		{.Note = "How wide a cell is. Less makes finer hills on a smaller terrain",
+			.Unit = "m",
+			.Min = 0.05,
+			.Max = 100});
+	type.Field("Detail", &Terrain::Detail,
+		{.Note = "How far away it is still drawn in full detail. Twice as much costs about four times as much",
+			.Min = 0.75,
+			.Max = 4});
+	type.Field("Layer1", &Terrain::Layer1, {.Note = "What a new ground is of everywhere"});
+	type.Field("Layer2", &Terrain::Layer2);
+	type.Field("Layer3", &Terrain::Layer3);
+	type.Field("Layer4", &Terrain::Layer4);
+}
+
+Result<std::shared_ptr<const Ground>> GroundBook::Load(AssetId id)
+{
+	const AssetEntry* asset = m_Assets.Find(id);
+	if (!asset || asset->Kind != Ground::s_AssetKind)
+	{
+		m_Entries.erase(id);
+		const Result<std::shared_ptr<const Ground>> none = m_Assets.Load<Ground>(id); // It says best what is wrong.
+		return none ? Result<std::shared_ptr<const Ground>>(Error{"is no terrain"}) : none.GetError();
+	}
+	Entry& entry = m_Entries[id];
+	if (entry.Version == asset->Version)
+	{
+		if (entry.Loaded)
+			return entry.Loaded;
+		if (entry.Revision == m_Assets.Revision())
+			return entry.Problem;
+	}
+	const bool isNews = entry.Version != asset->Version;
+	entry = {.Version = asset->Version, .Revision = m_Assets.Revision()};
+	Result<std::shared_ptr<const Ground>> loaded = m_Assets.Load<Ground>(id);
+	if (loaded)
+	{
+		entry.Loaded = loaded.Take();
+		return entry.Loaded;
+	}
+	entry.Problem = loaded.GetError();
+	if (isNews)
+		Log::Error("Terrain", "{}", entry.Problem.Describe());
+	return entry.Problem;
+}
+
+std::shared_ptr<const Ground> GroundBook::Find(AssetId id)
+{
+	if (!id)
+		return nullptr;
+	const Result<std::shared_ptr<const Ground>> ground = Load(id);
+	return ground && !(*ground)->IsEmpty() ? *ground : nullptr;
+}
+
+void GroundBook::Put(AssetId id, std::shared_ptr<const Ground> ground)
+{
+	const AssetEntry* asset = m_Assets.Find(id);
+	if (asset)
+		m_Entries[id] = {.Version = asset->Version, .Loaded = std::move(ground)};
+}
+
+std::shared_ptr<const Ground> GroundOf(const Terrain& terrain, AssetView& assets)
+{
+	return terrain.Dug ? terrain.Dug : assets.Kept<GroundBook>().Find(terrain.Ground);
+}
+
+mat4 WorldFromCells(const Terrain& terrain, const Ground& ground, const mat4& worldFromEntity)
+{
+	const vec2 middle = vec2(ground.Cells()) * 0.5f;
+	const float spacing = terrain.Spacing;
+	return MultiplyPlaces(worldFromEntity, mat4(vec4(spacing, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, spacing, 0),
+											   vec4(-middle.x * spacing, 0, -middle.y * spacing, 1)));
+}
+
+std::optional<PlacedGround> PlaceGround(const Terrain& terrain, AssetView& assets, const mat4& worldFromEntity)
+{
+	std::shared_ptr<const Ground> ground = GroundOf(terrain, assets);
+	if (!ground)
+		return {};
+	const mat4 world = WorldFromCells(terrain, *ground, worldFromEntity);
+	const float size = glm::determinant(mat3(world));
+	if (!std::isfinite(size) || size == 0) // It is flattened to nothing.
+		return {};
+	return PlacedGround{std::move(ground), world, glm::inverse(world)};
+}
+
+std::optional<GroundHit> PlacedGround::CastRay(const Ray& ray, float farthest) const
+{
+	std::optional<GroundHit> hit = Cells->CastRay(Transformed(ray, CellsFromWorld), farthest);
+	if (hit)
+		hit->Place = ray.From + ray.Direction * hit->Distance;
+	return hit;
+}
+
+std::optional<vec3> PlacedGround::PlaceAt(vec3 world) const
+{
+	const vec3 up(CellsFromWorld[1]); // What up in the world is on the ground.
+	if (up.x == 0 && up.z == 0)
+	{
+		const vec3 at(CellsFromWorld * vec4(world, 1));
+		const std::optional<float> height = Cells->HeightAt({at.x, at.z});
+		return height ? std::optional(vec3(WorldFromCells * vec4(at.x, *height, at.z, 1))) : std::nullopt;
+	}
+	// It is tilted: from the side that it is seen from, down through it.
+	const Bounds box = Box();
+	const bool isUpright = up.y > 0;
+	const vec3 from(world.x, isUpright ? box.Max.y + 1 : box.Min.y - 1, world.z);
+	const std::optional<GroundHit> hit = CastRay({from, vec3(0, isUpright ? -1 : 1, 0)});
+	return hit ? std::optional(hit->Place) : std::nullopt;
+}
+
+std::optional<vec3> PlacedGround::NormalAt(vec3 world) const
+{
+	const std::optional<vec3> place = PlaceAt(world);
+	if (!place)
+		return {};
+	const vec3 at(CellsFromWorld * vec4(*place, 1));
+	const std::optional<vec2> slope = Cells->SlopeAt(glm::clamp(vec2(at.x, at.z), vec2(0), vec2(Cells->Cells())));
+	if (!slope)
+		return {};
+	return glm::normalize(glm::transpose(mat3(CellsFromWorld)) * vec3(-slope->x, 1, -slope->y));
+}
+
+std::optional<LayerShares> PlacedGround::SharesAt(vec3 world) const
+{
+	const std::optional<vec3> place = PlaceAt(world);
+	if (!place)
+		return {};
+	const vec3 at(CellsFromWorld * vec4(*place, 1));
+	return Cells->SharesIn(ivec2(glm::floor(vec2(at.x, at.z))));
+}
+
+Bounds PlacedGround::Box() const
+{
+	const HeightSpan span = Cells->Whole();
+	const vec2 size(Cells->Cells());
+	return Transformed(Bounds{{0, span.Lowest, 0}, {size.x, span.Highest, size.y}}, WorldFromCells);
+}
+
+int StrongestLayer(LayerShares shares)
+{
+	return static_cast<int>(std::ranges::max_element(shares) - shares.begin());
+}
+
+} // namespace Engine
