@@ -26,6 +26,7 @@ private:
 		Input,
 		CollisionLayers,
 		Audio,
+		Network,
 		Plugins,
 		ScriptEditor
 	};
@@ -33,6 +34,7 @@ private:
 	void DrawPages(Workspace& workspace, float width);
 	void DrawFoot(Workspace& workspace);
 	void DrawGame(Workspace& workspace);
+	void DrawNetwork(Workspace& workspace);
 	// A part of the settings as rows of properties. `prefix`: its name with a dot, as Project.Set wants it.
 	template <class T>
 	void DrawPart(Workspace& workspace, const T& part, const std::string& prefix);

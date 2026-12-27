@@ -55,6 +55,7 @@ void Describe(StructBuilder<ProjectSettings>& type)
 	type.Field("CollisionLayers", &ProjectSettings::CollisionLayers,
 		{.Note = "What Collider.Layer can name: say here what passes through what"});
 	type.Field("Audio", &ProjectSettings::Audio, {.Note = "How loud it is, and what SoundSource.Group can name"});
+	type.Field("Network", &ProjectSettings::Network, {.Note = "Who can play together over the network"});
 	type.Field("Plugins", &ProjectSettings::Plugins, {.Note = "What it needs. Plugin.Use changes that"});
 	type.Check(
 		[](const ProjectSettings& settings) -> Result<void>

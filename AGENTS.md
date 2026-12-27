@@ -32,7 +32,9 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects that the graphics card moves: read
   `docs/PARTICLES.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
   nowhere else), `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
-  `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used nowhere else), `Engine/Game`
+  `Engine/Network` (messages between games, who is in a session, lobbies, and the network of a game: read `docs/NETWORKING.md`;
+  ENet is used nowhere else), `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used
+  nowhere else), `Engine/Game`
   (projects, and the simulation that plays them), `Engine/Player` (what plays an exported game: read `docs/EXPORT.md`),
   `Engine/PluginApi` (what plugins see of all this) and `Engine/Plugin` (what loads them: read `docs/PLUGIN.md`). `Core`
   without log, `Math` and `Reflect` are `engine_base`, a library that plugins link too, so it must keep no state
@@ -50,6 +52,7 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   card), `Plugins` (built for the tests), `Projects` (a small game, and one that uses everything there is), `Proof` (games
   that are made and played anew by each run: `docs/EXPORT.md`), `Assets` (what they draw), `References` (accepted pictures),
   `Output` (not in git)
+- `plugins/Steam`: a plugin that comes with the engine. Built with `-DSTEAMWORKS_SDK=<folder>` only (`docs/NETWORKING.md`)
 - `cmake/`, `tools/` (among them the scripts that make the models in `tests/Assets` and the sounds and pictures in
   `tests/Projects`, and what makes and plays the games in `tests/Proof`)
 
@@ -81,6 +84,9 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   `Engine/PluginApi` or `Editor/PluginApi`, and a use of it in `tests/Plugins/Example`. Raise the numbers in `PluginStamp.h`
   once somebody else builds plugins. Whatever calls into a plugin goes through its `PluginGuard`, and what a plugin gives out
   holds its module.
+- **A transport**: a `Transport` that keeps to the promises in its header, and a line that gives it to `CheckContract` in
+  its test (`tests/Unit/TransportContract.h`; `docs/NETWORKING.md`). A plugin adds one with `AddTransport`, and a place where games find each
+  other, a `LobbyService`, with `AddLobbyService`. Bytes from the network are read with a `PacketReader`, never otherwise.
 - **A program**: `Engine::SendFailuresToStderr()` is the first line of its `main`, and `ApplyProjectOptions` its last in CMake.
 - **A test suite**: `TEST_SUITE_BEGIN("Name")` and a line in `tests/CMakeLists.txt`; a test fails when the line is missing.
 
@@ -90,6 +96,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   `TestStarter`, never directly, because a missing DLL opens a window before `main` can prevent it. Windows of tests are made
   with `Visible = false`, and `editor` is started with `--headless`, `--mcp` or `--hidden`: without an option it opens its window.
   `--sound` is for people only. What something sounds like is read off its samples (`docs/AUDIO.md`).
+- No test is heard outside this computer: the test programs set `ENGINE_ONLY_THIS_COMPUTER`, and whatever opens a socket has to keep to it
+  (`IsOnlyThisComputer` in `Engine/Network/OnlyThisComputer.h`). None starts the real Steam either: `tests/Plugins/LocalSteam` stands in for it.
 - `engine` knows nothing of `editor`. Neither includes anything a plugin brings. Nothing here names a particular game.
 - Every edit goes through the command layer, from the GUI, the automation interface and plugins alike.
 - A component is registered once; serialization, inspector, Lua and automation follow from that.

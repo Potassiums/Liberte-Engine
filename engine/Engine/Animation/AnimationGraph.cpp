@@ -25,6 +25,7 @@ void Describe(EnumBuilder<GraphNodeKind>& type)
 		.Value("Clip", K::Clip)
 		.Value("Blend1D", K::Blend1D)
 		.Value("Blend2D", K::Blend2D)
+		.Value("MaskedBlend", K::MaskedBlend)
 		.Value("StateMachine", K::StateMachine)
 		.Value("Switch", K::Switch)
 		.Value("OneShot", K::OneShot)
@@ -34,6 +35,16 @@ void Describe(EnumBuilder<GraphNodeKind>& type)
 		.Value("TwoBoneIK", K::TwoBoneIK)
 		.Value("Parameter", K::Parameter)
 		.Value("Expression", K::Expression);
+}
+
+void Describe(StructBuilder<GraphMaskJoint>& type)
+{
+	type.Name("GraphMaskJoint");
+	type.Field("Joint", &GraphMaskJoint::Joint, {.Note = "Its name in the skeleton", .IsRequired = true});
+	type.Field("Weight", &GraphMaskJoint::Weight,
+		{.Note = "How much of Over is seen on it and on all below it, down to those that the mask names themselves",
+			.Min = 0,
+			.Max = 1});
 }
 
 void Describe(StructBuilder<GraphNode>& type)
@@ -57,6 +68,9 @@ void Describe(StructBuilder<GraphNode>& type)
 	type.Field("Joint", &GraphNode::Joint,
 		{.Note = "The name of a joint, as in the skeleton. Of LookAt: the one it turns. Of TwoBoneIK: the one that the "
 				 "limb begins with, such as a thigh or an upper arm"});
+	type.Field("Mask", &GraphNode::Mask,
+		{.Note = "Of MaskedBlend: the joints on which Over is seen, each with all below it, as in [{\"Joint\": "
+				 "\"Spine\"}, {\"Joint\": \"Head\", \"Weight\": 0}] for the upper body without the head"});
 	type.Field("First", &GraphNode::First, {.Note = "Of StateMachine: the state it begins with"});
 	type.Field("EntryPosition", &GraphNode::EntryPosition,
 		{.Note = "Of StateMachine: where the box lies from which the arrow leads to the first state"});
@@ -547,6 +561,19 @@ Result<void> CheckNode(const AnimationGraph& graph, const GraphNode& node)
 		return Error{std::format("a {} takes no Code: that belongs to an Expression", name)};
 	if (!node.Joint.empty() && !info.HasJoint())
 		return Error{std::format("a {} takes no Joint: that belongs to a LookAt or a TwoBoneIK", name)};
+	if (!node.Mask.empty() && !info.HasMask)
+		return Error{std::format("a {} takes no Mask: that belongs to a MaskedBlend", name)};
+	if (node.Mask.size() > AnimationGraph::s_MostPoints)
+		return Error{std::format("its Mask can name {} joints at most", AnimationGraph::s_MostPoints)};
+	for (size_t i = 0; i < node.Mask.size(); i++)
+	{
+		const GraphMaskJoint& each = node.Mask[i];
+		if (!(each.Weight >= 0 && each.Weight <= 1))
+			return Error{std::format("the Weight of '{}' in its Mask has to be a number from 0 to 1", each.Joint)};
+		for (size_t before = 0; before < i; before++)
+			if (!each.Joint.empty() && node.Mask[before].Joint == each.Joint)
+				return Error{std::format("its Mask names '{}' twice", each.Joint)};
+	}
 	if (!node.Points.empty() && !info.HasPoints)
 		return Error{std::format("a {} takes no Points", name)};
 	if (info.HasPoints && (node.Points.empty() || node.Points.size() > AnimationGraph::s_MostPoints))
@@ -715,6 +742,9 @@ std::vector<GraphProblem> ProblemsOf(const AnimationGraph& graph)
 				 std::abs(glm::dot(AxisNamed(ChosenOf(node, 0)), AxisNamed(ChosenOf(node, 1)))) > 0.5f)
 			say("its AimAxis and its UpAxis lie along the same line, so nothing says how the joint turns around it: "
 				"choose another UpAxis");
+		if (InfoOf(node.Kind).HasMask &&
+			std::ranges::all_of(node.Mask, [](const GraphMaskJoint& each) { return each.Joint.empty(); }))
+			say("its mask names no joint yet, so Over is not to be seen");
 		if (node.Kind == GraphNodeKind::StateMachine &&
 			std::ranges::find(graph.States, node.Id, &GraphState::Machine) == graph.States.end())
 			say("it has no states yet");

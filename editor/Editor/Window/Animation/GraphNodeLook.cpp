@@ -270,6 +270,12 @@ void GraphPanel::DrawRow(GraphNode& node, const Drawn& drawn, const GraphRow& ro
 	case GraphRow::What::Joint:
 		DrawJointField(node, name, place);
 		break;
+	case GraphRow::What::Mask:
+		DrawMaskJoint(node, row.Index, name, place);
+		break;
+	case GraphRow::What::Masked:
+		DrawMoreMask(node, name, place);
+		break;
 	case GraphRow::What::Time:
 		DrawTime(node, place);
 		break;
@@ -381,6 +387,62 @@ void GraphPanel::DrawJointField(const GraphNode& node, const std::string& name, 
 	}
 	NameItem(ImGui::GetItemID(), (name + ".Joint").c_str());
 	Hint(isMissing ? "The character that is shown has no joint of this name" : info.JointNote);
+	ImGui::EndDisabled();
+}
+
+void GraphPanel::DrawMaskJoint(GraphNode& node, size_t index, const std::string& name, const RowPlace& place)
+{
+	GraphMaskJoint& own = node.Mask[index];
+	const Skeleton* bones = m_Characters.Bones().get();
+	const bool isMissing = !own.Joint.empty() && bones && bones->Find(own.Joint) < 0;
+	const std::string label = std::format("{}.Mask {}", name, index + 1);
+	const float close = Pixels(20), number = Pixels(48), gap = Pixels(3),
+				field = place.Width - close - number - 2 * gap;
+	ImGui::BeginDisabled(!m_Workspace.IsEditing());
+	ImGui::SetCursorScreenPos({place.Left, place.FieldTop});
+	if (ListField("mask joint", own.Joint.empty() ? "Choose one" : own.Joint,
+			{.Look = isMissing ? Icon::Warning : Icon::None,
+				.IconColor = isMissing ? s_Colors.Bad : 0,
+				.IsFaint = own.Joint.empty()},
+			field))
+	{
+		m_MenuNode = node.Id;
+		m_MenuChoice = index;
+		Open(Menu::Joints, {place.Left, place.FieldTop + FieldHeight() + 2});
+	}
+	NameItem(ImGui::GetItemID(), label.c_str());
+	Hint(isMissing ? "The character that is shown has no joint of this name"
+				   : "Over is seen on this joint and on all below it, down to those that are in the mask themselves");
+	ImGui::SetCursorScreenPos({place.Left + field + gap, place.FieldTop});
+	double weight = double(own.Weight);
+	const Edit edit =
+		NumberField(std::format("##{} weight", label).c_str(), weight, {.Low = 0, .High = 1, .Step = 0.005}, number);
+	if (edit.IsChanged || edit.IsTakenBack)
+		own.Weight = float(weight);
+	Note(node, "Mask", edit);
+	Hint("How much of Over is seen here. 0 takes a joint out again that lies below another one of the mask");
+	ImGui::SetCursorScreenPos({place.Left + place.Width - close, place.FieldTop});
+	if (Button("##remove mask joint", Icon::Close, {.Width = close, .IconSize = 11}, "Take this joint out of the mask"))
+		m_MaskToRemove = {node.Id, index};
+	NameItem(ImGui::GetItemID(), ("remove " + label).c_str());
+	ImGui::EndDisabled();
+}
+
+void GraphPanel::DrawMoreMask(const GraphNode& node, const std::string& name, const RowPlace& place)
+{
+	ImGui::BeginDisabled(!m_Workspace.IsEditing());
+	ImGui::SetCursorScreenPos({place.Left, place.Top});
+	if (ImGui::InvisibleButton("more mask", {place.Width, place.Height}))
+	{
+		m_MenuNode = node.Id;
+		m_MenuChoice = node.Mask.size();
+		Open(Menu::Joints, {place.Left, place.Top + place.Height});
+	}
+	NameItem(ImGui::GetItemID(), (name + ".Mask").c_str());
+	const bool isHovered = ImGui::IsItemHovered();
+	Hint("A joint on which Over is seen, with all that is below it: the lowest one of the spine is the whole upper "
+		 "body");
+	DrawPlusRow(place, "Joint of the mask", isHovered);
 	ImGui::EndDisabled();
 }
 
@@ -574,13 +636,18 @@ void GraphPanel::DrawMore(GraphNode& node, const RowPlace& place)
 	NameItem(ImGui::GetItemID(), std::format("{}.New", NameOf(node)).c_str());
 	const bool isHovered = ImGui::IsItemHovered();
 	Hint("One more pose: click, or let a wire go here");
+	DrawPlusRow(place, "New input", isHovered);
+	ImGui::EndDisabled();
+}
+
+void GraphPanel::DrawPlusRow(const RowPlace& place, const char* text, bool isHovered) const
+{
 	ImDrawList* list = ImGui::GetWindowDrawList();
 	const float glyph = Pixels(10);
 	DrawIcon(list, Icon::Plus, {place.Left, std::floor(place.Top + (place.Height - glyph) / 2)}, glyph,
 		isHovered ? s_Colors.Bright : s_Colors.Faint);
-	TextIn(list, {place.Left + Pixels(16), place.Top}, {place.Left + place.Width, place.Top + place.Height},
-		"New input", isHovered ? s_Colors.Bright : s_Colors.Dim);
-	ImGui::EndDisabled();
+	TextIn(list, {place.Left + Pixels(16), place.Top}, {place.Left + place.Width, place.Top + place.Height}, text,
+		isHovered ? s_Colors.Bright : s_Colors.Dim);
 }
 
 void GraphPanel::DrawChoice(const GraphNode& node, size_t index, const std::string& name, const RowPlace& place)
@@ -629,7 +696,7 @@ void GraphPanel::DrawResult(const GraphNode& node, const RowPlace& place)
 	const bool isSwitch = SortOf(m_Desk.Graph, node) == GraphSort::Switch;
 	const std::string text = node.Code.empty() ? "Write a formula"
 							 : !now            ? now.GetError().Message
-							 : isSwitch ? (*now > 0.5f ? "= On" : "= Off")
+							 : isSwitch        ? (*now > 0.5f ? "= On" : "= Off")
 										: "= " + NumberText(std::round(double(*now) * 100) / 100, {.Step = 0.01});
 	if (TextIn(ImGui::GetWindowDrawList(), low, high, text, !now && !node.Code.empty() ? s_Colors.Bad : s_Colors.Dim))
 	{

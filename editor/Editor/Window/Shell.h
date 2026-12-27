@@ -85,6 +85,7 @@ private:
 	void DrawAbout();
 	void DrawQuestions();
 
+	void DrawBadNetwork(); // In the menu of the play controls.
 	std::string NameOfScene() const;
 
 	Workspace m_Workspace;

@@ -8,6 +8,16 @@ AddEnginePlugin(Stranger FOLDER ${testPlugins}/Stranger MANIFEST Stranger/Plugin
 add_dependencies(UnitTests ExampleRuntime ExampleEditor FaultyRuntime FaultyEditor StrangerRuntime)
 target_compile_definitions(UnitTests PRIVATE TEST_PLUGINS="${testPlugins}")
 
+# The Steam plugin itself, with something in Steam's place that stays on this computer. In a folder of its own, because it
+# has the id of the real one. The test of the game in docs/NETWORKING.md uses it too.
+set(localSteam ${CMAKE_BINARY_DIR}/LocalSteam)
+set(steam ${CMAKE_SOURCE_DIR}/plugins/Steam)
+AddEnginePlugin(LocalSteam FOLDER ${localSteam}/Steam MANIFEST LocalSteam/Plugin.json RUNTIME LocalSteam/Port.cpp
+	${steam}/Plugin.cpp ${CMAKE_SOURCE_DIR}/engine/Engine/Network/UdpSocket.cpp)
+target_link_libraries(LocalSteamRuntime PRIVATE steam_client enet)
+add_dependencies(UnitTests LocalSteamRuntime)
+target_compile_definitions(UnitTests PRIVATE LOCAL_STEAM="${localSteam}")
+
 add_test(NAME Plugins.BuildOutside COMMAND ${CMAKE_COMMAND} -DENGINE=${CMAKE_SOURCE_DIR}
 	-DFOLDER=${CMAKE_BINARY_DIR}/OutsidePlugin-$<CONFIG> -DGENERATOR=${CMAKE_GENERATOR}
 	-DPLATFORM=${CMAKE_GENERATOR_PLATFORM} -DCONFIG=$<CONFIG> -DASAN=${ENGINE_ASAN}

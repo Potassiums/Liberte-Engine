@@ -8,6 +8,7 @@
 #include "Engine/Interface/InterfaceComponents.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
+#include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "TemporaryFolder.h"
 #include "Unit/SoundMaker.h"
@@ -460,6 +461,138 @@ return Lifter)"));
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "Raise"));
 }
 
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")
+{
+	const auto problemOf = [&](const std::string& address)
+	{
+		const Result<std::unique_ptr<Transport>> transport = OpenTransport(Editor->Transports(), address, 0);
+		return transport ? "none" : transport.GetError().Message;
+	};
+	CHECK(Contains(problemOf("bottle:a"), "begins with 'memory:' or 'udp:'"));
+	Use(s_Buoys);
+	CHECK(Contains(problemOf("steam:1"), "begins with 'memory:', 'udp:' or 'bottle:'"));
+	CHECK(Contains(problemOf("bottle"), "nothing here can reach 'bottle'"));
+	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("Transports"), JsonStyle::Compact),
+		R"(["bottle"])");
+	// It is updated without a game. Before that this one is not ready, and says so.
+	Reload(s_Buoys);
+	CHECK_EQ(problemOf("bottle:a"), "the sea is not there yet");
+	Editor->Poll();
+	std::unique_ptr<Transport> host = OpenTransport(Editor->Transports(), "bottle:a", 0).Take();
+	const std::unique_ptr<Transport> guest = OpenTransport(Editor->Transports(), "bottle:a", 0).Take();
+	REQUIRE(host->Listen("bottle:a"));
+	CHECK_EQ(host->Address(), "bottle:a");
+	CHECK(Contains(guest->Connect("memory:a").GetError().Message, "bottle:host"));
+	const ConnectionId connection = *guest->Connect("bottle:a");
+	std::vector<TransportEvent> atHost, atGuest;
+	host->Update(0, atHost);
+	guest->Update(0, atGuest);
+	REQUIRE_EQ(atHost.size(), 1);
+	REQUIRE_EQ(atGuest.size(), 1);
+	atGuest.clear();
+
+	// What was opened stays of use after the plugin has gone, and its code stays in memory for it.
+	Use(s_Buoys, false);
+	CHECK_EQ(Editor->Transports().size(), 2); // The engine's.
+	CHECK_EQ(CountCopies(), 1);
+	const std::byte byte{7};
+	REQUIRE(host->Send(atHost[0].Connection, 3, Delivery::Reliable, {&byte, 1}));
+	host.reset();
+	guest->Update(0, atGuest);
+	REQUIRE_EQ(atGuest.size(), 2);
+	CHECK_EQ(atGuest[0].Channel, 3);
+	CHECK(atGuest[0].Bytes == std::vector{byte});
+	CHECK(atGuest[1].What == TransportEvent::Kind::Closed);
+	CHECK_EQ(atGuest[1].Connection, connection);
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a place where games find each other")
+{
+	const LobbyGame game{"test.boats", 1};
+	const Lobby lobby{.Address = "bottle:a", .Name = "Ann", .Members = 1, .Most = 2, .Data = {{"sea", "calm"}}};
+	Use(s_Buoys);
+	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("LobbyServices"), JsonStyle::Compact),
+		R"(["flags"])");
+	const std::unique_ptr<LobbyService> host = OpenLobbies(Editor->Lobbies(), "flags").Take();
+	const std::unique_ptr<LobbyService> guest = OpenLobbies(Editor->Lobbies(), "flags").Take();
+	REQUIRE(host->Open(game, lobby));
+	REQUIRE(guest->Find(game, {{"sea", "calm"}}));
+	CHECK(guest->Update(0) == LobbyAnswer{.Lobbies = {lobby}});
+	CHECK(host->Connect().IsOk());
+	CHECK_EQ(host->MyName(), "Buoy");
+	CHECK_EQ(host->Friends().at(0).Id, "gull");
+	CHECK(Contains(host->Invite("crab").GetError().Message, "only the gull"));
+	REQUIRE(host->Invite("gull"));
+	CHECK(host->TakeInvitation(game) == lobby);
+	CHECK_FALSE(host->TakeInvitation(game));
+
+	// A game that has it goes on with it when the plugin has gone.
+	Use(s_Buoys, false);
+	CHECK_EQ(Editor->Lobbies().size(), 1); // The engine's.
+	CHECK_EQ(CountCopies(), 1);
+	REQUIRE(guest->Find(game, {}));
+	CHECK(guest->Update(0) == LobbyAnswer{.Lobbies = {lobby}});
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin speaks with the games of others, in the session of its game")
+{
+	Use(s_Buoys);
+	const std::string buoy = Run(
+		"Entity.Create", R"({"Name": "Buoy", "Components": {"Transform": {}, "example.buoys/Buoy": {"Height": 1}}})")
+								 .Find("Entity")
+								 ->AsString();
+	const auto height = [&]
+	{ return Editor->Shown().TryGet<Transform>(Editor->Shown().Find(*EntityId::Parse(buoy)))->Position.y; };
+	const auto connect = [&](const char* address)
+	{
+		return std::make_unique<NetworkSession>(
+			OpenTransport(Editor->Transports(), address, 0).Take(), SessionSettings{.Game = Editor->Project()->Name});
+	};
+
+	// As the host it says how far the waves are.
+	Run("Play.Start", R"({"Paused": true})");
+	Run("Play.Step", R"({"Frames": 60})");
+	CHECK_EQ(height(), doctest::Approx(1)); // A wave takes 4 seconds.
+	Run("Network.Host", R"({"Address": "memory:sea"})");
+	std::unique_ptr<NetworkSession> other = connect("memory:sea");
+	REQUIRE(other->Join("memory:sea"));
+	CHECK(Run("Network.Read").Find("Lobby")->IsNull());
+	std::vector<std::byte> tide;
+	for (int i = 0; i < 5; i++)
+	{
+		Run("Play.Step");
+		for (SessionEvent& event : other->Receive(1.0 / 60))
+			if (event.What == SessionEvent::Kind::Message)
+			{
+				CHECK_EQ(event.Channel, NetworkAccess::FirstChannel);
+				tide = std::move(event.Bytes);
+			}
+		other->Flush();
+	}
+	REQUIRE_EQ(tide.size(), 8); // The mark of its type, and a number.
+
+	const Json lobby = *Run("Network.Read").Find("Lobby"); // Made when it became the host.
+	REQUIRE(lobby.IsObject());
+	CHECK_EQ(WriteJson(lobby, JsonStyle::Compact), R"({"Service":"local","Texts":{"sea":"calm"}})");
+	CHECK_EQ(PacketReader(std::span(tide).subspan(4)).Float(), doctest::Approx(65.0 / 60));
+	Run("Play.Stop");
+
+	// As a guest it follows the host. The test is one now, and sends back what it got: the sea of the 65th step.
+	other = connect("memory:sea");
+	REQUIRE(other->StartHosting("memory:sea"));
+	Run("Play.Start", R"({"Paused": true})");
+	Run("Network.Join", R"({"Address": "memory:sea"})");
+	for (int i = 0; i < 5; i++)
+	{
+		Run("Play.Step");
+		static_cast<void>(other->Receive(1.0 / 60));
+		REQUIRE(other->SendToAll(SendWay::Newest, tide, NetworkAccess::FirstChannel));
+		other->Flush();
+	}
+	CHECK_EQ(height(), doctest::Approx(std::sin(6.2831853 * 65 / 60 / 4)));
+	Run("Play.Stop");
+}
+
 TEST_CASE_FIXTURE(PluginFixture, "A plugin plays sounds, and asks whether they are over")
 {
 	Use(s_Buoys);
@@ -776,6 +909,119 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 			CHECK_EQ(buoy.Find("Entities")->AsArray().size(), 1);
 			CHECK(Contains(FailureOf("Plugin.Reload", R"({"Plugin": "example.faulty"})"), "Play.Stop"));
 			Run("Play.Stop");
+		}
+	}
+	SUBCASE("in its update")
+	{
+		Use(s_Faulty);
+		SetFault("Update");
+		const uint64_t log = Log::LastNumber();
+		for (int i = 0; i < 10; i++)
+			Editor->Poll();
+		CHECK_EQ(std::ranges::count_if(Log::ReadAfter(log),
+					 [](const LogEntry& entry) { return Contains(entry.Message, "thrown in Update"); }),
+			1);
+		CHECK_EQ(StatusOf(s_Faulty).Failures.size(), 1);
+	}
+	SUBCASE("in its transport")
+	{
+		SetFault("TransportName");
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "'udp:' are the engine's"));
+		CHECK_EQ(Editor->Transports().size(), 3); // The engine's, and that of the other plugin.
+		SetFault("");
+		Reload(s_Faulty);
+		const auto open = [&] { return OpenTransport(Editor->Transports(), "faulty:a", 0); };
+		SetFault("NoTransport");
+		CHECK(Contains(open().GetError().Message, "opened nothing"));
+		SetFault("OpenTransport");
+		CHECK(Contains(open().GetError().Message, "thrown in OpenTransport"));
+
+		// Whatever fails, whoever uses it hears of the end of each connection once, and of nothing else.
+		for (const char* place :
+			{"Listen", "Address", "StopListening", "Connect", "Close", "Send", "Flush", "UpdateTransport", "Numbers"})
+		{
+			INFO(place);
+			SetFault("");
+			const std::unique_ptr<Transport> way = open().Take();
+			REQUIRE(way->Listen("faulty:a"));
+			const ConnectionId closed = *way->Connect("faulty:a"), kept = *way->Connect("faulty:a");
+			std::vector<TransportEvent> events;
+			way->Update(0, events);
+			REQUIRE_EQ(events.size(), 4);
+			events.clear();
+			REQUIRE(way->Send(kept, 0, Delivery::Reliable, {}));
+			SetFault(place);
+			static_cast<void>(way->Listen("faulty:b"));
+			static_cast<void>(way->Address());
+			way->StopListening();
+			static_cast<void>(way->Connect("faulty:b"));
+			way->Close(closed);
+			CHECK(way->Send(kept, 0, Delivery::Reliable, {}));
+			way->Flush();
+			static_cast<void>(way->Numbers(kept));
+			SetFault(place == std::string_view("UpdateTransport") ? place : "");
+			way->Update(0, events);
+			way->Update(0, events);
+			CHECK_EQ(std::ranges::count(events, kept, &TransportEvent::Connection), 1);
+			CHECK_EQ(std::ranges::count(events, closed, &TransportEvent::Connection), 0);
+			CHECK(std::ranges::all_of(events,
+				[](const TransportEvent& event)
+				{
+					return event.What == TransportEvent::Kind::Closed && Contains(event.Reason, "mistake in its code");
+				}));
+			CHECK_EQ(way->Address(), "");
+			CHECK_FALSE(way->Connect("faulty:a"));
+		}
+	}
+	SUBCASE("in its lobbies")
+	{
+		SetFault("LobbyName");
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "lobbies called 'local' are taken care of by the engine"));
+		CHECK_EQ(Editor->Lobbies().size(), 2); // The engine's, and those of the other plugin.
+		SetFault("");
+		Reload(s_Faulty);
+		const auto open = [&] { return OpenLobbies(Editor->Lobbies(), "faulty"); };
+		SetFault("NoLobbies");
+		CHECK(Contains(open().GetError().Message, "opened nothing"));
+		SetFault("OpenLobbies");
+		CHECK(Contains(open().GetError().Message, "thrown in OpenLobbies"));
+
+		// Whatever fails, whoever waits for an answer gets one, and after that everything says why it does nothing.
+		const LobbyGame game{"test.boats", 1};
+		const Lobby lobby{.Address = "memory:a", .Name = "Ann", .Members = 1, .Most = 2};
+		for (const char* place : {"OpenLobby", "CloseLobby", "FindLobbies", "UpdateLobbies", "ConnectLobbies", "MyName",
+				 "Friends", "Invite", "TakeInvitation"})
+		{
+			INFO(place);
+			SetFault("");
+			const std::unique_ptr<LobbyService> service = open().Take();
+			REQUIRE(service->Open(game, lobby));
+			REQUIRE(service->Find(game, {}));
+			CHECK(service->Update(0) == LobbyAnswer{.Lobbies = {lobby}});
+			CHECK_FALSE(service->Update(0));
+			REQUIRE(service->Find(game, {}));
+			SetFault(place);
+			const bool isLooking = place != std::string_view("FindLobbies");
+			if (!isLooking)
+				CHECK_FALSE(service->Find(game, {}));
+			static_cast<void>(service->Open(game, lobby));
+			service->Close();
+			static_cast<void>(service->Connect());
+			static_cast<void>(service->MyName());
+			static_cast<void>(service->Friends());
+			static_cast<void>(service->Invite("1"));
+			static_cast<void>(service->TakeInvitation(game));
+			const std::optional<LobbyAnswer> answer = service->Update(0);
+			REQUIRE_EQ(answer.has_value(), isLooking);
+			CHECK((!answer || Contains(answer->Problem, "mistake in its code")));
+			SetFault("");
+			CHECK_FALSE(service->Update(0));
+			CHECK_EQ(service->MyName(), "");
+			CHECK(service->Friends().empty());
+			CHECK(Contains(service->Open(game, lobby).GetError().Message, "mistake in its code"));
+			CHECK_FALSE(service->Connect());
+			CHECK_FALSE(service->Invite("1"));
+			CHECK_FALSE(service->TakeInvitation(game));
 		}
 	}
 	SUBCASE("in what scripts call")

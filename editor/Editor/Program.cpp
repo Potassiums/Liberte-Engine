@@ -257,6 +257,7 @@ int RunEditor(const ProgramOptions& options)
 	PluginFolders plugins{.Places = {}, .User = UserFolder()};
 	for (const std::string& folder : options.Plugins)
 		plugins.Places.push_back(std::filesystem::absolute(PathFromUtf8(folder)));
+	plugins.Places.push_back(ProgramFolder() / s_PluginsFolder); // Those that come with the engine.
 	plugins.Places.push_back(plugins.User / s_PluginsFolder);
 	Session session(components, MakeEngineSystems(), std::move(plugins));
 	if (options.Mode == ProgramMode::Window)

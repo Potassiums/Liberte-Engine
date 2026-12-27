@@ -133,6 +133,19 @@ std::vector<GraphNodeInfo> MakeInfos()
 			Number("Y", 0, "Where on the plane it is, upwards")},
 		.Choices = {phase},
 		.HasPoints = true});
+	add({.Kind = K::MaskedBlend,
+		.Title = "Masked Blend",
+		.Family = F::Blend,
+		.Note = "Shows another pose on a part of the body: arms that aim while the legs run. Its Mask names the joints "
+				"on which Over is seen, each with all that is below it",
+		.Width = 230,
+		.Inputs = {Pose("Pose", "Of the rest of the body"), Pose("Over", "Of the joints in the mask"),
+			Number(
+				"Weight", 1, "How much of Over is seen there. 0: nothing of it, and it does not go on", {0, 1, 0.005})},
+		.Choices = {Choice("Direction", {"Of Body", "Of Over"},
+			"Of Body: the joints of the mask turn along with what carries them. Of Over: they point where they do in "
+			"Over, so that a weapon keeps its direction while the hips turn under it")},
+		.HasMask = true});
 	add({.Kind = K::StateMachine,
 		.Title = "State Machine",
 		.Family = F::Pose,

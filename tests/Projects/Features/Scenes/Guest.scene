@@ -1,0 +1,37 @@
+{
+	"format": 1,
+	"kind": "Scene",
+	"versions": {
+		"Scripts": 1,
+		"Transform": 1
+	},
+	"entities": [
+		{
+			"id": "ea00b585082d89e3",
+			"name": "Session",
+			"components": {
+				"Scripts": {
+					"List": [
+						{
+							"Script": "d3ef8a4a893213c2",
+							"IsOn": true,
+							"Values": [
+								{
+									"Name": "IsGuest",
+									"Value": true,
+									"Entity": null,
+									"Asset": null
+								}
+							]
+						}
+					]
+				},
+				"Transform": {
+					"Position": [0, 0, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				}
+			}
+		}
+	]
+}

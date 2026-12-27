@@ -13,6 +13,8 @@ namespace Engine
 // Where the first byte is that is not UTF-8.
 std::optional<size_t> FindInvalidUtf8(std::string_view text);
 std::string RepairUtf8(std::string_view text); // With a U+FFFD for each byte that belongs to no character.
+// Repaired, cut where a character ends, and without what would break a line. For what a stranger wrote.
+std::string CleanLine(std::string_view text, size_t mostBytes);
 void AppendUtf8(std::string& out, uint32_t codePoint);
 
 // A decimal number, all of the text, whatever the system's language is. Empty when it is none or cannot be held.

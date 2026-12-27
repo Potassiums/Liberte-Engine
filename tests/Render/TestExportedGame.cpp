@@ -6,9 +6,15 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Platform/Process.h"
 #include "Engine/Player/GamePicture.h"
+#include "Engine/Player/Player.h"
 #include "Render/Stage.h"
 
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#include <chrono>
 #include <format>
+#include <thread>
 
 using namespace Engine;
 using namespace Engine::Editor;
@@ -48,6 +54,8 @@ TEST_CASE("An exported game looks as in the editor")
 		CAPTURE(name);
 		ProjectFixture stage(name);
 		const std::filesystem::path target = stage.Temporary / "Game";
+		if (stage.Name == "Features")
+			stage.ExpectNobodyElse();
 		const Json exported =
 			stage.Run("Project.Export", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(target)}})));
 		const std::string program = exported.Find("Program")->AsString();
@@ -79,6 +87,48 @@ TEST_CASE("An exported game looks as in the editor")
 		CHECK_EQ(hidden.Find("GraphicsErrors")->AsInteger(), 0);
 		CHECK_EQ(ProblemsOf(hidden), "");
 	}
+}
+
+TEST_CASE("A game whose window is put away waits, unless others play in it")
+{
+	const Tests::TemporaryFolder folder;
+	{
+		ProjectFixture stage("Lanterns");
+		stage.Run("Project.Export", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}})));
+	}
+	Result<std::unique_ptr<PackedGame>> packed = PackedGame::Open(folder / "Game", folder / "User");
+	REQUIRE_MESSAGE(packed.IsOk(), packed.GetError().Describe());
+	REQUIRE((*packed)->Begin(1, false, true).IsOk());
+	const Result<std::unique_ptr<Player>> player = Player::Open(packed.Take(), false);
+	REQUIRE_MESSAGE(player.IsOk(), player.GetError().Describe());
+	Simulation& game = (*player)->Game();
+	const auto play = [&]
+	{
+		const uint64_t before = game.StepCount();
+		for (int i = 0; i < 10; i++)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+			REQUIRE((*player)->Round());
+		}
+		return game.StepCount() - before;
+	};
+	CHECK_GT(play(), 0);
+	int width = 0, height = 0;
+	GLFWwindow* const window = (*player)->Screen().Native();
+	glfwGetWindowSize(window, &width, &height);
+	glfwSetWindowSize(window, width, 0); // Is to the game what a minimized one is.
+	REQUIRE_EQ((*player)->Screen().PixelSize().y, 0);
+	CHECK_EQ(play(), 0);
+	REQUIRE(game.Network().BeginFromOutside(true, "memory:away", {}).IsOk());
+	CHECK_EQ(play(), 0); // It hears of that in its next step,
+	glfwSetWindowSize(window, width, height);
+	CHECK_GT(play(), 0);
+	glfwSetWindowSize(window, width, 0);
+	CHECK_GT(play(), 0);
+	game.Network().LeaveFromOutside();
+	play();
+	CHECK_EQ(play(), 0);
+	CHECK_EQ((*player)->Card().ErrorCount(), 0);
 }
 
 TEST_CASE("A picture between two steps of a game shows everything halfway")

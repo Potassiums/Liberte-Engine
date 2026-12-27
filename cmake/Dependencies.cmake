@@ -70,12 +70,17 @@ DeclareDependency(sol2 # 3.5.0
 	https://github.com/ThePhD/sol2/archive/c1f95a773c6f8f4fde8ca3efe872e7286afe4444.tar.gz
 	f3b7bff03c260c74c74bd55f812f7e174d5c357f576430ffaf12a206462d6356 NO_BUILD_SCRIPT)
 
+# --- network ---
+DeclareDependency(enet # main, 23 June 2026: what a stranger can send is checked better than in 1.3.18
+	https://github.com/lsalzman/enet/archive/5a9c537fd464b3c6d3c55e1d3bd47588faf71b42.tar.gz
+	537d42f31b0c0d27f5a9635f6c224f2451c1c1484bfde50e94c884e96181c290 NO_BUILD_SCRIPT)
+
 # --- tests ---
 DeclareDependency(doctest # 2.5.3
 	https://github.com/doctest/doctest/archive/2d0a9359a60c51affe2a9bebb1be1dca47868151.tar.gz
 	e64542c4ea68e9f381ccf6eae924cfdd652567c87c142d76fe92644fb4608149 NO_BUILD_SCRIPT)
 
-FetchContent_MakeAvailable(vulkan_headers nvrhi glfw imgui entt miniaudio lua sol2 doctest)
+FetchContent_MakeAvailable(vulkan_headers nvrhi glfw imgui entt miniaudio lua sol2 enet doctest)
 
 # Only the editor links it, so no game contains it.
 add_library(imgui STATIC EXCLUDE_FROM_ALL
@@ -115,6 +120,23 @@ target_include_directories(lua PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../engine)
 target_compile_definitions(lua PUBLIC LUA_USER_H="Engine/Script/LuaSetup.h" SOL_USING_CXX_LUA=1 SOL_ALL_SAFETIES_ON=1
 	SOL_PRINT_ERRORS=0)
 set_target_properties(lua PROPERTIES FOLDER Dependencies)
+
+# Its own script would ask the compiler for what every system here has.
+set(enetSources callbacks compress host list packet peer protocol unix win32)
+list(TRANSFORM enetSources REPLACE "(.+)" "${enet_SOURCE_DIR}/\\1.c")
+add_library(enet STATIC EXCLUDE_FROM_ALL ${enetSources})
+target_include_directories(enet SYSTEM PUBLIC ${enet_SOURCE_DIR}/include)
+target_compile_definitions(enet PRIVATE HAS_OFFSETOF=1)
+if(MSVC)
+	target_compile_options(enet PRIVATE /wd5287) # It adds the values of two enums, as C allows.
+endif()
+if(WIN32)
+	target_link_libraries(enet PUBLIC ws2_32 winmm)
+else()
+	target_compile_definitions(enet PRIVATE HAS_FCNTL=1 HAS_POLL=1 HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1 HAS_INET_PTON=1
+		HAS_INET_NTOP=1 HAS_MSGHDR_FLAGS=1 HAS_SOCKLEN_T=1)
+endif()
+set_target_properties(enet PROPERTIES FOLDER Dependencies)
 
 add_library(doctest_headers INTERFACE)
 target_include_directories(doctest_headers SYSTEM INTERFACE ${doctest_SOURCE_DIR})

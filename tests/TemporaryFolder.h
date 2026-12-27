@@ -14,7 +14,8 @@ public:
 	TemporaryFolder()
 	{
 		std::random_device random;
-		const std::filesystem::path parent = std::filesystem::temp_directory_path();
+		// In full: Windows may have given it the short name of a folder, and tests compare paths letter by letter.
+		const std::filesystem::path parent = std::filesystem::canonical(std::filesystem::temp_directory_path());
 		do
 			m_Path = parent / std::format("EngineTest-{:08x}{:08x}", random(), random());
 		while (!std::filesystem::create_directory(m_Path));

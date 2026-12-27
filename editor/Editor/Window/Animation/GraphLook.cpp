@@ -18,8 +18,8 @@ ImU32 ColorOf(GraphSort sort)
 
 Icon IconOf(GraphNodeKind kind)
 {
-	constexpr std::array icons = {Icon::Person, Icon::Animation, Icon::Ruler, Icon::Axes, Icon::States, Icon::Check,
-		Icon::Target, Icon::List, Icon::Clock, Icon::Eye, Icon::Limb, Icon::Details, Icon::Code};
+	constexpr std::array icons = {Icon::Person, Icon::Animation, Icon::Ruler, Icon::Axes, Icon::Layers, Icon::States,
+		Icon::Check, Icon::Target, Icon::List, Icon::Clock, Icon::Eye, Icon::Limb, Icon::Details, Icon::Code};
 	static_assert(icons.size() == static_cast<size_t>(GraphNodeKind::Count));
 	return icons[static_cast<size_t>(kind)];
 }

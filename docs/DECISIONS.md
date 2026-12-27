@@ -1105,3 +1105,109 @@ fill the card, and sending a large one there takes the window's time. A picture 
 large one: 256 of them are few enough, and each can go when it likes. Rejected: keeping them on the disk, where they would
 have to be watched for being old, for a second saved at the start; and making all other loading work beside the window as
 well, which would touch every part that uses an asset.
+
+## Networking
+
+**220. The bottom of networking comes now, before the export** (the user, 26 December 2026). They want to bring a fighting game with
+rollback to the engine, and it has to reach other players before anything else about it is worth doing. Connections, messages,
+sessions, lobbies and Steam are that bottom. One server that decides, and what is replicated, stay milestone 11, which stands on it.
+`NETWORKING.md` has the steps, N1 to N5. The bottom knows no kind of game: not how many play, not what they send, not who is right.
+
+**221. ENet carries UDP** (the user, 26 December 2026), instead of a reliable channel of our own as milestone 11 has it. It is small, plain
+C, under the MIT licence, and solves what is hard about it. It encrypts nothing: right for a local network, while over the internet
+Steam does that. Rejected: GameNetworkingSockets, Valve's own, which encrypts and has nearly the calls of Steam, but brings protobuf and
+a library for encryption into every build. It is fetched with N4, which is the first to need it.
+
+**222. Steam is a plugin in this repository, and its SDK is not in it.** Valve's agreement allows to copy the SDK "locally" and to pass on
+only `redistributable_bin`, with a game. This repository is public. So `plugins/Steam` is built only where `STEAMWORKS_SDK` names
+the folder.
+
+**223. A session has a host, and guests speak through it.** So one place says who is there, in which order they came and who said what,
+and nobody can speak for somebody else. It costs a guest one more way to another guest. For two players there is none. Whoever sends
+what makes no sense has to go at once instead of being ignored: after a packet that cannot be read nobody knows what else is wrong. The
+session measures the ping and leaves out what is old itself, not the transports, so both are the same on each of them.
+
+**224. Only one file of the Steam plugin knows Valve's functions**, and it does as little as can be. Everything that can go wrong lies above it
+and is always built, also without the SDK, so it is tested on every computer and on GitHub against a stand-in. Rejected: Valve's flat C
+functions loaded by name, which would make the plugin itself buildable without the SDK, but would have us copy their declarations. No test
+starts the real Steam, even where it runs: friends of whoever works there would see it. `SteamTalk` is for people.
+
+**225. A plugin is updated by the program, not by a game.** Steam has news in the menu too, and while a game stands still. It goes before each
+picture and not on a clock of its own, because the program has none. What belongs to a game stays in a system, which a recorded game can
+repeat. A plugin that throws there is left alone from then on, as a system is.
+
+**226. The network belongs to the simulation, and a game sees it as it was at the beginning of the step.** A session that belonged to a scene would
+end with `World.Load`, and one that belonged to the editor would outlive its game. What comes in between two steps, also an agent's
+`Network.Leave`, waits for the next. So a step depends on nothing but what it was given, and can be recorded and taken again (67), which
+rollback needs anyway. Rejected: callbacks at the moment when something arrives.
+
+**227. That a session cannot begin is no mistake of the script.** `Network.Host` and `Join` give a text for the player, empty when all is well: Steam
+may not be running. `Send` and `Remove` say false for somebody who has just gone, because nobody can know that before. What a script
+can know, what may be in a message, stops it like any other mistake.
+
+**228. All messages of scripts share one channel**, and plugins have the other seven. A script says a name, not a channel: so one thing less can be
+wrong, and reliable messages of different names keep their order. The price is that a long reliable one holds up those behind it. "Newest"
+counts for each name, or a position would push out another one's.
+
+**229. Without Steam there is no way to another program until N4** (there is since 231), and the page has no port, because it would do nothing yet (nothing has a button
+until it works). `memory:` is there in the editor all the same: scripts can be tried up to the point where somebody joins, and plugins
+can test themselves.
+
+**230. A bad network is a setting of the user.** It is about trying things out, so it must not travel to others with the project, or be in a game
+that is exported.
+
+**231. ENet is taken from its main branch, not from its last release.** What came after 1.3.18 checks better what strangers send: pieces of a
+message, and how much may wait. It is pinned to the commit of 23 June 2026. Two files know of it, `UdpTransport.cpp` and `UdpSocket.cpp`.
+
+**232. All UDP of a program goes through one place, which keeps a socket while an old session says goodbye.** Otherwise a rematch would find its
+own port taken for as long as that lasts. Rejected: letting two sockets share a port, which on Windows lets any other program take the packets.
+
+**233. No test is heard outside this computer.** `ENGINE_ONLY_THIS_COMPUTER`, which the test programs set and hand on (as `ENGINE_NO_SOUND`, 114), leaves
+only 127.0.0.1. Otherwise Windows would ask about the firewall in the middle of somebody's work, and every run would call into their network.
+
+**234. A lobby is a notice of a session, not a second group of members.** The first plan gave it members and an owner, as Steam does. Then two
+places would say who is there, and they can disagree. So only a host has one, and it is gone with the session. What it costs: nobody can wait
+in a lobby before there is a session. A session does that just as well.
+
+**235. In the local network who looks asks, and who has a lobby answers.** Rejected: hosts that call out all the time, which would send packets into
+the network of whoever only waits, and would find nothing in the first moment either. One second is a compromise between a player who waits and an
+answer that comes late.
+
+**236. What lobbies answer is input**, like messages (226): it comes at the beginning of a step and is recorded. So is `Lobbies.MakeCode`, the only thing a
+script can call that does not come from the seed: two games with the same seed must not have the same code.
+
+**237. A Masked Blend names its joints in the node, not in an asset of its own.** The user asked for a skeleton mask in a node. A mask is a few names
+as a rule, because each counts for all that is below it, and is needed in one place of a graph. As a file it would have to be made, named and found
+first. If several graphs come to share one, an asset can still be added beside the list.
+
+**238. A Masked Blend can keep the direction of the pose it lays over.** A weapon is aimed in the clip with the hips it was made with. On hips that
+turn towards the way somebody runs, and lean, it would point elsewhere with every step. The standard is nevertheless `OfBody`: a wave of the hand
+belongs to the body that waves.
+
+**239. A service that knows people says so by what it answers, not by being of another kind.** `Connect`, `MyName`, `Friends` and `Invite` are there for
+each lobby service, and one without friends has none. So a game's menu is the same for Steam and for the local network. What they answer
+comes from outside in the middle of a step, as a code does (236), and is recorded where it was asked.
+
+**240. Steam is connected when a game says so.** Not when the project opens, nor when Play is pressed: from then on all friends of whoever works
+there see them play. The price is that a game nobody has told to connect hears of no invitation.
+
+**241. Guests never enter the lobby on Steam.** They read what it says and join the session (234). Rejected: entering it, as most games with Steam do.
+Then Steam would count members of its own, choose a new owner when the host leaves, and need to be asked who is there.
+
+**242. The editor looks for plugins beside itself.** The Steam plugin comes with the engine, so nobody should have to say where it is. What is given with
+`--plugins` counts before it, so tests can put another in its place.
+
+**243. The tests have a Steam of their own.** `tests/Plugins/LocalSteam` is the plugin with another file in place of the one that calls Valve. Two real
+editors can then invite each other, on every computer and on GitHub. It also stands in for the second account while a game is made. What
+it cannot show is whether Valve does what its documents say.
+
+**244. An exported game is on Steam from its start, and the editor is not** (240). Whoever opens a project does not play; whoever starts a game does. Only
+so can it be asked in while its menu is shown, and only so is Steam there before the graphics device, which its overlay needs. The plugin
+says of itself that it wants this. Rejected: a setting of the project, which every game with Steam would have to find and set.
+
+**245. A game that others play in goes on while its window is put away.** One that waits is right for a single player (`EXPORT.md`), but a host who looks at
+something else would stop the match for all, and be taken for lost after some seconds. A game that never asked for the network waits as before.
+
+**246. Whoever only tries an exported game has no network.** `--check` runs with every export, and agents replay recordings: friends would see that
+as being played, and a recording would depend on who else is there. Its scripts hear the same kind of answer as without Steam, so nothing in them
+has to know of it. `--with-others` says that others are wanted, and takes the steps in real time, because the others do as well.

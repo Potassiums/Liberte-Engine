@@ -43,8 +43,9 @@ int wmain(int argc, wchar_t** argv)
 		return 2;
 	}
 
-	SetErrorMode(s_NoWindows);                         // Programs started from here inherit it.
-	SetEnvironmentVariableW(L"ENGINE_NO_SOUND", L"1"); // And this: AudioDevice::s_SilenceVariable.
+	SetErrorMode(s_NoWindows);                                   // Programs started from here inherit it.
+	SetEnvironmentVariableW(L"ENGINE_NO_SOUND", L"1");           // And this: AudioDevice::s_SilenceVariable.
+	SetEnvironmentVariableW(L"ENGINE_ONLY_THIS_COMPUTER", L"1"); // s_OnlyHereVariable in UdpSocket.h.
 	// The job ends the program when this one ends, however that happens: ctest stops a test that takes too long by
 	// stopping this. And it keeps the second flag set even if the program should change it.
 	const HANDLE job = CreateJobObjectW(nullptr, nullptr);

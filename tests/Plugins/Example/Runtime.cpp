@@ -2,6 +2,7 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Network/MemoryTransport.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
@@ -11,6 +12,8 @@
 
 #include <cmath>
 #include <format>
+#include <map>
+#include <utility>
 
 namespace Buoys
 {
@@ -121,6 +124,51 @@ private:
 
 } // namespace
 
+// Flags on a mast, which everybody in this program sees. There is somebody at every mast who is glad of company.
+class Flags final : public LobbyService
+{
+public:
+	using Mast = std::map<const Flags*, std::pair<LobbyGame, Lobby>>;
+
+	explicit Flags(std::shared_ptr<Mast> mast)
+		: m_Mast(std::move(mast))
+	{
+	}
+	~Flags() override { Flags::Close(); }
+	Result<void> Open(const LobbyGame& game, const Lobby& lobby) override
+	{
+		if (const Result<void> good = CheckLobbyData(lobby.Data); !good)
+			return good;
+		(*m_Mast)[this] = {game, lobby};
+		return {};
+	}
+	void Close() override { m_Mast->erase(this); }
+	Result<void> Find(const LobbyGame& game, const LobbyData& where) override
+	{
+		m_Answer.emplace();
+		for (const auto& [flags, shown] : *m_Mast)
+			if (shown.first == game && HasAll(shown.second.Data, where))
+				m_Answer->Lobbies.push_back(shown.second);
+		return {};
+	}
+	std::optional<LobbyAnswer> Update(double) override { return std::exchange(m_Answer, {}); }
+	std::string MyName() override { return "Buoy"; }
+	std::vector<LobbyFriend> Friends() override { return {{.Id = "gull", .Name = "Gull", .IsOnline = true}}; }
+	Result<void> Invite(const std::string& id) override
+	{
+		if (id != "gull")
+			return Error{"only the gull sees these flags"};
+		m_Invitation = m_Mast->at(this).second; // It sits on the same mast, and says yes for whoever is there.
+		return {};
+	}
+	std::optional<Lobby> TakeInvitation(const LobbyGame&) override { return std::exchange(m_Invitation, {}); }
+
+private:
+	std::shared_ptr<Mast> m_Mast;
+	std::optional<LobbyAnswer> m_Answer;
+	std::optional<Lobby> m_Invitation;
+};
+
 class BuoysPlugin final : public Plugin
 {
 public:
@@ -151,8 +199,31 @@ public:
 				"Raise", "Lifts a buoy at once, and tells where it is then.", Raise);
 			!good)
 			return good;
-		return registrar.AddSystem(
-			{.Name = "Float", .Run = [this](PluginStep& step) { Float(step); }, .After = "Clock"});
+		// A bottle reaches only who swims in the same water: another game in this program.
+		if (const Result<void> good = registrar.AddTransport({
+				.Name = "bottle",
+				.Note = "Messages in bottles, between games in one program.",
+				.Open = [this, water = std::make_shared<MemoryNetwork>()]() -> Result<std::unique_ptr<Transport>>
+				{
+					if (m_Waves == 0)
+						return Error{"the sea is not there yet"};
+					return std::unique_ptr<Transport>(std::make_unique<MemoryTransport>(water, "bottle"));
+				},
+			});
+			!good)
+			return good;
+		if (const Result<void> good = registrar.AddLobbyService({
+				.Name = "flags",
+				.Note = "On a mast, for games in one program.",
+				.Open = [mast = std::make_shared<Flags::Mast>()]
+				{ return Result(std::unique_ptr<LobbyService>(std::make_unique<Flags>(mast))); },
+			});
+			!good)
+			return good;
+		// After what came from other players, which decides about this very step.
+		return registrar.AddSystem({.Name = "Float",
+			.Run = [this, ahead = 0.0f](PluginStep& step) mutable { Float(step, ahead); },
+			.After = "NetworkReceive"});
 	}
 	Result<void> Start(PluginHost& host) override
 	{
@@ -164,6 +235,7 @@ public:
 		// What takes long to work out would be kept here.
 		return WriteTextFile(host.CacheFolder() / "Waves.txt", "none yet");
 	}
+	void Update() override { m_Waves++; }
 	void SettingsChanged() override
 	{
 		m_Host->Log(
@@ -186,12 +258,28 @@ private:
 	{
 		return m_Host ? m_Host->Settings<ProjectChoices>(SettingsScope::Project) : ProjectChoices();
 	}
-	void Float(PluginStep& step)
+	// All in a session have the waves of its host. How far those are ahead of this game's own.
+	static float FollowTide(PluginStep& step, float ahead)
+	{
+		const float own = static_cast<float>(step.Step) * step.Seconds;
+		if (step.Network.IsHost())
+			static_cast<void>(step.Network.SendValue(NetworkAccess::All, SendWay::Newest, Tide{own + ahead}));
+		for (const SessionEvent& event : step.Network.Arrived())
+			if (event.What == SessionEvent::Kind::Joined && event.IsMe && step.Network.IsHost())
+				static_cast<void>(step.Network.OpenLobby("local", {{"sea", "calm"}})); // So that others find it.
+			else if (event.Peer == NetworkAccess::Host && NetworkAccess::Holds<Tide>(event))
+				if (const Result<Tide> tide = NetworkAccess::ReadValue<Tide>(event))
+					ahead = tide->Seconds - own;
+		return ahead;
+	}
+	void Float(PluginStep& step, float& ahead)
 	{
 		if (const auto* second = step.Input.ForPlayer(2); second && second->ValueOf(InputControl::GamepadStart) > 0)
 			return; // The second player can hold the buoys still.
 		const float usual = Choices().WaveSeconds;
-		const float time = static_cast<float>(step.Step) * step.Seconds;
+		const float own = static_cast<float>(step.Step) * step.Seconds, last = own - step.Seconds + ahead;
+		ahead = FollowTide(step, ahead);
+		const float time = own + ahead;
 		step.World.Each<Buoy, Transform>(
 			[&](Entity, Buoy& buoy, Transform& transform)
 			{
@@ -199,7 +287,7 @@ private:
 				if (buoy.Wave)
 					if (const Result<std::shared_ptr<const Wave>> wave = step.Assets.Load<Wave>(buoy.Wave))
 						seconds = (*wave)->Seconds;
-				const float before = std::sin(s_Circle * (time - step.Seconds) / seconds);
+				const float before = std::sin(s_Circle * last / seconds);
 				transform.Position.y += buoy.Height * (std::sin(s_Circle * time / seconds) - before);
 				if (buoy.Splash && !step.Audio.IsPlaying(buoy.Splashing))
 					buoy.Splashing = step.Audio.Play({.Sound = buoy.Splash, .At = transform.Position, .Volume = 0.5f});
@@ -231,6 +319,7 @@ private:
 	}
 
 	PluginHost* m_Host = nullptr;
+	uint64_t m_Waves = 0; // That have come to the shore since it was started.
 };
 
 } // namespace Buoys

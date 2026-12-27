@@ -1866,6 +1866,26 @@
 					"Scale": [1, 1, 1]
 				}
 			}
+		},
+		{
+			"id": "2237139b90a5ab1b",
+			"name": "Session",
+			"components": {
+				"Scripts": {
+					"List": [
+						{
+							"Script": "d3ef8a4a893213c2",
+							"IsOn": true,
+							"Values": []
+						}
+					]
+				},
+				"Transform": {
+					"Position": [0, 0, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				}
+			}
 		}
 	]
 }

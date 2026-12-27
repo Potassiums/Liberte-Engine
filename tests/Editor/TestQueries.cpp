@@ -143,6 +143,7 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 		{"Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 0, 0]})"},
 		{"Physics.Overlap", R"({"At": [0, 0, 0]})"},
 		{"Script.Read", R"({"Script": "Scripts/Player.lua"})"},
+		{"Network.ReadFriends", R"({"Service": "local"})"},
 	};
 	const std::string before = Text();
 	const uint64_t state = Editor->GetHistory().State();
@@ -157,7 +158,8 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 			// There is neither a project here nor an animation, a graph, a texture, a shader, a prefab, a plugin or a
 			// game that runs.
 			const std::set<std::string> failing{"Project.Read", "Animation.Read", "AnimationGraph.Read", "Sheet.Read",
-				"Shader.Read", "Prefab.Changes", "Plugin.Read", "Sound.Levels", "Script.Read", "Script.Problems"};
+				"Shader.Read", "Prefab.Changes", "Plugin.Read", "Sound.Levels", "Script.Read", "Script.Problems",
+				"Network.ReadFriends"};
 			CHECK_EQ(result.IsOk(), !failing.contains(command->Id));
 			count++;
 		}

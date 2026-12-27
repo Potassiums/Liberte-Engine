@@ -3,6 +3,7 @@
 // named by its path from there, with forward slashes.
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Input/InputMap.h"
+#include "Engine/Network/GameNetwork.h"
 #include "Engine/Physics/PhysicsComponents.h"
 
 #include <filesystem>
@@ -47,6 +48,7 @@ struct ProjectSettings
 	InputMap Input;
 	std::vector<CollisionLayer> CollisionLayers;
 	AudioSettings Audio;
+	NetworkSettings Network;
 	std::vector<PluginUse> Plugins;
 };
 void Describe(StructBuilder<ProjectSettings>& type);

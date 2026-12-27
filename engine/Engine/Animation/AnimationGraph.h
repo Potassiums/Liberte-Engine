@@ -22,6 +22,7 @@ enum class GraphNodeKind : uint8_t
 	Clip,
 	Blend1D,
 	Blend2D,
+	MaskedBlend,
 	StateMachine,
 	Switch,
 	OneShot,
@@ -34,6 +35,14 @@ enum class GraphNodeKind : uint8_t
 	Count
 };
 void Describe(EnumBuilder<GraphNodeKind>& type);
+
+struct GraphMaskJoint
+{
+	std::string Joint; // Its name in the skeleton. It counts with all that is below it.
+	float Weight = 1;
+	bool operator==(const GraphMaskJoint&) const = default;
+};
+void Describe(StructBuilder<GraphMaskJoint>& type);
 
 struct GraphNode
 {
@@ -50,7 +59,8 @@ struct GraphNode
 	std::string Parameter;    // Of Parameter: its name.
 	std::string Code;         // Of Expression.
 	std::string Joint;        // Of LookAt, and of TwoBoneIK the first of three: its name in the skeleton.
-	uint32_t First = 0;       // Of StateMachine: the state it begins with. 0: it has none.
+	std::vector<GraphMaskJoint> Mask; // Of MaskedBlend: where its second pose is seen.
+	uint32_t First = 0;               // Of StateMachine: the state it begins with. 0: it has none.
 	vec2 EntryPosition{-260.0f, 0.0f};
 	vec2 AnyPosition{-260.0f, 120.0f};
 	bool IsFolded = false;

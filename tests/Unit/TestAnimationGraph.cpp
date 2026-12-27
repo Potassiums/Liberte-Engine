@@ -143,6 +143,31 @@ TEST_CASE("Wires fit what they lead to, and never close a circle")
 	CHECK(Has(MistakeOf(graph), "two wires go into 1 of node"));
 }
 
+TEST_CASE("Only a masked blend has a mask, and it names each joint once")
+{
+	Tests::GraphMaker make;
+	AnimationGraph& graph = make.Graph;
+	const uint32_t blend = make.Add(GraphNodeKind::MaskedBlend), clip = make.Add(GraphNodeKind::StateMachine);
+	make.Wire(clip, blend, "Pose");
+	make.Wire(clip, blend, "Over");
+	make.Wire(blend, 1, "Pose");
+	CHECK(Has(ProblemOf(graph, blend), "names no joint yet"));
+	graph.Find(blend)->Mask = {{"Spine"}, {"Head", 0}};
+	CHECK_EQ(ProblemOf(graph, blend), "");
+	CHECK_EQ(MistakeOf(graph), "");
+	const Result<AnimationGraph> read = FromJson<AnimationGraph>(ToJson(graph), "graph");
+	REQUIRE_MESSAGE(read.IsOk(), read.GetError().Describe());
+	CHECK(*read == graph);
+
+	graph.Find(blend)->Mask = {{"Spine"}, {"Spine", 0}};
+	CHECK(Has(MistakeOf(graph), "names 'Spine' twice"));
+	graph.Find(blend)->Mask = {{"Spine", 2}};
+	CHECK(Has(MistakeOf(graph), "from 0 to 1"));
+	graph.Find(blend)->Mask = {};
+	graph.Find(clip)->Mask = {{"Spine"}};
+	CHECK(Has(MistakeOf(graph), "takes no Mask"));
+}
+
 TEST_CASE("A Quat goes where one belongs, and nowhere else")
 {
 	Tests::GraphMaker make;

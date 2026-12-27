@@ -3,6 +3,7 @@
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Audio/AudioWorld.h"
 #include "Engine/Input/PlayerInput.h"
+#include "Engine/Network/GameNetwork.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Script/ScriptClass.h"
 #include "Engine/Script/ScriptConvert.h"
@@ -13,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -42,6 +44,9 @@ public:
 	InterfacePlay& Interface() { return m_Parts.Interface; }
 	const PhysicsWorld& Physics() const { return m_Parts.Physics; }
 	AudioWorld& Audio() const { return m_Parts.Audio; }
+	GameNetwork& Network() const { return m_Parts.Network; }
+	// `values`: a table on the stack, or 0. False: there is no session, or this peer is gone.
+	bool SendToPeers(lua_State* L, const std::string& name, int values, PeerId to, SendWay way);
 	uint64_t StepNumber() const { return m_Step; }
 	double SecondsPerStep() const { return m_SecondsPerStep; }
 
@@ -156,6 +161,12 @@ private:
 	void SendBreaks();
 	void SendEvents();
 	void SendClicks();
+	void SendArrived();
+	void SendMessageOf(const SessionEvent& event);
+	void SendFound(const LobbyAnswer& found);
+	// To every script there is, also behind a Pause Menu: what one player sent once does not come again.
+	template <class Push>
+	void CallAll(ScriptCallback callback, Push&& push);
 	void RunTimers();
 	void Schedule(uint64_t number, Timer timer);
 	void Continue(Instance& instance, LuaReference thread);
@@ -186,6 +197,10 @@ private:
 	Instance* m_ThreadOwner = nullptr; // Of the thread that Continue is running,
 	lua_State* m_Thread = nullptr;     // and that one,
 	Timer m_Waiting;                   // and what it said it waits for.
+
+	uint32_t m_MessagesSent = 0;                                // Of those of which only the newest counts,
+	std::map<PeerId, std::map<std::string, uint32_t>> m_Newest; // and the last one of each name that came.
+	std::set<PeerId> m_Strange;                                 // Have sent what no script of this game writes.
 
 	std::vector<Entity> m_Destroyed; // Asked for.
 	std::unordered_set<Entity> m_Going;

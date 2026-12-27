@@ -16,7 +16,8 @@ namespace Engine
 const char* NameOf(ScriptCallback callback)
 {
 	static constexpr const char* s_Names[] = {"Create", "FixedUpdate", "OnTouch", "OnTouchEnd", "OnJointBreak",
-		"OnEvent", "OnClick", "Update", "OnReload", "Destroy"};
+		"OnEvent", "OnClick", "OnSessionStart", "OnSessionEnd", "OnPeerJoined", "OnPeerLeft", "OnMessage", "OnLobbies",
+		"OnInvited", "Update", "OnReload", "Destroy"};
 	static_assert(std::size(s_Names) == s_CallbackCount);
 	return s_Names[static_cast<size_t>(callback)];
 }

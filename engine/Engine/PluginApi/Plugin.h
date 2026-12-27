@@ -6,13 +6,17 @@
 // Editor/PluginApi/EditorPlugin.h.
 #include "Engine/Assets/Asset.h"
 #include "Engine/Input/InputMap.h"
+#include "Engine/Network/LobbyService.h"
+#include "Engine/Network/Transport.h"
 #include "Engine/PluginApi/AudioView.h"
+#include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/PluginApi/PhysicsView.h"
 #include "Engine/PluginApi/WorldAccess.h"
 #include "Engine/Reflect/Type.h"
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -29,6 +33,7 @@ struct PluginStep
 	const InputView& Input;
 	const PhysicsView& Physics;
 	AudioAccess& Audio;
+	NetworkAccess& Network;
 	float Seconds = 0; // How long the step is. Never ask a clock instead: the same input has to give the same game.
 	uint64_t Step = 0; // From 1.
 };
@@ -53,6 +58,29 @@ struct PluginFunction
 	const Type* Arguments = nullptr; // Null: it takes nothing.
 	const Type* Answer = nullptr;    // Null: it gives nothing back.
 	std::function<Result<void>(PluginStep& step, const void* arguments, void* answer)> Run;
+};
+
+// A way to other computers.
+struct PluginTransport
+{
+	std::string Name; // What its addresses begin with, in small letters: "steam" for "steam:7656119...".
+	std::string Note;
+	// Is called when a game wants to connect or to be found, not before. What it makes may still be there after Stop:
+	// all its connections are closed then.
+	std::function<Result<std::unique_ptr<Transport>>()> Open;
+};
+
+// A place where sessions are shown and found, and where players may have friends.
+struct PluginLobbies
+{
+	std::string Name; // As games call it, in small letters: "steam".
+	std::string Note;
+	// Is called when a game wants it for the first time. What it makes may still be there after Stop: it finds nothing
+	// any more then, and says why.
+	std::function<Result<std::unique_ptr<LobbyService>>()> Open;
+	// An exported game connects it before it has a window, whatever its scripts do later: who has started that wants to
+	// play. The editor never does so by itself.
+	bool ConnectsAtStart = false;
 };
 
 enum class SettingsScope : uint8_t
@@ -110,6 +138,8 @@ public:
 	// Reads files of the project. Its kind is one of the engine's or begins with the plugin's id and a slash.
 	virtual Result<void> AddImporter(AssetImporter importer) = 0;
 	virtual Result<void> AddProvider(std::unique_ptr<AssetProvider> provider) = 0;
+	virtual Result<void> AddTransport(PluginTransport transport) = 0;
+	virtual Result<void> AddLobbyService(PluginLobbies lobbies) = 0;
 	// A described struct, one for each scope. PluginHost::Settings reads it.
 	template <class T>
 	Result<void> AddSettings(SettingsScope scope)
@@ -168,6 +198,10 @@ public:
 	virtual Result<void> Register(PluginRegistrar& registrar) = 0;
 	virtual Result<void> Start(PluginHost&) { return {}; } // The host stays there until after Stop.
 	virtual void SettingsChanged() {}
+	// Again and again while it is started, whether a game runs or not: before each picture of the program, or once a
+	// second at least when nothing is shown. For what has to be asked for its news. What a game does belongs into a
+	// system.
+	virtual void Update() {}
 	virtual void Stop() {}
 };
 

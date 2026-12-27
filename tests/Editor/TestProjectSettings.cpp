@@ -369,6 +369,28 @@ TEST_CASE_FIXTURE(SettingsWindow, "How loud the game is, and nothing while it is
 	CHECK(Item(In("MostSounds")).IsEnabled);
 }
 
+TEST_CASE_FIXTURE(SettingsWindow, "Who can play together, and how bad the network is meanwhile")
+{
+	Turn("Network");
+	WriteRow("Game", "test.duel");
+	WriteRow("Version", "3");
+	WriteRow("MostMembers", "2");
+	CHECK_EQ(Now().Network.Game, "test.duel");
+	CHECK_EQ(Now().Network.Version, 3);
+	CHECK_EQ(Now().Network.MostMembers, 2);
+
+	// The menu beside Play. It belongs to the user, and also counts for the game that runs.
+	Run("Play.Start", R"({"Paused": true})");
+	Click("##play modes");
+	Rest();
+	WriteAt(PlaceOf("##network Delay"), "150");
+	WriteAt(PlaceOf("##network Loss"), "20");
+	CHECK_EQ(Editor->UserPreferences().BadNetwork.Delay, 150);
+	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.2));
+	WriteAt(PlaceOf("##network Loss"), "500");
+	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.9)); // No more than that.
+}
+
 TEST_CASE("Plugins are used, set up and done without")
 {
 	const Tests::TemporaryFolder user;

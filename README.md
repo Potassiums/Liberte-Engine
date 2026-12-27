@@ -107,6 +107,7 @@ answered. `Editor.Quit` ends it.
 - [docs/INTERFACE.md](docs/INTERFACE.md): menus, health bars and texts in a game
 - [docs/WINDOW.md](docs/WINDOW.md): the editor's window
 - [docs/MODELLING.md](docs/MODELLING.md): making shapes in the editor
+- [docs/NETWORKING.md](docs/NETWORKING.md): games that reach each other, and Steam
 - [docs/PLUGIN.md](docs/PLUGIN.md): how plugins work
 - [AGENTS.md](AGENTS.md): rules for working on the code
 - [THIRD_PARTY.md](THIRD_PARTY.md): libraries and their licences

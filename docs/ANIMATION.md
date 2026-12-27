@@ -18,6 +18,7 @@ does; the meshes below it follow its joints.
 | `JointAttachment` | the same | The component that hangs an entity on a joint: a sword in a hand (see below) |
 | `AnimationPlayer` | `Animation/AnimationPlayer.h` | Moves animators on, and says where joints are |
 | `AimJoint`, `ReachWithLimb` | `Animation/LookAt.h`, `Animation/TwoBoneIK.h` | What Look At and Two Bone IK do to a pose |
+| `LayPoseOver` | `Animation/JointMask.h` | What a Masked Blend does |
 | `Skin.hlsl` | `Render/Shaders` | Moves the vertices on the graphics card (`RENDERER.md`, step 3) |
 
 `Model.Place` makes the whole of it from a glTF file: an Animator with a motion for each clip, the first one playing.
@@ -75,6 +76,7 @@ A pose goes from node to node until it reaches the **Output**. Numbers go along 
 | Clip | One clip, round and round or once. `Offset` is where in its round it begins |
 | Blend 1D | Clips at places on a line, mixed by where `Position` is |
 | Blend 2D | The same on a plane. The places are joined to triangles; inside of one its three corners count |
+| Masked Blend | One pose on a part of the body, over another on the rest |
 | State Machine | Is in one of its states at a time. A state is a graph of its own, in which there can be machines again |
 | Switch | One pose or another, with a fade |
 | One Shot | Something played once over what goes on, when its trigger goes on |
@@ -102,7 +104,17 @@ A pose goes from node to node until it reaches the **Output**. Numbers go along 
     to the pole with it. `RotationWeight` is the same for the rotation of the end, by itself: at 0 the foot stays on the shin
     as the pose has it. With both at 0 the pose stays as it is, at no cost.
   - One for each limb, one after the other. A Look At can come before or after them.
-- What a Look At or a Two Bone IK does is mixed afterwards: in a state or a blend it comes and goes with the pose it belongs to.
+- A **Masked Blend** shows `Over` on the joints that its `Mask` names, each with all that is below it, and `Pose` on the rest: legs that
+  run while the arms aim.
+  - Each entry of the mask has a weight of its own. One further down takes over from there: `Spine` with 1 and `Head` with 0 is
+    the upper body without the head, and `Spine` with 0.3 and `Chest` with 1 a soft passage. `Weight` counts for all of it. At 0
+    `Over` is not played at all, and it begins anew when it comes back.
+  - `Direction` says what happens when the body below turns. `OfBody`: the joints of the mask turn along with it, as they do on the
+    skeleton. `OfOver`: they point where they do in `Over`, so that a weapon keeps its direction while the hips turn and lean
+    under it. Their place is that on the body in both cases.
+  - Both poses take their own time and both tell events. Whether it is finished goes by `Pose`.
+  - While it is played each of its two poses counts for half of its weight, in what the canvas and `Animator.Read` show.
+- What a Look At, a Two Bone IK or a Masked Blend does is mixed afterwards: in a state or a blend it comes and goes with the pose it belongs to.
 - A **Vec3** goes only into an input for one, and so does a **Quat**, a rotation. Formulas and conditions cannot use them. A Quat is
   shown and typed as degrees around X, Y and Z. A file has x, y, z and w; a graph's `StartQuat` and the commands also take the
   three angles, an Animator's list of `Parameters` does not.
@@ -133,7 +145,7 @@ are played, for how long and with which share.
 
 **A new kind of node** needs a value of `GraphNodeKind`, a row in the table of `GraphNodes.cpp` and a case in
 `GraphPlayer::RunGraph`. The commands, the menus and the canvas follow from the table. One that changes a pose after it is mixed, as
-Look At and Two Bone IK do, also gives out a `GraphAimPlay`: the graph player knows no joints, and `AnimationPlayer::FindPose` does it. A
+Look At, Two Bone IK and Masked Blend do, also gives out a `GraphAimPlay`: the graph player knows no joints, and `AnimationPlayer::FindPose` does it. A
 node with a joint to choose has a `JointTitle` in the table.
 
 ## Editing
@@ -249,7 +261,7 @@ run, and `GraphCopy` takes parts out of a graph and puts them into another; neit
 | Skeletons | A clip plays on any whose joints have the same names. Different proportions are not evened out |
 | Movement | Clips move the joints, not the entity. A clip that walks away does so inside its entity |
 
-Not there: layers for a part of the body, clips that are added on top, inverse kinematics of more than two bones (a tail, a spine), cloth, morph targets. Characters
+Not there: clips that are added on top, inverse kinematics of more than two bones (a tail, a spine), cloth, morph targets. Characters
 stand where the last step left them, as everything does (`STATUS.md`).
 
 ## Speed

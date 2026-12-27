@@ -39,4 +39,31 @@ void Describe(StructBuilder<ScriptEvent>& type)
 	type.Field("Motion", &ScriptEvent::Motion, {.Note = "Which motion or clip it was"});
 }
 
+void Describe(StructBuilder<ScriptLobby>& type)
+{
+	type.Name("Lobby").Note("A session that was found. Others wrote all of this");
+	type.Field("Address", &ScriptLobby::Address, {.Note = "For Network.Join"});
+	type.Field("Name", &ScriptLobby::Name, {.Note = "Of the host, as they wrote it"});
+	type.Field("Members", &ScriptLobby::Members, {.Note = "How many are in it, with the host"});
+	type.Field("Most", &ScriptLobby::Most, {.Note = "How many can be in it"});
+	type.Field("Data", &ScriptLobby::Data, {.Note = "Its texts by their names, as they were given to Lobbies.Open"});
+}
+
+ScriptLobby Tellable(const Lobby& lobby)
+{
+	Json data = Json::MakeObject();
+	for (const auto& [key, text] : lobby.Data)
+		data.Set(key, text);
+	return {lobby.Address, lobby.Name, lobby.Members, lobby.Most, std::move(data)};
+}
+
+void Describe(StructBuilder<ScriptFriend>& type)
+{
+	type.Name("Friend").Note("Somebody whom the player knows, in a service such as Steam");
+	type.Field("Id", &ScriptFriend::Id, {.Note = "For Lobbies.Invite"});
+	type.Field("Name", &ScriptFriend::Name, {.Note = "As they call themselves there"});
+	type.Field("IsOnline", &ScriptFriend::IsOnline, {.Note = "Whether they would see an invitation now"});
+	type.Field("IsPlaying", &ScriptFriend::IsPlaying, {.Note = "This very game"});
+}
+
 } // namespace Engine

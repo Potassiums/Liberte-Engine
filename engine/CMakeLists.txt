@@ -6,7 +6,7 @@ add_library(engine STATIC ${sources})
 ApplyProjectOptions(engine)
 configure_file(Engine/Core/Product.h.in ${CMAKE_CURRENT_BINARY_DIR}/Generated/Engine/Core/Product.h @ONLY)
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/Generated)
-target_link_libraries(engine PUBLIC engine_base engine_plugin_api entt_headers nvrhi PRIVATE nvrhi_vk Vulkan::Headers glfw Jolt miniaudio lua
+target_link_libraries(engine PUBLIC engine_base engine_plugin_api entt_headers nvrhi PRIVATE nvrhi_vk Vulkan::Headers glfw Jolt miniaudio lua enet
 	stb_headers ${CMAKE_DL_LIBS})
 
 # What the interface of a game is written in when it says nothing else.

@@ -325,6 +325,7 @@ TEST_CASE("Everything there is works in an exported game")
 	REQUIRE_NE(text.find(waiting), std::string::npos);
 	text.replace(text.find(waiting), waiting.size(), waiting + " and use.Script.Name ~= \"Changed\"");
 	REQUIRE(WriteTextFile(course, text));
+	stage.ExpectNobodyElse();
 	const Json exported = stage.Export();
 	CHECK_EQ(ProblemsOf(exported), std::vector<std::string>());
 

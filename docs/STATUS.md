@@ -6,6 +6,8 @@ viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in
 Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
 Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D.
+Of networking (11) the lowest part is done, what games do with it, UDP with lobbies in the local network, and Steam with lobbies, friends and
+invitations, which has not been tried with Steam itself: N1 to N5 of `NETWORKING.md`.
 
 ## What works
 
@@ -37,9 +39,9 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 162 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+- 174 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
   particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, history, playing,
-  physics, sounds, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for every one of them over
+  physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema. The parity test asks for every one of them over
   the wire.
 - A game is played in a copy of the scene, in real time or by an exact number of steps, with keys, sticks and pointer injected.
   Its entities and input actions can be read at any moment. Characters play their clips in it, things fall and collide, and
@@ -108,8 +110,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
 
 **Plugins** (`PLUGIN.md` says how they work and how to make one)
-- A plugin adds component types, systems, importers, assets from outside of the project, settings, and in the editor commands
-  and queries, which are automation methods and MCP tools at once.
+- A plugin adds component types, systems, importers, assets from outside of the project, ways to other computers, settings, and in the
+  editor commands and queries, which are automation methods and MCP tools at once.
 - It can have panels in the editor's window, made of the window's own parts. They dock like all others, are remembered where
   they were, and run commands like everybody. One that throws says so in its place, and the rest goes on.
 - They come and go with the project, and can be built again and reloaded while it is open. Nothing is lost without them.
@@ -335,8 +337,28 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   their pictures and sounds were made by commands too. Every test run makes them anew.
 - On a screen that shows more than 60 pictures a second everything moves smoothly between two steps of the game, also in the
   editor's viewport (`RENDERER.md`).
+- **Exported games play with each other**: two of them find each other by a code and play a match, over UDP and through the Steam plugin, which goes
+  along with its library. They go on while their window is put away, are on Steam before their window comes, and go where an invitation
+  leads that started them. The last two were only tried with something in Steam's place.
 - Not tried: a computer that never had Visual Studio or this project on it. What a game needs was read from the programs' own lists of
   libraries. What happens when the graphics driver stops while a game runs is only compiled.
+
+**Networking** (`NETWORKING.md` says how it works and what comes next)
+- Sessions with a host and guests: joining, refusing with a reason, leaving, being removed, being lost. Messages that are reliable,
+  unreliable or only the newest, on eight channels. **Nothing has gone from one computer to another yet.**
+- Two editors on one computer find each other by a code and play a match through a change of scene, over UDP with ENet. Lobbies in the local
+  network show a session with texts of the game's own. Not tried: two computers, and what Windows' firewall asks whoever hosts.
+- Games use it from Lua and from plugins, through changes of scene. Two scripts play a match over a bad way, the same each time, and each
+  side can be recorded and played again without a network. The project says who can play together, the menu beside Play makes the network
+  bad, and commands let an agent host, join, open and find lobbies, invite, and look.
+- Four players hear every reliable message in order with 200 ms delay, 20 % loss, double and swapped messages, and the same seed gives
+  the same game. A million damaged packets did no harm, also under AddressSanitizer.
+- Lobbies on Steam: found worldwide by those who play the same, with a code or without; the player's name, their friends, and inviting one with
+  a click; a game hears when an invitation was accepted. Two editors play the match above through the plugin and invite each other, with
+  `tests/Plugins/LocalSteam` in Steam's place.
+- Plugins can bring a way to other computers and lobbies, and are updated also while no game runs. The first is Steam (`plugins/Steam`), built where
+  Valve's SDK is. What it does above Valve's functions is tested against a stand-in. The plugin with Valve's library was loaded and
+  taken out in the real editor. **Steam itself was never started by it**: two people try that with `SteamTalk`, as `NETWORKING.md` says.
 
 ## What is missing from milestones 0 to 3B
 
@@ -353,7 +375,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   run.
 - **The tests that start the editor as a program** run on Windows only: `Tests::ChildProcess` is not written for other
   systems.
-- **Of animation**: layers for a part of the body, clips that are added on top, inverse kinematics of more than two bones,
+- **Of animation**: clips that are added on top, inverse kinematics of more than two bones,
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
 - **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
   them as limits.
@@ -374,8 +396,11 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## Next
 
-1. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
-2. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
+1. Networking: the user tries Steam with two computers and two accounts (`NETWORKING.md`, "Try it with Steam"), with an exported test
+   game that lies outside of this repository. What that shows decides what comes next. UDP between two computers is not tried either ("Try it
+   with two computers").
+2. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
+3. Terrain (8), light that is reflected (9), ray tracing (10).
 
 ## Questions for the user
 
@@ -395,6 +420,12 @@ their artwork and the logo may be in the public repository.
   seconds (`UnitTests.Programs`, "An MCP server ends when another program has its editor quit"). It had already taken itself off
   the list of running editors, so it hung at the very end of the process. 1,180 more runs of that test ended as they should; the
   cause is not known.
+- Now and then a suite that draws crashes on a GeForce RTX 2080 SUPER as a test begins: `RenderTests.Sprites` and
+  `RenderTests.InterfacePictures` once each (access violation), `RenderTests.Scenes` three times (0xC0000096), in debug while another build
+  kept the computer busy and in release without one. Run again they pass, 38 times in a debugger as well; the cause is not known. In
+  that busy run `RenderTests.Window` found that the screen did not tell in time when a picture was seen.
+- Once `RenderTests.Overlay` could not replace a temporary file ("Access is denied"), and passed the next five times. What held the file
+  is not known.
 - 100,000 sprites take the processor 5.5 ms where 2 were the aim (`2D.md`).
 - With more than some 20,000 objects in view the processor takes longer than the graphics card (`RENDERER.md`).
 - macOS: DXC has no official build there and is not in Homebrew, so shaders need the one from the Vulkan SDK (`ENGINE_DXC`).

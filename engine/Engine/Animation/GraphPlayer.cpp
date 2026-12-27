@@ -86,6 +86,7 @@ GraphProgram::GraphProgram(std::shared_ptr<const AnimationGraph> graph)
 			made.Axis = AxisNamed(ChosenOf(node, 0));
 			made.Up = AxisNamed(ChosenOf(node, 1));
 		}
+		made.IsFree = Chose(node, "OfOver");
 		if (node.Kind == GraphNodeKind::Parameter)
 			for (size_t i = 0; i < from.Parameters.size(); i++)
 				if (IsSameName(from.Parameters[i].Name, node.Parameter))
@@ -164,7 +165,9 @@ GraphProgram::GraphProgram(std::shared_ptr<const AnimationGraph> graph)
 			}
 		}
 		for (const int number : made.Order) // Here those that go into a node come before it.
-			if (Node& node = Nodes[static_cast<size_t>(number)]; !node.Poses.empty())
+			if (Node& node = Nodes[static_cast<size_t>(number)]; node.Kind == GraphNodeKind::MaskedBlend)
+				node.Loops = node.Poses[0] >= 0 && Nodes[static_cast<size_t>(node.Poses[0])].Loops;
+			else if (!node.Poses.empty())
 				node.Loops = std::ranges::any_of(
 					node.Poses, [&](int pose) { return pose >= 0 && Nodes[static_cast<size_t>(pose)].Loops; });
 			else
@@ -257,6 +260,7 @@ float GraphPlayer::LengthOf(int node)
 	}
 	case GraphNodeKind::LookAt:
 	case GraphNodeKind::TwoBoneIK:
+	case GraphNodeKind::MaskedBlend: // It goes by the body, and Over takes its own time.
 		return isSo(LengthOf(from.Poses[0]));
 	case GraphNodeKind::Blend1D:
 	case GraphNodeKind::Blend2D:
@@ -292,6 +296,7 @@ float GraphPlayer::RemainingOf(int node, float rate)
 	case GraphNodeKind::OneShot:
 	case GraphNodeKind::LookAt:
 	case GraphNodeKind::TwoBoneIK:
+	case GraphNodeKind::MaskedBlend:
 		return RemainingOf(from.Poses[0], rate);
 	case GraphNodeKind::Clip:
 	{
@@ -414,6 +419,9 @@ void GraphPlayer::RunGraph(size_t graph, const Way& way, const std::string& name
 		case GraphNodeKind::TwoBoneIK:
 			RunAim(at, rate);
 			break;
+		case GraphNodeKind::MaskedBlend:
+			RunMasked(at, rate);
+			break;
 		case GraphNodeKind::Clip:
 			RunClip(at, rate, begins, name);
 			break;
@@ -488,6 +496,26 @@ void GraphPlayer::RunAim(size_t at, float rate)
 		.TurnStrength = turnStrength,
 		.Into = scratch.Into});
 	Give(node.Poses[0], {&inside, 1}, 1, rate, scratch.Leads, scratch.By);
+}
+
+void GraphPlayer::RunMasked(size_t at, float rate)
+{
+	const GraphProgram::Node& node = m_Program->Nodes[at];
+	GraphNodePlay& play = m_Play->Nodes[at];
+	const Scratch& scratch = m_Scratch[at];
+	const float strength = std::clamp(NumberOf(node.Numbers[0]), 0.0f, 1.0f);
+	play.Shares = {1, strength};
+	if (strength <= 0)
+		return Give(node.Poses[0], scratch.Into, 1, rate, scratch.Leads, scratch.By);
+	// Both are seen, each on its part of the body. So that all weights still add up to 1 each gets one half: what is
+	// mixed for one of the two is measured by its own sum.
+	const auto first = static_cast<int>(m_Play->Aims.size());
+	const GraphShare below{first, scratch.Weight}, over{first + 1, scratch.Weight};
+	const uint32_t id = play.Node;
+	m_Play->Aims.push_back({.Node = id, .Strength = strength, .Into = scratch.Into});
+	m_Play->Aims.push_back({.Node = id, .Strength = strength, .IsOver = true, .Into = {{first, scratch.Weight / 2}}});
+	Give(node.Poses[0], {&below, 1}, 0.5f, rate, scratch.Leads, scratch.By);
+	Give(node.Poses[1], {&over, 1}, 0.5f, rate, scratch.Leads);
 }
 
 void GraphPlayer::RunBlend(size_t at, float rate, bool begins)

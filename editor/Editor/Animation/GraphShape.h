@@ -17,6 +17,8 @@ struct GraphRow
 	{
 		Clip,   // Which one it is.
 		Joint,  // The one that is turned, or that a limb begins with.
+		Mask,   // One of the joints on which a second pose is seen.
+		Masked, // For one more of these.
 		Time,   // How far through it the character is.
 		Track,  // The places of a blend along its line,
 		Plane,  // or on its plane.

@@ -13,6 +13,7 @@
 #include "Editor/Commands/FileCommands.h"
 #include "Editor/Commands/InterfaceCommands.h"
 #include "Editor/Commands/MeshCommands.h"
+#include "Editor/Commands/NetworkCommands.h"
 #include "Editor/Commands/ParticleCommands.h"
 #include "Editor/Commands/PhysicsCommands.h"
 #include "Editor/Commands/PlayCommands.h"
@@ -51,9 +52,11 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	  m_Systems(std::move(systems)),
 	  m_Trash(MoveToTrash)
 {
+	m_Transports = MakeEngineTransports();
+	m_Lobbies = MakeEngineLobbies();
 	if (plugins.User.empty())
 		plugins.User = UserFolder();
-	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_Assets,
+	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_Transports, m_Lobbies, m_Assets,
 		[this](const std::function<void(World&)>& run) { run(*m_World); }};
 	m_Plugins = std::make_unique<EditorPlugins>(*this, targets, std::move(plugins));
 	AddEntityCommands(m_Commands, m_Animations);
@@ -74,6 +77,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddPhysicsCommands(m_Commands, *this);
 	AddInterfaceCommands(m_Commands, *this);
 	AddPlayCommands(m_Commands, *this);
+	AddNetworkCommands(m_Commands, *this);
 	AddScriptCommands(m_Commands, *this);
 	AddSoundCommands(m_Commands, *this);
 	AddParticleCommands(m_Commands);
@@ -820,7 +824,9 @@ Result<void> Session::StartGame(bool isPaused, uint64_t seed)
 	if (!m_PreferencesFile.empty() && !m_ProjectFolder.empty())
 		inputFile = m_PreferencesFile.parent_path() / "PlayInput" /
 					std::format("{:016x}.json", HashText(PathToUtf8(m_ProjectFolder)));
-	m_Game = std::make_unique<Simulation>(m_World->Copy(), m_Assets, settings, m_Systems, options, inputFile);
+	m_Game = std::make_unique<Simulation>(m_World->Copy(), m_Assets, settings, m_Systems, options, inputFile,
+		NetworkOptions{
+			.Kinds = m_Transports, .Lobbies = m_Lobbies, .Conditions = m_Preferences.BadNetwork, .Seed = options.Seed});
 	m_IsPaused = isPaused;
 	FollowSounds();
 	// Who finds something odd can then see it again.
@@ -875,6 +881,13 @@ Result<void> Session::PlayAside(int steps, const std::function<void(Simulation& 
 	}
 	m_IsStepping = false;
 	return {};
+}
+
+void Session::SetNetworkConditions(const NetworkConditions& conditions)
+{
+	m_Preferences.BadNetwork = conditions;
+	if (m_Game)
+		m_Game->Network().SetConditions(conditions);
 }
 
 Result<void> Session::SendInput(const std::vector<InputEvent>& events)

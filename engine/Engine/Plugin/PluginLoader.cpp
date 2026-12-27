@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
 
 namespace Engine
 {
@@ -58,8 +59,8 @@ struct GuardedSystem
 		if (HasFailed)
 			return;
 		WorldPort world(context.Content);
-		PluginStep step{
-			world, context.Assets, context.Input, context.Physics, context.Audio, context.Seconds, context.Step};
+		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, context.Network,
+			context.Seconds, context.Step};
 		HasFailed = !From.Guard->Run(From.Part,
 			[&]() -> Result<void>
 			{
@@ -142,6 +143,218 @@ private:
 	bool m_MayExport;
 	std::unique_ptr<AssetProvider> m_Provider;
 };
+
+// Whoever uses it relies on what every transport promises. So once the plugin's code has failed, it is not called any
+// more, and all connections are closed.
+class GuardedTransport final : public Transport
+{
+public:
+	GuardedTransport(FromPlugin from, std::unique_ptr<Transport> transport)
+		: m_From(std::move(from)),
+		  m_Transport(std::move(transport))
+	{
+	}
+	Result<void> Listen(const std::string& address) override
+	{
+		Result<void> good = Failure();
+		Try([&] { good = m_Transport->Listen(address); });
+		return good;
+	}
+	std::string Address() const override
+	{
+		std::string address;
+		Try([&] { address = m_Transport->Address(); });
+		return address;
+	}
+	void StopListening() override
+	{
+		Try([&] { m_Transport->StopListening(); });
+	}
+	Result<ConnectionId> Connect(const std::string& address) override
+	{
+		Result<ConnectionId> connection = Failure();
+		Try([&] { connection = m_Transport->Connect(address); });
+		if (connection)
+			m_Open.insert(*connection);
+		return connection;
+	}
+	void Close(ConnectionId connection) override
+	{
+		m_Open.erase(connection);
+		Try([&] { m_Transport->Close(connection); });
+	}
+	Result<void> Send(ConnectionId connection, uint8_t channel, Delivery way, std::span<const std::byte> bytes) override
+	{
+		// That it has failed is told as the end of the connection, by Update.
+		Result<void> good;
+		Try([&] { good = m_Transport->Send(connection, channel, way, bytes); });
+		return good;
+	}
+	void Flush() override
+	{
+		Try([&] { m_Transport->Flush(); });
+	}
+	void Update(double seconds, std::vector<TransportEvent>& events) override
+	{
+		const size_t before = events.size();
+		Try([&] { m_Transport->Update(seconds, events); });
+		if (m_HasFailed)
+		{
+			events.resize(before);
+			for (const ConnectionId connection : std::exchange(m_Open, {}))
+				events.push_back(
+					{.What = TransportEvent::Kind::Closed, .Connection = connection, .Reason = Failure().Message});
+			return;
+		}
+		for (size_t i = before; i < events.size(); i++)
+			if (events[i].What == TransportEvent::Kind::Connected)
+				m_Open.insert(events[i].Connection);
+			else if (events[i].What == TransportEvent::Kind::Closed)
+				m_Open.erase(events[i].Connection);
+	}
+	ConnectionNumbers Numbers(ConnectionId connection) const override
+	{
+		ConnectionNumbers numbers;
+		Try([&] { numbers = m_Transport->Numbers(connection); });
+		return numbers;
+	}
+
+private:
+	Error Failure() const { return Error{m_From.Part + " has failed by a mistake in its code"}; }
+	void Try(const std::function<void()>& call) const
+	{
+		if (!m_HasFailed)
+			m_HasFailed = !m_From.Guard->Run(m_From.Part,
+				[&]() -> Result<void>
+				{
+					call();
+					return {};
+				});
+	}
+
+	FromPlugin m_From;
+	std::unique_ptr<Transport> m_Transport;
+	std::set<ConnectionId> m_Open;
+	mutable bool m_HasFailed = false;
+};
+
+// Once the plugin's code has failed, it is not called any more, and whoever waits for an answer gets one.
+class GuardedLobbies final : public LobbyService
+{
+public:
+	GuardedLobbies(FromPlugin from, std::unique_ptr<LobbyService> service)
+		: m_From(std::move(from)),
+		  m_Service(std::move(service))
+	{
+	}
+	Result<void> Open(const LobbyGame& game, const Lobby& lobby) override
+	{
+		return Ask<Result<void>>(Failure(), [&] { return m_Service->Open(game, lobby); });
+	}
+	void Close() override
+	{
+		Ask<bool>(false,
+			[&]
+			{
+				m_Service->Close();
+				return true;
+			});
+	}
+	Result<void> Find(const LobbyGame& game, const LobbyData& where) override
+	{
+		const Result<void> good = Ask<Result<void>>(Failure(), [&] { return m_Service->Find(game, where); });
+		m_IsLooking = good.IsOk();
+		return good;
+	}
+	std::optional<LobbyAnswer> Update(double seconds) override
+	{
+		std::optional<LobbyAnswer> answer =
+			Ask<std::optional<LobbyAnswer>>({}, [&] { return m_Service->Update(seconds); });
+		if (m_HasFailed && m_IsLooking)
+			answer = LobbyAnswer{.Lobbies = {}, .Problem = Failure().Message};
+		if (answer)
+			m_IsLooking = false;
+		return answer;
+	}
+	Result<void> Connect() override
+	{
+		return Ask<Result<void>>(Failure(), [&] { return m_Service->Connect(); });
+	}
+	std::string MyName() override
+	{
+		return Ask<std::string>({}, [&] { return m_Service->MyName(); });
+	}
+	std::vector<LobbyFriend> Friends() override
+	{
+		return Ask<std::vector<LobbyFriend>>({}, [&] { return m_Service->Friends(); });
+	}
+	Result<void> Invite(const std::string& id) override
+	{
+		return Ask<Result<void>>(Failure(), [&] { return m_Service->Invite(id); });
+	}
+	std::optional<Lobby> TakeInvitation(const LobbyGame& game) override
+	{
+		return Ask<std::optional<Lobby>>({}, [&] { return m_Service->TakeInvitation(game); });
+	}
+	void TakeArguments(const std::vector<std::string>& arguments) override
+	{
+		Ask<bool>(false,
+			[&]
+			{
+				m_Service->TakeArguments(arguments);
+				return true;
+			});
+	}
+
+private:
+	Error Failure() const { return Error{m_From.Part + " has failed by a mistake in its code"}; }
+	template <class T, class Call>
+	T Ask(T otherwise, Call&& call)
+	{
+		T answer = otherwise;
+		if (m_HasFailed)
+			return answer;
+		m_HasFailed = !m_From.Guard->Run(m_From.Part,
+			[&]() -> Result<void>
+			{
+				answer = call();
+				return {};
+			});
+		return answer;
+	}
+
+	FromPlugin m_From;
+	std::unique_ptr<LobbyService> m_Service;
+	bool m_IsLooking = false;
+	bool m_HasFailed = false;
+};
+
+// What a plugin makes when it is asked for it: something, a reason why not, or by mistake nothing at all.
+template <class T>
+Result<std::unique_ptr<T>> OpenGuarded(const FromPlugin& from, const std::function<Result<std::unique_ptr<T>>()>& open)
+{
+	std::unique_ptr<T> made;
+	const Result<void> good = from.Guard->Run(from.Part,
+		[&]() -> Result<void>
+		{
+			Result<std::unique_ptr<T>> opened = open();
+			if (!opened)
+				return opened.GetError();
+			made = opened.Take();
+			return {};
+		});
+	if (!good)
+		return good.GetError();
+	if (!made)
+		return Error{from.Part + " opened nothing"};
+	return made;
+}
+
+// Letters as they stand in an address and in what games write.
+bool IsSmallName(const std::string& name)
+{
+	return IsGoodName(name) && std::ranges::none_of(name, [](char c) { return c >= 'A' && c <= 'Z'; });
+}
 
 // Values that were saved, or the defaults and what is wrong with the saved ones.
 PluginSettings ReadSaved(const Type& type, int version, const Json& saved, const std::string& name)
@@ -249,7 +462,8 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 				const ScriptParts& parts, float seconds, uint64_t number, const void* arguments, void* answer)
 		{
 			WorldPort world(parts.Content);
-			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, seconds, number};
+			PluginStep step{
+				world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, seconds, number};
 			return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
 		},
 	});
@@ -335,6 +549,59 @@ Result<void> PluginIntake::AddProvider(std::unique_ptr<AssetProvider> provider)
 		std::make_shared<GuardedProvider>(FromPlugin{m_Module, m_Plugin.Guard, PartName("provider", name)}, m_Plugin.Id,
 			name, mayExport, std::move(provider)),
 		m_Plugin.Id);
+	return {};
+}
+
+Result<void> PluginIntake::AddTransport(PluginTransport transport)
+{
+	const std::string& name = transport.Name;
+	if (!IsSmallName(name) || !transport.Open)
+		return Error{std::format(
+			"'{}' is no transport: it needs Open, and a name of small letters and digits, a letter first", name)};
+	for (const char* own : {"memory", "udp"})
+		if (name == own)
+			return Error{std::format("addresses that begin with '{}:' are the engine's", name)};
+	const auto other = std::ranges::find(m_Targets.Transports, name, &TransportKind::Name);
+	if (other != m_Targets.Transports.end())
+		return Error{
+			std::format("addresses that begin with '{}:' are taken care of by {} already", name, other->Owner)};
+	m_Targets.Transports.push_back({.Name = name,
+		.Owner = m_Plugin.Id,
+		.Note = std::move(transport.Note),
+		.Open = [from = FromPlugin{m_Module, m_Plugin.Guard, PartName("transport", name)},
+					open = std::move(transport.Open)](uint16_t) -> Result<std::unique_ptr<Transport>>
+		{
+			Result<std::unique_ptr<Transport>> made = OpenGuarded<Transport>(from, open);
+			if (!made)
+				return made.GetError();
+			return std::unique_ptr<Transport>(std::make_unique<GuardedTransport>(from, made.Take()));
+		}});
+	return {};
+}
+
+Result<void> PluginIntake::AddLobbyService(PluginLobbies lobbies)
+{
+	const std::string& name = lobbies.Name;
+	if (!IsSmallName(name) || !lobbies.Open)
+		return Error{std::format(
+			"'{}' is no service for lobbies: it needs Open, and a name of small letters and digits, a letter first",
+			name)};
+	const auto other = std::ranges::find(m_Targets.Lobbies, name, &LobbyKind::Name);
+	if (other != m_Targets.Lobbies.end())
+		return Error{std::format("lobbies called '{}' are taken care of by {} already", name,
+			other->Owner.empty() ? "the engine" : other->Owner)};
+	m_Targets.Lobbies.push_back({.Name = name,
+		.Owner = m_Plugin.Id,
+		.Note = std::move(lobbies.Note),
+		.Open = [from = FromPlugin{m_Module, m_Plugin.Guard, PartName("lobby service", name)},
+					open = std::move(lobbies.Open)]() -> Result<std::unique_ptr<LobbyService>>
+		{
+			Result<std::unique_ptr<LobbyService>> made = OpenGuarded<LobbyService>(from, open);
+			if (!made)
+				return made.GetError();
+			return std::unique_ptr<LobbyService>(std::make_unique<GuardedLobbies>(from, made.Take()));
+		},
+		.ConnectsAtStart = lobbies.ConnectsAtStart});
 	return {};
 }
 
@@ -593,6 +860,8 @@ void PluginLoader::UnloadLast()
 	RemoveMore(*plugin);
 	std::erase_if(m_Targets.Systems, [&](const System& system) { return system.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Functions, [&](const ScriptFunction& function) { return function.Owner == plugin->Id; });
+	std::erase_if(m_Targets.Transports, [&](const TransportKind& kind) { return kind.Owner == plugin->Id; });
+	std::erase_if(m_Targets.Lobbies, [&](const LobbyKind& kind) { return kind.Owner == plugin->Id; });
 	for (const ComponentType* type : m_Targets.Components.All())
 		if (type->Owner == plugin->Id)
 		{
@@ -706,7 +975,16 @@ void PluginLoader::SettingsHaveChanged(LoadedPlugin& plugin)
 void PluginLoader::Poll()
 {
 	for (const auto& plugin : m_Loaded)
+	{
 		plugin->Tasks->Poll();
+		if (plugin->IsStarted && !plugin->HasFailedToUpdate)
+			plugin->HasFailedToUpdate = !plugin->Guard->Run("the update",
+				[&]() -> Result<void>
+				{
+					plugin->Object->Update();
+					return {};
+				});
+	}
 }
 
 bool PluginLoader::HasTasks() const

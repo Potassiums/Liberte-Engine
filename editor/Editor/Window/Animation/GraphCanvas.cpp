@@ -212,6 +212,13 @@ void GraphPanel::CommitFields()
 		m_Changed = "Remove an input";
 		m_IsChangeDone = true;
 	}
+	if (const auto joint = std::exchange(m_MaskToRemove, {}))
+		if (GraphNode* node = m_Desk.Graph.Find(joint->first); node && joint->second < node->Mask.size())
+		{
+			node->Mask.erase(node->Mask.begin() + static_cast<std::ptrdiff_t>(joint->second));
+			m_Changed = "Remove a joint from the mask";
+			m_IsChangeDone = true;
+		}
 	if (m_Changed || m_IsChangeDone)
 		m_Desk.Commit(m_Changed.value_or("Change node"), m_IsChangeDone);
 	m_Changed.reset();

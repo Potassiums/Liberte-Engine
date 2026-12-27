@@ -443,6 +443,45 @@ TEST_CASE_FIXTURE(PanelFixture, "A Two Bone IK is given its start bone and a rot
 	CHECK(kept().empty());
 }
 
+TEST_CASE_FIXTURE(PanelFixture, "A Masked Blend is given the joints of its mask")
+{
+	const size_t before = Steps();
+	MoveTo(OnCanvas(0.45f, 0.6f));
+	Press(ImGuiMod_Shift | ImGuiKey_A);
+	Rest();
+	Type("mask");
+	Rest();
+	Press(ImGuiKey_Enter);
+	Rest();
+	CHECK_EQ(LastStep(), "Add Masked Blend");
+	const auto mask = [&] { return FindKind(Graph(), GraphNodeKind::MaskedBlend)->Mask; };
+	const auto choose = [&](const char* field, const char* words, const char* joint)
+	{
+		Click(field);
+		Rest();
+		Type(words);
+		Rest();
+		Click(std::string("joint ") + joint);
+		Rest();
+	};
+	choose("Masked Blend.Mask", "spine", "Spine");
+	choose("Masked Blend.Mask", "neck", "Neck");
+	CHECK(mask() == std::vector<GraphMaskJoint>{{"Spine"}, {"Neck"}});
+	TypeInto("##Masked Blend.Mask 2 weight", "0.25");
+	choose("Masked Blend.Mask 2", "head", "Head");
+	CHECK(mask() == std::vector<GraphMaskJoint>{{"Spine"}, {"Head", 0.25f}});
+	CHECK_EQ(Steps(), before + 5);
+	choose("Masked Blend.Mask 2", "spine", "Spine"); // It is there already.
+	Press(ImGuiKey_Escape);
+	Rest();
+	CHECK_EQ(Steps(), before + 5);
+	Click("remove Masked Blend.Mask 1");
+	Rest();
+	CHECK(mask() == std::vector<GraphMaskJoint>{{"Head", 0.25f}});
+	Undo();
+	CHECK_EQ(mask().size(), 2);
+}
+
 TEST_CASE_FIXTURE(PanelFixture, "A Look At is given its joint, its axes and a target")
 {
 	const size_t before = Steps();

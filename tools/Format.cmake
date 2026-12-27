@@ -8,7 +8,8 @@ get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
 file(GLOB studio "$ENV{ProgramFiles}/Microsoft Visual Studio/*/*/VC/Tools/Llvm/x64/bin")
 find_program(CLANG_FORMAT NAMES clang-format clang-format-20 clang-format-19 HINTS ${studio} REQUIRED)
 file(GLOB_RECURSE files ${root}/engine/*.cpp ${root}/engine/*.h ${root}/editor/*.cpp ${root}/editor/*.h
-	${root}/runtime/*.cpp ${root}/runtime/*.h ${root}/tests/*.cpp ${root}/tests/*.h)
+	${root}/runtime/*.cpp ${root}/runtime/*.h ${root}/plugins/*.cpp ${root}/plugins/*.h
+	${root}/tests/*.cpp ${root}/tests/*.h)
 # Generated, and one line for each picture.
 list(FILTER files EXCLUDE REGEX "PngSamples\\.h$")
 if(CHECK)

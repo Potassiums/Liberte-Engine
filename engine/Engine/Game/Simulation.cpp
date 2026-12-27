@@ -7,7 +7,7 @@ namespace Engine
 {
 
 Simulation::Simulation(std::unique_ptr<World> content, AssetDatabase& assets, const ProjectSettings& settings,
-	std::vector<System> systems, ScriptOptions scripts, std::filesystem::path inputPreferences)
+	std::vector<System> systems, ScriptOptions scripts, std::filesystem::path inputPreferences, NetworkOptions network)
 	: m_Content(std::move(content)),
 	  m_Assets(assets),
 	  m_Prefabs(m_Content->Registry(), assets),
@@ -16,7 +16,8 @@ Simulation::Simulation(std::unique_ptr<World> content, AssetDatabase& assets, co
 	  m_Systems(std::move(systems)),
 	  m_Input(settings.Input, std::move(inputPreferences)),
 	  m_Interface(*m_Content, assets, 1.0 / settings.StepsPerSecond),
-	  m_Scripts({*m_Content, assets, m_Input, m_Interface, m_Physics, m_Audio, m_Prefabs},
+	  m_Network(settings.Network, settings.Name, std::move(network)),
+	  m_Scripts({*m_Content, assets, m_Input, m_Interface, m_Physics, m_Audio, m_Prefabs, m_Network},
 		  1.0 / settings.StepsPerSecond, std::move(scripts)),
 	  m_StepSeconds(1.0 / settings.StepsPerSecond)
 {
@@ -78,8 +79,8 @@ void Simulation::Step()
 	m_StepCount++;
 	if (!isPaused)
 		m_WorldStep++;
-	StepContext context{*m_Content, m_Assets, m_Input, m_Interface, m_Physics, m_Audio, m_Scripts,
-		static_cast<float>(m_StepSeconds), m_WorldStep};
+	StepContext context{*m_Content, m_Assets, m_Input, m_Interface, m_Physics, m_Audio, m_Network, m_Scripts,
+		static_cast<float>(m_StepSeconds), m_WorldStep, m_StepCount};
 	for (const System& system : m_Systems)
 		if (!isPaused || system.GoesOnInPause)
 			system.Run(context);
