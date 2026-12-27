@@ -84,6 +84,7 @@ struct RenderStatistics
 	uint32_t Particles = 0;
 	uint32_t ParticleEmitters = 0;
 	uint32_t TerrainPatches = 0; // Squares of 32 x 32 cells, whatever their size.
+	uint32_t TerrainBlocks = 0;  // Of 128 x 128 cells, that were taken to the card for this picture.
 	uint64_t Triangles = 0;
 	uint32_t Skinned = 0;        // Meshes that were moved with the joints of a character.
 	uint32_t InterfaceItems = 0; // Areas, shadows and letters.
@@ -117,6 +118,8 @@ public:
 	void TakeAssetsFrom(AssetView& source);
 	// Nothing is written to the log about assets that cannot be drawn: another renderer draws the same ones.
 	void LeaveRemarksToOthers();
+	// The grounds of terrains are kept on the card for a while. This is for one that will not be asked for them again.
+	void ForgetGrounds();
 	const RenderStatistics& Statistics() const { return m_Statistics; } // Of the last picture.
 	// What comes out of single nodes of a shader (NodePictures.h), with the textures it uses anyway.
 	void DrawNodes(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* target, std::span<const NodePicture> pictures,

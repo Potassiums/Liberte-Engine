@@ -43,6 +43,7 @@ void Describe(StructBuilder<Terrain>& type);
 
 // The grounds that somebody has asked for, held for as long as they are assets: reading a large one takes a moment, and
 // whoever has made something of its blocks shall find the same ones again. One that cannot be read is said so once.
+// There is one book for each AssetView. That of the AssetDatabase has what the editor has changed.
 class GroundBook
 {
 public:
@@ -59,6 +60,8 @@ public:
 	std::shared_ptr<const Ground> Held(AssetId id) const;
 	// The editor has changed it: from now on it is this one. Until its file is changed by somebody else.
 	void Put(AssetId id, std::shared_ptr<const Ground> ground);
+	// Grounds that are no assets any more, or whose file is another one now. Whoever asks for one does that as well.
+	void DropWhatIsGone();
 
 private:
 	struct Entry
@@ -70,6 +73,7 @@ private:
 	};
 	AssetView& m_Assets;
 	std::unordered_map<AssetId, Entry> m_Entries;
+	uint64_t m_SeenAssets = 0;
 };
 
 // What a terrain consists of just now: null if there is nothing.
@@ -89,6 +93,9 @@ struct PlacedGround
 	std::optional<vec3> PlaceAt(vec3 world) const;
 	// Which way is up from the ground there, of length 1.
 	std::optional<vec3> NormalAt(vec3 world) const;
+	// The same for a place that lies on the ground, as that of a hit. Where it is tilted another place may lie above
+	// it.
+	vec3 NormalOn(vec3 place) const;
 	// Where a ray in the world comes down to it. Place is in the world as well.
 	std::optional<GroundHit> CastRay(const Ray& ray, float farthest = std::numeric_limits<float>::infinity()) const;
 	// The layers there, and the strongest of them, from 0.

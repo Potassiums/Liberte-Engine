@@ -36,11 +36,13 @@ private:
 		bool HasGround = false;
 		bool IsDone = false; // It is what comes of these:
 		std::vector<Use> Uses;
-		std::weak_ptr<const void> Ground; // The one of a terrain, which changes without its asset.
-		std::vector<Use> Prefabs;         // If it is one: itself and all that are in it, as they were read.
-		bool IsLargePrefab = false;       // Together they are too much to be read.
-		std::vector<AssetId> TooLarge;    // Of what it needs. So there is no picture until somebody has read them.
-		uint64_t SeenAssets = 0;          // Their revision when that was last known.
+		// Of the terrains in it, which change without their assets.
+		std::vector<std::pair<AssetId, std::weak_ptr<const void>>> Grounds;
+		bool LacksGround = false;      // One of them is too large to be drawn for this.
+		std::vector<Use> Prefabs;      // If it is one: itself and all that are in it, as they were read.
+		bool IsLargePrefab = false;    // Together they are too much to be read.
+		std::vector<AssetId> TooLarge; // Of what it needs. So there is no picture until somebody has read them.
+		uint64_t SeenAssets = 0;       // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
 	};
@@ -56,7 +58,7 @@ private:
 	bool IsGameRunning() const;
 	bool AreSame(const std::vector<Use>& uses) const;
 	bool IsFresh(Entry& entry);
-	void WatchGround(AssetId id, Entry& entry);
+	void WatchGrounds(Entry& entry);
 	void ReadPrefab(AssetId id, Entry& entry);
 	bool HasAll(Entry& entry, std::vector<AssetId> assets);
 	Outcome Make(AssetId id, Entry& entry, nvrhi::ICommandList* commands);

@@ -191,10 +191,15 @@ bool AssetPictures::IsFresh(Entry& entry)
 }
 
 // Not while somebody works on it: it would be made anew all the time.
-void AssetPictures::WatchGround(AssetId id, Entry& entry)
+void AssetPictures::WatchGrounds(Entry& entry)
 {
-	const std::shared_ptr<const void> newest = m_Workspace.Edited.Assets().Kept<GroundBook>().Held(id);
-	if (!entry.IsDone || !newest || entry.Ground.lock() == newest)
+	const GroundBook& book = m_Workspace.Edited.Assets().Kept<GroundBook>();
+	const auto isOld = [&](const std::pair<AssetId, std::weak_ptr<const void>>& used)
+	{
+		const std::shared_ptr<const void> newest = book.Held(used.first);
+		return newest && used.second.lock() != newest;
+	};
+	if (!entry.IsDone || std::ranges::none_of(entry.Grounds, isOld))
 		return;
 	if (m_Workspace.Edited.HasUnsavedGrounds())
 		m_Workspace.DrawAgainIn(s_UntilQuiet);
@@ -209,8 +214,7 @@ AssetPicture AssetPictures::Find(AssetId id)
 		return {};
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
-	if (asset->Kind == Ground::s_AssetKind)
-		WatchGround(id, entry);
+	WatchGrounds(entry);
 	if (!IsFresh(entry) && std::exchange(entry.LastWish, m_Now) != m_Now)
 	{
 		m_Wishes.push_back(id);
@@ -308,6 +312,12 @@ bool AssetPictures::HasAll(Entry& entry, std::vector<AssetId> assets)
 			entry.TooLarge.push_back(id);
 		else if (!asset)
 			continue;
+		else if (asset->Kind == Ground::s_AssetKind)
+		{
+			entry.Grounds.emplace_back(id, m_Shelf.GroundOf(id));
+			const auto ground = m_Shelf.Load<Ground>(id);
+			entry.LacksGround |= ground && !*ground;
+		}
 		else if (asset->Kind == Model::s_AssetKind)
 		{
 			if (const auto model = m_Shelf.Load<Model>(id))
@@ -355,6 +365,8 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	entry.SeenAssets = assets.Revision();
 	entry.Uses.clear();
 	entry.TooLarge.clear();
+	entry.Grounds.clear();
+	entry.LacksGround = false;
 	std::vector<AssetId> needed = {id};
 	std::shared_ptr<const PrefabContent> prefab;
 	if (isPrefab)
@@ -381,7 +393,8 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	entry.IsDone = true;
 	if (entry.Texture)
 		m_Before.push_back(std::exchange(entry.Texture, nullptr));
-	if (!entry.TooLarge.empty()) // Without them it would look like something else.
+	// Without them it would look like something else.
+	if (!entry.TooLarge.empty() || (entry.LacksGround && !IsFlat(asset->Kind)))
 		return Outcome::Nothing;
 	if (IsFlat(asset->Kind))
 	{
@@ -392,7 +405,6 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		entry.Texture = Copied(*picture, commands);
 		entry.Shape = size / std::max(size.x, size.y);
 		entry.HasGround = asset->Kind == Font::s_AssetKind;
-		entry.Ground = m_Shelf.GroundOf(id);
 		return Outcome::Copied;
 	}
 	const std::unique_ptr<World> world = Prepare() ? Arrange(*asset, prefab.get()) : nullptr;
@@ -516,6 +528,7 @@ bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* c
 			.Color = vec3(2.6f, 3.1f, 4.3f),
 			.Range = 12}};
 	m_Renderer->Render(commands, m_Target, scene, {.Eye = eye}, *m_Buffers);
+	m_Renderer->ForgetGrounds(); // Each picture is of another world, and none needs those of the last one.
 	return true;
 }
 

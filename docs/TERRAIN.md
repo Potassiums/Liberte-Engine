@@ -11,7 +11,7 @@ viewport in which it is made in `WINDOW.md`.
 | `Ground` (`Engine/Terrain/Ground.h`) | The heights at the corners of up to 4096 x 4096 cells, and in each cell how much of each layer is painted there |
 | `.terrain` (`GroundFile.h`) | One of them in a file: an asset |
 | `Terrain` (`Terrain.h`) | The component: which ground, how many metres a cell is wide (`Spacing`), how fine it is drawn (`Detail`), and what the four layers look like and how well they hold what stands on them |
-| `GroundBook` | The grounds of all assets that were asked for. Nobody else loads one |
+| `GroundBook` | The grounds of all assets that were asked for, as the editor has changed them. Nobody else loads one, but the small pictures of assets have a book of their own, which is given the same grounds |
 | `PlacedGround` | A ground where it lies in the world: how high it is somewhere, which way is up there, where a ray meets it, what is painted there |
 | `Brush.h`, `Generate.h` | What makes other grounds of one: the tools, and hills by noise |
 | `Editor/Terrain` | `GroundKeeper` writes files, `HeightPicture` reads pictures of heights |

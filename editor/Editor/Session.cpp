@@ -391,6 +391,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 	// The plugins of the last one go before its folder does, and the new ones come before files are read that need
 	// them.
 	m_Assets.Close();
+	m_Assets.Kept<GroundBook>().DropWhatIsGone();
 	m_Prefabs.Forget();
 	m_Plugins->UnloadAll();
 	m_SyncedPlugins.clear();

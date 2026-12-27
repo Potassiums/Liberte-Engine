@@ -252,7 +252,7 @@ std::optional<SurfaceHit> SceneShapes::Hit(
 		if (!hit || hit->Distance >= farthest)
 			continue;
 		farthest = hit->Distance;
-		best = SurfaceHit{terrain.Source, hit->Place, placed->NormalAt(hit->Place).value_or(vec3(0, 1, 0)), farthest};
+		best = SurfaceHit{terrain.Source, hit->Place, placed->NormalOn(hit->Place), farthest};
 	}
 	HitFlats(scene, ray, eye, isIn, best);
 	return best;

@@ -477,6 +477,7 @@ TEST_CASE("The ground of a terrain is there as a picture, and as a whole only if
 	CHECK_FALSE(project.Round({*small}));
 	project.Bring({*small});
 	CHECK_EQ(project.Shelf.GroundOf(*small).lock(), hill);
+	CHECK_EQ(grounds.Find(*small), hill); // As whoever draws a prefab with it asks.
 	CHECK_NE(project.Shelf.PictureOf(*small)->Pixels, old->Pixels);
 }
 

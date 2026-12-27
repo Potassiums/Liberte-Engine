@@ -5,6 +5,7 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Render/Components.h"
 #include "Engine/Sky/Atmosphere.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 
 #include <array>
@@ -27,6 +28,9 @@ Entity PutShapes(World& world)
 	const Entity lamp = world.Create("Lamp");
 	world.Add<Transform>(lamp, {.Position = vec3(0, 3, 1)});
 	world.Add<PointLight>(lamp, {.CastsShadows = true});
+	const Entity ground = world.Create("Ground");
+	world.Add<Transform>(ground, {.Position = vec3(0, -1, 0)});
+	world.Add<Terrain>(ground).Dug = std::make_shared<const Ground>(ivec2(1));
 	Entity shape = Entity::None;
 	for (const char* name : {"Plane", "Cube", "Sphere"})
 	{

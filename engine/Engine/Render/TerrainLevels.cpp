@@ -14,6 +14,9 @@ static_assert(Ground::BlockCells % s_Side == 0 && HeightBlock::FinestSpan << s_S
 // In widths of a square. The scheme needs more than 3: only then all corners have moved before the next level begins.
 static constexpr float s_Reach = 6;
 static constexpr float s_LeastPixels = 4; // To a cell, without a perspective.
+static constexpr float s_WidestZoom = 50; // Degrees. A narrower lens brings what is far away nearer.
+static constexpr float s_MostDetail =
+	16; // With that and Terrain::Detail together: shadows are drawn as finely all around.
 
 TerrainLevels::TerrainLevels(PlacedGround placed, float detail, const RenderCamera& eye, float pixel)
 	: m_Placed(std::move(placed))
@@ -28,7 +31,11 @@ TerrainLevels::TerrainLevels(PlacedGround placed, float detail, const RenderCame
 	while (s_Side << m_Last < std::max(cells.x, cells.y))
 		m_Last++;
 	if (eye.Lens.Kind == Projection::Perspective)
-		m_Reach = s_Reach * std::clamp(detail, 0.75f, 4.0f);
+	{
+		const float zoom =
+			std::tan(glm::radians(s_WidestZoom) * 0.5f) / std::tan(glm::radians(eye.Lens.FieldOfView) * 0.5f);
+		m_Reach = s_Reach * std::min(std::clamp(detail, 0.75f, 4.0f) * std::max(zoom, 1.0f), s_MostDetail);
+	}
 	else
 		while (m_Finest < m_Last && m_CellSize * static_cast<float>(1 << m_Finest) < pixel * s_LeastPixels)
 			m_Finest++;

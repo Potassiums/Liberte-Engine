@@ -247,7 +247,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 		data.LastLevel = static_cast<uint32_t>(shown.Levels.Last());
 		data.Outline = shown.IsOutlined ? outline->second : 0u;
 		data.CellSize = shown.Levels.CellSize();
-		data.Spacing = terrain.Spacing;
+		data.HeightSize = glm::length(vec3(rows[0].y, rows[1].y, rows[2].y));
 		for (int i = 0; i < Ground::Layers; i++)
 		{
 			const TerrainLayer& layer = terrain.Layer(i);
@@ -280,6 +280,25 @@ std::vector<TerrainPainter::Run> TerrainPainter::Choose(const Frustum& frustum, 
 
 // --- on the card ---
 
+void TerrainPainter::Forget()
+{
+	m_Shown.clear();
+	m_Cards.clear();
+}
+
+bool TerrainPainter::UseSame(Shown& shown)
+{
+	for (const std::unique_ptr<OnCard>& card : m_Cards)
+		if (card->Lies->HasSameBlocks(*shown.Levels.Placed().Cells))
+		{
+			card->LastUse = m_Picture;
+			card->User = shown.User;
+			shown.Card = card.get();
+			return true;
+		}
+	return false;
+}
+
 TerrainPainter::OnCard* TerrainPainter::Find(const Shown& shown)
 {
 	const Ground& ground = *shown.Levels.Placed().Cells;
@@ -310,6 +329,8 @@ TerrainPainter::OnCard* TerrainPainter::Take(nvrhi::IDevice* device, nvrhi::ICom
 	OnCard* card = Find(shown);
 	if (!card)
 	{
+		if (m_Picture < m_TryAgainAt && ground->HeightBlocks().size() >= m_NoRoomFor)
+			return nullptr;
 		// Of another size, so nothing of it can be used again.
 		std::erase_if(
 			m_Cards, [&](const auto& other) { return other->LastUse != m_Picture && other->User == shown.User; });
@@ -321,6 +342,8 @@ TerrainPainter::OnCard* TerrainPainter::Take(nvrhi::IDevice* device, nvrhi::ICom
 		return card;
 	}
 	std::erase_if(m_Cards, [&](const auto& other) { return other.get() == card; });
+	m_TryAgainAt = m_Picture + s_KeptFor;
+	m_NoRoomFor = ground->HeightBlocks().size();
 	return nullptr;
 }
 
@@ -347,6 +370,9 @@ bool TerrainPainter::Upload(
 	const Ground* before = card.Lies.get();
 	const std::vector<Ground::HeightsPointer>* heights = before ? &before->HeightBlocks() : nullptr;
 	const ivec2 blocks = ground->Blocks();
+	for (size_t i = 0; i < ground->HeightBlocks().size(); i++)
+		m_BlocksWritten += !before || before->HeightBlocks()[i] != ground->HeightBlocks()[i] ||
+						   before->LayerBlocks()[i] != ground->LayerBlocks()[i];
 	return TakeBlocks(device, commands, card.Heights, blocks, ground->HeightBlocks(), heights, HeightsOf) &&
 		   TakeBlocks(device, commands, card.Slopes, blocks, ground->HeightBlocks(), heights, SlopesOf) &&
 		   TakeBlocks(device, commands, card.Shares, blocks, ground->LayerBlocks(),
@@ -356,18 +382,15 @@ bool TerrainPainter::Upload(
 void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands, bool isQuiet)
 {
 	m_Picture++;
-	// First all that are there already, so that none of those is taken for another terrain.
+	m_BlocksWritten = 0;
+	// First all that are there already, also of those that nobody sees just now, so that none is taken for another
+	// terrain: two views that see one each would take it from each other in every picture.
 	for (Shown& shown : m_Shown)
-		for (const std::unique_ptr<OnCard>& card : m_Cards)
-			if (shown.IsChosen && !shown.Card && card->Lies->HasSameBlocks(*shown.Levels.Placed().Cells))
-			{
-				shown.Card = card.get();
-				card->LastUse = m_Picture;
-				card->User = shown.User;
-			}
+		UseSame(shown);
 	for (Shown& shown : m_Shown)
 	{
-		if (!shown.IsChosen || shown.Card)
+		// One before it may have brought the same ground in this very picture.
+		if (!shown.IsChosen || shown.Card || UseSame(shown))
 			continue;
 		shown.Card = Take(device, commands, shown);
 		if (shown.Card)
@@ -383,7 +406,15 @@ void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands
 				"Render", "The graphics card has no memory left for a terrain of {} x {} cells", cells.x, cells.y);
 		}
 	}
-	std::erase_if(m_Cards, [&](const auto& card) { return card->LastUse + s_KeptFor < m_Picture; });
+	// Of a terrain that is still there but out of sight, and was dug meanwhile, most of what lies there is good as
+	// well.
+	std::erase_if(m_Cards,
+		[&](const auto& card)
+		{
+			return card->LastUse + s_KeptFor < m_Picture &&
+				   std::ranges::none_of(
+					   m_Shown, [&](const Shown& shown) { return !shown.Card && shown.User == card->User; });
+		});
 	if (m_Shown.empty())
 		return;
 	if (!std::exchange(m_HasCorners, true))

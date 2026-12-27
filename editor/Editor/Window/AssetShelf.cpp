@@ -60,6 +60,9 @@ void AssetShelf::Put(Thing thing)
 	Thing& here = m_Things[thing.Id];
 	m_Bytes = m_Bytes - here.Bytes + thing.Bytes;
 	here = std::move(thing);
+	// Whoever draws asks the book, which goes by the version, and that stays the same while a ground is changed.
+	if (const AssetEntry* entry = m_Assets.Find(here.Id); entry && entry->Kind == Ground::s_AssetKind)
+		Kept<GroundBook>().Put(here.Id, here.Data ? std::static_pointer_cast<const Ground>(*here.Data) : nullptr);
 }
 
 bool AssetShelf::IsTooLarge(AssetId id) const
@@ -120,6 +123,7 @@ void AssetShelf::Tidy()
 		m_Bytes -= thing->second.Bytes;
 		m_Things.erase(thing);
 	}
+	Kept<GroundBook>().DropWhatIsGone();
 }
 
 // --- how it gets here ---

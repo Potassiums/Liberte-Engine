@@ -30,13 +30,16 @@ float3 PlaceOnTerrain(TerrainData terrain, TerrainPatch square, uint vertex)
 		return place;
 	// Onto the corner that the next level has in its place, and there exactly: else there would be holes between them.
 	const float3 next = PlaceOfCorner(min(square.Corner + (own & ~1) * cell, terrain.Cells));
-	return moved >= 1 ? next : place + (next - place) * moved;
+	precise const float3 between = place + (next - place) * moved;
+	return moved >= 1 ? next : between;
 }
 
 float3 TerrainToWorld(TerrainData terrain, float3 place)
 {
 	const float4 at = float4(place, 1);
-	return float3(dot(terrain.WorldRow0, at), dot(terrain.WorldRow1, at), dot(terrain.WorldRow2, at));
+	precise const float3 world =
+		float3(dot(terrain.WorldRow0, at), dot(terrain.WorldRow1, at), dot(terrain.WorldRow2, at));
+	return world;
 }
 
 // Of ground that rises so much over a cell. Of length 1.

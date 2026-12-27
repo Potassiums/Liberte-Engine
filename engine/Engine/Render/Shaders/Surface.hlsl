@@ -1,5 +1,6 @@
 // Draws things with their materials and all light.
 #include "ShownSurface.hlsli"
+#include "UvTurn.hlsli"
 
 struct Drawn
 {
@@ -25,6 +26,7 @@ Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
 	const bool isMirrored =
 		dot(instance.WorldRow0.xyz, cross(instance.WorldRow1.xyz, instance.WorldRow2.xyz)) < 0;
 	output.Tangent.w = (input.Tangent.w < 0) != isMirrored ? -1 : 1;
+	output.Tangent = TurnTangent(material, output.Normal, output.Tangent);
 	output.Uv = PlaceUv(material, input.Uv);
 	output.SecondUv = PlaceUv(material, input.SecondUv);
 	output.Color = input.Color * material.Color * TintOf(instance);

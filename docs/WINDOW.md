@@ -134,8 +134,8 @@ half as many pictures. That is why the project's `VerticalSync` does not count h
 
 `Workspace::Pictures` gives them to whoever shows an asset: `Find` while the interface is made, for what can be seen only, and
 `DrawAssetPicture` or `DrawAssetSign` in place of the icon. A `Button`, a `ChoiceRow` and a `ListField` take one too. The
-place is as large without one, so nothing moves when it comes. Textures, fonts, materials, shaders, meshes, models and prefabs
-have them, all others their icon.
+place is as large without one, so nothing moves when it comes. Textures, fonts, materials, shaders, meshes, models, prefabs and
+terrains have them, all others their icon.
 
 The window never waits for one. `AssetDatabase::Load` reads a file while its caller waits, so the pictures do not call it: the
 `AssetShelf` lets other threads read (`AssetDatabase::FileForThread`), three files at a time. Its renderer sees only what lies
@@ -154,6 +154,10 @@ that has to be drawn, and none while a game runs. Until then the icon is shown, 
   no longer than opening it, and then rests four times as long.
 - A picture remembers the versions of all that it is made of, and is made again when one of them is another. So a texture that
   changes also changes its materials, and the prefabs in which these are.
+- A ground changes without its version (`TERRAIN.md`), so the pictures of terrains, and of prefabs with one, compare the ground
+  itself. They follow when its file has been written, about a second after the last change: a brush would have them made anew all
+  the time. A ground of more than 1024 x 1024 cells is there only as its own picture, seen from above, and a prefab with one keeps
+  its icon.
 - 256 of them are kept, and 64 MB of what they are made of, or as much as those need that are being made. What was not seen for
   the longest time goes first. Prefabs that nothing else uses are let go a while after the last picture was made. Nothing is
   written to the disk.

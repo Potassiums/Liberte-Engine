@@ -156,6 +156,23 @@ TEST_CASE("Ground near the eye is drawn cell by cell, and a large terrain in few
 	CHECK(std::ranges::any_of(near, [](const auto& square) { return square.Level == 0; }));
 }
 
+TEST_CASE("A lens that brings what is far away nearer has it drawn as finely as if it were near")
+{
+	const PlacedGround placed = Placed({32, 32});
+	const auto through = [&](float degrees, float detail)
+	{
+		RenderCamera eye = EyeAt({3, 40, 5});
+		eye.Lens.FieldOfView = degrees;
+		const TerrainLevels levels(placed, detail, eye, 0);
+		CHECK_EQ(LooseEdges(levels, Choose(levels)), 0);
+		return levels.Reach();
+	};
+	CHECK_EQ(through(90, 1), 6);
+	CHECK_EQ(through(50, 1), doctest::Approx(6));
+	CHECK_EQ(through(8, 1), doctest::Approx(40).epsilon(0.01));
+	CHECK_EQ(through(1, 4), 96); // There is an end to it.
+}
+
 TEST_CASE("Without a perspective all of a terrain has cells of the same size, by how large a pixel is")
 {
 	const PlacedGround placed = Placed({4, 4}, {2, 1, 2});

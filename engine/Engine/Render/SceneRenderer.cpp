@@ -961,6 +961,11 @@ void SceneRenderer::LeaveRemarksToOthers()
 	m_Parts->Assets.IsQuiet = true;
 }
 
+void SceneRenderer::ForgetGrounds()
+{
+	m_Parts->Terrains.Forget();
+}
+
 bool SceneRenderer::Parts::BeginAssets(nvrhi::ICommandList* commands)
 {
 	if (!Assets.Begin(commands))
@@ -1316,6 +1321,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	parts.Flats.Write(device, commands);
 	buffers.Timer.Begin(commands, "TerrainBlocks");
 	parts.Terrains.Write(device, commands, parts.Assets.IsQuiet);
+	m_Statistics.TerrainBlocks = parts.Terrains.BlocksWritten();
 	buffers.Timer.End(commands);
 
 	buffers.Timer.Begin(commands, "Skins");

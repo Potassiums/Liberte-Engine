@@ -1,6 +1,7 @@
 // Brings the corners of things to the shaders that are made of nodes. Those are compiled in the editor, these here with
 // the engine.
 #include "Graph.hlsli"
+#include "UvTurn.hlsli"
 
 [[vk::push_constant]] ConstantBuffer<ShadowPush> g_Push;
 
@@ -16,6 +17,7 @@ GraphDrawn PlaceIt(VertexInput input, uint index)
 	output.Tangent.xyz = normalize(TurnToWorld(instance, input.Tangent.xyz));
 	const bool isMirrored = dot(instance.WorldRow0.xyz, cross(instance.WorldRow1.xyz, instance.WorldRow2.xyz)) < 0;
 	output.Tangent.w = (input.Tangent.w < 0) != isMirrored ? -1 : 1;
+	output.Tangent = TurnTangent(material, output.Normal, output.Tangent);
 	output.Uv = PlaceUv(material, input.Uv);
 	output.SecondUv = PlaceUv(material, input.SecondUv);
 	output.Color = input.Color * TintOf(instance);

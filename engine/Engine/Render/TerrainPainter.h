@@ -31,6 +31,9 @@ public:
 	std::vector<Run> Choose(const Frustum& frustum, bool isOutlined = false);
 	// After all have been chosen: takes to the card what those need.
 	void Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands, bool isQuiet);
+	uint32_t BlocksWritten() const { return m_BlocksWritten; } // With that, of 128 x 128 cells.
+	// Lets go of all grounds. What the card still draws with stays until it is done.
+	void Forget();
 
 	bool IsMirrored(const Run& run) const { return m_Shown[run.Terrain].IsMirrored; }
 	// What its shaders need. Null: the card has no room for this terrain.
@@ -60,9 +63,10 @@ private:
 		OnCard* Card = nullptr;
 	};
 
-	OnCard* Find(const Shown& shown); // One that has the ground, or can be made to. Null: there is none.
+	bool UseSame(Shown& shown);       // If the ground that it has now lies on the card, it gets that.
+	OnCard* Find(const Shown& shown); // One that can be made to have the ground. Null: there is none.
 	OnCard* Take(nvrhi::IDevice* device, nvrhi::ICommandList* commands, const Shown& shown);
-	static bool Upload(nvrhi::IDevice* device, nvrhi::ICommandList* commands, OnCard& card,
+	bool Upload(nvrhi::IDevice* device, nvrhi::ICommandList* commands, OnCard& card,
 		const std::shared_ptr<const Ground>& ground);
 
 	nvrhi::BindingLayoutHandle m_Layout;
@@ -73,6 +77,9 @@ private:
 	std::vector<std::unique_ptr<OnCard>> m_Cards;
 	uint64_t m_Picture = 0;
 	bool m_HasComplained = false;
+	uint64_t m_TryAgainAt = 0; // The card had no room for another ground: not before this picture,
+	size_t m_NoRoomFor = 0;    // for one of so many blocks or more.
+	uint32_t m_BlocksWritten = 0;
 
 	std::vector<Shown> m_Shown;
 	std::vector<Shaders::TerrainData> m_Data;

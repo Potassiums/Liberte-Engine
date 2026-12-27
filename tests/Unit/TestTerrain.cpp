@@ -377,9 +377,16 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	CHECK_EQ(GroundOf(Terrain{.Ground = entry->Id, .Dug = dug}, assets), dug);
 	REQUIRE(SaveGroundFile(folder / "Hills.terrain", Ground({2, 1}, 9)));
 	assets.Refresh();
-	const std::shared_ptr<const Ground> other = book.Find(entry->Id);
+	std::shared_ptr<const Ground> other = book.Find(entry->Id);
 	REQUIRE(other);
 	CHECK_EQ(other->Cells(), ivec2(256, 128));
+	// The book holds nothing that is gone: a large one is a hundred megabytes.
+	const std::weak_ptr<const Ground> old = std::exchange(other, nullptr);
+	CHECK_FALSE(old.expired());
+	std::filesystem::rename(folder / "Hills.terrain", folder / "Hills.txt");
+	assets.Refresh();
+	book.DropWhatIsGone();
+	CHECK(old.expired());
 
 	const AssetId broken = assets.FindFile("Broken.terrain")->Id;
 	CHECK_FALSE(book.Find(broken));
@@ -437,6 +444,17 @@ TEST_CASE("A terrain lies around its entity, wherever and however that is")
 		CHECK_LT(std::abs(glm::dot(*normal, *beside - *place)), 0.001f);
 	}
 	CHECK_FALSE(PlaceGround(terrain, assets, ToMatrix({.Scale = {1, 0, 1}})));
+
+	// So far over that a wall hangs over what is below it: there are two places above each other, each with its own way
+	// up.
+	const auto wall = std::make_shared<const Ground>(
+		Ground(ivec2(1)).WithHeights({64, 0}, {128, 128}, [](ivec2, float) { return 40.0f; }));
+	const std::optional<PlacedGround> over =
+		PlaceGround(Terrain{.Dug = wall}, assets, ToMatrix({.Rotation = FromEulerDegrees({0, 0, 30})}));
+	REQUIRE(over);
+	const vec3 below(over->WorldFromCells * vec4(60, 0, 64, 1)), up = FromEulerDegrees({0, 0, 30}) * vec3(0, 1, 0);
+	REQUIRE_GT(over->PlaceAt(below)->y, below.y + 1);
+	CHECK_LT(glm::distance(over->NormalOn(below), up), 1e-5f);
 	CHECK_EQ(StrongestLayer(Shares(100, 100, 55, 0)), 0);
 	CHECK_EQ(StrongestLayer(Shares(5, 100, 55, 95)), 1);
 }

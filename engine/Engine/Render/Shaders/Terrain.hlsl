@@ -2,6 +2,7 @@
 #define TerrainSpace space3
 #include "ShownSurface.hlsli"
 #include "Terrain.hlsli"
+#include "UvTurn.hlsli"
 
 Texture2D<float> g_SceneDepth : register(t20, space2); // Only for the mask.
 
@@ -77,8 +78,10 @@ void AddLayer(inout Ground sum, TerrainLayerData layer, float share, float2 plac
 		float3 bent;
 		bent.xy = (SampleAt(material.NormalTexture, at).xy * 2 - 1) * material.NormalStrength;
 		bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
-		// Up in a picture is towards -Z on the ground.
-		sum.Bumps += float2(-bent.x, bent.y) / max(bent.z, 0.05) * share;
+		// Along U and V of the picture, where V goes down, and from there along x and z of the ground.
+		const float2 slope = float2(-bent.x, bent.y) / max(bent.z, 0.05);
+		const float4 turn = TurnOfUv(material);
+		sum.Bumps += (turn.xy * slope.x + turn.zw * slope.y) * share;
 	}
 	sum.Color += color * share;
 	sum.Metalness += metalRough.x * share;
@@ -107,7 +110,9 @@ float4 GroundPixel(Drawn input) : SV_Target
 	surface.Color = ground.Color * part;
 	surface.Opacity = 1;
 	surface.FlatNormal = TerrainNormal(terrain, slopes);
-	surface.Normal = TerrainNormal(terrain, slopes + ground.Bumps * part * terrain.Spacing);
+	// Bumps are as high as they are on a mesh, however the terrain is stretched: so many metres over one of the world.
+	const float2 rise = terrain.Stretch * terrain.CellSize / terrain.HeightSize;
+	surface.Normal = TerrainNormal(terrain, slopes + ground.Bumps * part * rise);
 	surface.Metalness = ground.Metalness * part;
 	surface.Roughness = ground.Roughness * part;
 	surface.Occlusion = ground.Occlusion * part;

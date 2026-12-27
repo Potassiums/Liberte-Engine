@@ -337,6 +337,22 @@ TEST_CASE("The picture of a terrain follows when nobody works on it any more, an
 	REQUIRE_FALSE(prefab.Pixels.empty());
 	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "TerrainPrefab.png", prefab).IsOk());
 	CHECK(ColorAt(prefab, 0.5f, 0.5f).x > ColorAt(prefab, 0.5f, 0.5f).y + 60);
+
+	// It follows as well.
+	assets.Kept<GroundBook>().Put(*land, std::make_shared<const Ground>(Ground({2, 1})));
+	const Image level = stage.PictureOf(place);
+	CHECK(Differences(prefab, level) > 1000);
+	const ImTextureID settled = stage.Shared().Pictures().Find(place).Texture;
+	stage.Rest();
+	CHECK_EQ(stage.Shared().Pictures().Find(place).Texture, settled);
+
+	// Of a large ground there is only its own picture. Nobody shall take half a prefab for all of it.
+	const Result<AssetId> plains = assets.Create("Plains.terrain", PackGround(Ground({9, 8})));
+	REQUIRE(plains);
+	CHECK_FALSE(stage.PictureOf(*plains).Pixels.empty());
+	const AssetId wide = stage.MakePrefab(
+		"Wide.prefab", std::format(R"({{"Transform": {{}}, "Terrain": {{"Ground": "{}"}}}})", plains->ToText()));
+	CHECK(stage.PictureOf(wide).Pixels.empty());
 	CHECK_EQ(stage.Complaints(), "");
 }
 

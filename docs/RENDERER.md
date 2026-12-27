@@ -53,7 +53,8 @@ square of 32 x 32 cells is all the geometry there is, a list of indices without 
 (`Terrain.hlsli`) reads from the heights where its corners are.
 
 - **Levels.** A square of level *l* has cells 2^*l* times as wide as the terrain's. `TerrainLevels` starts with one that has
-  all of the terrain in it and divides each that is nearer than six times the width of its quarters (times `Terrain::Detail`). So
+  all of the terrain in it and divides each that is nearer than six times the width of its quarters (times `Terrain::Detail`,
+  and farther out for a lens narrower than 50 degrees, which brings what is far away nearer). So
   the squares are about equally large in the picture, and there are about as many for a small terrain as for a large one: of 4096
   x 4096 cells some 300 are seen, of which each has 2,048 triangles.
 - **No holes and no jumps.** Before the next level begins, each corner that it does not have moves onto one that it has. The
@@ -67,8 +68,9 @@ square of 32 x 32 cells is all the geometry there is, a list of indices without 
   mip should be, and they stay the same when the spacing or the scale change.
 - **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter holds the ground that lies on
   the card and takes only those blocks there that are others now: a stroke costs the same on a large terrain as on a small one.
-  When the same entity has quite another ground its textures are used again if the size is the same. What nobody has drawn for
-  300 pictures is let go.
+  When the same entity has quite another ground its textures are used again if the size is the same. Terrains with the same ground
+  share it, and one that is only out of sight keeps its own. What no scene has had for 300 pictures is let go.
+  `RenderStatistics::TerrainBlocks` says how many blocks a picture took there.
 - **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
 ## Light

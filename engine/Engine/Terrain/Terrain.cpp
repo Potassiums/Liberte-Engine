@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Engine
 {
@@ -53,6 +54,7 @@ void Describe(StructBuilder<Terrain>& type)
 
 Result<std::shared_ptr<const Ground>> GroundBook::Load(AssetId id)
 {
+	DropWhatIsGone();
 	const AssetEntry* asset = m_Assets.Find(id);
 	if (!asset || asset->Kind != Ground::s_AssetKind)
 	{
@@ -97,6 +99,18 @@ std::shared_ptr<const Ground> GroundBook::Held(AssetId id) const
 	const auto found = m_Entries.find(id);
 	return asset && found != m_Entries.end() && found->second.Version == asset->Version ? found->second.Loaded
 																						: nullptr;
+}
+
+void GroundBook::DropWhatIsGone()
+{
+	if (std::exchange(m_SeenAssets, m_Assets.Revision()) == m_Assets.Revision())
+		return;
+	std::erase_if(m_Entries,
+		[this](const auto& entry)
+		{
+			const AssetEntry* asset = m_Assets.Find(entry.first);
+			return !asset || (asset->Version != entry.second.Version && entry.second.Loaded);
+		});
 }
 
 void GroundBook::Put(AssetId id, std::shared_ptr<const Ground> ground)
@@ -169,13 +183,14 @@ std::optional<vec3> PlacedGround::PlaceAt(vec3 world) const
 std::optional<vec3> PlacedGround::NormalAt(vec3 world) const
 {
 	const std::optional<vec3> place = PlaceAt(world);
-	if (!place)
-		return {};
-	const vec3 at(CellsFromWorld * vec4(*place, 1));
-	const std::optional<vec2> slope = Cells->SlopeAt(glm::clamp(vec2(at.x, at.z), vec2(0), vec2(Cells->Cells())));
-	if (!slope)
-		return {};
-	return glm::normalize(glm::transpose(mat3(CellsFromWorld)) * vec3(-slope->x, 1, -slope->y));
+	return place ? std::optional(NormalOn(*place)) : std::nullopt;
+}
+
+vec3 PlacedGround::NormalOn(vec3 place) const
+{
+	const vec3 at(CellsFromWorld * vec4(place, 1));
+	const vec2 slope = Cells->SlopeAt(glm::clamp(vec2(at.x, at.z), vec2(0), vec2(Cells->Cells()))).value_or(vec2(0));
+	return glm::normalize(glm::transpose(mat3(CellsFromWorld)) * vec3(-slope.x, 1, -slope.y));
 }
 
 std::optional<LayerShares> PlacedGround::SharesAt(vec3 world) const

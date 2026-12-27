@@ -1,4 +1,5 @@
 #include "Engine/Assets/BuiltIn.h"
+#include "Engine/Math/Color.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Render/Stage.h"
 
@@ -103,6 +104,9 @@ TEST_CASE("A terrain that is mirrored, stretched or seen without a perspective i
 	stage.Scene->TryGet<Transform>(stage.Find("Terrain"))->Scale = {6, 0.5f, 1};
 	check("stretched");
 	stage.Scene->TryGet<Transform>(stage.Find("Terrain"))->Scale = vec3(1);
+	stage.Scene->TryGet<Transform>(stage.Find("Terrain"))->Rotation = FromEulerDegrees({12, 40, -9});
+	check("tilted");
+	stage.Scene->TryGet<Transform>(stage.Find("Terrain"))->Rotation = FromEulerDegrees(vec3(0));
 	terrain.Spacing = 0.5f;
 	stage.Look({0, 60, 0}, {0, 0, -1});
 	stage.Eye.Lens.Kind = Projection::Orthographic;
@@ -173,6 +177,107 @@ TEST_CASE("Two terrains with the same ground, and one that differs a little, are
 		return count;
 	};
 	CHECK_GT(widest(180, 360), widest(0, 180) + 10);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("What lies on the card is not taken there again")
+{
+	Stage stage;
+	const auto withHill = [](ivec2 corner)
+	{
+		return std::make_shared<const Ground>(Ground(ivec2(3)).WithHeights(
+			corner, corner + 40, [](ivec2 at, float) { return static_cast<float>(at.x % 7); }));
+	};
+	const auto put = [&](const char* name, float x, std::shared_ptr<const Ground> ground) -> Terrain&
+	{
+		Terrain& terrain = stage.Scene->Add<Terrain>(stage.Put(name, {x, 0, 0}));
+		terrain.Dug = std::move(ground);
+		return terrain;
+	};
+	const auto blocksFor = [&](float x)
+	{
+		stage.Look({x, 30, 0.1f}, {x, 0, 0}, 40);
+		stage.Picture({64, 48}, RenderShow::Normals);
+		CHECK_GT(stage.Renderer->Statistics().TerrainPatches, 0);
+		return stage.Renderer->Statistics().TerrainBlocks;
+	};
+	const std::shared_ptr<const Ground> ground = withHill({20, 20});
+	put("Left", -1000, ground);
+	Terrain& right = put("Right", 1000, withHill({150, 20}));
+	CHECK_EQ(blocksFor(-1000), 9);
+	// Two views, of which each sees another one: they do not take it from each other.
+	CHECK_EQ(blocksFor(1000), 9);
+	for (int i = 0; i < 3; i++)
+	{
+		CHECK_EQ(blocksFor(-1000), 0);
+		CHECK_EQ(blocksFor(1000), 0);
+	}
+	// Two with the same ground, in one picture and for the first time.
+	const std::shared_ptr<const Ground> both = withHill({280, 280});
+	put("Near", 0, both);
+	put("Beside", 384, both);
+	stage.Look({192, 500, 0.1f}, {192, 0, 0}, 70);
+	stage.Picture({64, 48}, RenderShow::Normals);
+	CHECK_EQ(stage.Renderer->Statistics().TerrainBlocks, 9);
+
+	// One that nobody has seen for a while, and that was dug in one place meanwhile, needs only that.
+	right.Dug = std::make_shared<const Ground>(
+		right.Dug->WithHeights({200, 200}, {210, 210}, [](ivec2, float) { return -3.0f; }));
+	for (int i = 0; i < 310; i++)
+		blocksFor(0);
+	CHECK_EQ(blocksFor(1000), 1);
+	// One that is gone is let go.
+	stage.Scene->Destroy(stage.Find("Left"));
+	for (int i = 0; i < 310; i++)
+		blocksFor(0);
+	put("Left", -1000, ground);
+	CHECK_EQ(blocksFor(-1000), 9);
+	stage.Renderer->ForgetGrounds();
+	CHECK_EQ(blocksFor(-1000), 9);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Bumps are lit as they lie when their picture is turned or mirrored, on a mesh and on a terrain")
+{
+	Stage stage;
+	const vec3 bent = glm::normalize(vec3(0.6f, 0.02f, 0.8f)); // Up to the right in the picture, everywhere.
+	Image bumps(8, 8);
+	for (size_t i = 0; i < bumps.Pixels.size(); i++)
+		bumps.Pixels[i] = i % 4 == 3 ? 255 : static_cast<uint8_t>(std::lround((bent[int(i % 4)] * 0.5f + 0.5f) * 255));
+	REQUIRE(SavePng(stage.Folder / "Bumps.png", bumps).IsOk());
+	stage.Assets.Refresh();
+	const Entity entity = stage.Put("Plane", vec3(0), vec3(0), {128, 1, 128});
+	stage.Look({0, 20, 0.01f}, {0, 0, 0});
+	const auto seen = [&]
+	{
+		const Image image = stage.Picture({32, 32}, RenderShow::Normals);
+		const size_t middle = (size_t(16) * 32 + 16) * 4;
+		const vec3 stored(image.Pixels[middle], image.Pixels[middle + 1], image.Pixels[middle + 2]);
+		return FromSrgb(stored / 255.0f) * 2.0f - 1.0f;
+	};
+	int number = 0;
+	for (const vec2 tiling : {vec2(3, 3), vec2(-3, 3), vec2(2, -5)})
+		for (const float turn : {0.0f, 90.0f, 215.0f})
+		{
+			CAPTURE(tiling.x);
+			CAPTURE(tiling.y);
+			CAPTURE(turn);
+			const AssetId material = stage.Add("Bent" + std::to_string(number++),
+				{.NormalTexture = stage.Id("Bumps.png"), .Tiling = tiling, .Turn = turn});
+			// Which way over the ground right and down in the picture are: there U and V grow.
+			const float c = std::cos(glm::radians(turn)), s = std::sin(glm::radians(turn));
+			const vec2 right = glm::normalize(vec2(c * tiling.x, s * tiling.y) / glm::abs(tiling)),
+					   down = glm::normalize(vec2(-s * tiling.x, c * tiling.y) / glm::abs(tiling));
+			const vec2 along = right * bent.x - down * bent.y;
+			const vec3 expected(along.x, bent.z, along.y);
+			stage.Scene->Add<MeshRenderer>(entity, {BuiltInMesh("Plane"), {material}, true});
+			CHECK_LT(glm::distance(seen(), expected), 0.03f);
+			stage.Scene->Remove<MeshRenderer>(entity);
+			stage.Scene->Add<Terrain>(entity, {.Layer1 = {.Material = material, .Size = 4}}).Dug =
+				std::make_shared<const Ground>(ivec2(1));
+			CHECK_LT(glm::distance(seen(), expected), 0.03f);
+			stage.Scene->Remove<Terrain>(entity);
+		}
 	CHECK_EQ(stage.Errors(), 0);
 }
 
