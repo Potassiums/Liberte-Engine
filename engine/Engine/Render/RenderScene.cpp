@@ -177,10 +177,10 @@ RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player
 RenderCamera AlignToPixels(const RenderCamera& camera, uvec2 size)
 {
 	RenderCamera out = camera;
-	if (camera.Lens.Kind != Projection::Orthographic || camera.Lens.PixelsPerMetre <= 0 || size.x == 0 || size.y == 0)
+	if (camera.Lens.Kind != Projection::Orthographic || camera.Lens.PixelsPerMeter <= 0 || size.x == 0 || size.y == 0)
 		return out;
-	const float whole = static_cast<float>(size.y) / (camera.Lens.Height * camera.Lens.PixelsPerMetre);
-	const float step = 1 / (std::max(std::round(whole), 1.0f) * camera.Lens.PixelsPerMetre); // Metres to a pixel.
+	const float whole = static_cast<float>(size.y) / (camera.Lens.Height * camera.Lens.PixelsPerMeter);
+	const float step = 1 / (std::max(std::round(whole), 1.0f) * camera.Lens.PixelsPerMeter); // Metres to a pixel.
 	out.Lens.Height = static_cast<float>(size.y) * step;
 	// An odd number of pixels has the middle of one in its middle, an even one the edge between two.
 	const auto align = [&](vec3 axis, uint32_t pixels)

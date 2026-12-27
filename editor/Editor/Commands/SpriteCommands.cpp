@@ -198,7 +198,7 @@ struct DrawArguments
 	std::string Path;
 	std::vector<DrawnFrame> Frames;
 	Json Colors = Json::MakeObject();
-	float PixelsPerMetre = 0;
+	float PixelsPerMeter = 0;
 	vec2 Pivot{0.5f};
 	bool Overwrite = false;
 };
@@ -215,7 +215,7 @@ void Describe(StructBuilder<DrawArguments>& type)
 		{.Note = "The color of each letter, with two hexadecimal digits each for red, green, blue and, optionally, "
 				 "opacity: {\"#\": \"#3b2f2f\", \"o\": \"#ffffff80\"}",
 			.IsRequired = true});
-	type.Field("PixelsPerMetre", &DrawArguments::PixelsPerMetre,
+	type.Field("PixelsPerMeter", &DrawArguments::PixelsPerMeter,
 		{.Note = "The size in the world. 0: a frame is one meter wide", .Min = 0});
 	type.Field("Pivot", &DrawArguments::Pivot,
 		{.Note = "For all frames: 0.5, 0 is the center of the lower edge, for characters that stand on the ground"});
@@ -579,11 +579,11 @@ Result<Json> Draw(Session& session, const DrawArguments& arguments)
 	if (const AssetEntry* const before = assets.FindFile(name))
 		if (Result<AnyValue> own = assets.ReadValues(before->Id))
 			values = own.Take();
-	const float perMetre = arguments.PixelsPerMetre > 0 ? arguments.PixelsPerMetre : static_cast<float>(size.x);
+	const float perMetre = arguments.PixelsPerMeter > 0 ? arguments.PixelsPerMeter : static_cast<float>(size.x);
 	const Json none = Json::MakeArray({0, 0});
 	if (const Result<void> good = SetFields(TypeOf<TextureSettings>(), values.Data(),
 			Json::MakeObject(
-				{{"Filter", "Pixelated"}, {"Sheet.CellSize", ToJson(vec2(size))}, {"Sheet.PixelsPerMetre", perMetre},
+				{{"Filter", "Pixelated"}, {"Sheet.CellSize", ToJson(vec2(size))}, {"Sheet.PixelsPerMeter", perMetre},
 					{"Sheet.Pivot", ToJson(arguments.Pivot)}, {"Sheet.Margin", none}, {"Sheet.Spacing", none},
 					{"Sheet.Border", Json::MakeArray({0, 0, 0, 0})}, {"Sheet.Frames", Json::MakeArray()}}),
 			"");
@@ -611,7 +611,7 @@ Result<Json> ReadSheet(Session& session, const SheetArguments& arguments)
 	const SheetShape& shape = session.Shapes().SheetOf(arguments.Texture);
 	session.Assets().CloseFiles();
 	const SpriteSheet& sheet = shape.Sheet;
-	Json out = Json::MakeObject({{"Picture", ToJson(vec2(shape.Picture))}, {"PixelsPerMetre", sheet.PixelsPerMetre},
+	Json out = Json::MakeObject({{"Picture", ToJson(vec2(shape.Picture))}, {"PixelsPerMeter", sheet.PixelsPerMeter},
 		{"Count", shape.Frames.size()}});
 	if (sheet.Frames.empty())
 	{
@@ -630,7 +630,7 @@ Result<Json> ReadSheet(Session& session, const SheetArguments& arguments)
 				one.Set("Name", frame->Name);
 			one.Set("At", ToJson(frame->At));
 			one.Set("Size", ToJson(frame->Size));
-			one.Set("SizeInMetres", ToJson(shape.Frames[static_cast<size_t>(i)].Size));
+			one.Set("SizeInMeters", ToJson(shape.Frames[static_cast<size_t>(i)].Size));
 		}
 		else
 			one.Set("Problem", "extends beyond the image");
@@ -652,8 +652,8 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 		{"Sheet.Read", "Read sheet",
 			"Returns the frames of a texture, which sprites and tiles refer to by their numbers, and its clips. Cells "
 			"are numbered row by row from the top left. Asset.Set changes how the texture is sliced, as in "
-			"{\"Sheet.CellSize\": [16, 16], \"Sheet.PixelsPerMetre\": 16, \"Filter\": \"Pixelated\"}, or use "
-			"Sheet.Cut."},
+			"{\"Sheet.CellSize\": [16, 16], \"Sheet.PixelsPerMeter\": 16, \"Filter\": \"Pixelated\"}, or use "
+			"Sheet.Slice."},
 		[&](const SheetArguments& arguments) { return ReadSheet(session, arguments); });
 	commands.AddAction<DrawArguments>(
 		{"Sheet.Draw", "Draw image",
@@ -663,7 +663,7 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 			"SpriteRenderer, a TileMap or a Picture."},
 		[&](const DrawArguments& arguments) { return Draw(session, arguments); });
 	commands.AddEdit<CutArguments>(
-		{"Sheet.Cut", "Slice into frames",
+		{"Sheet.Slice", "Slice into frames",
 			"Finds the frames of a texture by the empty space between them, and sets them as its Sheet.Frames, row by "
 			"row. For sheets with images of different sizes; if all have the same size, use Sheet.CellSize. Returns "
 			"their Count, and Sheet.Read their positions."},
@@ -686,7 +686,7 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 										"Fills a rectangle with one tile. Returns how many cells were Changed."},
 		[&](EditContext& edit, const FillArguments& arguments) { return Fill(session, edit, arguments); });
 	commands.AddEdit<FloodArguments>(
-		{"TileMap.Flood", "Flood fill with tiles",
+		{"TileMap.FloodFill", "Flood fill with tiles",
 			"Replaces the tile in the cell At and in all connected cells with the same tile. Empty cells are only "
 			"filled if they are enclosed by tiles. Returns how many were Changed."},
 		[&](EditContext& edit, const FloodArguments& arguments) { return Flood(session, edit, arguments); });

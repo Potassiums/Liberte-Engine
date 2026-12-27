@@ -112,9 +112,10 @@ void Describe(StructBuilder<Body>& type)
 		{.Note = "Slows down all movement, like air resistance. 0: none", .Min = 0, .Max = 100});
 	type.Field("AngularDamping", &Body::AngularDamping, {.Note = "Slows down all rotation", .Min = 0, .Max = 100});
 	type.Field("CanTurn", &Body::CanTurn, {.Note = "False: it never rotates, whatever hits it"});
-	type.Field("IsFast", &Body::IsFast,
+	type.Field("ContinuousCollision", &Body::ContinuousCollision,
 		{.Note = "For bullets: it also collides with objects that are thinner than the distance it moves in one step. "
-				 "Costs more"});
+				 "Costs more",
+			.FormerName = "IsFast"});
 	type.Field("Velocity", &Body::Velocity,
 		{.Note = "The velocity at the start, and the current one in a game", .Unit = "m/s"});
 	type.Field("AngularVelocity", &Body::AngularVelocity,

@@ -14,9 +14,10 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 		return entry.GetError();
 	const std::optional<std::filesystem::path> file = m_Assets.FileToChange(id);
 	if (!file)
-		return Error{std::format("the terrain '{}' {}. Terrain.MakeOwn makes a copy that can be edited", (*entry)->Name,
-			(*entry)->Provider.empty() ? "belongs to the engine"
-									   : "comes from " + (*entry)->Provider + ", outside the project")};
+		return Error{
+			std::format("the terrain '{}' {}. Terrain.MakeUnique makes a copy that can be edited", (*entry)->Name,
+				(*entry)->Provider.empty() ? "belongs to the engine"
+										   : "comes from " + (*entry)->Provider + ", outside the project")};
 	// Each dab of a brush asks for it, and a large one takes long to read. Write looks more closely.
 	constexpr bool MayTrustTime = true;
 	const auto unwritten = m_Unwritten.find(id);

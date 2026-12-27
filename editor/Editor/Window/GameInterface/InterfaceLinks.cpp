@@ -639,9 +639,9 @@ void InterfacePanel::DrawLinkMenu()
 			ChangeLink(ref, "Opens", ToJson(how));
 		Hint(note);
 	};
-	opens("Replace This Canvas", Icon::Screen, CanvasOpening::InItsPlace,
+	opens("Replace This Canvas", Icon::Screen, CanvasOpening::Replace,
 		"This Canvas is hidden while the other one is open");
-	opens("Open as Overlay", Icon::Layers, CanvasOpening::OnTop, "This Canvas stays visible behind the other one");
+	opens("Open as Overlay", Icon::Layers, CanvasOpening::Overlay, "This Canvas stays visible behind the other one");
 	ImGui::Separator();
 	if (MenuItem("Remove Link", Icon::Trash, "Del"))
 		RemoveLink(ref);

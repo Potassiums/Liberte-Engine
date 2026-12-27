@@ -271,7 +271,7 @@ ParticleSpan SpanOf(const ParticleEffect& effect, const std::vector<ParticlePara
 			return false;
 		// It may still get another rate while it plays.
 		const bool canChange = emitter.Rate.Kind == ParticleValueKind::Parameter;
-		return canChange || emitter.RatePerMetre > 0 || EmitterSchedule(emitter, parameters, 1).MakesAny();
+		return canChange || emitter.RatePerMeter > 0 || EmitterSchedule(emitter, parameters, 1).MakesAny();
 	};
 	for (const ParticleEmitter& emitter : effect.Emitters)
 		if (emitter.Loops && makes(emitter))
@@ -311,7 +311,8 @@ PackedParticleEmitter PackEmitter(
 			into.Modules.push_back(packed);
 			(list == &emitter.Start ? out.StartCount : out.UpdateCount)++;
 			if (module.Kind == ParticleModuleKind::Collide)
-				out.Collides |= static_cast<const CollideModule*>(values.Data())->With == ParticleObstacle::Scene;
+				out.Collides |=
+					static_cast<const CollideModule*>(values.Data())->CollideWith == ParticleObstacle::Scene;
 		}
 	return out;
 }

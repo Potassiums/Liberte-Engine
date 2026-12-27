@@ -508,7 +508,7 @@ void InterfacePanel::Send(const std::vector<std::pair<EntityId, BoxSpot>>& spots
 		const BoxSpot spot{now->Low + wanted.Low - shown->Low, now->Size + wanted.Size - shown->Size};
 		Json one = Json::MakeObject({{"Entity", id.ToText()}});
 		if (!own.RoomOf(entity).IsStack)
-			one.Set("Low", ToJson(spot.Low));
+			one.Set("TopLeft", ToJson(spot.Low));
 		if (glm::any(glm::greaterThan(glm::abs(spot.Size - now->Size), vec2(1e-3f))))
 			one.Set("Size", ToJson(glm::max(spot.Size, vec2(0))));
 		entities.Append(std::move(one));

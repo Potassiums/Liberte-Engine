@@ -907,7 +907,7 @@ TEST_CASE_FIXTURE(CubeFixture, "The grid is put on a slope, turned by the gizmo 
 	Key(ImGuiKey_R);
 
 	Press(ImGuiKey_Escape);
-	Run("Mesh.MakeForm", R"({"Form": "Box", "Name": "Turned", "Position": [2.5, 0, 2.5], "Rotation": [0, 30, 0]})");
+	Run("Mesh.CreateShape", R"({"Form": "Box", "Name": "Turned", "Position": [2.5, 0, 2.5], "Rotation": [0, 30, 0]})");
 	Editor->Select({});
 	Rest();
 	Click("Modeling/CubeGrid");

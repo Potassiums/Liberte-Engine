@@ -69,7 +69,7 @@ source.IsPlaying = false                 -- Makes no more; what is in the air li
 
 **A plugin** has the same `Play` and `Set` in `Engine/Particles/ParticleSource.h`; the example's buoys spray with them.
 
-An effect that happens once, such as an explosion, is a prefab with a `ParticleSource` whose `RemovesEntity` is set:
+An effect that happens once, such as an explosion, is a prefab with a `ParticleSource` whose `DestroyWhenFinished` is set:
 `World.Spawn` puts it there, and it goes when it is over.
 
 ## Modules
@@ -90,7 +90,7 @@ with. A curve there runs along the particle's life; in the first list, and for t
 - **A random Rate** is chosen once for the source, not again each second. **Bursts** repeat in each cycle of the
   Duration if the emitter loops; one that would come after the Duration does not come.
 - **`SoftDistance`** fades a sprite before it goes into something solid.
-- **`MovesAlong`** ties the particles to the source; otherwise they stay behind where it was.
+- **`LocalSpace`** ties the particles to the source; otherwise they stay behind where it was.
 - A source that is scaled makes the effect larger. Gravity stays what it is.
 - A lit sprite is lit as if it were round. Mesh particles have all the light, materials and shadows that other meshes have.
 
@@ -104,7 +104,7 @@ game without a picture costs nothing for them, and an effect that nobody sees (`
 Everything about a particle follows from its number, the seed and the time: which number it has, how many there are at a time
 (`EmitterSchedule`), and every random value (a hash of number, channel and seed). So a renderer that sees an effect for the
 first time begins one longest life earlier and arrives at **the same picture** as one that has been watching all along. A test
-compares the two. That does not hold for what depends on where the source or the camera was (`RatePerMetre`, Inherit Velocity,
+compares the two. That does not hold for what depends on where the source or the camera was (`RatePerMeter`, Inherit Velocity,
 Collision with what is seen), nor after a source was switched off and on again or was given another rate on the way.
 
 Particle *n* lies in slot *n* modulo the emitter's capacity. The processor knows which slots can be alive, so nothing has to be

@@ -198,7 +198,7 @@ on every screen. The simulation knows nothing of it.
   scene, and what has just been made are shown where they are from the start.
 - Particles are moved to the moment that a picture shows, as their source is (`RenderParticles::Seconds`), and where they begin
   and how fast does not depend on how many pictures are drawn.
-- What a game keeps on whole pixels (`Camera.PixelsPerMetre`) moves by whole ones.
+- What a game keeps on whole pixels (`Camera.PixelsPerMeter`) moves by whole ones.
 - Pictures that are meant for comparison are exact: those of `Play.Step`, of `Render.Screenshot`, of a recording and of a paused
   game show the last step as it is.
 - The game's interface is not smoothed: bars and numbers change with the steps.

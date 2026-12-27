@@ -34,10 +34,11 @@ void Describe(StructBuilder<Camera>& type)
 		{.Note = "The vertical angle, for a perspective camera", .Unit = "degrees", .Min = 1, .Max = 170});
 	type.Field("Height", &Camera::Height,
 		{.Note = "The visible height, for an orthographic camera", .Unit = "m", .Min = 0.001});
-	type.Field("PixelsPerMetre", &Camera::PixelsPerMetre,
+	type.Field("PixelsPerMeter", &Camera::PixelsPerMeter,
 		{.Note = "For pixel art, with an orthographic camera: the value of the images' Sheet. Height and position are "
 				 "then rounded so that each of their pixels covers whole pixels of the screen. 0: off",
-			.Min = 0});
+			.Min = 0,
+			.FormerName = "PixelsPerMetre"});
 	type.Field("Near", &Camera::Near, {.Note = "Nothing closer than this is visible", .Unit = "m", .Min = 0.001});
 	type.Field("Priority", &Camera::Priority);
 }

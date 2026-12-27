@@ -200,8 +200,8 @@ void Describe(StructBuilder<ParticleLook>& type)
 	type.Field("Material", &ParticleLook::Material,
 		{.Note = "None: the materials of the mesh", .AssetKind = "Material", .GoesWith = "Kind: Mesh"});
 	type.Field("CastsShadows", &ParticleLook::CastsShadows, {.GoesWith = "Kind: Mesh"});
-	type.Field("LooksAhead", &ParticleLook::LooksAhead,
-		{.Note = "Its -Z points in the direction of flight", .GoesWith = "Kind: Mesh"});
+	type.Field("AlignToVelocity", &ParticleLook::AlignToVelocity,
+		{.Note = "Its -Z points in the direction of flight", .GoesWith = "Kind: Mesh", .FormerName = "LooksAhead"});
 }
 
 // --- the whole ---
@@ -223,16 +223,19 @@ void Describe(StructBuilder<ParticleEmitter>& type)
 	type.Name("ParticleEmitter");
 	type.Field("Name", &ParticleEmitter::Name, {.IsRequired = true});
 	type.Field("IsOn", &ParticleEmitter::IsOn);
-	type.Field("MovesAlong", &ParticleEmitter::MovesAlong,
-		{.Note = "The particles move with the source. Otherwise they stay behind as a trail"});
+	type.Field("LocalSpace", &ParticleEmitter::LocalSpace,
+		{.Note = "The particles move with the source. Otherwise they stay behind as a trail",
+			.FormerName = "MovesAlong"});
 	type.Field(
 		"Delay", &ParticleEmitter::Delay, {.Note = "The delay before the first Duration", .Unit = "s", .Min = 0});
 	type.Field("Duration", &ParticleEmitter::Duration,
 		{.Note = "How long it spawns particles", .Unit = "s", .Min = 0.02, .Max = 3600});
 	type.Field("Loops", &ParticleEmitter::Loops, {.Note = "Starts again whenever its Duration is over"});
 	type.Field("Rate", &ParticleEmitter::Rate, {.Note = "Particles per second"});
-	type.Field("RatePerMetre", &ParticleEmitter::RatePerMetre,
-		{.Note = "Extra particles for each meter that the source moves, for trails", .Min = 0});
+	type.Field("RatePerMeter", &ParticleEmitter::RatePerMeter,
+		{.Note = "Extra particles for each meter that the source moves, for trails",
+			.Min = 0,
+			.FormerName = "RatePerMetre"});
 	type.Field("Bursts", &ParticleEmitter::Bursts, {.Note = "Many particles at once"});
 	type.Field("MostParticles", &ParticleEmitter::MostParticles,
 		{.Note = "The maximum number of particles at the same time; when there are more, the oldest are removed. 0: as "
@@ -476,6 +479,18 @@ Result<void> CheckParticleEffect(const ParticleEffect& effect)
 namespace
 {
 
+Result<void> LoadEffect(const std::filesystem::path& path, void* content, const FileSource* files = nullptr)
+{
+	const Result<void> good =
+		LoadContentFile(path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), content, files);
+	if (good) // The values of modules stay as they are written, and those of older files have other names.
+		for (ParticleEmitter& emitter : static_cast<ParticleEffect*>(content)->Emitters)
+			for (std::vector<ParticleModule>* const list : {&emitter.Start, &emitter.Update})
+				for (ParticleModule& module : *list)
+					module.Values = WithNewNames(*InfoOf(module.Kind).Values, module.Values);
+	return good;
+}
+
 class ParticleEffectFile : public AssetFile
 {
 public:
@@ -487,9 +502,7 @@ public:
 	Result<std::shared_ptr<const void>> Read(const AssetPart*) override
 	{
 		const auto effect = std::make_shared<ParticleEffect>();
-		if (const Result<void> good =
-				LoadContentFile(m_Path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), effect.get(), m_Files);
-			!good)
+		if (const Result<void> good = LoadEffect(m_Path, effect.get(), m_Files); !good)
 			return good.GetError();
 		return std::shared_ptr<const void>(effect);
 	}
@@ -508,8 +521,7 @@ AssetImporter MakeParticleEffectImporter()
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
 		{ return std::unique_ptr<AssetFile>(std::make_unique<ParticleEffectFile>(source)); },
 		.Content = &TypeOf<ParticleEffect>(),
-		.ReadContent = [](const std::filesystem::path& path, void* content)
-		{ return LoadContentFile(path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), content); },
+		.ReadContent = [](const std::filesystem::path& path, void* content) { return LoadEffect(path, content); },
 		.WriteContent = [](const std::filesystem::path& path, const void* content)
 		{ return SaveContentFile(path, ParticleEffect::s_AssetKind, TypeOf<ParticleEffect>(), content); },
 		.StartContent = [](std::string_view, void* content)

@@ -192,12 +192,12 @@ void StatesPanel::DrawStateDetails(uint32_t id, float width)
 		DrawWords(Sentence(*problem), s_Colors.Warning, width);
 
 	rows.Next("On Entry");
-	bool startsAgain = state.StartsAgain;
+	bool startsAgain = state.RestartOnEnter;
 	ImGui::BeginDisabled(!canEdit);
 	if (TickRow("starts anew", "Restart", startsAgain, rows.Room(),
 			"On: it plays from the beginning each time it is entered\nOff: it continues where it left off"))
 	{
-		m_Desk.Graph.FindState(id)->StartsAgain = startsAgain;
+		m_Desk.Graph.FindState(id)->RestartOnEnter = startsAgain;
 		m_Desk.Commit(state.Name + (startsAgain ? " restarts on entry" : " continues on entry"));
 	}
 	ImGui::EndDisabled();

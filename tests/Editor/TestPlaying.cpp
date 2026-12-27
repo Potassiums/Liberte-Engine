@@ -259,7 +259,7 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent tries what a game does with an invit
 	for (const char* command : {"Network.ConnectLobbies", "Network.ReadFriends"})
 		CHECK(Contains(FailureOf(command, local), "needs a running game"));
 	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no game is running"));
-	CHECK(Contains(FailureOf("Network.BeInvited", R"({"Address": "memory:a"})"), "needs a running game"));
+	CHECK(Contains(FailureOf("Network.SimulateInvite", R"({"Address": "memory:a"})"), "needs a running game"));
 	Run("Play.Start", R"({"Paused": true})");
 	CHECK(Contains(FailureOf("Network.ConnectLobbies", R"({"Service": "steam"})"), "The services are 'local'"));
 	Run("Network.ConnectLobbies", local);
@@ -268,9 +268,10 @@ TEST_CASE_FIXTURE(NetworkFixture, "An agent tries what a game does with an invit
 	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "no open lobby in 'local'"));
 	Run("Network.OpenLobby");
 	CHECK(Contains(FailureOf("Network.Invite", R"({"Service": "local", "Friend": "1"})"), "has no friends list"));
-	CHECK(Contains(FailureOf("Network.BeInvited", R"({"Address": "memory:a", "Texts": []})"), "an object of texts"));
+	CHECK(
+		Contains(FailureOf("Network.SimulateInvite", R"({"Address": "memory:a", "Texts": []})"), "an object of texts"));
 
-	Run("Network.BeInvited", R"({"Address": "memory:b", "Name": "Ann", "Texts": {"map": "Harbour"}})");
+	Run("Network.SimulateInvite", R"({"Address": "memory:b", "Name": "Ann", "Texts": {"map": "Harbour"}})");
 	CHECK(Editor->Game()->Network().InvitedTo() == nullptr); // Until its next step.
 	Run("Play.Step");
 	const Lobby* lobby = Editor->Game()->Network().InvitedTo();

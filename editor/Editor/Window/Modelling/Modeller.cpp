@@ -565,7 +565,7 @@ void Modeller::DrawSettings(SettingRows& rows)
 	{
 		rows.Asset("Material", m_Made.Material, "Material", "Grid",
 			{.Note = "Without a material it shows a grid of one-meter squares"});
-		rows.Number("Texture Size", m_Made.UvMetres,
+		rows.Number("Texture Size", m_Made.UvMeters,
 			{.Low = 0.01,
 				.High = 1000,
 				.Unit = "m",

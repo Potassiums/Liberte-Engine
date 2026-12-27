@@ -119,10 +119,10 @@ void FlatPainter::AddSprite(const RenderFlat& flat, uint32_t flags, RenderAssets
 	if (sprite.Fill != SpriteFill::Stretched && !sheet.IsPlain)
 	{
 		flags |= sprite.Fill == SpriteFill::Tiled ? Shaders::SpriteIsTiled : Shaders::SpriteIsSliced;
-		extent = vec2(sprite.Size.x > 0 ? sprite.Size.x * sheet.PixelsPerMetre : shape->Pixels.x,
-			sprite.Size.y > 0 ? sprite.Size.y * sheet.PixelsPerMetre : shape->Pixels.y);
+		extent = vec2(sprite.Size.x > 0 ? sprite.Size.x * sheet.PixelsPerMeter : shape->Pixels.x,
+			sprite.Size.y > 0 ? sprite.Size.y * sheet.PixelsPerMeter : shape->Pixels.y);
 	}
-	flags |= (sprite.IsLit ? Shaders::SpriteIsLit : 0u) | (sprite.AddsLight ? Shaders::SpriteAddsLight : 0u);
+	flags |= (sprite.IsLit ? Shaders::SpriteIsLit : 0u) | (sprite.Additive ? Shaders::SpriteAddsLight : 0u);
 	m_Seen.push_back(
 		{quad.Corner, frame, quad.Right, flags, quad.Up, 0, PackHalves(sprite.Color), std::bit_cast<uvec2>(extent)});
 	m_Places.push_back({vec3(flat.WorldFromLocal[3]), sprite.Layer, sprite.SortsByHeight});

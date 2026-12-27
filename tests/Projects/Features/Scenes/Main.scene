@@ -151,7 +151,7 @@
 					"Projection": "Perspective",
 					"FieldOfView": 50,
 					"Height": 10,
-					"PixelsPerMetre": 0,
+					"PixelsPerMeter": 0,
 					"Near": 0.1,
 					"Priority": 0
 				},
@@ -278,7 +278,7 @@
 					"Damping": 0.05,
 					"AngularDamping": 0.05,
 					"CanTurn": true,
-					"IsFast": false,
+					"ContinuousCollision": false,
 					"Velocity": [0, 0, 0],
 					"AngularVelocity": [0, 0, 0]
 				},
@@ -340,7 +340,7 @@
 					"Damping": 0.05,
 					"AngularDamping": 0.05,
 					"CanTurn": true,
-					"IsFast": false,
+					"ContinuousCollision": false,
 					"Velocity": [0, 0, 0],
 					"AngularVelocity": [0, 0, 0]
 				},
@@ -637,7 +637,7 @@
 					"Layer": 0,
 					"SortsByHeight": false,
 					"IsLit": false,
-					"AddsLight": false
+					"Additive": false
 				},
 				"Transform": {
 					"Position": [4, 0, -1],
@@ -1190,8 +1190,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1279,8 +1279,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1327,8 +1327,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 0.75,
-					"PartFrom": "FromLeft"
+					"FillAmount": 0.75,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1449,8 +1449,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1497,8 +1497,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1545,8 +1545,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1593,8 +1593,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1725,13 +1725,13 @@
 				},
 				"Button": {
 					"IsEnabled": true,
-					"IsFirst": false,
-					"ChosenColor": [1.25, 1.25, 1.25, 1],
+					"SelectedFirst": false,
+					"HighlightedColor": [1.25, 1.25, 1.25, 1],
 					"PressedColor": [0.75, 0.75, 0.75, 1],
 					"DisabledColor": [0.6, 0.6, 0.6, 0.5],
-					"ChosenScale": 1,
+					"HighlightedScale": 1,
 					"PressedScale": 1,
-					"ChosenFrame": -1,
+					"HighlightedFrame": -1,
 					"PressedFrame": -1,
 					"DisabledFrame": -1,
 					"FadeSeconds": 0.1
@@ -1756,8 +1756,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1827,13 +1827,13 @@
 				},
 				"Button": {
 					"IsEnabled": true,
-					"IsFirst": false,
-					"ChosenColor": [1.25, 1.25, 1.25, 1],
+					"SelectedFirst": false,
+					"HighlightedColor": [1.25, 1.25, 1.25, 1],
 					"PressedColor": [0.75, 0.75, 0.75, 1],
 					"DisabledColor": [0.6, 0.6, 0.6, 0.5],
-					"ChosenScale": 1,
+					"HighlightedScale": 1,
 					"PressedScale": 1,
-					"ChosenFrame": -1,
+					"HighlightedFrame": -1,
 					"PressedFrame": -1,
 					"DisabledFrame": -1,
 					"FadeSeconds": 0.1
@@ -1858,8 +1858,8 @@
 					"InnerShadow": 0,
 					"InnerShadowOffset": [0, 4],
 					"InnerShadowColor": [0, 0, 0, 0.5],
-					"Part": 1,
-					"PartFrom": "FromLeft"
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
 				}
 			}
 		},
@@ -1915,7 +1915,7 @@
 					"Start": 0,
 					"Seed": 0,
 					"Layer": 0,
-					"RemovesEntity": false,
+					"DestroyWhenFinished": false,
 					"Parameters": [
 						["Rate", 80]
 					]

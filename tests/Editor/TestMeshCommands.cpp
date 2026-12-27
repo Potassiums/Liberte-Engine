@@ -25,7 +25,7 @@ struct MeshFixture : SessionFixture
 	}
 	std::string MakeBox(const std::string& more = "")
 	{
-		return Make("Mesh.MakeForm", R"({"Form": "Box")" + more + "}");
+		return Make("Mesh.CreateShape", R"({"Form": "Box")" + more + "}");
 	}
 	const EditMesh& MeshOf(const std::string& id) { return *Get<EditableMesh>(id).Content; }
 	// Checks that it is sound and closed.
@@ -64,7 +64,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Every form is made by its measures, as one step"
 		CAPTURE(std::string(form));
 		Run("Scene.New", R"({"DiscardChanges": true})"); // What is compared stays short that way.
 		const std::string before = Text();
-		const std::string id = Make("Mesh.MakeForm", std::string(R"({"Form": ")") + form + "\"}");
+		const std::string id = Make("Mesh.CreateShape", std::string(R"({"Form": ")") + form + "\"}");
 		CHECK_EQ(Editor->Scene().NameOf(Find(id)), form);
 		CHECK_FALSE(MeshOf(id).IsEmpty());
 		CHECK_EQ(IsClosed(MeshOf(id)), form != std::string("Rectangle") && form != std::string("Disc"));
@@ -82,11 +82,11 @@ TEST_CASE_FIXTURE(MeshFixture, "Every form is made by its measures, as one step"
 	CHECK_EQ(BoxOf(MeshOf(box)).Min.y, -1.5);
 	CHECK_EQ(Get<Transform>(box).Position, vec3(1, 2, 3));
 	CHECK_EQ(Editor->Scene().NameOf(Find(box)), "Crate");
-	const std::string stairs =
-		Make("Mesh.MakeForm", R"({"Form": "Stairs", "Measures": {"Type": "Spiral", "Steps": 20, "SpiralAngle": 720}})");
+	const std::string stairs = Make(
+		"Mesh.CreateShape", R"({"Form": "Stairs", "Measures": {"Type": "Spiral", "Steps": 20, "SpiralAngle": 720}})");
 	CHECK_GT(BoxOf(MeshOf(stairs)).Max.y, 3.9);
 
-	const auto failure = [&](const char* arguments) { return FailureOf("Mesh.MakeForm", arguments); };
+	const auto failure = [&](const char* arguments) { return FailureOf("Mesh.CreateShape", arguments); };
 	CHECK_EQ(failure(R"({"Form": "Disc", "Measures": {"Width": 2}})"),
 		"a Disc has no dimension 'Width'. It has Radius, Slices, Rings, HoleRadius");
 	CHECK_EQ(failure(R"({"Form": "Cone", "Measures": {"Slices": 2}})"),
@@ -173,18 +173,18 @@ TEST_CASE_FIXTURE(MeshFixture, "Rooms with doors and ramps are built of cubes")
 {
 	OpenProject();
 	// Four metres by three and three high, with walls of half a metre and no ceiling, and a door.
-	const std::string room = Make("Mesh.PutCubes", R"({"CellSize": 0.5, "Position": [10, 0, 0], "Blocks": [
+	const std::string room = Make("Mesh.EditCubes", R"({"CellSize": 0.5, "Position": [10, 0, 0], "Blocks": [
 		{"From": [0, 0, 0], "To": [8, 6, 6]},
-		{"From": [1, 1, 1], "To": [7, 6, 5], "IsTaken": true},
-		{"From": [3, 1, 5], "To": [5, 5, 6], "IsTaken": true}]})");
+		{"From": [1, 1, 1], "To": [7, 6, 5], "Subtract": true},
+		{"From": [3, 1, 5], "To": [5, 5, 6], "Subtract": true}]})");
 	const double walls = 4 * 3 * 3 - 3 * 2.5 * 2 - 1 * 2 * 0.5;
 	CHECK(IsNear(VolumeOf(room), walls));
 	CHECK_EQ(BoxOf(MeshOf(room)).Max.x, 4);
 
 	const std::string before = Text(), brick = AddMaterial("Brick");
-	Run("Mesh.PutCubes", With(R"({"Entity": $1, "CellSize": 1, "Material": $2, "Blocks": [
+	Run("Mesh.EditCubes", With(R"({"Entity": $1, "CellSize": 1, "Material": $2, "Blocks": [
 		{"From": [4, 0, 0], "To": [6, 1, 1], "Corners": [2, 2, 0, 0]}]})",
-							 {room, brick}));
+							  {room, brick}));
 	CHECK(IsNear(VolumeOf(room), walls + 2)); // High at the wall and nothing two metres from it.
 	CHECK_EQ(BoxOf(MeshOf(room)).Max.y, 3);
 	REQUIRE_EQ(Get<MeshRenderer>(room).Materials.size(), 2);
@@ -203,23 +203,23 @@ TEST_CASE_FIXTURE(MeshFixture, "Rooms with doors and ramps are built of cubes")
 			CAPTURE(isTaken);
 			const std::string box = std::format("[{}, {}, {}]", size.x, size.y, size.z);
 			std::string blocks =
-				std::format(R"({{"From": [0, 0, 0], "To": {}, "Side": "{}", "Corners": [1, 2, 2, 1], "IsTaken": {}}})",
+				std::format(R"({{"From": [0, 0, 0], "To": {}, "Side": "{}", "Corners": [1, 2, 2, 1], "Subtract": {}}})",
 					box, side, isTaken);
 			if (isTaken)
 				blocks = std::format(R"({{"From": [0, 0, 0], "To": {}}}, )", box) + blocks;
-			CHECK(IsNear(VolumeOf(Make("Mesh.PutCubes", R"({"Blocks": [)" + blocks + "]}")), isTaken ? 0.5 : 1.5));
+			CHECK(IsNear(VolumeOf(Make("Mesh.EditCubes", R"({"Blocks": [)" + blocks + "]}")), isTaken ? 0.5 : 1.5));
 		}
 
 	const auto failure = [&](const char* blocks)
-	{ return FailureOf("Mesh.PutCubes", std::string(R"({"Blocks": [)") + blocks + "]}"); };
+	{ return FailureOf("Mesh.EditCubes", std::string(R"({"Blocks": [)") + blocks + "]}"); };
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 0, 1]})"),
 		"Blocks[0].To has to be higher than From on each axis, but is not on Y");
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "Corners": [1, 2]})"),
 		"Blocks[0].Corners needs four numbers, one for each corner, but has 2");
 	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "Corners": [0, 0, 0, 0]})"),
 		"Blocks[0].Corners are all 0, so the block would have no volume");
-	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "IsTaken": true})"),
-		"nothing would be left of the mesh. Blocks without IsTaken add to it");
+	CHECK_EQ(failure(R"({"From": [0, 0, 0], "To": [1, 1, 1], "Subtract": true})"),
+		"nothing would be left of the mesh. Blocks without Subtract add to it");
 }
 
 TEST_CASE_FIXTURE(MeshFixture, "Bodies are combined where they stand in the world")
@@ -249,7 +249,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Bodies are combined where they stand in the worl
 	Run("Mesh.Combine", With(R"({"Entity": $1, "Others": [$2], "How": "Intersect"})", {block, cutter}));
 	CHECK(IsNear(VolumeOf(block), 4));
 
-	const std::string flat = Make("Mesh.MakeForm", R"({"Form": "Disc"})"), empty = Create("Empty");
+	const std::string flat = Make("Mesh.CreateShape", R"({"Form": "Disc"})"), empty = Create("Empty");
 	CHECK_NE(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$2]})", {block, flat})).find("\"Disc\""),
 		std::string::npos);
 	CHECK_EQ(FailureOf("Mesh.Combine", With(R"({"Entity": $1, "Others": [$1]})", {block})), "\"Box\" is listed twice");
@@ -288,7 +288,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Faces are told, painted and get their texture an
 	Run("Mesh.Paint", With(R"({"Entity": $1, "Material": $2})", {box, red}));
 	CHECK_EQ(withMaterial(1), 12);
 	CHECK_EQ(Get<MeshRenderer>(box).Materials.size(), 2); // One that is there already is not added again.
-	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMetres": 4})", {box}));
+	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMeters": 4})", {box}));
 	float least = 1e9f, most = -1e9f;
 	for (const EditTriangle& triangle : MeshOf(box).Triangles)
 		for (const vec2& uv : triangle.Uv)
@@ -358,7 +358,7 @@ TEST_CASE_FIXTURE(MeshFixture, "Changes of a mesh and of its component are undon
 	const std::string box = MakeBox();
 	const std::string whole = Text();
 	Run("Edit.BeginGroup", R"({"Label": "Several"})");
-	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMetres": 2})", {box}));
+	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMeters": 2})", {box}));
 	Run("Component.Set", With(R"({"Entities": [$1], "Component": "EditableMesh", "Values": {"Content": {}}})", {box}));
 	Run("Mesh.Write", With(R"({"Entity": $1, "Mesh": {"Points": [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
 		"Triangles": [[0, 1, 2]]}})",
@@ -378,9 +378,9 @@ TEST_CASE_FIXTURE(MeshFixture, "Changes of a mesh and of its component are undon
 	CHECK_EQ(Text(), whole);
 
 	// What ends as it began is no step at all.
-	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMetres": 1})", {box}));
+	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMeters": 1})", {box}));
 	const size_t steps = Run("Edit.History").Find("Done")->AsArray().size();
-	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMetres": 1})", {box}));
+	Run("Mesh.MapUv", With(R"({"Entity": $1, "UvMeters": 1})", {box}));
 	CHECK_EQ(Run("Edit.History").Find("Done")->AsArray().size(), steps);
 }
 

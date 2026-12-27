@@ -81,7 +81,7 @@ TEST_SUITE_BEGIN("SpriteCommands");
 TEST_CASE_FIXTURE(SpriteFixture, "A level is written as a text, read again and taken back")
 {
 	Run("Asset.Set",
-		With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4], "Sheet.PixelsPerMetre": 8}})", {Sheet()}));
+		With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4], "Sheet.PixelsPerMeter": 8}})", {Sheet()}));
 	const std::string map = Place("TileMap", R"({"Texture": $1})");
 	const std::string before = Text();
 	CHECK_EQ(Rows(map), "");
@@ -167,22 +167,22 @@ TEST_CASE_FIXTURE(SpriteFixture, "Tiles are painted, filled in and flooded")
 	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [4, 3], "To": [0, 0], "Frame": 1)"), 20);
 	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [1, 1], "To": [3, 2], "Frame": -1)"), 6);
 	CHECK_EQ(Rows(map), "#####/#...#/#...#/#####");
-	CHECK_EQ(Changed("TileMap.Flood", map, R"("At": [2, 2], "Frame": 5)"), 6);
+	CHECK_EQ(Changed("TileMap.FloodFill", map, R"("At": [2, 2], "Frame": 5)"), 6);
 	CHECK_EQ(Rows(map), "#####/#AAA#/#AAA#/#####");
 	CHECK_EQ(Changed("TileMap.Paint", map, R"("Cells": [[2, 0], [1, 1], [2, 0], [0, 0]], "Frame": 1)"), 1);
 	CHECK_EQ(Rows(map), "#####/#AAA#/##AA#/#####");
 	// Only what touches by a side is connected.
-	CHECK_EQ(Changed("TileMap.Flood", map, R"("At": [0, 3], "Frame": 2)"), 15);
+	CHECK_EQ(Changed("TileMap.FloodFill", map, R"("At": [0, 3], "Frame": 2)"), 15);
 	CHECK_EQ(Rows(map), "#####/#AAA#/##AA#/#####");
-	CHECK_EQ(Changed("TileMap.Flood", map, R"("At": [0, 3], "Frame": 2)"), 0);
+	CHECK_EQ(Changed("TileMap.FloodFill", map, R"("At": [0, 3], "Frame": 2)"), 0);
 	CHECK_EQ(Editor->GetHistory().Steps().size(), 6); // The last one changed nothing.
 
 	Run("TileMap.Paint", With(R"({"Entity": $1, "Cells": [[2, 0]], "Frame": -1})", {map}));
 	Run("TileMap.Fill", With(R"({"Entity": $1, "From": [1, 1], "To": [3, 2], "Frame": -1})", {map}));
-	CHECK_EQ(FailureOf("TileMap.Flood", With(R"({"Entity": $1, "At": [2, 1], "Frame": 1})", {map})),
+	CHECK_EQ(FailureOf("TileMap.FloodFill", With(R"({"Entity": $1, "At": [2, 1], "Frame": 1})", {map})),
 		"the empty cells around 2, 1 are not enclosed by tiles: they continue past the map's edge. TileMap.Fill fills "
 		"a rectangle");
-	CHECK_EQ(FailureOf("TileMap.Flood", With(R"({"Entity": $1, "At": [99, 1], "Frame": 1})", {map})),
+	CHECK_EQ(FailureOf("TileMap.FloodFill", With(R"({"Entity": $1, "At": [99, 1], "Frame": 1})", {map})),
 		"the empty cells around 99, 1 are not enclosed by tiles: they continue past the map's edge. TileMap.Fill fills "
 		"a rectangle");
 	CHECK_EQ(FailureOf("TileMap.Fill", With(R"({"Entity": $1, "From": [0, 0], "To": [9999, 99], "Frame": 1})", {map})),
@@ -247,22 +247,23 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 	const auto sheet = [&](std::string_view more = "")
 	{ return Run("Sheet.Read", With("{\"Texture\": $1" + std::string(more) + "}", {Sheet()})); };
 	CHECK_EQ(WriteJson(sheet(), JsonStyle::Compact),
-		R"({"Picture":[16,8],"PixelsPerMetre":100,"Count":1,"Columns":1,"Rows":1,)"
-		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMetres":[0.16,0.08]}],"Clips":[]})");
-	CHECK_EQ(Run("Sheet.Cut", With(R"({"Texture": $1, "Pivot": [0.5, 0]})", {Sheet()})).Find("Count")->AsInteger(), 3);
+		R"({"Picture":[16,8],"PixelsPerMeter":100,"Count":1,"Columns":1,"Rows":1,)"
+		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMeters":[0.16,0.08]}],"Clips":[]})");
+	CHECK_EQ(
+		Run("Sheet.Slice", With(R"({"Texture": $1, "Pivot": [0.5, 0]})", {Sheet()})).Find("Count")->AsInteger(), 3);
 	Json cut = sheet(R"(, "First": 1, "Most": 1)");
 	CHECK_EQ(cut.Find("Count")->AsInteger(), 3);
 	CHECK_EQ(cut.Find("Columns"), nullptr);
 	CHECK_EQ(WriteJson(*cut.Find("Frames"), JsonStyle::Compact),
-		R"([{"Frame":1,"At":[6,0],"Size":[2,4],"SizeInMetres":[0.02,0.04]}])");
+		R"([{"Frame":1,"At":[6,0],"Size":[2,4],"SizeInMeters":[0.02,0.04]}])");
 	Run("Edit.Undo"); // In the file as well.
 	CHECK_EQ(sheet().Find("Count")->AsInteger(), 1);
 	Run("Edit.Redo");
 	CHECK_EQ(sheet().Find("Count")->AsInteger(), 3);
-	CHECK_EQ(Run("Sheet.Cut", With(R"({"Texture": $1, "Distance": 2})", {Sheet()})).Find("Count")->AsInteger(), 1);
+	CHECK_EQ(Run("Sheet.Slice", With(R"({"Texture": $1, "Distance": 2})", {Sheet()})).Find("Count")->AsInteger(), 1);
 
 	const std::string full = AddPicture("Full.png", {"###", "###"});
-	CHECK_EQ(FailureOf("Sheet.Cut", With(R"({"Texture": $1})", {full})),
+	CHECK_EQ(FailureOf("Sheet.Slice", With(R"({"Texture": $1})", {full})),
 		"the texture 'Full' has no transparent pixels, so its frames cannot be detected. Sheet.CellSize slices it into "
 		"cells of the same size");
 	CHECK(FailureOf("Sheet.Read", With(R"({"Texture": $1})", {BuiltInMesh("Cube").ToText()})).find("Texture") !=
@@ -287,7 +288,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
 	CHECK((*texture)->Settings.Filter == TextureFilter::Pixelated);
 	const Json sheet = Run("Sheet.Read", With(R"({"Texture": $1})", {id}));
 	CHECK_EQ(sheet.Find("Count")->AsInteger(), 2);
-	CHECK_EQ(sheet.Find("PixelsPerMetre")->AsReal(), 3); // A frame is a metre wide.
+	CHECK_EQ(sheet.Find("PixelsPerMeter")->AsReal(), 3); // A frame is a metre wide.
 
 	// Drawn again it is the same asset and keeps its clips.
 	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.Clips": [{"Name": "Hop", "Frames": [0, 1]}]}})", {id}));
@@ -298,7 +299,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
 			   more;
 	};
 	CHECK_NE(FailureOf("Sheet.Draw", again("}")).find("Overwrite: true"), std::string::npos);
-	CHECK_EQ(Run("Sheet.Draw", again(R"(, "PixelsPerMetre": 16, "Overwrite": true})")).Find("Asset")->AsString(), id);
+	CHECK_EQ(Run("Sheet.Draw", again(R"(, "PixelsPerMeter": 16, "Overwrite": true})")).Find("Asset")->AsString(), id);
 	CHECK_EQ(Run("Sheet.Read", With(R"({"Texture": $1})", {id})).Find("Clips")->AsArray().size(), 1);
 
 	// What belonged to the picture before does not get in the way, and what is refused changes nothing.
@@ -311,7 +312,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
 	CHECK_EQ(
 		(*Editor->Assets().Load<Texture>(Editor->Assets().FindFile("Pictures/Slime.png")->Id))->Settings.Sheet.Border,
 		vec4(0));
-	CHECK_NE(FailureOf("Sheet.Draw", again(R"(, "PixelsPerMetre": 200000, "Overwrite": true})")).find("PixelsPerMetre"),
+	CHECK_NE(FailureOf("Sheet.Draw", again(R"(, "PixelsPerMeter": 200000, "Overwrite": true})")).find("PixelsPerMeter"),
 		std::string::npos);
 	CHECK(Editor->Assets().Refresh().empty());
 
@@ -359,7 +360,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A click finds what is drawn on top, and nothin
 {
 	// The first figure, two metres large: its hole is a metre wide, in the middle of the picture.
 	Run("Asset.Set",
-		With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4], "Sheet.PixelsPerMetre": 2}})", {Sheet()}));
+		With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4], "Sheet.PixelsPerMeter": 2}})", {Sheet()}));
 	Run("View.Set", R"({"From": [0, 0, 10], "At": [0, 0, 0], "FieldOfView": 22.6198649, "IsOrthographic": true})");
 	const auto name = [&](const std::string& entity, const char* to)
 	{ Run("Entity.Rename", With("{\"Entity\": $1, \"Name\": \"" + std::string(to) + "\"}", {entity})); };

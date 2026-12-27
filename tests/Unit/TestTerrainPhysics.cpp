@@ -268,7 +268,7 @@ TEST_CASE_FIXTURE(Grounded, "Fast things slide over gentle bends, and what is ca
 			const vec3 at(-11 + 0.09f * static_cast<float>(i), 0, i - 3.3f);
 			const float ground = game.PlacedOf(gentle).PlaceAt(at)->y;
 			fast.push_back(game.MakeBody("Fast", at + vec3(0, ground + 0.26f, 0), {.Size = vec3(0.5f), .Friction = 0},
-				{.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+				{.Damping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 		}
 		for (int i = 0; i < 40; i++)
 		{
@@ -310,7 +310,7 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
 										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
 		fast.push_back(MakeBody("Fast", {-before, 0.25f - sunk, i * 2 - 11}, collider,
-			{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+			{.Damping = 0, .AngularDamping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 20; i++)
 	{
@@ -342,7 +342,7 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 		const vec3 start = at + vec3(0, across.PlacedOf(one).PlaceAt(at)->y + 0.3f, 0);
 		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
 										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
-		const Body body{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}};
+		const Body body{.Damping = 0, .AngularDamping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}};
 		pairs.emplace_back(
 			across.MakeBody("Fast", start, collider, body), within.MakeBody("Fast", start, collider, body));
 	}
@@ -369,7 +369,8 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 			stopped.push_back(steps.MakeBody("Fast",
 				{static_cast<float>(far) - 4 - 0.07f * static_cast<float>(i), 0.25f + 0.33f * static_cast<float>(i),
 					far * 3 - 28 + i * 4},
-				{.Size = vec3(0.5f), .Friction = 0}, {.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+				{.Size = vec3(0.5f), .Friction = 0},
+				{.Damping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 30; i++)
 	{
@@ -395,7 +396,7 @@ TEST_CASE_FIXTURE(Grounded, "What is fast and sunk in a little is not thrown up 
 				   : Collider{.Shape = ColliderShape::Capsule, .Radius = 0.25f, .Height = 1, .Friction = 0};
 		const float up = i < 32 ? 0.25f : 0.5f;
 		fast.push_back(MakeBody("Fast", {-before - (i / 16 % 2 == 0 ? 0.0f : 0.5f), up - sunk, i * 2 - 48}, collider,
-			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+			{.Damping = 0, .CanTurn = false, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 6; i++)
 	{
@@ -429,7 +430,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 					{static_cast<float>(far) - 1.6f - 0.07f * static_cast<float>(i),
 						0.25f - 0.004f * static_cast<float>(i), far * 3 - 28 + i * 4},
 					{.Size = vec3(0.5f), .Friction = 0},
-					{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+					{.Damping = 0, .CanTurn = false, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 		}
 		for (int i = 0; i < 30; i++)
 		{
@@ -461,7 +462,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 		crates.push_back(ridge.MakeBody("Crate",
 			{-0.78f - 0.015f * static_cast<float>(i % 20), i < 20 ? 0.088f : 0.082f, static_cast<float>(i) * 0.7f - 14},
 			{.Size = vec3(0.2f), .Friction = 0},
-			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {40, 0, 0}}));
+			{.Damping = 0, .CanTurn = false, .ContinuousCollision = true, .Velocity = {40, 0, 0}}));
 	for (int i = 0; i < 4; i++)
 	{
 		ridge.Step();
@@ -479,7 +480,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 	for (int i = 0; i < 12; i++)
 		falling.push_back(MakeBody("Falling", {0, 1.5f + 0.1f * static_cast<float>(i), i * 3 - 16},
 			i % 2 == 0 ? Collider{.Size = vec3(0.5f)} : Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f},
-			{.IsFast = true, .Velocity = {i < 6 ? 0 : 10, -20, 0}}));
+			{.ContinuousCollision = true, .Velocity = {i < 6 ? 0 : 10, -20, 0}}));
 	for (int i = 0; i < 60; i++)
 	{
 		Step();

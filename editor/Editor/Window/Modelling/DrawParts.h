@@ -162,7 +162,7 @@ protected:
 
 	Modelling::MakeOptions Making() const
 	{
-		return {.Faces = this->m_Now.Look.Faces, .UvMetres = this->m_Now.Look.UvMetres};
+		return {.Faces = this->m_Now.Look.Faces, .UvMeters = this->m_Now.Look.UvMeters};
 	}
 	// What would be accepted, or why there is none.
 	void SetMesh(Result<Modelling::Made> made, const Sheet& on, const char* name, std::optional<dvec3> middle = {})

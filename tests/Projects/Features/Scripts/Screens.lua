@@ -44,7 +44,7 @@ function Screens:Look()
 end
 
 function Screens:Change()
-	self.Health.Picture.Part = 0.4
+	self.Health.Picture.FillAmount = 0.4
 	for i = 1, 3 do
 		self.Words.Label.Text = i .. " of 3"
 		Wait(0.1)

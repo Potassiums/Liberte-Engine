@@ -376,7 +376,7 @@ TEST_CASE("How long 100,000 sprites take" * doctest::skip())
 		AnyValue values = stage.Assets.ReadValues(sheets.back()).Take();
 		TextureSettings& settings = *static_cast<TextureSettings*>(values.Data());
 		settings.Filter = TextureFilter::Pixelated;
-		settings.Sheet = {.PixelsPerMetre = 16, .CellSize = {16, 16}};
+		settings.Sheet = {.PixelsPerMeter = 16, .CellSize = {16, 16}};
 		REQUIRE(stage.Assets.WriteValues(sheets.back(), values).IsOk());
 	}
 	const Entity ground = stage.Put("Ground", vec3(-500, -500, 0));

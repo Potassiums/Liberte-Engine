@@ -12,9 +12,9 @@ constexpr FieldOptions s_Tint = {
 	.Note = "Linear, with the opacity last. Multiplied by the texture", .Min = 0, .IsColor = true};
 constexpr FieldOptions s_Color = {.Note = "Linear, with the opacity last", .Min = 0, .IsColor = true};
 
-FieldOptions TintWhile(std::string_view note)
+FieldOptions TintWhile(std::string_view note, std::string_view formerName = {})
 {
-	return {.Note = note, .Min = 0, .IsColor = true};
+	return {.Note = note, .Min = 0, .IsColor = true, .FormerName = formerName};
 }
 
 } // namespace
@@ -47,8 +47,8 @@ BoxAnchor AnchorOf(const AnchorSides& sides)
 void Describe(EnumBuilder<CanvasOpening>& type)
 {
 	type.Name("CanvasOpening");
-	type.Value("InItsPlace", CanvasOpening::InItsPlace, "The Canvas with the link is hidden meanwhile");
-	type.Value("OnTop", CanvasOpening::OnTop, "The Canvas with the link stays visible behind it");
+	type.Value("Replace", CanvasOpening::Replace, "The Canvas with the link is hidden meanwhile", "InItsPlace");
+	type.Value("Overlay", CanvasOpening::Overlay, "The Canvas with the link stays visible behind it", "OnTop");
 }
 
 void Describe(StructBuilder<CanvasLink>& type)
@@ -112,7 +112,8 @@ void Describe(StructBuilder<Canvas>& type)
 			.Min = 0,
 			.IsColor = true});
 	type.Field("Purpose", &Canvas::Purpose,
-		{.Note = "What it is used for. Interface.Use sets it together with the usual IsShown, IsMenu and Layer"});
+		{.Note =
+				"What it is used for. Interface.SetPurpose sets it together with the usual IsShown, IsMenu and Layer"});
 	type.Field("HasWholeSteps", &Canvas::HasWholeSteps,
 		{.Note = "For pixel art: a unit is always a whole number of pixels. This can leave more space at the sides"});
 	type.Field("Layer", &Canvas::Layer,
@@ -294,11 +295,13 @@ void Describe(StructBuilder<Picture>& type)
 		{.Note = "The blur of an inner shadow along its edge, as if it were sunk in. 0: no inner shadow", .Min = 0});
 	type.Field("InnerShadowOffset", &Picture::InnerShadowOffset, {.Note = "To the right and down"});
 	type.Field("InnerShadowColor", &Picture::InnerShadowColor, s_Color);
-	type.Field("Part", &Picture::Part,
+	type.Field("FillAmount", &Picture::FillAmount,
 		{.Note = "The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars",
 			.Min = 0,
-			.Max = 1});
-	type.Field("PartFrom", &Picture::PartFrom, {.Note = "The side where the visible part starts"});
+			.Max = 1,
+			.FormerName = "Part"});
+	type.Field("FillOrigin", &Picture::FillOrigin,
+		{.Note = "The side where the visible part starts", .FormerName = "PartFrom"});
 }
 
 void Describe(EnumBuilder<TextAlign>& type)
@@ -344,17 +347,20 @@ void Describe(StructBuilder<Button>& type)
 		"Scripts on it and on the entities above it receive OnClick. It has no look of its own: that comes from its "
 		"Picture and its contents, such as a Label, which are multiplied by the colors here");
 	type.Field("IsEnabled", &Button::IsEnabled);
-	type.Field("IsFirst", &Button::IsFirst,
+	type.Field("SelectedFirst", &Button::SelectedFirst,
 		{.Note = "In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad. If "
-				 "there is none, the first button is used"});
-	type.Field("ChosenColor", &Button::ChosenColor,
-		TintWhile("While the mouse is over it, or it is selected with the keyboard. Values above 1 make it brighter"));
+				 "there is none, the first button is used",
+			.FormerName = "IsFirst"});
+	type.Field("HighlightedColor", &Button::HighlightedColor,
+		TintWhile("While the mouse is over it, or it is selected with the keyboard. Values above 1 make it brighter",
+			"ChosenColor"));
 	type.Field("PressedColor", &Button::PressedColor, TintWhile("While it is held down"));
 	type.Field("DisabledColor", &Button::DisabledColor, TintWhile("While it is not enabled"));
-	type.Field("ChosenScale", &Button::ChosenScale, {.Note = "Its scale while it is selected", .Min = 0, .Max = 10});
+	type.Field("HighlightedScale", &Button::HighlightedScale,
+		{.Note = "Its scale while it is selected", .Min = 0, .Max = 10, .FormerName = "ChosenScale"});
 	type.Field("PressedScale", &Button::PressedScale, {.Note = "Its scale while it is held down", .Min = 0, .Max = 10});
-	type.Field("ChosenFrame", &Button::ChosenFrame,
-		{.Note = "Another frame of its Picture for this state. -1: the same", .Min = -1});
+	type.Field("HighlightedFrame", &Button::HighlightedFrame,
+		{.Note = "Another frame of its Picture for this state. -1: the same", .Min = -1, .FormerName = "ChosenFrame"});
 	type.Field("PressedFrame", &Button::PressedFrame, {.Min = -1});
 	type.Field("DisabledFrame", &Button::DisabledFrame, {.Min = -1});
 	type.Field("FadeSeconds", &Button::FadeSeconds,

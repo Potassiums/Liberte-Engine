@@ -1026,7 +1026,7 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 			"grass everywhere, then rock with SlopeFrom 30, then sand with HeightTo a little above the water."},
 		run(Fill));
 	commands.AddEdit<LevelArguments>(
-		{"Terrain.Level", "Flatten whole terrain", "Makes the whole terrain flat. Painted layers are kept."},
+		{"Terrain.Flatten", "Flatten whole terrain", "Makes the whole terrain flat. Painted layers are kept."},
 		run(LevelGround));
 	commands.AddEdit<SmoothArguments>(
 		{"Terrain.Smooth", "Smooth whole terrain",
@@ -1062,7 +1062,7 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 			"Heights row by row, null outside the terrain. While the game is running, its terrain is read."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 	commands.AddEdit<MakeOwnArguments>(
-		{"Terrain.MakeOwn", "Make terrain file unique",
+		{"Terrain.MakeUnique", "Make terrain file unique",
 			"Copies the ground of a terrain to a new file and uses that from now on. For a duplicated terrain that is "
 			"meant to become different: until then both use the same file and change together."},
 		run(MakeOwn));

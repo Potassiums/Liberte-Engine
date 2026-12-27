@@ -325,13 +325,13 @@ TEST_CASE_FIXTURE(TerrainFixture, "What a brush cannot do is said before anythin
 	CHECK_EQ(Refusal("Terrain.FillLayer", R"({"Entity": $1, "Layer": 1, "HeightFrom": 4, "HeightTo": 3})", {entity}),
 		"HeightFrom is 4 and HeightTo 3: there is nothing between them");
 
-	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1})", {empty}),
+	CHECK_EQ(Refusal("Terrain.Flatten", R"({"Entity": $1})", {empty}),
 		"\"Empty\" has no Terrain. Terrain.Create creates an entity with one");
 	Do("Component.Add", R"({"Entities": [$1], "Component": "Terrain"})", {empty});
-	CHECK(
-		Refusal("Terrain.Level", R"({"Entity": $1})", {empty}).starts_with("the Terrain of \"Empty\" has no Ground."));
+	CHECK(Refusal("Terrain.Flatten", R"({"Entity": $1})", {empty})
+			.starts_with("the Terrain of \"Empty\" has no Ground."));
 	Put(entity, {.Scale = {1, 0, 1}});
-	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1})", {entity}), "\"Terrain\" has a scale of 0");
+	CHECK_EQ(Refusal("Terrain.Flatten", R"({"Entity": $1})", {entity}), "\"Terrain\" has a scale of 0");
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "What would take too long is refused, but a line can have many points")
@@ -361,7 +361,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain that stands like a wall cannot be b
 	Put(entity, {.Rotation = FromEulerDegrees({90, 0, 0})});
 	const std::string said = "\"Terrain\" is rotated to be vertical, so its ground cannot be set to a height in the "
 							 "world. Rotate it so that it is horizontal";
-	CHECK_EQ(Refusal("Terrain.Level", R"({"Entity": $1, "Height": 3})", {entity}), said);
+	CHECK_EQ(Refusal("Terrain.Flatten", R"({"Entity": $1, "Height": 3})", {entity}), said);
 	CHECK_EQ(Refusal("Terrain.Import", R"({"Entity": $1, "File": "Hills.png"})", {entity}), said);
 	CHECK_EQ(Refusal("Terrain.SetHeights",
 				 R"({"Entity": $1, "From": [-9, 0, -9], "To": [9, 0, 9], "Columns": 1, "Heights": [5]})", {entity}),
@@ -409,7 +409,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "A file that is write-protected is not changed
 	const std::string said =
 		Refusal("Terrain.Sculpt", R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]]})", {entity});
 	CHECK_EQ(said, "Terrains/Terrain.terrain: is write-protected, so the terrain cannot be edited");
-	const Json own = Do("Terrain.MakeOwn", R"({"Entity": $1})", {entity});
+	const Json own = Do("Terrain.MakeUnique", R"({"Entity": $1})", {entity});
 	CHECK_EQ(own.Find("Path")->AsString(), "Terrains/Terrain 2.terrain");
 	Do("Terrain.Sculpt", R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]]})", {entity});
 	CHECK_EQ(HeightAt(entity, 0, 0), doctest::Approx(1));
@@ -422,19 +422,19 @@ TEST_CASE_FIXTURE(TerrainFixture, "Copies of a terrain change together until one
 	const std::string first = MakeTerrain(R"(, "Path": "Land/Hills.terrain")");
 	const std::string second =
 		Do("Entity.Duplicate", R"({"Entities": [$1]})", {first}).Find("Entities")->AsArray()[0].AsString();
-	Do("Terrain.Level", R"({"Entity": $1, "Height": 4})", {second});
+	Do("Terrain.Flatten", R"({"Entity": $1, "Height": 4})", {second});
 	CHECK_EQ(HeightAt(first, 0, 0), 4);
-	const Json own = Do("Terrain.MakeOwn", R"({"Entity": $1})", {second});
+	const Json own = Do("Terrain.MakeUnique", R"({"Entity": $1})", {second});
 	CHECK_EQ(own.Find("Path")->AsString(), "Land/Hills 2.terrain");
 	CHECK_EQ(LastStep(), "Make terrain file unique");
 	CHECK_EQ(HeightAt(second, 0, 0), 4);
-	Do("Terrain.Level", R"({"Entity": $1, "Height": 9})", {second});
+	Do("Terrain.Flatten", R"({"Entity": $1, "Height": 9})", {second});
 	CHECK_EQ(HeightAt(second, 0, 0), 9);
 	CHECK_EQ(HeightAt(first, 0, 0), 4);
 	Run("Edit.Undo");
 	Run("Edit.Undo");
 	CHECK_EQ(Get<Terrain>(second).Ground, Get<Terrain>(first).Ground);
-	CHECK_EQ(Do("Terrain.MakeOwn", R"({"Entity": $1, "Path": "Mine.terrain"})", {second}).Find("Path")->AsString(),
+	CHECK_EQ(Do("Terrain.MakeUnique", R"({"Entity": $1, "Path": "Mine.terrain"})", {second}).Find("Path")->AsString(),
 		"Mine.terrain");
 }
 
@@ -528,7 +528,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "All of a terrain is generated, smoothed and l
 	CHECK_EQ(LastStep(), "Smooth whole terrain");
 	read = Do("Terrain.Read", R"({"Entity": $1})", {entity});
 	CHECK_LT(read.Find("Highest")->AsReal(), 49.9);
-	Do("Terrain.Level", R"({"Entity": $1, "Height": 12})", {entity});
+	Do("Terrain.Flatten", R"({"Entity": $1, "Height": 12})", {entity});
 	CHECK_EQ(LastStep(), "Flatten whole terrain");
 	CHECK_EQ(HeightAt(entity, 17, 3), 12);
 	Run("Edit.Undo");
@@ -749,7 +749,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 TEST_CASE_FIXTURE(TerrainFixture, "Things are put on the ground, and turned with it if asked for")
 {
 	const std::string entity = MakeTerrain();
-	Do("Terrain.Level", R"({"Entity": $1, "Height": 5})", {entity});
+	Do("Terrain.Flatten", R"({"Entity": $1, "Height": 5})", {entity});
 	const std::string high = Create("High"), low = Create("Low"), child = Create("Child", low);
 	Put(high, {.Position = {10, 50, 3}, .Rotation = FromEulerDegrees({0, 30, 0})});
 	Put(low, {.Position = {-7, -90, 2}, .Rotation = FromEulerDegrees({0, 90, 0}), .Scale = {2, 2, 2}});

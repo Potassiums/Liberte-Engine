@@ -43,7 +43,7 @@ void Describe(EnumBuilder<InterfacePart>& type)
 	type.Value("Button", InterfacePart::Button, "A clickable area with a text");
 	type.Value("Bar", InterfacePart::Bar,
 		"For health or loading: a dark background with an item called Fill. Scripts set how much of it is visible: "
-		"bar:Find(\"Fill\").Picture.Part = 0.5");
+		"bar:Find(\"Fill\").Picture.FillAmount = 0.5");
 	type.Value("Row", InterfacePart::Row, "Arranges its items side by side");
 	type.Value("Column", InterfacePart::Column, "Arranges its items from top to bottom");
 	type.Value("Folder", InterfacePart::Folder,
@@ -56,7 +56,7 @@ struct CreateArguments
 	EntityId Parent;
 	int Index = -1;
 	std::string Name;
-	Json Low;
+	Json TopLeft;
 	Json Size;
 	Json Anchor;
 	std::string Text;
@@ -73,7 +73,7 @@ void Describe(StructBuilder<CreateArguments>& type)
 		{.Note = "Its place among its siblings, from 0. Later ones are drawn over earlier ones. -1: at the end",
 			.Min = -1});
 	type.Field("Name", &CreateArguments::Name, {.Note = "Empty: a free name like \"Button 2\""});
-	type.Field("Low", &CreateArguments::Low,
+	type.Field("TopLeft", &CreateArguments::TopLeft,
 		{.Note = "[x, y] of its top left corner in its parent, in units of the Canvas. Null: centered. Ignored in a "
 				 "Stack. For a Canvas: its position on the Interface page. Null: beside the others"});
 	type.Field("Size", &CreateArguments::Size,
@@ -89,13 +89,13 @@ void Describe(StructBuilder<CreateArguments>& type)
 struct BoxPlacement
 {
 	EntityId Entity;
-	Json Low, Size;
+	Json TopLeft, Size;
 };
 void Describe(StructBuilder<BoxPlacement>& type)
 {
 	type.Name("BoxPlacement");
 	type.Field("Entity", &BoxPlacement::Entity, {.IsRequired = true});
-	type.Field("Low", &BoxPlacement::Low,
+	type.Field("TopLeft", &BoxPlacement::TopLeft,
 		{.Note = "[x, y] of its top left corner before rotation. For a Canvas: on the Interface page"});
 	type.Field("Size", &BoxPlacement::Size, {.Note = "[width, height]. For a Canvas: its own Size"});
 }
@@ -112,7 +112,7 @@ void Describe(StructBuilder<PlaceArguments>& type)
 		{.Note = "The items with their new values; everything that is left out or null stays as it is",
 			.IsRequired = true});
 	type.Field("OnCanvas", &PlaceArguments::OnCanvas,
-		{.Note = "True: Low is relative to the corner of the Canvas. False: to that of the parent Box"});
+		{.Note = "True: TopLeft is relative to the corner of the Canvas. False: to that of the parent Box"});
 }
 
 struct AnchorArguments
@@ -198,7 +198,7 @@ void Describe(StructBuilder<LinkArguments>& type)
 		{.Note = "The item on From that opens it when it is clicked. It gets a Button if it has none. Null: unchanged, "
 				 "and in a new link none yet"});
 	type.Field("Opens", &LinkArguments::Opens,
-		{.Note = "InItsPlace (From is hidden meanwhile; the default for a new link) or OnTop. Null: unchanged"});
+		{.Note = "Replace (From is hidden meanwhile; the default for a new link) or Overlay. Null: unchanged"});
 	type.Field("Index", &LinkArguments::Index,
 		{.Note = "The index of the link to change in the Links of From, from 0. -1: a new link", .Min = -1});
 }
@@ -392,7 +392,7 @@ public:
 			const float edge = Units(4);
 			m_Edit.SetComponent(
 				*fill, Box{.Anchor = BoxAnchor::Everything, .Left = edge, .Top = edge, .Right = edge, .Bottom = edge});
-			m_Edit.SetComponent(*fill, Picture{.Color = Rgb(0xc0392b), .Radius = Units(12), .Part = 0.75f});
+			m_Edit.SetComponent(*fill, Picture{.Color = Rgb(0xc0392b), .Radius = Units(12), .FillAmount = 0.75f});
 			break;
 		}
 		case InterfacePart::Row:
@@ -481,9 +481,9 @@ Result<Json> CreateOnPaper(EditContext& edit, const CreateArguments& arguments, 
 		canvas.Size = *size;
 	}
 	canvas.Place = FreeSpot(world, canvas.Size, folder);
-	if (!arguments.Low.IsNull())
+	if (!arguments.TopLeft.IsNull())
 	{
-		const Result<vec2> low = ReadCanvasPlace(arguments.Low, "Interface.Create.Low");
+		const Result<vec2> low = ReadCanvasPlace(arguments.TopLeft, "Interface.Create.TopLeft");
 		if (!low)
 			return low.GetError();
 		canvas.Place = *low;
@@ -554,9 +554,9 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 	edit.SetComponent(*entity, box);
 	const vec2 size = InterfaceMap(world, TextsOf(edit)).Find(*entity)->Size; // Of a text it is known only now.
 	vec2 low = glm::floor((room.Size - size) / 2.0f);
-	if (!arguments.Low.IsNull())
+	if (!arguments.TopLeft.IsNull())
 	{
-		const Result<vec2> read = ReadPair(arguments.Low, "Interface.Create.Low");
+		const Result<vec2> read = ReadPair(arguments.TopLeft, "Interface.Create.TopLeft");
 		if (!read)
 			return read.GetError();
 		low = *read;
@@ -580,9 +580,9 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 Result<void> PlaceCanvas(EditContext& edit, Entity entity, const BoxPlacement& placement)
 {
 	Canvas canvas = *edit.Scene().TryGet<Canvas>(entity);
-	if (!placement.Low.IsNull())
+	if (!placement.TopLeft.IsNull())
 	{
-		const Result<vec2> low = ReadCanvasPlace(placement.Low, "Interface.Place.Entities.Low");
+		const Result<vec2> low = ReadCanvasPlace(placement.TopLeft, "Interface.Place.Entities.TopLeft");
 		if (!low)
 			return low.GetError();
 		canvas.Place = *low;
@@ -656,9 +656,9 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments)
 											   : BoxFit::Nothing;
 			size = *read;
 		}
-		if (!placement->Low.IsNull())
+		if (!placement->TopLeft.IsNull())
 		{
-			const Result<vec2> read = ReadPair(placement->Low, "Interface.Place.Entities.Low");
+			const Result<vec2> read = ReadPair(placement->TopLeft, "Interface.Place.Entities.TopLeft");
 			if (!read)
 				return read.GetError();
 			if (room.IsStack)
@@ -899,7 +899,7 @@ Result<Json> Wrap(EditContext& edit, const WrapArguments& arguments, bool isInPr
 	CreateArguments create{
 		.Kind = arguments.Kind, .Parent = world.IdOf(parent), .Index = static_cast<int>(index), .Name = arguments.Name};
 	const float edge = arguments.Kind == InterfacePart::Panel ? UnitsOn(canvas, 24) : 0.0f;
-	create.Low = ToJson(around.Low - edge);
+	create.TopLeft = ToJson(around.Low - edge);
 	create.Size = ToJson(around.Size + edge * 2);
 	const Result<Json> made = Create(edit, create, false);
 	if (!made)
@@ -1139,7 +1139,7 @@ Result<Json> Read(Session& session, const ReadArguments& arguments)
 					{"In", box.Parent < 0
 							   ? Json()
 							   : Json(world.IdOf(layout.Boxes[static_cast<size_t>(box.Parent)].Source).ToText())},
-					{"Low", ToJson(box.Low)}, {"Size", ToJson(box.Size)}, {"Pixels", RectangleOf(box)}});
+					{"TopLeft", ToJson(box.Low)}, {"Size", ToJson(box.Size)}, {"Pixels", RectangleOf(box)}});
 			if (!box.IsShown)
 				one.Set("IsShown", false);
 			if (box.Text)
@@ -1212,7 +1212,7 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 										  "the other Canvas is shown when the game starts is set by its own IsShown."},
 		Unlink);
 	commands.AddEdit<UseArguments>(
-		{"Interface.Use", "Set Canvas purpose",
+		{"Interface.SetPurpose", "Set Canvas purpose",
 			"Sets the purpose of Canvases, and gives them the usual IsShown, IsMenu and Layer for it. A StartScreen, a "
 			"MainMenu and a HeadsUpDisplay are shown when the game starts; the others wait for a link "
 			"(Interface.Link), for a script or, in the case of a PauseMenu, for Esc. If there is a StartScreen, no "
@@ -1223,7 +1223,8 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 	commands.AddQuery<ReadArguments>(
 		{"Interface.Read", "Read interface",
 			"Returns where all items of the interface are, in the order in which they are drawn: in the scene, or in "
-			"the game while it is running. Low and Size are in units and relative to the parent, In, before rotation; "
+			"the game while it is running. TopLeft and Size are in units and relative to the parent, In, before "
+			"rotation; "
 			"Pixels is [left, top, width, height] on the screen. TextIsLarger is the space that a text needs if it "
 			"does not fit into its Box."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });

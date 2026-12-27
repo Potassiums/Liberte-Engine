@@ -149,7 +149,7 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
 | `Interface.Create` | A Canvas, Folder, Panel, Picture, Text, Button, Bar, Row, Column or Box with everything it needs. Without a `Parent` it goes on the existing Canvas, or on a new one |
 | `Interface.Read` | What is where on a display of any size, in pixels: the way to check a layout without a picture |
 | `Interface.Place` | Sets where Boxes are and how large, whatever they are anchored to. For a Canvas: where it is on the paper |
-| `Interface.Use` | Sets what a Canvas is for, with all that the table above says about it. The answer has the result for each Canvas |
+| `Interface.SetPurpose` | Sets what a Canvas is for, with all that the table above says about it. The answer has the result for each Canvas |
 | `Interface.Link`, `.Unlink` | Which Canvas opens, by what, and how: a new link, a changed one, or a removed one |
 | `Interface.Anchor`, `.Align`, `.Wrap` | As on the page. `Wrap` with the kind `Folder` puts Canvases into a folder |
 | `Play.Click` | Clicks a button of the running game, or says why that is not possible |

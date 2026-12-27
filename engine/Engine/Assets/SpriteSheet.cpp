@@ -102,8 +102,8 @@ void Describe(StructBuilder<TileShape>& type)
 void Describe(StructBuilder<SpriteSheet>& type)
 {
 	type.Name("SpriteSheet");
-	type.Field("PixelsPerMetre", &SpriteSheet::PixelsPerMetre,
-		{.Note = "The size of its frames in a scene", .Min = 0.001, .Max = 100000});
+	type.Field("PixelsPerMeter", &SpriteSheet::PixelsPerMeter,
+		{.Note = "The size of its frames in a scene", .Min = 0.001, .Max = 100000, .FormerName = "PixelsPerMetre"});
 	type.Field("CellSize", &SpriteSheet::CellSize,
 		{.Note = "Slices the image into cells of this size, numbered from 0, row by row from the top left. 0, 0: the "
 				 "whole image is a single frame",
@@ -117,7 +117,7 @@ void Describe(StructBuilder<SpriteSheet>& type)
 	type.Field("Pivot", &SpriteSheet::Pivot, {.Note = s_PivotNote});
 	type.Field("Border", &SpriteSheet::Border, {.Note = s_BorderNote, .Unit = "pixels", .Min = 0});
 	type.Field("Frames", &SpriteSheet::Frames,
-		{.Note = "Used instead of cells, for sheets with images of different sizes. Sheet.Cut finds them"});
+		{.Note = "Used instead of cells, for sheets with images of different sizes. Sheet.Slice finds them"});
 	type.Field("Clips", &SpriteSheet::Clips, {.Note = "Animations made of frames"});
 	type.Field("TileShapes", &SpriteSheet::TileShapes,
 		{.Note = "The solid area of tiles that do not fill the whole cell, for slopes, half blocks and grass. Used by "

@@ -93,8 +93,9 @@ void Describe(StructBuilder<GraphState>& type)
 	type.Field("Machine", &GraphState::Machine, {.Note = "The StateMachine that it belongs to", .IsRequired = true});
 	type.Field("Name", &GraphState::Name, {.Note = "Unique in the machine", .IsRequired = true});
 	type.Field("Position", &GraphState::Position, {.Note = "The top left corner on the canvas, Y down"});
-	type.Field("StartsAgain", &GraphState::StartsAgain,
-		{.Note = "Its clips restart whenever the state is entered. Otherwise they continue where they stopped"});
+	type.Field("RestartOnEnter", &GraphState::RestartOnEnter,
+		{.Note = "Its clips restart whenever the state is entered. Otherwise they continue where they stopped",
+			.FormerName = "StartsAgain"});
 }
 
 void Describe(EnumBuilder<TransitionWait>& type)

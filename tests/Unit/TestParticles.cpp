@@ -296,12 +296,12 @@ TEST_CASE("a source goes when it is over, if it should")
 {
 	ParticleWorld world;
 	ParticleEffect effect{.Emitters = {{.Name = "A", .Duration = 0.2f, .Loops = false}}};
-	world.Put(effect, {.RemovesEntity = true});
+	world.Put(effect, {.DestroyWhenFinished = true});
 	const Entity over = world.At;
-	world.Put(effect, {.IsPlaying = false, .RemovesEntity = true});
+	world.Put(effect, {.IsPlaying = false, .DestroyWhenFinished = true});
 	const Entity waiting = world.At;
 	effect.Emitters[0].Loops = true;
-	world.Put(effect, {.Speed = 10, .RemovesEntity = true});
+	world.Put(effect, {.Speed = 10, .DestroyWhenFinished = true});
 	const Entity endless = world.At;
 	world.Step(60);
 	CHECK(world.Content->IsAlive(over)); // Its last particles live for a second.

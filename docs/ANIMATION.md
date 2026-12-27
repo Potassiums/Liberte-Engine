@@ -129,7 +129,7 @@ A pose goes from node to node until it reaches the **Output**. Numbers go along 
   not a number, such as 1 / 0, becomes 0.
 - **Clips in a blend** run through their cycles together, as the mixed clips of a motion do. `Phase` set to `Free` lets each run
   on its own.
-- A clip restarts when it comes in after it was not visible. A state with `StartsAgain` off resumes where it was left.
+- A clip restarts when it comes in after it was not visible. A state with `RestartOnEnter` off resumes where it was left.
 - **Events** are reported by what the character does now: by the newest state and the clip with the most weight in a blend.
   `Motion` of the event is the name of the state.
 - Which pose comes next at random follows from the Animator's `Start` alone: the same game goes the same way, and a crowd whose

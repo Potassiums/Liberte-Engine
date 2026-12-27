@@ -28,7 +28,7 @@ constexpr TerrainActionText s_Texts[s_TerrainActionCount] = {
 		"Fill with a layer", "Fill", "Terrain.FillLayer", "Fill with a layer", false},
 	{"Smooth All...", Icon::Smooth, "", "Smooth the whole terrain", "Smooth", "Terrain.Smooth", "Smooth terrain",
 		false},
-	{"Flatten All...", Icon::Flatten, "", "Flatten the whole terrain", "Flatten", "Terrain.Level", "Flatten terrain",
+	{"Flatten All...", Icon::Flatten, "", "Flatten the whole terrain", "Flatten", "Terrain.Flatten", "Flatten terrain",
 		false},
 };
 

@@ -63,7 +63,8 @@ void Describe(StructBuilder<OutwardModule>& type)
 void Describe(StructBuilder<InheritModule>& type)
 {
 	type.Name("InheritModule");
-	type.Field("Share", &InheritModule::Share, {.Note = "The share of the source's own velocity: 1 for all of it"});
+	type.Field("Amount", &InheritModule::Amount,
+		{.Note = "The share of the source's own velocity: 1 for all of it", .FormerName = "Share"});
 }
 
 void Describe(StructBuilder<SizeModule>& type)
@@ -121,7 +122,8 @@ void Describe(StructBuilder<NoiseModule>& type)
 {
 	type.Name("NoiseModule");
 	type.Field("Strength", &NoiseModule::Strength, {.Unit = "m/s\xC2\xB2"});
-	type.Field("Swirls", &NoiseModule::Swirls, {.Note = "The size of the swirls", .Unit = "m", .Min = 0.01});
+	type.Field("SwirlSize", &NoiseModule::SwirlSize,
+		{.Note = "The size of the swirls", .Unit = "m", .Min = 0.01, .FormerName = "Swirls"});
 	type.Field("Speed", &NoiseModule::Speed, {.Note = "How quickly the swirls change", .Min = 0});
 }
 
@@ -143,8 +145,11 @@ void Describe(StructBuilder<AttractModule>& type)
 		{.Note = "The maximum distance at which it works, getting weaker toward it. 0: the same strength everywhere",
 			.Unit = "m",
 			.Min = 0});
-	type.Field("EndsWithin", &AttractModule::EndsWithin,
-		{.Note = "Particles that come this close to the center are removed. 0: none", .Unit = "m", .Min = 0});
+	type.Field("KillRadius", &AttractModule::KillRadius,
+		{.Note = "Particles that come this close to the center are removed. 0: none",
+			.Unit = "m",
+			.Min = 0,
+			.FormerName = "EndsWithin"});
 }
 
 void Describe(StructBuilder<SpeedLimitModule>& type)
@@ -166,8 +171,8 @@ void Describe(StructBuilder<FramesModule>& type)
 	type.Field("First", &FramesModule::First, {.Note = "Added to the Frame that was set at the start", .Min = 0});
 	type.Field("Count", &FramesModule::Count, {.Note = "The number of frames. 0: all after the first", .Min = 0});
 	type.Field("OverLife", &FramesModule::OverLife, {.Note = "Follows its lifetime instead of a frame rate"});
-	type.Field(
-		"Rounds", &FramesModule::Rounds, {.Note = "During its lifetime", .Min = 0, .GoesWith = "OverLife: true"});
+	type.Field("Loops", &FramesModule::Loops,
+		{.Note = "During its lifetime", .Min = 0, .GoesWith = "OverLife: true", .FormerName = "Rounds"});
 	type.Field("FramesPerSecond", &FramesModule::FramesPerSecond, {.Min = 0, .GoesWith = "OverLife: false"});
 }
 
@@ -190,21 +195,21 @@ void Describe(EnumBuilder<ParticleImpact>& type)
 void Describe(StructBuilder<CollideModule>& type)
 {
 	type.Name("CollideModule");
-	type.Field("With", &CollideModule::With);
-	type.Field("Height", &CollideModule::Height, {.Unit = "m", .GoesWith = "With: Ground"});
+	type.Field("CollideWith", &CollideModule::CollideWith, {.FormerName = "With"});
+	type.Field("Height", &CollideModule::Height, {.Unit = "m", .GoesWith = "CollideWith: Ground"});
 	type.Field("Thickness", &CollideModule::Thickness,
 		{.Note = "The assumed thickness of visible surfaces. Particles further behind them pass",
 			.Unit = "m",
 			.Min = 0.01,
-			.GoesWith = "With: Scene"});
-	type.Field("Then", &CollideModule::Then);
+			.GoesWith = "CollideWith: Scene"});
+	type.Field("OnCollision", &CollideModule::OnCollision, {.FormerName = "Then"});
 	type.Field("Bounce", &CollideModule::Bounce,
-		{.Note = "How much of its speed is kept", .Min = 0, .GoesWith = "Then: Bounce"});
+		{.Note = "How much of its speed is kept", .Min = 0, .GoesWith = "OnCollision: Bounce"});
 	type.Field("Friction", &CollideModule::Friction,
 		{.Note = "The share of its speed along the surface that is lost with each contact",
 			.Min = 0,
 			.Max = 1,
-			.GoesWith = "Then: Bounce"});
+			.GoesWith = "OnCollision: Bounce"});
 	type.Field("Radius", &CollideModule::Radius,
 		{.Note = "The radius of the particle for collisions, relative to its size", .Min = 0});
 }
@@ -279,7 +284,7 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 			[](const OutwardModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Speed); }),
 		Info<InheritModule>(K::Inherit, "Inherit Velocity", "Velocity",
 			"Adds the velocity of a moving source to the particles", true, false,
-			[](const InheritModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Share); }),
+			[](const InheritModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Amount); }),
 		Info<SizeModule>(K::Size, "Size", "Look", "The size of the particles, or in Update how it changes", true, true,
 			[](const SizeModule& v, Out& out, In& in) { out.Inputs[0] = in.Pack(v.Size); }),
 		Info<ColorModule>(K::Color, "Color", "Look",
@@ -304,7 +309,7 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 			true,
 			[](const NoiseModule& v, Out& out, In& in)
 			{
-				out.P0 = vec4(1 / std::max(v.Swirls, 0.01f), v.Speed, 0, 0);
+				out.P0 = vec4(1 / std::max(v.SwirlSize, 0.01f), v.Speed, 0, 0);
 				out.Inputs[0] = in.Pack(v.Strength);
 			}),
 		Info<VortexModule>(K::Vortex, "Vortex", "Forces", "Moves the particles around an axis", false, true,
@@ -318,7 +323,7 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 		Info<AttractModule>(K::Attract, "Attraction", "Forces", "Pulls the particles toward a point", false, true,
 			[](const AttractModule& v, Out& out, In& in)
 			{
-				out.P0 = vec4(v.Radius, v.EndsWithin, 0, 0);
+				out.P0 = vec4(v.Radius, v.KillRadius, 0, 0);
 				out.P1 = vec4(v.Center, 0);
 				out.Inputs[0] = in.Pack(v.Strength);
 			}),
@@ -336,7 +341,7 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 			[](const FramesModule& v, Out& out, In&)
 			{
 				out.P0 = vec4(static_cast<float>(v.First), static_cast<float>(v.Count),
-					v.OverLife ? v.Rounds : v.FramesPerSecond, FromBool(v.OverLife));
+					v.OverLife ? v.Loops : v.FramesPerSecond, FromBool(v.OverLife));
 			}),
 		Info<CollideModule>(K::Collide, "Collision", "Forces",
 			"With surfaces that the camera sees, or with the ground. Always executed last, whatever its place in the "
@@ -344,8 +349,9 @@ std::array<ParticleModuleInfo, static_cast<size_t>(ParticleModuleKind::Count)> M
 			false, true,
 			[](const CollideModule& v, Out& out, In& in)
 			{
-				out.P0 = vec4(static_cast<float>(v.With), v.With == ParticleObstacle::Ground ? v.Height : v.Thickness,
-					static_cast<float>(v.Then), v.Radius);
+				out.P0 = vec4(static_cast<float>(v.CollideWith),
+					v.CollideWith == ParticleObstacle::Ground ? v.Height : v.Thickness,
+					static_cast<float>(v.OnCollision), v.Radius);
 				out.Inputs[0] = in.Pack(v.Bounce);
 				out.Inputs[1] = in.Pack(v.Friction);
 			}),

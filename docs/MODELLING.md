@@ -37,11 +37,11 @@ new.
 
 | | |
 |---|---|
-| `Mesh.MakeForm` | A box, sphere, cylinder, capsule, cone, torus, arrow, rectangle, disc or stairs, by dimensions |
+| `Mesh.CreateShape` | A box, sphere, cylinder, capsule, cone, torus, arrow, rectangle, disc or stairs, by dimensions |
 | `Mesh.Extrude`, `Mesh.ExtrudePath` | An outline with holes, extruded upward; a wall, road or ramp along a path |
 | `Mesh.Revolve` | An outline revolved around an axis; with `Rise` it becomes a screw |
 | `Mesh.FromSplines` | A plate, tubes or ribbons made from lines |
-| `Mesh.PutCubes` | Blocks on a grid, added or removed. The quickest way to rooms, doorways and ramps |
+| `Mesh.EditCubes` | Blocks on a grid, added or removed. The quickest way to rooms, doorways and ramps |
 | `Mesh.Combine` | Unites bodies, cuts them out, or keeps what they have in common |
 | `Mesh.MapUv`, `Mesh.Paint` | The texture and the material of faces |
 | `Mesh.Read`, `Mesh.Write` | Describes a mesh; writes a whole one, corner by corner |

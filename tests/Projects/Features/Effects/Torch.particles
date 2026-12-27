@@ -7,7 +7,7 @@
 			{
 				"Name": "Fire",
 				"IsOn": true,
-				"MovesAlong": false,
+				"LocalSpace": false,
 				"Delay": 0,
 				"Duration": 1,
 				"Loops": true,
@@ -18,7 +18,7 @@
 					"Keys": [],
 					"Parameter": "Rate"
 				},
-				"RatePerMetre": 0,
+				"RatePerMeter": 0,
 				"Bursts": [],
 				"MostParticles": 0,
 				"Start": [
@@ -97,7 +97,7 @@
 							"Strength": {
 								"Value": 1.2
 							},
-							"Swirls": 0.7,
+							"SwirlSize": 0.7,
 							"Speed": 0.5
 						}
 					},
@@ -155,13 +155,13 @@
 					"Mesh": null,
 					"Material": null,
 					"CastsShadows": true,
-					"LooksAhead": false
+					"AlignToVelocity": false
 				}
 			},
 			{
 				"Name": "Sparks",
 				"IsOn": true,
-				"MovesAlong": false,
+				"LocalSpace": false,
 				"Delay": 0,
 				"Duration": 1,
 				"Loops": true,
@@ -172,7 +172,7 @@
 					"Keys": [],
 					"Parameter": ""
 				},
-				"RatePerMetre": 0,
+				"RatePerMeter": 0,
 				"Bursts": [],
 				"MostParticles": 0,
 				"Start": [
@@ -268,7 +268,7 @@
 					"Mesh": null,
 					"Material": null,
 					"CastsShadows": true,
-					"LooksAhead": false
+					"AlignToVelocity": false
 				}
 			}
 		],

@@ -54,7 +54,7 @@ std::set<std::string> FilesIn(const std::filesystem::path& folder)
 // Of Release builds the C++ library as well, which may not be given away of others.
 std::set<std::string> FilesOfPlayer(const std::string& program)
 {
-	std::set<std::string> files = {program + s_Ending, "Game.pack", "Licences.txt"};
+	std::set<std::string> files = {program + s_Ending, "Game.pack", "Licenses.txt"};
 #if defined(_WIN32) && !defined(_DEBUG)
 	files.insert({"msvcp140.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"});
 #endif

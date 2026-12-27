@@ -451,14 +451,15 @@ InterfaceLayout LayOut(const World& world, TextBook& texts, vec2 pixels, const L
 				if (options.Looks)
 					if (const auto found = options.Looks->find(node.Source); found != options.Looks->end())
 						look = found->second;
-				vec4 tint = glm::mix(vec4(1), button->ChosenColor, look.Chosen);
+				vec4 tint = glm::mix(vec4(1), button->HighlightedColor, look.Chosen);
 				tint = glm::mix(tint, button->PressedColor, look.Pressed);
 				tint = glm::mix(tint, button->DisabledColor, look.Disabled);
 				box.Tint *= tint;
-				scale = glm::mix(glm::mix(1.0f, button->ChosenScale, look.Chosen), button->PressedScale, look.Pressed);
+				scale =
+					glm::mix(glm::mix(1.0f, button->HighlightedScale, look.Chosen), button->PressedScale, look.Pressed);
 				const int frame = look.Disabled >= 0.5f  ? button->DisabledFrame
 								  : look.Pressed >= 0.5f ? button->PressedFrame
-								  : look.Chosen >= 0.5f  ? button->ChosenFrame
+								  : look.Chosen >= 0.5f  ? button->HighlightedFrame
 														 : -1;
 				if (frame >= 0)
 					box.Frame = frame;

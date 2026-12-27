@@ -87,7 +87,7 @@ TEST_CASE("What makes no sense in a sheet is refused with the reason")
 		ProblemOf(R"({"Clips": [{"Name": "Run", "Frames": []}]})").find("\"Run\" has no Frames") != std::string::npos);
 	CHECK(ProblemOf(R"({"Clips": [{"Name": "Run", "Frames": [0]}, {"Name": "Run", "Frames": [1]}]})")
 			  .find("two clips are named \"Run\"") != std::string::npos);
-	CHECK_FALSE(ProblemOf(R"({"PixelsPerMetre": 0})").empty());
+	CHECK_FALSE(ProblemOf(R"({"PixelsPerMeter": 0})").empty());
 	CHECK_EQ(ProblemOf(R"({"TileShapes": [{"Frames": [1, 2], "Points": []}, {"Frames": [3], "Points": [[0, 0], [8, 0],
 		[8, 8]]}]})"),
 		"");

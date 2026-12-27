@@ -117,7 +117,7 @@ TEST_CASE("A sprite is as large as its pixels say, and turns around its pivot")
 {
 	FlatStage stage;
 	const AssetId picture =
-		stage.AddPicture("Quarters.png", {4, 4}, Quarters, R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 4})");
+		stage.AddPicture("Quarters.png", {4, 4}, Quarters, R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 4})");
 	const Entity sprite = stage.Sprite({0, 0, 0}, {.Texture = picture});
 	auto& renderer = *stage.Scene->TryGet<SpriteRenderer>(sprite);
 	// The picture is 64 x 48 and its middle at 32, 24. A metre is 16 pixels, so each quarter of the sprite is eight
@@ -160,7 +160,7 @@ TEST_CASE("Frames of a sheet show nothing of their neighbours, from near and fro
 	const Color colors[] = {Red, Green, Blue, White, Yellow, Red};
 	const AssetId sheet = stage.AddPicture(
 		"Sheet.png", {24, 16}, [&](uint32_t x, uint32_t y) { return colors[y / 8 * 3 + x / 8]; },
-		R"({"Sheet.CellSize": [8, 8], "Sheet.PixelsPerMetre": 8})");
+		R"({"Sheet.CellSize": [8, 8], "Sheet.PixelsPerMeter": 8})");
 	const Entity sprite = stage.Sprite({0.03f, 0.021f, 0}, {.Texture = sheet});
 	auto& renderer = *stage.Scene->TryGet<SpriteRenderer>(sprite);
 	for (const char* filter : {R"({"Filter": "Smooth"})", R"({"Filter": "Pixelated"})"})
@@ -197,7 +197,7 @@ TEST_CASE("Pixels are squares with sharp edges at whole sizes, and of one width 
 	{
 		FlatStage stage({60, 60}, 3 * 8);
 		const AssetId picture = stage.AddPicture(
-			"Checkered.png", {8, 8}, checkered, R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 8})");
+			"Checkered.png", {8, 8}, checkered, R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 8})");
 		stage.Sprite({0, 0, 0}, {.Texture = picture});
 		const Image image = stage.Draw(); // Each of its pixels is three of the screen's wide, from 18, 18.
 		int wrong = 0;
@@ -210,7 +210,7 @@ TEST_CASE("Pixels are squares with sharp edges at whole sizes, and of one width 
 	FlatStage stage({128, 32}, 2.6f * 8);
 	const AssetId stripes = stage.AddPicture(
 		"Stripes.png", {32, 8}, [](uint32_t x, uint32_t) { return x % 2 == 0 ? White : Black; },
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 8})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 8})");
 	stage.Sprite({0, 0, 0}, {.Texture = stripes});
 	const Image image = stage.Draw();
 	std::vector<double> widths;
@@ -235,7 +235,7 @@ TEST_CASE("Nothing of the colour of invisible pixels is seen around a shape")
 	// A white disc; what is around it is invisible, but green.
 	const auto disc = [](uint32_t x, uint32_t y) -> Color
 	{ return glm::length(vec2(x, y) - vec2(15.5f)) < 12 ? White : Color{0, 255, 0, 0}; };
-	const AssetId picture = stage.AddPicture("Disc.png", {32, 32}, disc, R"({"Sheet.PixelsPerMetre": 32})");
+	const AssetId picture = stage.AddPicture("Disc.png", {32, 32}, disc, R"({"Sheet.PixelsPerMeter": 32})");
 	const Entity sprite = stage.Sprite({0.01f, 0.02f, 0}, {.Texture = picture});
 	for (const float size : {5.0f, 1.0f, 0.4f})
 	{
@@ -332,12 +332,12 @@ TEST_CASE("Colours are mixed by opacity, or added")
 		return out;
 	};
 	CHECK(IsNear(At(stage.Draw(), 32, 24), screen({0.375f, 0.2f, 0})));
-	stage.Scene->TryGet<SpriteRenderer>(over)->AddsLight = true;
+	stage.Scene->TryGet<SpriteRenderer>(over)->Additive = true;
 	CHECK(IsNear(At(stage.Draw(), 32, 24), screen({0.5f, 0.2f, 0})));
 	// A picture that is half visible, over the same.
 	const AssetId half = stage.AddPicture(
 		"Half.png", {4, 4}, [](uint32_t, uint32_t) { return Color{255, 188, 0, 128}; },
-		R"({"Sheet.PixelsPerMetre": 4})");
+		R"({"Sheet.PixelsPerMeter": 4})");
 	*stage.Scene->TryGet<SpriteRenderer>(over) = {.Texture = half};
 	const float share = 128 / 255.0f, green = 0.5029f; // 188 as light.
 	CHECK(IsNear(At(stage.Draw(), 32, 24), screen({0.5f * (1 - share) + share, green * share, 0}), 2));
@@ -369,7 +369,7 @@ TEST_CASE("The border of a window keeps its size, and tiles are repeated")
 											: x == 7           ? Green
 											: y == 0 || y == 7 ? Blue
 															   : White; },
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 16, "Sheet.Border": [1, 1, 1, 1]})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 16, "Sheet.Border": [1, 1, 1, 1]})");
 	const Entity sprite =
 		stage.Sprite({0, 0, 0}, {.Texture = window, .Size = {5, 3}, .Fill = SpriteFill::Sliced}); // 80 x 48 pixels.
 	auto& renderer = *stage.Scene->TryGet<SpriteRenderer>(sprite);
@@ -394,7 +394,7 @@ TEST_CASE("Tiles lie beside each other without seams, turned and flipped as they
 	FlatStage stage({128, 96}, 16);
 	const AssetId sheet = stage.AddPicture(
 		"Tiles.png", {8, 4}, [](uint32_t x, uint32_t y) { return x < 4 ? Quarters(x, y) : White; },
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 4, "Sheet.CellSize": [4, 4]})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 4, "Sheet.CellSize": [4, 4]})");
 	TileMap map{.Texture = sheet};
 	map.Put({0, 0}, Tile{}.Pack());
 	map.Put({1, 0}, Tile{.IsFlippedX = true}.Pack());
@@ -461,7 +461,7 @@ TEST_CASE("A large map has no seams anywhere, however it is turned and stretched
 	FlatStage stage({200, 160}, 5.3f);
 	const AssetId white = stage.AddPicture(
 		"White.png", {16, 8}, [](uint32_t x, uint32_t) { return x < 8 ? White : Red; },
-		R"({"Sheet.PixelsPerMetre": 8, "Sheet.CellSize": [8, 8]})");
+		R"({"Sheet.PixelsPerMeter": 8, "Sheet.CellSize": [8, 8]})");
 	TileMap map{.Texture = white, .CellSize = {0.73f, 0.61f}, .Color = {1, 1, 1, 0.5f}};
 	for (int y = -80; y < 80; y++)
 		for (int x = -80; x < 80; x++)
@@ -490,7 +490,7 @@ TEST_CASE("A camera for pixel art shows each pixel as whole ones, wherever it is
 	FlatStage stage(size, 16);
 	const AssetId picture = stage.AddPicture(
 		"Checkered.png", {16, 16}, [](uint32_t x, uint32_t y) { return (x + y) % 2 == 0 ? White : Black; },
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 16})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 16})");
 	stage.Sprite({0, 0, 0}, {.Texture = picture, .Size = {20, 20}, .Fill = SpriteFill::Tiled});
 	stage.Eye.Lens.Height = 1.7f; // 27 of its pixels, so that they would be 2.2 of the screen's wide.
 	stage.Eye.Position = {0.317f, -0.2291f, 5};
@@ -504,7 +504,7 @@ TEST_CASE("A camera for pixel art shows each pixel as whole ones, wherever it is
 		return count;
 	};
 	CHECK_GT(grey(), 500);
-	stage.Eye.Lens.PixelsPerMetre = 16;
+	stage.Eye.Lens.PixelsPerMeter = 16;
 	CHECK_EQ(grey(), 0);
 	const RenderCamera aligned = AlignToPixels(stage.Eye, size);
 	CHECK_EQ(aligned.Lens.Height, doctest::Approx(60 / 32.0)); // Two pixels for each.
@@ -517,7 +517,7 @@ TEST_CASE("Tiles move where a clip of the sheet says so")
 {
 	FlatStage stage;
 	const AssetId sheet = stage.AddPicture("Quarters.png", {4, 4}, Quarters,
-		R"({"Sheet.CellSize": [2, 2], "Sheet.PixelsPerMetre": 2,
+		R"({"Sheet.CellSize": [2, 2], "Sheet.PixelsPerMeter": 2,
 			"Sheet.Clips": [{"Name": "Flow", "Frames": [1, 2, 3], "Rate": 10, "MovesTiles": true}]})");
 	const Entity map = stage.Put("Map", {-1.5f, 0, 0});
 	TileMap& tiles = stage.Scene->Add<TileMap>(map, {.Texture = sheet});
@@ -548,7 +548,7 @@ TEST_CASE("What one clicks at is what one sees there")
 		holes[i] = random() % 3 == 0;
 	const AssetId sheet = stage.AddPicture(
 		"Holes.png", {16, 16}, [&](uint32_t x, uint32_t y) { return holes[y / 2 * 8 + x / 2] ? None : White; },
-		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMetre": 8, "Sheet.Border": [2, 2, 2, 4]})");
+		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMeter": 8, "Sheet.Border": [2, 2, 2, 4]})");
 
 	// By its colour one knows which thing it is.
 	std::map<Color, Entity> things;
@@ -648,7 +648,7 @@ TEST_CASE("A small level looks as it was accepted")
 {
 	const uvec2 size(480, 270);
 	FlatStage stage(size, 32);
-	stage.Eye.Lens.PixelsPerMetre = 8; // Four pixels of the screen for each.
+	stage.Eye.Lens.PixelsPerMeter = 8; // Four pixels of the screen for each.
 	stage.Eye.Position = {0.03f, -0.02f, 10};
 	stage.SetSky({.Color = vec3(0.13f, 0.3f, 0.55f)});
 	const std::map<char, Color> palette{{'.', None}, {'g', {96, 180, 72, 255}}, {'G', {58, 128, 60, 255}},
@@ -697,7 +697,7 @@ TEST_CASE("A small level looks as it was accepted")
 			"wWwwwwwwwwwwwWww"
 			"oooooooo",
 		},
-		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMetre": 8,
+		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMeter": 8,
 			"Sheet.Clips": [{"Name": "Water", "Frames": [3, 4], "Rate": 2, "MovesTiles": true}]})");
 	const AssetId hero = draw("Hero.png",
 		{
@@ -710,7 +710,7 @@ TEST_CASE("A small level looks as it was accepted")
 			"..bbbb....bbbb..",
 			"..k..k...k....k.",
 		},
-		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMetre": 8, "Sheet.Pivot": [0.5, 0],
+		R"({"Filter": "Pixelated", "Sheet.CellSize": [8, 8], "Sheet.PixelsPerMeter": 8, "Sheet.Pivot": [0.5, 0],
 			"Sheet.Clips": [{"Name": "Run", "Frames": [0, 1], "Rate": 8}]})");
 	const AssetId window = draw("Window.png",
 		{
@@ -723,7 +723,7 @@ TEST_CASE("A small level looks as it was accepted")
 			"yknnnnky",
 			".yyyyyy.",
 		},
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 8, "Sheet.Border": [3, 3, 3, 3]})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 8, "Sheet.Border": [3, 3, 3, 3]})");
 	const AssetId hills = stage.AddPicture(
 		"Hills.png", {64, 24},
 		[](uint32_t x, uint32_t y)
@@ -731,7 +731,7 @@ TEST_CASE("A small level looks as it was accepted")
 			const float angle = static_cast<float>(x) * 6.2831853f / 64;
 			return static_cast<float>(y) > 9 + 6 * std::sin(angle) + 2 * std::cos(angle * 3) ? White : None;
 		},
-		R"({"Filter": "Pixelated", "Sheet.PixelsPerMetre": 8})");
+		R"({"Filter": "Pixelated", "Sheet.PixelsPerMeter": 8})");
 	const AssetId glow = stage.AddPicture("Glow.png", {64, 64},
 		[](uint32_t x, uint32_t y)
 		{
@@ -771,7 +771,7 @@ TEST_CASE("A small level looks as it was accepted")
 	stage.Sprite({5.5f, -1, 0}, {.Texture = hero, .IsLit = true});
 	const Entity lamp = stage.Put("Lamp", {6.6f, 0.2f, 0.8f});
 	stage.Scene->Add<PointLight>(lamp, {.Color = {1, 0.7f, 0.4f}, .Intensity = 4, .Range = 4});
-	stage.Sprite({6.6f, 0.2f, 0}, {.Texture = glow, .Color = {1, 0.5f, 0.15f, 1}, .Size = {4, 4}, .AddsLight = true});
+	stage.Sprite({6.6f, 0.2f, 0}, {.Texture = glow, .Color = {1, 0.5f, 0.15f, 1}, .Size = {4, 4}, .Additive = true});
 	stage.Sprite({-5.2f, 3.2f, 0}, {.Texture = window, .Size = {4, 1.25f}, .Fill = SpriteFill::Sliced, .Layer = 5});
 	stage.Sprite({-6.5f, 3.2f, 0}, {.Color = {0.8f, 0.1f, 0.12f, 1}, .Size = {0.75f, 0.5f}, .Layer = 6});
 	SpritePlayer(stage.Assets).Advance(*stage.Scene, 0);
@@ -783,7 +783,7 @@ TEST_CASE("What is selected has a line around what is visible of it")
 	FlatStage stage({96, 64}, 16);
 	const AssetId disc = stage.AddPicture(
 		"Disc.png", {32, 32}, [](uint32_t x, uint32_t y)
-		{ return glm::length(vec2(x, y) - vec2(15.5f)) < 8 ? White : None; }, R"({"Sheet.PixelsPerMetre": 16})");
+		{ return glm::length(vec2(x, y) - vec2(15.5f)) < 8 ? White : None; }, R"({"Sheet.PixelsPerMeter": 16})");
 	const Entity sprite = stage.Sprite({0, 0, 0}, {.Texture = disc});
 	RenderView view{.Eye = stage.Eye, .Dither = false};
 	view.Overlay.MainOutlined = {sprite};

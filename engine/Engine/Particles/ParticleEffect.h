@@ -211,7 +211,7 @@ struct ParticleLook
 	AssetId Mesh;
 	AssetId Material;
 	bool CastsShadows = true;
-	bool LooksAhead = false;
+	bool AlignToVelocity = false;
 	bool operator==(const ParticleLook&) const = default;
 };
 void Describe(StructBuilder<ParticleLook>& type);
@@ -235,12 +235,12 @@ struct ParticleEmitter
 
 	std::string Name = "Emitter";
 	bool IsOn = true;
-	bool MovesAlong = false;
+	bool LocalSpace = false;
 	float Delay = 0;
 	float Duration = 1;
 	bool Loops = true;
 	ParticleNumber Rate = ParticleNumber::Always(20);
-	float RatePerMetre = 0;
+	float RatePerMeter = 0;
 	std::vector<ParticleBurst> Bursts;
 	int MostParticles = 0;
 	std::vector<ParticleModule> Start;

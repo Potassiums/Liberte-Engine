@@ -287,7 +287,7 @@ void AddNetworkCommands(CommandRegistry& commands, Session& session)
 			return EmptyOr(session.Game()->Network().InviteFriendFromOutside(arguments.Service, arguments.Friend));
 		});
 	commands.AddAction<InvitationArguments>(
-		{"Network.BeInvited", "Simulate invitation",
+		{"Network.SimulateInvite", "Simulate invitation",
 			"Simulates that the user has accepted a friend's invitation to a lobby. The game's scripts receive it in "
 			"OnInvited, in the next step. For testing without Steam and without a friend."},
 		[&](const InvitationArguments& arguments) -> Result<Json>

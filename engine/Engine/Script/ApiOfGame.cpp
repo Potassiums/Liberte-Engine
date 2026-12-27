@@ -186,7 +186,7 @@ void AddGameApi(ApiBuilder& api)
 		[](ScriptCall& call, RebindOptions options) { return Problem(call.Game().Input().Begin(options)); });
 	api.Function("RebindState", {},
 		"The Status: Idle, Listening, InvalidInput (Message explains why; still listening), Conflict, Completed, "
-		"Cancelled, TimedOut, Rejected or DeviceDisconnected.",
+		"Canceled, TimedOut, Rejected or DeviceDisconnected.",
 		[](ScriptCall& call) { return call.Game().Input().State(); });
 	api.Function("CancelRebind", {}, "Keeps the previous binding and stops listening.",
 		[](ScriptCall& call) { call.Game().Input().Cancel(); });

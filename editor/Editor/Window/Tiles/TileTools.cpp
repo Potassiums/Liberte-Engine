@@ -368,7 +368,7 @@ void TileTools::FillArea(ivec2 cell, bool erases)
 	else if (erases || m_Brush.IsOne())
 	{
 		if (HasMap(label))
-			PutOne("TileMap.Flood", Json::MakeObject({{"At", ToCell(cell)}}),
+			PutOne("TileMap.FloodFill", Json::MakeObject({{"At", ToCell(cell)}}),
 				erases ? Tile::Nothing : m_Brush.At({0, 0}), label);
 	}
 	else

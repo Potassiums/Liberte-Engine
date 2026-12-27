@@ -8,7 +8,7 @@ My Game/
   My Game.exe      the runtime: the engine without the editor, under the game's name and with its picture
   Game.pack        all scenes and assets of the project, in one file
   Plugins/         of each plugin that has a part for games: its manifest, that part, and what it names in GameFiles
-  Licences.txt     of the libraries and the font that are in the program
+  Licenses.txt     of the libraries and the font that are in the program
   msvcp140.dll ... Microsoft's C++ library, which Windows does not have by itself
 ```
 

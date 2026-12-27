@@ -168,7 +168,7 @@ bool PlayerInput::IsListening() const
 void PlayerInput::Cancel()
 {
 	if (IsListening())
-		m_State = {.Status = "Cancelled"};
+		m_State = {.Status = "Canceled"};
 }
 
 void PlayerInput::Invalid(std::string error, std::string message)

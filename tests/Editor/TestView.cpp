@@ -313,8 +313,9 @@ TEST_CASE_FIXTURE(ViewFixture, "The nearest surface at a place of the picture is
 TEST_CASE_FIXTURE(ViewFixture, "What is made in the editor is hit, framed and measured as it is at the moment")
 {
 	Run("View.Set", R"({"From": [0, 0, 10], "At": [0, 0, 0]})");
-	const std::string box =
-		Run("Mesh.MakeForm", R"({"Form": "Box", "Pivot": "Middle", "Position": [0, 0, 1]})").Find("Entity")->AsString();
+	const std::string box = Run("Mesh.CreateShape", R"({"Form": "Box", "Pivot": "Middle", "Position": [0, 0, 1]})")
+								.Find("Entity")
+								->AsString();
 	const auto hit = [&]() -> std::optional<vec3>
 	{
 		const Json found = Run("View.Pick", R"({"At": [640, 360]})");
@@ -325,7 +326,7 @@ TEST_CASE_FIXTURE(ViewFixture, "What is made in the editor is hit, framed and me
 	};
 	REQUIRE(hit());
 	CheckNear(*hit(), {0, 0, 1.5f});
-	Run("Mesh.PutCubes",
+	Run("Mesh.EditCubes",
 		With(R"({"Entity": $1, "CellSize": 0.5, "Blocks": [{"From": [-1, -1, 1], "To": [1, 1, 3]}]})", {box}));
 	CheckNear(*hit(), {0, 0, 2.5f});
 	CHECK_EQ(Run("Collider.Fit", With(R"({"Entities": [$1]})", {box}))

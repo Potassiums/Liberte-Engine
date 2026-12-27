@@ -342,7 +342,7 @@ void InterfacePanel::SendSheets(std::span<const PlacedSheet> sheets, bool hasSiz
 	for (const PlacedSheet& sheet : sheets) // The paper may show another shape, where they are farther apart.
 	{
 		Json one = Json::MakeObject(
-			{{"Entity", sheet.Id.ToText()}, {"Low", ToJson(glm::round(sheet.Corner / m_Map->Stretch()))}});
+			{{"Entity", sheet.Id.ToText()}, {"TopLeft", ToJson(glm::round(sheet.Corner / m_Map->Stretch()))}});
 		if (hasSizes)
 			one.Set("Size", ToJson(sheet.Room));
 		entities.Append(std::move(one));
@@ -493,7 +493,7 @@ EntityId InterfacePanel::PutCanvas(vec2 size, bool hasWholeSteps, std::optional<
 			folder != Entity::None)
 			arguments.Set("Parent", Scene().IdOf(folder).ToText());
 	if (low)
-		arguments.Set("Low", ToJson(glm::round(*low / m_Map->Stretch())));
+		arguments.Set("TopLeft", ToJson(glm::round(*low / m_Map->Stretch())));
 	const std::optional<Json> made = Do("Interface.Create", std::move(arguments), true);
 	m_Tool = Tool::Select;
 	if (!made)
@@ -574,7 +574,7 @@ void InterfacePanel::TakeApart(Workspace& workspace, EntityId id)
 	for (const CanvasSpot& spot : SpotsOnPaper(world))
 		if (world.IsInside(spot.Top, folder) && world.Has<Engine::Canvas>(spot.Top))
 			places.Append(Json::MakeObject(
-				{{"Entity", world.IdOf(spot.Top).ToText()}, {"Low", ToJson(glm::round(spot.Corner))}}));
+				{{"Entity", world.IdOf(spot.Top).ToText()}, {"TopLeft", ToJson(glm::round(spot.Corner))}}));
 	const auto run = [&](const char* command, const Json& arguments)
 	{ return workspace.Run(command, arguments, {.MergeKey = workspace.DragKey()}).has_value(); };
 	if (!places.AsArray().empty())

@@ -312,7 +312,7 @@
 					"Projection": "Perspective",
 					"FieldOfView": 50,
 					"Height": 10,
-					"PixelsPerMetre": 0,
+					"PixelsPerMeter": 0,
 					"Near": 0.1,
 					"Priority": 0
 				},

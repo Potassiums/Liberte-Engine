@@ -131,7 +131,7 @@ Local players from 1, default 1. Changes that return text give an empty string o
 | `Input.SetDeadZone(action: string, zone: number, player?: integer): string` | Sets the dead zone from 0 to 0.9 in the current profile. |
 | `Input.Bindings(action: string, player?: integer): list of InputBinding` | The binding slots of the selected profile. Use Id to change one. Disabled slots can be assigned again. |
 | `Input.BeginRebind(options: RebindOptions): string` | Waits for the player to press the new control, before menus and gameplay receive it. Set Action, Binding (slot Id), and optionally Player, Device and Timeout in seconds (default: no timeout). |
-| `Input.RebindState(): RebindResult` | The Status: Idle, Listening, InvalidInput (Message explains why; still listening), Conflict, Completed, Cancelled, TimedOut, Rejected or DeviceDisconnected. |
+| `Input.RebindState(): RebindResult` | The Status: Idle, Listening, InvalidInput (Message explains why; still listening), Conflict, Completed, Canceled, TimedOut, Rejected or DeviceDisconnected. |
 | `Input.CancelRebind()` | Keeps the previous binding and stops listening. |
 | `Input.ResolveConflict(choice: string): string` | Resolves a conflict: Swap or Replace the OtherBinding of OtherAction. CancelRebind keeps both unchanged. |
 | `Input.Bind(options: RebindOptions, control: string, direction?: string): string` | Binds a control directly. The rules of BeginRebind apply; check RebindState for a Conflict. Direction: Both, Positive or Negative. |
@@ -602,7 +602,7 @@ Lets physics move the entity, together with all Colliders on it and below it. In
 | `Damping` | number, 0 to 100 | Slows down all movement, like air resistance. 0: none |
 | `AngularDamping` | number, 0 to 100 | Slows down all rotation |
 | `CanTurn` | boolean | False: it never rotates, whatever hits it |
-| `IsFast` | boolean | For bullets: it also collides with objects that are thinner than the distance it moves in one step. Costs more |
+| `ContinuousCollision` | boolean | For bullets: it also collides with objects that are thinner than the distance it moves in one step. Costs more |
 | `Velocity` | Vec3 in m/s | The velocity at the start, and the current one in a game |
 | `AngularVelocity` | Vec3 in degrees/s | The rotation around each axis of the world. In a flat scene only Z is used |
 
@@ -647,13 +647,13 @@ Turns its Box into a button that can be clicked, or selected and pressed with th
 | Field | Type | |
 |---|---|---|
 | `IsEnabled` | boolean |  |
-| `IsFirst` | boolean | In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad. If there is none, the first button is used |
-| `ChosenColor` | Vec4, at least 0 | While the mouse is over it, or it is selected with the keyboard. Values above 1 make it brighter |
+| `SelectedFirst` | boolean | In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad. If there is none, the first button is used |
+| `HighlightedColor` | Vec4, at least 0 | While the mouse is over it, or it is selected with the keyboard. Values above 1 make it brighter |
 | `PressedColor` | Vec4, at least 0 | While it is held down |
 | `DisabledColor` | Vec4, at least 0 | While it is not enabled |
-| `ChosenScale` | number, 0 to 10 | Its scale while it is selected |
+| `HighlightedScale` | number, 0 to 10 | Its scale while it is selected |
 | `PressedScale` | number, 0 to 10 | Its scale while it is held down |
-| `ChosenFrame` | integer, at least -1 | Another frame of its Picture for this state. -1: the same |
+| `HighlightedFrame` | integer, at least -1 | Another frame of its Picture for this state. -1: the same |
 | `PressedFrame` | integer, at least -1 |  |
 | `DisabledFrame` | integer, at least -1 |  |
 | `FadeSeconds` | number, 0 to 10 s | The duration of the transition from one state to another |
@@ -675,7 +675,7 @@ The game is shown through the camera with the highest Priority. It looks along -
 | `Projection` | "Perspective" or "Orthographic" |  |
 | `FieldOfView` | number, 1 to 170 degrees | The vertical angle, for a perspective camera |
 | `Height` | number, at least 0.001 m | The visible height, for an orthographic camera |
-| `PixelsPerMetre` | number, at least 0 | For pixel art, with an orthographic camera: the value of the images' Sheet. Height and position are then rounded so that each of their pixels covers whole pixels of the screen. 0: off |
+| `PixelsPerMeter` | number, at least 0 | For pixel art, with an orthographic camera: the value of the images' Sheet. Height and position are then rounded so that each of their pixels covers whole pixels of the screen. 0: off |
 | `Near` | number, at least 0.001 m | Nothing closer than this is visible |
 | `Priority` | integer |  |
 
@@ -687,7 +687,7 @@ The entities below this one are shown on the screen and not in the world: a menu
 |---|---|---|
 | `Size` | Vec2, 16 to 16384 | In its own units, which are used for everything below it. An area of this size always fits onto the screen; a screen of another shape shows more of it on two sides |
 | `Color` | Vec4, at least 0 | Linear, with the opacity last. The background behind everything on it, over the whole screen |
-| `Purpose` | "NotSet", "StartScreen", "MainMenu", "PauseMenu", "Settings", "Inventory", "Dialogue", "HeadsUpDisplay", "GameOver" or "Custom" | What it is used for. Interface.Use sets it together with the usual IsShown, IsMenu and Layer |
+| `Purpose` | "NotSet", "StartScreen", "MainMenu", "PauseMenu", "Settings", "Inventory", "Dialogue", "HeadsUpDisplay", "GameOver" or "Custom" | What it is used for. Interface.SetPurpose sets it together with the usual IsShown, IsMenu and Layer |
 | `HasWholeSteps` | boolean | For pixel art: a unit is always a whole number of pixels. This can leave more space at the sides |
 | `Layer` | integer | Higher ones are drawn over lower ones. In the same layer, later ones in the Outliner are drawn over earlier ones |
 | `IsShown` | boolean |  |
@@ -867,7 +867,7 @@ Plays a particle effect at the entity's position: fire, smoke, sparks.
 | `Start` | number, 0 to 60 s | The start time in the effect, so that a fire is already burning and several fires do not flicker in sync |
 | `Seed` | integer | The seed for random values: the same number gives the same particles. 0: a different one for each entity |
 | `Layer` | integer | Among sprites: a higher one is drawn over a lower one, regardless of their positions |
-| `RemovesEntity` | boolean | When the effect is over, the entity is removed with everything below it: for effects that are spawned by a script |
+| `DestroyWhenFinished` | boolean | When the effect is over, the entity is removed with everything below it: for effects that are spawned by a script |
 | `Parameters` | list of ParticleParameterValue | The parameters of its Effect that differ from the effect's defaults. Meant to be changed while the game is running |
 
 While the game is running:
@@ -912,8 +912,8 @@ Fills its Box: with a texture or one of its frames, or without a texture with a 
 | `InnerShadow` | number, at least 0 | The blur of an inner shadow along its edge, as if it were sunk in. 0: no inner shadow |
 | `InnerShadowOffset` | Vec2 | To the right and down |
 | `InnerShadowColor` | Vec4, at least 0 | Linear, with the opacity last |
-| `Part` | number, 0 to 1 | The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars |
-| `PartFrom` | "FromLeft", "FromRight", "FromTop", "FromBottom" or "Around" | The side where the visible part starts |
+| `FillAmount` | number, 0 to 1 | The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars |
+| `FillOrigin` | "FromLeft", "FromRight", "FromTop", "FromBottom" or "Around" | The side where the visible part starts |
 
 ### PointLight
 
@@ -1051,7 +1051,7 @@ Draws an image, or a frame of it, flat in the entity's XY plane. Its size and fr
 | `Layer` | integer | Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0 |
 | `SortsByHeight` | boolean | For top-down games: sprites that are lower in the view are drawn over higher ones. In its layer it is drawn over all sprites that do not sort by height |
 | `IsLit` | boolean | Whether lights affect it. If not, it shows its colors unchanged |
-| `AddsLight` | boolean | Makes the background brighter instead of covering it: for fire, beams and sparks |
+| `Additive` | boolean | Makes the background brighter instead of covering it: for fire, beams and sparks |
 
 ### Stack
 
@@ -1082,7 +1082,7 @@ A landscape with hills and valleys, painted with four layers. Its entity is at h
 
 ### TileMap
 
-Draws frames of a texture in a grid of cells: the ground and the walls of a level. TileMap.Write, Paint, Fill and Flood set them, TileMap.Read returns them.
+Draws frames of a texture in a grid of cells: the ground and the walls of a level. TileMap.Write, Paint, Fill and FloodFill set them, TileMap.Read returns them.
 
 | Field | Type | |
 |---|---|---|
@@ -1151,7 +1151,7 @@ As in ["Speed", 1.4], for a Vec3 ["LookAtTarget", 0, 1.6, 2], or for a Quat its 
 |---|---|---|
 | `To` | Entity | The Canvas that is opened |
 | `By` | Entity | The item that opens it when it is clicked: something with a Button on the Canvas with this link. Null: nothing yet |
-| `Opens` | "InItsPlace" or "OnTop" |  |
+| `Opens` | "Replace" or "Overlay" |  |
 
 ### ParticleParameterValue
 

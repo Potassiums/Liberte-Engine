@@ -959,7 +959,7 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		const Body& used = thing.Settings;
 		Mend(thing.At, *body, used);
 		if (body->Kind != used.Kind || body->Mass != used.Mass || body->CanTurn != used.CanTurn ||
-			body->IsFast != used.IsFast)
+			body->ContinuousCollision != used.ContinuousCollision)
 			thing.MustMake = true;
 	}
 	const Pose pose = SoundPoseOf(thing);
@@ -1278,7 +1278,7 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		}
 		settings.mEnhancedInternalEdgeRemoval = true;
 		settings.mMotionQuality =
-			body->IsFast && !isTrigger ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+			body->ContinuousCollision && !isTrigger ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
 		settings.mGravityFactor = body->GravityScale;
 		settings.mLinearDamping = body->Damping;
 		settings.mAngularDamping = body->AngularDamping;
@@ -1889,9 +1889,9 @@ bool PhysicsWorld::Bodies::Carries(const JPH::Body& platform, const Part& part, 
 	return rising < 0.1f && depth <= s_SunkInWhenComing - rising * m_Seconds * 1.5f;
 }
 
-// What is IsFast is cast along its way, and for that each edge at the rim of a block is one that things can hit: a
-// block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there. Inside a
-// block Jolt leaves out the edges that are none.
+// What has ContinuousCollision is cast along its way, and for that each edge at the rim of a block is one that things
+// can hit: a block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there.
+// Inside a block Jolt leaves out the edges that are none.
 bool PhysicsWorld::Bodies::HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
 	const vec3& velocity, const JPH::SubShapeID& triangle)
 {

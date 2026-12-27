@@ -45,7 +45,7 @@ Result<const EditableMesh*> MeshOf(const World& world, Entity entity)
 	if (const EditableMesh* mesh = world.TryGet<EditableMesh>(entity))
 		return mesh;
 	return Error{std::format(
-		"\"{}\" has no EditableMesh. Mesh.MakeForm and other Mesh commands create one", world.NameOf(entity))};
+		"\"{}\" has no EditableMesh. Mesh.CreateShape and other Mesh commands create one", world.NameOf(entity))};
 }
 
 Result<Entity> FindMesh(const EditContext& edit, EntityId id)
@@ -304,8 +304,8 @@ Result<void> Push(EditMesh& mesh, const Block& block, const std::string& name, f
 	const int depth = to[axis] - from[axis];
 	if (block.Corners.empty())
 	{
-		patch.Plane = block.IsTaken ? top : base;
-		how.Steps = block.IsTaken ? -depth : depth;
+		patch.Plane = block.Subtract ? top : base;
+		how.Steps = block.Subtract ? -depth : depth;
 	}
 	else
 	{
@@ -315,7 +315,7 @@ Result<void> Push(EditMesh& mesh, const Block& block, const std::string& name, f
 			how.Corners[i] = block.Corners[i];
 	}
 	const Grid grid{.Base = cellSize, .Power = 0};
-	if (block.IsTaken && how.ByCorners)
+	if (block.Subtract && how.ByCorners)
 	{
 		Result<EditMesh> left = Combine(mesh, Cubes(grid, patch, how), Joining::Subtract);
 		if (!left)
@@ -350,13 +350,13 @@ Result<Json> PutCubes(EditContext& edit, const CubesArguments& arguments)
 		return good.GetError();
 	for (size_t i = 0; i < arguments.Blocks.size(); i++)
 		if (const Result<void> good = Push(mesh, arguments.Blocks[i], std::format("Blocks[{}]", i), arguments.CellSize,
-				{.UvMetres = arguments.UvMetres, .Material = *material});
+				{.UvMeters = arguments.UvMeters, .Material = *material});
 			!good)
 			return good.GetError();
 	if (entity == Entity::None)
 	{
 		if (mesh.IsEmpty())
-			return Error{"nothing would be left of the mesh. Blocks without IsTaken add to it"};
+			return Error{"nothing would be left of the mesh. Blocks without Subtract add to it"};
 		const Result<Entity> made = MakeWithMesh(edit, arguments, "Cubes", std::move(mesh), std::move(materials));
 		if (!made)
 			return made.GetError();
@@ -462,7 +462,7 @@ Result<Json> LayUv(EditContext& edit, const UvArguments& arguments)
 	if (!faces)
 		return faces.GetError();
 	EditMesh mesh = *edit.Scene().TryGet<EditableMesh>(*entity)->Content;
-	MapUv(mesh, arguments.UvMetres, *faces);
+	MapUv(mesh, arguments.UvMeters, *faces);
 	edit.SetMesh(*entity, std::move(mesh));
 	return AnswerOf(edit.Scene(), *entity);
 }
@@ -638,7 +638,7 @@ Result<Json> TakeLines(EditContext& edit, const LinesArguments& arguments)
 void AddMeshCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddEdit<FormArguments>(
-		{"Mesh.MakeForm", "Create shape",
+		{"Mesh.CreateShape", "Create shape",
 			"Creates a mesh from a shape and its dimensions: a box, stairs, an arrow ... The new Entity has an "
 			"EditableMesh, which the other Mesh commands can change, combine and cut. Remark contains a warning about "
 			"the result, if there is one."},
@@ -662,7 +662,7 @@ void AddMeshCommands(CommandRegistry& commands, Session& session)
 	commands.AddEdit<FillArguments>(
 		{"Mesh.FromSplines", "Mesh splines", "Creates a plate, tubes or ribbons from lines: pipes, cables, rails."},
 		FillLines);
-	commands.AddEdit<CubesArguments>({"Mesh.PutCubes", "Edit cube grid",
+	commands.AddEdit<CubesArguments>({"Mesh.EditCubes", "Edit cube grid",
 										 "Builds with blocks on a grid, like the CubeGrid tool: adds them to a mesh or "
 										 "removes them from it. The quickest way to make rooms, doorways, ramps and "
 										 "whole levels. Walls that continue in one plane become one face."},
@@ -673,7 +673,7 @@ void AddMeshCommands(CommandRegistry& commands, Session& session)
 		CombineAll);
 	commands.AddEdit<UvArguments>({"Mesh.MapUv", "Project UVs",
 									  "Projects new UVs onto faces, each from the direction it faces. One repetition "
-									  "of the texture is UvMetres wide."},
+									  "of the texture is UvMeters wide."},
 		LayUv);
 	commands.AddEdit<PaintArguments>(
 		{"Mesh.Paint", "Paint faces", "Assigns another material to faces and adds it to the MeshRenderer's Materials."},

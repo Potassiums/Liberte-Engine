@@ -58,8 +58,9 @@ void Describe(StructBuilder<SpriteRenderer>& type)
 		{.Note = "For top-down games: sprites that are lower in the view are drawn over higher ones. In its layer it "
 				 "is drawn over all sprites that do not sort by height"});
 	type.Field("IsLit", &SpriteRenderer::IsLit, {.Note = s_LitNote});
-	type.Field("AddsLight", &SpriteRenderer::AddsLight,
-		{.Note = "Makes the background brighter instead of covering it: for fire, beams and sparks"});
+	type.Field("Additive", &SpriteRenderer::Additive,
+		{.Note = "Makes the background brighter instead of covering it: for fire, beams and sparks",
+			.FormerName = "AddsLight"});
 }
 
 void Describe(StructBuilder<TileChunk>& type)
@@ -85,7 +86,7 @@ void Describe(StructBuilder<TileChunk>& type)
 void Describe(StructBuilder<TileMap>& type)
 {
 	type.Name("TileMap").Note("Draws frames of a texture in a grid of cells: the ground and the walls of a level. "
-							  "TileMap.Write, Paint, Fill and Flood set them, TileMap.Read returns them");
+							  "TileMap.Write, Paint, Fill and FloodFill set them, TileMap.Read returns them");
 	type.Field("Texture", &TileMap::Texture,
 		{.Note = "Its Sheet defines the frames. Null: every tile is a plain square", .AssetKind = "Texture"});
 	type.Field("CellSize", &TileMap::CellSize,

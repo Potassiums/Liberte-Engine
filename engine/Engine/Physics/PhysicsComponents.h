@@ -77,7 +77,7 @@ struct Body
 	float Damping = 0.05f;
 	float AngularDamping = 0.05f;
 	bool CanTurn = true;
-	bool IsFast = false;
+	bool ContinuousCollision = false;
 	vec3 Velocity{0.0f};
 	vec3 AngularVelocity{0.0f};
 

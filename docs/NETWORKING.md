@@ -183,8 +183,8 @@ end
 - **`OnInvited` comes at any time**, also in the middle of another match. Then the game leaves first and joins in `OnSessionEnd`. It
   comes once, to every script of the scene that is shown.
 - Names and friends are input like everything from outside, and are recorded (239).
-- An agent does the same with `Network.ConnectLobbies`, `Network.ReadFriends` and `Network.Invite`. `Network.BeInvited` tells a game that an
-  invitation was accepted, without any Steam.
+- An agent does the same with `Network.ConnectLobbies`, `Network.ReadFriends` and `Network.Invite`. `Network.SimulateInvite` tells
+  a game that an invitation was accepted, without any Steam.
 
 ## In a game
 

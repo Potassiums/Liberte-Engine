@@ -887,7 +887,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What is shown is not read again for every pictu
 
 TEST_CASE_FIXTURE(NodesFixture, "What was made in the Modelling Mode has materials as well")
 {
-	const std::string box = Run("Mesh.MakeForm", R"({"Form": "Box"})").Find("Entity")->AsString();
+	const std::string box = Run("Mesh.CreateShape", R"({"Form": "Box"})").Find("Entity")->AsString();
 	Select(box);
 	CHECK_FALSE(Has("slot")); // One material.
 	AddValue();

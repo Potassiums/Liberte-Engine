@@ -865,7 +865,7 @@ TEST_CASE_FIXTURE(UseFixture, "Esc is for the game's Pause Menu, where the point
 		R"({"Values": {"Input": {"Actions": [{"Name": "Look", "Kind": "Vector", "Bindings": [{"Control": "MouseX"}]}]}}})");
 	const std::string menu =
 		Run("Interface.Create", R"({"Kind": "Canvas", "Name": "Pause"})").Find("Entity")->AsString();
-	Run("Interface.Use", std::format(R"({{"Canvases": ["{}"], "For": "PauseMenu"}})", menu));
+	Run("Interface.SetPurpose", std::format(R"({{"Canvases": ["{}"], "For": "PauseMenu"}})", menu));
 	Rest();
 	Press(ImGuiMod_Alt | ImGuiKey_P);
 	Rest();

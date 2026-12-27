@@ -485,7 +485,7 @@ EditMesh Cubes(const Grid& grid, const Patch& p, const PushOptions& how)
 		Flip(m);
 	Tidier(m, 1e-5).Finish(); // a corner of the half that stays flat is not needed.
 	for (EditTriangle& t : m.Triangles)
-		Paint(m, t, grid, how.UvMetres);
+		Paint(m, t, grid, how.UvMeters);
 	return m;
 }
 
@@ -567,7 +567,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	}
 	EditMesh out = mesh;
 	PutOnPlanes(out, grid);
-	const Grid picture = Painted(out, grid, how.UvMetres);
+	const Grid picture = Painted(out, grid, how.UvMeters);
 	Changed changed;
 	changed.Group = out.FreeGroup();
 	for (const Block& b : BlocksOf(grid, p, how))
@@ -580,7 +580,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	{ // Cut again and again, the picture would drift by its last digits.
 		EditTriangle& t = out.Triangles[i];
 		EditTriangle exact = t;
-		Paint(out, exact, picture, how.UvMetres);
+		Paint(out, exact, picture, how.UvMeters);
 		bool same = true;
 		for (size_t k = 0; k < 3; k++)
 			same = same && std::abs(exact.Uv[k].x - t.Uv[k].x) < 1e-3f && std::abs(exact.Uv[k].y - t.Uv[k].y) < 1e-3f;
@@ -589,7 +589,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	}
 	Tidier tidier(out, 1e-5);
 	if (how.KeepSides)
-		GoOn(out, tidier, changed, picture, how.UvMetres);
+		GoOn(out, tidier, changed, picture, how.UvMeters);
 	tidier.Clean(changed.Points);
 	tidier.Cover(changed.Points, changed.From);
 	tidier.Finish();

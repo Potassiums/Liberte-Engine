@@ -69,7 +69,8 @@ void Describe(StructBuilder<AddModuleArguments>& type)
 	type.Field("In", &AddModuleArguments::In, {.IsRequired = true});
 	type.Field("Kind", &AddModuleArguments::Kind, {.IsRequired = true});
 	type.Field("Values", &AddModuleArguments::Values,
-		{.Note = "The values that differ from the module's defaults: {\"Strength\": {\"Value\": 4}, \"Swirls\": 2}"});
+		{.Note =
+				"The values that differ from the module's defaults: {\"Strength\": {\"Value\": 4}, \"SwirlSize\": 2}"});
 	type.Field("At", &AddModuleArguments::At, {.Note = "The index in the list. -1: at the end", .Min = -1});
 }
 

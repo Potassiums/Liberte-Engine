@@ -57,7 +57,7 @@ def form(name, form_, place, parent=None, keep=None, stuff='Stone', turn=None, p
     more = {}
     if parent: more['Parent'] = '$' + parent
     if turn: more['Rotation'] = turn
-    do('Mesh_MakeForm', keep or name, Form=form_, Name=name, Measures=measures, Pivot=pivot, Position=place, Material=f'${stuff} Material', **more)
+    do('Mesh_CreateShape', keep or name, Form=form_, Name=name, Measures=measures, Pivot=pivot, Position=place, Material=f'${stuff} Material', **more)
     return keep or name
 def solid(*names, **fields): do('Component_Add', Entities=['$' + n for n in names], Component='Collider', Fields=fields)
 def fit(*names, **more): do('Collider_Fit', Entities=['$' + n for n in names], **more)
@@ -70,7 +70,7 @@ do('Entity_Create', 'Sky', Name='Sky', Components={'Atmosphere': {'Haze': 1.4, '
 do('Atmosphere_SetSun', Entity='$Sky', Height=34, IsAfternoon=True, TurnsNorth=True, Turn=-50)
 do('Entity_Create', Name='Music', Components={'SoundSource': {'Sound': '$Tune', 'IsPlaying': True, 'Loops': True, 'IsInSpace': False, 'Group': 'Music', 'Priority': 10}})
 
-do('Mesh_MakeForm', Form='Rectangle', Name='Sea', Rotation=[0, 0, 0], Measures={'Width': 1000, 'Depth': 1000}, Pivot='Middle', Position=[0, -18, -26], Material='$Sea Material')
+do('Mesh_CreateShape', Form='Rectangle', Name='Sea', Rotation=[0, 0, 0], Measures={'Width': 1000, 'Depth': 1000}, Pivot='Middle', Position=[0, -18, -26], Material='$Sea Material')
 
 # --- islands: a round top of grass on rock that hangs down ---
 def island(name, x, z, radius, top=0.0):
@@ -181,11 +181,11 @@ do('Entity_Create', 'Rules', Name='Rules'); script('Rules', 'Rules')
 
 # --- what is written over it ---
 def text(name, parent, words, low, size, box, color=WHITE, align='Left', anchor='TopLeft'):
-    do('Interface_Create', name, Kind='Text', Parent='$' + parent, Name=name, Text=words, Low=low, Size=box, Anchor=anchor)
+    do('Interface_Create', name, Kind='Text', Parent='$' + parent, Name=name, Text=words, TopLeft=low, Size=box, Anchor=anchor)
     do('Component_Set', Entities=['$' + name], Component='Label', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True, 'ShadowOffset': [0, 2], 'ShadowColor': [0, 0, 0, 0.5]})
 do('Interface_Create', 'Numbers', Kind='Canvas', Name='Numbers')
-do('Interface_Use', Canvases=['$Numbers'], For='HeadsUpDisplay')
-do('Interface_Create', 'Jewel', Kind='Panel', Parent='$Numbers', Name='Jewel', Low=[62, 60], Size=[34, 34], Anchor='TopLeft')
+do('Interface_SetPurpose', Canvases=['$Numbers'], For='HeadsUpDisplay')
+do('Interface_Create', 'Jewel', Kind='Panel', Parent='$Numbers', Name='Jewel', TopLeft=[62, 60], Size=[34, 34], Anchor='TopLeft')
 do('Component_Set', Entities=['$Jewel'], Component='Picture', Values={'Color': linear('#58e6ff') + [1], 'Gradient': 'Plain', 'Radius': 5, 'Border': 0, 'Shadow': 18, 'ShadowColor': linear('#58e6ff') + [0.8]})
 do('Component_Set', Entities=['$Jewel'], Component='Box', Values={'Turn': 45})
 text('Found', 'Numbers', '0 / 5', [122, 46], 46, [260, 60])
@@ -193,13 +193,13 @@ text('Time', 'Numbers', '0:00.0', [1600, 46], 46, [260, 60], align='Right', anch
 text('Hint', 'Numbers', 'W A S D run   Space jumps   The mouse looks around', [460, 980], 28, [1000, 40], [1, 1, 1, 0.85], 'Middle', 'Bottom')
 def menu(name, purpose, title, lines, buttons):
     do('Interface_Create', name, Kind='Canvas', Name=name)
-    do('Interface_Use', Canvases=['$' + name], For=purpose)
+    do('Interface_SetPurpose', Canvases=['$' + name], For=purpose)
     do('Component_Set', Entities=['$' + name], Component='Canvas', Values={'Color': linear('#0c1a2c') + [0.55]})
     script('Menu', name)
     text(name + ' Title', name, title, [360, 260], 110, [1200, 150], align='Middle', anchor='Top')
     for i, (key, words) in enumerate(lines): text(key, name, words, [460, 430 + i * 80], 56, [1000, 76], align='Middle', anchor='Top')
     for i, words in enumerate(buttons):
-        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, Low=[790, 560 + i * 96], Size=[340, 78])
+        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, TopLeft=[790, 560 + i * 96], Size=[340, 78])
         do('Component_Set', Entities=['$' + name + words], Component='Picture', Values={'Color': linear('#1c8fe0' if i == 0 else '#24405c') + [1], 'Gradient': 'Plain', 'Radius': 16})
 menu('Pause', 'PauseMenu', 'Pause', [], ['Go On', 'Play Again', 'Quit'])
 menu('Won', 'GameOver', 'You reached the light', [('Won Time', '0:00.0')], ['Play Again', 'Quit'])

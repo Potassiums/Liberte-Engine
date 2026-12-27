@@ -226,7 +226,7 @@ TEST_CASE("A part of it, from every side")
 	const auto share = [](PicturePart from, float part)
 	{
 		Sheet sheet({40, 40});
-		sheet.Draw({.Size = {40, 40}}, sheet.Top, Picture{.Part = part, .PartFrom = from});
+		sheet.Draw({.Size = {40, 40}}, sheet.Top, Picture{.FillAmount = part, .FillOrigin = from});
 		const Image image = sheet.Seen({40, 40});
 		float sum = 0;
 		for (uint32_t y = 0; y < 40; y++)
@@ -429,7 +429,7 @@ TEST_CASE("Panels, bars and texts look right")
 				.Gradient = PictureGradient::Right,
 				.SecondColor = rgb(0xffffff, 0.9f),
 				.Radius = 10,
-				.Part = part});
+				.FillAmount = part});
 	}
 	// Numbers over whatever is there, a coin that recharges, and something turned.
 	sheet.Draw({.Anchor = BoxAnchor::Right, .Position = {-40, 10}, .Size = {380, 70}}, sheet.Top,
@@ -451,7 +451,7 @@ TEST_CASE("Panels, bars and texts look right")
 				.Border = 4,
 				.BorderColor = rgb(0x7a4e0a)});
 	sheet.Draw({.Anchor = BoxAnchor::Everything}, coin,
-		Picture{.Color = {0, 0, 0, 0.6f}, .Radius = 100, .Part = 0.35f, .PartFrom = PicturePart::Around});
+		Picture{.Color = {0, 0, 0, 0.6f}, .Radius = 100, .FillAmount = 0.35f, .FillOrigin = PicturePart::Around});
 	const Entity sign = sheet.Draw(
 		{.Anchor = BoxAnchor::BottomRight, .Position = {-70, -70}, .Size = {190, 60}, .Turn = -12}, sheet.Top,
 		Picture{.Color = rgb(0xe8dcc0),

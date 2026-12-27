@@ -64,7 +64,7 @@ void TilesPanel::DrawCutting(Workspace& workspace, AssetId sheet)
 		return;
 	Json values = Json::MakeObject({{"Sheet.CellSize", ToJson(*m_Cell)}});
 	if (!isCut) // So that a tile is a metre wide, as the grid and the player are measured.
-		values.Set("Sheet.PixelsPerMetre", m_Cell->x);
+		values.Set("Sheet.PixelsPerMeter", m_Cell->x);
 	if (*m_Cell != now)
 		workspace.Run("Asset.Set", Json::MakeObject({{"Asset", sheet.ToText()}, {"Values", std::move(values)}}),
 			{.Label = "Size of the tiles"});

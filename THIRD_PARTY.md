@@ -27,7 +27,7 @@ the engine, so the license goes along with every exported game:
 |---|---|---|---|
 | [Inter](https://github.com/rsms/inter), Regular, Medium and SemiBold | 4.1 | The Inter Project Authors | SIL Open Font License 1.1, `Inter-LICENSE.txt` beside it |
 
-The licenses of all that goes along with a game are written into its `Licences.txt` by `runtime/CMakeLists.txt`. On Windows a
+The licenses of all that goes along with a game are written into its `Licenses.txt` by `runtime/CMakeLists.txt`. On Windows a
 game also takes Microsoft's C++ runtime with it (`msvcp140.dll` and three more, from the Visual Studio that built the engine),
 which its terms allow for programs that were built with it. The ones of Debug builds may not be given away and are left out.
 

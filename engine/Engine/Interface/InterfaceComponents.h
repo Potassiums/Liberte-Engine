@@ -18,8 +18,8 @@ namespace Engine
 
 enum class CanvasOpening : uint8_t
 {
-	InItsPlace,
-	OnTop,
+	Replace,
+	Overlay,
 };
 void Describe(EnumBuilder<CanvasOpening>& type);
 
@@ -27,11 +27,11 @@ struct CanvasLink // A click on something opens another Canvas.
 {
 	EntityId To;
 	EntityId By; // Null: nobody has said yet what is clicked for that.
-	CanvasOpening Opens = CanvasOpening::InItsPlace;
+	CanvasOpening Opens = CanvasOpening::Replace;
 };
 void Describe(StructBuilder<CanvasLink>& type);
 
-enum class CanvasPurpose : uint8_t // What it is for says how it behaves. Interface.Use sets what goes with it.
+enum class CanvasPurpose : uint8_t // What it is for says how it behaves. Interface.SetPurpose sets what goes with it.
 {
 	NotSet,
 	StartScreen,
@@ -231,8 +231,8 @@ struct Picture
 	float InnerShadow = 0;
 	vec2 InnerShadowOffset{0.0f, 4.0f};
 	vec4 InnerShadowColor{0.0f, 0.0f, 0.0f, 0.5f};
-	float Part = 1;
-	PicturePart PartFrom = PicturePart::FromLeft;
+	float FillAmount = 1;
+	PicturePart FillOrigin = PicturePart::FromLeft;
 };
 void Describe(StructBuilder<Picture>& type);
 
@@ -274,13 +274,13 @@ void Describe(StructBuilder<Label>& type);
 struct Button
 {
 	bool IsEnabled = true;
-	bool IsFirst = false;
-	vec4 ChosenColor{1.25f, 1.25f, 1.25f, 1.0f};
+	bool SelectedFirst = false;
+	vec4 HighlightedColor{1.25f, 1.25f, 1.25f, 1.0f};
 	vec4 PressedColor{0.75f, 0.75f, 0.75f, 1.0f};
 	vec4 DisabledColor{0.6f, 0.6f, 0.6f, 0.5f};
-	float ChosenScale = 1;
+	float HighlightedScale = 1;
 	float PressedScale = 1;
-	int ChosenFrame = -1;
+	int HighlightedFrame = -1;
 	int PressedFrame = -1;
 	int DisabledFrame = -1;
 	float FadeSeconds = 0.1f;

@@ -174,8 +174,7 @@ private:
 	std::unique_ptr<AssetPictures> m_Pictures;
 };
 
-// "CastsShadows" as people read it: "Cast Shadows". What only says that it is a switch is left out, and it is written
-// as in America.
+// "CastsShadows" as people read it: "Cast Shadows". What only says that it is a switch is left out.
 std::string WordsOf(std::string_view name);
 Icon IconOfAsset(std::string_view kind);
 ImU32 ColorOfAsset(std::string_view kind);

@@ -478,7 +478,7 @@ const SheetOnCard& RenderAssets::GetSheet(AssetId id)
 	const uvec2 size = texture.Size();
 	out.FirstFrame = static_cast<uint32_t>(m_FrameData.size());
 	out.Frames = ShapesOf(texture);
-	out.PixelsPerMetre = sheet.PixelsPerMetre;
+	out.PixelsPerMeter = sheet.PixelsPerMeter;
 	std::ranges::copy_if(sheet.Clips, std::back_inserter(out.MovingTiles), &SpriteClip::MovesTiles);
 	const uint32_t flags =
 		(texture.IsHdr() ? 0u : static_cast<uint32_t>(std::bit_width(std::max(size.x, size.y))) - 1) |

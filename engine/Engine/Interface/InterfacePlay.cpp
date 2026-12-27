@@ -79,7 +79,8 @@ const BoxPlace* InterfacePlay::First(uint32_t canvas) const
 {
 	const BoxPlace* first = nullptr;
 	for (const BoxPlace& box : Layout().Boxes)
-		if (box.Canvas == canvas && CanPress(box) && (!first || (box.Pressable->IsFirst && !first->Pressable->IsFirst)))
+		if (box.Canvas == canvas && CanPress(box) &&
+			(!first || (box.Pressable->SelectedFirst && !first->Pressable->SelectedFirst)))
 			first = &box;
 	return first;
 }
@@ -155,7 +156,7 @@ void InterfacePlay::FollowLink(Entity button)
 	Canvas* const next = CanvasOf(to);
 	if (!next || to == from)
 		return;
-	const bool isInItsPlace = link->Opens == CanvasOpening::InItsPlace;
+	const bool isInItsPlace = link->Opens == CanvasOpening::Replace;
 	const auto goBack = [&]
 	{
 		const Opened last = m_Opened.back();

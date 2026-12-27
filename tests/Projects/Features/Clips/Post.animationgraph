@@ -99,14 +99,14 @@
 				"Machine": 10,
 				"Name": "Rest",
 				"Position": [0, 0],
-				"StartsAgain": true
+				"RestartOnEnter": true
 			},
 			{
 				"Id": 21,
 				"Machine": 10,
 				"Name": "Swing",
 				"Position": [300, 0],
-				"StartsAgain": true
+				"RestartOnEnter": true
 			}
 		],
 		"Transitions": [

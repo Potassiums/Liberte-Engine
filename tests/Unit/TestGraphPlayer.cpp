@@ -394,7 +394,7 @@ TEST_CASE_FIXTURE(Stage, "A state begins anew or goes on where it was")
 		return After(1);
 	};
 	CHECK_EQ(returned(), Near(1));
-	Make.Graph.FindState(lift)->StartsAgain = false;
+	Make.Graph.FindState(lift)->RestartOnEnter = false;
 	Use();
 	CHECK_EQ(returned(), Near(4));
 }
@@ -420,7 +420,7 @@ TEST_CASE_FIXTURE(Stage, "Machines lie in states of machines")
 	Character.Set("Moves", false);
 	Character.Set("Falls", false);
 	CHECK_EQ(After(0.1f), Near(0)); // On the ground again it begins as the inner machine begins.
-	Make.Graph.FindState(ground)->StartsAgain = false;
+	Make.Graph.FindState(ground)->RestartOnEnter = false;
 	Use();
 	Character.Set("Moves", true);
 	After(0.1f);

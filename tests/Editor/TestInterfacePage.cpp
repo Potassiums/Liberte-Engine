@@ -235,8 +235,8 @@ TEST_CASE_FIXTURE(PageFixture, "A text that is made narrower is broken into line
 {
 	MakeCanvas();
 	const std::string text =
-		Make(R"({"Kind": "Text", "Name": "Words", "Low": [40, 40], "Text": "Nothing to see here", "Parent": ")" + Top +
-			 "\"}");
+		Make(R"({"Kind": "Text", "Name": "Words", "TopLeft": [40, 40], "Text": "Nothing to see here", "Parent": ")" +
+			 Top + "\"}");
 	CHECK_FALSE(Get<Label>(text).Wraps);
 	ClickAt(PlaceOf("Interface/box Words"));
 	const float right = PlaceOf("Interface/hold 1 1").x, high = PlaceOf("Interface/hold 1 1").y;
@@ -844,7 +844,8 @@ TEST_CASE_FIXTURE(PageFixture, "The order, a Box around several, and copies in a
 TEST_CASE_FIXTURE(PageFixture, "A double click on a text or a button edits its words")
 {
 	MakeCanvas();
-	const std::string button = Make(R"({"Kind": "Button", "Low": [60, 60], "Text": "Play", "Parent": ")" + Top + "\"}");
+	const std::string button =
+		Make(R"({"Kind": "Button", "TopLeft": [60, 60], "Text": "Play", "Parent": ")" + Top + "\"}");
 	const size_t steps = Steps();
 	const ImVec2 at = PlaceOf("Interface/box Button");
 	ClickAt(at);

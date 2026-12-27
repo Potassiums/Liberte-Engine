@@ -242,7 +242,7 @@ TEST_CASE_FIXTURE(Physical, "What is fast goes through thin walls unless it says
 	const Entity slow = MakeBody("Slow", {1, 2, 0}, {.Shape = ColliderShape::Sphere, .Radius = 0.05f},
 		{.GravityScale = 0, .Velocity = {200, 0, 0}});
 	const Entity fast = MakeBody("Fast", {1, -2, 0}, {.Shape = ColliderShape::Sphere, .Radius = 0.05f},
-		{.GravityScale = 0, .IsFast = true, .Velocity = {200, 0, 0}});
+		{.GravityScale = 0, .ContinuousCollision = true, .Velocity = {200, 0, 0}});
 	Step(10);
 	CHECK_GT(At(slow).x, 20);
 	CHECK_LT(At(fast).x, 10);
@@ -742,7 +742,7 @@ TEST_CASE_FIXTURE(Physical, "Up and down slopes of tiles a figure walks as on a 
 	const AssetId texture = Assets.FindFile("Tiles.png")->Id;
 	AnyValue settings = Assets.ReadValues(texture).Take();
 	SpriteSheet& sheet = static_cast<TextureSettings*>(settings.Data())->Sheet;
-	sheet.PixelsPerMetre = 16;
+	sheet.PixelsPerMeter = 16;
 	sheet.CellSize = {16, 16};
 	sheet.TileShapes = {{{1}, {{0, 16}, {16, 0}, {16, 16}}}, {{2}, {{0, 8}, {16, 8}, {16, 16}, {0, 16}}}};
 	REQUIRE(Assets.WriteValues(texture, settings).IsOk());

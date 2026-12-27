@@ -121,7 +121,7 @@ void DescribePlacing(StructBuilder<T>& type)
 	type.Field("Material", static_cast<AssetId T::*>(&Placing::Material),
 		{.Note = "Null: gray, with a grid that shows the scale", .AssetKind = "Material"});
 	type.Field("Faces", static_cast<FaceKind T::*>(&Placing::Faces), {.Note = "How the faces are divided into groups"});
-	type.Field("UvMetres", static_cast<float T::*>(&Placing::UvMetres),
+	type.Field("UvMeters", static_cast<float T::*>(&Placing::UvMeters),
 		{.Note = "The size of the texture on the mesh", .Unit = "m", .Min = 0.001});
 }
 
@@ -230,7 +230,7 @@ void Describe(StructBuilder<Block>& type)
 	type.Field("To", &Block::To,
 		{.Note = "The opposite corner, higher than From on each axis: [0, 0, 0] to [2, 1, 1] are two cells",
 			.IsRequired = true});
-	type.Field("IsTaken", &Block::IsTaken, {.Note = "True: removed from the mesh instead of added"});
+	type.Field("Subtract", &Block::Subtract, {.Note = "True: removed from the mesh instead of added"});
 	type.Field("Side", &Block::Side, {.Note = "The side that Corners applies to"});
 	type.Field("Corners", &Block::Corners,
 		{.Note = "For ramps, wedges and roofs: how many cells each corner of that Side is away from the opposite side. "
@@ -274,7 +274,7 @@ void Describe(StructBuilder<UvArguments>& type)
 {
 	type.Name("UvArguments");
 	DescribeFaces(type);
-	type.Field("UvMetres", &UvArguments::UvMetres, {.Unit = "m", .Min = 0.001, .IsRequired = true});
+	type.Field("UvMeters", &UvArguments::UvMeters, {.Unit = "m", .Min = 0.001, .IsRequired = true});
 }
 
 void Describe(StructBuilder<PaintArguments>& type)

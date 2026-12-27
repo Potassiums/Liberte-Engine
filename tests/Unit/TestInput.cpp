@@ -362,7 +362,7 @@ TEST_CASE_FIXTURE(Players, "Cancel, optional timeout and disconnect preserve the
 {
 	REQUIRE(Inputs.Begin(Hit));
 	CHECK(Send(InputControl::Escape, 1, KeyboardId));
-	CHECK(Inputs.State().Status == "Cancelled");
+	CHECK(Inputs.State().Status == "Canceled");
 	Hit.Timeout = 1;
 	REQUIRE(Inputs.Begin(Hit));
 	Inputs.Step(1, true);

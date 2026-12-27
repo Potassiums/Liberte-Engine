@@ -149,31 +149,24 @@ namespace
 
 // What other programs call it, where the name that files and scripts have would have to be explained.
 constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
-	{"AddsLight", "Additive"},
-	{"Body", "Rigid Body"},
+	{"AlignToVelocity", "Align to Velocity"},
 	{"BlendsFrames", "Blend Frames"},
+	{"Body", "Rigid Body"},
 	{"BottomEdge", "Stretch Bottom"},
 	{"BrightestExposure", "Max Exposure"},
 	{"CanTurn", "Can Rotate"},
 	{"CastsShadows", "Cast Shadows"},
-	{"ChosenColor", "Highlighted Color"},
-	{"ChosenFrame", "Highlighted Frame"},
-	{"ChosenScale", "Highlighted Scale"},
 	{"Collides", "Enable Collision"},
 	{"CutoutLevel", "Alpha Cutoff"},
 	{"DarkestExposure", "Min Exposure"},
-	{"EndsWithin", "Kill Radius"},
 	{"Everything", "Stretch All"},
 	{"FadeSeconds", "Fade Time"},
 	{"Held", "In Memory"},
-	{"IsFast", "Continuous Collision"},
-	{"IsFirst", "Selected First"},
 	{"IsInSpace", "Spatial"},
 	{"Kind", "Type"},
 	{"Least", "Min"},
 	{"LeftEdge", "Stretch Left"},
 	{"Live", "Real-Time"},
-	{"LooksAhead", "Align to Velocity"},
 	{"Metalness", "Metallic"},
 	{"MiddleColumn", "Stretch Center"},
 	{"MiddleRow", "Stretch Middle"},
@@ -182,24 +175,15 @@ constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"MostMembers", "Max Players"},
 	{"MostParticles", "Max Particles"},
 	{"MostSounds", "Max Sounds"},
-	{"MovesAlong", "Local Space"},
 	{"MovesTiles", "Animate Tiles"},
 	{"OcclusionOnSecondUv", "Occlusion Uses UV2"},
-	{"Part", "Fill Amount"},
-	{"PartFrom", "Fill Origin"},
 	{"Picture", "Image"},
 	{"Reading", "Load Type"},
-	{"RemovesEntity", "Destroy When Finished"},
 	{"RightEdge", "Stretch Right"},
-	{"Rounds", "Loops"},
-	{"Share", "Amount"},
 	{"ShownAt", "Preview Time"},
 	{"SortsByHeight", "Sort by Height"},
-	{"Swirls", "Swirl Size"},
-	{"Then", "On Collision"},
 	{"TopEdge", "Stretch Top"},
 	{"Turn", "Rotation"},
-	{"With", "Collide With"},
 };
 
 } // namespace
@@ -227,8 +211,6 @@ std::string WordsOf(std::string_view name)
 			words += ' ';
 		words += name[i];
 	}
-	for (size_t at = words.find("Metre"); at != std::string::npos; at = words.find("Metre", at + 1))
-		words.replace(at, 5, "Meter");
 	return words;
 }
 

@@ -87,7 +87,7 @@ void SheetCutter::Choose(Workspace& workspace, Way way)
 void SheetCutter::CutByGaps(Workspace& workspace)
 {
 	m_Chosen.reset();
-	workspace.Run("Sheet.Cut",
+	workspace.Run("Sheet.Slice",
 		Json::MakeObject({{"Texture", m_Texture.ToText()}, {"Pivot", ToJson(m_View.Shape().Sheet.Pivot)}}));
 }
 

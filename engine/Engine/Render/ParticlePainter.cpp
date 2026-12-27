@@ -181,7 +181,7 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 							(isStill && hasOtherValues);
 
 	const double most = static_cast<double>(schedule.MostWithin(life + s_ParticleTick)) +
-						static_cast<double>(emitter.RatePerMetre) * s_LikelySpeed * life;
+						static_cast<double>(emitter.RatePerMeter) * s_LikelySpeed * life;
 	const uint32_t wanted =
 		emitter.MostParticles > 0
 			? static_cast<uint32_t>(emitter.MostParticles)
@@ -198,7 +198,7 @@ void ParticlePainter::Add(const RenderParticles& source, const std::shared_ptr<c
 	const mat4 place = PlaceAt(state, source.WorldFromLocal, seconds, tick);
 	Shaders::ParticleEmitterData data{};
 	const mat4 same(1.0f);
-	const bool isLocal = emitter.MovesAlong;
+	const bool isLocal = emitter.LocalSpace;
 	SetRows(data.SourceBefore, isLocal ? same : state.Place);
 	SetRows(data.SourceNow, isLocal ? same : place);
 	SetRows(data.World, isLocal ? source.WorldFromLocal : same);
@@ -320,7 +320,7 @@ void ParticlePainter::Advance(State& state, const EmitterSchedule& schedule, con
 	if (ticks <= 0)
 		return;
 	const auto lifeTicks = static_cast<size_t>(std::ceil(static_cast<double>(state.LongestLife) / s_ParticleTick)) + 1;
-	const double metres = static_cast<double>(emitter.RatePerMetre) *
+	const double metres = static_cast<double>(emitter.RatePerMeter) *
 						  static_cast<double>(glm::distance(vec3(state.Place[3]), vec3(place[3]))) /
 						  static_cast<double>(ticks);
 	const double firstOfAll = static_cast<double>(emitter.Delay);
@@ -392,7 +392,7 @@ void ParticlePainter::AddLook(const ParticleEmitter& emitter, const RenderPartic
 	data.FrameCount = 1;
 	if (look.Kind == ParticleDrawKind::Mesh)
 	{
-		data.Flags = look.LooksAhead ? Shaders::ParticleLooksAhead : 0;
+		data.Flags = look.AlignToVelocity ? Shaders::ParticleLooksAhead : 0;
 		if (!look.Mesh || count == 0)
 			return;
 		const MeshOnCard& mesh = assets.GetMesh(look.Mesh);

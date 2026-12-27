@@ -61,7 +61,7 @@ struct NewState
 	uint32_t Machine = 0;
 	std::string Name;
 	AssetId Clip;
-	bool StartsAgain = true;
+	bool RestartOnEnter = true;
 	vec2 Position{0.0f};
 };
 void Describe(StructBuilder<NewState>& type)
@@ -73,7 +73,7 @@ void Describe(StructBuilder<NewState>& type)
 	type.Field("Clip", &NewState::Clip,
 		{.Note = "Adds a Clip node with this animation to the state and connects it to its Output",
 			.AssetKind = Animation::s_AssetKind});
-	type.Field("StartsAgain", &NewState::StartsAgain,
+	type.Field("RestartOnEnter", &NewState::RestartOnEnter,
 		{.Note = "Its clips restart when the state is entered. Otherwise they continue where they stopped"});
 	type.Field("Position", &NewState::Position, {.Note = "On the canvas, y downward", .Unit = "points"});
 }
@@ -473,7 +473,8 @@ Result<void> AddParts(AnimationGraph& graph, const AddArguments& arguments, Json
 	for (size_t i = 0; i < arguments.States.size(); i++)
 	{
 		const NewState& wanted = arguments.States[i];
-		const GraphState state{stateIds[i], ids.Now(wanted.Machine), wanted.Name, wanted.Position, wanted.StartsAgain};
+		const GraphState state{
+			stateIds[i], ids.Now(wanted.Machine), wanted.Name, wanted.Position, wanted.RestartOnEnter};
 		graph.States.push_back(state);
 		if (GraphNode* machine = graph.Find(state.Machine); machine && !machine->First)
 			machine->First = state.Id;

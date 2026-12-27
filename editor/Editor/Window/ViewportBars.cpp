@@ -579,7 +579,7 @@ void ViewportPanel::DrawCameraPreview(Workspace& workspace)
 	{
 		// One that keeps to whole pixels does so for the size of the game, not for that of this small picture.
 		RenderCamera eye = AlignToPixels(CameraOf(world, m_PreviewedCamera, session.Animations()), uvec2(m_Seen.Size));
-		eye.Lens.PixelsPerMetre = 0;
+		eye.Lens.PixelsPerMeter = 0;
 		// Its light goes on with the viewport's. If it asked for all at once, both would begin anew each time.
 		m_CameraPicture.View = {.Eye = eye,
 			.Seconds = m_Picture.View.Seconds,

@@ -20,7 +20,7 @@ struct LinkFixture : PageFixture // Two Canvases beside each other, and on the f
 	LinkFixture()
 	{
 		MakeCanvas();
-		Options = Make(R"({"Kind": "Canvas", "Name": "Options", "Size": [200, 120], "Low": [700, 40]})");
+		Options = Make(R"({"Kind": "Canvas", "Name": "Options", "Size": [200, 120], "TopLeft": [700, 40]})");
 		Play = Put("Button", "Play", {40, 60}, {120, 40});
 		More = Put("Button", "More", {40, 160}, {120, 40});
 		Title = Put("Panel", "Title", {240, 20}, {120, 40});
@@ -77,7 +77,7 @@ TEST_CASE_FIXTURE(LinkFixture, "A click on an arrow asks what opens the Canvas t
 	Rest();
 	Click("Open as Overlay");
 	Rest();
-	CHECK_EQ(Links()[0].Opens, CanvasOpening::OnTop);
+	CHECK_EQ(Links()[0].Opens, CanvasOpening::Overlay);
 	CHECK_EQ(Links().size(), 1);
 	CHECK_EQ(Steps(), steps + 3);
 }
@@ -200,7 +200,7 @@ TEST_CASE_FIXTURE(LinkFixture, "What is under the pointer may be deleted while i
 
 TEST_CASE_FIXTURE(LinkFixture, "Del takes away the arrow that was clicked and no other")
 {
-	const std::string last = Make(R"({"Kind": "Canvas", "Name": "Last", "Size": [200, 120], "Low": [700, 300]})");
+	const std::string last = Make(R"({"Kind": "Canvas", "Name": "Last", "Size": [200, 120], "TopLeft": [700, 300]})");
 	Link(Play);
 	Run("Interface.Link", std::format(R"({{"From": "{}", "To": "{}", "By": "{}"}})", Top, last, More));
 	Run("Selection.Set", R"({"Entities": []})");
@@ -374,7 +374,7 @@ TEST_CASE_FIXTURE(LinkFixture, "The Details of a button say what it opens, and t
 	Click("Details/##opens way");
 	Rest();
 	Choose("Overlay");
-	CHECK_EQ(Links()[0].Opens, CanvasOpening::OnTop);
+	CHECK_EQ(Links()[0].Opens, CanvasOpening::Overlay);
 
 	Pick(Top);
 	Click("Details/##link item 0");

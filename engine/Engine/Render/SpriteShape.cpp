@@ -19,7 +19,7 @@ std::vector<FrameShape> ShapesOf(const Texture& texture)
 		const std::optional<SpriteFrame> frame = sheet.FrameAt(static_cast<int>(i), picture);
 		shapes[i].Pixels = frame ? frame->Size : vec2(0);
 		if (frame)
-			shapes[i] = {frame->Size / sheet.PixelsPerMetre, frame->Pivot, frame->Size};
+			shapes[i] = {frame->Size / sheet.PixelsPerMeter, frame->Pivot, frame->Size};
 	}
 	return shapes;
 }

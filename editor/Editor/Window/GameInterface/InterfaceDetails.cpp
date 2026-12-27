@@ -315,7 +315,7 @@ void InterfaceDetails::DrawCanvas(Rows& rows)
 					vec2 numbers = numbersOf(id, isSize);
 					numbers[axis] = value;
 					entities.Append(
-						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "Low", ToJson(numbers)}}));
+						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "TopLeft", ToJson(numbers)}}));
 				}
 				Do("Interface.Place", Json::MakeObject({{"Entities", std::move(entities)}}));
 			});
@@ -346,7 +346,7 @@ void InterfaceDetails::DrawUse(Rows& rows)
 		Hold(s_Click,
 			[&]
 			{
-				Do("Interface.Use",
+				Do("Interface.SetPurpose",
 					Json::MakeObject({{"Canvases", ToJson(ids)}, {"For", ToJson(static_cast<CanvasPurpose>(index))}}));
 			});
 	Hint("Decides when it is shown, and what it covers");
@@ -502,7 +502,7 @@ void InterfaceDetails::DrawPlace(Rows& rows, bool isSize)
 						WrapText(world.Find(id));
 					numbers[axis] = value;
 					entities.Append(
-						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "Low", ToJson(numbers)}}));
+						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "TopLeft", ToJson(numbers)}}));
 				}
 				Do("Interface.Place", Json::MakeObject({{"Entities", std::move(entities)}}));
 			});

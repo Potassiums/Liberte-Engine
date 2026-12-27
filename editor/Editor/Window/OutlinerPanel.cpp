@@ -561,7 +561,7 @@ void OutlinerPanel::DrawMenu(Workspace& workspace)
 	{
 		if (MenuItem("Make Terrain Data Unique", Icon::Terrain, nullptr, false, workspace.IsEditing()))
 			m_Later.push_back([&workspace, id = selected[0]]
-				{ workspace.Run("Terrain.MakeOwn", Json::MakeObject({{"Entity", id.ToText()}})); });
+				{ workspace.Run("Terrain.MakeUnique", Json::MakeObject({{"Entity", id.ToText()}})); });
 		Hint("Another terrain uses the same data, so edits to one change both");
 	}
 	if (selected.size() == 1)

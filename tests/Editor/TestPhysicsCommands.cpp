@@ -43,7 +43,7 @@ struct PhysicsFixture : SessionFixture
 		REQUIRE(SavePng(Folder / "Game/Picture.png", image).IsOk());
 		Run("Asset.Refresh");
 		const std::string id = Editor->Assets().FindFile("Picture.png")->Id.ToText();
-		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.PixelsPerMetre": 8}})", {id}));
+		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.PixelsPerMeter": 8}})", {id}));
 		return id;
 	}
 	const Collider& Fit(const std::string& id, const char* shape = "Automatic")

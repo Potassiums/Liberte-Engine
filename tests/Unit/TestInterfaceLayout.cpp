@@ -294,10 +294,10 @@ TEST_CASE("Buttons look as they are used")
 {
 	Drawn stage;
 	const Entity button = stage.Put("B", {.Size = {100, 50}});
-	stage.Content.Add(button, Button{.ChosenColor = {2, 2, 2, 1},
+	stage.Content.Add(button, Button{.HighlightedColor = {2, 2, 2, 1},
 								  .PressedColor = {0.5f, 0.5f, 0.5f, 1},
 								  .DisabledColor = {1, 1, 1, 0.25f},
-								  .ChosenScale = 1.5f,
+								  .HighlightedScale = 1.5f,
 								  .PressedFrame = 7});
 	stage.Content.Add(button, Picture{.Frame = 3});
 	const Entity text = stage.Put("T", {.Size = {10, 10}}, button);

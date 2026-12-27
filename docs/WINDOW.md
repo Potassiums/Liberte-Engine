@@ -226,7 +226,7 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   automatically, from the descriptions.
 - **A component**: nothing. Its section in Details follows from its description. `ComponentSections` has what a few of them get
   in addition.
-- **A text**: in American English, as other editors have it (Color, Center, meter). Ids such as `PixelsPerMetre` keep their names.
+- **A text**: in American English, as other editors have it (Color, Center, meter), and so are ids such as `PixelsPerMeter`.
 - **A tool that makes shapes**: `MODELLING.md`.
 - **A view mode**: a value of `RenderShow`, what `SceneRenderer` makes of it, and its line in `ViewportPanel::DrawBars`, in the same
   order. The shortcut, Alt and its number, follows from that.

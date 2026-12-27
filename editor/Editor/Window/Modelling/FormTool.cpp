@@ -243,7 +243,7 @@ private:
 
 	void Build(const ModelWork&)
 	{
-		const MakeOptions how{m_Now.Look.Faces, m_Now.Look.Pivot, m_Now.Look.UvMetres};
+		const MakeOptions how{m_Now.Look.Faces, m_Now.Look.Pivot, m_Now.Look.UvMeters};
 		if (m_Built && m_Built->first == m_Now.Values && m_Built->second == m_Now.Look)
 			return;
 		EditMesh mesh = Make(m_Form, m_Now.Values, how);

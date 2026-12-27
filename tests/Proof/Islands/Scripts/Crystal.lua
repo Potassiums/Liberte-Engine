@@ -20,7 +20,7 @@ function Crystal:OnTouch(touch)
 	Sound.PlayAt("Sounds/Crystal.wav", place, { Group = "Effects", Far = 60 })
 	World.Create("Shine", {
 		Transform = { Position = place },
-		ParticleSource = { Effect = "Effects/Shine.particles", IsPlaying = true, RemovesEntity = true },
+		ParticleSource = { Effect = "Effects/Shine.particles", IsPlaying = true, DestroyWhenFinished = true },
 	})
 	World.Find("Rules"):Script("Rules"):Collect()
 	self.Entity:Destroy()

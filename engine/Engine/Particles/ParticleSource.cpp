@@ -43,9 +43,10 @@ void Describe(StructBuilder<ParticleSource>& type)
 				 "entity"});
 	type.Field("Layer", &ParticleSource::Layer,
 		{.Note = "Among sprites: a higher one is drawn over a lower one, regardless of their positions"});
-	type.Field("RemovesEntity", &ParticleSource::RemovesEntity,
+	type.Field("DestroyWhenFinished", &ParticleSource::DestroyWhenFinished,
 		{.Note = "When the effect is over, the entity is removed with everything below it: for effects that are "
-				 "spawned by a script"});
+				 "spawned by a script",
+			.FormerName = "RemovesEntity"});
 	type.Field("Parameters", &ParticleSource::Parameters,
 		{.Note = "The parameters of its Effect that differ from the effect's defaults. Meant to be changed while the "
 				 "game is running",
@@ -75,7 +76,7 @@ void StepParticles(World& world, AssetDatabase& assets, double seconds)
 				source.WasPlaying = source.IsPlaying;
 			}
 			source.Seconds += seconds * static_cast<double>(source.Speed);
-			if (!source.Effect || (!source.IsPlaying && !source.RemovesEntity))
+			if (!source.Effect || (!source.IsPlaying && !source.DestroyWhenFinished))
 				return;
 			const Result<std::shared_ptr<const ParticleEffect>> effect = assets.Load<ParticleEffect>(source.Effect);
 			if (!effect) // The renderer says so.
@@ -87,7 +88,7 @@ void StepParticles(World& world, AssetDatabase& assets, double seconds)
 			source.IsPlaying = source.WasPlaying = false;
 			source.EndedAt = madeUntil;
 			// One that was never played is not over.
-			if (source.RemovesEntity && madeUntil > source.BeganAt)
+			if (source.DestroyWhenFinished && madeUntil > source.BeganAt)
 				over.push_back(entity);
 		});
 	for (const Entity entity : over)

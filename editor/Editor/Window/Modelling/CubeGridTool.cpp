@@ -544,7 +544,7 @@ BodyPtr CubeGridTool::Pushed(
 			.Corners = high,
 			.Crosswise = m_Options.IsCrosswise,
 			.KeepSides = m_Options.KeepsSides,
-			.UvMetres = state.Look.UvMetres,
+			.UvMeters = state.Look.UvMeters,
 			.Material = static_cast<uint16_t>(material - body.Materials.begin()),
 			.Step = step});
 	if (!isChanged)
