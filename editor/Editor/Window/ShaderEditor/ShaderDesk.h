@@ -36,6 +36,8 @@ public:
 	const std::vector<AssetId>& Materials() const { return m_Materials; } // Of the entity, or the one that was clicked.
 	EntityId Object() const { return m_Object; }                          // Null: it was no entity.
 	AssetId Material() const { return m_Material; }                       // Null: the shader itself was clicked.
+	// What it is like now. Null: there is none, or it cannot be read.
+	const Engine::Material* MaterialShown() const { return m_ShownMaterial.get(); }
 	AssetId Shader() const { return m_Shader; }
 	std::string NameOf(AssetId asset) const;
 	bool HasNodes() const { return m_Loaded != nullptr; } // If not, its shader is a file that cannot be read.

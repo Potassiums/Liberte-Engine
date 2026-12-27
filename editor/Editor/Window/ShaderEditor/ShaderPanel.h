@@ -107,6 +107,17 @@ private:
 	float DrawPreview(ImVec2 low, ImVec2 size); // Returns where it ends.
 	void DrawParameters();
 	void DrawParameter(ShaderNode& node, float width);
+	// What nodes get out of the material itself. Returns how many there are, whether the filter shows them or not.
+	size_t DrawOwnValues(float width, bool& isAnyShown);
+	bool m_IsOwnDragged = false; // One of them was changed, and that is not done.
+	struct RowName
+	{
+		std::string Text;
+		Icon Look;
+		ShaderSort Sort;
+		uint32_t Node; // A click on it picks that one.
+	};
+	void DrawRowName(const RowName& name, ImVec2 at, ImVec2 size, float words);
 	void DrawShaderCode(ImVec2 size);
 
 	ShaderDesk m_Desk;

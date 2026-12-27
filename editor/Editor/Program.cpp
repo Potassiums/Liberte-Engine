@@ -4,6 +4,7 @@
 #include "Editor/Automation/McpServer.h"
 #include "Editor/Desktop.h"
 #include "Editor/Session.h"
+#include "Editor/ShaderGraph/ShaderMaker.h"
 #include "Editor/Window/EditorWindow.h"
 #include "Editor/Window/Start/Fulfil.h"
 #include "Editor/Window/Start/LoadingScreen.h"
@@ -37,6 +38,7 @@ namespace
 constexpr const char* s_Help =
 	"usage: editor [--headless | --mcp [--attach]] [--project <folder>]\n"
 	"              [--plugins <folder>] [--port <number>]\n"
+	"       editor --compile-shaders <folder>\n"
 	"\n"
 	"Opens the editor's window. Other programs can use it at the same time (--mcp --attach).\n"
 	"\n"
@@ -49,6 +51,9 @@ constexpr const char* s_Help =
 	"  --port <number>     listens on this port instead of any that is free\n"
 	"  --sound             plays sounds aloud without a window too. Otherwise it is silent\n"
 	"  --hidden            the window is made, but never shown. For tests\n"
+	"  --compile-shaders <folder>\n"
+	"                      compiles the shaders of the project there without opening it, and says\n"
+	"                      what is wrong with them\n"
 	"  --version           says which version this is\n";
 
 // What the editor does again and again, with a window and without one: answers others and keeps the game going.
@@ -339,12 +344,20 @@ int RunAttached()
 	return 0;
 }
 
+int RunCompiler(const std::filesystem::path& folder)
+{
+	const std::vector<Error> wrong = CompileShadersIn(folder);
+	for (const Error& error : wrong)
+		Fail(error);
+	return wrong.empty() ? 0 : 1;
+}
+
 } // namespace
 
 Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 {
 	ProgramOptions options;
-	bool isHeadless = false, isMcp = false, isAttached = false;
+	bool isHeadless = false, isMcp = false, isAttached = false, onlyCompiles = false;
 	for (size_t i = 0; i < arguments.size(); i++)
 	{
 		const std::string& argument = arguments[i];
@@ -362,12 +375,15 @@ Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 			options.IsHidden = true;
 		else if (argument == "--sound")
 			options.PlaysSound = true;
-		else if (argument == "--project" || argument == "--plugins" || argument == "--port")
+		else if (argument == "--project" || argument == "--plugins" || argument == "--port" ||
+				 argument == "--compile-shaders")
 		{
 			if (i + 1 == arguments.size())
 				return Error{std::format("{} needs a value after it", argument)};
 			const std::string& value = arguments[++i];
-			if (argument == "--project")
+			if (argument == "--compile-shaders")
+				onlyCompiles = true;
+			if (argument == "--project" || argument == "--compile-shaders")
 				options.Project = value;
 			else if (argument == "--plugins")
 				options.Plugins.push_back(value);
@@ -378,6 +394,13 @@ Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 		}
 		else
 			return Error{std::format("unknown option '{}'. --help lists those there are", argument)};
+	}
+	if (onlyCompiles)
+	{
+		if (arguments.size() != 2)
+			return Error{"--compile-shaders does nothing else, so no other option goes with it"};
+		options.Mode = ProgramMode::CompileShaders;
+		return options;
 	}
 	if (isAttached && !isMcp)
 		return Error{"--attach goes with --mcp only"};
@@ -405,6 +428,8 @@ int RunProgram(const ProgramOptions& options)
 		return 0;
 	case ProgramMode::Attach:
 		return RunAttached();
+	case ProgramMode::CompileShaders:
+		return RunCompiler(PathFromUtf8(options.Project));
 	case ProgramMode::Headless:
 	case ProgramMode::Mcp:
 	case ProgramMode::Window:

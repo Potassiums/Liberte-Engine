@@ -1,6 +1,9 @@
 #include "Editor/ShaderGraph/ShaderMaker.h"
 
+#include "Editor/ProjectStart.h"
+#include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Game/Project.h"
 
 #include <algorithm>
 #include <format>
@@ -160,6 +163,50 @@ ShaderMaker::Report ShaderMaker::Of(AssetId shader) const
 	if (found == m_Entries.end())
 		return {State::Making, {}};
 	return {found->second.Is, found->second.Problems};
+}
+
+std::vector<Error> CompileShadersIn(const std::filesystem::path& folder)
+{
+	// Anywhere else a label would be laid beside every picture there is.
+	std::error_code code;
+	if (!std::filesystem::is_regular_file(folder / s_ProjectFileName, code) &&
+		!std::filesystem::is_regular_file(folder / s_StartScene, code))
+		return {{std::format("there is no project: a project's folder contains a {}", s_ProjectFileName),
+			PathToUtf8(folder)}};
+	AssetDatabase assets;
+	std::vector<Error> wrong = assets.Open(folder);
+	// Other files may be of plugins, which nobody has loaded here.
+	std::erase_if(wrong,
+		[&](const Error& error)
+		{
+			return !error.File.ends_with(".shader") && !error.File.ends_with(".shader.asset") &&
+				   error.File != PathToUtf8(assets.Folder());
+		});
+	ShaderMaker maker(assets);
+	maker.Finish();
+	for (const AssetEntry* asset : assets.All())
+	{
+		if (asset->Kind != ShaderGraph::s_AssetKind)
+			continue;
+		const auto graph = assets.Load<ShaderGraph>(asset->Id);
+		if (!graph)
+		{
+			wrong.push_back(graph.GetError());
+			continue;
+		}
+		for (const ShaderProblem& problem : maker.Of(asset->Id).Problems)
+			wrong.push_back({problem.Node ? std::format("node {}: {}", problem.Node, problem.Message) : problem.Message,
+				asset->Path});
+		if (maker.Of(asset->Id).Is != ShaderMaker::State::Ready)
+			continue;
+		// It counts only if it can be found the next time.
+		const std::filesystem::path path = CompiledShaderPath(assets.Folder(), asset->Id);
+		if (const Result<CompiledShader> kept = LoadCompiledShader(path); !kept)
+			wrong.push_back(kept.GetError());
+		else if (kept->Key != KeyOf(WriteShader(**graph)))
+			wrong.push_back({"is an old one that could not be replaced", PathToUtf8(path)});
+	}
+	return wrong;
 }
 
 } // namespace Engine::Editor

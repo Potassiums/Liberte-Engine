@@ -1,7 +1,9 @@
 #include "Editor/SessionFixture.h"
+#include "Engine/Assets/Material.h"
 #include "Engine/Core/File.h"
 #include "TemporaryFolder.h"
 
+#include <format>
 #include <optional>
 
 using namespace Engine;
@@ -165,6 +167,21 @@ TEST_CASE_FIXTURE(ProjectFixture, "The play area can be walked on from the first
 	SessionFixture other;
 	const Json opened = other.Run("Project.Open", FolderArgument());
 	CHECK_MESSAGE(opened.Find("Problems")->AsArray().empty(), WriteJson(opened));
+
+	// All that the area is built of shares one shader for its lines, which the build has compiled already.
+	AssetDatabase& assets = Editor->Assets();
+	const AssetEntry* grid = assets.FindFile("Materials/Grid.shader");
+	REQUIRE(grid);
+	for (const char* name : {"Floor", "Wall", "Stairs", "Ramps", "Boxes", "Gaps", "Tunnel"})
+	{
+		CAPTURE(name);
+		const AssetEntry* material = assets.FindFile(std::format("Materials/{}.material", name));
+		REQUIRE(material);
+		CHECK((*assets.Load<Material>(material->Id))->Shader == grid->Id);
+	}
+	Editor->Shaders().Poll();
+	CHECK_FALSE(Editor->Shaders().IsBusy());
+	CHECK(Editor->Shaders().Of(grid->Id).Is == CompiledShaders::State::Ready);
 
 	Run("Play.Start", R"({"Paused": true})");
 	const auto placeOf = [&](std::string_view name)

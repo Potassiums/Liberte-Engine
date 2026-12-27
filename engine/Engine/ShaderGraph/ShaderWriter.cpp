@@ -121,6 +121,10 @@ private:
 						   socket.Sort == ShaderSort::Value ? "x" : "xyz"));
 		return Turned(name, socket.Sort, as);
 	}
+	bool HasWire(const ShaderNode& node, size_t input) const
+	{
+		return m_Graph.WireInto(node.Id, InfoOf(node.Kind).Inputs[input].Name) != nullptr;
+	}
 	std::string Input(const ShaderNode& node, size_t input)
 	{
 		return InputAs(node, input, InfoOf(node.Kind).Inputs[input].Sort);
@@ -164,13 +168,11 @@ private:
 	void WriteOutput(const ShaderNode& node)
 	{
 		Visit(node);
-		const auto isLeftOpen = [&](size_t input)
-		{ return !m_Graph.WireInto(node.Id, InfoOf(node.Kind).Inputs[input].Name); };
 		constexpr const char* names[] = {"Color", "Metalness", "Roughness", "Opacity", "Normal", "Occlusion"};
 		for (size_t i = 0; i < std::size(names); i++)
 		{
 			const ShaderSocket& socket = InfoOf(node.Kind).Inputs[i];
-			if (socket.Otherwise == ShaderSocket::Source::Surface && isLeftOpen(i))
+			if (socket.Otherwise == ShaderSocket::Source::Surface && !HasWire(node, i))
 				continue; // It is that already.
 			const std::string value = Input(node, i);
 			Line(node, std::format("surface.{} = {};", names[i],
@@ -299,6 +301,18 @@ void Writer::Emit(const ShaderNode& node)
 		const std::string along = in(0), first = in(1), second = in(2), scale = in(3);
 		say(std::format("const float {} = CheckerTexture({}, {});", out(1), along, scale));
 		say(std::format("const float3 {} = lerp({}, {}, {});", out(0), first, second, out(1)));
+		break;
+	}
+	case K::GridTexture:
+	{
+		const std::string place = HasWire(node, 0)               ? std::format("SideAlong({}.xy)", in(0))
+								  : ChosenOf(node, 0) == "World" ? "SideOfWorld(at)"
+																 : "SideOfThing(at)";
+		const std::string color = in(1), line = in(2), size = in(3), thickness = in(4), parts = in(5), thin = in(6),
+						  strength = in(7);
+		say(std::format("const float {} = GridTexture(at, {}, {}, {}, {}, {}, {});", out(1), place, size, thickness,
+			parts, thin, strength));
+		say(std::format("const float3 {} = lerp({}, {}, {});", out(0), color, line, out(1)));
 		break;
 	}
 	case K::GradientTexture:

@@ -98,8 +98,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
 
 - No test opens a window or plays a sound: somebody is working on this computer. On Windows start test programs through `ctest` or
   `TestStarter`, never directly, because a missing DLL opens a window before `main` can prevent it. Windows of tests are made
-  with `Visible = false`, and `editor` is started with `--headless`, `--mcp` or `--hidden`: without an option it opens its window.
-  `--sound` is for people only. What something sounds like is read off its samples (`docs/AUDIO.md`).
+  with `Visible = false`, and `editor` is started with `--headless`, `--mcp`, `--hidden` or `--compile-shaders`: without an
+  option it opens its window. `--sound` is for people only. What something sounds like is read off its samples (`docs/AUDIO.md`).
 - No test is heard outside this computer: the test programs set `ENGINE_ONLY_THIS_COMPUTER`, and whatever opens a socket has to keep to it
   (`IsOnlyThisComputer` in `Engine/Network/OnlyThisComputer.h`). None starts the real Steam either: `tests/Plugins/LocalSteam` stands in for it.
 - `engine` knows nothing of `editor`. Neither includes anything a plugin brings. Nothing here names a particular game.
