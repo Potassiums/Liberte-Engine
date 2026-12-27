@@ -437,6 +437,15 @@ Placement AnimationPlayer::PlaceOfJoint(const SkeletonJoint& joint, size_t numbe
 }
 
 // From the root on, as PlaceJoints does it: both have to give the same to the last digit.
+static bool IsHeld(const Animator& animator, const Skeleton& skeleton)
+{
+	return !animator.Held.empty() && animator.Held.size() == skeleton.Joints.size();
+}
+static bool CanTurnBack(const mat4& place) // Not what is scaled to nothing.
+{
+	return std::abs(glm::determinant(mat3(place))) > 1e-12f;
+}
+
 mat4 AnimationPlayer::PlaceInModel(const Skeleton& skeleton, int joint) const
 {
 	std::vector<size_t> path;
@@ -456,6 +465,13 @@ std::shared_ptr<const Skeleton> AnimationPlayer::PlaceJoints(
 	places.resize(skeleton ? skeleton->Joints.size() : 0);
 	if (!skeleton)
 		return nullptr;
+	if (IsHeld(animator, *skeleton) && CanTurnBack(worldFromModel))
+	{
+		const mat4 modelFromWorld = glm::inverse(worldFromModel);
+		for (size_t i = 0; i < places.size(); i++)
+			places[i] = MultiplyPlaces(modelFromWorld, animator.Held[i]);
+		return skeleton;
+	}
 	FindLayers(animator);
 	if (!m_Aims.empty())
 		FindPose(*skeleton, worldFromModel);
@@ -538,32 +554,66 @@ Entity AnimationPlayer::FindJoint(const World& world, Entity attached, mat4& pla
 	const Entity animated = AnimatorOf(world, attached);
 	if (animated == Entity::None)
 		return Entity::None;
-	const Animator& animator = *world.TryGet<Animator>(animated);
-	const std::shared_ptr<const Skeleton> skeleton = GetSkeleton(animator.Skeleton);
+	const std::shared_ptr<const Skeleton> skeleton = GetSkeleton(world.TryGet<Animator>(animated)->Skeleton);
 	const int joint = skeleton ? JointOf(world, attached, *skeleton) : -1;
 	if (joint < 0)
 		return Entity::None;
+	place = PlaceInEntity(world, animated, *skeleton, joint);
+	return animated;
+}
+
+mat4 AnimationPlayer::PlaceInEntity(const World& world, Entity animated, const Skeleton& skeleton, int joint)
+{
+	const Animator& animator = *world.TryGet<Animator>(animated);
+	if (IsHeld(animator, skeleton))
+		if (const mat4 worldFromModel = WorldMatrix(world, animated, *this); CanTurnBack(worldFromModel))
+			return MultiplyPlaces(glm::inverse(worldFromModel), animator.Held[static_cast<size_t>(joint)]);
 	FindLayers(animator);
 	if (!m_Aims.empty())
 	{
 		// The character itself may hang on a joint of another, which is looked up in the same lists.
 		const mat4 worldFromModel = WorldMatrix(world, animated, *this);
 		FindLayers(animator);
-		FindPose(*skeleton, worldFromModel);
+		FindPose(skeleton, worldFromModel);
 	}
-	place = PlaceInModel(*skeleton, joint);
-	return animated;
+	return PlaceInModel(skeleton, joint);
+}
+
+mat4 AnimationPlayer::PlaceInWorld(const World& world, Entity animated, const Skeleton& skeleton, int joint)
+{
+	DropWhatChanged();
+	if (const Animator& animator = *world.TryGet<Animator>(animated); IsHeld(animator, skeleton))
+		return animator.Held[static_cast<size_t>(joint)];
+	return WorldMatrix(world, animated, *this) * PlaceInEntity(world, animated, skeleton, joint);
 }
 
 void AnimationPlayer::Advance(World& world, float seconds, uint64_t step)
 {
-	world.Each<Animator>([&](Entity, Animator& animator) { Advance(animator, seconds, step); });
+	world.Each<Animator>(
+		[&](Entity, Animator& animator)
+		{
+			if (animator.Held.empty())
+				Advance(animator, seconds, step);
+		});
 	m_Assets.CloseFiles();
+	PlaceAttached(world, false);
+}
 
+void AnimationPlayer::PlaceAttachedToHeld(World& world)
+{
+	PlaceAttached(world, true);
+}
+
+void AnimationPlayer::PlaceAttached(World& world, bool onlyToHeld)
+{
 	std::vector<std::pair<int, Entity>> attached; // Those higher up first: others may hang below them.
 	world.Each<JointAttachment>(
 		[&](Entity entity, JointAttachment&)
 		{
+			if (onlyToHeld)
+				if (const Entity animated = AnimatorOf(world, entity);
+					animated == Entity::None || world.TryGet<Animator>(animated)->Held.empty())
+					return;
 			int depth = 0;
 			for (Entity at = world.ParentOf(entity); at != Entity::None; at = world.ParentOf(at))
 				depth++;

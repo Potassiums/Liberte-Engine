@@ -72,7 +72,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("PhysicsReadArguments");
 	type.Field("Entity", &ReadArguments::Entity,
-		{.Note = "One with a Body, a Character or a Collider. Null: only how many of them there are"});
+		{.Note = "One with a Body, a Character, a Collider, a Joint or a Ragdoll. Null: only how many of them there "
+				 "are"});
 }
 
 enum class FitShape : uint8_t
@@ -193,6 +194,8 @@ Result<Json> CastRay(Session& session, const RayArguments& arguments)
 	out.Set("Position", ToJson(hit->Position));
 	out.Set("Normal", ToJson(hit->Normal));
 	out.Set("Distance", hit->Distance);
+	if (!hit->Joint.empty())
+		out.Set("Joint", hit->Joint);
 	return out;
 }
 
@@ -239,8 +242,10 @@ Result<Json> ReadPhysics(Session& session, const ReadArguments& arguments)
 	const Body* body = world.TryGet<Body>(entity);
 	const Character* character = world.TryGet<Character>(entity);
 	const Joint* joint = world.TryGet<Joint>(entity);
-	if (!body && !character && !joint && !world.Has<Collider>(entity))
-		return Error{std::format("\"{}\" has no Body, no Character, no Collider and no Joint", world.NameOf(entity))};
+	const Ragdoll* ragdoll = world.TryGet<Ragdoll>(entity);
+	if (!body && !character && !joint && !ragdoll && !world.Has<Collider>(entity))
+		return Error{std::format(
+			"\"{}\" has no Body, no Character, no Collider, no Joint and no Ragdoll", world.NameOf(entity))};
 	Json out = Json::MakeObject();
 	if (character)
 	{
@@ -272,6 +277,8 @@ Result<Json> ReadPhysics(Session& session, const ReadArguments& arguments)
 		}
 		out.Set("Joint", std::move(held));
 	}
+	if (ragdoll)
+		out.Set("Ragdoll", Json::MakeObject({{"IsOn", ragdoll->IsOn}, {"IsAsleep", ragdoll->IsAsleep}}));
 	Json touches = Json::MakeArray();
 	asked.Physics().EachTouch(entity,
 		[&](const Touch& touch)
@@ -283,6 +290,10 @@ Result<Json> ReadPhysics(Session& session, const ReadArguments& arguments)
 			one.Set("Normal", ToJson(touch.Normal));
 			if (touch.Phase == TouchPhase::Begins)
 				one.Set("Speed", touch.Speed);
+			if (!touch.Joint.empty())
+				one.Set("Joint", touch.Joint);
+			if (!touch.OtherJoint.empty())
+				one.Set("OtherJoint", touch.OtherJoint);
 			touches.Append(std::move(one));
 		});
 	out.Set("Touches", std::move(touches));

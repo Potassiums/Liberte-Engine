@@ -23,6 +23,7 @@
 		"Picture": 1,
 		"PointLight": 1,
 		"PostEffects": 1,
+		"Ragdoll": 1,
 		"Scripts": 1,
 		"SoundListener": 1,
 		"SoundSource": 1,
@@ -526,6 +527,14 @@
 					"Start": 0,
 					"Graph": "6a39be7d3a549900",
 					"Parameters": []
+				},
+				"Ragdoll": {
+					"IsOn": false,
+					"Mass": 30,
+					"Friction": 0.6,
+					"Damping": 0.1,
+					"Stiffness": 0.1,
+					"Layer": ""
 				},
 				"Scripts": {
 					"List": [

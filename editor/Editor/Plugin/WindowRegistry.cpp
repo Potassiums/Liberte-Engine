@@ -85,6 +85,14 @@ Result<T> Begin(const std::vector<T>& all, const char* what, std::string_view ow
 	return part;
 }
 
+// Two plugins that do not know of each other may both want the same thing. That is no reason to do without all of the
+// second one, so the first keeps it. One that says the same twice has made a mistake, whoever else came before.
+template <class T>
+bool HasOwn(const std::vector<T>& all, std::string_view owner, std::string T::* what, std::string_view name)
+{
+	return std::ranges::any_of(all, [&](const T& one) { return one.Owner == owner && one.*what == name; });
+}
+
 } // namespace
 
 Result<void> WindowRegistry::AddPage(std::string_view owner, const PageText& text)
@@ -97,12 +105,10 @@ Result<void> WindowRegistry::AddPage(std::string_view owner, const PageText& tex
 	if (FindOwnKind(text.Opens))
 		return Error{std::format(
 			"the page {} cannot open the engine's own '{}', only kinds of assets from plugins", page->Id, text.Opens)};
-	const auto other = std::ranges::find(m_Pages, text.Opens, &PluginPage::Opens);
-	const bool isOpened = !text.Opens.empty() && other != m_Pages.end();
-	if (isOpened && other->Owner == owner)
+	if (!text.Opens.empty() && HasOwn(m_Pages, owner, &PluginPage::Opens, text.Opens))
 		return Error{
-			std::format("the page {} cannot open '{}': the page {} already does", page->Id, text.Opens, other->Id)};
-	if (isOpened) // Two plugins that do not know of each other: no reason to do without all of the second one.
+			std::format("the page {} cannot open '{}': another page of {} already does", page->Id, text.Opens, owner)};
+	if (const PluginPage* const other = PageFor(text.Opens))
 		Log::Warning("Plugin", "a double click on a '{}' opens the page {} and not {}, because that came first",
 			text.Opens, other->Id, page->Id);
 	page->Note = std::string(text.Note);
@@ -177,10 +183,9 @@ Result<void> WindowRegistry::AddThumbnail(
 		return good;
 	if (const OwnKind* own = FindOwnKind(kind); own && own->HasThumbnail)
 		return Error{std::format("the engine makes the thumbnails of the kind '{}' itself", kind)};
-	const PluginThumbnail* const other = ThumbnailFor(kind);
-	if (other && other->Owner == owner)
+	if (HasOwn(m_Thumbnails, owner, &PluginThumbnail::Kind, kind))
 		return Error{std::format("the thumbnails of the kind '{}' are made twice", kind)};
-	if (other)
+	if (const PluginThumbnail* const other = ThumbnailFor(kind))
 		Log::Warning("Plugin", "the thumbnails of the kind '{}' are made by {} and not by {}, because that came first",
 			kind, other->Owner, owner);
 	m_Thumbnails.push_back(
@@ -195,10 +200,9 @@ Result<void> WindowRegistry::AddIcon(std::string_view owner, std::string_view na
 		return Error{std::format("'{}' cannot get an icon: only components and kinds of assets from plugins can, by "
 								 "their full names, such as '{}/Name'",
 			name, owner)};
-	const auto other = std::ranges::find(m_Icons, name, &PluginIcon::Name);
-	if (other != m_Icons.end() && other->Owner == owner)
+	if (HasOwn(m_Icons, owner, &PluginIcon::Name, name))
 		return Error{std::format("'{}' is given an icon twice", name)};
-	if (other != m_Icons.end())
+	if (const auto other = std::ranges::find(m_Icons, name, &PluginIcon::Name); other != m_Icons.end())
 		Log::Warning("Plugin", "'{}' has the icon that {} gives it and not that of {}, because that came first", name,
 			other->Owner, owner);
 	m_Icons.push_back({std::string(name), std::string(owner), icon});

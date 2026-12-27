@@ -21,6 +21,7 @@
 #include "Editor/Commands/PluginCommands.h"
 #include "Editor/Commands/PrefabCommands.h"
 #include "Editor/Commands/ProjectCommands.h"
+#include "Editor/Commands/RagdollCommands.h"
 #include "Editor/Commands/RenderCommands.h"
 #include "Editor/Commands/ScriptCommands.h"
 #include "Editor/Commands/SessionCommands.h"
@@ -79,6 +80,7 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	AddTerrainCommands(m_Commands, *this);
 	AddMeshCommands(m_Commands, *this);
 	AddPhysicsCommands(m_Commands, *this);
+	AddRagdollCommands(m_Commands, *this);
 	AddInterfaceCommands(m_Commands, *this);
 	AddPlayCommands(m_Commands, *this);
 	AddNetworkCommands(m_Commands, *this);

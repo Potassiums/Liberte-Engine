@@ -369,6 +369,8 @@ Two things that touch, seen from the one whose script is told.
 | `Position` | Vec3 | Where, in the world |
 | `Normal` | Vec3 | Of the other's surface, towards this one |
 | `Speed` | number in m/s | How fast they came together |
+| `Joint` | string | Of its skeleton, if a Ragdoll falls: "Head". Otherwise it is empty |
+| `OtherJoint` | string | The same of the other one |
 
 ### JointBreak
 
@@ -469,6 +471,7 @@ Something that lies in the way.
 | `Position` | Vec3 | Where, in the world |
 | `Normal` | Vec3 | Of the surface, towards who asks |
 | `Distance` | number in m |  |
+| `Joint` | string | Of its skeleton, if a Ragdoll falls, or stands and has a HitLayer: "Head". Otherwise it is empty |
 
 ### SoundOptions
 
@@ -944,6 +947,30 @@ How light becomes a picture. A scene needs only one.
 | `OcclusionRadius` | number, 0.01 to 20 m | How far away something may be to give such shade |
 | `AntiAliasing` | boolean | Smooth edges |
 
+### Ragdoll
+
+Lets a character fall down as a body does. It goes beside the Animator: once it IsOn, physics moves the joints of the skeleton, from the pose and as fast as they moved before. It finds the parts of the body and how far they bend by itself, and Ragdoll.Read tells them. The entity stays where it is, and the nearest Character or Body on it or above it stands still meanwhile and is not solid.
+
+| Field | Type | |
+|---|---|---|
+| `IsOn` | boolean | It falls. Off: the Animator moves it |
+| `Mass` | number, 0.01 to 1000000 kg | Of the whole, shared out by the size of its parts. Counts when it begins to fall |
+| `Friction` | number, 0 to 10 | 0 is as slippery as ice. The two that touch count together |
+| `Damping` | number, 0 to 100 | What slows its parts down everywhere, like air. 0: nothing |
+| `Stiffness` | number, 0 to 100 | How hard its joints are to bend. 0: limp as a rag. 1: they can just hold what hangs on them |
+| `Layer` | string | One of the project's CollisionLayers, for all its parts. Empty: it meets everything |
+| `HitLayer` | string | One of the project's CollisionLayers, in which rays and shapes meet its parts also while it stands, where the Animator has them. So a shot knows whether it met the head. They stop nobody, and what is held in a hand is none of them. Empty: only its Collider is met |
+| `Parts` | list of RagdollChange | Those that are to be other than they were found. Counts from the next fall or shot on |
+
+While a game is played:
+
+| | |
+|---|---|
+| `ragdoll:Push(impulse: Vec3)` | Throws the whole body, by impulse / Mass. In kg m/s, with the next step of the physics, and only while it IsOn. |
+| `ragdoll:PushAt(impulse: Vec3, place: Vec3)` | The same where something hits it, so that the part there is thrown the most: the Position of a shot's Hit. |
+| `ragdoll:PlaceOf(joint: string): Vec3` | Where a joint of its skeleton is in the world, also while it does not fall: for a camera that follows it. |
+| `ragdoll.IsAsleep: boolean` | It lies still, and costs nothing until something touches it. |
+
 ### Scripts
 
 What the entity does while the game is played.
@@ -1164,6 +1191,15 @@ As in ["Rate", 40], of a vector ["Wind", 1, 0, 2], and of a colour ["Tint", 1, 0
 | `Y` | number | Of a colour green |
 | `Z` | number | Of a colour blue |
 | `W` | number | Of a colour its opacity |
+
+### RagdollChange
+
+Ragdoll.SetPart writes them.
+
+| Field | Type | |
+|---|---|---|
+| `Joint` | string | Of its skeleton |
+| `Values` | any | What of the part is not as it was found, by the names that Ragdoll.Read has for it: {"Radius": 0.06} |
 
 ### ScriptUse
 

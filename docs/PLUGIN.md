@@ -283,8 +283,9 @@ Not offered: clicks on lines and faces, the place in the scene under the pointer
   means that this asset has none: then it has its icon, as it has when its file is larger than 128 MB. The kinds that the engine draws
   itself are refused. If two plugins paint the same kind, the one that came first does.
 - `AddIcon` gives an icon to a component or a kind of asset that a plugin brings, by its full name: `example.buoys/Buoy`. Entities with
-  such a component have it in the Outliner. A name that nothing has is a warning in the log, unless the plugin has a provider, whose
-  kinds of assets are only known later. If two plugins give an icon to the same thing, it has that of the one that came first.
+  such a component have it in the Outliner. If a plugin names something of its own that does not exist, a warning is in the log, unless
+  it has a provider, whose kinds of assets are only known later. Nothing is said about names of other plugins, which may be loaded
+  later. If two plugins give an icon to the same thing, it has that of the one that came first.
 
 ## Life
 

@@ -448,6 +448,34 @@ TEST_CASE_FIXTURE(SeaWindow, "A drag of a handle that is given up with Esc was n
 	CHECK_EQ(CountSteps(), steps + 1);
 }
 
+TEST_CASE_FIXTURE(SeaWindow, "Esc gives up the drag of a handle before it lets go of a ragdoll's part")
+{
+	Use("example.buoys");
+	const std::string buoy = PlaceBuoy(1);
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Ragdoll"})", {buoy}));
+	Select({buoy});
+	Ui::Workspace& workspace = Shared();
+	workspace.ChoosePart(*EntityId::Parse(buoy), "Head");
+	Rest();
+	REQUIRE(workspace.PartInUse());
+	const std::string before = Text();
+	const ImVec2 from = PlaceOf("Viewport/handle " + buoy);
+	MoveTo(from);
+	Button(true);
+	MoveTo({from.x, from.y - 30});
+	MoveTo({from.x, from.y - 60});
+	Step();
+	CHECK_NE(Text(), before);
+	Press(ImGuiKey_Escape);
+	Button(false);
+	Rest();
+	CHECK_EQ(Text(), before);
+	CHECK(workspace.PartInUse());
+	Press(ImGuiKey_Escape);
+	Rest();
+	CHECK_FALSE(workspace.PartInUse());
+}
+
 TEST_CASE_FIXTURE(SeaWindow, "A press on a handle also finishes what was typed in Details")
 {
 	Use("example.buoys");
@@ -902,8 +930,9 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	// Another one may name the same kind, but the first one keeps it for as long as it is there.
 	CHECK_EQ(messageOf(window.AddPage("b", {.Id = "Pool", .Label = "Pool", .Opens = "a/Wave"})), "");
 	CHECK_EQ(panel("b", "Drops", "Pool"), "");
+	CHECK(has(messageOf(window.AddPage("b", {.Id = "Pond", .Label = "Pond", .Opens = "a/Wave"})), "another page of b"));
 	CHECK_EQ(window.PageFor("a/Wave"), window.FindPage("a/Sea"));
-	CHECK(has(page({.Id = "Lake", .Label = "Lake", .Opens = "a/Wave"}), "the page a/Sea already does"));
+	CHECK(has(page({.Id = "Lake", .Label = "Lake", .Opens = "a/Wave"}), "another page of a already does"));
 
 	const auto rows = [&](const DetailsPartText& text) { return messageOf(window.AddDetailsPart("a", text, {}, {})); };
 	CHECK_EQ(rows({.Id = "One", .Component = "Transform"}), "");
@@ -917,6 +946,7 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	CHECK_EQ(picture("a", "a/Wave"), "");
 	CHECK(has(picture("a", "a/Wave"), "made twice"));
 	CHECK_EQ(picture("b", "a/Wave"), ""); // As with pages.
+	CHECK(has(picture("b", "a/Wave"), "made twice"));
 	REQUIRE(window.ThumbnailFor("a/Wave"));
 	CHECK_EQ(window.ThumbnailFor("a/Wave")->Owner, "a");
 	CHECK(has(picture("a", "Texture"), "the engine makes"));
@@ -936,6 +966,7 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	CHECK(has(messageOf(window.AddIcon("a", "/Buoy", ViewIcon::Drop)), "cannot get an icon"));
 	CHECK(has(messageOf(window.AddIcon("a", "a/Buoy", ViewIcon::Curve)), "twice"));
 	CHECK_EQ(messageOf(window.AddIcon("b", "a/Buoy", ViewIcon::Curve)), "");
+	CHECK(has(messageOf(window.AddIcon("b", "a/Buoy", ViewIcon::Curve)), "twice"));
 	CHECK(window.IconFor("a/Buoy") == ViewIcon::Drop);
 
 	window.RemoveOwner("a");

@@ -84,6 +84,30 @@ void Workspace::SelectByClick(EntityId hit)
 	Select(std::move(selected));
 }
 
+Workspace::RagdollChoice* Workspace::PartInUse()
+{
+	if (!m_Part)
+		return nullptr;
+	const std::vector<EntityId> selected = Selected();
+	const World& world = Edited.Shown();
+	const Entity figure = world.Find(m_Part->Figure);
+	if (selected.size() != 1 || selected[0] != m_Part->Figure || figure == Entity::None || !world.Has<Ragdoll>(figure))
+		m_Part.reset();
+	return m_Part ? &*m_Part : nullptr;
+}
+
+void Workspace::ChoosePart(EntityId figure, std::string joint)
+{
+	StayAwake();
+	if (joint.empty())
+	{
+		m_Part.reset();
+		return;
+	}
+	const bool isBend = m_Part && m_Part->IsBend;
+	m_Part = {figure, std::move(joint), isBend};
+}
+
 void Workspace::Show(PanelId panel)
 {
 	IsOpen[static_cast<size_t>(panel)] = true;

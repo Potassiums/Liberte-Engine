@@ -100,8 +100,11 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 									  : type.Name == TypeOf<ParticleSource>().Name
 										  ? static_cast<ParameterRows*>(&m_OfEffect)
 										  : nullptr;
+	const bool isRagdoll = type.Name == TypeOf<Ragdoll>().Name;
 	if (parameters)
 		source.Without = {"Parameters"};
+	if (isRagdoll)
+		source.Without = {"Parts"};
 	if (type.Name == TypeOf<JointAttachment>().Name)
 		source.Choices["Joint"] = JointsFor(workspace.Edited, entities);
 	const bool isAnyChanged = PropertyRows::CountChanged(source) > 0; // The menu is about all of it.
@@ -110,11 +113,14 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 							  : m_Rows.Draw(workspace, source, filter, false);
 	if (parameters)
 		listed += parameters->Draw(workspace, ids, source, m_Rows, filter, false);
+	if (isRagdoll)
+		listed += m_OfBody.Draw(workspace, ids, source, m_Rows, filter, false);
 	const bool hasMore = !isFiltered && m_OfPlugins && PluginDetails::HasAnyFor(workspace, type);
 	if ((isFiltered || !without.empty()) && listed == 0 && !hasMore)
 		return 0;
-	const size_t changed =
-		PropertyRows::CountChanged(source) + (parameters ? parameters->CountChanged(workspace, source) : 0);
+	const size_t changed = PropertyRows::CountChanged(source) +
+						   (parameters ? parameters->CountChanged(workspace, source) : 0) +
+						   (isRagdoll ? RagdollRows::CountChanged(source) : 0);
 	ImGui::PushID(type.Name.c_str());
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const float right = at.x + ImGui::GetContentRegionAvail().x;
@@ -151,6 +157,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 		m_Rows.Draw(workspace, source, filter);
 		if (parameters)
 			parameters->Draw(workspace, ids, source, m_Rows, filter);
+		if (isRagdoll)
+			m_OfBody.Draw(workspace, ids, source, m_Rows, filter);
 		if (!isFiltered && type.Name == TypeOf<GlobalIllumination>().Name)
 			DrawBounceButtons(workspace, ids.back(), [&](std::function<void()> run) { m_Rows.Later(std::move(run)); });
 	}

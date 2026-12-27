@@ -35,7 +35,29 @@ function Post:Try()
 	animator:Play("Swing")
 	Wait(0.3)
 	That(animator:Progress("Swing") > 0.2, "Play")
+	self:FallOver(self.Entity.Ragdoll)
 	Check.Done("Post")
+end
+
+function Post:FallOver(ragdoll)
+	local before = ragdoll:PlaceOf("Upper")
+	That(before.y > self.Entity.WorldPosition.y + 0.3, "PlaceOf while it stands")
+	ragdoll.IsOn = true
+	ragdoll:Push(Vec3(30, 0, 0))
+	ragdoll:PushAt(Vec3(30, 0, 0), before)
+	Wait()
+	local from = (ragdoll:PlaceOf("Upper") + self.Lamp.WorldPosition) / 2 + Vec3(0, 0, 3)
+	local hit = Physics.CastRay(from, Vec3(0, 0, -1), 5)
+	That(hit and hit.Entity == self.Entity and hit.Joint == "Upper", "Hit.Joint")
+	WaitUntil(function() return self.Touched end)
+	That(self.Touched.Joint ~= "" and self.Touched.OtherJoint == "", "Touch.Joint")
+	WaitUntil(function() return ragdoll.IsAsleep end)
+	That(ragdoll:PlaceOf("Upper").y < before.y - 0.2, "it lies on the floor")
+	That(self.Entity.WorldPosition.y == 0, "its entity stays where it is")
+end
+
+function Post:OnTouch(touch)
+	self.Touched = touch
 end
 
 function Post:OnEvent(event)

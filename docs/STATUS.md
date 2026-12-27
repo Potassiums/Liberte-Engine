@@ -40,10 +40,10 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 191 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
-  terrains, particles, colliders, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere, global
-  illumination, history, playing, physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema. The
-  parity test asks for every one of them over the wire.
+- 194 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+  terrains, particles, colliders, ragdolls, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere,
+  global illumination, history, playing, physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema.
+  The parity test asks for every one of them over the wire.
 - A game is played in a copy of the scene, in real time or by an exact number of steps, with keys, sticks and pointer injected.
   Its entities and input actions can be read at any moment. Characters play their clips in it, things fall and collide, and
   scripts say what happens.
@@ -256,6 +256,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The same game is the same to the last bit on this machine.
 - Tried through MCP with the real editor: a small level with slopes, crates, a ball and a figure, from the pictures to the played
   game. Two new reference pictures were looked at before they were accepted.
+- Characters fall down as ragdolls: the engine finds their parts and how far they bend, scripts push them, and a hit says which
+  joint it met, also while they stand (`RAGDOLLS.md`). A part that was found badly is put right in Details or with the gizmo, on both
+  sides of the body at once if wanted.
 - 1000 bodies on a heap take 3.3 ms a step, 1.9 in a flat scene; 10,000 things that stand still 0.9 ms.
 - What a game calculates wrong, like a speed divided by zero, is put back, and the log says so.
 
@@ -446,6 +449,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
    with two computers").
 2. Ray tracing (10).
 3. The gaps that are listed above, near the end (the user, 26 December 2026).
+4. Ragdolls: getting up again, if a game needs it (`RAGDOLLS.md`, "Next").
 
 ## Questions for the user
 

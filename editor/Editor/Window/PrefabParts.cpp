@@ -1,10 +1,12 @@
 #include "Editor/Window/PrefabParts.h"
 
 #include "Editor/Window/CreateMenu.h"
+#include "Editor/Window/ItemBook.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Animation/Animator.h"
 #include "Engine/Core/File.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Physics/PhysicsComponents.h"
 #include "Engine/Script/Script.h"
 
 #include <imgui_internal.h>
@@ -37,7 +39,8 @@ std::string TextAt(const Json& change, const char* name)
 	return value && value->IsString() ? value->AsString() : "";
 }
 
-// "Point Light, Intensity", of a script "Lantern, Word", and of what a graph or an effect is told "Animator, Speed".
+// "Point Light, Intensity", of a script "Lantern, Word", of what a graph or an effect is told "Animator, Speed", and of
+// a character that falls "Ragdoll, LeftForearm".
 std::string PlaceOf(const AssetDatabase& assets, const Json& change)
 {
 	const std::string component = TextAt(change, "Component"), field = TextAt(change, "Field");
@@ -54,10 +57,12 @@ std::string PlaceOf(const AssetDatabase& assets, const Json& change)
 				   : std::format("{}, {}", name, WordsOf(rest.substr(1)));
 	}
 	const std::string name = WordsOf(component);
-	const std::string_view parameters = "Parameters[";
-	if ((component == TypeOf<Animator>().Name || component == TypeOf<ParticleSource>().Name) &&
-		field.starts_with(parameters))
-		return std::format("{}, {}", name, field.substr(parameters.size(), field.size() - parameters.size() - 1));
+	const std::string_view list = component == TypeOf<Animator>().Name || component == TypeOf<ParticleSource>().Name
+									  ? "Parameters["
+								  : component == TypeOf<Ragdoll>().Name ? "Parts["
+																		: "";
+	if (!list.empty() && field.starts_with(list))
+		return std::format("{}, {}", name, field.substr(list.size(), field.size() - list.size() - 1));
 	return field.empty() ? name : std::format("{}, {}", name, WordsOf(field));
 }
 
@@ -375,6 +380,7 @@ void PrefabRow::DrawChange(
 	if (ImGui::InvisibleButton("change", {std::max(1.0f, width - 2 * button), height}))
 		if (const std::optional<EntityId> entity = EntityId::Parse(TextAt(change, "Entity")))
 			rows.Later([&workspace, id = *entity] { workspace.Select({id}); });
+	NameItem(ImGui::GetItemID(), text.c_str());
 	std::string hint = text;
 	if (kind == "Value")
 		hint += std::format(

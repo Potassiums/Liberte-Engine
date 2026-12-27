@@ -1340,6 +1340,10 @@ one side would have to move its entity, and everything below it back: one change
 without the other, and other scenes with the same ground would find their land beside their houses. With the origin in the
 ground, `Terrain.Resize` changes that and nothing else.
 
+## What plugins add to the window
+
+How they do it is in `PLUGIN.md`.
+
 **320. Plugins show things in the viewport through a small set of parts: lines, faces, texts, icons and handles.** They are given in
 metres and in the world, and the window draws them, so they look and work like the engine's own icons and arrows: a click selects,
 a drag snaps, Esc takes it back. Esc does not leave it to the part to calculate its old value from the old place, which would not
@@ -1360,3 +1364,34 @@ the same rule.
 **323. A plugin paints its thumbnails on the window's thread**, because its code can be called nowhere else, and gets the asset as it was
 read for that, by the same rules as for all others. One is painted at a time between two pictures of the window, as for prefabs.
 Kinds that the engine draws are refused, so a plugin cannot change how a texture looks in somebody's project.
+
+## Ragdolls
+
+How they work is in `RAGDOLLS.md`.
+
+**290. A ragdoll is a component that finds its parts by itself, not an asset that somebody has to make.** Most characters need nothing but the
+component. Its parts are no entities either: each figure would put 17 of them into the outliner. The price: a script cannot put a
+component on a forearm; what is to hang there uses `JointAttachment`. An asset can be added later without breaking anything.
+
+**291. While a ragdoll falls, its entity stays and whoever steered it stands still.** If physics moved the entity too, it and the scripts would both
+do so. A `Character` that went on would push others about where nobody is seen any more.
+
+**292. How far a joint bends is told by its name.** The geometry alone cannot tell a knee from an elbow. Names that say nothing get a joint of medium
+width instead of a message, because a spider should fall as well. Rejected: a list in which one says what is what, before anything falls.
+
+**293. Limbs of a ragdoll are four times as hard to turn as they should be.** A foot of 1 kg with a body of 70 kg on it is bent out of its joint
+otherwise. Jolt's own help for that makes neighbours equally heavy, and then a hand hits as hard as a chest.
+
+**294. The limbs of who stands are no bodies; rays meet them all the same.** 17 bodies for each character would have to be moved in every step, and be
+kept from touching anything, for the few steps in which somebody shoots. Placed when they are asked for, they are also exactly where the
+animation is seen, and not a step behind. The price: triggers and touches never notice a single limb of somebody who stands.
+
+**295. What is held in a hand is told by the mesh, not by its name.** Weapons that are skinned to the character's own skeleton would otherwise be limbs of
+a metre's length. A mesh counts as held when all of it follows joints below a hand.
+
+**296. A Ragdoll keeps only what of its parts is other than found.** A list of all parts, written once and then edited, would be simpler to read, but it would
+stay as it was when the model gets longer arms or the finding gets better. What is a change is told by comparing with what was found, so a value
+that is typed back to what it was is none. The price: whoever finds parts differently in a later version changes characters that nobody touched.
+
+**297. Towards is one rotation, not the two directions behind it.** The axis and the side have to be at a right angle, and rings turn both at once. A hinge
+keeps its axis at a right angle to the bone whatever is set, or a knee would turn its shin around instead of bending it.

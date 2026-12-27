@@ -237,6 +237,38 @@ void AddComponentApi(ApiBuilder& api)
 	api.Field("IsAsleep", "It has come to rest, and costs nothing until something touches it.",
 		[](PartOf<Body> self) { return self->IsAsleep; });
 
+	api.Component("Ragdoll");
+	api.Function("Push", {"impulse"},
+		"Throws the whole body, by impulse / Mass. In kg m/s, with the next step of the physics, and only while it "
+		"IsOn.",
+		[](PartOf<Ragdoll> self, const vec3& impulse) { self->Push(impulse); });
+	api.Function("PushAt", {"impulse", "place"},
+		"The same where something hits it, so that the part there is thrown the most: the Position of a shot's Hit.",
+		[](PartOf<Ragdoll> self, const vec3& impulse, const vec3& place) { self->PushAt(impulse, place); });
+	api.Function("PlaceOf", {"joint"},
+		"Where a joint of its skeleton is in the world, also while it does not fall: for a camera that follows it.",
+		[](ScriptCall& call, PartOf<Ragdoll> self, const std::string& joint)
+		{
+			const World& world = call.Game().Content();
+			const Animator* animator = world.TryGet<Animator>(self.At);
+			const auto skeleton = animator && animator->Skeleton
+									  ? call.Game().Assets().Load<Skeleton>(animator->Skeleton)
+									  : Result<std::shared_ptr<const Skeleton>>(nullptr);
+			if (!skeleton || !*skeleton)
+				FailScript("it has no Animator beside it with a Skeleton that can be read");
+			const int number = (*skeleton)->Find(joint);
+			if (number < 0)
+			{
+				std::vector<std::string> known;
+				for (const SkeletonJoint& each : (*skeleton)->Joints)
+					known.push_back(each.Name);
+				FailScript(std::format("its skeleton has no joint \"{}\".{}", joint, Suggest(joint, known)));
+			}
+			return vec3(call.Game().Poses().PlaceInWorld(world, self.At, **skeleton, number)[3]);
+		});
+	api.Field("IsAsleep", "It lies still, and costs nothing until something touches it.",
+		[](PartOf<Ragdoll> self) { return self->IsAsleep; });
+
 	api.Component("Character");
 	api.Field(
 		"FallsThrough", "While it is true it lets go of colliders that are IsOneWay.", [](PartOf<Character> self)

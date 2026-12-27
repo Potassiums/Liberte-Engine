@@ -134,6 +134,9 @@ void DragNamesWidth(float& share, float top = -std::numeric_limits<float>::infin
 bool Section(
 	const char* label, bool& isOpen, Icon icon = Icon::None, std::string_view remark = {}, float reservedAtRight = 0);
 
+// A row over some others in a component, which folds them. `id`: of the item. Returns whether they are shown.
+bool FoldingRow(const char* id, std::string_view name, std::string_view remark, std::string_view hint, bool& isFolded);
+
 // --- tabs and menus ---
 
 // Leaves room for the icon in its tab. `id`: what it is remembered by, if two could be shown the same.

@@ -13,7 +13,16 @@ inline constexpr vec4 JointColor{0.45f, 0.72f, 1.0f, 0.9f};
 inline constexpr vec4 LooseColor{0.95f, 0.38f, 0.34f, 0.9f}; // A joint that holds nothing, or is broken.
 
 // In a flat scene only outlines in the plane. What IsOneWay has an arrow the way it lets things through. A joint has a
-// line to the middle of each body that it holds, and shows what it turns around or goes along and how far it can.
-std::vector<RenderLine> LinesOfColliders(const World& world, SceneShapes& shapes, AnimationPlayer& animations);
+// line to the middle of each body that it holds, and shows what it turns around or goes along and how far it can. A
+// Ragdoll has its parts, and at each joint the edge of where it lets the bone point.
+std::vector<RenderLine> LinesOfColliders(
+	const World& world, SceneShapes& shapes, AnimationPlayer& animations, Entity withoutRagdoll = Entity::None);
+
+inline constexpr vec4 ChosenColor{1.0f, 0.74f, 0.24f, 1.0f};
+
+// Of one Ragdoll while somebody works on the part of this joint: that one stands out, it alone shows how it bends, and
+// the others are faint. Nothing, if there is no such part or the figure cannot fall.
+void AppendRagdollLines(const World& world, Entity entity, SceneShapes& shapes, AnimationPlayer& animations,
+	std::string_view joint, float width, std::vector<RenderLine>& lines);
 
 } // namespace Engine::Editor
