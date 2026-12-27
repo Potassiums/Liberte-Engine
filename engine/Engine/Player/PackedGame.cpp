@@ -121,7 +121,8 @@ Result<void> PackedGame::Begin(uint64_t seed, bool hasPlayer, bool reachesOthers
 	const ScriptOptions options{.Seed = seed ? seed : uint64_t(std::random_device()()) + 1,
 		.Scene = m_Settings.StartScene,
 		.OpenScene = {},
-		.Functions = m_Functions};
+		.Functions = m_Functions,
+		.Saves = hasPlayer ? m_User / "Saves" : std::filesystem::path()};
 	NetworkOptions network{.Kinds = m_Transports, .Lobbies = m_Lobbies, .Seed = options.Seed};
 	m_Game = std::make_unique<Simulation>(std::move(scene->Content), m_Assets, m_Settings, m_Systems, options,
 		hasPlayer ? m_User / "Input.json" : std::filesystem::path(),

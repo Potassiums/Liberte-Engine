@@ -197,4 +197,31 @@ TEST_CASE("What joints move looks like what an entity moves")
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("A mesh that lies about is not moved by the joints of a figure that has the same one")
+{
+	// As the weapons of a figure, of which more lie on the ground. In the outliner they are before it or after it.
+	const auto draw = [](bool isFigureFirst)
+	{
+		Stage stage({"Mannequin"});
+		SetGround(stage);
+		const auto putStill = [&]
+		{
+			const Entity still = stage.PutModel(s_Mannequin);
+			stage.Scene->TryGet<Transform>(still)->Position = vec3(1, 0, 0);
+			stage.Scene->Remove<Animator>(still);
+		};
+		if (!isFigureFirst)
+			putStill();
+		PutFigure(stage, vec3(-1, 0, 0), "Run", 0.2f);
+		if (isFigureFirst)
+			putStill();
+		stage.Look(vec3(0, 1.5f, 5), vec3(0, 0.9f, 0));
+		const Image image = stage.Picture();
+		CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+		CHECK_EQ(stage.Errors(), 0);
+		return image;
+	};
+	CHECK_EQ(draw(true).Pixels, draw(false).Pixels);
+}
+
 TEST_SUITE_END();

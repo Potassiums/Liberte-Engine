@@ -463,6 +463,23 @@ return Surveyor
 	CHECK_NE(said[0], said[1]);
 }
 
+TEST_CASE("What scripts save is kept for whoever plays an exported game, and only for them")
+{
+	ExportFixture stage("Features");
+	stage.Export();
+	const std::filesystem::path saved = stage.Temporary / "User/Saves/Times.json"; // By Times.lua.
+	for (const bool hasPlayer : {false, true})
+	{
+		CAPTURE(hasPlayer);
+		const Result<std::unique_ptr<PackedGame>> game = PackedGame::Open(stage.Target(), stage.Temporary / "User");
+		REQUIRE_MESSAGE(game.IsOk(), game.GetError().Describe());
+		REQUIRE((*game)->Begin(1, hasPlayer).IsOk());
+		for (int i = 0; i < 2 * (*game)->Settings().StepsPerSecond; i++)
+			(*game)->Game().Step();
+		CHECK_EQ(std::filesystem::exists(saved), hasPlayer);
+	}
+}
+
 TEST_CASE("What keeps a project from being exported is said, and nothing is changed")
 {
 	ExportFixture stage("Lanterns");

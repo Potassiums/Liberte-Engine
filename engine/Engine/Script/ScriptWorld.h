@@ -52,6 +52,7 @@ struct ScriptOptions
 	std::string Scene;
 	std::function<Result<std::unique_ptr<World>>(const std::string& path)> OpenScene;
 	std::vector<ScriptFunction> Functions; // Of plugins.
+	std::filesystem::path Saves;           // Where Game.Save keeps what belongs to the player. Empty: nothing is kept.
 };
 
 class ScriptWorld
