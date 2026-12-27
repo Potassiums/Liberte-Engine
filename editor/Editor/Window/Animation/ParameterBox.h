@@ -38,6 +38,7 @@ private:
 	void DrawName(const GraphParameter& parameter, ImVec2 at, float width);
 	void DrawMenu(const GraphParameter& parameter);
 	void DrawLimits(const GraphParameter& parameter);
+	void SetLimits(const GraphParameter& parameter, double low, double high, bool isDone);
 
 	Workspace& m_Workspace;
 	GraphDesk& m_Desk;
@@ -46,6 +47,7 @@ private:
 	std::string m_NewName;
 	bool m_IsTyping = false; // The field has the keys already.
 	bool m_WantsLimits = false;
+	std::string m_DraggedLimits; // Whose limits are being dragged. Empty: nobody's.
 };
 
 } // namespace Engine::Editor::Ui

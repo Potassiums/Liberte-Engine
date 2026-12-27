@@ -152,9 +152,6 @@ void ShaderDesk::Follow()
 		TurnTo({});
 		IsPinned = false;
 	}
-	// Esc closes the colours in the middle of a drag, and then no field says any more that it is done.
-	if (!m_Unfinished.empty() && !ImGui::IsAnyItemActive())
-		Commit(std::exchange(m_Unfinished, {}));
 	const AssetId asset = m_Workspace.IsAssetInDetails && !m_Workspace.SelectedAssets.empty()
 							  ? m_Workspace.SelectedAssets.back()
 							  : AssetId();
@@ -193,7 +190,6 @@ void ShaderDesk::TurnTo(AssetId material)
 	m_Shader = {};
 	m_Loaded = nullptr;
 	m_IsDragging = false;
-	m_Unfinished.clear();
 	m_Turns++;
 	Load();
 }
@@ -588,7 +584,6 @@ bool ShaderDesk::Commit(const std::string& label, bool isDone)
 {
 	if (!m_Loaded)
 		return false;
-	m_Unfinished = isDone ? std::string() : label;
 	Session& session = m_Workspace.Edited;
 	if (m_IsDraft)
 	{

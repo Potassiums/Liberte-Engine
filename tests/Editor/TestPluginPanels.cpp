@@ -363,6 +363,20 @@ TEST_CASE_FIXTURE(PanelWindow, "The fields of a panel tell what was done to them
 	CHECK_GT(changes, 1);
 	CHECK_EQ(ends, 1);
 	CHECK_FALSE(Item("test/Fields/Locked").IsEnabled);
+
+	// So it does in the colours, also when Esc closes them before the button is let go.
+	ClickOn("test/Fields", "Color");
+	const ImVec2 wheel = PlaceOf("hsv");
+	changes = ends = 0;
+	Drag(wheel, {wheel.x + 20, wheel.y});
+	Rest();
+	CHECK_GT(changes, 1);
+	CHECK_EQ(ends, 1);
+	changes = ends = 0;
+	DragUntilEsc("hsv");
+	CHECK_FALSE(Has("hsv"));
+	CHECK_GT(changes, 1);
+	CHECK_EQ(ends, 1);
 }
 
 TEST_CASE_FIXTURE(PanelWindow, "Of two choices that are called the same each can be chosen")

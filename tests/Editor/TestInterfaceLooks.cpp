@@ -277,6 +277,24 @@ TEST_CASE_FIXTURE(LookFixture, "Esc brings all of the looks back")
 	}
 }
 
+TEST_CASE_FIXTURE(LookFixture, "Esc in the colours leaves the one that was reached, and the next drag is another step")
+{
+	const std::string life = Put("Panel", "Life", {20, 30}, {100, 60});
+	Pick(life);
+	const vec4 before = Get<Picture>(life).Color;
+	const size_t steps = Steps();
+	ClickIn("Details/##fill");
+	DragUntilEsc("hsv");
+	const vec4 color = Get<Picture>(life).Color;
+	CHECK_NE(color, before);
+	CHECK_EQ(Steps(), steps + 1);
+	ScrollTo("Details/##opacity");
+	DragUntilEsc("Details/##opacity");
+	CHECK_EQ(Get<Box>(life).Opacity, 1);
+	CHECK_EQ(Get<Picture>(life).Color, color);
+	CHECK_EQ(Steps(), steps + 1);
+}
+
 TEST_CASE_FIXTURE(LookFixture, "The numbers of several that differ are given to all of them")
 {
 	const std::string a = Put("Panel", "A", {20, 30}, {100, 60}), b = Put("Panel", "B", {140, 30}, {80, 60}),

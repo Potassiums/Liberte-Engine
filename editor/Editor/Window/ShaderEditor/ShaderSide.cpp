@@ -203,12 +203,6 @@ void ShaderPanel::DrawRowName(const RowName& name, ImVec2 at, ImVec2 size, float
 
 size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 {
-	// Esc closes the colours in the middle of a drag, and then no field says any more that it is done.
-	if (m_IsOwnDragged && !ImGui::IsAnyItemActive())
-	{
-		m_IsOwnDragged = false;
-		m_Workspace.EndDrag();
-	}
 	const Engine::Material* material = m_Desk.MaterialShown();
 	if (!material || m_Desk.IsDraft())
 		return 0;
@@ -244,18 +238,12 @@ size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 		const Edit edit = draw((std::string("##parameter ") + title).c_str(), inside - words, value);
 		ImGui::EndDisabled();
 		if (edit.IsChanged || edit.IsTakenBack)
-		{
 			m_Workspace.Run("Asset.Set",
 				Json::MakeObject(
 					{{"Asset", m_Desk.Material().ToText()}, {"Values", Json::MakeObject({{field, std::move(value)}})}}),
 				{.MergeKey = m_Workspace.DragKey()});
-			m_IsOwnDragged = true;
-		}
 		if (edit.IsDone || edit.IsTakenBack)
-		{
 			m_Workspace.EndDrag();
-			m_IsOwnDragged = false;
-		}
 		ImGui::PopID();
 		ImGui::SetCursorScreenPos({at.x, at.y + line});
 		ImGui::Dummy({0, 0});

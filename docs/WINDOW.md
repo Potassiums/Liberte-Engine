@@ -234,7 +234,8 @@ keeps the window awake, because nothing says when a gamepad is touched.
 - **A view mode**: a value of `RenderShow`, what `SceneRenderer` makes of it, and its line in `ViewportPanel::DrawBars`, in the same
   order. Alt and its number come with that.
 - **A change**: `workspace.Run("Some.Command", …)`. It tells the user what went wrong. A value that is dragged gets
-  `workspace.DragKey()` as its `MergeKey`, so that the whole drag is one step.
+  `workspace.DragKey()` as its `MergeKey`, so that the whole drag is one step. `workspace.EndDrag()` follows when the `Edit` that
+  the field returns says `IsDone` or `IsTakenBack`; a `ColorField` says it also when Esc closes its colours.
 
 ## Tests
 

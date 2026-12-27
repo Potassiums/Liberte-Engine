@@ -228,6 +228,25 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 	CHECK(The<PostEffects>().Bloom == doctest::Approx(0.065).epsilon(0.002));
 }
 
+TEST_CASE_FIXTURE(LightFixture, "Esc brings back what was dragged, and not the colour before it")
+{
+	Put(R"({"Atmosphere": {}})");
+	ShowPanel();
+	const Atmosphere standard;
+	const size_t before = Steps();
+	Click("Lighting/###Color");
+	Rest();
+	DragUntilEsc("hsv"); // It closes the colours, and leaves the one that was reached.
+	CHECK_FALSE(Has("hsv"));
+	const vec3 color = The<Atmosphere>().Color;
+	CHECK(color != standard.Color);
+	CHECK(Steps() == before + 1);
+	DragUntilEsc("Lighting/###Brightness");
+	CHECK(The<Atmosphere>().SunIntensity == standard.SunIntensity);
+	CHECK(The<Atmosphere>().Color == color);
+	CHECK(Steps() == before + 1);
+}
+
 TEST_CASE_FIXTURE(LightFixture, "The sun's icon is moved, and the sun stays")
 {
 	Put(R"({"Atmosphere": {}})");

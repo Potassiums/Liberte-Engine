@@ -111,7 +111,6 @@ private:
 	std::unordered_map<AssetId, View> m_Views;
 	uint64_t m_Revision = 1;
 	bool m_IsDragging = false; // Something was committed that is not done.
-	std::string m_Unfinished;  // What that is called, or what a draft holds back until it is done.
 };
 
 } // namespace Engine::Editor::Ui
