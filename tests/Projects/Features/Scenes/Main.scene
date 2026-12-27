@@ -3,7 +3,7 @@
 	"kind": "Scene",
 	"versions": {
 		"Animator": 1,
-		"Atmosphere": 1,
+		"Atmosphere": 2,
 		"Body": 1,
 		"Box": 1,
 		"Button": 1,
@@ -30,6 +30,7 @@
 		"SpriteAnimator": 1,
 		"SpriteRenderer": 1,
 		"Stack": 1,
+		"Terrain": 1,
 		"TileMap": 1,
 		"Transform": 1
 	},
@@ -101,6 +102,7 @@
 					"MoonSize": 1,
 					"MoonFollowsDate": true,
 					"MoonPhase": 0.5,
+					"MoonBehind": 180,
 					"Stars": 1,
 					"MilkyWay": 1,
 					"Clouds": 0.3,
@@ -570,7 +572,9 @@
 			"parent": "15e730af882d0df2",
 			"components": {
 				"JointAttachment": {
-					"Joint": "Upper"
+					"Target": null,
+					"Joint": "Upper",
+					"SkipRotation": false
 				},
 				"Transform": {
 					"Position": [0, 0, 0],
@@ -1090,10 +1094,15 @@
 			"components": {
 				"Canvas": {
 					"Size": [640, 360],
+					"Color": [0, 0, 0, 0],
+					"Purpose": "NotSet",
 					"HasWholeSteps": false,
 					"Layer": 0,
 					"IsShown": true,
-					"IsMenu": false
+					"IsMenu": false,
+					"Place": [0, 0],
+					"IsPlaced": false,
+					"Links": []
 				},
 				"Scripts": {
 					"List": [
@@ -1161,6 +1170,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1171,9 +1181,14 @@
 					"Radius": 5,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1244,6 +1259,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1254,9 +1270,14 @@
 					"Radius": 5,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1286,6 +1307,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1296,9 +1318,14 @@
 					"Radius": 4,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 0.75,
 					"PartFrom": "FromLeft"
 				}
@@ -1402,6 +1429,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1412,9 +1440,14 @@
 					"Radius": 5,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1444,6 +1477,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": "70d4f3db9e978901",
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1454,9 +1488,14 @@
 					"Radius": 0,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1486,6 +1525,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1496,9 +1536,14 @@
 					"Radius": 5,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1528,6 +1573,7 @@
 					"BlocksPointer": false
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1538,9 +1584,14 @@
 					"Radius": 5,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1594,10 +1645,15 @@
 			"components": {
 				"Canvas": {
 					"Size": [640, 360],
+					"Color": [0, 0, 0, 0],
+					"Purpose": "NotSet",
 					"HasWholeSteps": false,
 					"Layer": 0,
 					"IsShown": false,
-					"IsMenu": true
+					"IsMenu": true,
+					"Place": [0, 0],
+					"IsPlaced": false,
+					"Links": []
 				},
 				"Scripts": {
 					"List": [
@@ -1680,6 +1736,7 @@
 					"FadeSeconds": 0.1
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1690,9 +1747,14 @@
 					"Radius": 4,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1776,6 +1838,7 @@
 					"FadeSeconds": 0.1
 				},
 				"Picture": {
+					"IsFilled": true,
 					"Texture": null,
 					"Frame": 0,
 					"Fill": "Stretched",
@@ -1786,9 +1849,14 @@
 					"Radius": 4,
 					"Border": 0,
 					"BorderColor": [1, 1, 1, 1],
+					"BorderPlace": "Inside",
 					"Shadow": 0,
 					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
 					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
 					"Part": 1,
 					"PartFrom": "FromLeft"
 				}
@@ -1862,6 +1930,73 @@
 				},
 				"Transform": {
 					"Position": [-3.6, 0.05, -2],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "8bc197f3b0435bd8",
+			"name": "Land",
+			"components": {
+				"Collider": {
+					"Shape": "Terrain",
+					"Center": [0, 0, 0],
+					"Size": [1, 1, 1],
+					"Radius": 0.5,
+					"Height": 2,
+					"Points": [],
+					"Mesh": null,
+					"Friction": 0.5,
+					"Bounce": 0,
+					"IsTrigger": false,
+					"IsOneWay": false,
+					"Layer": ""
+				},
+				"Scripts": {
+					"List": [
+						{
+							"Script": "8bb11cc8d7847dec",
+							"IsOn": true,
+							"Values": []
+						}
+					]
+				},
+				"Terrain": {
+					"Ground": "019066fa41cd03df",
+					"Spacing": 1,
+					"Detail": 1,
+					"Layer1": {
+						"Material": null,
+						"Color": [0.13, 0.2, 0.05],
+						"Roughness": 0.9,
+						"Size": 4,
+						"Friction": 0.6
+					},
+					"Layer2": {
+						"Material": null,
+						"Color": [0.21, 0.2, 0.19],
+						"Roughness": 0.9,
+						"Size": 4,
+						"Friction": 0.8
+					},
+					"Layer3": {
+						"Material": null,
+						"Color": [0.16, 0.1, 0.055],
+						"Roughness": 0.9,
+						"Size": 4,
+						"Friction": 0.6
+					},
+					"Layer4": {
+						"Material": null,
+						"Color": [0.5, 0.4, 0.25],
+						"Roughness": 0.9,
+						"Size": 4,
+						"Friction": 0.5
+					}
+				},
+				"Transform": {
+					"Position": [0, -4, -75],
 					"Rotation": [0, 0, 0, 1],
 					"Scale": [1, 1, 1]
 				}
