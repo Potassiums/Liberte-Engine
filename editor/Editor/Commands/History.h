@@ -10,6 +10,8 @@ class History
 public:
 	// The oldest are forgotten beyond this many.
 	static constexpr size_t MostSteps = 1000;
+	// Or as soon as their large changes, those of terrains, take more memory than this. The last one always stays.
+	static constexpr size_t MostBytes = size_t(512) << 20;
 
 	struct Step
 	{
@@ -24,6 +26,7 @@ public:
 		// What was selected when it was made and when it was undone. Going back and forth selects it again, so that one
 		// sees what changes.
 		std::vector<EntityId> SelectedBefore, SelectedAfter;
+		size_t LargeBytes = 0; // Of its changes.
 	};
 
 	// What was undone before can then no longer be redone. A step without changes is not added.
@@ -45,6 +48,8 @@ public:
 	uint64_t StateAt(size_t position) const { return position == 0 ? m_FirstState : m_Steps[position - 1].State; }
 
 private:
+	void MakeRoom(); // For a step that was just added.
+
 	std::vector<Step> m_Steps;
 	size_t m_Position = 0;
 	uint64_t m_FirstState = 0;

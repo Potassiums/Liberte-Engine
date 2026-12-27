@@ -84,6 +84,13 @@ private:
 	Clock::time_point m_Last = Clock::now();
 };
 
+// The last changes of terrains, before the program ends.
+void SaveLast(Session& session)
+{
+	if (const Result<void> good = session.SaveGrounds(); !good)
+		Log::Error("Terrain", "The last changes are lost. {}", good.GetError().Describe());
+}
+
 // Until somebody has it quit.
 void RunLoop(Session& session, AutomationServer& server)
 {
@@ -93,6 +100,7 @@ void RunLoop(Session& session, AutomationServer& server)
 		const double most = session.Plugins().HasTasks() ? 0.05 : 1.0;
 		routine.Do(routine.IsRunning() ? std::clamp(session.Game()->SecondsToNextStep(), 0.0, 0.1) : most);
 	}
+	SaveLast(session);
 }
 
 int Fail(const Error& error)
@@ -245,6 +253,7 @@ int RunWindow(const ProgramOptions& options, Session& session)
 				menu.reset();
 			return loading.WaitForPicture() || menu || wasAsked;
 		});
+	SaveLast(session);
 	return 0;
 }
 

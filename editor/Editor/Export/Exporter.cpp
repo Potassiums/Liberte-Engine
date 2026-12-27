@@ -572,8 +572,10 @@ private:
 	ExportedGame m_Game;
 };
 
-Result<void> CheckIsSaved(const Session& session)
+Result<void> CheckIsSaved(Session& session)
 {
+	if (const Result<void> good = session.SaveGrounds(); !good)
+		return good;
 	if (session.IsProjectModified())
 		return Error{"the project's settings have unsaved changes, which would not be in the game. Project.Save saves "
 					 "them"};

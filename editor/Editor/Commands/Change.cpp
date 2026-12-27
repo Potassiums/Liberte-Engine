@@ -178,6 +178,20 @@ void SetAsset(const Document& document, AssetId id, const Json& from, const Json
 			document.Scene, document.Prefabs); // The other changes of the step are about what it makes of them.
 }
 
+void SetGround(const Document& document, AssetId id, const Ground& from, const std::shared_ptr<const Ground>& to)
+{
+	const Result<std::shared_ptr<const Ground>> now = document.Grounds.Read(id);
+	const bool isSame = now && ((*now)->HasSameBlocks(from) || **now == from);
+	if (isSame)
+	{
+		document.Grounds.Set(id, to);
+		return;
+	}
+	const AssetEntry* entry = document.Assets.Find(id);
+	Log::Error("Terrain", "The change to {} cannot be taken back or done again: {}", entry ? entry->Path : id.ToText(),
+		now ? "another program changed it since, so it is left as it is" : now.GetError().Describe());
+}
+
 struct Redoer
 {
 	const Document& To;
@@ -194,6 +208,7 @@ struct Redoer
 	void operator()(const CopyChanged& change) const { SetCopy(To, change.Id, change.After); }
 	void operator()(const ProjectChanged& change) const { SetProject(To.Project, change.After); }
 	void operator()(const AssetChanged& change) const { SetAsset(To, change.Id, change.Before, change.After); }
+	void operator()(const TerrainChanged& change) const { SetGround(To, change.Id, *change.Before, change.After); }
 };
 
 struct Undoer
@@ -212,6 +227,7 @@ struct Undoer
 	void operator()(const CopyChanged& change) const { SetCopy(To, change.Id, change.Before); }
 	void operator()(const ProjectChanged& change) const { SetProject(To.Project, change.Before); }
 	void operator()(const AssetChanged& change) const { SetAsset(To, change.Id, change.After, change.Before); }
+	void operator()(const TerrainChanged& change) const { SetGround(To, change.Id, *change.After, change.Before); }
 };
 
 } // namespace
@@ -284,6 +300,16 @@ void ChangeList::Add(Change change)
 			return;
 		}
 	}
+	else if (auto* terrain = std::get_if<TerrainChanged>(&change))
+	{
+		// Nothing else has to do with it, so whatever lies between two of them does not matter.
+		for (Change& earlier : m_Changes)
+			if (auto* first = std::get_if<TerrainChanged>(&earlier); first && first->Id == terrain->Id)
+			{
+				first->After = std::move(terrain->After);
+				return;
+			}
+	}
 	else if (std::holds_alternative<EntityCreated>(change) || std::holds_alternative<EntityDeleted>(change))
 	{
 		const auto* created = std::get_if<EntityCreated>(&change);
@@ -301,8 +327,12 @@ void ChangeList::Append(ChangeList later)
 
 bool ChangeList::TouchesScene() const
 {
-	return std::ranges::any_of(m_Changes, [](const Change& change)
-		{ return !std::holds_alternative<ProjectChanged>(change) && !std::holds_alternative<AssetChanged>(change); });
+	return std::ranges::any_of(m_Changes,
+		[](const Change& change)
+		{
+			return !std::holds_alternative<ProjectChanged>(change) && !std::holds_alternative<AssetChanged>(change) &&
+				   !std::holds_alternative<TerrainChanged>(change);
+		});
 }
 
 void ChangeList::AddTouched(std::unordered_set<EntityId>& entities) const
@@ -330,7 +360,7 @@ std::string ChangeList::About(const Document& document) const
 			[&](const auto& what)
 			{
 				using T = std::decay_t<decltype(what)>;
-				if constexpr (std::same_as<T, AssetChanged>)
+				if constexpr (std::same_as<T, AssetChanged> || std::same_as<T, TerrainChanged>)
 				{
 					if (const AssetEntry* asset = document.Assets.Find(what.Id))
 						add(what.Id.Value, asset->Name);
@@ -356,9 +386,19 @@ bool ChangeList::IsPartlyGone(const AssetDatabase& assets) const
 	const auto isGone = [&](const Change& change)
 	{
 		const auto* asset = std::get_if<AssetChanged>(&change);
-		return asset && !assets.Find(asset->Id);
+		const auto* terrain = std::get_if<TerrainChanged>(&change);
+		return (asset && !assets.Find(asset->Id)) || (terrain && !assets.Find(terrain->Id));
 	};
 	return std::ranges::any_of(m_Changes, isGone) && !std::ranges::all_of(m_Changes, isGone);
+}
+
+size_t ChangeList::LargeBytes() const
+{
+	size_t bytes = 0;
+	for (const Change& change : m_Changes)
+		if (const auto* terrain = std::get_if<TerrainChanged>(&change))
+			bytes += terrain->Before->BytesBeside(*terrain->After);
+	return bytes;
 }
 
 void ChangeList::RemoveUnchanged()
@@ -385,6 +425,8 @@ void ChangeList::RemoveUnchanged()
 				return project->Before == project->After;
 			if (const auto* asset = std::get_if<AssetChanged>(&change))
 				return asset->Before == asset->After;
+			if (const auto* terrain = std::get_if<TerrainChanged>(&change))
+				return terrain->Before->HasSameBlocks(*terrain->After);
 			return false;
 		});
 	FindLatest();

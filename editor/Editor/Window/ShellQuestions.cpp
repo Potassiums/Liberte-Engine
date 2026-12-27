@@ -20,7 +20,9 @@ namespace Engine::Editor::Ui
 
 void Shell::WhenSaved(std::function<void()> run)
 {
-	if (!m_Workspace.Edited.IsModified() && !m_Workspace.Edited.IsProjectModified() &&
+	const Result<void> hasGrounds = m_Workspace.Edited.SaveGrounds();
+	m_Problem = hasGrounds ? "" : hasGrounds.GetError().Describe();
+	if (hasGrounds && !m_Workspace.Edited.IsModified() && !m_Workspace.Edited.IsProjectModified() &&
 		!m_Workspace.ModelTools().IsReady())
 	{
 		run();
@@ -33,6 +35,11 @@ void Shell::WhenSaved(std::function<void()> run)
 void Shell::Save(std::function<void()> then)
 {
 	Workspace& shared = m_Workspace;
+	if (const Result<void> good = shared.Edited.SaveGrounds(); !good)
+	{
+		shared.Say(good.GetError().Describe(), LogLevel::Error);
+		return;
+	}
 	// Also one with nothing in it yet, if there is nothing else that could be meant.
 	if (shared.Edited.ScenePath().empty() && (shared.Edited.IsModified() || !shared.Edited.IsProjectModified()))
 	{
@@ -69,6 +76,7 @@ void Shell::DrawUnsavedQuestion()
 				.c_str());
 	if (session.IsProjectModified())
 		ImGui::TextUnformatted("The project's settings have changes that are not saved.");
+	ProblemLine(m_Problem);
 	const Modeller& tools = m_Workspace.ModelTools();
 	if (tools.IsReady())
 		ImGui::TextUnformatted(std::format("{} is not accepted yet. Saving accepts it.", tools.Text().Name).c_str());

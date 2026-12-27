@@ -446,6 +446,8 @@ Result<Json> Import(Session& session, const ImportArguments& arguments)
 			return good.GetError();
 
 	// Nothing is written before it is certain that everything may be.
+	if (const Result<void> good = session.SaveGrounds(); !good)
+		return good.GetError();
 	std::error_code code;
 	for (auto copy = copies.FromByTo.begin(); copy != copies.FromByTo.end();)
 	{

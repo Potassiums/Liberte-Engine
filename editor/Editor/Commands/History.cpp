@@ -21,17 +21,35 @@ void History::Add(std::string label, ChangeList changes, const std::string& merg
 			m_Steps.pop_back();
 			m_Position--;
 		}
+		else
+		{
+			m_Steps.back().LargeBytes = m_Steps.back().Changes.LargeBytes();
+			MakeRoom();
+		}
 		return;
-	}
-	if (m_Steps.size() == MostSteps)
-	{
-		m_FirstState = m_Steps.front().State;
-		m_Steps.erase(m_Steps.begin());
-		m_Position--;
 	}
 	m_Steps.push_back({std::move(label), std::move(about), std::move(changes), mergeKey, state, ++m_LastNumber,
 		std::move(selected), {}});
+	m_Steps.back().LargeBytes = m_Steps.back().Changes.LargeBytes();
 	m_Position++;
+	MakeRoom();
+}
+
+void History::MakeRoom()
+{
+	size_t bytes = 0, first = m_Steps.size();
+	while (first > 0 && m_Steps.size() - first < MostSteps)
+	{
+		bytes += m_Steps[first - 1].LargeBytes;
+		if (bytes > MostBytes && first < m_Steps.size())
+			break;
+		first--;
+	}
+	if (first == 0)
+		return;
+	m_FirstState = m_Steps[first - 1].State;
+	m_Steps.erase(m_Steps.begin(), m_Steps.begin() + static_cast<ptrdiff_t>(first));
+	m_Position -= first;
 }
 
 void History::EndMerging()

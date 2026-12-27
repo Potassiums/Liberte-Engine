@@ -155,6 +155,9 @@ public:
 	// Told by OpenProject what it is doing, for as long as nobody else is.
 	void FollowLoading(std::function<void(const LoadProgress& progress)> follower);
 	Result<void> SaveProject();
+	// The files of terrains that were changed follow by themselves after a moment: Poll. This is for whoever needs them
+	// at once.
+	Result<void> SaveGrounds() { return m_Grounds.Write(); }
 	// Loads a plugin anew, with those that need it, and whatever else the project uses and could not be loaded before.
 	Result<std::vector<Error>> ReloadPlugin(const std::string& id);
 	Result<void> NewScene(SceneStart start = SceneStart::Empty);
@@ -211,7 +214,7 @@ private:
 	Result<std::vector<Error>> ShowScene(LoadedScene scene, const std::filesystem::path& path);
 	Result<void> SavePrefabFile(const std::filesystem::path& path);
 	Result<Json> RunEdit(const Command& command, const AnyValue& arguments, const RunOptions& options);
-	Document Edited() { return {*m_World, m_Assets, m_Prefabs, m_Project ? &*m_Project : nullptr}; }
+	Document Edited() { return {*m_World, m_Assets, m_Prefabs, m_Grounds, m_Project ? &*m_Project : nullptr}; }
 	Result<void> CheckPlaying() const;
 	ScriptOptions OptionsOfScripts(uint64_t seed);
 	void FollowSounds() { m_Sounds.Follow(m_Game.get(), m_IsPaused, m_Preferences.MutesGames); }
@@ -227,6 +230,7 @@ private:
 	Json m_SavedProject; // The settings as they are in the file.
 	AssetDatabase m_Assets;
 	PrefabBook m_Prefabs{m_Components, m_Assets};
+	GroundKeeper m_Grounds{m_Assets};
 	uint64_t m_SeenAssets = 0; // Their revision when copies were made anew last.
 
 	std::unique_ptr<World> m_World;

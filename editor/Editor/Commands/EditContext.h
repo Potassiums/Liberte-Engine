@@ -19,6 +19,7 @@ public:
 		: m_World(document.Scene),
 		  m_Assets(document.Assets),
 		  m_Prefabs(document.Prefabs),
+		  m_Grounds(document.Grounds),
 		  m_Project(document.Project)
 	{
 	}
@@ -78,6 +79,11 @@ public:
 	Result<void> ChangeAsset(AssetId asset, std::string_view kind,
 		const std::function<Result<void>(const Type& type, void* content)>& change);
 
+	// The ground of a terrain, to make another one of it for SetGround. An error if it cannot be changed.
+	Result<std::shared_ptr<const Ground>> ReadGround(AssetId terrain) const { return m_Grounds.Read(terrain); }
+	// Only after ReadGround.
+	void SetGround(AssetId terrain, std::shared_ptr<const Ground> ground);
+
 	void Rollback();
 	ChangeList TakeChanges() { return std::exchange(m_Changes, {}); }
 
@@ -95,6 +101,7 @@ private:
 	World& m_World;
 	AssetDatabase& m_Assets;
 	PrefabBook& m_Prefabs;
+	GroundKeeper& m_Grounds;
 	ProjectSettings* m_Project;
 	ChangeList m_Changes;
 };

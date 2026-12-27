@@ -888,11 +888,16 @@ Result<void> AssetDatabase::WriteValues(AssetId id, const AnyValue& values)
 
 void AssetDatabase::NoteContent(File& file)
 {
+	NoteContent(file, HashFile(file.Path));
+}
+
+void AssetDatabase::NoteContent(File& file, uint64_t hash)
+{
 	std::error_code code;
 	file.Changed = std::filesystem::last_write_time(file.Path, code);
 	file.IsYoung = true;
 	file.Size = std::filesystem::file_size(file.Path, code);
-	file.Hash = HashFile(file.Path);
+	file.Hash = hash;
 	// Only needed to find the file again should somebody move it. So failing is no reason to say that nothing was set.
 	if (const Result<void> good = WriteLabel(file); !good)
 		Log::Warning("Assets", "{}", good.GetError().Describe());
@@ -926,28 +931,57 @@ bool AssetDatabase::FollowChanges(std::string_view kind, size_t most)
 			continue;
 		most--;
 		last = at->first;
-		std::error_code code;
-		const auto changed = std::filesystem::last_write_time(file.Path, code);
-		const uintmax_t size = code ? 0 : std::filesystem::file_size(file.Path, code);
-		if (code) // It is gone, or is just being replaced. Refresh finds out.
-			continue;
-		if (changed == file.Changed && size == file.Size && !file.IsYoung)
-			continue;
-		// A file is mostly emptied first and then written. Only when it has come to rest it is what was meant.
-		const auto age = std::filesystem::file_time_type::clock::now() - changed;
-		if (age > std::chrono::seconds(0) && age < std::chrono::milliseconds(100))
-			continue;
-		if (HashFile(file.Path) != file.Hash)
-		{
-			NoteContent(file);
-			Renew(file.Id);
-			hasChanged = true;
-		}
-		file.Changed = changed;
-		file.Size = size;
-		file.IsYoung = age > std::chrono::seconds(0) && age < std::chrono::seconds(2);
+		hasChanged |= Follow(file, true);
 	}
 	return hasChanged;
+}
+
+bool AssetDatabase::Follow(File& file, bool mayWait)
+{
+	std::error_code code;
+	const auto changed = std::filesystem::last_write_time(file.Path, code);
+	const uintmax_t size = code ? 0 : std::filesystem::file_size(file.Path, code);
+	if (code) // It is gone, or is just being replaced. Refresh finds out.
+		return false;
+	if (changed == file.Changed && size == file.Size && !file.IsYoung)
+		return false;
+	// A file is mostly emptied first and then written. Only when it has come to rest it is what was meant.
+	const auto age = std::filesystem::file_time_type::clock::now() - changed;
+	if (mayWait && age > std::chrono::seconds(0) && age < std::chrono::milliseconds(100))
+		return false;
+	const bool isOther = HashFile(file.Path) != file.Hash;
+	if (isOther)
+	{
+		NoteContent(file);
+		Renew(file.Id);
+	}
+	file.Changed = changed;
+	file.Size = size;
+	file.IsYoung = age > std::chrono::seconds(0) && age < std::chrono::seconds(2);
+	return isOther;
+}
+
+std::optional<std::filesystem::path> AssetDatabase::FileToChange(AssetId id) const
+{
+	const File* file = m_Pack ? nullptr : FindWhole(id);
+	return file ? std::optional(file->Path) : std::nullopt;
+}
+
+bool AssetDatabase::FollowFile(AssetId id)
+{
+	return FileToChange(id) && Follow(m_Files.at(Find(id)->Path), false);
+}
+
+Result<void> AssetDatabase::Rewrite(AssetId id, std::span<const std::byte> bytes)
+{
+	assert(FileToChange(id));
+	File& file = m_Files.at(Find(id)->Path);
+	if (const Result<void> good = WriteFile(file.Path, bytes); !good)
+		return good;
+	NoteContent(file, HashBytes(bytes));
+	m_OpenFiles.erase(id);
+	m_Loaded.erase(id); // Whoever has not got it yet reads it anew.
+	return {};
 }
 
 Result<std::filesystem::path> AssetDatabase::PlaceOf(const std::string& path) const
@@ -982,12 +1016,27 @@ Result<std::filesystem::path> AssetDatabase::FindNewPlace(
 
 Result<AssetId> AssetDatabase::Create(const std::string& path, const AnyValue& content)
 {
+	return Create(path,
+		[&](const std::filesystem::path& whole)
+		{
+			const AssetImporter* importer = ImporterFor(whole);
+			assert(importer && importer->Content == &content.GetType());
+			return importer->WriteContent(whole, content.Data());
+		});
+}
+
+Result<AssetId> AssetDatabase::Create(const std::string& path, std::span<const std::byte> bytes)
+{
+	return Create(path, [&](const std::filesystem::path& whole) { return WriteFile(whole, bytes); });
+}
+
+Result<AssetId> AssetDatabase::Create(
+	const std::string& path, const std::function<Result<void>(const std::filesystem::path& whole)>& write)
+{
 	const Result<std::filesystem::path> whole = FindNewPlace(path);
 	if (!whole)
 		return whole.GetError();
-	const AssetImporter* importer = ImporterFor(*whole);
-	assert(importer && importer->Content == &content.GetType());
-	if (const Result<void> good = importer->WriteContent(*whole, content.Data()); !good)
+	if (const Result<void> good = write(*whole); !good)
 		return good.GetError();
 	Refresh();
 	const AssetEntry* entry = FindFile(PathToUtf8(whole->lexically_relative(m_Folder)));

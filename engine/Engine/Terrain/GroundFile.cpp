@@ -118,7 +118,7 @@ Result<std::vector<uint32_t>> UnpackNumbers(std::span<const std::byte> packed, s
 template <class T>
 struct Kinds
 {
-	std::vector<const T*> Blocks;
+	std::vector<std::shared_ptr<const T>> Blocks;
 	std::vector<uint16_t> Places;
 
 	explicit Kinds(const std::vector<std::shared_ptr<const T>>& all)
@@ -128,7 +128,7 @@ struct Kinds
 		{
 			const auto [at, isNew] = seen.try_emplace(block.get(), static_cast<uint16_t>(Blocks.size()));
 			if (isNew)
-				Blocks.push_back(block.get());
+				Blocks.push_back(block);
 			Places.push_back(at->second);
 		}
 	}
@@ -172,12 +172,32 @@ void Append(std::vector<std::byte>& bytes, const std::vector<T>& list)
 
 std::vector<std::byte> PackGround(const Ground& ground)
 {
+	return GroundPacker().Pack(ground);
+}
+
+std::vector<std::byte> GroundPacker::Pack(const Ground& ground)
+{
 	const Kinds heights(ground.HeightBlocks());
 	const Kinds layers(ground.LayerBlocks());
 	std::vector<std::vector<std::byte>> packed(heights.Blocks.size() + layers.Blocks.size());
-	ForEachInParallel(packed.size(),
-		[&](size_t i)
+	const auto blockAt = [&](size_t i) -> std::shared_ptr<const void>
+	{
+		if (i < heights.Blocks.size())
+			return heights.Blocks[i];
+		return layers.Blocks[i - heights.Blocks.size()];
+	};
+	std::vector<size_t> unknown;
+	for (size_t i = 0; i < packed.size(); i++)
+	{
+		if (const auto known = m_Blocks.find(blockAt(i)); known != m_Blocks.end())
+			packed[i] = std::move(known->second);
+		else
+			unknown.push_back(i);
+	}
+	ForEachInParallel(unknown.size(),
+		[&](size_t at)
 		{
+			const size_t i = unknown[at];
 			std::vector<uint32_t> numbers;
 			if (i < heights.Blocks.size())
 			{
@@ -209,6 +229,9 @@ std::vector<std::byte> PackGround(const Ground& ground)
 	header.LayerKinds = static_cast<uint32_t>(layers.Blocks.size());
 	header.Hash = HashBytes(std::span(bytes).subspan(sizeof(header)));
 	std::memcpy(bytes.data(), &header, sizeof(header));
+	m_Blocks.clear();
+	for (size_t i = 0; i < packed.size(); i++)
+		m_Blocks[blockAt(i)] = std::move(packed[i]);
 	return bytes;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 // What was done to a scene, to the project's settings or to an asset, as data: enough to take it back and to do it
 // again. It holds JSON and names, never a pointer or a function, so it outlives the plugin whose component was changed.
+#include "Editor/Terrain/GroundKeeper.h"
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Game/Project.h"
 #include "Engine/Math/Math.h"
@@ -21,6 +22,7 @@ struct Document
 	World& Scene;
 	AssetDatabase& Assets;
 	PrefabBook& Prefabs;
+	GroundKeeper& Grounds;
 	ProjectSettings* Project = nullptr; // Null: no project is open.
 };
 
@@ -106,8 +108,16 @@ struct AssetChanged
 	Json Before, After;
 };
 
+// The same of a terrain, which is too large to be written each time: see GroundKeeper. What both have in common they
+// share, so a step of the history holds no more than what was changed.
+struct TerrainChanged
+{
+	AssetId Id;
+	std::shared_ptr<const Ground> Before, After;
+};
+
 using Change = std::variant<EntityCreated, EntityDeleted, EntityRenamed, EntityMoved, ComponentChanged, TilesChanged,
-	MeshChanged, CopyChanged, ProjectChanged, AssetChanged>;
+	MeshChanged, CopyChanged, ProjectChanged, AssetChanged, TerrainChanged>;
 
 // Changes in the order they were made. Dragging something for a minute changes the same component thousands of times:
 // only where it began and where it is now is remembered.
@@ -122,6 +132,7 @@ public:
 	// What it is about, for people: "Crate", or "Crate and 2 more". The document has to be as it was after it.
 	std::string About(const Document& document) const;
 	bool IsPartlyGone(const AssetDatabase& assets) const; // Some of the assets that it has changed, and not all of it.
+	size_t LargeBytes() const;                            // The memory of what is large in it: that of terrains.
 	// Drops what ended as it began.
 	void RemoveUnchanged();
 	void Clear();

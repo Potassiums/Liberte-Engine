@@ -10,6 +10,6 @@ class Session;
 void AddProjectCommands(CommandRegistry& commands, Session& session);
 
 // An error if the project's settings or the scene have unsaved changes and the command may not discard them.
-Result<void> CheckNothingIsLost(const Session& session, bool mayDiscard, std::string_view command);
+Result<void> CheckNothingIsLost(Session& session, bool mayDiscard, std::string_view command);
 
 } // namespace Engine::Editor

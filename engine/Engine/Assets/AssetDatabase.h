@@ -12,6 +12,7 @@
 #include <list>
 #include <map>
 #include <optional>
+#include <span>
 #include <unordered_map>
 
 namespace Engine
@@ -106,12 +107,21 @@ public:
 	Result<AnyValue> ReadValues(AssetId file) const;
 	Result<void> WriteValues(AssetId file, const AnyValue& values); // To the disk at once.
 
+	// --- for files that are too large to be written with every change, and that somebody has in another way meanwhile
+	// Where it lies, if it is a file of the project and not only a part of one.
+	std::optional<std::filesystem::path> FileToChange(AssetId file) const;
+	// Takes over what another program has saved into it. True: it is another one now.
+	bool FollowFile(AssetId file);
+	// What all who need it have already, so its version stays the same.
+	Result<void> Rewrite(AssetId file, std::span<const std::byte> bytes);
+
 	// The small file beside one that is an asset, or would be one.
 	static std::filesystem::path LabelOf(std::filesystem::path path);
 	// Where a file with this path from the project's folder lies, if it may lie there and would be found.
 	Result<std::filesystem::path> PlaceOf(const std::string& path) const;
 	// A new file of a kind that is made in the editor. `path` begins at the project's folder.
 	Result<AssetId> Create(const std::string& path, const AnyValue& content);
+	Result<AssetId> Create(const std::string& path, std::span<const std::byte> bytes); // Of any kind.
 	// It keeps its id, so nothing that uses it has to be changed.
 	Result<void> Move(AssetId file, const std::string& path);
 
@@ -140,8 +150,12 @@ private:
 	const File* FindWhole(AssetId file) const;
 	void List(File& file, uint32_t version, std::vector<Error>& problems);
 	void ListBuiltIn();
+	Result<AssetId> Create(
+		const std::string& path, const std::function<Result<void>(const std::filesystem::path& whole)>& write);
 	void NoteContent(File& file); // What it is like now, also in its label.
-	void Renew(AssetId file);     // It and its parts have to be read again.
+	void NoteContent(File& file, uint64_t hash);
+	bool Follow(File& file, bool mayWait); // See FollowFile. `mayWait`: it can be asked again later.
+	void Renew(AssetId file);              // It and its parts have to be read again.
 
 	std::list<AssetImporter> m_Importers; // Files point at them.
 	std::filesystem::path m_Folder;

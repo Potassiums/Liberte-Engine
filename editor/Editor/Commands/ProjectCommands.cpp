@@ -175,8 +175,10 @@ Result<Json> SaveScene(Session& session, const SaveSceneArguments& arguments)
 
 } // namespace
 
-Result<void> CheckNothingIsLost(const Session& session, bool mayDiscard, std::string_view command)
+Result<void> CheckNothingIsLost(Session& session, bool mayDiscard, std::string_view command)
 {
+	if (const Result<void> good = session.SaveGrounds(); !good && !mayDiscard)
+		return good;
 	if (session.IsProjectModified() && !mayDiscard)
 		return Error{std::format("the project's settings have unsaved changes. Save them with Project.Save, or give {} "
 								 "DiscardChanges: true",

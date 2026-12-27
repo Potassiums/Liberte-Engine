@@ -313,6 +313,7 @@ void Session::Poll()
 	// Scripts are written in other programs, and a game that runs shall take them over by itself.
 	m_Assets.FollowChanges(Script::s_AssetKind, 8);
 	m_Assets.FollowChanges(Prefab::s_AssetKind, 8);
+	m_Grounds.WriteWhenQuiet();
 	if (!m_IsEditing)
 		FollowPrefabs();
 	if (m_RunDepth == 0)
@@ -374,6 +375,9 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 	if (!settings)
 		return settings.GetError();
 
+	if (const Result<void> good = SaveGrounds(); !good) // Whoever has to be asked was asked: CheckNothingIsLost.
+		Log::Error("Terrain", "The last changes are lost. {}", good.GetError().Describe());
+	m_Grounds.Forget();
 	if (m_Project && m_BeforeClosing)
 		m_BeforeClosing();
 	m_Project = settings.Take();
@@ -463,6 +467,8 @@ Result<void> Session::MoveFile(const std::string& from, const std::string& to)
 	const Result<std::filesystem::path> old = PlaceOfFile(from), now = PlaceOfFile(to);
 	if (!old || !now)
 		return !old ? old.GetError() : now.GetError();
+	if (const Result<void> good = SaveGrounds(); !good)
+		return good;
 	std::error_code code;
 	if (!std::filesystem::exists(*old, code))
 		return Error{"is not there", from};
@@ -507,6 +513,8 @@ Result<void> Session::CopyFile(const std::string& from, const std::string& to)
 	const Result<std::filesystem::path> old = PlaceOfFile(from), now = PlaceOfFile(to);
 	if (!old || !now)
 		return !old ? old.GetError() : now.GetError();
+	if (const Result<void> good = SaveGrounds(); !good)
+		return good;
 	std::error_code code;
 	if (!std::filesystem::exists(*old, code))
 		return Error{"is not there", from};
@@ -528,6 +536,8 @@ Result<void> Session::CopyFile(const std::string& from, const std::string& to)
 
 Result<void> Session::DeleteFiles(const std::vector<std::string>& paths)
 {
+	if (const Result<void> good = SaveGrounds(); !good)
+		return good;
 	std::vector<std::filesystem::path> places;
 	std::error_code code;
 	for (const std::string& path : paths)
@@ -643,7 +653,7 @@ Result<void> Session::SaveScene(const std::filesystem::path& path)
 	m_History.EndMerging();
 	m_SavedState = m_History.State();
 	Log::Info("Scene", "Saved {}", PathToUtf8(path));
-	return {};
+	return SaveGrounds();
 }
 
 // --- history ---

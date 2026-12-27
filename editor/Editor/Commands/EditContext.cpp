@@ -455,9 +455,19 @@ Result<void> EditContext::ChangeAsset(
 	return {};
 }
 
+void EditContext::SetGround(AssetId terrain, std::shared_ptr<const Ground> ground)
+{
+	std::shared_ptr<const Ground> before = m_Assets.Kept<GroundBook>().Find(terrain);
+	assert(before);
+	if (before->HasSameBlocks(*ground))
+		return;
+	m_Grounds.Set(terrain, ground);
+	m_Changes.Add(TerrainChanged{terrain, std::move(before), std::move(ground)});
+}
+
 void EditContext::Rollback()
 {
-	TakeChanges().Undo({m_World, m_Assets, m_Prefabs, m_Project});
+	TakeChanges().Undo({m_World, m_Assets, m_Prefabs, m_Grounds, m_Project});
 }
 
 } // namespace Engine::Editor
