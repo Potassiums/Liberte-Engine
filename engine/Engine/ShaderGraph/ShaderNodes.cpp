@@ -257,8 +257,8 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Width = 200,
 		.Inputs = {Along("Vector", Source::Sides), Color("Colour", s_Light), Color("Line Colour", vec3(0.2f)),
 			Metres("Size", 1, 0.001, 1000, "Of a square"), Metres("Thickness", 0.035f, 0, 1000, "Of its lines"),
-			InGroup(1, std::move(parts)), InGroup(1, Metres("Thin Thickness", 0.006f, 0, 1000, "Of the thin lines")),
-			InGroup(1, Share("Thin Strength", 0.25f, "How much of the lines' colour the thin ones have"))},
+			InGroup(1, std::move(parts)), InGroup(1, Metres("Thin Thickness", 0.015f, 0, 1000, "Of the thin lines")),
+			InGroup(1, Share("Thin Strength", 0.7f, "How much of the lines' colour the thin ones have"))},
 		.Outputs = {Gives("Colour", color), Gives("Lines", value, "1 on a line, 0 between them")},
 		.Choices = {Choice("Follows", {"Thing", "World"})},
 		.Groups = {"Thin Lines"}});

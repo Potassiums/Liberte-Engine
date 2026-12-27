@@ -178,9 +178,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   project is.
 - The projects menu, in a window of its own or in front of the editor: the projects that were open here with a picture of how each
   looked last, when that was, version, start scene, plugins and size. It works with the mouse and with the keyboard.
-- A new project begins as a flat scene or as a play area with stairs, ramps, boxes, gaps, a tunnel, a doorway, balls and three
-  figures, all of it solid. Lines show a metre and a quarter of one on every side. They are a shader (`Materials/Grid.shader`)
-  that anybody can open and change, and use on what they build; it is compiled already when the project is made.
+- A new project begins as a flat scene or as a play area with stairs, ramps, boxes, gaps, a tunnel, a doorway, balls and
+  three figures, all of it solid. Strong lines show a metre and thinner ones a quarter of one, on every side. They are a
+  shader (`Materials/Grid.shader`) that anybody can open and change, and use on what they build; it is compiled already when
+  the project is made.
 - Other programs can use the editor while the menu is open.
 - 29 tests, most of them with a made-up mouse; 7 more draw both screens with the card and start the real program, never shown.
   Four new reference pictures were looked at before they were accepted. **Nobody has seen either on a real desktop yet.**

@@ -88,8 +88,8 @@
 					"Size": 1,
 					"Thickness": 0.035,
 					"Parts": 4,
-					"ThinThickness": 0.006,
-					"ThinStrength": 0.23,
+					"ThinThickness": 0.015,
+					"ThinStrength": 0.7,
 					"Follows": "Thing"
 				},
 				"Image": null,
