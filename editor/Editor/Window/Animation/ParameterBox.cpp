@@ -212,6 +212,8 @@ void ParameterBox::DrawRow(const GraphParameter& parameter, float width)
 		DrawLimits(parameter);
 		EndPopupMenu();
 	}
+	else if (m_DraggedLimits == parameter.Name) // Esc closed them in the middle of a drag.
+		SetLimits(parameter, double(parameter.Min), double(parameter.Max), true);
 	ImGui::PopID();
 	ImGui::SetCursorScreenPos({at.x, at.y + height});
 }
@@ -330,12 +332,18 @@ void ParameterBox::DrawLimits(const GraphParameter& parameter)
 	ImGui::EndDisabled();
 	// Without anything between them it would have no limits at all.
 	if ((first || second) && low < high)
-		m_Desk.SetParameter(parameter.Name, Json::MakeObject({{"Min", low}, {"Max", high}}), label,
-			!(first.IsChanged || second.IsChanged) || first.IsDone || second.IsDone);
+		SetLimits(parameter, low, high, !(first.IsChanged || second.IsChanged) || first.IsDone || second.IsDone);
 	std::string unit = parameter.Unit;
 	row("Unit");
 	if (TextField("##unit", unit, width - names))
 		m_Desk.SetParameter(parameter.Name, Json::MakeObject({{"Unit", unit}}), label);
+}
+
+void ParameterBox::SetLimits(const GraphParameter& parameter, double low, double high, bool isDone)
+{
+	m_DraggedLimits = isDone ? std::string() : parameter.Name;
+	m_Desk.SetParameter(
+		parameter.Name, Json::MakeObject({{"Min", low}, {"Max", high}}), "Limits of " + parameter.Name, isDone);
 }
 
 } // namespace Engine::Editor::Ui
