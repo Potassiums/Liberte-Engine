@@ -77,19 +77,33 @@ float ShareOfModePanels(float width)
 	return std::clamp(Pixels(326) / std::max(1.0f, width), 0.1f, 0.45f);
 }
 
+bool IsSeen(const std::string& name)
+{
+	const ImGuiWindow* window = ImGui::FindWindowByName(name.c_str());
+	return window && window->WasActive && !window->Hidden;
+}
+
+const ImGuiDockNode* PlaceOf(const std::string& name)
+{
+	if (const ImGuiWindow* window = ImGui::FindWindowByName(name.c_str()))
+		return window->DockId ? ImGui::DockBuilderGetNode(window->DockId) : nullptr;
+	const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()));
+	return settings && settings->DockId ? ImGui::DockBuilderGetNode(settings->DockId) : nullptr;
+}
+
+bool IsKnown(const std::string& name)
+{
+	return ImGui::FindWindowByName(name.c_str()) || ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()));
+}
+
 bool IsSeen(PanelId panel)
 {
-	const ImGuiWindow* window = WindowOf(panel);
-	return window && window->WasActive && !window->Hidden;
+	return IsSeen(PanelName(TextOf(panel).Name));
 }
 
 const ImGuiDockNode* PlaceOf(PanelId panel)
 {
-	if (const ImGuiWindow* window = WindowOf(panel))
-		return window->DockId ? ImGui::DockBuilderGetNode(window->DockId) : nullptr;
-	const std::string name = PanelName(TextOf(panel).Name);
-	const ImGuiWindowSettings* settings = ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()));
-	return settings && settings->DockId ? ImGui::DockBuilderGetNode(settings->DockId) : nullptr;
+	return PlaceOf(PanelName(TextOf(panel).Name));
 }
 
 namespace
@@ -127,7 +141,9 @@ Shell::Shell(Session& session)
 	put(PanelId::Tiles, std::make_unique<TilesPanel>());
 	put(PanelId::Terrain, std::make_unique<TerrainPanel>());
 	put(PanelId::Outliner, std::make_unique<OutlinerPanel>());
-	put(PanelId::Details, std::make_unique<DetailsPanel>(m_Workspace));
+	auto details = std::make_unique<DetailsPanel>(m_Workspace);
+	m_Details = details.get();
+	put(PanelId::Details, std::move(details));
 	put(PanelId::Lighting, std::make_unique<LightingPanel>());
 	put(PanelId::Browser, std::make_unique<BrowserPanel>());
 	put(PanelId::Log, std::make_unique<LogPanel>());
@@ -144,6 +160,7 @@ Shell::Shell(Session& session)
 	auto effects = std::make_unique<EffectsPanel>(m_Workspace);
 	m_Effects = effects.get();
 	put(PanelId::Effects, std::move(effects));
+	session.BeforePluginGoes([this] { m_Details->ForgetAsset(); });
 	AddActions();
 	AddPanelActions();
 }
@@ -151,6 +168,8 @@ Shell::Shell(Session& session)
 Shell::~Shell()
 {
 	m_Workspace.Edited.BeforeClosing({});
+	m_Workspace.Edited.BeforePluginGoes({});
+	TakeIconsFrom(nullptr);
 }
 
 void Shell::DrawPictures(nvrhi::ICommandList* commands)
@@ -162,6 +181,7 @@ void Shell::DrawPictures(nvrhi::ICommandList* commands)
 	m_Effects->DrawPictures(commands);
 	m_Workspace.Sheets().Draw(commands);
 	m_PluginPanels.DrawPictures(commands);
+	m_Details->DrawPictures(commands);
 	m_Workspace.Pictures().Draw(commands);
 	if (!m_Pictures)
 	{
@@ -658,6 +678,7 @@ void Shell::SetMode(EditMode mode)
 void Shell::Draw()
 {
 	Workspace& shared = m_Workspace;
+	TakeIconsFrom(&shared.Edited.ForWindow());
 	shared.IsAwake = false;
 	shared.LongestRest = std::numeric_limits<double>::infinity();
 	shared.Frame.WantsPointer = false;
@@ -757,7 +778,7 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	dock(PanelId::Outliner, side);
 	dock(PanelId::Details, lowerSide);
 	dock(PanelId::Lighting, lowerSide);
-	m_PluginPanels.DockAll(lowerSide);
+	m_PluginPanels.DockAll(lowerSide, bottom);
 	dock(PanelId::Browser, bottom);
 	dock(PanelId::Log, bottom);
 	dock(PanelId::History, bottom);
@@ -767,10 +788,10 @@ void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 	dock(PanelId::StateMachine, bottom);
 	dock(PanelId::GameInterface, bottom);
 	dock(PanelId::Effects, bottom);
-	m_Workspace.Settings().Page = WindowPage::General;
+	m_Pages.Reset();
 	ImGui::DockBuilderFinish(space);
 	// Each new window takes the front of its place, so once they are there the first ones are brought back.
-	m_ToFrontLater = {PanelId::Browser, PanelId::Details, PanelId::Viewport};
+	m_ToFrontLater = {{PanelId::Browser}, {PanelId::Details}, {PanelId::Viewport}};
 	m_Settling = 2;
 }
 
@@ -827,17 +848,21 @@ void Shell::DrawPanels()
 {
 	Workspace& shared = m_Workspace;
 	m_Pages.Update();
-	if (std::vector<PanelId> returned = m_Pages.TakeReturned(); !returned.empty())
+	if (std::optional<PanelKey> returned = m_Pages.TakeReturned())
 	{
-		m_ToFrontLater = std::move(returned);
+		m_ToFrontLater = {std::move(*returned)};
 		m_Settling = 2;
 	}
 	if (m_Settling > 0)
 		m_Settling--;
-	else if (!shared.ToFront && !m_ToFrontLater.empty())
+	else if (!shared.ToFront && shared.PluginToFront.empty() && !m_ToFrontLater.empty())
 	{
-		shared.ToFront = m_ToFrontLater.front();
+		const PanelKey first = std::move(m_ToFrontLater.front());
 		m_ToFrontLater.erase(m_ToFrontLater.begin());
+		if (first.OfPlugin.empty())
+			shared.ToFront = first.Own;
+		else
+			shared.PluginToFront = first.OfPlugin;
 	}
 	const std::optional<PanelId> toFront = std::exchange(shared.ToFront, {});
 	for (size_t i = 0; i < s_PanelCount; i++)
@@ -1339,7 +1364,7 @@ void Shell::DrawStatusBar()
 	list->AddRectFilled({window->Pos.x, top}, {window->Pos.x + window->Size.x, bottom}, s_Colors.Panel);
 	float left = window->Pos.x + Pixels(6), right = window->Pos.x + window->Size.x - Pixels(10);
 
-	m_Pages.DrawButtons(left, top, height);
+	m_Pages.DrawButtons(left, right - Pixels(110), top, height); // There it says whether all is saved.
 	left += Pixels(8);
 	// What the log warns of.
 	const LogPanel& log = static_cast<const LogPanel&>(*m_Panels[static_cast<size_t>(PanelId::Log)]);

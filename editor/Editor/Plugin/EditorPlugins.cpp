@@ -1,8 +1,10 @@
 #include "Editor/Plugin/EditorPlugins.h"
 
 #include "Editor/Session.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Plugin/WorldPort.h"
 
+#include <algorithm>
 #include <format>
 #include <optional>
 
@@ -76,7 +78,8 @@ EditorPart* PartOf(LoadedPlugin& plugin)
 	return static_cast<EditorPart*>(plugin.Extra.get());
 }
 
-// The commands and panels of a plugin, besides all that its module for games could register as well.
+// The commands of a plugin and what it adds to the window, besides all that its module for games could register as
+// well.
 class EditorIntake final : public RegistrarOn<EditorRegistrar>
 {
 public:
@@ -87,17 +90,54 @@ public:
 		  m_Session(session)
 	{
 	}
+	Result<void> AddPage(const PageText& text) override { return m_Session.ForWindow().AddPage(m_Plugin.Id, text); }
 	Result<void> AddPanel(const PanelText& text, std::unique_ptr<EditorPanel> panel) override
 	{
 		if (!panel)
 			return Error{std::format("the panel {} has nothing that draws it", text.Id)};
-		// Its host is made when all is registered, and there by the time it is drawn.
-		return m_Session.Panels().AddOf(
-			m_Plugin.Id, text, [&plugin = m_Plugin]() -> EditorHost& { return *PartOf(plugin)->Host; },
-			Painter{m_Module, m_Plugin.Guard, std::format("the panel {}", text.Id), std::move(panel)});
+		const Held<EditorPanel> held{m_Module, m_Plugin.Guard, std::format("the panel {}", text.Id), std::move(panel)};
+		return m_Session.ForWindow().AddPanel(
+			m_Plugin.Id, text, Host(),
+			[held](PanelView& view) { return held.Call([&](EditorPanel& panel) { panel.Draw(view); }); },
+			[held](AssetId asset) { return held.Call([&](EditorPanel& panel) { panel.Open(asset); }); });
+	}
+	Result<void> AddViewportPart(const ViewportPartText& text, std::unique_ptr<ViewportPart> part) override
+	{
+		if (!part)
+			return Error{std::format("the viewport part {} has nothing that draws it", text.Id)};
+		const Held<ViewportPart> held{
+			m_Module, m_Plugin.Guard, std::format("the viewport part {}", text.Id), std::move(part)};
+		return m_Session.ForWindow().AddViewportPart(m_Plugin.Id, text, Host(),
+			[held](ViewportView& view) { return held.Call([&](ViewportPart& part) { part.Draw(view); }); });
+	}
+	Result<void> AddDetailsPart(const DetailsPartText& text, std::unique_ptr<DetailsPart> part) override
+	{
+		if (!part)
+			return Error{std::format("the Details part {} has nothing that draws it", text.Id)};
+		// Else nobody would ever see it, or know why.
+		if (!text.Component.empty() && !m_Session.Scene().Registry().Find(text.Component))
+			return Error{
+				std::format("the Details part {} belongs to a component '{}', which does not exist. If another "
+							"plugin brings it, name that plugin in Requires, so that it is loaded first",
+					text.Id, text.Component)};
+		const Held<DetailsPart> held{
+			m_Module, m_Plugin.Guard, std::format("the Details part {}", text.Id), std::move(part)};
+		return m_Session.ForWindow().AddDetailsPart(m_Plugin.Id, text, Host(),
+			[held](PanelView& view, const DetailsSubject& subject)
+			{ return held.Call([&](DetailsPart& part) { part.Draw(view, subject); }); });
+	}
+	Result<void> AddIcon(std::string_view name, ViewIcon icon) override
+	{
+		return m_Session.ForWindow().AddIcon(m_Plugin.Id, name, icon);
 	}
 
 protected:
+	Result<void> AddThumbnailOf(
+		std::string_view kind, std::function<Result<Image>(const void* asset, uint32_t side)> paint) override
+	{
+		return m_Session.ForWindow().AddThumbnail(m_Plugin.Id, kind,
+			Artist{m_Module, m_Plugin.Guard, std::format("the thumbnail for {}", kind), std::move(paint)});
+	}
 	Result<void> AddCommand(const CommandText& text, CommandKind kind, const Type& arguments,
 		std::function<Result<Json>(EditAccess*, const void*)> run) override
 	{
@@ -121,23 +161,42 @@ private:
 			return Guard->Get<Json>(Part, [&] { return Run(port ? &*port : nullptr, arguments); });
 		}
 	};
-	struct Painter
+	struct Artist
 	{
 		std::shared_ptr<PluginModule> Module; // As above.
 		std::shared_ptr<PluginGuard> Guard;
 		std::string Part;
-		std::shared_ptr<EditorPanel> Panel;
+		std::function<Result<Image>(const void*, uint32_t)> Paint;
 
-		Result<void> operator()(PanelView& view) const
+		Result<Image> operator()(const void* asset, uint32_t side) const
+		{
+			return Guard->Get<Image>(Part, [&] { return Paint(asset, side); });
+		}
+	};
+	template <class T>
+	struct Held // Something of the plugin's that the window calls again and again.
+	{
+		std::shared_ptr<PluginModule> Module; // As above.
+		std::shared_ptr<PluginGuard> Guard;
+		std::string Part;
+		std::shared_ptr<T> Object;
+
+		Result<void> Call(const std::function<void(T& object)>& call) const
 		{
 			return Guard->Run(Part,
 				[&]() -> Result<void>
 				{
-					Panel->Draw(view);
+					call(*Object);
 					return {};
 				});
 		}
 	};
+	// It is made when all is registered, and there by the time anything is drawn.
+	std::function<EditorHost&()> Host() const
+	{
+		return [&plugin = m_Plugin]() -> EditorHost& { return *PartOf(plugin)->Host; };
+	}
+
 	LoadedPlugin& m_Plugin;
 	std::shared_ptr<PluginModule> m_Module;
 	Session& m_Session;
@@ -157,6 +216,7 @@ public:
 		m_Scene.emplace(const_cast<World&>(m_Session.Scene()));
 		return *m_Scene;
 	}
+	std::vector<EntityId> Selected() const override { return m_Session.Selected(); }
 	Result<Json> Run(std::string_view command, const Json& arguments) override
 	{
 		return m_Session.RunForPlugin(command, arguments);
@@ -197,10 +257,28 @@ Result<void> EditorPlugins::LoadMore(LoadedPlugin& plugin, const PluginManifest&
 		});
 	if (!good)
 		return good;
+	WarnOfIdleIcons(plugin);
 	part.Host = std::make_unique<EditorHostPort>(Targets(), plugin, CacheOf(plugin), m_Session);
 	good = plugin.Guard->Run("the start of the editor's part", [&] { return part.Object->Start(*part.Host); });
 	part.IsStarted = good.IsOk();
 	return good;
+}
+
+// Not an error: the kinds of assets that a provider brings are only known later, and then nothing can be said. Nor can
+// it about what belongs to another plugin, which may come later.
+void EditorPlugins::WarnOfIdleIcons(const LoadedPlugin& plugin) const
+{
+	if (plugin.HasProvider)
+		return;
+	const std::list<AssetImporter>& importers = m_Session.Assets().Importers();
+	for (const PluginIcon& icon : m_Session.ForWindow().Icons())
+		if (icon.Owner == plugin.Id && icon.Name.starts_with(plugin.Id + "/") &&
+			!m_Session.Scene().Registry().Find(icon.Name) &&
+			std::ranges::find(importers, icon.Name, &AssetImporter::Kind) == importers.end())
+			Log::Warning("Plugin",
+				"{} gives an icon to '{}', which is neither a component nor the kind of one of its importers. Unless "
+				"its files have parts of this kind, nobody will see it",
+				plugin.Id, icon.Name);
 }
 
 void EditorPlugins::StopMore(LoadedPlugin& plugin)
@@ -217,8 +295,9 @@ void EditorPlugins::StopMore(LoadedPlugin& plugin)
 
 void EditorPlugins::RemoveMore(LoadedPlugin& plugin)
 {
+	m_Session.TellPluginGoes();
 	m_Session.Commands().RemoveOwner(plugin.Id);
-	m_Session.Panels().RemoveOwner(plugin.Id);
+	m_Session.ForWindow().RemoveOwner(plugin.Id);
 }
 
 void EditorPlugins::TellSettingsChanged(LoadedPlugin& plugin)

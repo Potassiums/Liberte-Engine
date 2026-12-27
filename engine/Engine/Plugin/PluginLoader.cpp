@@ -552,6 +552,7 @@ Result<void> PluginIntake::AddProvider(std::unique_ptr<AssetProvider> provider)
 		std::make_shared<GuardedProvider>(FromPlugin{m_Module, m_Plugin.Guard, PartName("provider", name)}, m_Plugin.Id,
 			name, mayExport, std::move(provider)),
 		m_Plugin.Id);
+	m_Plugin.HasProvider = true;
 	return {};
 }
 

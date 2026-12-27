@@ -58,6 +58,16 @@ void History::EndMerging()
 		m_Steps[m_Position - 1].MergeKey.clear();
 }
 
+void History::GiveUp(
+	const Document& document, const std::string& mergeKey, uint64_t after, std::vector<EntityId>& selected)
+{
+	if (mergeKey.empty() || m_Position == 0 || m_Steps[m_Position - 1].MergeKey != mergeKey ||
+		NumberAt(m_Position - 1) != after)
+		return;
+	Undo(document, selected);
+	m_Steps.resize(m_Position);
+}
+
 void History::Clear()
 {
 	m_Steps.clear();

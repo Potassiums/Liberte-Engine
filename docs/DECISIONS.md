@@ -1339,3 +1339,24 @@ again anywhere.
 one side would have to move its entity, and everything below it back: one change in two files, of which either can be saved
 without the other, and other scenes with the same ground would find their land beside their houses. With the origin in the
 ground, `Terrain.Resize` changes that and nothing else.
+
+**320. Plugins show things in the viewport through a small set of parts: lines, faces, texts, icons and handles.** They are given in
+metres and in the world, and the window draws them, so they look and work like the engine's own icons and arrows: a click selects,
+a drag snaps, Esc takes it back. Esc does not leave it to the part to calculate its old value from the old place, which would not
+give the same number: the step of that drag is undone and forgotten. Rejected: giving plugins Dear ImGui's drawing list or the
+graphics card, which would tie every plugin to one version of them. `PLUGIN.md` rules both out for panels, too.
+
+**321. While a viewport part or a Details part draws, its plugin can only read.** The world that it draws is being used by the
+window at that moment. What it wants to change waits until the picture is finished (`ViewportView::Run`, `PanelView::Run`), and
+`EditorHost::Run` refuses everything but queries until then. Panels keep the freedom they had, because they are drawn when nothing
+else is.
+
+**322. A plugin's page is remembered beside the engine's page and not in its place.** So General comes to the front when the plugin
+is taken out, and the plugin's page returns with it, also after a restart. A page opens only kinds of assets that plugins bring: two
+editors for one material would leave open which of them a double click means. When two plugins name the same kind, the first one keeps the
+double click and the log says so: that is no reason to refuse the second one with all that it has. Thumbnails and icons follow
+the same rule.
+
+**323. A plugin paints its thumbnails on the window's thread**, because its code can be called nowhere else, and gets the asset as it was
+read for that, by the same rules as for all others. One is painted at a time between two pictures of the window, as for prefabs.
+Kinds that the engine draws are refused, so a plugin cannot change how a texture looks in somebody's project.

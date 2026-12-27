@@ -3,6 +3,7 @@
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Render/Components.h"
 #include "Engine/World/Transform.h"
+#include "Window.h"
 
 #include <format>
 
@@ -98,8 +99,11 @@ public:
 				{"Raise", "Raise a buoy", "Moves a buoy up by Height, or down if that is below 0."}, Raise);
 			!good)
 			return good;
-		return registrar.AddPanel(
-			{"Buoys", "Buoys", "The buoys of the scene", ViewIcon::Drop}, std::make_unique<BuoysPanel>());
+		if (const Result<void> good = registrar.AddPanel(
+				{"Buoys", "Buoys", "The buoys of the scene", ViewIcon::Drop}, std::make_unique<BuoysPanel>());
+			!good)
+			return good;
+		return AddToWindow(registrar);
 	}
 	Result<void> Start(EditorHost& host) override
 	{

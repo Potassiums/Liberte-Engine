@@ -2,6 +2,7 @@
 // What a plugin's panel in the editor's window is made of. The window draws all of it with its own parts, so that such
 // a panel looks and works like every other one. It is asked again in every picture what is there now, so a panel keeps
 // nothing but its own data, and each part tells at once what the user did to it in this picture.
+#include "Engine/Core/Id.h"
 #include "Engine/Core/Image.h"
 #include "Engine/Core/Json.h"
 #include "Engine/Math/Math.h"
@@ -45,20 +46,36 @@ enum class ViewIcon : uint8_t
 		Count
 };
 
+// A page of the bottom bar, as the Shader Editor is one. What lies below the viewport is that of one page at a time.
+struct PageText
+{
+	std::string_view Id;    // Letters and digits: "Sea". Everywhere else it is called "<plugin>/Sea".
+	std::string_view Label; // On its button.
+	std::string_view Note;  // What it is for, in a few words: for whoever hovers over it.
+	ViewIcon Icon = ViewIcon::Panel;
+	// A kind of asset that is worked on here. A double click on one in the Content Browser turns to the page, and its
+	// panels are told (EditorPanel::Open). Only of kinds that plugins bring: "example.buoys/Wave". If several pages
+	// name the same one, it opens the page that came first.
+	std::string_view Opens = {};
+};
+
 struct PanelText
 {
 	std::string_view Id;    // Letters and digits: "Buoys". Everywhere else it is called "<plugin>/Buoys".
 	std::string_view Label; // In its tab and in the Window menu.
 	std::string_view Note;  // What it is for, in a few words: for whoever hovers over it in the menu.
 	ViewIcon Icon = ViewIcon::Panel;
+	std::string_view Page = {}; // The Id of a page that was added before. Empty: it lies beside Details.
 };
 
 // What the user did to a value in this picture. One that is dragged changes again and again, and is done when the mouse
-// button is let go; then it may not have changed once more.
+// button is let go; then it may not have changed once more. Esc gives it up: it has its old value again, which is a
+// last change that is done.
 struct ViewEdit
 {
 	bool IsChanged = false;
 	bool IsDone = false;
+	bool IsTakenBack = false; // Given up with Esc, or a handle that was let go where it began.
 	explicit operator bool() const { return IsChanged; }
 };
 
@@ -131,8 +148,9 @@ public:
 	virtual EditorHost& Host() = 0;
 	// The way to change anything: runs a command by its name as soon as all panels are drawn, so that nothing of what
 	// is being drawn changes meanwhile. What goes wrong is told to the user. All that is run while the mouse button
-	// stays down is one step for Undo, as is all that one press leads to. (EditorHost::Run does it at once and gives
-	// the answer back. What was read from the scene before that is out of date afterwards.)
+	// stays down is one step for Undo, as is all that one press leads to. (In a panel
+	// EditorHost::Run does it at once and gives the answer back. What was read from the scene before that is out of
+	// date afterwards.)
 	virtual void Run(std::string_view command, const Json& arguments = Json::MakeObject()) = 0;
 	virtual bool IsPlaying() const = 0; // The scene cannot be edited then.
 	// The window is only drawn when something happens. Asks for the next picture so many seconds from now at the
@@ -221,6 +239,8 @@ public:
 	virtual ~EditorPanel() = default;
 	// In every picture in which it can be seen. What it throws ends it until somebody tries it again.
 	virtual void Draw(PanelView& view) = 0;
+	// Of a panel on a page that opens assets: somebody wants to work on this one.
+	virtual void Open(AssetId) {}
 };
 
 } // namespace Engine::Editor

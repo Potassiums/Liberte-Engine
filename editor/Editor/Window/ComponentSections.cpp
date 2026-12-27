@@ -15,17 +15,6 @@
 namespace Engine::Editor::Ui
 {
 
-namespace
-{
-
-// "example.terrain/Brush" is a Brush.
-std::string NameOfComponent(std::string_view name)
-{
-	return WordsOf(name.substr(name.rfind('/') + 1));
-}
-
-} // namespace
-
 bool ComponentSections::BeginSection(
 	const std::string& name, const std::string& heading, Icon icon, const std::string& remark, bool hasMenu)
 {
@@ -121,7 +110,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 							  : m_Rows.Draw(workspace, source, filter, false);
 	if (parameters)
 		listed += parameters->Draw(workspace, ids, source, m_Rows, filter, false);
-	if ((isFiltered || !without.empty()) && listed == 0)
+	const bool hasMore = !isFiltered && m_OfPlugins && PluginDetails::HasAnyFor(workspace, type);
+	if ((isFiltered || !without.empty()) && listed == 0 && !hasMore)
 		return 0;
 	const size_t changed =
 		PropertyRows::CountChanged(source) + (parameters ? parameters->CountChanged(workspace, source) : 0);
@@ -135,7 +125,7 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 							   : source.Copy  ? "not as in the prefab"
 											  : "";
 	const bool isOpen = BeginSection(
-		type.Name, heading.empty() ? NameOfComponent(type.Name) : heading, IconOfComponent(type.Name), remark, true);
+		type.Name, heading.empty() ? WordsOf(type.Name) : heading, IconOfComponent(type.Name), remark, true);
 	const bool wantsMenu = ImGui::IsItemHovered() && ImGui::IsMouseReleased(1);
 	Hint(type.Description.Note);
 	const ImVec2 below = ImGui::GetCursorScreenPos();
@@ -164,6 +154,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 		if (!isFiltered && type.Name == TypeOf<GlobalIllumination>().Name)
 			DrawBounceButtons(workspace, ids.back(), [&](std::function<void()> run) { m_Rows.Later(std::move(run)); });
 	}
+	if (isOpen && hasMore)
+		m_OfPlugins->DrawBelow(workspace, type, ids);
 	return std::max<size_t>(listed, 1);
 }
 
@@ -213,8 +205,7 @@ void ComponentSections::DrawMenu(Workspace& workspace, const std::vector<EntityI
 void ComponentSections::DrawRemoved(Workspace& workspace, const PrefabPart& part, const std::string& component)
 {
 	ImGui::PushID(component.c_str());
-	if (BeginSection(
-			"removed " + component, NameOfComponent(component), IconOfComponent(component), "removed here", false))
+	if (BeginSection("removed " + component, WordsOf(component), IconOfComponent(component), "removed here", false))
 	{
 		const auto button = [&](const char* name, Icon icon, const char* note, const char* command)
 		{
@@ -235,7 +226,7 @@ void ComponentSections::DrawRemoved(Workspace& workspace, const PrefabPart& part
 void ComponentSections::DrawKept(Workspace& workspace, Entity entity, const KeptComponent& kept)
 {
 	ImGui::PushID(kept.Name.c_str());
-	if (BeginSection("kept " + kept.Name, NameOfComponent(kept.Name), Icon::Warning, "not understood", false))
+	if (BeginSection("kept " + kept.Name, WordsOf(kept.Name), Icon::Warning, "not understood", false))
 	{
 		ImGui::SetCursorPosX(Pixels(10));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - Pixels(10));
@@ -297,14 +288,13 @@ void ComponentMenu::Draw(Workspace& workspace, const std::vector<EntityId>& enti
 	// Those that not all of them have.
 	std::vector<Choice> found;
 	for (const ComponentType* type : world.Registry().All())
-		if (HasWords(
-				std::format("{} {} {}", NameOfComponent(type->Name), type->Name, type->Description.Note), m_Words) &&
+		if (HasWords(std::format("{} {} {}", WordsOf(type->Name), type->Name, type->Description.Note), m_Words) &&
 			!std::ranges::all_of(entities, [&](EntityId id) { return world.TryGet(world.Find(id), *type) != nullptr; }))
-			found.push_back({.Label = std::format("{}###{}", NameOfComponent(type->Name), type->Name),
+			found.push_back({.Label = std::format("{}###{}", WordsOf(type->Name), type->Name),
 				.Look = IconOfComponent(type->Name),
 				.Note = type->Description.Note,
 				.Component = type,
-				.Rank = rankOf(NameOfComponent(type->Name), type->Name)});
+				.Rank = rankOf(WordsOf(type->Name), type->Name)});
 	const auto hasScript = [&](EntityId id, AssetId script)
 	{
 		const Scripts* own = world.TryGet<Scripts>(world.Find(id));

@@ -144,8 +144,12 @@ void LabelAtPointer(ImDrawList* list, std::string_view text)
 
 void Hint(std::string_view text, const char* keys)
 {
-	if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
-		return;
+	if (!text.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+		ShowHint(text, keys);
+}
+
+void ShowHint(std::string_view text, const char* keys)
+{
 	const Unzoomed whole; // On a canvas too.
 	if (!ImGui::BeginTooltip())
 		return;
@@ -208,6 +212,32 @@ void DrawHelp(std::initializer_list<std::pair<const char*, const char*>> lines, 
 
 // --- buttons ---
 
+namespace
+{
+
+struct ButtonParts
+{
+	float Height, Glyph, Padding, Gap, Arrow;
+};
+ButtonParts PartsOf(Icon icon, bool hasWords, const ButtonLook& look)
+{
+	const float height = look.Height > 0 ? look.Height : FieldHeight();
+	return {.Height = height,
+		.Glyph = icon == Icon::None ? 0 : Pixels(look.IconSize),
+		.Padding = hasWords ? Pixels(8) : std::floor((height - Pixels(look.IconSize)) / 2),
+		.Gap = icon != Icon::None && hasWords ? Pixels(6) : 0,
+		.Arrow = look.Opens ? Pixels(14) : 0};
+}
+
+} // namespace
+
+float ButtonWidth(Icon icon, std::string_view words, const ButtonLook& look)
+{
+	const ButtonParts parts = PartsOf(icon, !words.empty(), look);
+	return look.Width > 0 ? look.Width
+						  : std::ceil(2 * parts.Padding + parts.Glyph + parts.Gap + TextWidth(words) + parts.Arrow);
+}
+
 bool Button(const char* label, Icon icon, const ButtonLook& look, std::string_view hint, const char* keys)
 {
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -216,10 +246,7 @@ bool Button(const char* label, Icon icon, const ButtonLook& look, std::string_vi
 	const ImGuiID id = window->GetID(label);
 	const std::string_view shown = ShownPart(label);
 	const bool hasWords = !shown.empty();
-	const float height = look.Height > 0 ? look.Height : FieldHeight(),
-				glyph = icon == Icon::None ? 0 : Pixels(look.IconSize),
-				padding = hasWords ? Pixels(8) : std::floor((height - Pixels(look.IconSize)) / 2),
-				gap = icon != Icon::None && hasWords ? Pixels(6) : 0, arrow = look.Opens ? Pixels(14) : 0;
+	const auto [height, glyph, padding, gap, arrow] = PartsOf(icon, hasWords, look);
 	float digits = 0, well = 0;
 	if (look.Count)
 	{

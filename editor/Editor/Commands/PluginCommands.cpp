@@ -171,11 +171,24 @@ Result<Json> ReadPlugin(const Session& session, const PluginArguments& arguments
 			commands.Append(command->Id);
 	out.Set("Components", std::move(components));
 	out.Set("Commands", std::move(commands));
-	Json panels = Json::MakeArray();
-	for (const PluginPanel& panel : session.Panels().All())
-		if (panel.Owner == (*plugin)->Id)
-			panels.Append(panel.Id);
-	out.Set("Panels", std::move(panels));
+	const auto idsOf = [&](const auto& parts)
+	{
+		Json ids = Json::MakeArray();
+		for (const auto& part : parts)
+			if (part.Owner == (*plugin)->Id)
+				ids.Append(part.Id);
+		return ids;
+	};
+	const WindowRegistry& window = session.ForWindow();
+	out.Set("Pages", idsOf(window.Pages()));
+	out.Set("Panels", idsOf(window.Panels()));
+	out.Set("ViewportParts", idsOf(window.ViewportParts()));
+	out.Set("DetailsParts", idsOf(window.DetailsParts()));
+	Json kinds = Json::MakeArray();
+	for (const PluginThumbnail& thumbnail : window.Thumbnails())
+		if (thumbnail.Owner == (*plugin)->Id)
+			kinds.Append(thumbnail.Kind);
+	out.Set("Thumbnails", std::move(kinds));
 	Json functions = Json::MakeArray();
 	for (const ScriptFunction& function : session.ScriptFunctions())
 		if (function.Owner == (*plugin)->Id)
@@ -247,7 +260,9 @@ void AddPluginCommands(CommandRegistry& commands, Session& session)
 		{"Plugin.Read", "Read plugin",
 			"What an active plugin brings: its Commands and Components, what is "
 			"ForScripts, its Transports and LobbyServices, and its settings ForProject and ForUser with "
-			"what is valid in them. Its Panels are for people; its Commands do all that they can."},
+			"what is valid in them. Its Pages, Panels, ViewportParts and DetailsParts are what people see of it in the "
+			"window, and Thumbnails are the kinds of assets it draws thumbnails for. Its Commands do all that these "
+			"can."},
 		[&](const PluginArguments& arguments) { return ReadPlugin(session, arguments); });
 	commands.AddEdit<SettingsArguments>(
 		{"Plugin.SetForProject", "Change a plugin's settings",

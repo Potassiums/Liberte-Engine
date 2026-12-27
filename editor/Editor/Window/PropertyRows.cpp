@@ -279,8 +279,8 @@ void PropertyRows::Put(const Row& row, const std::string& path, Json value, cons
 	{
 		// Each gets what it had.
 		for (size_t i = 0; i < m_Held.size(); i++)
-			Later([set, change = PropertyChange{i, Json::MakeObject({{row.Path, m_Held[i]}}), i + 1 == m_Held.size()}]
-				{ set(change); });
+			Later([set, change = PropertyChange{i, Json::MakeObject({{row.Path, m_Held[i]}}), i + 1 == m_Held.size(),
+							true}] { set(change); });
 	}
 	else
 		Later([set, change = PropertyChange{{},

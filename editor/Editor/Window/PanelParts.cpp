@@ -1,6 +1,5 @@
 #include "Editor/Window/PanelParts.h"
 
-#include "Editor/Plugin/PanelRegistry.h"
 #include "Editor/Window/ItemBook.h"
 
 #include <imgui_internal.h>
@@ -18,7 +17,7 @@ namespace
 {
 
 constexpr float s_Edge = 8, s_Gap = 4; // Points.
-constexpr uint32_t s_LargestPicture = 16384;
+constexpr int s_RowsAmongOthers = 6;   // Of a list that does not say how many.
 
 constexpr Icon s_Icons[] = {Icon::None,
 #define ENGINE_VIEW_ICON(name) Icon::name,
@@ -35,7 +34,9 @@ ImU32 InkOf(TextTone tone)
 ViewEdit ToldAs(const Edit& edit)
 {
 	// What was taken back is another value once more, and the last one.
-	return {.IsChanged = edit.IsChanged || edit.IsTakenBack, .IsDone = edit.IsDone || edit.IsTakenBack};
+	return {.IsChanged = edit.IsChanged || edit.IsTakenBack,
+		.IsDone = edit.IsDone || edit.IsTakenBack,
+		.IsTakenBack = edit.IsTakenBack};
 }
 
 bool HasKeys()
@@ -93,28 +94,38 @@ ViewPick DrawEntry(const ViewEntry& entry, float indent, bool isChosen)
 	return {.IsChanged = isPressed, .IsOpened = isHovered && ImGui::IsMouseDoubleClicked(0)};
 }
 
-void CheckPicture(std::string_view id, const Image& image)
-{
-	if (image.Width == 0 || image.Height == 0 || image.Width > s_LargestPicture || image.Height > s_LargestPicture)
-		throw std::invalid_argument(
-			std::format("the picture {} has {} by {} pixels, and it can have from 1 to {} each way", id, image.Width,
-				image.Height, s_LargestPicture));
-	if (const size_t bytes = size_t(image.Width) * image.Height * 4; image.Pixels.size() != bytes)
-		throw std::invalid_argument(
-			std::format("the picture {} has {} by {} pixels, which are {} bytes, but {} were given", id, image.Width,
-				image.Height, bytes, image.Pixels.size()));
-}
-
 } // namespace
+
+bool DrawProblem(const std::string& problem)
+{
+	const float edge = Pixels(10);
+	ImGui::SetCursorPos({edge, ImGui::GetCursorPosY() + edge});
+	DrawWords(problem, s_Colors.Warning, ImGui::GetContentRegionAvail().x - edge);
+	return Button("Try Again", Icon::Refresh, {.IsFlat = false});
+}
 
 Icon IconOf(ViewIcon icon)
 {
 	return icon < ViewIcon::Count ? s_Icons[static_cast<size_t>(icon)] : Icon::None;
 }
 
-void PanelParts::Begin(const PluginPanel& panel)
+Result<void> PanelParts::Draw(const std::string& id, const std::function<EditorHost&()>& host, Room room,
+	const std::function<Result<void>()>& draw)
 {
-	m_Panel = &panel;
+	m_Host = &host;
+	m_Room = room;
+	Begin();
+	const Result<void> good = draw();
+	End();
+	m_Host = nullptr;
+	for (auto& [command, arguments] : std::exchange(m_Asked, {}))
+		if (good)
+			m_Workspace.Asked.push_back({id, std::move(command), std::move(arguments)});
+	return good;
+}
+
+void PanelParts::Begin()
+{
 	m_Names.clear();
 	m_NamesTop.reset();
 	m_Beside = {};
@@ -122,33 +133,36 @@ void PanelParts::Begin(const PluginPanel& panel)
 	m_Pictures.Begin();
 	m_Rows.Begin(m_Workspace);
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-	ImGui::BeginChild("parts", {0, 0}, 0, ImGuiWindowFlags_NoNavInputs);
+	if (m_Room == Room::Panel)
+		ImGui::BeginChild("parts", {0, 0}, 0, ImGuiWindowFlags_NoNavInputs);
 }
 
 void PanelParts::End()
 {
 	EndSideBySide();
-	if (!m_IsFull)
-		ImGui::Dummy({1, Pixels(s_Edge)});
-	if (m_NamesTop) // Last, because it goes as far down as the rows.
-		DragNamesWidth(m_Workspace.Settings().NamesWidth, *m_NamesTop);
-	ImGui::EndChild();
+	if (m_Room == Room::Panel)
+	{
+		if (!m_IsFull)
+			ImGui::Dummy({1, Pixels(s_Edge)});
+		if (m_NamesTop) // Last, because it goes as far down as the rows.
+			DragNamesWidth(m_Workspace.Settings().NamesWidth, *m_NamesTop);
+		ImGui::EndChild();
+	}
 	ImGui::PopStyleVar();
 	// They get onto the card between this picture and the next one.
 	if (m_Workspace.Frame.HasCard && m_Pictures.AreWaiting())
 		m_Workspace.StayAwake();
-	m_Panel = nullptr;
 }
 
 EditorHost& PanelParts::Host()
 {
-	assert(m_Panel && m_Panel->Host);
-	return m_Panel->Host();
+	assert(m_Host && *m_Host);
+	return (*m_Host)();
 }
 
 void PanelParts::Run(std::string_view command, const Json& arguments)
 {
-	m_Asked.push_back({std::string(command), arguments});
+	m_Asked.emplace_back(command, arguments);
 }
 
 // --- where things lie ---
@@ -275,13 +289,20 @@ void PanelParts::Progress(std::string_view label, double share, std::string_view
 void PanelParts::Nothing(ViewIcon icon, std::string_view text, std::string_view more)
 {
 	EndSideBySide();
-	const std::string below(more);
-	EmptyNote(IconOf(icon), std::string(text).c_str(), below.empty() ? nullptr : below.c_str());
+	const std::string shown(text), below(more);
+	const char* const second = below.empty() ? nullptr : below.c_str();
+	if (m_Room == Room::Panel)
+		return EmptyNote(IconOf(icon), shown.c_str(), second);
+	const ImVec2 size(ImGui::GetContentRegionAvail().x, Pixels(second ? 104.0f : 88.0f));
+	ImGui::BeginChild(Named(shown).c_str(), size, 0, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoScrollbar);
+	EmptyNote(IconOf(icon), shown.c_str(), second);
+	ImGui::EndChild();
 }
 
 bool PanelParts::Picture(std::string_view id, const Image& image, float height)
 {
-	CheckPicture(id, image);
+	if (const Result<void> good = CheckPicture(id, image, s_LargestPicture); !good)
+		throw std::invalid_argument(good.GetError().Message);
 	const std::string name = Named(id);
 	const Cell cell = BeginCell();
 	const float edge = cell.IsAlone ? Pixels(s_Edge) : 0, above = Pixels(cell.IsAlone ? 4.0f : 2.0f),
@@ -394,8 +415,8 @@ bool PanelParts::Search(std::string_view id, std::string& words, std::string_vie
 
 float PanelParts::HeightOfList(const Cell& cell, int rows)
 {
-	if (rows > 0)
-		return static_cast<float>(rows) * RowHeight();
+	if (rows > 0 || m_Room == Room::Rows)
+		return static_cast<float>(rows > 0 ? rows : s_RowsAmongOthers) * RowHeight();
 	m_IsFull = true;
 	// Measured from where it lies in the panel and not from where that is scrolled to, or it would grow while it is.
 	const float left = ImGui::GetCurrentWindow()->InnerRect.Max.y - cell.Top - ImGui::GetScrollY();
@@ -560,6 +581,7 @@ ViewFields PanelParts::DrawFields(std::string_view id, const Type& type, void* v
 		.Set = [&](const PropertyChange& change)
 		{
 			edit.IsDone |= change.IsDone;
+			edit.IsTakenBack |= change.IsTakenBack;
 			if (change.Values.AsObject().empty())
 				return;
 			if (const Result<void> good = SetFields(type, value, change.Values, type.Name); !good)

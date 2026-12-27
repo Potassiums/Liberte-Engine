@@ -1,11 +1,14 @@
 #include "Editor/Window/Pages.h"
 
+#include "Editor/Plugin/WindowRegistry.h"
 #include "Editor/Window/Panel.h"
+#include "Editor/Window/PanelParts.h"
 #include "Editor/Window/Widgets.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <format>
 
 namespace Engine::Editor::Ui
 {
@@ -15,14 +18,14 @@ namespace
 
 constexpr float s_TurnSeconds = 0.5f; // Shorter ones are on the way to somewhere else.
 
-struct PageText
+struct OwnPage
 {
 	WindowPage Page;
 	const char* Name;
 	Icon Look;
 	const char* Note;
 };
-constexpr PageText s_Pages[] = {
+constexpr OwnPage s_Pages[] = {
 	{WindowPage::General, "General", Icon::Browser, "The project's files, the log and the history"},
 	{WindowPage::Shader, "Shader Editor", Icon::Nodes, "Materials made of nodes"},
 	{WindowPage::Animation, "Animation", Icon::Animation, "How characters move: their clips, and what they do when"},
@@ -53,11 +56,6 @@ std::optional<WindowPage> PageOf(PanelId panel)
 	}
 }
 
-bool IsOn(PanelId panel, WindowPage page)
-{
-	return PageOf(panel) == page;
-}
-
 // What lies below the viewport and has this in it. Null: it is somewhere else. Where the ways of the two from the top
 // of the tree part, it is one above the other.
 const ImGuiDockNode* RowBelowViewport(const ImGuiDockNode* own)
@@ -71,9 +69,9 @@ const ImGuiDockNode* RowBelowViewport(const ImGuiDockNode* own)
 	return nullptr;
 }
 
-bool IsBelowViewport(PanelId panel)
+bool IsBelowViewport(const std::string& window)
 {
-	return RowBelowViewport(PlaceOf(panel)) != nullptr;
+	return RowBelowViewport(PlaceOf(window)) != nullptr;
 }
 
 // Under the same split from the viewport: then both are as high as that place, however it is divided.
@@ -84,92 +82,159 @@ bool IsInSameRow(const ImGuiDockNode* a, const ImGuiDockNode* b)
 
 } // namespace
 
+PageKey Pages::Now() const
+{
+	const Preferences& settings = m_Workspace.Settings();
+	if (!settings.PluginPage.empty() && m_Workspace.Edited.ForWindow().FindPage(settings.PluginPage))
+		return {.OfPlugin = settings.PluginPage};
+	return {.Own = settings.Page};
+}
+
+std::vector<Pages::Member> Pages::Members() const
+{
+	std::vector<Member> all;
+	for (size_t i = 0; i < s_PanelCount; i++)
+		if (const std::optional<WindowPage> page = PageOf(static_cast<PanelId>(i)))
+			all.push_back({.Panel = {static_cast<PanelId>(i)},
+				.Page = {*page},
+				.Window = PanelName(TextOf(static_cast<PanelId>(i)).Name),
+				.IsOpen = m_Workspace.IsOpen[i]});
+	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
+		if (!panel.Page.empty())
+			all.push_back({.Panel = {.OfPlugin = panel.Id},
+				.Page = {.OfPlugin = panel.Page},
+				.Window = PanelName(panel.Label, panel.Id),
+				.IsOpen = m_Workspace.IsPluginPanelOpen(panel.Id)});
+	return all;
+}
+
+bool Pages::IsAway(const Member& member) const
+{
+	return member.Page != Now() && IsBelowViewport(member.Window);
+}
+
 bool Pages::IsAway(PanelId panel) const
 {
 	const std::optional<WindowPage> page = PageOf(panel);
-	return page && page != m_Workspace.Settings().Page && IsBelowViewport(panel);
+	return page && PageKey{*page} != Now() && IsBelowViewport(PanelName(TextOf(panel).Name));
 }
 
-void Pages::TurnTo(WindowPage page)
+bool Pages::IsAway(const PluginPanel& panel) const
 {
-	WindowPage& now = m_Workspace.Settings().Page;
+	return !panel.Page.empty() && PageKey{.OfPlugin = panel.Page} != Now() &&
+		   IsBelowViewport(PanelName(panel.Label, panel.Id));
+}
+
+void Pages::TurnTo(const PageKey& page)
+{
+	m_Workspace.Settings().Page = page.Own; // General for one of a plugin: that is where it leads when the plugin goes.
+	m_Workspace.Settings().PluginPage = page.OfPlugin;
+	BringToFront(page);
+}
+
+void Pages::Reset()
+{
+	m_Workspace.Settings().Page = WindowPage::General;
+	m_Workspace.Settings().PluginPage.clear();
+	m_Shown = PageKey();
+	m_InFront.clear();
+	m_Returned.reset();
+}
+
+void Pages::BringToFront(const PageKey& page)
+{
 	m_Workspace.StayAwake();
-	std::optional<PanelId> first;
+	const PageKey before = std::exchange(m_Shown, page).value_or(page);
+	const std::vector<Member> members = Members();
+	const Member* first = nullptr;
+	const Member* last = nullptr;
 	bool isOneOpen = false;
-	for (size_t i = 0; i < s_PanelCount; i++)
+	for (const Member& member : members)
 	{
-		const PanelId panel = static_cast<PanelId>(i);
-		if (IsOn(panel, now) && page != now && IsSeen(panel))
-			m_InFront[static_cast<size_t>(now)] = panel;
-		if (!IsOn(panel, page))
-			continue;
-		isOneOpen |= m_Workspace.IsOpen[i];
-		if (!first)
-			first = panel;
+		if (member.Page == before && page != before && IsSeen(member.Window))
+			m_InFront[before] = member.Panel;
+		isOneOpen |= member.Page == page && member.IsOpen;
 	}
-	for (size_t i = 0; i < s_PanelCount && !isOneOpen; i++)
-		if (IsOn(static_cast<PanelId>(i), page))
-			m_Workspace.IsOpen[i] = true;
-	now = page;
-	const std::optional<PanelId> last = m_InFront[static_cast<size_t>(page)];
-	const PanelId front = last && m_Workspace.IsOpen[static_cast<size_t>(*last)] ? *last : *first;
-	if (m_Workspace.IsOpen[static_cast<size_t>(front)])
-		m_Returned = {front};
+	const auto remembered = m_InFront.find(page);
+	for (const Member& member : members)
+	{
+		if (member.Page != page || (isOneOpen && !member.IsOpen))
+			continue;
+		if (!isOneOpen && member.Panel.OfPlugin.empty())
+			m_Workspace.IsOpen[static_cast<size_t>(member.Panel.Own)] = true;
+		else if (!isOneOpen)
+			m_Workspace.OpenPluginPanel(member.Panel.OfPlugin);
+		if (!first)
+			first = &member;
+		if (remembered != m_InFront.end() && remembered->second == member.Panel)
+			last = &member;
+	}
+	if (last || first)
+		m_Returned = (last ? last : first)->Panel;
 }
 
 void Pages::Update()
 {
+	std::vector<Member> members = Members();
 	// Once: where the user puts them from now on is where they want them.
 	if (!std::exchange(m_IsDockShared, true))
-		ShareOneDock();
-	MakePlaces();
-	const WindowPage now = m_Workspace.Settings().Page;
-	if (m_Workspace.ToFront && IsAway(*m_Workspace.ToFront))
+		ShareOneDock(members);
+	MakePlaces(members);
+	if (const Preferences& settings = m_Workspace.Settings(); !m_Shown)
+		m_Shown = settings.PluginPage.empty() ? PageKey{settings.Page} : PageKey{.OfPlugin = settings.PluginPage};
+	if (*m_Shown != Now()) // A plugin has taken its page along, or has brought it back.
+		BringToFront(Now());
+	if (std::optional<Workspace::Opening>& opening = m_Workspace.ToOpen)
 	{
-		TurnTo(*PageOf(*m_Workspace.ToFront));
-		m_Returned = {*std::exchange(m_Workspace.ToFront, {})};
+		if (m_Workspace.Edited.ForWindow().FindPage(opening->Page))
+		{
+			TurnTo({.OfPlugin = opening->Page});
+			opening->IsShown = true;
+		}
+		else
+			opening.reset(); // Its plugin has gone meanwhile.
+		members = Members();
 	}
-	else if (now != WindowPage::General)
+	std::optional<PanelKey> wanted;
+	if (m_Workspace.ToFront)
+		wanted = {.Own = *m_Workspace.ToFront};
+	else if (!m_Workspace.PluginToFront.empty())
+		wanted = {.OfPlugin = m_Workspace.PluginToFront};
+	const auto member = std::ranges::find_if(members, [&](const Member& one) { return one.Panel == wanted; });
+	const PageKey now = Now();
+	if (member != members.end() && IsAway(*member))
 	{
-		bool isOneOpen = false;
-		for (size_t i = 0; i < s_PanelCount; i++)
-			isOneOpen |= m_Workspace.IsOpen[i] && IsOn(static_cast<PanelId>(i), now);
-		if (!isOneOpen)
-			TurnTo(WindowPage::General);
+		TurnTo(member->Page);
+		m_Workspace.ToFront.reset();
+		m_Workspace.PluginToFront.clear();
+		m_Returned = member->Panel;
 	}
+	else if (now != PageKey() &&
+			 std::ranges::none_of(members, [&](const Member& one) { return one.Page == now && one.IsOpen; }))
+		TurnTo({});
 }
 
-void Pages::ShareOneDock()
+void Pages::ShareOneDock(const std::vector<Member>& members)
 {
-	const ImGuiDockNode* shared = nullptr;
-	for (size_t i = 0; i < s_PanelCount && !shared; i++)
-		if (const PanelId panel = static_cast<PanelId>(i);
-			IsOn(panel, WindowPage::General) && m_Workspace.IsOpen[i] && IsBelowViewport(panel))
-			shared = PlaceOf(panel);
-	if (!shared)
+	const auto own = std::ranges::find_if(
+		members, [](const Member& one) { return one.Page == PageKey() && one.IsOpen && IsBelowViewport(one.Window); });
+	if (own == members.end())
 		return;
-	for (size_t i = 0; i < s_PanelCount; i++)
-		if (const PanelId panel = static_cast<PanelId>(i);
-			PageOf(panel).value_or(WindowPage::General) != WindowPage::General && IsBelowViewport(panel) &&
-			!IsInSameRow(PlaceOf(panel), shared))
-			ImGui::DockBuilderDockWindow(PanelName(TextOf(panel).Name).c_str(), shared->ID);
+	const ImGuiDockNode* shared = PlaceOf(own->Window);
+	for (const Member& member : members)
+		if (member.Page != PageKey() && IsBelowViewport(member.Window) && !IsInSameRow(PlaceOf(member.Window), shared))
+			ImGui::DockBuilderDockWindow(member.Window.c_str(), shared->ID);
 }
 
-void Pages::MakePlaces()
+void Pages::MakePlaces(const std::vector<Member>& members)
 {
-	for (size_t i = 0; i < s_PanelCount; i++)
+	for (const Member& member : members)
 	{
-		const PanelId panel = static_cast<PanelId>(i);
-		const std::optional<WindowPage> page = PageOf(panel);
-		const std::string name = PanelName(TextOf(panel).Name);
-		if (!page || page == WindowPage::General || WindowOf(panel) ||
-			ImGui::FindWindowSettingsByID(ImHashStr(name.c_str())))
+		if (member.Page == PageKey() || IsKnown(member.Window))
 			continue;
 		// Where the others lie, or else in the lower half of the viewport.
-		ImGuiID below = 0;
-		for (size_t j = 0; j < s_PanelCount && !below; j++)
-			if (const PanelId other = static_cast<PanelId>(j); PageOf(other) && IsBelowViewport(other))
-				below = PlaceOf(other)->ID;
+		const auto other = std::ranges::find_if(members, [](const Member& one) { return IsBelowViewport(one.Window); });
+		ImGuiID below = other == members.end() ? 0 : PlaceOf(other->Window)->ID;
 		if (!below)
 		{
 			const ImGuiDockNode* view = PlaceOf(PanelId::Viewport);
@@ -177,30 +242,46 @@ void Pages::MakePlaces()
 				return;
 			ImGui::DockBuilderSplitNode(view->ID, ImGuiDir_Down, 0.5f, &below, nullptr);
 		}
-		ImGui::DockBuilderDockWindow(name.c_str(), below);
+		ImGui::DockBuilderDockWindow(member.Window.c_str(), below);
 	}
 }
 
-void Pages::DrawButtons(float& left, float top, float height)
+void Pages::DrawButtons(float& left, float right, float top, float height)
 {
+	const WindowRegistry& fromPlugins = m_Workspace.Edited.ForWindow();
+	float width = 0;
+	for (const OwnPage& page : s_Pages)
+		width += ButtonWidth(page.Look, page.Name) + Pixels(4);
+	for (const PluginPage& page : fromPlugins.Pages())
+		width += fromPlugins.FindPage(page.Id) ? ButtonWidth(IconOf(page.Icon), page.Label) + Pixels(4) : 0;
+	const bool areNamed = left + width <= right;
 	// Whoever drags something, such as a texture out of the Content Browser, gets to another page by waiting on its
 	// button. Not with a panel: those are not put onto pages.
 	const ImGuiPayload* dragged = ImGui::GetDragDropPayload();
 	const bool canTurn = dragged && !dragged->IsDataType(IMGUI_PAYLOAD_TYPE_WINDOW);
-	std::optional<WindowPage> over;
-	for (const PageText& page : s_Pages)
+	const PageKey now = Now();
+	std::optional<PageKey> over, pressed;
+	const auto draw = [&](const PageKey& page, std::string_view name, std::string_view id, Icon icon, std::string note)
 	{
 		ImGui::SetCursorScreenPos({left, top + std::floor((height - FieldHeight()) / 2)});
-		if (Button(std::format("{}###page {}", page.Name, page.Name).c_str(), page.Look,
-				{.IsOn = m_Workspace.Settings().Page == page.Page}, page.Note))
-			TurnTo(page.Page);
+		if (!areNamed)
+			note = note.empty() ? std::string(name) : std::format("{}\n{}", name, note);
+		if (Button(std::format("{}###page {}", areNamed ? name : "", id).c_str(), icon, {.IsOn = page == now}, note))
+			pressed = page;
 		if (canTurn && ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()))
-			over = page.Page;
+			over = page;
 		left = ImGui::GetItemRectMax().x + Pixels(4);
-	}
+	};
+	for (const OwnPage& page : s_Pages)
+		draw({page.Page}, page.Name, page.Name, page.Look, page.Note);
+	for (const PluginPage& page : fromPlugins.Pages())
+		if (fromPlugins.FindPage(page.Id))
+			draw({.OfPlugin = page.Id}, page.Label, page.Id, IconOf(page.Icon), page.Note);
 	m_HeldFor = over && over == m_HeldOver ? m_HeldFor + ImGui::GetIO().DeltaTime : 0;
 	m_HeldOver = over;
-	if (over && m_HeldFor > s_TurnSeconds && over != m_Workspace.Settings().Page)
+	if (pressed)
+		TurnTo(*pressed);
+	else if (over && m_HeldFor > s_TurnSeconds && over != now)
 		TurnTo(*over);
 }
 

@@ -26,11 +26,6 @@ static void Describe(StructBuilder<Part>& type)
 		});
 }
 
-struct Thing
-{
-	static constexpr const char* s_AssetKind = "example.faulty/Thing";
-};
-
 class ThingFile final : public AssetFile
 {
 public:
@@ -193,8 +188,9 @@ public:
 			return good;
 		if (const Result<void> good = registrar.AddSystem({"Fail", [](PluginStep&) { ThrowIn("System"); }}); !good)
 			return good;
-		if (const Result<void> good = registrar.AddProvider(std::make_unique<Things>()); !good)
-			return good;
+		if (!IsChosen("NoProvider"))
+			if (const Result<void> good = registrar.AddProvider(std::make_unique<Things>()); !good)
+				return good;
 		if (const Result<void> good = registrar.AddFunction<void, void>("Fail", "Throws.",
 				[](PluginStep&) -> Result<void>
 				{

@@ -24,6 +24,7 @@ struct PropertyChange
 	std::optional<size_t> Thing;      // None: all of them.
 	Json Values = Json::MakeObject(); // By the paths of the fields. Empty if only a drag has ended.
 	bool IsDone = false;
+	bool IsTakenBack = false; // The values from before a drag that was given up with Esc.
 };
 
 // Of an entity in a copy of a prefab: what is marked and taken back is what is different from its original there.

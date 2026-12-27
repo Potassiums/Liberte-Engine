@@ -135,6 +135,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   editor commands and queries, which are automation methods and MCP tools at once.
 - It can have panels in the editor's window, made of the window's own parts. They dock like all others, are remembered where
   they were, and run commands like everybody. One that throws says so in its place, and the rest goes on.
+- It can also have pages of its own in the bottom bar, which open its kinds of assets; lines, icons, texts and draggable
+  handles in the viewport; rows in Details; and thumbnails and icons for its components and assets. The example plugin uses
+  all of them. **Nobody has used them with a real mouse yet.**
 - They come and go with the project, and can be built again and reloaded while it is open. Nothing is lost without them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they
   were.
@@ -401,9 +404,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## What is missing from milestones 0 to 3B
 
-- **Of the window**: what plugins can add to it besides panels: pages, parts of the viewport and of Details, pictures of assets.
-  None of these has a button until it works. A game cannot say itself yet whether it wants the pointer: it is held when the game
-  asks how far the mouse moves.
+- **Of the window**: a game cannot say itself yet whether it wants the pointer: it is held when the game asks how far the mouse
+  moves.
+- **Of plugins**: shader nodes, kinds of materials, project types and entries in the Create menu (`PLUGIN.md`).
 - **Of modelling**: imported meshes cannot be changed. The brief does not ask for it; an editable copy of one would be a small
   command.
 - **Of shaders**: groups of nodes, frames, nodes and kinds of materials from plugins, moving vertices, anything the engine's
@@ -441,8 +444,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 1. Networking: the user tries Steam with two computers and two accounts (`NETWORKING.md`, "Try it with Steam"), with an exported test
    game that lies outside of this repository. What that shows decides what comes next. UDP between two computers is not tried either ("Try it
    with two computers").
-2. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
-3. Ray tracing (10).
+2. Ray tracing (10).
+3. The gaps that are listed above, near the end (the user, 26 December 2026).
 
 ## Questions for the user
 

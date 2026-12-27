@@ -6,6 +6,7 @@
 #include "Editor/Window/Modelling/Modeller.h"
 #include "Editor/Window/NavigationGizmo.h"
 #include "Editor/Window/Panel.h"
+#include "Editor/Window/ViewportParts.h"
 #include "Editor/Window/ViewportPicture.h"
 #include "Engine/World/Transform.h"
 
@@ -53,7 +54,7 @@ private:
 	RenderCamera EyeOf(Workspace& workspace);
 	RenderOverlay OverlayOf(Workspace& workspace);
 	void FindMarkers(Workspace& workspace);
-	bool IsCovered(const Marker& marker) const; // By a button.
+	bool IsCovered(ImVec2 at, float reach) const; // By a button. `at`: from the picture's corner.
 	void PlaySelectedParticles(Workspace& workspace);
 	void DrawMarkers(ImDrawList* list) const;
 
@@ -111,6 +112,7 @@ private:
 	bool m_IsSceneOld = true;
 
 	std::vector<Marker> m_Markers;
+	ViewportParts m_Parts; // Those of plugins.
 	GizmoPart m_Hot = GizmoPart::None;
 	std::optional<GizmoStand> m_Stand;
 	std::optional<GizmoStand> m_Rings; // Around that one: the handle of a tool is moved and turned by the same handles.

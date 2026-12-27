@@ -1,4 +1,5 @@
 // Small pictures of assets, and where the editor's window shows them.
+#include "Engine/Animation/Animation.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
@@ -412,6 +413,110 @@ TEST_CASE("A picture of what is made with a plugin does not keep hold of the plu
 	stage.Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(stage.Folder / "Other")},
 									{"Name", "Other"}, {"DiscardChanges", true}})));
 	stage.Rest();
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A plugin paints the pictures of the kinds that it brings")
+{
+	const Tests::TemporaryFolder user;
+	PictureStage stage(MakeEngineSystems(), {.Places = {PathFromUtf8(TEST_PLUGINS)}, .User = user / "User"});
+	stage.Run("Plugin.Use", R"({"Plugin": "example.buoys"})");
+	const AssetId slow = stage.Make("Asset.Create", R"({"Path": "Slow.wave", "Values": {"Seconds": 8}})"),
+				  quick = stage.Make("Asset.Create", R"({"Path": "Quick.wave", "Values": {"Seconds": 1}})");
+	const Image before = stage.PictureOf(slow);
+	REQUIRE_EQ(uvec2(before.Width, before.Height), uvec2(Ui::AssetShelf::PictureSide));
+	CHECK(Differences(stage.PictureOf(quick), before) > 2000);
+	CHECK_EQ(before.At(128, 2)[3], 0); // Clear above the water, blue below it.
+	const vec3 deep = ColorAt(before, 0.5f, 0.95f);
+	CHECK(deep.z > deep.x + 40);
+
+	stage.Run("Asset.Set", stage.With(R"({"Asset": $1, "Values": {"Seconds": 1}})", {slow.ToText()}));
+	const Image after = stage.PictureOf(slow);
+	CHECK(Differences(after, before) > 2000);
+	CHECK(Differences(after, stage.PictureOf(quick)) < 100);
+
+	stage.Run("Plugin.Reload", R"({"Plugin": "example.buoys"})");
+	stage.Rest();
+	CHECK(Differences(stage.PictureOf(slow), after) < 100);
+	stage.Run("Plugin.Use", R"({"Plugin": "example.buoys", "IsUsed": false})");
+	stage.Rest();
+	CHECK(stage.PictureOf(slow).Pixels.empty());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A plugin that cannot paint a picture leaves the asset its icon, and is asked once")
+{
+	PictureStage stage;
+	const AssetId walk = stage.Make("Asset.Create", R"({"Path": "Walk.animation"})");
+	int count = 0;
+	std::function<Result<Image>()> paint = [] { return Result(Image(8, 4)); };
+	REQUIRE(stage.Editor->ForWindow().AddThumbnail("test", Animation::s_AssetKind,
+		[&](const void*, uint32_t)
+		{
+			count++;
+			return paint();
+		}));
+	const Image small = stage.PictureOf(walk);
+	CHECK_EQ(uvec2(small.Width, small.Height), uvec2(8, 4));
+	stage.Rest();
+	CHECK_EQ(count, 1);
+
+	const uint64_t before = Log::LastNumber();
+	const std::pair<const char*, std::function<Result<Image>()>> bad[] = {
+		{"it has none", [] { return Result<Image>(Error{"it has nothing to show"}); }},
+		{"there is nothing in it", [] { return Result(Image()); }},
+		{"it has too few pixels",
+			[]
+			{
+				Image image(8, 8);
+				image.Pixels.resize(12);
+				return Result(std::move(image));
+			}},
+		{"it is far too large", [] { return Result(Image(4096, 4)); }},
+	};
+	for (const auto& [what, make] : bad)
+	{
+		INFO(what);
+		paint = make;
+		count = 0;
+		stage.Editor->ForWindow().RemoveOwner("test");
+		REQUIRE(stage.Editor->ForWindow().AddThumbnail("test", Animation::s_AssetKind,
+			[&](const void*, uint32_t)
+			{
+				count++;
+				return paint();
+			}));
+		CHECK(stage.PictureOf(walk).Pixels.empty());
+		stage.Rest();
+		CHECK_EQ(count, 1);
+	}
+	int warnings = 0;
+	for (const LogEntry& entry : Log::ReadAfter(before))
+		warnings += entry.Source == "Plugin" && entry.Level == LogLevel::Warning;
+	CHECK_EQ(warnings, 3); // Not for the first one: that it has none is no mistake.
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("A plugin is not asked for the thumbnail of a file that is too large to be read for it")
+{
+	PictureStage stage;
+	int count = 0;
+	REQUIRE(stage.Editor->ForWindow().AddThumbnail("test", Script::s_AssetKind,
+		[&](const void* script, uint32_t side)
+		{
+			CHECK(script);
+			count++;
+			return Result(Image(side, side));
+		}));
+	REQUIRE(WriteTextFile(stage.At("Small.lua"), "return {}"));
+	REQUIRE(WriteTextFile(stage.At("Large.lua"), "return {}"));
+	stage.Run("Asset.Refresh");
+	stage.Enlarge("Large.lua", 130 << 20);
+	REQUIRE(stage.Editor->Assets().FindFile("Large.lua")->Problem.empty());
+	CHECK_FALSE(stage.PictureOf(stage.IdOf("Small.lua")).Pixels.empty());
+	CHECK_EQ(count, 1);
+	CHECK(stage.PictureOf(stage.IdOf("Large.lua")).Pixels.empty());
+	CHECK_EQ(count, 1);
 	CHECK_EQ(stage.Complaints(), "");
 }
 

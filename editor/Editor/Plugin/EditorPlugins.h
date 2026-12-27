@@ -19,6 +19,7 @@ private:
 	void StopMore(LoadedPlugin& plugin) override;
 	void RemoveMore(LoadedPlugin& plugin) override;
 	void TellSettingsChanged(LoadedPlugin& plugin) override;
+	void WarnOfIdleIcons(const LoadedPlugin& plugin) const;
 
 	Session& m_Session;
 };

@@ -627,6 +627,9 @@ void BrowserPanel::DrawFilters(Workspace&)
 	std::map<std::string, size_t> kinds;
 	for (const File& file : m_Files)
 		kinds[file.Kind]++;
+	std::vector<std::string_view> names;
+	for (const auto& [kind, many] : kinds)
+		names.push_back(kind);
 	if (BeginPopupMenu("filters", {low.x, high.y + Pixels(2)}))
 	{
 		ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
@@ -634,8 +637,8 @@ void BrowserPanel::DrawFilters(Workspace&)
 			m_Kinds.clear();
 		ImGui::Separator();
 		for (const auto& [kind, many] : kinds)
-			if (MenuItem(
-					WordsOf(kind).c_str(), IconOfAsset(kind), std::to_string(many).c_str(), m_Kinds.contains(kind)) &&
+			if (MenuItem(std::format("{}###{}", WordsAmong(kind, names), kind).c_str(), IconOfAsset(kind),
+					std::to_string(many).c_str(), m_Kinds.contains(kind)) &&
 				!m_Kinds.erase(kind))
 				m_Kinds.insert(kind);
 		ImGui::PopItemFlag();
@@ -663,9 +666,10 @@ void BrowserPanel::DrawFilters(Workspace&)
 		if (!m_Kinds.contains(kind))
 			continue;
 		ImGui::SameLine(0, Pixels(6));
-		if (ImGui::GetCursorScreenPos().x + TextWidth(WordsOf(kind)) + Pixels(48) > right)
+		const std::string words = WordsAmong(kind, names);
+		if (ImGui::GetCursorScreenPos().x + TextWidth(words) + Pixels(48) > right)
 			break;
-		if (Button((WordsOf(kind) + "##chip").c_str(), IconOfAsset(kind),
+		if (Button(std::format("{}##chip {}", words, kind).c_str(), IconOfAsset(kind),
 				{.IsFlat = false, .IconSize = 14, .IconColor = ColorOfAsset(kind)}, "Take this filter off"))
 			off = kind;
 	}

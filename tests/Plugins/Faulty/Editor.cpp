@@ -40,6 +40,41 @@ private:
 	std::optional<size_t> m_Chosen;
 };
 
+// The same for the viewport part. It has an icon and a handle at two places that stay.
+class FaultyPart final : public ViewportPart
+{
+public:
+	void Draw(ViewportView& view) override
+	{
+		if (view.Marker("Press", {-2, 0, 0}, {.Icon = ViewIcon::Bug, .Label = std::to_string(m_Pressed)}))
+			m_Pressed++;
+		view.Handle("Pull", m_Pulled);
+		view.Line({-2, 0, 0}, m_Pulled);
+		ThrowIn("ViewportPart");
+		if (IsChosen("EditInViewport"))
+			static_cast<void>(view.Host().Run("Entity.Create", Json::MakeObject()));
+		if (IsChosen("TooManyLines"))
+			for (int i = 0; i < 1'000'000; i++)
+				view.Line({}, m_Pulled);
+	}
+
+private:
+	int m_Pressed = 0;
+	vec3 m_Pulled{2, 0, 0};
+};
+
+class FaultyRows final : public DetailsPart
+{
+public:
+	void Draw(PanelView& view, const DetailsSubject& subject) override
+	{
+		view.Value("Selected", std::format("{} in all", subject.Entities.size()));
+		ThrowIn("DetailsPart");
+		if (IsChosen("EditInDetails"))
+			static_cast<void>(view.Host().Run("Entity.Create", Json::MakeObject()));
+	}
+};
+
 class FaultyEditor final : public EditorPlugin
 {
 public:
@@ -79,6 +114,25 @@ public:
 		if (!good)
 			return good;
 		good = registrar.AddPanel({"Buoys", "Faults", "Has parts of the same names"}, std::make_unique<FaultyPanel>());
+		if (!good)
+			return good;
+		good = registrar.AddViewportPart({"Swing", "Faults", ""}, std::make_unique<FaultyPart>());
+		if (!good)
+			return good;
+		good = registrar.AddDetailsPart({.Id = "Swing", .Component = "Transform"}, std::make_unique<FaultyRows>());
+		if (!good)
+			return good;
+		good = registrar.AddThumbnail<Thing>(
+			[this](const Thing&, uint32_t side) -> Result<Image>
+			{
+				ThrowIn("Thumbnail");
+				if (IsChosen("EditInThumbnail"))
+					static_cast<void>(m_Host->Run("Entity.Create", Json::MakeObject()));
+				return Image(side, side / 2);
+			});
+		if (!good)
+			return good;
+		good = registrar.AddIcon("example.faulty/Ghost", ViewIcon::Bug); // There is no such thing.
 		if (!good)
 			return good;
 		ThrowIn("EditorRegister");

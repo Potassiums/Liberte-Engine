@@ -41,6 +41,7 @@ void EmptyNote(Icon icon, const char* text, const char* more = nullptr, float bu
 void LabelAtPointer(ImDrawList* list, std::string_view text);
 // What hovering over the last item tells.
 void Hint(std::string_view text, const char* keys = nullptr);
+void ShowHint(std::string_view text, const char* keys = nullptr); // Now, whatever is hovered.
 
 // --- at the side of a canvas ---
 
@@ -68,7 +69,8 @@ struct ButtonLook
 };
 bool Button(
 	const char* label, Icon icon, const ButtonLook& look = {}, std::string_view hint = {}, const char* keys = nullptr);
-void ToolGap(); // A line between groups of buttons.
+float ButtonWidth(Icon icon, std::string_view words, const ButtonLook& look = {}); // Without its Count.
+void ToolGap();                                                                    // A line between groups of buttons.
 
 // A button on the viewport's picture: with round ends, and seen through.
 struct PillLook

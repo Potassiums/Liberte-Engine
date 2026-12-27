@@ -35,7 +35,8 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `PluginPanels`, `PanelParts` | The panels of plugins (`PLUGIN.md`): where they are and what happens when one throws; and `PanelView`, what they are made of. `PanelPictures` keeps their pictures on the card |
-| `Pages` | The buttons at the left end of the status bar: what lies below the viewport |
+| `ViewportParts`, `PluginDetails` | What plugins show in the viewport, with its icons and handles, and their rows in Details |
+| `Pages` | The buttons at the left end of the status bar: what lies below the viewport. Pages of plugins come after the engine's |
 | `Canvas`, `NodeCanvas` | Paper on which things lie: moving and zooming it, picking, dragging, copying, keys. The second one has nodes with sockets and wires. `CanvasLook` draws paper, wires and minimap |
 | `ShaderEditor/` | The Shader Editor (`SHADERS.md`), on a `NodeCanvas` |
 | `Animation/` | The page Animation (`ANIMATION.md`): Timeline, Animation Graph on a `NodeCanvas`, State Machine on a `Canvas`. `AnimationDesk` and `GraphDesk` are what they share, `CharacterPictures` draws the character for them |
@@ -136,7 +137,7 @@ half as many pictures. That is why the project's `VerticalSync` does not count h
 `Workspace::Pictures` gives them to whoever shows an asset: `Find` while the interface is made, for what can be seen only, and
 `DrawAssetPicture` or `DrawAssetSign` in place of the icon. A `Button`, a `ChoiceRow` and a `ListField` take one too. The
 place is as large without one, so nothing moves when it comes. Textures, fonts, materials, shaders, meshes, models, prefabs and
-terrains have them, all others their icon.
+terrains have them, and so do kinds for which a plugin paints one (`PLUGIN.md`), all others their icon.
 
 The window never waits for one. `AssetDatabase::Load` reads a file while its caller waits, so the pictures do not call it: the
 `AssetShelf` lets other threads read (`AssetDatabase::FileForThread`), three files at a time. Its renderer sees only what lies
@@ -153,6 +154,8 @@ that has to be drawn, and none while a game runs. Until then the icon is shown, 
   window, and none of more than 2 MB, counted with the prefabs in it.
 - What a plugin reads can only be read by the window's thread. That opens one file at a time, reads as many of its parts as take
   no longer than opening it, and then rests four times as long.
+- What a plugin paints (`WindowRegistry::ThumbnailFor`) is painted between two pictures of the window too, one at a time. The asset is
+  read as all others are, and let go of as soon as its thumbnail is there.
 - A picture remembers the versions of all that it is made of, and is made again when one of them is another. So a texture that
   changes also changes its materials, and the prefabs in which these are.
 - A ground changes without its version (`TERRAIN.md`), so the pictures of terrains, and of prefabs with one, compare the ground
@@ -214,6 +217,9 @@ keeps the window awake, because nothing says when a gamepad is touched.
   there are, a use of it in `TestPluginPanels.cpp` and in the picture `PluginPanels`. It gets its place from `BeginCell` and
   its name from `Named`, and calls nothing of the plugin while something of Dear ImGui is open that only the next line would
   close.
+- **Something else that plugins show in the viewport**: a function of `ViewportView`, drawn by `ViewportParts`, a use of it in
+  `tests/Plugins/Example/Window.cpp`, a case in `TestPluginWindow.cpp` and the picture `PluginWindow`. Clicks and drags are decided
+  by where things were in the last picture (`ViewportParts::Use`), before the parts are asked for this one.
 - **Something with nodes**: a panel that is a `NodeCanvas`. It says which nodes and wires there are (`Gather`), draws one node
   and does what the canvas asks for (`Join`, `Separate`, `Remove`, `Commit`). `GraphPanel` is the pattern.
 - **Something else on paper**: a panel that is a `Canvas`. What is there and where, what a drag of it does (`MoveBy`) and what
@@ -235,8 +241,8 @@ keeps the window awake, because nothing says when a gamepad is touched.
   `Press(ImGuiMod_Ctrl | ImGuiKey_S)`. It needs neither a window nor a card, and has a clipboard of its own, for the other one
   belongs to whoever works on the computer. `UnitTests`, suites `Window`, `ModellingMode`, `TileMode`, `TerrainMode`,
   `SheetCutter`, `ShaderEditor`, `Timeline`, `BlankPages`, `GraphPanels`, `StatesPanel`, `ScriptPanels`, `ProjectSettings`,
-  `PrefabWindow`, `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels` and `AssetPictures`.
-- `RenderTests`, suites `Interface`, `Workspaces` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
+  `PrefabWindow`, `InterfacePage`, `InterfaceSheets`, `InterfaceLooks`, `PluginPanels`, `PluginWindow` and `AssetPictures`.
+- `RenderTests`, suites `Interface`, `Workspaces`, `PluginWindow` and `AssetPictures`, draws it into a texture and compares (`WindowStage`, whose
   `Picture` waits until all assets that are seen have theirs); suite `EditorWindow` makes the real window, which is never shown,
   and starts the whole program with `--hidden`.
 - `RenderTests`, suite `PlayWindow`, plays games in the window of their own, with keys and clicks that are put into its queue of

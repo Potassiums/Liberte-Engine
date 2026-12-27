@@ -358,7 +358,12 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	const Json about = Run("Plugin.Read", R"({"Plugin": "example.buoys"})");
 	CHECK_EQ(WriteJson(*about.Find("Components"), JsonStyle::Compact), R"(["example.buoys/Buoy"])");
 	CHECK_EQ(about.Find("Commands")->AsArray().size(), 4);
-	CHECK_EQ(WriteJson(*about.Find("Panels"), JsonStyle::Compact), R"(["example.buoys/Buoys"])");
+	const auto listOf = [&](const char* name) { return WriteJson(*about.Find(name), JsonStyle::Compact); };
+	CHECK_EQ(listOf("Pages"), R"(["example.buoys/Sea"])");
+	CHECK_EQ(listOf("Panels"), R"(["example.buoys/Buoys","example.buoys/Wave"])");
+	CHECK_EQ(listOf("ViewportParts"), R"(["example.buoys/Swing"])");
+	CHECK_EQ(listOf("DetailsParts"), R"(["example.buoys/Swing","example.buoys/Uses"])");
+	CHECK_EQ(listOf("Thumbnails"), R"(["example.buoys/Wave"])");
 	CHECK_EQ(about.Find("ForProject")->Find("Values")->Find("MostSides")->AsInteger(), 6);
 	CHECK_EQ(about.Find("ForUser")->Find("Values")->Find("Greeting")->AsString(), "good day");
 
@@ -819,7 +824,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 	const auto sizeOf = [&]
 	{
 		return Editor->Commands().All().size() + 1000 * Components.All().size() +
-			   1000 * 1000 * Editor->Panels().All().size();
+			   1000 * 1000 * Editor->ForWindow().Panels().size();
 	};
 	const size_t before = sizeOf();
 
@@ -909,6 +914,50 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 			SetFault("");
 			CHECK(Editor->Assets().Load(id, "example.faulty/Thing"));
 		}
+		const PluginThumbnail* const painter = Editor->ForWindow().ThumbnailFor("example.faulty/Thing");
+		REQUIRE(painter);
+		const auto thing = Editor->Assets().Load(FindAsset("example.faulty/Thing", "A"), "example.faulty/Thing");
+		REQUIRE(thing);
+		const auto paint = [&]
+		{
+			Image picture;
+			const Result<void> good = Editor->CallPlugin(
+				[&]() -> Result<void>
+				{
+					Result<Image> painted = painter->Paint(thing->get(), 8);
+					if (!painted)
+						return painted.GetError();
+					picture = painted.Take();
+					return {};
+				},
+				true);
+			return good ? std::format("{} x {}", picture.Width, picture.Height) : good.GetError().Describe();
+		};
+		CHECK_EQ(paint(), "8 x 4");
+		SetFault("Thumbnail");
+		CHECK(Contains(paint(), "thrown in Thumbnail"));
+		CHECK(Contains(StatusOf(s_Faulty).Failures.back(), "thrown in Thumbnail"));
+		const std::string scene = Text();
+		SetFault("EditInThumbnail");
+		CHECK_EQ(paint(), "8 x 4"); // Only what it asked for was refused.
+		CHECK_EQ(Text(), scene);
+		SetFault("");
+		CHECK_EQ(paint(), "8 x 4");
+	}
+	SUBCASE("in the name of an icon")
+	{
+		const auto isWarned = [&]
+		{
+			const uint64_t log = Log::LastNumber();
+			Use(s_Faulty);
+			const std::vector<LogEntry> entries = Log::ReadAfter(log);
+			Use(s_Faulty, false);
+			return std::ranges::any_of(entries, [](const LogEntry& entry)
+				{ return Contains(entry.Message, "example.faulty gives an icon to 'example.faulty/Ghost'"); });
+		};
+		CHECK_FALSE(isWarned()); // Its provider may still bring assets of this kind.
+		SetFault("NoProvider");
+		CHECK(isWarned());
 	}
 	SUBCASE("in its data")
 	{

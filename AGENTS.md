@@ -70,7 +70,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   tool follow from that. Its notes are all an agent gets to read: say there what it cannot guess.
 - **A kind of asset**: a type with `s_AssetKind`, an `AssetImporter` and one `AddImporter` in `AssetDatabase`
   (`Engine/Assets/Material.h` is the pattern for one that the editor makes). A component names it by an `AssetId` whose field has
-  an `AssetKind`; checks and messages follow.
+  an `AssetKind`; checks and messages follow. It also needs a line in `s_OwnKinds` (`Editor/Plugin/WindowRegistry.cpp`), which says
+  what plugins may add to it.
 - **Something that is drawn**: the last part of `docs/RENDERER.md`.
 - **Something scripts can call**: one `api.Function` in an `ApiOf….cpp` of `Engine/Script`, a use of it in
   `tests/Projects/Features`, whose test names what is missing, and the new `LUA_API.md` from `tests/Output`. A component needs

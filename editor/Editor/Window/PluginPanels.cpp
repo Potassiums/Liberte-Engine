@@ -1,6 +1,6 @@
 #include "Editor/Window/PluginPanels.h"
 
-#include "Editor/Plugin/PanelRegistry.h"
+#include "Editor/Plugin/WindowRegistry.h"
 #include "Editor/Window/Panel.h"
 
 #include <imgui_internal.h>
@@ -32,21 +32,42 @@ const ImGuiDockNode* PlaceOfNew()
 
 void PluginPanels::Draw()
 {
-	const std::string toFront = std::exchange(m_ToFront, {});
-	for (const PluginPanel& panel : m_Workspace.Edited.Panels().All())
+	OpenAsset();
+	const std::string toFront = std::exchange(m_Workspace.PluginToFront, {});
+	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
 		DrawPanel(panel, panel.Id == toFront);
 	RunAsked();
+}
+
+// Before the panels of its page are drawn for the first time with it.
+void PluginPanels::OpenAsset()
+{
+	if (!m_Workspace.ToOpen || !m_Workspace.ToOpen->IsShown)
+		return;
+	const Workspace::Opening opening = *std::exchange(m_Workspace.ToOpen, {});
+	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
+	{
+		if (panel.Page != opening.Page || !panel.Open)
+			continue;
+		const Result<void> good = m_Workspace.Edited.CallPlugin([&] { return panel.Open(opening.Asset); });
+		if (Place& place = m_Places.try_emplace(panel.Id, m_Workspace).first->second; !good)
+		{
+			place.Number = panel.Number;
+			place.Problem = Sentence(good.GetError().Describe());
+		}
+	}
 }
 
 void PluginPanels::DrawPanel(const PluginPanel& panel, bool isWanted)
 {
 	Place& place = m_Places.try_emplace(panel.Id, m_Workspace).first->second;
+	place.IsOnPage = !panel.Page.empty();
 	if (std::exchange(place.Number, panel.Number) != panel.Number)
 		place.Problem.clear(); // Its plugin was loaded anew, maybe without the mistake.
-	if (!IsOpen(panel.Id))
+	if (!m_Workspace.IsPluginPanelOpen(panel.Id) || m_Pages.IsAway(panel))
 		return;
 	const std::string name = WindowNameOf(panel);
-	if (!ImGui::FindWindowByName(name.c_str()) && !ImGui::FindWindowSettingsByID(ImHashStr(name.c_str())))
+	if (!IsKnown(name)) // One that lies on a page got its place there.
 		if (const ImGuiDockNode* beside = PlaceOfNew())
 			ImGui::DockBuilderDockWindow(name.c_str(), beside->ID);
 
@@ -63,16 +84,17 @@ void PluginPanels::DrawPanel(const PluginPanel& panel, bool isWanted)
 	PanelIcon(IconOf(panel.Icon));
 	place.IsInFront = isSeen;
 	if (isSeen && !place.Problem.empty())
-		DrawProblem(place);
+	{
+		if (DrawProblem(place.Problem))
+			place.Problem.clear();
+	}
 	else if (isSeen)
 	{
-		place.Parts.Begin(panel);
-		const Result<void> good = m_Workspace.Edited.CallPlugin([&] { return panel.Draw(place.Parts); });
-		place.Parts.End();
+		const Result<void> good = place.Parts.Draw(panel.Id, panel.Host, PanelParts::Room::Panel,
+			[&] { return m_Workspace.Edited.CallPlugin([&] { return panel.Draw(place.Parts); }); });
 		if (!good)
 		{
 			place.Problem = Sentence(good.GetError().Describe());
-			place.Parts.TakeAsked(); // It was not done with thinking.
 			m_Workspace.StayAwake();
 		}
 	}
@@ -80,27 +102,19 @@ void PluginPanels::DrawPanel(const PluginPanel& panel, bool isWanted)
 		ImGui::Dummy({0, 0}); // As for every other panel.
 	ImGui::End();
 	if (!isOpen)
-		SetOpen(panel.Id, false);
+		m_Workspace.OpenPluginPanel(panel.Id, false);
 }
 
-void PluginPanels::DrawProblem(Place& place)
-{
-	const float edge = Pixels(10);
-	ImGui::SetCursorPos({edge, ImGui::GetCursorPosY() + edge});
-	DrawWords(place.Problem, s_Colors.Warning, ImGui::GetContentRegionAvail().x - edge);
-	if (Button("Try Again", Icon::Refresh, {.IsFlat = false}))
-		place.Problem.clear();
-}
-
-// Only now, because a command may change what is drawn or take the plugin out that asked for it.
 void PluginPanels::RunAsked()
 {
-	for (auto& [id, place] : m_Places)
-		for (const AskedCommand& asked : place.Parts.TakeAsked())
-		{
-			m_Workspace.Run(asked.Command, asked.Arguments, {.MergeKey = id + " " + m_Workspace.DragKey()});
-			m_IsRunning = true;
-		}
+	for (const Workspace::AskedCommand& asked : std::exchange(m_Workspace.Asked, {}))
+	{
+		m_Workspace.Run(asked.Command, asked.Arguments, {.MergeKey = asked.Part + " " + m_Workspace.DragKey()});
+		m_IsRunning = true;
+	}
+	// The place from before is not enough: from there a part may calculate a number that is a little different.
+	if (const std::optional<Workspace::GivenUpDrag> drag = std::exchange(m_Workspace.GivenUp, {}))
+		m_Workspace.Edited.GiveUpStep(drag->Part + " " + m_Workspace.DragKey(), drag->After);
 	// A press also finishes what was typed elsewhere, in the same picture. What the press itself leads to is another
 	// step.
 	if (m_IsRunning && (!ImGui::IsMouseDown(0) || ImGui::IsMouseClicked(0)))
@@ -118,59 +132,48 @@ void PluginPanels::DrawPictures(nvrhi::ICommandList* commands)
 
 void PluginPanels::DrawMenuItems()
 {
-	for (const PluginPanel& panel : m_Workspace.Edited.Panels().All())
+	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
 	{
-		const bool isOpen = IsOpen(panel.Id);
+		const bool isOpen = m_Workspace.IsPluginPanelOpen(panel.Id) && !m_Pages.IsAway(panel);
 		if (MenuItem((panel.Label + "###" + panel.Id).c_str(), IconOf(panel.Icon), nullptr, isOpen))
 		{
-			const ImGuiWindow* window = ImGui::FindWindowByName(WindowNameOf(panel).c_str());
-			const bool isSeen = isOpen && window && window->WasActive && !window->Hidden;
-			SetOpen(panel.Id, !isSeen);
+			if (isOpen && IsSeen(WindowNameOf(panel)))
+				m_Workspace.OpenPluginPanel(panel.Id, false);
+			else
+				m_Workspace.ShowPluginPanel(panel.Id);
 		}
 		Hint(panel.Note);
 	}
 }
 
-void PluginPanels::DockAll(ImGuiID place)
+void PluginPanels::DockAll(ImGuiID beside, ImGuiID below)
 {
 	m_Workspace.Settings().ClosedPanels.clear();
-	std::set<std::string> ids;
-	for (const PluginPanel& panel : m_Workspace.Edited.Panels().All())
-		ids.insert(panel.Id);
+	std::map<std::string, ImGuiID> places;
+	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
+		places[panel.Id] = panel.Page.empty() ? beside : below;
 	// Also those whose plugin is away: the place that the layout has for them is gone as well.
 	for (const auto& [id, known] : m_Places)
-		ids.insert(id);
+		places.try_emplace(id, known.IsOnPage ? below : beside);
+	for (const auto& [id, place] : places)
+		ImGui::DockBuilderDockWindow(("###" + id).c_str(), place);
+	// Of the others nothing is known but their names. They get a place when their plugins are there again.
+	std::set<std::string> unknown;
 	ImGuiContext& context = *ImGui::GetCurrentContext();
 	for (ImGuiWindowSettings* saved = context.SettingsWindows.begin(); saved;
 		saved = context.SettingsWindows.next_chunk(saved))
-		if (const std::string_view name = saved->GetName();
-			name.find('/') != std::string_view::npos && name.find('#') == std::string_view::npos)
-			ids.emplace(name); // The engine's own have no such name.
-	for (const std::string& id : ids)
-		ImGui::DockBuilderDockWindow(("###" + id).c_str(), place);
+		if (const std::string_view name = saved->GetName(); name.find('/') != std::string_view::npos &&
+															name.find('#') == std::string_view::npos &&
+															!places.contains(std::string(name)))
+			unknown.emplace(name); // The engine's own have no such name.
+	for (const std::string& id : unknown)
+		ImGui::ClearWindowSettings(("###" + id).c_str());
 }
 
 bool PluginPanels::IsOne(const ImGuiWindow* window) const
 {
-	return std::ranges::any_of(m_Workspace.Edited.Panels().All(),
+	return std::ranges::any_of(m_Workspace.Edited.ForWindow().Panels(),
 		[&](const PluginPanel& panel) { return ImGui::FindWindowByName(WindowNameOf(panel).c_str()) == window; });
-}
-
-bool PluginPanels::IsOpen(const std::string& id) const
-{
-	const std::vector<std::string>& closed = m_Workspace.Settings().ClosedPanels;
-	return std::ranges::find(closed, id) == closed.end();
-}
-
-// One that is opened comes to the front.
-void PluginPanels::SetOpen(const std::string& id, bool isOpen)
-{
-	std::vector<std::string>& closed = m_Workspace.Settings().ClosedPanels;
-	std::erase(closed, id);
-	if (isOpen)
-		m_ToFront = id;
-	else
-		closed.push_back(id);
 }
 
 } // namespace Engine::Editor::Ui

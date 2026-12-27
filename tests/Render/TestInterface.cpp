@@ -803,7 +803,7 @@ TEST_CASE("The parts that the panels of plugins are made of")
 	stage.MakeProject();
 	const auto add = [&](const char* id, ViewIcon icon, std::function<void(PanelView&)> draw)
 	{
-		REQUIRE(stage.Editor->Panels().AddOf("test", {.Id = id, .Label = id, .Icon = icon}, {},
+		REQUIRE(stage.Editor->ForWindow().AddPanel("test", {.Id = id, .Label = id, .Icon = icon}, {},
 			[draw = std::move(draw)](PanelView& view) -> Result<void>
 			{
 				draw(view);

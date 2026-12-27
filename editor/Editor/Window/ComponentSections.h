@@ -1,6 +1,7 @@
 #pragma once
 // The components of entities, each under a heading that folds, with what can be done to all of it at the right.
 #include "Editor/Window/ParameterRows.h"
+#include "Editor/Window/PluginDetails.h"
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/PropertyRows.h"
 #include "Editor/Window/ScriptRows.h"
@@ -25,6 +26,8 @@ public:
 	void DrawKept(Workspace& workspace, Entity entity, const KeptComponent& kept);
 	void CarryOut() { m_Rows.CarryOut(); } // After all of them.
 	PropertyRows& Rows() { return m_Rows; }
+	// What plugins add to components is drawn as well, last below their values. Whoever says so keeps it.
+	void Show(PluginDetails& ofPlugins) { m_OfPlugins = &ofPlugins; }
 
 	// Another look for the values of the same kind: how a heading folds is remembered by this name.
 	bool BeginSection(
@@ -39,6 +42,7 @@ private:
 	ScriptRows m_Scripts;      // In place of the values of Scripts: what counts of them is what the scripts want.
 	AnimatorRows m_OfGraph;    // Below the values of an Animator, in place of its list of Parameters.
 	ParticleRows m_OfEffect;   // The same of a ParticleSource.
+	PluginDetails* m_OfPlugins = nullptr;
 	std::unordered_set<std::string> m_Folded;
 };
 

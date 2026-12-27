@@ -20,6 +20,10 @@ ImGuiWindow* WindowOf(PanelId panel); // Null: it was never open.
 bool IsSeen(PanelId panel);           // Open, and in front in its place.
 // The dock it lies in, also if it is not drawn just now or was not drawn yet. Null: it is on its own.
 const ImGuiDockNode* PlaceOf(PanelId panel);
+// The same for any window by its name, as PanelName gives it.
+bool IsSeen(const std::string& window);
+const ImGuiDockNode* PlaceOf(const std::string& window);
+bool IsKnown(const std::string& window); // It is there, or the layout says where it is to be.
 
 class Panel
 {

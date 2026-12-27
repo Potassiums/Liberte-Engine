@@ -18,6 +18,7 @@ struct ImGuiWindow;
 namespace Engine::Editor::Ui
 {
 
+class DetailsPanel;
 class EffectsPanel;
 class InterfacePanel;
 class ShaderPanel;
@@ -92,19 +93,20 @@ private:
 	AnimationPage m_Animation{m_Workspace};
 	std::array<std::unique_ptr<Panel>, s_PanelCount> m_Panels;
 	ViewportPanel* m_Viewport = nullptr;
+	DetailsPanel* m_Details = nullptr;
 	ShaderPanel* m_Shaders = nullptr;
 	InterfacePanel* m_Interface = nullptr;
 	EffectsPanel* m_Effects = nullptr;
-	PluginPanels m_PluginPanels{m_Workspace};
 	Pages m_Pages{m_Workspace};
+	PluginPanels m_PluginPanels{m_Workspace, m_Pages};
 	ProjectSettingsWindow m_ProjectSettings;
 
 	bool m_HasEnded = false;
 	bool m_IsLayoutLoaded = false;
 	bool m_WantsDefaultLayout = false;
-	std::vector<PanelId> m_ToFrontLater; // When a new layout has settled.
-	int m_Settling = 2;                  // Pictures. Until then panels come to the front, which closes a question.
-	float m_PlayMiddle = 0;              // Over it stands the project's name.
+	std::vector<PanelKey> m_ToFrontLater; // When a new layout has settled.
+	int m_Settling = 2;                   // Pictures. Until then panels come to the front, which closes a question.
+	float m_PlayMiddle = 0;               // Over it stands the project's name.
 	bool m_KeysAreForScene = true;
 	bool m_IsEscapeForGame = false; // The one that was just sent. After its step the game would no longer say so.
 

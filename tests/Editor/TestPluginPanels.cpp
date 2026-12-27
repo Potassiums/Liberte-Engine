@@ -1,8 +1,6 @@
 // The panels of plugins in the editor's window: how they come and go, what they are made of, and what happens when one
 // of them fails. The parts by themselves are drawn by panels without a plugin around them.
-#include "Editor/PluginFault.h"
-#include "Editor/WindowFixture.h"
-#include "Engine/Plugin/PluginGuard.h"
+#include "Editor/PluginWindowFixture.h"
 
 #include <algorithm>
 #include <format>
@@ -13,97 +11,6 @@ using Tests::SetFault;
 
 namespace
 {
-
-const std::string s_Buoys = "example.buoys/Buoys", s_Faulty = "example.faulty/Buoys";
-
-struct UserFolder
-{
-	Tests::TemporaryFolder User;
-	PluginFolders Plugins() const { return {.Places = {PathFromUtf8(TEST_PLUGINS)}, .User = User / "User"}; }
-};
-
-const ImGuiWindow* WindowOf(const std::string& panel) // "Details", or "example.buoys/Buoys".
-{
-	return ImGui::FindWindowByName(("###" + panel).c_str());
-}
-bool IsThere(const std::string& panel)
-{
-	const ImGuiWindow* window = WindowOf(panel);
-	return window && window->WasActive;
-}
-bool IsSeen(const std::string& panel) // In front in its place.
-{
-	return IsThere(panel) && !WindowOf(panel)->Hidden;
-}
-
-struct PanelWindow : UserFolder, WindowFixture
-{
-	PanelWindow()
-		: WindowFixture(false, {1600, 900}, 1, MakeEngineSystems(), Plugins())
-	{
-		SetFault("");
-		MakeProject();
-	}
-	~PanelWindow() { SetFault(""); }
-
-	void Use(const std::string& plugin, bool isUsed = true)
-	{
-		Run("Plugin.Use", WriteJson(Json::MakeObject({{"Plugin", plugin}, {"IsUsed", isUsed}})));
-		Rest();
-	}
-	void Reload(const std::string& plugin)
-	{
-		Run("Plugin.Reload", WriteJson(Json::MakeObject({{"Plugin", plugin}})));
-		Rest();
-	}
-	void Show(const std::string& panel)
-	{
-		ClickTab(panel.c_str());
-		Rest();
-	}
-	void ClickOn(const std::string& panel, const std::string& part)
-	{
-		Click(panel + "/" + part);
-		Rest();
-	}
-	void PickInMenu(const char* name)
-	{
-		Click("Window");
-		Click(name);
-		Rest();
-	}
-	// Moves it to where the Content Browser is, so that it can be seen beside another one.
-	void PutBelow(const std::string& panel)
-	{
-		Interface.MakeCurrent();
-		ImGui::DockBuilderDockWindow(("###" + panel).c_str(), WindowOf("Content Browser")->DockId);
-		Rest();
-		Show(panel);
-	}
-	// "Rows" is "test/Rows" then, and in front.
-	void Add(const std::string& name, std::function<void(PanelView& view)> draw)
-	{
-		const auto guarded = [guard = std::make_shared<PluginGuard>("test"), draw = std::move(draw)](PanelView& view)
-		{
-			return guard->Run("its panel",
-				[&]() -> Result<void>
-				{
-					draw(view);
-					return {};
-				});
-		};
-		REQUIRE(Editor->Panels().AddOf("test", {.Id = name, .Label = name}, {}, guarded));
-		Rest();
-		Show("test/" + name);
-	}
-
-	size_t CountSteps() const { return Editor->GetHistory().Position(); } // Without those that were undone.
-	float HeightOf(size_t index) const                                    // Of one at the top of the scene.
-	{
-		const World& scene = Editor->Scene();
-		return scene.TryGet<Transform>(scene.ChildrenOf(Entity::None).at(index))->Position.y;
-	}
-};
 
 struct PluginSession : UserFolder, SessionFixture // For more than one window after another.
 {
@@ -603,24 +510,24 @@ TEST_CASE_FIXTURE(PanelWindow, "A picture whose pixels do not fit its size is a 
 
 TEST_CASE("A panel needs a name of its own")
 {
-	PanelRegistry panels;
+	WindowRegistry window;
 	const auto add = [&](std::string_view owner, std::string_view id, std::string_view label)
 	{
-		const Result<void> good = panels.AddOf(owner, {.Id = id, .Label = label}, {}, {});
+		const Result<void> good = window.AddPanel(owner, {.Id = id, .Label = label}, {}, {});
 		return good ? std::string() : good.GetError().Message;
 	};
 	CHECK_EQ(add("a", "Rocks", "Rocks"), "");
 	CHECK_EQ(add("b", "Rocks", "Rocks"), "");
-	CHECK_NE(add("a", "Rocks", "Others").find("there already is a panel 'a/Rocks'"), std::string::npos);
+	CHECK_NE(add("a", "Rocks", "Others").find("there is already a panel 'a/Rocks'"), std::string::npos);
 	CHECK_NE(add("a", "My rocks", "Rocks").find("letters and digits"), std::string::npos);
 	CHECK_NE(add("a", "Trees", "").find("a/Trees needs a Label"), std::string::npos);
-	REQUIRE_EQ(panels.All().size(), 2);
-	const uint64_t number = panels.All()[0].Number;
-	panels.RemoveOwner("a");
-	REQUIRE_EQ(panels.All().size(), 1);
-	CHECK_EQ(panels.All()[0].Id, "b/Rocks");
+	REQUIRE_EQ(window.Panels().size(), 2);
+	const uint64_t number = window.Panels()[0].Number;
+	window.RemoveOwner("a");
+	REQUIRE_EQ(window.Panels().size(), 1);
+	CHECK_EQ(window.Panels()[0].Id, "b/Rocks");
 	CHECK_EQ(add("a", "Rocks", "Rocks"), "");
-	CHECK_NE(panels.All()[1].Number, number); // So that whoever remembers the old one sees that it is another.
+	CHECK_NE(window.Panels()[1].Number, number); // So that whoever remembers the old one sees that it is another.
 }
 
 TEST_SUITE_END();
