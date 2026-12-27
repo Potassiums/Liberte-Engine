@@ -25,6 +25,10 @@ void Describe(EnumBuilder<ColliderShape>& type)
 	type.Value("Mesh", ColliderShape::Mesh,
 		"The triangles of a mesh as they are, from the side where one sees them: for levels, landscapes and all that "
 		"stays where it is. A body with one has to be Kinematic or Static");
+	type.Value("Terrain", ColliderShape::Terrain,
+		"The ground of the Terrain beside it, from above. Its friction is that of the Terrain's layers. A body with "
+		"one "
+		"has to be Kinematic or Static");
 }
 
 void Describe(StructBuilder<Collider>& type)
@@ -61,14 +65,15 @@ void Describe(StructBuilder<Collider>& type)
 	type.Field("Friction", &Collider::Friction,
 		{.Note = "0: like ice, 1: like rubber. Of two that touch, the root of both multiplied counts",
 			.Min = 0,
-			.Max = 10});
+			.Max = 10,
+			.GoesWith = "Shape: Box, Sphere, Capsule, Polygon, Tiles, Convex, Mesh"});
 	type.Field("Bounce", &Collider::Bounce,
 		{.Note = "0: it stays down, 1: it springs back as fast as it came. Of two that touch, the greater one counts",
 			.Min = 0,
 			.Max = 1});
 	type.Field("IsTrigger", &Collider::IsTrigger,
 		{.Note = "It stops nothing and only tells what is in it: for coins, doors and the ends of levels. A Mesh tells "
-				 "only what touches its triangles, not what is inside"});
+				 "only what touches its triangles, not what is inside, and a Terrain cannot be one"});
 	type.Field("IsOneWay", &Collider::IsOneWay,
 		{.Note = "It carries what comes from above, the way of its Y, and lets everything else through: for platforms "
 				 "that one can jump up to from below"});

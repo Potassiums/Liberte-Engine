@@ -176,6 +176,7 @@ void AddSolid(LineMaker& lines, const Collider& collider, const SolidShape& soli
 	case ColliderShape::Convex: // These come from their meshes.
 	case ColliderShape::Mesh:
 	case ColliderShape::Tiles:
+	case ColliderShape::Terrain:
 		break;
 	}
 	if (collider.IsOneWay)
@@ -212,7 +213,8 @@ void AddMeshes(LineMaker& lines, const std::vector<MeshLines>& meshes)
 vec3 MiddleOf(const World& world, Entity entity, AnimationPlayer& animations)
 {
 	const Collider* collider = world.TryGet<Collider>(entity);
-	const bool hasCenter = collider && !IsOfMeshes(collider->Shape) && collider->Shape != ColliderShape::Tiles;
+	const bool hasCenter = collider && !IsOfMeshes(collider->Shape) && collider->Shape != ColliderShape::Tiles &&
+						   collider->Shape != ColliderShape::Terrain;
 	return vec3(WorldMatrix(world, entity, animations) * vec4(hasCenter ? collider->Center : vec3(0), 1));
 }
 

@@ -91,26 +91,6 @@ private:
 	std::unordered_map<vec3, uint32_t, PointHash> m_Known;
 };
 
-struct Split
-{
-	Placement At;
-	bool IsSkewed = false; // It cannot be told by a scale and a turn.
-	bool IsEven = false;   // As large in each direction as in the others.
-	bool IsNothing = false;
-};
-Split SplitPlace(const mat4& place)
-{
-	Split out{FromMatrix(place)};
-	const vec3 scale = glm::abs(out.At.Scale);
-	const float most = std::max({scale.x, scale.y, scale.z}), least = std::min({scale.x, scale.y, scale.z});
-	const mat3 there(place), back = glm::mat3_cast(out.At.Rotation);
-	for (int i = 0; i < 3; i++)
-		out.IsSkewed |= glm::distance(there[i], back[i] * out.At.Scale[i]) > most * 1e-4f;
-	out.IsEven = most - least <= most * 1e-3f;
-	out.IsNothing = !(least >= s_LeastScale);
-	return out;
-}
-
 // Without what only rounding has made different, so that those that are meant to be equal are.
 mat4 Rounded(const mat4& place)
 {
@@ -133,12 +113,6 @@ mat4 Rounded(const mat4& place)
 		out[3][row] = round(place[3][row], far, 20);
 	}
 	return out;
-}
-
-std::shared_ptr<const JPH::Shape> Hold(const JPH::Shape& shape)
-{
-	shape.AddRef();
-	return {&shape, [](const JPH::Shape* held) { held->Release(); }};
 }
 
 // Jolt's own limits are meant for things of some metres.
@@ -325,6 +299,19 @@ std::string NameOf(const AssetView& assets, const MeshSource& source)
 }
 
 } // namespace
+
+Split SplitPlace(const mat4& place)
+{
+	Split out{FromMatrix(place)};
+	const vec3 scale = glm::abs(out.At.Scale);
+	const float most = std::max({scale.x, scale.y, scale.z}), least = std::min({scale.x, scale.y, scale.z});
+	const mat3 there(place), back = glm::mat3_cast(out.At.Rotation);
+	for (int i = 0; i < 3; i++)
+		out.IsSkewed |= glm::distance(there[i], back[i] * out.At.Scale[i]) > most * 1e-4f;
+	out.IsEven = most - least <= most * 1e-3f;
+	out.IsNothing = !(least >= s_LeastScale);
+	return out;
+}
 
 // --- which meshes ---
 

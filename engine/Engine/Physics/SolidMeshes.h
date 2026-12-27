@@ -27,6 +27,16 @@ class Shape;
 namespace Engine
 {
 
+// How a place scales, turns and moves what is there.
+struct Split
+{
+	Placement At;
+	bool IsSkewed = false; // It cannot be told by a scale and a turn.
+	bool IsEven = false;   // As large in each direction as in the others.
+	bool IsNothing = false;
+};
+Split SplitPlace(const mat4& place);
+
 // One of the meshes that a collider is made from.
 struct MeshSource
 {

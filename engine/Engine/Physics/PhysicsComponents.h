@@ -23,6 +23,7 @@ enum class ColliderShape : uint8_t
 	Tiles,
 	Convex,
 	Mesh,
+	Terrain,
 };
 void Describe(EnumBuilder<ColliderShape>& type);
 inline bool IsOfMeshes(ColliderShape shape)

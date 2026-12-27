@@ -125,6 +125,8 @@ Result<SolidShape> Measure(const Collider& collider, const mat4& place, bool isF
 		return MeasureMeshes(collider, place, isFlat, *meshes);
 	case ColliderShape::Tiles:
 		return Error{"Tiles are only for a Collider beside a TileMap"};
+	case ColliderShape::Terrain:
+		return Error{"the shape Terrain is only for a Collider beside a Terrain"};
 	}
 	if (const Result<void> good = Check(out, smallest); !good)
 		return good.GetError();

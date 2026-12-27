@@ -6,6 +6,7 @@
 #include "Engine/Physics/PhysicsJoints.h"
 #include "Engine/Physics/PhysicsShapes.h"
 #include "Engine/Render/SpriteShape.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
 
 #include <Jolt/Core/JobSystemSingleThreaded.h>
@@ -20,8 +21,11 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <algorithm>
+#include <array>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace Engine
 {
@@ -48,6 +52,10 @@ constexpr float s_LiftGap = 0.1f;
 constexpr float s_StillUp = 0.7f;
 // Nobody stands on what is steeper than this: the cosine of 80 degrees.
 constexpr float s_StillSide = 0.17f;
+// Corners of triangles that are nearer to each other than this are one, so that nothing catches on the edge between
+// them. Each block of a terrain has its heights to a 65,536th of what lies between its lowest and its highest, so where
+// two meet they may be a millimetre apart.
+constexpr float s_SameCorner = 2e-3f;
 
 struct Pose // Of an entity in the world.
 {
@@ -93,6 +101,16 @@ enum class Motion : uint8_t
 
 struct Thing;
 
+struct Land // What a part of the shape Terrain is made of.
+{
+	std::shared_ptr<const Ground> Cells;  // Never null.
+	std::shared_ptr<const Ground> Before; // What it was until this step, if it is another one now.
+	float Spacing = 1;
+	std::array<float, Ground::Layers> Friction{};
+	mat4 ThingFromCells{1.0f};
+	mat4 CellsFromThing{1.0f};
+};
+
 struct Part // A collider.
 {
 	uint32_t Number = 0; // Of all that there ever were.
@@ -104,6 +122,8 @@ struct Part // A collider.
 	uint64_t Meets = ~0ull;
 	std::unique_ptr<TilesShape> Tiles;
 	std::vector<MeshSource> Meshes; // Of a Convex and a Mesh.
+	std::unique_ptr<Land> Ground;   // Of a Terrain, if there is one.
+	PlacedShape Solid;              // On its thing. Without a shape: nothing of it is solid.
 };
 
 struct Thing // What moves as one.
@@ -131,6 +151,13 @@ struct Thing // What moves as one.
 	bool Stands = false; // Of this step, before the ground has moved.
 };
 
+struct Above // A part of a body that is above the ground of a terrain when a step begins.
+{
+	const Part* What = nullptr;
+	const Part* Ground = nullptr;
+	vec3 Middle{0.0f}; // In the terrain's cells, because that may move as well.
+};
+
 struct Contact // Of two parts, the one with the lower number first.
 {
 	uint64_t Key = 0;
@@ -155,6 +182,103 @@ bool IsSimilar(const mat4& a, const mat4& b)
 			return false;
 	}
 	return true;
+}
+
+// How far something is above the ground there, in metres before the entity's scale. None: it is beside it.
+std::optional<float> HeightOver(const Ground& ground, const vec3& inCells)
+{
+	const std::optional<float> height = ground.HeightAt({inCells.x, inCells.z});
+	return height ? std::optional(inCells.y - *height) : std::nullopt;
+}
+
+bool HasOtherHeights(const Land& land) // Than before this step.
+{
+	return land.Before && land.Before->HeightBlocks() != land.Cells->HeightBlocks();
+}
+float FrictionOf(const Land& land, const LayerShares& shares)
+{
+	float friction = 0;
+	for (size_t i = 0; i < shares.size(); i++)
+		friction += land.Friction[i] * static_cast<float>(shares[i]) / 255;
+	return friction;
+}
+
+struct Corners // From one of a block to another.
+{
+	ivec2 First, Last;
+};
+// Between which places two lists of so many rows are not the same.
+template <class T, class IsOther>
+std::optional<Corners> FindOther(const std::vector<T>& a, const std::vector<T>& b, int rows, const IsOther& isOther)
+{
+	Corners out{ivec2(rows), ivec2(-1)};
+	for (int y = 0; y < rows; y++)
+	{
+		const std::span<const T> rowOfA = std::span(a).subspan(static_cast<size_t>(y) * rows, rows);
+		const std::span<const T> rowOfB = std::span(b).subspan(static_cast<size_t>(y) * rows, rows);
+		if (std::ranges::equal(rowOfA, rowOfB)) // Most of them.
+			continue;
+		for (int x = 0; x < rows; x++)
+			if (isOther(rowOfA[x], rowOfB[x]))
+			{
+				out.First = glm::min(out.First, ivec2(x, y));
+				out.Last = glm::max(out.Last, ivec2(x, y));
+			}
+	}
+	return out.Last.x < 0 ? std::nullopt : std::optional(out);
+}
+
+Bounds BoxOf(const HeightBlock& block, const Corners& corners)
+{
+	Bounds box;
+	for (int z = corners.First.y; z <= corners.Last.y; z++)
+		for (int x = corners.First.x; x <= corners.Last.x; x++)
+			box.Add(vec3(x, block.At(x, z), z));
+	return box;
+}
+
+// Of a part on its thing: where its weight is, which is always inside of it.
+vec3 MiddleOf(const PlacedShape& shape)
+{
+	return shape.Position + shape.Rotation * FromJolt(shape.Shape->GetCenterOfMass());
+}
+
+struct WayOut // For what has got below the ground.
+{
+	vec3 To{0.0f}; // Where its middle has to be for it to lie on the ground.
+	vec3 At{0.0f}; // The place that it lies on then,
+	vec3 Up{0.0f}; // and which way is up from there.
+};
+// Its middle has come from one place to another.
+WayOut FindWayOut(
+	const PlacedGround& ground, const JPH::Shape& shape, const quat& rotation, const vec3& from, const vec3& to)
+{
+	const vec3 inCells(ground.CellsFromWorld * vec4(to, 1));
+	const vec3 upright = glm::normalize(vec3(ground.WorldFromCells[1]));
+	const std::optional<GroundHit> hit = ground.CastRay({from, to - from}, 1);
+	WayOut out;
+	if (hit)
+		out.At = hit->Place;
+	else // It was the ground that has moved.
+		out.At = vec3(ground.WorldFromCells *
+					  vec4(inCells.x, inCells.y - HeightOver(*ground.Cells, inCells).value_or(0), inCells.z, 1));
+	out.Up = ground.NormalAt(out.At).value_or(upright);
+	const JPH::Quat turned = JPH::Quat::sFromTo(ToJolt(out.Up), JPH::Vec3::sAxisY()) * ToJolt(rotation);
+	const float reach =
+		-shape.GetWorldSpaceBounds(JPH::Mat44::sRotation(turned.Normalized()), JPH::Vec3::sOne()).mMin.GetY();
+	out.To = out.At + out.Up * reach;
+	// In a narrow valley that may be below the ground on the other side.
+	if (HeightOver(*ground.Cells, vec3(ground.CellsFromWorld * vec4(out.To, 1))).value_or(0) < 0)
+		out.To = out.At + upright * reach;
+	return out;
+}
+
+vec3 MeanPlaceOf(const JPH::ContactManifold& manifold)
+{
+	vec3 out(0);
+	for (const JPH::Vec3& point : manifold.mRelativeContactPointsOn1)
+		out += FromJolt(manifold.mBaseOffset + point);
+	return out / static_cast<float>(manifold.mRelativeContactPointsOn1.size());
 }
 
 JPH::RMat44 CenterOfMassPlace(const JPH::Shape& shape, const vec3& at, const quat& rotation)
@@ -220,6 +344,7 @@ private:
 	void Regroup();
 	void Update(Thing& thing, float seconds);
 	bool TakeInParts(Thing& thing, const Pose& pose); // Whether any is another than before.
+	bool TakeInGround(Part& part);                    // The same, but not if only its heights and layers are others.
 	void MoveDynamic(Thing& thing, Body& body, const Pose& pose);
 	void MoveKinematic(Thing& thing, const Body& body, const Pose& pose, float seconds);
 	void Carry(Thing& thing, const Pose& pose, float seconds);
@@ -231,8 +356,12 @@ private:
 	void Unmake(Thing& thing);
 	std::vector<PlacedShape> ShapesOf(Thing& thing);
 	Result<PlacedShape> ShapeOf(Part& part, float shrink);
+	Result<PlacedShape> ShapeOfGround(Part& part, const ShapeOrder& order);
+	void Reshape(Thing& thing); // After somebody has dug in one of its parts, or painted it.
 	Result<PlacedShape> ShapeToLookWith(const Collider& shape, const quat& rotation) const;
 	void WakeAround(const JPH::Body& solid);
+	void WakeWhereOther(const Part& ground);
+	void WakeIn(JPH::AABox box);
 
 	// A figure walks before everything else moves. What it stands on then goes the same way, and only after that it is
 	// known whether it still stands there.
@@ -246,6 +375,23 @@ private:
 	void WriteBack(Thing& thing);
 	bool Put(const Thing& thing, const vec3& position, const quat& rotation); // False: nothing can be below its parent.
 	void GatherTouches();
+
+	// The triangles of a terrain have no inside that could push out what has got below them, as a small thing does that
+	// falls quickly, or everything where the ground is raised. So what was above it is put back onto it.
+	void LiftFigures();
+	void NoteWhatIsAbove();
+	void PutBack();
+	PlacedGround PlaceGround(const Part& ground, const std::shared_ptr<const Ground>& cells) const;
+	static bool IsSolidGround(const Part& part)
+	{
+		return part.Ground && part.Solid.Shape && part.Whole->Solid && part.Whole->How != Motion::Dynamic;
+	}
+	static bool Stops(const Part& ground, const Part& part);
+	static vec3 PlaceMiddle(const Part& part) // Of a body, in the world.
+	{
+		const JPH::Body& solid = *part.Whole->Solid;
+		return FromJolt(solid.GetPosition()) + FromJolt(solid.GetRotation()) * MiddleOf(part.Solid);
+	}
 
 	// --- what Jolt asks and tells during a step ---
 	JPH::ValidateResult OnContactValidate(const JPH::Body& first, const JPH::Body& second, JPH::RVec3Arg base,
@@ -315,6 +461,7 @@ private:
 		m_BodyOf.emplace(m_World);
 		m_Characters.emplace(m_World);
 		m_TileMaps.emplace(m_World);
+		m_Terrains.emplace(m_World);
 		m_Meshes.emplace(m_World);
 	}
 	vec3 InPlane(vec3 vector) const
@@ -377,11 +524,14 @@ private:
 	std::optional<World::Lookup<Body>> m_BodyOf;
 	std::optional<World::Lookup<Character>> m_Characters;
 	std::optional<World::Lookup<TileMap>> m_TileMaps;
+	std::optional<World::Lookup<Terrain>> m_Terrains;
 	std::optional<MeshFinder> m_Meshes;
 	std::vector<MeshSource> m_FoundMeshes;
 	PhysicsJoints m_Joints;
 
 	float m_Seconds = 0;
+	std::vector<Part*> m_Grounds;        // Those of the shape Terrain, as they were found in this step.
+	std::vector<Above> m_Above;          // Of this step as well.
 	std::vector<Contact> m_Noted;        // In this step, as they came.
 	std::vector<Contact> m_Contacts;     // Of the last step, in the order of their keys.
 	std::unordered_set<uint32_t> m_Gone; // The numbers of parts that are not there any more.
@@ -692,6 +842,7 @@ void PhysicsWorld::Bodies::Refresh(float seconds)
 {
 	LookUp();
 	m_LastParent = Entity::None;
+	m_Grounds.clear();
 	ReadRules();
 	if (m_AssetRevision != m_Assets.Revision())
 	{
@@ -743,6 +894,12 @@ bool PhysicsWorld::Bodies::TakeInParts(Thing& thing, const Pose& pose)
 				hasChanged = true;
 			}
 		}
+		if (now.Shape != ColliderShape::Terrain)
+			part->Ground.reset();
+		else if (TakeInGround(*part))
+			hasChanged = true;
+		if (part->Ground)
+			m_Grounds.push_back(part.get());
 		// Where a part is on its thing can only change if one of them has moved in the world or below the other.
 		if (!isNew && part->At == thing.At && pose == thing.Place)
 			continue;
@@ -756,6 +913,28 @@ bool PhysicsWorld::Bodies::TakeInParts(Thing& thing, const Pose& pose)
 		}
 	}
 	return hasChanged;
+}
+
+bool PhysicsWorld::Bodies::TakeInGround(Part& part)
+{
+	const Terrain* terrain = m_Terrains->TryGet(part.At);
+	std::shared_ptr<const Ground> now = terrain ? Engine::GroundOf(*terrain, m_Assets) : nullptr;
+	if (!now || now->IsEmpty())
+		return std::exchange(part.Ground, nullptr) != nullptr;
+	std::array<float, Ground::Layers> friction{};
+	for (int i = 0; i < Ground::Layers; i++)
+		friction[i] = terrain->Layer(i).Friction;
+	if (part.Ground && part.Ground->Spacing == terrain->Spacing && part.Ground->Cells->Blocks() == now->Blocks())
+	{
+		part.Ground->Before = part.Ground->Cells != now ? part.Ground->Cells : nullptr;
+		part.Ground->Cells = std::move(now);
+		const bool isAsRough = part.Ground->Friction == friction;
+		part.Ground->Friction = friction;
+		return !isAsRough;
+	}
+	part.Ground =
+		std::make_unique<Land>(Land{.Cells = std::move(now), .Spacing = terrain->Spacing, .Friction = friction});
+	return true;
 }
 
 void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
@@ -777,6 +956,8 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 			body->Pushes.clear();
 		return;
 	}
+	if (std::ranges::any_of(thing.Parts, [](const auto& part) { return part->Ground && part->Ground->Before; }))
+		Reshape(thing);
 	switch (thing.How)
 	{
 	case Motion::Dynamic:
@@ -898,6 +1079,9 @@ void PhysicsWorld::Bodies::MakeSystem()
 	m_Jobs = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
 	m_System = std::make_unique<JPH::PhysicsSystem>();
 	m_System->Init(s_MostBodies, 1, s_MostPairs, s_MostContacts, m_Layers, m_Layers, m_Layers);
+	JPH::PhysicsSettings settings = m_System->GetPhysicsSettings();
+	settings.mInternalEdgeRemovalVertexToleranceSq = s_SameCorner * s_SameCorner;
+	m_System->SetPhysicsSettings(settings);
 	m_System->SetContactListener(this);
 	m_System->SetGravity(ToJolt(InPlane(m_Rules.Gravity)));
 }
@@ -909,6 +1093,8 @@ Result<PlacedShape> PhysicsWorld::Bodies::ShapeOf(Part& part, float shrink)
 	if (!IsWithin(part.Settings.Friction, 0, s_Farthest) || !IsWithin(part.Settings.Bounce, 0, s_Farthest))
 		return Error{"its Collider has a Friction or a Bounce that nothing can have"};
 	ShapeOrder order{part.Place, m_Rules.IsFlat, reinterpret_cast<uint64_t>(&part), shrink};
+	if (part.Settings.Shape == ColliderShape::Terrain)
+		return ShapeOfGround(part, order);
 	if (part.Settings.Shape != ColliderShape::Tiles)
 	{
 		part.Tiles.reset();
@@ -933,11 +1119,39 @@ Result<PlacedShape> PhysicsWorld::Bodies::ShapeOf(Part& part, float shrink)
 	return part.Tiles->Make(*map, CellSizeOf(*map, sheet.First), sheet.Solids, part.Settings, order);
 }
 
+Result<PlacedShape> PhysicsWorld::Bodies::ShapeOfGround(Part& part, const ShapeOrder& order)
+{
+	if (part.Settings.IsTrigger)
+		return Error{
+			"its Collider is a Terrain, which has no inside where a trigger could notice anything. Take a Box"};
+	if (!part.Ground)
+	{
+		const Terrain* terrain = m_Terrains->TryGet(part.At);
+		if (!terrain)
+			return Error{"its Collider is made of a Terrain, but it has none"};
+		if (!terrain->Ground)
+			return Error{"its Terrain has no Ground, so there is nothing that could be solid"};
+		const Result<std::shared_ptr<const Ground>> loaded = m_Assets.Kept<GroundBook>().Load(terrain->Ground);
+		return Error{
+			"the Ground of its Terrain cannot be used: " + (loaded ? "it is empty" : loaded.GetError().Describe())};
+	}
+	Land& land = *part.Ground;
+	if (!std::ranges::all_of(land.Friction, [](float friction) { return IsWithin(friction, 0, s_Farthest); }))
+		return Error{"a layer of its Terrain has a Friction that nothing can have"};
+	Result<PlacedShape> shape = MakeGround(m_Assets.Kept<SolidGround>(), *land.Cells, land.Spacing, order);
+	if (!shape)
+		return shape;
+	land.ThingFromCells = WorldFromCells({.Spacing = land.Spacing}, *land.Cells, part.Place);
+	land.CellsFromThing = glm::inverse(land.ThingFromCells);
+	return shape;
+}
+
 std::vector<PlacedShape> PhysicsWorld::Bodies::ShapesOf(Thing& thing)
 {
 	std::vector<PlacedShape> shapes;
 	for (const std::unique_ptr<Part>& part : thing.Parts)
 	{
+		part->Solid = {};
 		if (thing.How == Motion::Dynamic && part->Settings.Shape == ColliderShape::Mesh)
 		{
 			Say(part->At,
@@ -945,11 +1159,20 @@ std::vector<PlacedShape> PhysicsWorld::Bodies::ShapesOf(Thing& thing)
 				"Dynamic Body, or make the Body Kinematic or Static");
 			continue;
 		}
+		if (thing.How == Motion::Dynamic && part->Settings.Shape == ColliderShape::Terrain)
+		{
+			Say(part->At,
+				"its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static, or take it away");
+			continue;
+		}
 		Result<PlacedShape> shape = ShapeOf(*part, 0);
 		if (!shape)
 			Say(part->At, shape.GetError().Message);
 		else if (shape->Shape)
-			shapes.push_back(shape.Take());
+		{
+			part->Solid = shape.Take();
+			shapes.push_back(part->Solid);
+		}
 	}
 	return shapes;
 }
@@ -981,21 +1204,26 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		thing.Written = *m_Transforms->TryGet(thing.At);
 	}
 
-	JPH::RefConst<JPH::Shape> shape = Join(ShapesOf(thing));
+	const std::vector<PlacedShape> shapes = ShapesOf(thing);
+	// Only triangles can be too many, and to ask takes long where a map has thousands of parts.
+	const auto has = [&](const auto& isShape)
+	{ return std::ranges::any_of(thing.Parts, [&](const auto& part) { return isShape(part->Settings.Shape); }); };
+	const bool hasGround = has([](ColliderShape shape) { return shape == ColliderShape::Terrain; });
+	if ((hasGround || has(IsOfMeshes)) && !CanJoin(shapes))
+	{
+		Say(thing.At, hasGround
+						  ? "its Terrain and the other Colliders of its Body are more pieces than one body can "
+							"have. Take the others out of that Body"
+						  : "what is solid of it has more parts and triangles than one body can have. Take several, "
+							"or simpler meshes");
+		return;
+	}
+	JPH::RefConst<JPH::Shape> shape = Join(shapes);
 	if (!shape)
 	{
 		if (!isDynamic && thing.How != Motion::Kinematic)
 			return;
 		shape = new JPH::EmptyShape(); // It moves and meets nothing.
-	}
-	// Only triangles can be too many, and to ask takes long where a map has thousands of parts.
-	const bool hasMeshes =
-		std::ranges::any_of(thing.Parts, [](const auto& part) { return IsOfMeshes(part->Settings.Shape); });
-	if (hasMeshes && shape->GetSubShapeIDBitsRecursive() > JPH::SubShapeID::MaxBits)
-	{
-		Say(thing.At,
-			"what is solid of it has more parts and triangles than one body can have. Take several, or simpler meshes");
-		return;
 	}
 	if (!m_System)
 		MakeSystem();
@@ -1134,9 +1362,64 @@ void PhysicsWorld::Bodies::Unmake(Thing& thing)
 	thing.WasCarried = false;
 }
 
+void PhysicsWorld::Bodies::Reshape(Thing& thing)
+{
+	if (!thing.Solid)
+		return; // Whatever is wrong with it, it is not its heights.
+	// In its place: made anew it would lose its joints, and wake everything that lies on it.
+	if (std::ranges::any_of(
+			thing.Parts, [](const auto& part) { return IsSolidGround(*part) && HasOtherHeights(*part->Ground); }))
+		Interface().SetShape(thing.Solid->GetID(), Join(ShapesOf(thing)), false, JPH::EActivation::DontActivate);
+	for (const std::unique_ptr<Part>& part : thing.Parts)
+		if (IsSolidGround(*part) && part->Ground->Before)
+			WakeWhereOther(*part);
+}
+
 void PhysicsWorld::Bodies::WakeAround(const JPH::Body& solid)
 {
-	JPH::AABox box = solid.GetWorldSpaceBounds();
+	WakeIn(solid.GetWorldSpaceBounds());
+}
+
+void PhysicsWorld::Bodies::WakeWhereOther(const Part& ground)
+{
+	const Land& land = *ground.Ground;
+	const Ground &before = *land.Before, &now = *land.Cells;
+	const mat4 toWorld = PlaceGround(ground, land.Cells).WorldFromCells;
+	for (int z = 0; z < now.Blocks().y; z++)
+		for (int x = 0; x < now.Blocks().x; x++)
+		{
+			const size_t at = now.PlaceOf({x, z});
+			const HeightBlock &old = *before.HeightBlocks()[at], &heights = *now.HeightBlocks()[at];
+			Bounds box;
+			if (&old != &heights)
+				if (std::optional<Corners> other = FindOther(old.Heights(), heights.Heights(), HeightBlock::Corners,
+						[](float a, float b) { return a != b; }))
+				{
+					// The triangles around a corner have changed with it.
+					other->First = glm::max(other->First - 1, ivec2(0));
+					other->Last = glm::min(other->Last + 1, ivec2(HeightBlock::Cells));
+					box.Add(BoxOf(old, *other));
+					box.Add(BoxOf(heights, *other));
+				}
+			const LayerBlock &oldLayers = *before.LayerBlocks()[at], &layers = *now.LayerBlocks()[at];
+			if (&oldLayers != &layers)
+				if (std::optional<Corners> other = FindOther(oldLayers.Shares, layers.Shares, LayerBlock::Cells,
+						[&](const LayerShares& a, const LayerShares& b)
+						{ return std::abs(FrictionOf(land, a) - FrictionOf(land, b)) > 0.001f; }))
+				{
+					other->Last += 1;
+					box.Add(BoxOf(heights, *other));
+				}
+			if (box.IsEmpty())
+				continue;
+			const vec3 origin(x * Ground::BlockCells, 0, z * Ground::BlockCells);
+			const Bounds there = Transformed(Bounds{box.Min + origin, box.Max + origin}, toWorld);
+			WakeIn(JPH::AABox(ToJolt(there.Min), ToJolt(there.Max)));
+		}
+}
+
+void PhysicsWorld::Bodies::WakeIn(JPH::AABox box)
+{
 	box.ExpandBy(JPH::Vec3::sReplicate(0.1f));
 	Interface().ActivateBodiesInAABox(box, {}, {});
 }
@@ -1150,6 +1433,7 @@ void PhysicsWorld::Bodies::Step(float seconds)
 	Refresh(seconds);
 	if (!m_System)
 		return;
+	LiftFigures();
 	for (const std::unique_ptr<Thing>& thing : m_Things)
 		if (thing->Figure)
 			Walk(*thing, seconds);
@@ -1157,10 +1441,12 @@ void PhysicsWorld::Bodies::Step(float seconds)
 		if (thing->Bearer != Entity::None)
 			Update(*thing, seconds);
 	m_Joints.Update(*m_System, m_Rules.IsFlat, seconds);
+	NoteWhatIsAbove();
 	// Longer steps than these make stacks shake.
 	const int parts = std::max(static_cast<int>(std::ceil(seconds * 60 - 0.01f)), 1);
 	if (m_System->Update(seconds, parts, m_Memory.get(), m_Jobs.get()) != JPH::EPhysicsUpdateError::None)
 		Say(Entity::None, "too many things touch each other at once, so some go through others");
+	PutBack();
 	m_Joints.Tell(seconds / static_cast<float>(parts));
 	for (const std::unique_ptr<Thing>& thing : m_Things)
 		if (thing->Figure)
@@ -1372,6 +1658,104 @@ void PhysicsWorld::Bodies::Settle(Thing& thing)
 	character.Ground = ground ? m_World.IdOf(ground->At) : EntityId();
 }
 
+// --- what must not get below the ground ---
+
+PlacedGround PhysicsWorld::Bodies::PlaceGround(const Part& ground, const std::shared_ptr<const Ground>& cells) const
+{
+	const JPH::Body& solid = *ground.Whole->Solid;
+	const mat4 place = ToMatrix({.Position = FromJolt(solid.GetPosition()), .Rotation = FromJolt(solid.GetRotation())});
+	return {cells, MultiplyPlaces(place, ground.Ground->ThingFromCells),
+		MultiplyPlaces(ground.Ground->CellsFromThing, glm::inverse(place))};
+}
+
+bool PhysicsWorld::Bodies::Stops(const Part& ground, const Part& part)
+{
+	const Thing &land = *ground.Whole, &thing = *part.Whole;
+	return part.Solid.Shape && thing.Solid && (ground.Meets & part.Members) != 0 && !BelongTogether(land, thing) &&
+		   !part.Settings.IsTrigger && !part.Settings.IsOneWay && !ground.Settings.IsOneWay &&
+		   part.Settings.Shape != ColliderShape::Tiles && // Which have no middle that says where they are.
+		   land.Solid->GetCollisionGroup().CanCollide(thing.Solid->GetCollisionGroup());
+}
+
+void PhysicsWorld::Bodies::LiftFigures()
+{
+	for (const Part* ground : m_Grounds)
+	{
+		if (!IsSolidGround(*ground) || !HasOtherHeights(*ground->Ground))
+			continue; // Figures feel their way, so they do not get through what stays as it is.
+		const PlacedGround before = PlaceGround(*ground, ground->Ground->Before);
+		const PlacedGround now = PlaceGround(*ground, ground->Ground->Cells);
+		for (const std::unique_ptr<Thing>& thing : m_Things)
+		{
+			if (!thing->Figure || !Stops(*ground, *thing->Parts[0]))
+				continue;
+			const PlacedShape& shape = thing->Parts[0]->Solid;
+			const Pose pose = SoundPoseOf(*thing);
+			const vec3 middle = pose.Position() + pose.Rotation * MiddleOf(shape);
+			const vec3 inCells(now.CellsFromWorld * vec4(middle, 1));
+			if (HeightOver(*before.Cells, inCells).value_or(-1) < 0 || HeightOver(*now.Cells, inCells).value_or(0) >= 0)
+				continue;
+			const WayOut out = FindWayOut(now, *shape.Shape, pose.Rotation * shape.Rotation, middle, middle);
+			Put(*thing, pose.Position() + out.To - middle, pose.Rotation);
+			vec3& velocity = TryGet(m_Characters, thing->At)->Velocity;
+			velocity -= out.Up * std::min(glm::dot(velocity, out.Up), 0.0f);
+		}
+	}
+}
+
+void PhysicsWorld::Bodies::NoteWhatIsAbove()
+{
+	m_Above.clear();
+	for (const Part* ground : m_Grounds)
+	{
+		if (!IsSolidGround(*ground))
+			continue;
+		const Land& land = *ground->Ground;
+		const PlacedGround placed = PlaceGround(*ground, land.Before ? land.Before : land.Cells);
+		for (const std::unique_ptr<Thing>& thing : m_Things)
+		{
+			if (thing->How != Motion::Dynamic || !thing->Solid || !thing->Solid->IsActive())
+				continue;
+			for (const std::unique_ptr<Part>& part : thing->Parts)
+			{
+				if (!Stops(*ground, *part))
+					continue;
+				const vec3 inCells(placed.CellsFromWorld * vec4(PlaceMiddle(*part), 1));
+				if (HeightOver(*placed.Cells, inCells).value_or(-1) >= 0)
+					m_Above.push_back({part.get(), ground, inCells});
+			}
+		}
+	}
+}
+
+void PhysicsWorld::Bodies::PutBack()
+{
+	const Part* last = nullptr;
+	PlacedGround ground;
+	for (const Above& above : m_Above)
+	{
+		if (above.Ground != last)
+			ground = PlaceGround(*above.Ground, above.Ground->Ground->Cells);
+		last = above.Ground;
+		const vec3 middle = PlaceMiddle(*above.What);
+		if (HeightOver(*ground.Cells, vec3(ground.CellsFromWorld * vec4(middle, 1))).value_or(0) >= 0)
+			continue;
+		const JPH::Body& solid = *above.What->Whole->Solid;
+		const PlacedShape& shape = above.What->Solid;
+		const WayOut out = FindWayOut(ground, *shape.Shape, FromJolt(solid.GetRotation()) * shape.Rotation,
+			vec3(ground.WorldFromCells * vec4(above.Middle, 1)), middle);
+		const vec3 velocity = FromJolt(solid.GetLinearVelocity());
+		const vec3 against = velocity - FromJolt(above.Ground->Whole->Solid->GetPointVelocity(ToJolt(out.At)));
+		Interface().SetPosition(
+			solid.GetID(), solid.GetPosition() + ToJolt(out.To - middle), JPH::EActivation::Activate);
+		const float into = std::max(-glm::dot(against, out.Up), 0.0f);
+		Interface().SetLinearVelocity(solid.GetID(), ToJolt(velocity + out.Up * into));
+		// Jolt has not noticed how hard it came down, and scripts and sounds want to know.
+		Note(*above.What, *above.Ground,
+			{.Position = out.At, .Normal = out.Up, .Depth = glm::distance(middle, out.To), .Speed = into});
+	}
+}
+
 // --- contacts ---
 
 bool PhysicsWorld::Bodies::WereTouching(const Part& first, const Part& second) const
@@ -1455,7 +1839,16 @@ void PhysicsWorld::Bodies::Note(const JPH::Body& first, const JPH::Body& second,
 {
 	const Part& a = PartOf(first, manifold.mSubShapeID1);
 	const Part& b = PartOf(second, manifold.mSubShapeID2);
-	settings.mCombinedFriction = std::sqrt(a.Settings.Friction * b.Settings.Friction);
+	const auto frictionOf = [&](const Part& part, const JPH::Body& solid)
+	{
+		if (!part.Ground)
+			return part.Settings.Friction;
+		const JPH::Vec3 onThing =
+			solid.GetRotation().Conjugated() * (ToJolt(MeanPlaceOf(manifold)) - solid.GetPosition());
+		const vec3 inCells(part.Ground->CellsFromThing * vec4(FromJolt(onThing), 1));
+		return FrictionOf(*part.Ground, part.Ground->Cells->SharesIn(ivec2(glm::floor(vec2(inCells.x, inCells.z)))));
+	};
+	settings.mCombinedFriction = std::sqrt(frictionOf(a, first) * frictionOf(b, second));
 	settings.mCombinedRestitution = std::max(a.Settings.Bounce, b.Settings.Bounce);
 	Contact contact;
 	contact.IsTrigger = a.Settings.IsTrigger || b.Settings.IsTrigger;
@@ -1467,9 +1860,7 @@ void PhysicsWorld::Bodies::Note(const JPH::Body& first, const JPH::Body& second,
 	// Jolt tells of what will touch soon as well.
 	if (contact.Depth < -0.005f && contact.Speed * m_Seconds < -contact.Depth)
 		return;
-	for (const JPH::Vec3& point : manifold.mRelativeContactPointsOn1)
-		contact.Position += FromJolt(manifold.mBaseOffset + point);
-	contact.Position /= static_cast<float>(manifold.mRelativeContactPointsOn1.size());
+	contact.Position = MeanPlaceOf(manifold);
 	Note(a, b, contact);
 }
 

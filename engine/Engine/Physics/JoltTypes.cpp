@@ -46,15 +46,19 @@ void PrepareJolt()
 		JPH::RegisterTypes();
 		// Jolt cannot tell whether triangles touch triangles, and stops when it is asked. Neither side of such a pair
 		// falls, but a trigger may be one: it does not notice the other.
-		constexpr JPH::EShapeSubType mesh = JPH::EShapeSubType::Mesh;
-		JPH::CollisionDispatch::sRegisterCollideShape(mesh, mesh,
-			[](const JPH::Shape*, const JPH::Shape*, JPH::Vec3Arg, JPH::Vec3Arg, JPH::Mat44Arg, JPH::Mat44Arg,
-				const JPH::SubShapeIDCreator&, const JPH::SubShapeIDCreator&, const JPH::CollideShapeSettings&,
-				JPH::CollideShapeCollector&, const JPH::ShapeFilter&) {});
-		JPH::CollisionDispatch::sRegisterCastShape(mesh, mesh,
-			[](const JPH::ShapeCast&, const JPH::ShapeCastSettings&, const JPH::Shape*, JPH::Vec3Arg,
-				const JPH::ShapeFilter&, JPH::Mat44Arg, const JPH::SubShapeIDCreator&, const JPH::SubShapeIDCreator&,
-				JPH::CastShapeCollector&) {});
+		constexpr JPH::EShapeSubType triangles[] = {JPH::EShapeSubType::Mesh, JPH::EShapeSubType::HeightField};
+		for (const JPH::EShapeSubType first : triangles)
+			for (const JPH::EShapeSubType second : triangles)
+			{
+				JPH::CollisionDispatch::sRegisterCollideShape(first, second,
+					[](const JPH::Shape*, const JPH::Shape*, JPH::Vec3Arg, JPH::Vec3Arg, JPH::Mat44Arg, JPH::Mat44Arg,
+						const JPH::SubShapeIDCreator&, const JPH::SubShapeIDCreator&, const JPH::CollideShapeSettings&,
+						JPH::CollideShapeCollector&, const JPH::ShapeFilter&) {});
+				JPH::CollisionDispatch::sRegisterCastShape(first, second,
+					[](const JPH::ShapeCast&, const JPH::ShapeCastSettings&, const JPH::Shape*, JPH::Vec3Arg,
+						const JPH::ShapeFilter&, JPH::Mat44Arg, const JPH::SubShapeIDCreator&,
+						const JPH::SubShapeIDCreator&, JPH::CastShapeCollector&) {});
+			}
 		return true;
 	}();
 }

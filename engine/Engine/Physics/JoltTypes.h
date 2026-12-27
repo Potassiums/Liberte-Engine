@@ -8,6 +8,8 @@
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Collision/Shape/Shape.h>
 
+#include <memory>
+
 namespace Engine
 {
 
@@ -29,6 +31,13 @@ inline vec3 FromJolt(JPH::Vec3Arg vector)
 inline quat FromJolt(JPH::QuatArg rotation)
 {
 	return {rotation.GetW(), rotation.GetX(), rotation.GetY(), rotation.GetZ()};
+}
+
+// For those who keep a shape and do not know Jolt.
+inline std::shared_ptr<const JPH::Shape> Hold(const JPH::Shape& shape)
+{
+	shape.AddRef();
+	return {&shape, [](const JPH::Shape* held) { held->Release(); }};
 }
 
 } // namespace Engine

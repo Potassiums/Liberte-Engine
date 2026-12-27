@@ -15,6 +15,7 @@ flat ones. The work is done by Jolt; its types stay inside `Engine/Physics`.
 | `SolidShape` | `Physics/SolidShape.h` | How large a collider is and where, without Jolt |
 | `SolidTiles` | `Physics/SolidTiles.h` | Which tiles of a map are solid, put together into few large pieces |
 | `SolidMeshes` | `Physics/SolidMeshes.h` | The hulls around meshes and their triangles, made once and shared |
+| `SolidGround` | `Physics/SolidGround.h` | The triangles of a terrain, block by block, made once and shared |
 | `JointShape` | `Physics/JointShape.h` | Whom a joint holds, where, and how far it can go, without Jolt |
 | `ColliderLines` | `Editor/View/ColliderLines.h` | The lines that show all of it |
 
@@ -63,6 +64,26 @@ A box, a ball or a capsule costs less than either, so `Collider.Fit` takes those
 `SolidMeshes` works out each hull and each set of triangles once, without the place and size of who has it, and keeps it beside
 the assets: a hundred equal crates share one, and a game that is begun again finds it there. It is found by all that it was made
 from, so a mesh that has changed has another one at once. What nobody uses any more goes when too much has piled up.
+
+## Terrain
+
+A `Collider` with the shape `Terrain` beside a `Terrain` makes its ground solid: the same triangles that are drawn, from above. It
+stands still or is `Kinematic`. It cannot fall, be a trigger or lie in a flat scene, and the log says what to do instead.
+
+- **How it holds** is the `Friction` of the layers that are painted under the place of the contact, mixed as they are. The
+  collider's own does not count.
+- **It can be dug into while a game is played**, by another `Terrain::Dug`. A step sees by the addresses of the blocks which are new,
+  makes only those, and puts them into the body that is there, so joints on it stay as they are. It wakes only what lies around the
+  corners that have another height, or around cells that hold more or less than before.
+- **What was above the ground stays above it.** Triangles have no inside that could push something out. So whatever `Dynamic` thing had
+  its middle above the ground before a step and has it below afterwards is put back where it went through, and loses its speed into the
+  ground: a small thing that falls fast, or everything where the ground was raised. Its touch tells how fast it came. Figures are
+  lifted before they walk. What `IsOneWay`, is made of `Tiles`, or lies on a layer that ignores the terrain's is left alone, and so is
+  what was below the ground already.
+- **Size, turn and mirroring** of the entity count. Below one that is stretched unevenly it must not be turned.
+
+`SolidGround` makes one height field for each block of 128 x 128 cells, on several threads, and keeps it beside the assets for as long as
+the block is there. All flat blocks are one.
 
 ## Joints
 
@@ -141,7 +162,7 @@ A game seen from above sets `Gravity` to 0: a figure then goes everywhere and sl
 2. Figures walk. They go first, so that they push what they walk into, and stand on what has not moved yet.
 3. What a figure carries follows it.
 4. Everything else moves, and the joints hold it. A step longer than 1/60 s is cut into several, because stacks shake
-   otherwise. What a joint held too hard breaks.
+   otherwise. What a joint held too hard breaks. What got below the ground of a terrain is put back onto it.
 5. Figures are put back onto what they stand on, if that went up or down. Everything else is written into its components.
 6. What touches what is compared with the step before: a touch begins, stays or ends. Each is listed twice, once from either side.
 
@@ -164,7 +185,10 @@ bit; a test compares two runs.
 | A box that is tilted out of the plane of a flat scene | is as wide as it looks from the front |
 | Corners of a Convex | 256. A round mesh with more loses those that count the least |
 | Thinnest Convex | 1 mm. What is flat has no hull; it is a Mesh or a Box |
-| Threads | one |
+| Widest terrain | 32,768 m, as it is and as its entity makes it. A wider one is not solid, and the log says so |
+| Heights of a terrain | are exact to a 65,000th of what lies between the lowest and the highest of a block |
+| Colliders in the body of a terrain | 31 others beside one of 4096 x 4096 cells. With more nothing of it is solid, and the log says so |
+| Threads | one; only the blocks of a terrain are made on several |
 
 **Scripts** find everything in the components, are told of touches and breaks by `OnTouch`, `OnTouchEnd` and `OnJointBreak`, and
 ask with `Physics.CastRay` and what stands beside it (`LUA_API.md`).
@@ -178,9 +202,11 @@ smoothly yet; that comes with the editor's viewport.
 stands on a slope, how fast a lift carries it. One test changes the tree at random for a while and compares with a world made
 afresh from the same scene. `UnitTests.PhysicsCommands` has the commands, and compares the drawn lines with where something is
 solid, and where a joint's lines end with where the thing gets to. `UnitTests.SolidMeshes` and `UnitTests.Joints` do the same for
-meshes and joints, each with a game that is played twice and compared to the last bit. `UnitTests.Automation` has an agent that
-builds a door, a chain, a bridge, a lift and a car through MCP and plays them. `RenderTests.Overlay` has five pictures of the lines:
-`Colliders.png`, `CollidersFlat.png`, `CollidersOfMeshes.png`, `Joints.png` and `JointsFlat.png`, which were looked at.
+meshes and joints, each with a game that is played twice and compared to the last bit. So does `UnitTests.TerrainPhysics`: it compares
+a terrain with where it is drawn, digs, raises and paints under what lies there, and lets small things fall fast.
+`UnitTests.Automation` has an agent that builds a door, a chain, a bridge, a lift and a car through MCP and plays them.
+`RenderTests.Overlay` has five pictures of the lines: `Colliders.png`, `CollidersFlat.png`, `CollidersOfMeshes.png`, `Joints.png` and
+`JointsFlat.png`, which were looked at.
 
 ## Speed
 
@@ -216,5 +242,7 @@ the processor at 65 to 90 %:
 
 The program from before there were meshes and joints and the one with them were run in turn, ten times each: scenes that have none
 take as long as they did.
+
+What terrains cost has not been measured yet: `What solid terrains cost` in `tests/Unit/TestTerrainPhysics.cpp` does it.
 
 All of it on one thread. A step has 16.7 ms, together with everything else that a game does.

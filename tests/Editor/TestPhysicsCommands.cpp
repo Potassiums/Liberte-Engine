@@ -152,6 +152,8 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A collider is fitted to meshes, also to those
 	CHECK_EQ(Fit(figure).Shape, ColliderShape::Capsule);
 	const std::string map = Make("Map", R"({"TileMap": {}})");
 	CHECK_EQ(Fit(map).Shape, ColliderShape::Tiles);
+	const std::string land = Make("Land", R"({"Terrain": {}})");
+	CHECK_EQ(Fit(land).Shape, ColliderShape::Terrain);
 
 	const std::string empty = Make("Empty", R"({"Transform": {}})");
 	const std::string both = With(R"({"Entities": [$1, $2], "Shape": "Sphere"})", {figure, empty});

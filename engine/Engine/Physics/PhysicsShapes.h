@@ -1,6 +1,7 @@
 #pragma once
 // Makes Jolt's shapes from our colliders.
 #include "Engine/Physics/JoltTypes.h"
+#include "Engine/Physics/SolidGround.h"
 #include "Engine/Physics/SolidShape.h"
 #include "Engine/Physics/SolidTiles.h"
 
@@ -27,7 +28,7 @@ struct ShapeOrder
 	std::string* Remark = nullptr; // Gets what is wrong with the meshes, although they are solid.
 };
 
-// Not of Tiles. The message says what is wrong with the entity: "its Collider ...".
+// Not of Tiles and of a Terrain. The message says what is wrong with the entity: "its Collider ...".
 Result<PlacedShape> MakeShape(const Collider& collider, const ShapeOrder& order);
 // How much a figure of this shape may be smaller than it, so that it can keep that distance from everything.
 float RoomAround(const SolidShape& solid);
@@ -53,6 +54,11 @@ private:
 	vec3 m_Scale{0.0f};
 };
 
+// Of the ground of a terrain, whose cells are `spacing` metres wide. It lies around the entity, as it is drawn.
+Result<PlacedShape> MakeGround(SolidGround& solids, const Ground& ground, float spacing, const ShapeOrder& order);
+
+// Whether Jolt can tell all their pieces apart once they are one.
+bool CanJoin(std::span<const PlacedShape> shapes);
 // Null if there are none.
 JPH::RefConst<JPH::Shape> Join(std::span<const PlacedShape> shapes);
 // The UserData of the collider that a place on a joined shape belongs to. What Jolt itself tells is that of the

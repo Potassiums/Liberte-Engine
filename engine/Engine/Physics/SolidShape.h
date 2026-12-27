@@ -22,7 +22,8 @@ inline bool IsSound(const vec3& value)
 
 struct SolidShape
 {
-	// Not Tiles. A Capsule that is too short for one is a Sphere here, and a Convex in a flat scene is a Polygon.
+	// Not Tiles or Terrain. A Capsule that is too short for one is a Sphere here, and a Convex in a flat scene is a
+	// Polygon.
 	ColliderShape Shape = ColliderShape::Box;
 	vec3 Position{0.0f};
 	quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};

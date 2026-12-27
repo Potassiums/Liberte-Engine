@@ -6,6 +6,7 @@
 #include "Engine/Physics/JointShape.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Physics/SolidShape.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,8 +89,8 @@ void Describe(EnumBuilder<FitShape>& type)
 {
 	type.Name("FitShape");
 	type.Value("Automatic", FitShape::Automatic,
-		"The shape of the Collider that is there already. Without one Tiles for a TileMap, a Capsule for a Character "
-		"and a Box for everything else");
+		"The shape of the Collider that is there already. Without one Tiles for a TileMap, Terrain for a Terrain, a "
+		"Capsule for a Character and a Box for everything else");
 	type.Value("Box", FitShape::Box).Value("Sphere", FitShape::Sphere).Value("Capsule", FitShape::Capsule);
 	type.Value("Polygon", FitShape::Polygon, "Around what is not empty in a sprite's picture, with up to 8 corners");
 	type.Value("Convex", FitShape::Convex,
@@ -371,8 +372,12 @@ ColliderShape ShapeFor(const World& world, Entity entity, const Collider* before
 		break;
 	}
 	const bool hasTiles = world.Has<TileMap>(entity);
-	if (before && (before->Shape != ColliderShape::Tiles || hasTiles))
+	const bool hasGround = world.Has<Terrain>(entity);
+	if (before && (before->Shape != ColliderShape::Tiles || hasTiles) &&
+		(before->Shape != ColliderShape::Terrain || hasGround))
 		return before->Shape;
+	if (hasGround)
+		return ColliderShape::Terrain;
 	return hasTiles ? ColliderShape::Tiles : world.Has<Character>(entity) ? ColliderShape::Capsule : ColliderShape::Box;
 }
 
@@ -401,7 +406,8 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 	const Collider* before = world.TryGet<Collider>(entity);
 	Collider collider = before ? *before : Collider();
 	collider.Shape = ShapeFor(world, entity, before, wanted);
-	if (collider.Shape == ColliderShape::Tiles || IsOfMeshes(collider.Shape))
+	if (collider.Shape == ColliderShape::Tiles || collider.Shape == ColliderShape::Terrain ||
+		IsOfMeshes(collider.Shape))
 		return collider; // They are as large as they are.
 	const Result<Extent> extent = ExtentOf(session, world, scene, entity, parts);
 	if (!extent)
@@ -438,6 +444,7 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 	case ColliderShape::Tiles:
 	case ColliderShape::Convex:
 	case ColliderShape::Mesh:
+	case ColliderShape::Terrain:
 		break;
 	}
 	RoundAll(collider);
