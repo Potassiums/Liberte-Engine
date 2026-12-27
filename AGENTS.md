@@ -23,14 +23,15 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
 ## Layout
 
 - `engine/`: static library. `Engine/Core` (results, log, files, JSON, ids, pictures), `Engine/Math`, `Engine/Reflect`
-  (described types and their values), `Engine/World` (entities, components, scene files, and prefabs: read `docs/PREFABS.md`),
-  `Engine/Input`, `Engine/Platform` (window), `Engine/Assets` (the database, glTF, materials, textures), `Engine/Animation`
-  (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read `docs/ATMOSPHERE.md`),
-  `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device, swapchain, and the renderer
-  with its `Shaders`: read `docs/RENDERER.md`; sprites and tile maps: read `docs/2D.md`), `Engine/Modelling` (meshes and lines
-  that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is solid, what moves and what holds together:
-  read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects that the graphics card moves: read
-  `docs/PARTICLES.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
+  (described types and their values), `Engine/World` (entities, components, scene files, and prefabs: read
+  `docs/PREFABS.md`), `Engine/Input`, `Engine/Platform` (window), `Engine/Assets` (the database, glTF, materials, textures),
+  `Engine/Animation` (skeletons, clips and what plays them: read `docs/ANIMATION.md`), `Engine/Sky` (the atmosphere: read
+  `docs/ATMOSPHERE.md`), `Engine/ShaderGraph` (materials made of nodes: read `docs/SHADERS.md`), `Engine/Render` (device,
+  swapchain, and the renderer with its `Shaders`: read `docs/RENDERER.md`; sprites and tile maps: read `docs/2D.md`),
+  `Engine/Modelling` (meshes and lines that are made in the editor: read `docs/MODELLING.md`), `Engine/Physics` (what is
+  solid, what moves and what holds together: read `docs/PHYSICS.md`; Jolt is used nowhere else), `Engine/Particles` (effects
+  that the graphics card moves: read `docs/PARTICLES.md`), `Engine/Terrain` (ground that can be shaped and painted: read
+  `docs/TERRAIN.md`), `Engine/Audio` (sounds, where they are, and what comes out: read `docs/AUDIO.md`; miniaudio is used
   nowhere else), `Engine/Interface` (what a player sees on the screen, fonts and text: read `docs/INTERFACE.md`),
   `Engine/Script` (what scripts in Lua do in a game: read `docs/LUA.md`; Lua and sol2 are used nowhere else), `Engine/Game`
   (projects, and the simulation that plays them), `Engine/Player` (what plays an exported game: read `docs/EXPORT.md`),
@@ -40,10 +41,10 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to
   clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Audio` (what is
   heard of the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and
-  what a drag makes of that), `Editor/Tiles` (brushes and strokes on a map of tiles), `Editor/Script` (what scripts can call, in
-  words), `Editor/Export` (makes a game's folder),
-  `Editor/Window` (all that the user sees: read `docs/WINDOW.md`), `Editor/Automation`, `Editor/PluginApi`, `Editor/Plugin`),
-  `editor`, the program, and `Resources`: the pictures and starters that lie beside it
+  what a drag makes of that), `Editor/Tiles` (brushes and strokes on a map of tiles), `Editor/Terrain` (writes the ground's
+  files, reads pictures of heights), `Editor/Script` (what scripts can call, in words), `Editor/Export` (makes a game's
+  folder), `Editor/Window` (all that the user sees: read `docs/WINDOW.md`), `Editor/Automation`, `Editor/PluginApi`,
+  `Editor/Plugin`), `editor`, the program, and `Resources`: the pictures and starters that lie beside it
 - `runtime/`: the program of an exported game: links `engine`, contains no editor code, and lies with all that goes along with a
   game in `Player` beside the editor
 - `tests/`: `Unit` and `Editor` (no graphics card), `Programs` (starts the real editor; Windows only), `Render` (needs a
@@ -71,11 +72,12 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   nothing to be reached by scripts, but that project has each of them too.
 - **A project setting**: a field of `ProjectSettings` (`Engine/Game/Project.h`). `Project.Set` and its schema follow; the row in the
   window does not (`docs/WINDOW.md`).
-- **Something in the editor's window** (an action, a panel, a page): `docs/WINDOW.md`. Every page begins empty and ready to be
-  worked on, without a button that has to be pressed first. **A tool of the Modelling Mode**:
-  `docs/MODELLING.md`. **A node of the Shader Editor**: `docs/SHADERS.md`. **One of an Animation Graph**: `docs/ANIMATION.md`.
-  **A tool of the Interface page**: a `Tool` and what it makes in `Interface.Create` (`docs/INTERFACE.md`).
-  **A module of a particle emitter**: `docs/PARTICLES.md`.
+- **Something in the editor's window** (an action, a panel, a page): `docs/WINDOW.md`. Every page begins empty and ready to
+  be worked on, without a button that has to be pressed first. **A tool of the Modelling Mode**: `docs/MODELLING.md`. **A
+  node of the Shader Editor**: `docs/SHADERS.md`. **One of an Animation Graph**: `docs/ANIMATION.md`. **A tool of the
+  Interface page**: a `Tool` and what it makes in `Interface.Create` (`docs/INTERFACE.md`). **A tool of the Terrain Mode**: a
+  `TerrainTool`, what it does in `Sculpt` (`Engine/Terrain/Brush.cpp`), and its row in `TerrainTools`. **A module of a
+  particle emitter**: `docs/PARTICLES.md`.
 - **Something that happens in a game**: a `System` in `MakeEngineSystems`. It gets the length of the step and never asks the clock.
 - **Something plugins can use**: a header in the list of `cmake/PluginApi.cmake`, or a function of an interface in
   `Engine/PluginApi` or `Editor/PluginApi`, and a use of it in `tests/Plugins/Example`. Raise the numbers in `PluginStamp.h`

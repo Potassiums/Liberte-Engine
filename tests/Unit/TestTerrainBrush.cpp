@@ -3,11 +3,14 @@
 #include "Engine/Terrain/Generate.h"
 #include "Engine/Terrain/HeightGrid.h"
 #include "Engine/World/Transform.h"
+#include "PhysicsFixture.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <functional>
 #include <numbers>
 #include <numeric>
 #include <random>
@@ -760,6 +763,25 @@ TEST_CASE("Strokes that make no sense change nothing")
 	// Never beyond what a ground can be, however hard one presses.
 	const Ground peak = Sculpt(ground, {.Way = good, .Amount = 1e30f});
 	CHECK_EQ(peak.Whole().Highest, Ground::Farthest);
+}
+
+TEST_CASE("What brushes cost" * doctest::skip())
+{
+	const PlacedGround flat = PlaceAs(Ground({32, 32}));
+	std::optional<PlacedGround> hills;
+	Measure("Hills on 4096 x 4096 cells", 3, [&] { hills = With(flat, Generate(flat, {})); });
+	Measure("a layer where they are steep", 3, [&] { FillLayer(*hills, 1, 1, {.SlopeFrom = 30}); });
+	Measure("all of it smooth", 3, [&] { SmoothAll(*hills, 20); });
+	for (const float radius : {10.0f, 100.0f, 500.0f})
+	{
+		const BrushWay way{.Points = {{-3, 0, 5}, {3, 0, 5}}, .Radius = radius, .IsSpray = true};
+		const auto measure = [&](const char* what, const std::function<void()>& run)
+		{ Measure(std::format("{}, a step of a brush of {} m", what, radius), 20, run); };
+		measure("Raise", [&] { Sculpt(*hills, {.Way = way}); });
+		measure("Smooth", [&] { Sculpt(*hills, {.Tool = TerrainTool::Smooth, .Way = way, .Amount = 0.2f}); });
+		measure("Noise", [&] { Sculpt(*hills, {.Tool = TerrainTool::Noise, .Way = way}); });
+		measure("Paint", [&] { Paint(*hills, {.Way = way, .Layer = 2, .Amount = 0.2f}); });
+	}
 }
 
 TEST_SUITE_END();

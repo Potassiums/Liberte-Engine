@@ -136,6 +136,15 @@ It draws 1920 x 1080 while the camera moves. On 23 December 2026, on a GeForce R
 
 60 pictures a second leave 16.7 ms for each. While other programs kept the processor busy, the last scene took 9 to 10 ms.
 
+Terrain with a sun, its shadows and four layers with textures and bumps, on 26 December 2026 (`--test-case="How long terrain takes"`):
+
+| Cells | Squares, triangles | A picture | 99 of 100 within | Processor | Card | The first picture |
+|---|---|---|---|---|---|---|
+| 512 x 512 | 51, 0.4 million | 2.0 ms | 3.5 ms | 0.2 ms | 1.9 ms | 40 ms |
+| 4096 x 4096 | 141, 0.8 million | 2.0 ms | 3.2 ms | 0.3 ms | 1.9 ms | 281 ms |
+
+The first picture takes the whole ground to the card. A stroke of 200 m makes one picture 1 to 4 ms longer.
+
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 
 ```

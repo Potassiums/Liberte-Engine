@@ -5,7 +5,8 @@ Windows.** Linux and macOS are postponed. Of milestone 4, the editor, the interf
 viewport, Outliner, Details, Lighting, Content Browser, log, history, playing in it, the Modelling Mode, the Shader Editor, the
 Animation page, the Interface page, the VFX page and the project's settings. Milestone 4A, 2D, is done.
 Milestone 5, gameplay, is done: physics, sound, scripts in Lua, prefabs, the interface inside a game, and 5A, particles.
-Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D.
+Milestones 6, exporting, and 7, the two games that prove it, are done on Windows, with a third game for 2D. Milestone 8,
+terrain, is done on Windows.
 
 ## What works
 
@@ -323,6 +324,22 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - 201 tests without a card, 110 of them about the page with a made-up mouse; 20 draw, and their new reference pictures were looked
   at before they were accepted. **The user has begun to use the page with a real mouse**; no real gamepad was tried.
 
+**Terrain** (`TERRAIN.md` says what it consists of, what its limits are and how fast it is; milestone 8)
+- Ground of up to 4096 x 4096 cells with four painted layers, each a colour or a material with its bumps. It is drawn finer
+  where the eye is near, without cracks and without jumps: a test follows all edges for hundreds of eyes. It throws shadows
+  and gets them, and is seen in the lines view, in outlines and in the small pictures of assets.
+- **The Terrain Mode** of the viewport (Shift+2): Raise, Lower, Smooth, Flatten, Noise, Ramp and Paint. The first stroke
+  makes the terrain. Whole landscapes come from a picture of heights (PNG, RAW) or from a number, and a layer goes by itself
+  where it is steep or low.
+- Everything the mouse does is a command with undo, so an agent makes a landscape as well. The terrain of the test project
+  was made that way.
+- It is solid with what is seen: figures walk, balls roll and fast things do not catch where two blocks meet. Each layer has
+  its own friction.
+- Scripts and plugins ask how high the ground is and what lies there, and dig, raise and paint it while the game runs. An
+  exported game takes the ground along.
+- 4096 x 4096 cells take 2.0 ms a picture of 1920 x 1080, a brush of 100 m 1 to 5 ms a step, and hills everywhere 0.8 s.
+- Not tried: shaping it by hand for hours. All strokes came from tests.
+
 **Exported games** (`EXPORT.md` says what goes along, how a game is tried without a window and what the limits are)
 - **File > Export Game...** or one command makes a folder with a program that is played without the editor: under the game's name and
   with its picture, all scenes and assets in one packed file, and the plugins without their editor parts.
@@ -363,6 +380,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   writing from right to left (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lamps, emitters that follow others, modules of the user's own (`PARTICLES.md`).
   The brief asks for none of them.
+- **Of terrain**: holes, layers that show each other's bumps where they meet, a projection from the sides for cliffs, plants that a
+  brush scatters, erosion, loading a world piece by piece (`TERRAIN.md`). The brief asks for none of them.
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
 - **Of exported games**: pictures in a form for graphics cards, which would take less memory and load faster; an installer; a
@@ -375,7 +394,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 ## Next
 
 1. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
-2. Terrain (8), light that is reflected (9), ray tracing (10), games over a network (11).
+2. Light that is reflected (9), ray tracing (10), games over a network (11).
 
 ## Questions for the user
 

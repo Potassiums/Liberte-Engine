@@ -73,6 +73,20 @@ errors with a message.
 | Layers | four, painted cell by cell |
 | Not there | holes and overhangs (put a mesh there), more than four layers, layers that show each other's bumps where they meet, plants |
 
+## How fast it is
+
+4096 x 4096 cells, a build for release, on 26 December 2026, on a Ryzen 7 7800X3D: `TestStarter UnitTests --test-case="What brushes cost"
+--no-skip`. How long it takes to draw is in `RENDERER.md`, and to stand on in `PHYSICS.md`.
+
+| | 10 m | 100 m | 500 m |
+|---|---|---|---|
+| Raise, a step of a brush with this radius | 0.1 ms | 1.2 ms | 3.6 ms |
+| Smooth | 0.5 ms | 2.1 ms | 9.5 ms |
+| Noise | 0.2 ms | 5.2 ms | 17 ms |
+| Paint | 0.04 ms | 1.4 ms | 4.7 ms |
+
+Hills everywhere take 0.84 s, a layer wherever it is steep 0.19 s, and smoothing all of it 0.12 s.
+
 ## Tests
 
 `Terrain`, `TerrainLevels`, `TerrainBrush`, `TerrainPhysics` and `TerrainScripts` in `tests/Unit`; `Grounds`, `TerrainCommands` and `TerrainMode` in

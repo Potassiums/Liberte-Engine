@@ -1105,3 +1105,44 @@ fill the card, and sending a large one there takes the window's time. A picture 
 large one: 256 of them are few enough, and each can go when it likes. Rejected: keeping them on the disk, where they would
 have to be watched for being old, for a second saved at the start; and making all other loading work beside the window as
 well, which would touch every part that uses an asset.
+
+## Terrain
+
+**220. A terrain's ground is never changed, only replaced** (`TERRAIN.md`). It is cut into blocks of 128 x 128 cells that are
+shared by pointer, and whoever digs gets another ground that shares all the others. So undo, the graphics card, physics, the
+file and a script in a game each find out by comparing pointers what is new to them, and none has to be told by the others or
+can be told wrongly. Rejected: one large picture of heights with a list of rectangles that were touched. It needs a copy for
+every step back, a lock for each thread that reads, and everyone who watches has to have heard each change.
+
+**221. The ground is an asset and not a part of the scene file.** One of 4096 x 4096 cells takes 54 MB when it is packed, which
+no text file should carry, and two scenes can stand on the same. What a script digs is not written into it: a game does not
+change its own files. The four layers belong to the component, so the same ground can be snow in one scene and grass in
+another.
+
+**222. Levels of detail are squares that are divided near the eye, and their corners slide**, instead of rings around the eye
+or a mesh that is thinned for each place. Between two levels every corner moves onto the coarser one before it is used, so
+there are neither cracks nor jumps and nothing has to be sewn together. The cost depends on the picture and not on the terrain.
+Rejected: making the triangles on the card with tessellation or mesh shaders, which not every card has that the engine runs on.
+
+**223. Four layers, painted cell by cell, and no more.** The brief asks for four. Their shares fit into one number of 32 bits,
+a pixel reads one texture for them, and no place can have more than its shares allow. A fifth would have to be paid for
+everywhere.
+
+**224. What is solid is what is drawn.** Jolt gets a field of heights for each block, cut along the same diagonal as the
+triangles that are seen near the eye. At the edges between two blocks a fast body would catch, since each block has its own
+edges for Jolt; such touches are left out when the ground goes on beside them (`PHYSICS.md`). Rejected: one field for the whole
+terrain, which would have to be made anew for each hole that is dug, and a mesh, which takes several times the memory and the
+time to make.
+
+**225. A stroke goes through the command layer in each picture**, as every other edit does, and is one step of the history. The
+file is written when it has been quiet for a second and before anything that reads it. Writing in each picture would hold up
+the brush on a large terrain; writing only when the scene is saved would let a game or an export start with old ground.
+
+**226. Terrain is shaped in a mode of the viewport**, like tiles (217), and the first stroke makes one, since every place to
+work begins empty and ready. The brush measures the pointer's place against the ground as it was when the stroke began: against
+the new one it would climb onto what it piles up. Raising goes by time and not by pictures, and by the brush's size, so that a
+large brush makes hills as quickly as a small one makes mounds.
+
+**227. Hills are made of our own noise, and it is the same on every computer.** It uses only additions, multiplications and
+square roots, no function that a library may round in its own way. So a seed that somebody writes down gives their landscape
+again anywhere.
