@@ -76,6 +76,7 @@ TEST_CASE("Names in the code are written as people read them")
 	CHECK(Ui::WordsOf("Island") == "Island");
 	CHECK(Ui::WordsOf("UVRect") == "UV Rect");
 	CHECK(Ui::WordsOf("GroundColor") == "Ground Colour");
+	CHECK(Ui::WordsOf("Layer12") == "Layer 12");
 	CHECK(Ui::WordsOf("") == "");
 }
 

@@ -116,7 +116,7 @@ private:
 
 	Workspace& m_Workspace;
 	TerrainToolId m_Tool = TerrainToolId::Raise;
-	int m_Layer = 0;
+	int m_Layer = 1;    // A new terrain is of the first one everywhere, so painting that would show nothing.
 	EntityId m_Terrain; // That was worked on last.
 	std::optional<Target> m_Pointed;
 	std::optional<Stroke> m_Stroke;

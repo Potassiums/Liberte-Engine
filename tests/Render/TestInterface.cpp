@@ -1315,6 +1315,34 @@ TEST_CASE("The Modelling Mode with a house in the making")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("The Terrain Mode with a landscape, its brush and one of its questions")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	const std::string land = stage.Run("Terrain.Create", R"({"Name": "Valley"})").Find("Entity")->AsString();
+	const auto change = [&](const char* command, const char* arguments)
+	{ stage.Run(command, std::format(R"({{"Entity": "{}", {}}})", land, arguments)); };
+	change("Terrain.Generate", R"("Seed": 4, "Height": 70, "Scale": 220)");
+	change("Terrain.FillLayer", R"("Layer": 2, "SlopeFrom": 32)");
+	change("Terrain.Paint",
+		R"("Layer": 3, "Radius": 5, "Points": [[-60, 0, 90], [-20, 0, 40], [30, 0, 10], [90, 0, -40]])");
+	stage.Run("Entity.Create", R"({"Name": "Sun", "Components": {
+		"Transform": {"Rotation": [-32, 50, 0]}, "DirectionalLight": {"ShadowDistance": 400}, "Atmosphere": {}}})");
+	stage.Editor->View().LookAt({-20, 95, 190}, {10, 25, 0});
+	stage.Run("Selection.Set", R"({"Entities": [")" + land + "\"]}");
+	stage.Press(ImGuiMod_Shift | ImGuiKey_2);
+	stage.Rest();
+	stage.Click("Terrain/##Paint");
+	stage.Editor->UserPreferences().Terrain.Size = 30;
+	const ImRect picture = stage.Item("Viewport/picture").Place;
+	stage.MoveTo({picture.Min.x + 0.45f * picture.GetWidth(), picture.Min.y + 0.6f * picture.GetHeight()});
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowTerrain", stage.Picture()) == "");
+	stage.Click("Terrain/Generate...");
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowTerrainQuestion", stage.Picture()) == "");
+}
+
 TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by hand")
 {
 	WindowStage stage;

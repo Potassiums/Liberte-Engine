@@ -157,8 +157,10 @@ std::string WordsOf(std::string_view name)
 		const auto isLarge = [&](size_t at) { return std::isupper(static_cast<unsigned char>(name[at])) != 0; };
 		const auto isSmall = [&](size_t at)
 		{ return at < name.size() && std::islower(static_cast<unsigned char>(name[at])); };
-		// Between "s" and "S" of CastsShadows, and before the "R" of UVRect.
-		if (i > 0 && isLarge(i) && (!isLarge(i - 1) || isSmall(i + 1)) && name[i - 1] != ' ')
+		const bool isNumber = name.find_first_not_of("0123456789", i) == std::string_view::npos;
+		// Between "s" and "S" of CastsShadows, before the "R" of UVRect, and before the number at the end of Layer2.
+		if (i > 0 && name[i - 1] != ' ' &&
+			((isLarge(i) && (!isLarge(i - 1) || isSmall(i + 1))) || (isNumber && isSmall(i - 1))))
 			words += ' ';
 		words += name[i];
 	}
