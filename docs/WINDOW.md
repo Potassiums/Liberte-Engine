@@ -17,7 +17,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `Actions` | Everything with a name, an icon and a key. Menus, buttons and the list of keys are made from it |
 | `ViewportPanel` | The scene: picture, camera, picking, gizmo (`GizmoLook`), pills (`ViewportBars`), navigation gizmo, compass, and a preview of what the selected camera sees. The preview's upper and right edge and the corner between them are dragged to give it any size and shape (`Overlays.CameraPreviewWidth` and `CameraPreviewShape`); with Shift the corner keeps the shape, and a double click restores the usual one, 16:9. The lines of cameras have the same shape (`ViewportOverlays::ShapeOfCameras`) |
 | `OutlinerPanel`, `DetailsPanel`, `LightingPanel` | The tree, the values of the selection, sun and sky |
-| `SimpleLighting` | What the Lighting panel shows at first: the few settings that matter most. Advanced shows every value. With ray-traced shadows, Size is another one of the light's values (`SunHandle`) |
+| `SimpleLighting` | What the Lighting panel shows at first: the few settings that matter most. Advanced shows every value. With ray-traced shadows, Size is a different value of the light (`SunHandle`) |
 | `BounceButtons` | Fitting and baking a box in which light bounces, in Lighting and in Details |
 | `InterfaceDetails` | What Details shows for an item on a game's screen, in place of most of its rows (`INTERFACE.md`) |
 | `SoundPlayer` | The row in Details for listening to a sound (`AUDIO.md`) |
@@ -28,7 +28,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `PrefabParts` | The row in Details that says which prefab something is an instance of, the list of what is different about it, and the menu Prefab (`PREFABS.md`) |
 | `ScriptRows` | The scripts of an entity in Details, with the values that can be set for each (`LUA.md`) |
 | `ParameterRows` | The parameters that an entity gives to the asset it plays: a row for each one of an Animator's graph (`ANIMATION.md`) or of a ParticleSource's effect (`PARTICLES.md`) |
-| `RagdollRows` | The parts of a character that falls: the list in Details, and the values of the selected one. `RagdollHandle` (`Editor/View`) is what the gizmo moves then (`RAGDOLLS.md`) |
+| `RagdollRows` | The parts of a ragdoll: the list in Details, and the values of the selected one. `RagdollHandle` (`Editor/View`) is what the gizmo moves then (`RAGDOLLS.md`) |
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
 | `CodeView` | A read-only view of a script's text, with colored words and marked errors, in the place where a material shows its values |
 | `SettingRows` | The look of `PropertyRows` for values that belong to no component: the settings of a tool |
@@ -221,9 +221,9 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   widgets, a use of it in `TestPluginPanels.cpp` and in the picture `PluginPanels`. It gets its place from `BeginCell` and
   its name from `Named`, and calls nothing of the plugin while something of Dear ImGui is open that only the next line would
   close.
-- **Something else that plugins show in the viewport**: a function of `ViewportView`, drawn by `ViewportParts`, a use of it in
-  `tests/Plugins/Example/Window.cpp`, a case in `TestPluginWindow.cpp` and the picture `PluginWindow`. Clicks and drags are decided
-  by where things were in the last picture (`ViewportParts::Use`), before the parts are asked for this one.
+- **Another kind of part that plugins can show in the viewport**: a function of `ViewportView`, drawn by `ViewportParts`, a use of it in
+  `tests/Plugins/Example/Window.cpp`, a case in `TestPluginWindow.cpp` and the picture `PluginWindow`. Clicks and drags use the
+  positions from the last frame (`ViewportParts::Use`), before the parts are drawn for this one.
 - **Something with nodes**: a panel that is a `NodeCanvas`. It says which nodes and wires there are (`Gather`), draws one node
   and does what the canvas asks for (`Join`, `Separate`, `Remove`, `Commit`). `GraphPanel` is the pattern.
 - **Something else on paper**: a panel that is a `Canvas`. What is there and where, what a drag of it does (`MoveBy`) and what
@@ -239,7 +239,7 @@ keeps the window awake, because nothing announces that a gamepad is touched.
   order. The shortcut, Alt and its number, follows from that.
 - **A change**: `workspace.Run("Some.Command", …)`. It tells the user what went wrong. A value that is dragged gets
   `workspace.DragKey()` as its `MergeKey`, so that the whole drag is one step. `workspace.EndDrag()` follows when the `Edit` that
-  the field returns says `IsDone` or `IsTakenBack`; a `ColorField` says it also when Esc closes its colours.
+  the field returns says `IsDone` or `IsTakenBack`; a `ColorField` also says it when Esc closes its color picker.
 
 ## Tests
 

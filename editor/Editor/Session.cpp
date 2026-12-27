@@ -171,9 +171,10 @@ Result<Json> Session::RunForPlugin(std::string_view command, const Json& argumen
 		return Error{std::format("{} was called during a step of the game, when no commands can be run", command)};
 	if (const Command* found = m_IsLooking ? m_Commands.Find(command) : nullptr;
 		found && found->Kind != CommandKind::Query)
-		return Error{std::format("{} cannot be run while the viewport, Details or a thumbnail is being drawn: only "
-								 "queries can. The Run of the view that a part receives waits until drawing is finished",
-			command)};
+		return Error{
+			std::format("{} cannot be run while the viewport, Details or a thumbnail is being drawn: only "
+						"queries can. The Run of the view that a part receives waits until drawing is finished",
+				command)};
 	m_PluginDepth++;
 	Result<Json> result = Run(command, arguments);
 	m_PluginDepth--;

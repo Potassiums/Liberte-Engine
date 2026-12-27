@@ -82,7 +82,7 @@ curl http://127.0.0.1:<port>/rpc -H "Authorization: Bearer <token>" \
 `Editor.Commands` lists all commands with their arguments. The editor answers only programs on this computer that know the
 token. `Editor.Quit` closes it.
 
-`editor --compile-shaders <folder>` compiles the shaders of a project, says what is wrong with them, and ends.
+`editor --compile-shaders <folder>` compiles the shaders of a project, lists their errors, and exits.
 
 ## Tests
 
@@ -101,12 +101,12 @@ token. `Editor.Quit` closes it.
 - [docs/RENDERER.md](docs/RENDERER.md): how it draws, what its limits are and how fast it is
 - [docs/ATMOSPHERE.md](docs/ATMOSPHERE.md): sun, moon and sky
 - [docs/GLOBAL_ILLUMINATION.md](docs/GLOBAL_ILLUMINATION.md): light that bounces
-- [docs/RAYTRACING.md](docs/RAYTRACING.md): soft shadows and mirror images by rays
+- [docs/RAYTRACING.md](docs/RAYTRACING.md): ray-traced soft shadows and reflections
 - [docs/ANIMATION.md](docs/ANIMATION.md): how characters move
 - [docs/LUA.md](docs/LUA.md): how scripts control a game, and [docs/LUA_API.md](docs/LUA_API.md): what they can call
 - [docs/PREFABS.md](docs/PREFABS.md): objects that are built once and placed many times
 - [docs/PHYSICS.md](docs/PHYSICS.md): colliders, moving bodies and joints
-- [docs/RAGDOLLS.md](docs/RAGDOLLS.md): characters that fall down as physical bodies
+- [docs/RAGDOLLS.md](docs/RAGDOLLS.md): characters that fall as physical bodies
 - [docs/PARTICLES.md](docs/PARTICLES.md): fire, smoke and sparks
 - [docs/AUDIO.md](docs/AUDIO.md): sounds and music
 - [docs/2D.md](docs/2D.md): 2D games

@@ -398,7 +398,7 @@ Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 	if (onlyCompiles)
 	{
 		if (arguments.size() != 2)
-			return Error{"--compile-shaders does nothing else, so no other option goes with it"};
+			return Error{"--compile-shaders cannot be combined with other options"};
 		options.Mode = ProgramMode::CompileShaders;
 		return options;
 	}

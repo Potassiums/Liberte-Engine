@@ -224,6 +224,7 @@ namespace
 // What other programs call it, where the name that files and scripts have would have to be explained.
 constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"AlignToVelocity", "Align to Velocity"},
+	{"Aside", "Side Swing"},
 	{"BlendsFrames", "Blend Frames"},
 	{"Body", "Rigid Body"},
 	{"BottomEdge", "Stretch Bottom"},
@@ -257,6 +258,7 @@ constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"ShownAt", "Preview Time"},
 	{"SortsByHeight", "Sort by Height"},
 	{"TopEdge", "Stretch Top"},
+	{"Towards", "Limit Center"},
 	{"Turn", "Rotation"},
 };
 

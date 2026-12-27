@@ -118,9 +118,10 @@ TEST_CASE_FIXTURE(FigureFixture, "What a character is made of when it falls can 
 
 	Run("Component.Set",
 		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale": [1, 2, 1]}})", {figure}));
+	CHECK_NE(FailureOf("Ragdoll.Read", With(R"({"Entity": $1})", {figure})).find("not the same along all axes"),
+		std::string::npos);
 	CHECK_NE(
-		FailureOf("Ragdoll.Read", With(R"({"Entity": $1})", {figure})).find("stretched one way"), std::string::npos);
-	CHECK_NE(FailureOf("Ragdoll.Read", With(R"({"Entity": $1})", {floor})).find("has no Animator"), std::string::npos);
+		FailureOf("Ragdoll.Read", With(R"({"Entity": $1})", {floor})).find("there is no Animator"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(RagdollFixture, "Only what is other than it was found is kept of a part, and can be undone")
@@ -243,7 +244,7 @@ TEST_CASE_FIXTURE(RagdollFixture, "What cannot be done with a part says why")
 	has(FailureOfSet("Head", "{}"), "Values has to be an object");
 	has(FailureOfSet("Hips", R"({"Swing": 10})"), "it is the first part");
 	has(FailureOfSet("Hips", R"({"IsPart": false})"), "has to be a part");
-	has(FailureOfSet("LeftIndex1", R"({"Radius": 0.01})"), "it goes along with \"LeftHand\"");
+	has(FailureOfSet("LeftIndex1", R"({"Radius": 0.01})"), "it moves with \"LeftHand\"");
 	has(FailureOf("Ragdoll.ResetPart", With(R"({"Entity": $1, "Joint": "Tail"})", {Figure})), "no joint \"Tail\"");
 	has(FailureOf("Ragdoll.ResetPart", With(R"({"Entity": $1, "Values": ["Radios"]})", {Figure})),
 		"Did you mean 'Radius'?");

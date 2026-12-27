@@ -26,9 +26,9 @@ compiled.
 not. In the file is a key made of the written HLSL and of the engine's own shader files. If it no longer matches, the
 file is stale and the editor makes it again. The folder can be deleted, and need not be kept under version control, unless
 somebody wants to play the project without having opened it in the editor. `editor --compile-shaders <folder>` writes the files
-of a whole project without opening it, and says what is wrong if one cannot be compiled. The build does that with the starters
-that lie beside the editor, so that a new project has nothing left to compile. Who builds the target `editor` alone has to
-build `starter_shaders` as well.
+of a whole project without opening it, and lists the errors if one cannot be compiled. The build does this for the starters
+beside the editor, so that nothing has to be compiled in a new project. If you only build the target `editor`, build
+`starter_shaders` as well.
 
 **While a shader is made**, or when it cannot be, the last one that worked is drawn, with the numbers it had. If there was
 none: the material's own values while it is made, magenta squares and one message in the log when it failed.
@@ -73,34 +73,33 @@ Graph has as well (`WINDOW.md`).
 
 ## The grid
 
-**Grid Texture** draws squares by calculation: lines around each, and thin lines that cut it into parts. All its measures are
-metres. The play area that a new project can begin with is covered with it, by one shader, `Materials/Grid.shader`, that all
-of its materials share: each brings its own colour and roughness through Material Values.
+**Grid Texture** draws a grid by calculation: lines around each square, and thin lines that subdivide it. All its sizes are in
+meters. It covers the play area that a new project can start with, by one shader, `Materials/Grid.shader`, that all of its
+materials share: each has its own color and roughness, which the shader reads through Material Values.
 
-- **Where it lies.** With nothing in `Vector` it lies on all sides of a thing at once. On each side it is laid flat: across
-  is level, and up goes up the slope, from where that begins at the height 0. So squares are squares on walls, ramps and
-  whatever stands askew, and begin at the foot of a ramp. No UVs are needed, and scaling a thing gives it more squares, not
-  larger ones. Lines go on around the edges of a block. Where walls meet at another angle only those at the same height do:
-  across, each wall counts for itself. Parents that are scaled unevenly change nothing about the squares, though they skew
-  the thing.
-- **What is round** has no such sides, so there it is the place as seen along the nearest axis. Squares get up to 1.4 times as
-  long where the surface leans away. Lines go on without a break over an upright pillar and a ball that is not stretched; on
-  other things they may have one where the nearest axis changes. A bend with a radius of more than a kilometre counts as
+- **Where the lines are.** Without a wire to `Vector`, they are on all sides of an object at once. On each side, one direction is
+  level and the other goes up the slope, starting at the height 0. So squares are squares on walls, ramps and rotated objects, and start at
+  the foot of a ramp. No UVs are needed, and scaling an object gives it more squares, not larger ones. Lines continue around the
+  edges of a block. Where walls meet at another angle, only the lines at the same height do; horizontally, each wall has
+  its own. Parents with an uneven scale do not change the squares, although they skew the object.
+- **Round objects** have no such sides, so the position is projected along the nearest axis there. Squares get up to 1.4 times as
+  long where the surface leans away. Lines continue without a break on an upright column and on a sphere that is not stretched; on
+  other objects there may be a break where the nearest axis changes. A bend with a radius of more than a kilometer counts as
   flat.
-- **`Follows: Thing`** counts from the thing's own origin along its own axes: what moves carries its lines along, and a block
-  that is turned keeps them along its edges. **`World`** counts from the world's: blocks beside each other share their lines
-  wherever they stand, and the lines stay while a thing moves through them.
-- A wire into `Vector` lays it somewhere else, for example along UVs (in metres then, if `Size` is to be metres).
-- **How wide a line is on the screen.** Each pixel gets the share of it that lines cover, worked out exactly for the box that
-  the pixel is on the surface, not looked up in one point. So a line that is thinner than a pixel becomes fainter and not
-  broken. Where a square is less than five pixels wide its lines begin to pass into what they are on average, and at two
-  there is nothing else, for both directions and for thick and thin lines by themselves: where one looks along the lines at a
-  flat angle, those across the view are gone long before those along it. Without that the pattern of the lines would beat
-  with that of the pixels. A wire into `Size` should bring one number for the whole thing: a size that changes from place to
-  place is not in that share.
-- **What rays see** is a picture of one metre (`GLOBAL_ILLUMINATION.md`), which lies along the mesh's UVs. Those do not say
-  where a grid on all sides has its lines, so rays see its average colour. With a wire into `Vector` they see the lines, if a
-  whole number of squares fits into a metre.
+- **Space: Object** (`"Follows": "Thing"` in a file) starts at the object's own origin and follows its axes: a moving object takes
+  its lines with it, and a rotated block keeps them along its edges. **World** starts at the origin of the world: blocks beside each
+  other share their lines wherever they are, and the lines stay in place while an object moves through them.
+- A wire to `Vector` places the grid differently, for example along UVs (these have to be in meters then, if `Size` should be).
+- **The width of a line on the screen.** Each pixel gets the share of it that is covered by lines, calculated exactly for the area
+  that the pixel covers on the surface, not looked up at one point. So a line that is thinner than a pixel becomes fainter
+  instead of broken. Where a square is less than five pixels wide, its lines start to fade into their average color, and
+  at two pixels only that is left. This happens separately for both directions and for thick and thin lines: when looking along the lines at
+  a flat angle, those across the view disappear long before those along it. Otherwise the pattern of the lines would interfere
+  with that of the pixels (moiré). A wire to `Size` should have the same value for the whole object: a size that varies across
+  the surface is not included in that calculation.
+- **What rays see** is an image of one square meter (`GLOBAL_ILLUMINATION.md`), which is placed along the mesh's UVs. These do not
+  tell where a grid on all sides has its lines, so rays see its average color. With a wire to `Vector` they see the lines, if a
+  whole number of squares fits into a meter.
 
 ## Commands
 
@@ -142,7 +141,7 @@ Materials without a shader cost what they did: they are drawn by the same code a
 `UnitTests`: `ShaderGraph` (what fits together, the HLSL, the kept files), `ShaderMaker` (every node through the compiler,
 errors at their nodes), `ShaderCommands`, `ShaderEditor` (the page by mouse and keys). `RenderTests`: `Shaders`, where nodes
 made from the materials of the showcase give the picture of the materials themselves, `ShaderChanges`, `Grid` (how wide its
-lines are near and far, against numbers worked out by hand), and four pictures of the page in `Workspaces`. `ExportedGame`
+lines are near and far, compared with numbers calculated by hand), and four pictures of the page in `Workspaces`. `ExportedGame`
 makes a play area, draws it before anything could be compiled, and exports it.
 
 ## Limits

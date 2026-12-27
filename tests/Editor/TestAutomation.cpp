@@ -509,7 +509,7 @@ TEST_CASE("The program's options")
 	CHECK_FALSE(failureOf({"--attach", "--mcp", "--sound"}).empty()); // The other one has decided that already.
 	CHECK(ReadOptions({"--compile-shaders", "A B"})->Mode == ProgramMode::CompileShaders);
 	CHECK_EQ(ReadOptions({"--compile-shaders", "A B"})->Project, "A B");
-	CHECK_EQ(failureOf({"--compile-shaders"}), "--compile-shaders needs a value after it");
+	CHECK_EQ(failureOf({"--compile-shaders"}), "--compile-shaders needs a value");
 	CHECK_FALSE(failureOf({"--compile-shaders", "A", "--mcp"}).empty());
 }
 

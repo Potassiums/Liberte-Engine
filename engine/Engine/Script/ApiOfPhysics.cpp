@@ -27,7 +27,7 @@ static void Describe(StructBuilder<ScriptHit>& type)
 	type.Field("Normal", &ScriptHit::Normal, {.Note = "The normal of the surface, toward the origin of the query"});
 	type.Field("Distance", &ScriptHit::Distance, {.Unit = "m"});
 	type.Field("Joint", &ScriptHit::Joint,
-		{.Note = "Of its skeleton, if a Ragdoll falls, or stands and has a HitLayer: "
+		{.Note = "The joint of its skeleton, if it is a Ragdoll that is falling, or that stands and has a HitLayer: "
 				 "\"Head\". Otherwise it is empty"});
 }
 

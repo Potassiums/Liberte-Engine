@@ -205,7 +205,7 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 					.High = 10,
 					.Step = 0.01,
 					.Unit = "\u00b0",
-					.Note = "How wide it is in the sky, and so how soft its shadows grow",
+					.Note = "Its width in the sky. The larger it is, the softer its shadows",
 					.Standard = 0.53});
 		else
 			Number("Size", "ShadowSoftness", light.ShadowSoftness,
@@ -213,7 +213,7 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 					.High = 1,
 					.Step = 0.005,
 					.Unit = "m",
-					.Note = "How soft the edges of its shadows are",
+					.Note = "The blur of the edges of its shadows",
 					.Standard = 0.03});
 		Color("Color", "Color", light.Color);
 	}

@@ -504,7 +504,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What a material brings along itself is set besi
 	Do("Shader.Add", R"("Nodes": [{"Id": 4, "Kind": "MaterialValues", "Position": [-900, 0]}],
 		"Wires": [[4, "Roughness", 1, "Roughness"], [4, "Color", 1, "BaseColor"]])");
 	Rest();
-	CHECK(Has("parameter Colour"));
+	CHECK(Has("parameter Color"));
 	CHECK(Has("parameter Roughness"));
 	CHECK_FALSE(Has("parameter Metallic"));
 	const ShaderGraph before = Graph();
@@ -526,7 +526,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What a material brings along itself is set besi
 
 	// Esc closes the colours, and with that the drag is over: what comes next is a step of its own.
 	const size_t earlier = Editor->GetHistory().Position();
-	Click("##parameter Colour");
+	Click("##parameter Color");
 	Rest();
 	const ImVec2 wheel = PlaceOf("hsv");
 	MoveTo(wheel);

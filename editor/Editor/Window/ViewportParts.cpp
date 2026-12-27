@@ -501,7 +501,7 @@ void ViewportParts::DrawMenuItems(Workspace& workspace)
 			problem.clear();
 			workspace.StayAwake();
 		}
-		Hint(hasFailed ? problem + "\nClick to try it again" : part.Note);
+		Hint(hasFailed ? problem + "\nClick to try again" : part.Note);
 	}
 }
 

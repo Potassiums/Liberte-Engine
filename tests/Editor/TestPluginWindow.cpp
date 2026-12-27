@@ -915,8 +915,9 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	CHECK_EQ(page({.Id = "Sea", .Label = "Sea", .Opens = "a/Wave"}), "");
 	CHECK(has(page({.Id = "Sea", .Label = "Other"}), "there is already a page 'a/Sea'"));
 	CHECK(has(page({.Id = "My sea", .Label = "Sea"}), "letters and digits"));
-	CHECK(has(page({.Id = "Paint", .Label = "Paint", .Opens = "Texture"}), "the engine's own 'Texture'"));
-	CHECK(has(page({.Id = "Paint", .Label = "Paint", .Opens = "Txture"}), "no kind of asset called 'Txture'"));
+	CHECK(has(page({.Id = "Paint", .Label = "Paint", .Opens = "Texture"}),
+		"cannot open 'Texture', which belongs to the engine"));
+	CHECK(has(page({.Id = "Paint", .Label = "Paint", .Opens = "Txture"}), "there is no asset kind 'Txture'"));
 
 	const auto panel = [&](std::string_view owner, std::string_view id, std::string_view on)
 	{ return messageOf(window.AddPanel(owner, {.Id = id, .Label = id, .Page = on}, {}, {})); };
@@ -944,12 +945,12 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	const auto picture = [&](std::string_view owner, std::string_view kind)
 	{ return messageOf(window.AddThumbnail(owner, kind, {})); };
 	CHECK_EQ(picture("a", "a/Wave"), "");
-	CHECK(has(picture("a", "a/Wave"), "made twice"));
+	CHECK(has(picture("a", "a/Wave"), "this plugin already makes the thumbnails of 'a/Wave'"));
 	CHECK_EQ(picture("b", "a/Wave"), ""); // As with pages.
-	CHECK(has(picture("b", "a/Wave"), "made twice"));
+	CHECK(has(picture("b", "a/Wave"), "this plugin already makes the thumbnails of 'a/Wave'"));
 	REQUIRE(window.ThumbnailFor("a/Wave"));
 	CHECK_EQ(window.ThumbnailFor("a/Wave")->Owner, "a");
-	CHECK(has(picture("a", "Texture"), "the engine makes"));
+	CHECK(has(picture("a", "Texture"), "the engine itself makes"));
 	CHECK_EQ(picture("a", "Sound"), "");
 	CHECK(window.ThumbnailFor("a/Wave"));
 	CHECK_FALSE(window.ThumbnailFor("Texture"));
@@ -958,15 +959,15 @@ TEST_CASE("What a plugin adds to the window is checked when it comes")
 	const AssetDatabase assets;
 	for (const AssetImporter& importer : assets.Importers())
 		CHECK(has(messageOf(window.AddPage("c", {.Id = "Any", .Label = "Any", .Opens = importer.Kind})),
-			"the engine's own '" + importer.Kind + "'"));
+			"cannot open '" + importer.Kind + "', which belongs to the engine"));
 
 	CHECK_EQ(messageOf(window.AddIcon("a", "a/Buoy", ViewIcon::Drop)), "");
-	CHECK(has(messageOf(window.AddIcon("a", "Transform", ViewIcon::Drop)), "'Transform' cannot get an icon"));
-	CHECK(has(messageOf(window.AddIcon("a", "a/My buoy", ViewIcon::Drop)), "cannot get an icon"));
-	CHECK(has(messageOf(window.AddIcon("a", "/Buoy", ViewIcon::Drop)), "cannot get an icon"));
-	CHECK(has(messageOf(window.AddIcon("a", "a/Buoy", ViewIcon::Curve)), "twice"));
+	CHECK(has(messageOf(window.AddIcon("a", "Transform", ViewIcon::Drop)), "'Transform' cannot have an icon"));
+	CHECK(has(messageOf(window.AddIcon("a", "a/My buoy", ViewIcon::Drop)), "cannot have an icon"));
+	CHECK(has(messageOf(window.AddIcon("a", "/Buoy", ViewIcon::Drop)), "cannot have an icon"));
+	CHECK(has(messageOf(window.AddIcon("a", "a/Buoy", ViewIcon::Curve)), "already gives an icon to 'a/Buoy'"));
 	CHECK_EQ(messageOf(window.AddIcon("b", "a/Buoy", ViewIcon::Curve)), "");
-	CHECK(has(messageOf(window.AddIcon("b", "a/Buoy", ViewIcon::Curve)), "twice"));
+	CHECK(has(messageOf(window.AddIcon("b", "a/Buoy", ViewIcon::Curve)), "already gives an icon to 'a/Buoy'"));
 	CHECK(window.IconFor("a/Buoy") == ViewIcon::Drop);
 
 	window.RemoveOwner("a");

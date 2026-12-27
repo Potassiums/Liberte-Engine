@@ -34,7 +34,7 @@ void Describe(StructBuilder<ViewportOverlays>& type)
 			.Max = ViewportOverlays::LongestCameraPreview});
 	type.Field("FrameTime", &ViewportOverlays::FrameTime);
 	type.Field("HiddenParts", &ViewportOverlays::HiddenParts,
-		{.Note = "Viewport parts of plugins that are switched off, each as <plugin>/<Part>. Plugin.Read lists them as "
+		{.Note = "The viewport parts of plugins that are hidden, each as <plugin>/<Part>. Plugin.Read lists them as "
 				 "ViewportParts"});
 }
 

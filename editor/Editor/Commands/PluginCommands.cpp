@@ -262,7 +262,8 @@ void AddPluginCommands(CommandRegistry& commands, Session& session)
 		{"Plugin.Read", "Read plugin",
 			"Returns what an active plugin provides: its Commands and Components, its functions ForScripts, its "
 			"Transports and LobbyServices, and its settings ForProject and ForUser with their valid values. Its Pages, "
-			"Panels, ViewportParts and DetailsParts are what people see of it in the window, and Thumbnails are the types "
+			"Panels, ViewportParts and DetailsParts are what people see of it in the window, and Thumbnails are the "
+			"types "
 			"of assets that it draws thumbnails for. Its Commands can do everything that these can."},
 		[&](const PluginArguments& arguments) { return ReadPlugin(session, arguments); });
 	commands.AddEdit<SettingsArguments>(

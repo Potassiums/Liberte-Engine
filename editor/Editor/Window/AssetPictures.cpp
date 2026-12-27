@@ -459,7 +459,7 @@ AssetPictures::Outcome AssetPictures::Paint(
 	}
 	if (const Result<void> fits = CheckPicture(asset.Name, picture, 4 * AssetShelf::PictureSide); !fits)
 	{
-		Log::Warning("Plugin", "The thumbnail that {} made cannot be used: {}", painter.Owner, fits.GetError().Message);
+		Log::Warning("Plugin", "The thumbnail from {} cannot be used: {}", painter.Owner, fits.GetError().Message);
 		return Outcome::Drawn;
 	}
 	const vec2 size(picture.Width, picture.Height);

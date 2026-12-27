@@ -136,7 +136,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   editor, commands and queries, which are also automation methods and MCP tools.
 - It can have panels in the editor's window, made of the window's own parts. They dock like all others, keep
   their place, and run commands like everything else. One that throws shows the error in its place, and the rest keeps working.
-- It can also have pages of its own in the bottom bar, which open its types of assets; lines, icons, texts and draggable handles
+- A plugin can also have pages of its own in the bottom bar, which open its types of assets; lines, icons, texts and draggable handles
   in the viewport; rows in Details; and thumbnails and icons for its components and assets. The example plugin uses all of
   them. **Nobody has used them with a real mouse yet.**
 - Plugins are loaded and unloaded with the project, and can be rebuilt and reloaded while it is open. Nothing is lost without
@@ -261,9 +261,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - On this machine the same game gives the same result to the last bit.
 - Tried through MCP with the real editor: a small level with slopes, crates, a ball and a figure, from the pictures to the played
   game. Two new reference pictures were looked at before they were accepted.
-- Characters fall down as ragdolls: the engine finds their parts and how far they bend, scripts push them, and a hit says which
-  joint it met, even while they stand (`RAGDOLLS.md`). A part that was not found well can be corrected in Details or with the
-  gizmo, on both sides of the body at once.
+- Characters fall down as ragdolls: the engine finds their parts and how far they bend, scripts push them, and a hit tells which
+  joint it struck, even while they stand (`RAGDOLLS.md`). A part that was not found well can be corrected in Details or with the
+  gizmo, optionally on both sides of the body at once.
 - 1000 bodies in a heap take 3.3 ms a step, 1.9 in a flat scene; 10,000 bodies at rest take 0.9 ms.
 - An invalid value that a game calculates, like a speed divided by zero, is put back to what it was, and the log says so.
 
@@ -381,18 +381,18 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Not tried: shaping it by hand for hours. All strokes came from tests.
 
 **Ray tracing** (`RAYTRACING.md` says how it works, what its limits are and how fast it is; milestone 10)
-- Two settings of a project: shadows by rays, which are sharp where a thing stands on the ground and grow softer the farther they fall,
-  and mirror images of what is really there, also of what stands behind the camera. Lights say how large they are.
-- Characters are in both as they stand now, and so are terrain, what is cut out, materials made of nodes and particles that are bodies.
-- They are the same in the viewport, in a camera's preview, in a played and in an exported game. A script switches them
-  while the game runs.
-- Soft shadows agree with a path tracer that shares no code with them, and a flat mirror with what an eye behind it would see. A
-  picture is right at once and never drags behind.
-- Without them, and on a card that traces no rays, every scene is drawn as before, to the pixel.
-- At 1920 x 1080 on a GeForce RTX 5070 shadows take about 1 ms on the card and mirror images 2 to 4 ms, by how much of the picture mirrors. The
-  feature project has both on and takes 4.0 ms for each step and picture, 99 of 100 within 4.7 ms.
+- Two settings of a project: ray-traced shadows, which are sharp where an object touches the ground and get softer the farther they fall,
+  and reflections of what is really there, including what is behind the camera. Lights have a size.
+- Both include characters in their present pose, terrain, cut out materials, materials made of nodes and particles that are meshes.
+- They look the same in the viewport, in a camera's preview, in a running game and in an exported one. A script can switch them
+  while the game is running.
+- Soft shadows agree with a path tracer that shares no code with them, and a flat mirror with what a camera behind it would see. An
+  image is right at once, and nothing leaves a trail.
+- Without them, and on a card without ray tracing, every scene is drawn as before, to the pixel.
+- At 1920 x 1080 on a GeForce RTX 5070, shadows take about 1 ms on the card and reflections 2 to 4 ms, depending on how much of the image is
+  reflective. The feature project has both on and takes 4.0 ms for each step and frame, 99 of 100 within 4.7 ms.
 - `RenderTests.RayTracing` passes on the Radeon in the processor as well.
-- Not tried: a card that really cannot trace rays (the GeForce was told to do without), and one whose memory is full. **Nobody has used the
+- Not tested: a card that really does not support ray tracing (it was only switched off on the GeForce), and one whose memory is full. **Nobody has used the
   page Graphics of the Project Settings with a real mouse yet.**
 
 **Exported games** (`EXPORT.md` says what goes along, how a game is tried without a window and what the limits are)
@@ -462,8 +462,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   The brief asks for none of them.
 - **Of terrain**: holes, layers that blend by their height, a projection from the sides for cliffs, plants that a
   brush scatters, erosion, loading a world piece by piece (`TERRAIN.md`). The brief asks for none of them.
-- **Of ray tracing**: glass, sprites, tile maps and particles that are pictures in mirror images, and materials made of nodes as they really look
-  there: rays know one picture of each, so a grid that a graph draws all around is only its average colour in a mirror (`RAYTRACING.md`, "Limits").
+- **Of ray tracing**: glass, sprites, tile maps and particles that are images in reflections, and the real look of materials made of nodes
+  there: rays only have one image of each, so a grid on all sides of an object is only its average color in a mirror (`RAYTRACING.md`, "Limits").
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
 - **Of exported games**: textures in a compressed format for graphics cards, which would take less memory and load faster; an

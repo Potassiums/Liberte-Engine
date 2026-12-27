@@ -75,9 +75,9 @@ void Describe(StructBuilder<DirectionalLight>& type)
 			.Min = 1,
 			.Max = 10000});
 	type.Field("Size", &DirectionalLight::Size,
-		{.Note =
-				"How wide it is in the sky. The wider, the softer are shadows that are traced by rays (project setting "
-				"Graphics)",
+		{.Note = "Its width in the sky. The larger it is, the softer are shadows that are traced by rays (project "
+				 "setting "
+				 "Graphics)",
 			.Unit = "degrees",
 			.Min = 0,
 			.Max = 90});

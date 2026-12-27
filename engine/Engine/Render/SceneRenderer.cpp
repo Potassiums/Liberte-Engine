@@ -1169,7 +1169,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 					std::ranges::any_of(rayShadows, [](uint32_t number) { return number > 4; })))
 	{
 		Log::Error(
-			"Render", "The graphics card has no memory left for ray tracing in a picture of {} x {}", size.x, size.y);
+			"Render", "The graphics card does not have enough memory for ray tracing at {} x {}", size.x, size.y);
 		buffers.Rays = nullptr;
 		buffers.TooMuchForRays = view.Graphics;
 		rays = nullptr;

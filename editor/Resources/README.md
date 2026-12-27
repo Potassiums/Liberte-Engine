@@ -1,7 +1,7 @@
 # Files next to the editor
 
-The build copies this folder to `Resources` next to the program, removes there what no longer exists here, and has the editor
-compile the shaders of the starters into their `.Shaders`.
+The build copies this folder to `Resources` next to the program, deletes files there that no longer exist here, and has the editor
+compile the shaders of the starters into their `.Shaders` folders.
 
 - `Start`: the images of the splash screen and the projects menu. **The artwork and the logo belong to Liberté Engine.**
   Everybody may look at them here. Using them elsewhere needs the owner's permission.
@@ -11,4 +11,4 @@ compile the shaders of the starters into their `.Shaders`.
   - `Logo.png`: its lettering is dark and needs a light background
   - `PlayArea.jpg`: rendered by the engine
 - `Starters/PlayArea`: what a new 3D project starts with. `PlayArea.glb` is made by `tools/MakePlayArea.py`, `Mannequin.glb` by
-  `tools/MakeMannequin.py`. The materials and `Grid.shader`, which draws the lines on them, were made in the editor
+  `tools/MakeMannequin.py`. The materials and `Grid.shader`, which draws their lines, were made in the editor

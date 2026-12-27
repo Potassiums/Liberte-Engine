@@ -149,10 +149,10 @@ void Describe(StructBuilder<Character>& type)
 
 void Describe(StructBuilder<RagdollChange>& type)
 {
-	type.Name("RagdollChange").Note("Ragdoll.SetPart writes them");
-	type.Field("Joint", &RagdollChange::Joint, {.Note = "Of its skeleton", .IsRequired = true});
+	type.Name("RagdollChange").Note("A changed part of a Ragdoll. Ragdoll.SetPart writes these");
+	type.Field("Joint", &RagdollChange::Joint, {.Note = "A joint of its skeleton", .IsRequired = true});
 	type.Field("Values", &RagdollChange::Values,
-		{.Note = "What of the part is not as it was found, by the names that Ragdoll.Read has for it: "
+		{.Note = "The values of the part that differ from what was found, by their names in Ragdoll.Read: "
 				 "{\"Radius\": 0.06}"});
 	type.Check(
 		[](const RagdollChange& change) -> Result<void>
@@ -167,35 +167,35 @@ void Describe(StructBuilder<RagdollChange>& type)
 void Describe(StructBuilder<Ragdoll>& type)
 {
 	type.Name("Ragdoll").Note(
-		"Lets a character fall down as a body does. It goes beside the Animator: once it IsOn, physics moves the "
-		"joints "
-		"of the skeleton, from the pose and as fast as they moved before. It finds the parts of the body and how far "
-		"they bend by itself, and Ragdoll.Read tells them. The entity stays where it is, and the nearest Character or "
-		"Body on it or above it stands still meanwhile and is not solid");
-	type.Field("IsOn", &Ragdoll::IsOn, {.Note = "It falls. Off: the Animator moves it"});
+		"Lets a character fall down as a physical body. It belongs on the same entity as the Animator: while it IsOn, "
+		"physics moves the joints of the skeleton, starting from their present pose and velocity. It finds the parts "
+		"of the body and how far they bend by itself, and Ragdoll.Read returns them. The entity stays where it is. "
+		"Meanwhile the nearest Character or Body, on it or on a parent, does not move and is not solid");
+	type.Field("IsOn", &Ragdoll::IsOn, {.Note = "On: it falls. Off: the Animator moves it"});
 	type.Field("Mass", &Ragdoll::Mass,
-		{.Note = "Of the whole, shared out by the size of its parts. Counts when it begins to fall",
+		{.Note = "The total mass, divided among its parts by their size. It is used when it starts to fall",
 			.Unit = "kg",
 			.Min = 0.01,
 			.Max = 1e6});
 	type.Field("Friction", &Ragdoll::Friction,
-		{.Note = "0 is as slippery as ice. The two that touch count together", .Min = 0, .Max = 10});
+		{.Note = "0 is as slippery as ice. The values of the two objects that touch are combined",
+			.Min = 0,
+			.Max = 10});
 	type.Field("Damping", &Ragdoll::Damping,
-		{.Note = "What slows its parts down everywhere, like air. 0: nothing", .Min = 0, .Max = 100});
+		{.Note = "Slows its parts down everywhere, like air. 0: not at all", .Min = 0, .Max = 100});
 	type.Field("Stiffness", &Ragdoll::Stiffness,
-		{.Note = "How hard its joints are to bend. 0: limp as a rag. 1: they can just hold what hangs on them",
+		{.Note = "How hard its joints are to bend. 0: limp. 1: they can just hold the weight of what is attached to "
+				 "them",
 			.Min = 0,
 			.Max = 100});
 	type.Field("Layer", &Ragdoll::Layer,
-		{.Note = "One of the project's CollisionLayers, for all its parts. Empty: it meets everything"});
+		{.Note = "One of the project's CollisionLayers, for all its parts. Empty: it collides with everything"});
 	type.Field("HitLayer", &Ragdoll::HitLayer,
-		{.Note = "One of the project's CollisionLayers, in which rays and shapes meet its parts also while it stands, "
-				 "where "
-				 "the Animator has them. So a shot knows whether it met the head. They stop nobody, and what is held "
-				 "in a "
-				 "hand is none of them. Empty: only its Collider is met"});
+		{.Note = "One of the project's CollisionLayers, in which rays and shapes hit its parts even while it stands, "
+				 "where the Animator has them. So a shot knows whether it hit the head. They block nothing, and an "
+				 "object held in a hand is not part of them. Empty: only its Collider is hit"});
 	type.Field("Parts", &Ragdoll::Parts,
-		{.Note = "Those that are to be other than they were found. Counts from the next fall or shot on",
+		{.Note = "The parts that differ from what was found. Changes take effect with the next fall or shot",
 			.KeyedBy = "Joint",
 			.IsSet = true});
 }

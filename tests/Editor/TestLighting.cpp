@@ -322,7 +322,7 @@ TEST_CASE_FIXTURE(LightFixture, "Whoever turns the sun's icon turns the sun")
 	CHECK(The<Transform>().Position == place.Position);
 	CHECK(The<Transform>().Rotation == place.Rotation);
 	CHECK(Steps() == steps + 1);
-	CHECK(Editor->GetHistory().Steps().back().Label == "Turn the sun");
+	CHECK(Editor->GetHistory().Steps().back().Label == "Rotate the sun");
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	CHECK(HeavensOf(The<Atmosphere>()).ToSun == before);
 }

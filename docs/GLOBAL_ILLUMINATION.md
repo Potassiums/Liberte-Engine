@@ -10,7 +10,7 @@ is no box, everything looks exactly as it would without any. `DECISIONS.md`, 250
 | | Where | |
 |---|---|---|
 | `GlobalIllumination` | `Render/GlobalIllumination.h` | The component |
-| `RayScene` | `Render/RayScene.h`, `Rays.hlsli`, `RayTypes.hlsli` | The scene as rays meet it. Knows nothing of light or probes; shadows and mirror images use it too (`RAYTRACING.md`) |
+| `RayScene` | `Render/RayScene.h`, `Rays.hlsli`, `RayTypes.hlsli` | The scene as rays meet it. Knows nothing of light or probes; ray-traced shadows and reflections use it too (`RAYTRACING.md`) |
 | `AddThings` | `Render/SceneRays.h` | Puts the meshes of a `RenderScene` into it |
 | `TerrainRays`, `GroundCut` | `Render/TerrainRays.h`, `Terrain/GroundMesh.h` | The same for its terrains |
 | `MaterialPictures` | `Render/MaterialPictures.h`, `NodePicture.hlsl` | What materials made of nodes look like, for rays |

@@ -170,7 +170,7 @@ void AskLight(inout uint4 known, uint number, SeenPoint seen, float3 from, uint2
 	Beam beam;
 	if (!GetBeam(number, from, seen.Normal, beam) || (!isFirst && !(mixed >> which & 1)))
 		return;
-	const float pixels = PixelsPerMetre(seen.Distance);
+	const float pixels = PixelsPerMeter(seen.Distance);
 	Shadow shadow = (Shadow)0;
 	SendRays(shadow, beam, from, pixel, pixels, 0, isFirst ? FirstRays : FirstRays + MoreRays);
 	SetHalf(known, which, Pack(shadow));

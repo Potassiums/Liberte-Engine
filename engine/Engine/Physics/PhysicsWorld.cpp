@@ -1467,7 +1467,8 @@ void PhysicsWorld::Bodies::TakeIn(Thing& thing, const Limb& limb)
 	const std::optional<uint64_t> layer = m_Layers.Find(limb.Solid.Layer);
 	if (!layer)
 		Say(limb.At,
-			std::format("the project has no CollisionLayer named \"{}\", so it meets everything", limb.Solid.Layer));
+			std::format("the project has no CollisionLayer with the name \"{}\", so it collides with everything",
+				limb.Solid.Layer));
 	thing.At = limb.Owner;
 	part.At = limb.At;
 	part.Joint = limb.Joint;
@@ -1514,7 +1515,7 @@ JPH::Body* PhysicsWorld::Bodies::AddLimb(const Limb& limb)
 	thing->Solid = Interface().CreateBody(settings);
 	if (!thing->Solid)
 	{
-		Say(Entity::None, std::format("there are more than {} bodies. The others do nothing", s_MostBodies));
+		Say(Entity::None, std::format("there are more than {} bodies. The others have no effect", s_MostBodies));
 		return nullptr;
 	}
 	Interface().AddBody(thing->Solid->GetID(), JPH::EActivation::Activate);

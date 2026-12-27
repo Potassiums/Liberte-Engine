@@ -177,7 +177,7 @@ Json DescribeSocket(const ShaderSocket& socket, bool isInput)
 	else if (socket.Otherwise == ShaderSocket::Source::Surface)
 		out.Set("WithoutWire", "The mesh's normal");
 	else if (socket.Otherwise == ShaderSocket::Source::Sides)
-		out.Set("WithoutWire", "Metres along every side of the thing, or of the world, as Follows says");
+		out.Set("WithoutWire", "Meters along every side of the object or of the world, depending on Follows");
 	if (socket.HasLimits())
 	{
 		out.Set("Min", socket.Min);

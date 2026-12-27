@@ -243,14 +243,16 @@ void AddComponentApi(ApiBuilder& api)
 
 	api.Component("Ragdoll");
 	api.Function("Push", {"impulse"},
-		"Throws the whole body, by impulse / Mass. In kg m/s, with the next step of the physics, and only while it "
-		"IsOn.",
+		"Applies an impulse, in kg m/s, to the whole body: changes its velocity by impulse / Mass. Takes effect in the "
+		"next physics step, and only while it IsOn.",
 		[](PartOf<Ragdoll> self, const vec3& impulse) { self->Push(impulse); });
 	api.Function("PushAt", {"impulse", "place"},
-		"The same where something hits it, so that the part there is thrown the most: the Position of a shot's Hit.",
+		"Applies an impulse at a position in the world, such as the Position of a shot's Hit. The part there is pushed "
+		"the most.",
 		[](PartOf<Ragdoll> self, const vec3& impulse, const vec3& place) { self->PushAt(impulse, place); });
 	api.Function("PlaceOf", {"joint"},
-		"Where a joint of its skeleton is in the world, also while it does not fall: for a camera that follows it.",
+		"The position of a joint of its skeleton in the world, even while it does not fall: for a camera that follows "
+		"it.",
 		[](ScriptCall& call, PartOf<Ragdoll> self, const std::string& joint)
 		{
 			const World& world = call.Game().Content();
@@ -259,7 +261,7 @@ void AddComponentApi(ApiBuilder& api)
 									  ? call.Game().Assets().Load<Skeleton>(animator->Skeleton)
 									  : Result<std::shared_ptr<const Skeleton>>(nullptr);
 			if (!skeleton || !*skeleton)
-				FailScript("it has no Animator beside it with a Skeleton that can be read");
+				FailScript("there is no Animator with a readable Skeleton on the same entity");
 			const int number = (*skeleton)->Find(joint);
 			if (number < 0)
 			{
@@ -270,7 +272,7 @@ void AddComponentApi(ApiBuilder& api)
 			}
 			return vec3(call.Game().Poses().PlaceInWorld(world, self.At, **skeleton, number)[3]);
 		});
-	api.Field("IsAsleep", "It lies still, and costs nothing until something touches it.",
+	api.Field("IsAsleep", "Whether it has come to rest. It then costs nothing until something touches it.",
 		[](PartOf<Ragdoll> self) { return self->IsAsleep; });
 
 	api.Component("Character");
