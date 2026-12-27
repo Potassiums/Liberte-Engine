@@ -1365,6 +1365,14 @@ the same rule.
 read for that, by the same rules as for all others. One is painted at a time between two pictures of the window, as for prefabs.
 Kinds that the engine draws are refused, so a plugin cannot change how a texture looks in somebody's project.
 
+**324. A provider says which assets are parts of another one.** The engine does not guess it from their paths: a level in a folder
+"Harbor" next to a prefab "Harbor" is not a part of it. Parts are listed with the asset and have their own ids, made from their
+keys like all others. So an asset can become a part, or stop being one, and references to it stay valid.
+
+**325. A provider says how large an asset is**, because only the provider knows what has to be read for it. The limits are the same
+as for files: a prefab that needs more than 2 MB, or anything over 128 MB, keeps its icon. Without this, opening a folder with
+ten levels would load all ten of them for their thumbnails.
+
 ## Ragdolls
 
 How they work is in `RAGDOLLS.md`.

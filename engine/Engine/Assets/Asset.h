@@ -8,6 +8,7 @@
 #include "Engine/Core/Id.h"
 #include "Engine/Core/Result.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -114,6 +115,12 @@ struct ProvidedAsset
 	std::string Key;  // What the provider calls it. It must stay the same, because the asset's id is made from it.
 	std::string Kind; // "Mesh"
 	std::string Path; // Where lists show it: "Models/Soldier". What follows the last slash is its name.
+	// What it is made of, as the meshes and materials of a glTF file are: lists show them inside of it. Of these Path
+	// is only a name, once for each kind, and they have no parts themselves.
+	std::vector<ProvidedAsset> Parts = {};
+	// About how much has to be read for it and all that it needs, in bytes, if that is a lot: a whole level. The editor
+	// does not read what is large only to show a small picture of it.
+	uintmax_t Size = 0;
 };
 
 // Assets that lie outside of the project, in another program's files or an archive, say, and are not copied into it.

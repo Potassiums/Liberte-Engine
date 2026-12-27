@@ -424,9 +424,9 @@ Result<void> EditContext::ChangeAsset(
 	if (!type && isMadeHere)
 		return Error{std::format("the {} '{}' {}. Asset.Create makes one that can be changed, also as a copy of it",
 			entry->Kind, entry->Name,
-			entry->Whole               ? "is a part of " + entry->Path + " and changes with that file only"
-			: !entry->Provider.empty() ? "comes from " + entry->Provider + ", outside of the project"
-									   : "belongs to the engine")};
+			!entry->Provider.empty() ? "comes from " + entry->Provider + ", outside of the project"
+			: entry->Whole           ? "is a part of " + entry->Path + " and changes with that file only"
+									 : "belongs to the engine")};
 	if (!type && !entry->Provider.empty())
 		return Error{std::format(
 			"'{}' comes from {}, outside of the project, and nothing can be set of it", entry->Name, entry->Provider)};

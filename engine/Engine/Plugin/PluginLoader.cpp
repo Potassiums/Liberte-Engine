@@ -118,11 +118,21 @@ public:
 			m_From.Guard->Get<std::vector<ProvidedAsset>>(m_From.Part, [&] { return m_Provider->List(); });
 		if (all)
 			for (const ProvidedAsset& asset : *all)
+			{
 				if (asset.Key.empty() || asset.Path.empty() || asset.Path.ends_with('/') ||
 					!IsKind(asset.Kind, m_Plugin))
 					return Error{std::format("'{}' of the kind '{}' at '{}': an asset needs a key, a path that ends in "
 											 "its name, and a kind that is one of the engine's or begins with '{}/'",
 						asset.Key, asset.Kind, asset.Path, m_Plugin)};
+				for (const ProvidedAsset& part : asset.Parts)
+					if (part.Key.empty() || part.Path.empty() || part.Path.find('/') != std::string::npos ||
+						!IsKind(part.Kind, m_Plugin) || !part.Parts.empty())
+						return Error{
+							std::format("'{}' of the kind '{}', a part of '{}' called '{}': a part needs a key, "
+										"a name without slashes, and a kind that is one of the engine's or "
+										"begins with '{}/', and has no parts itself",
+								part.Key, part.Kind, asset.Path, part.Path, m_Plugin)};
+			}
 		return all;
 	}
 	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) override

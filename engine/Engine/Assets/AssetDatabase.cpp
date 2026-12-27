@@ -23,6 +23,7 @@
 #include <set>
 #include <system_error>
 #include <unordered_set>
+#include <utility>
 
 namespace Engine
 {
@@ -531,20 +532,35 @@ Result<void> AssetDatabase::ListProvided(Provided& provided)
 	if (!all)
 		return all.GetError();
 	const std::string name = provided.Source->Name();
-	for (ProvidedAsset& asset : *all)
+	const auto add = [&](ProvidedAsset asset, std::string_view called, const std::string& path, AssetId whole)
 	{
 		const AssetId id = ProvidedId(provided.Owner, name, asset.Kind, asset.Key);
-		const std::string_view path = asset.Path;
 		AssetEntry entry{.Id = id,
 			.Kind = asset.Kind,
-			.Name = std::string(path.substr(path.find_last_of('/') + 1)),
-			.Path = asset.Path,
+			.Name = std::string(called),
+			.Path = path,
+			.Whole = whole,
 			.Version = provided.Version,
 			.Provider = provided.Name};
 		if (!provided.Assets.emplace(id, std::move(asset)).second)
-			continue; // It gave the same key twice.
+			return AssetId(); // It gave the same key twice.
 		m_Entries[id] = std::move(entry);
 		provided.Order.push_back(id);
+		return id;
+	};
+	for (ProvidedAsset& asset : *all)
+	{
+		const std::string path = asset.Path;
+		std::vector<ProvidedAsset> parts = std::exchange(asset.Parts, {});
+		const AssetId whole =
+			add(std::move(asset), std::string_view(path).substr(path.find_last_of('/') + 1), path, {});
+		if (!whole)
+			continue;
+		for (ProvidedAsset& part : parts)
+		{
+			const std::string called = part.Path;
+			add(std::move(part), called, path, whole);
+		}
 	}
 	return {};
 }
@@ -819,6 +835,8 @@ bool AssetDatabase::WasRead(AssetId id) const
 
 uintmax_t AssetDatabase::SizeOf(AssetId id) const
 {
+	if (const AssetEntry* const entry = Find(id); entry && !entry->Provider.empty())
+		return std::ranges::find(m_Providers, entry->Provider, &Provided::Name)->Assets.at(id).Size;
 	const File* file = FindWhole(id);
 	if (!file)
 		return 0;

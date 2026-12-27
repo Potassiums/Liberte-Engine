@@ -164,6 +164,8 @@ The whole of the editor's window with a project of your own, 3840 x 2160, at res
 MEASURE_PROJECT=<folder of a copy> TestStarter RenderTests --test-case="How long the window takes*" --no-skip
 ```
 
+If it uses plugins, `MEASURE_PLUGINS=<the folder they lie in>` goes with it.
+
 On 24 December 2026, with a scene of 60 entities, clouds, shadows and three lamps, flying:
 
 | Build | A picture | 99 of 100 within | Of that the interface | The most on the card |

@@ -95,7 +95,7 @@ public:
 	std::shared_ptr<const void> Held(AssetId id) const;
 	// Whether somebody has loaded it as it is now, also if nobody holds it any more.
 	bool WasRead(AssetId id) const;
-	// A whole file and all that it does not work without, in bytes.
+	// A whole file and all that it does not work without, in bytes. Of what a provider has: what that says.
 	uintmax_t SizeOf(AssetId file) const;
 	// A whole file for one other thread, which opens it when it first asks it for something and needs nothing of this
 	// any more, whatever becomes of the asset meanwhile. Null: only this can read it, as all that a plugin reads.

@@ -341,6 +341,26 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK(Contains(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Cone.glb"})", {cone.ToText()})),
 		"comes from example.buoys/Cones"));
 	CHECK(Contains(WriteJson(Run("Asset.List", R"({"Kind": "Mesh"})")), "example.buoys/Cones"));
+	// One that has parts, as a glTF file has.
+	const AssetId hat = FindAsset("Model", "Hat"), felt = FindAsset("Mesh", "Felt"),
+				  paint = FindAsset("Material", "Paint");
+	REQUIRE(hat);
+	CHECK_EQ(felt, ProvidedId(s_Buoys, "Cones", "Mesh", "HatMesh"));
+	CHECK_EQ(paint, ProvidedId(s_Buoys, "Cones", "Material", "HatPaint"));
+	const Json hats = Run("Asset.Read", With(R"({"Assets": [$1, $2]})", {hat.ToText(), felt.ToText()}));
+	const Json &whole = hats.Find("Assets")->AsArray()[0], &part = hats.Find("Assets")->AsArray()[1];
+	CHECK_EQ(WriteJson(*whole.Find("Parts"), JsonStyle::Compact),
+		With(R"([{"Asset":$1,"Kind":"Mesh","Name":"Felt"},{"Asset":$2,"Kind":"Material","Name":"Paint"}])",
+			{felt.ToText(), paint.ToText()}));
+	CHECK_FALSE(whole.Find("PartOf"));
+	CHECK_EQ(part.Find("PartOf")->AsString(), hat.ToText());
+	CHECK_EQ(part.Find("Path")->AsString(), "Cones/Hat");
+	CHECK_EQ((*Editor->Assets().Load<Mesh>(felt))->Parts[0].Material, paint);
+	CHECK(Contains(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 1}})", {paint.ToText()})),
+		"comes from example.buoys/Cones"));
+	Run("Model.Place", With(R"({"Model": $1})", {hat.ToText()}));
+	CHECK(Contains(Tree(), "Hat(Felt)"));
+	Run("Edit.Undo");
 
 	// Settings.
 	CHECK_FALSE(FindAsset("Mesh", "With 6 sides"));

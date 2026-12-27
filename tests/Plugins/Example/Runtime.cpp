@@ -1,5 +1,7 @@
 #include "Buoys.h"
+#include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Core/File.h"
 #include "Engine/Interface/InterfaceComponents.h"
 #include "Engine/Network/MemoryTransport.h"
@@ -82,8 +84,8 @@ Prefab MakeRing()
 	return prefab;
 }
 
-// Cones with three sides, four sides, ... and some of them as a prefab. None of them is in a file: they are calculated
-// when somebody wants one.
+// Cones with three sides, four sides, ... some of them as a prefab, and one as a model that has its mesh and its paint
+// as parts. None of them is in a file: they are calculated when somebody wants one.
 class Cones final : public AssetProvider
 {
 public:
@@ -95,7 +97,8 @@ public:
 	bool MayExport() const override { return true; }
 	Result<std::vector<ProvidedAsset>> List() override
 	{
-		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}};
+		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"},
+			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}}};
 		for (int sides = 3; sides <= m_Most(); sides++)
 			all.push_back({std::to_string(sides), "Mesh", std::format("Cones/With {} sides", sides)});
 		return all;
@@ -104,8 +107,23 @@ public:
 	{
 		if (asset.Kind == Prefab::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<Prefab>(MakeRing()));
+		const auto id = [](const char* kind, const char* key)
+		{ return ProvidedId("example.buoys", "Cones", kind, key); };
+		if (asset.Kind == Model::s_AssetKind)
+		{
+			const auto hat = std::make_shared<Model>();
+			hat->Nodes.push_back({.Name = "Felt", .Mesh = id("Mesh", "HatMesh")});
+			return std::shared_ptr<const void>(hat);
+		}
+		if (asset.Kind == Material::s_AssetKind)
+		{
+			const auto paint = std::make_shared<Material>();
+			paint->Color = {0.1f, 0.2f, 0.6f, 1};
+			return std::shared_ptr<const void>(paint);
+		}
+		const bool isHat = asset.Key == "HatMesh";
 		const auto mesh = std::make_shared<Mesh>();
-		const uint32_t sides = static_cast<uint32_t>(std::stoi(asset.Key));
+		const uint32_t sides = isHat ? 12 : static_cast<uint32_t>(std::stoi(asset.Key));
 		mesh->Positions = {{0, 1, 0}, {0, 0, 0}};
 		for (uint32_t i = 0; i < sides; i++)
 		{
@@ -114,7 +132,10 @@ public:
 			const uint32_t here = 2 + i, next = 2 + (i + 1) % sides;
 			mesh->Indices.insert(mesh->Indices.end(), {0, here, next, 1, next, here});
 		}
-		mesh->Parts.push_back({.FirstIndex = 0, .IndexCount = sides * 6, .Material = {}, .Box = {}});
+		mesh->Parts.push_back({.FirstIndex = 0,
+			.IndexCount = sides * 6,
+			.Material = isHat ? id("Material", "HatPaint") : AssetId(),
+			.Box = {}});
 		mesh->Complete();
 		return std::shared_ptr<const void>(mesh);
 	}
