@@ -28,7 +28,7 @@ using nvrhi::Format;
 using nvrhi::ResourceStates;
 
 static_assert(sizeof(Shaders::TerrainPatch) == 16 && sizeof(Shaders::TerrainLayerData) == 32 &&
-			  sizeof(Shaders::TerrainData) == 224);
+			  sizeof(Shaders::TerrainData) == 240);
 static_assert(Shaders::TerrainLayers == Ground::Layers);
 
 namespace
@@ -38,7 +38,8 @@ constexpr int s_Cells = Ground::BlockCells;
 constexpr uint32_t s_Mips = 8; // Down to one pixel for a block.
 static_assert(s_Cells >> (s_Mips - 1) == 1);
 constexpr size_t s_BlocksAtOnce = 64;
-constexpr uint64_t s_KeptFor = 300; // Pictures.
+constexpr uint64_t s_KeptFor = 300;  // Pictures.
+constexpr uint64_t s_UntilFree = 10; // Until the card is done with those that still showed what was let go of.
 
 // All mips of a block one behind the other, each pixel in four bytes.
 using Pixels = std::vector<uint32_t>;
@@ -233,7 +234,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 			m_Farthest, glm::dot(box.Center() - eye.Position, forward) + glm::dot(box.HalfSize(), glm::abs(forward)));
 		const auto outline = outlined.find(one.Source);
 		const mat4 rows = glm::transpose(placed->WorldFromCells);
-		const ivec2 cells = placed->Cells->Cells();
+		const ivec2 cells = placed->Cells->Cells(), origin = placed->Cells->Origin();
 		Shown shown{
 			TerrainLevels(std::move(*placed), terrain.Detail, eye, eye.Lens.Height / height), {one.World, one.Source}};
 		shown.IsMirrored = glm::determinant(mat3(rows)) < 0;
@@ -244,6 +245,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 		data.Reach = shown.Levels.Reach();
 		data.Stretch = shown.Levels.Stretch();
 		data.Cells = cells;
+		data.Origin = origin;
 		data.LastLevel = static_cast<uint32_t>(shown.Levels.Last());
 		data.Outline = shown.IsOutlined ? outline->second : 0u;
 		data.CellSize = shown.Levels.CellSize();
@@ -252,7 +254,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 		{
 			const TerrainLayer& layer = terrain.Layer(i);
 			data.Layers[i] = {layer.Color, layer.Roughness,
-				layer.Material ? assets.GetMaterial(layer.Material).Index : Shaders::NoMaterial,
+				layer.Material ? assets.GetPlainMaterial(layer.Material) : Shaders::NoMaterial,
 				terrain.Spacing / std::max(layer.Size, 0.001f), 0, 0};
 		}
 		m_Shown.push_back(std::move(shown));
@@ -284,6 +286,8 @@ void TerrainPainter::Forget()
 {
 	m_Shown.clear();
 	m_Cards.clear();
+	m_TryAgainAt = 0;
+	m_NoRoomFor = 0;
 }
 
 bool TerrainPainter::UseSame(Shown& shown)
@@ -342,7 +346,13 @@ TerrainPainter::OnCard* TerrainPainter::Take(nvrhi::IDevice* device, nvrhi::ICom
 		return card;
 	}
 	std::erase_if(m_Cards, [&](const auto& other) { return other.get() == card; });
-	m_TryAgainAt = m_Picture + s_KeptFor;
+	// What is only kept in case that somebody looks at it again gives way.
+	const auto isLeftOver = [&](const std::unique_ptr<OnCard>& other)
+	{
+		return other->LastUse != m_Picture &&
+			   std::ranges::none_of(m_Shown, [&](const Shown& one) { return one.User == other->User; });
+	};
+	m_TryAgainAt = m_Picture + (std::erase_if(m_Cards, isLeftOver) > 0 ? s_UntilFree : s_KeptFor);
 	m_NoRoomFor = ground->HeightBlocks().size();
 	return nullptr;
 }
@@ -383,10 +393,20 @@ void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands
 {
 	m_Picture++;
 	m_BlocksWritten = 0;
+	m_LeftOut = 0;
 	// First all that are there already, also of those that nobody sees just now, so that none is taken for another
 	// terrain: two views that see one each would take it from each other in every picture.
 	for (Shown& shown : m_Shown)
 		UseSame(shown);
+	// Of a terrain that is still there but out of sight, and was dug meanwhile, most of what lies there is good as
+	// well. What nobody needs goes first, so that there is room.
+	std::erase_if(m_Cards,
+		[&](const auto& card)
+		{
+			return card->LastUse + s_KeptFor < m_Picture &&
+				   std::ranges::none_of(
+					   m_Shown, [&](const Shown& shown) { return !shown.Card && shown.User == card->User; });
+		});
 	for (Shown& shown : m_Shown)
 	{
 		// One before it may have brought the same ground in this very picture.
@@ -397,8 +417,10 @@ void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands
 		{
 			shown.Card->LastUse = m_Picture;
 			shown.Card->User = shown.User;
+			continue;
 		}
-		else if (!m_HasComplained && !isQuiet)
+		m_LeftOut++;
+		if (!m_HasComplained && !isQuiet)
 		{
 			m_HasComplained = true;
 			const ivec2 cells = shown.Levels.Placed().Cells->Cells();
@@ -406,15 +428,6 @@ void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands
 				"Render", "The graphics card has no memory left for a terrain of {} x {} cells", cells.x, cells.y);
 		}
 	}
-	// Of a terrain that is still there but out of sight, and was dug meanwhile, most of what lies there is good as
-	// well.
-	std::erase_if(m_Cards,
-		[&](const auto& card)
-		{
-			return card->LastUse + s_KeptFor < m_Picture &&
-				   std::ranges::none_of(
-					   m_Shown, [&](const Shown& shown) { return !shown.Card && shown.User == card->User; });
-		});
 	if (m_Shown.empty())
 		return;
 	if (!std::exchange(m_HasCorners, true))

@@ -197,7 +197,7 @@ What is where, as of the last step of the physics.
 
 ## Terrain
 
-The ground of a Terrain. Every function takes the one whose ground is nearest, straight below or above the place, or the entity given as the last argument, and gives nil where there is no ground. Layers are counted from 1 to 4. What is changed is seen at once, lasts until the scene is loaded anew and is never saved.
+The ground of a Terrain. Every function takes the one whose ground is nearest, straight below or above the place, or the entity given as the last argument. What asks gives nil where there is no ground. What changes something gives nil if there is no terrain to change, and false if the place is too far from it. Layers are counted from 1 to 4. What is changed is seen at once, lasts until the scene is loaded anew and is never saved.
 
 | | |
 |---|---|
@@ -205,11 +205,11 @@ The ground of a Terrain. Every function takes the one whose ground is nearest, s
 | `Terrain.NormalAt(place: Vec3, terrain?: Entity): Vec3?` | Which way is up from the ground there, of length 1: its y is 1 where it is flat and less the steeper it is. |
 | `Terrain.LayerAt(place: Vec3, terrain?: Entity): integer?` | The layer that is painted there more than any other: for footsteps. |
 | `Terrain.SharesAt(place: Vec3, terrain?: Entity): list of number?` | How much of each of the four layers is painted there: four numbers, together 1. |
-| `Terrain.Size(terrain?: Entity): Vec2?` | How many metres it is wide along its own X and along its own Z. Without an argument that of the first one there is. Its entity stands in the middle. |
+| `Terrain.Size(terrain?: Entity): Vec2?` | How many metres it is wide along its own X and along its own Z. Without an argument that of the first one there is. Its entity stands in the middle, unless Terrain.Resize gave one side more than the other. |
 | `Terrain.Heights(from: Vec3, to: Vec3, columns: integer, rows: integer, terrain?: Entity): list of number?` | Many heights at once, over a rectangle between two corners: a list, row by row from -Z to +Z, each from -X to +X, with the outer ones on the edges. False where there is no ground. At most 65536 numbers. Without a terrain it is the one whose ground is nearest to the middle between the corners, and only for that their y counts. |
 | `Terrain.Raise(place: Vec3, radius: number, metres: number, falloff?: number, terrain?: Entity): boolean?` | Raises the ground, or digs with less than 0 metres: so much in the middle, and less towards the radius. falloff is the part of the radius over which it gets less: 0 is a pit with upright walls, 1 a round bowl, and 0.5 without it. Gives back whether the ground is another one now. |
 | `Terrain.Flatten(place: Vec3, radius: number, height: number, strength?: number, terrain?: Entity): boolean?` | Brings the ground to a height in the world, so that something can stand on it. With a strength below 1 only that part of the way, for what happens little by little. Answers like Raise. |
-| `Terrain.Smooth(place: Vec3, radius: number, strength?: number, terrain?: Entity): boolean?` | Takes away bumps that are narrower than a quarter of the radius. Answers like Raise. |
+| `Terrain.Smooth(place: Vec3, radius: number, strength?: number, terrain?: Entity): boolean?` | Takes away bumps that are narrower than a quarter of the radius, or than three cells if that is more. Answers like Raise. |
 | `Terrain.Paint(place: Vec3, radius: number, layer: integer, strength?: number, terrain?: Entity): boolean?` | Paints a layer, 1 to 4: tracks, ash around a fire. With a strength below 1 it only goes that part of the way from what is there. Answers like Raise. |
 | `Terrain.SetHeights(from: Vec3, to: Vec3, columns: integer, heights: list of number, terrain?: Entity): boolean?` | Gives the ground a form by numbers, in the order of Heights: they lie over the rectangle between two corners, with as many to each row as there are columns, and between them it runs smoothly. So few of them make wide hills. False: there it stays as it is. Without a terrain it is the one that Heights would read. Answers like Raise. |
 
@@ -962,7 +962,7 @@ Puts the Boxes right below this one side by side or one below the other, in the 
 
 ### Terrain
 
-Hills and valleys as wide as a level, painted with four layers. It lies around its entity, which is in its middle at height 0. Terrain.Create makes one with its ground, Terrain.Sculpt and Terrain.Paint change it.
+Hills and valleys as wide as a level, painted with four layers. Its entity is at height 0, in the middle until Terrain.Resize adds more to one side than to the other. Terrain.Create makes one with its ground, Terrain.Sculpt and Terrain.Paint change it.
 
 | Field | Type | |
 |---|---|---|

@@ -1,10 +1,12 @@
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Core/File.h"
+#include "Engine/Core/Hash.h"
 #include "Engine/Core/Parallel.h"
 #include "Engine/Terrain/Ground.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
+#include "TemporaryFolder.h"
 
 #include <doctest/doctest.h>
 
@@ -13,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <random>
 
 using namespace Engine;
@@ -121,6 +124,16 @@ TEST_CASE("Heights that are none, or beyond all bounds, do not get in")
 	CHECK_EQ(changed.CornerAt({0, 0}), 3);
 	CHECK_EQ(changed.CornerAt({1, 0}), Ground::Farthest);
 	CHECK_EQ(changed.CornerAt({2, 0}), 3);
+}
+
+TEST_CASE("What is as high as can be and is to rise further is no other ground afterwards")
+{
+	for (const float farthest : {Ground::Farthest, -Ground::Farthest})
+	{
+		const Ground ground({1, 1}, farthest);
+		CHECK(
+			ground.WithHeights({0, 0}, {9, 9}, [&](ivec2, float height) { return height * 2; }).HasSameBlocks(ground));
+	}
 }
 
 TEST_CASE("Every square knows between which heights it lies")
@@ -347,15 +360,50 @@ TEST_CASE("A damaged terrain file says so and is not used")
 	CHECK_NE(newer.GetError().Message.find("format 9"), std::string::npos);
 }
 
+TEST_CASE("The file says where the entity stands, and an older one means the middle")
+{
+	const Ground hills = MakeHills({2, 1});
+	CHECK_EQ(hills.Origin(), ivec2(128, 64));
+	const Ground moved = hills.WithOrigin({-300, 7});
+	CHECK_FALSE(moved.HasSameBlocks(hills));
+	CHECK_FALSE(moved == hills);
+	CHECK_EQ(moved.WithHeights({0, 0}, {5, 5}, [](ivec2, float) { return 1.0f; }).Origin(), ivec2(-300, 7));
+	CHECK_EQ(moved.WithShares({0, 0}, {5, 5}, [](ivec2, LayerShares) { return Shares(0, 255, 0, 0); }).Origin(),
+		ivec2(-300, 7));
+	const Result<Ground> read = UnpackGround(PackGround(moved));
+	REQUIRE(read);
+	CHECK(*read == moved);
+
+	// Format 1: the same without the eight bytes after the header.
+	const auto put = [](std::vector<std::byte>& bytes, size_t at, auto number)
+	{ std::memcpy(bytes.data() + at, &number, sizeof(number)); };
+	std::vector<std::byte> bytes = PackGround(hills);
+	constexpr size_t HeaderSize = 32;
+	bytes.erase(bytes.begin() + HeaderSize, bytes.begin() + HeaderSize + 8);
+	put(bytes, 4, uint32_t(1));
+	put(bytes, 24, HashBytes(std::span(bytes).subspan(HeaderSize)));
+	const Result<Ground> old = UnpackGround(bytes);
+	REQUIRE_MESSAGE(old, (old ? "" : old.GetError().Describe()));
+	CHECK(*old == hills);
+
+	// One that lies beyond all bounds is no terrain.
+	bytes = PackGround(hills);
+	put(bytes, HeaderSize, int32_t(Ground::FarthestOrigin + 1));
+	put(bytes, 24, HashBytes(std::span(bytes).subspan(HeaderSize)));
+	CHECK_FALSE(UnpackGround(bytes));
+	put(bytes, HeaderSize, std::numeric_limits<int32_t>::min());
+	put(bytes, 24, HashBytes(std::span(bytes).subspan(HeaderSize)));
+	CHECK_FALSE(UnpackGround(bytes));
+}
+
 TEST_CASE("A terrain is one more kind of asset, read once and held")
 {
-	const std::filesystem::path folder = std::filesystem::temp_directory_path() / "EngineTestTerrain";
-	std::filesystem::remove_all(folder);
+	const Tests::TemporaryFolder folder;
 	const Ground hills = MakeHills({1, 1});
 	REQUIRE(SaveGroundFile(folder / "Hills.terrain", hills));
 	REQUIRE(WriteTextFile(folder / "Broken.terrain", "no terrain at all"));
 	AssetDatabase assets;
-	CHECK(assets.Open(folder).empty());
+	CHECK(assets.Open(folder.Path()).empty());
 	const AssetEntry* entry = assets.FindFile("Hills.terrain");
 	REQUIRE(entry);
 	CHECK_EQ(entry->Kind, "Terrain");
@@ -399,7 +447,6 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	CHECK_FALSE(book.Find({123}));
 	CHECK_FALSE(book.Load({123}));
 	assets.Close();
-	std::filesystem::remove_all(folder);
 }
 
 TEST_CASE("A terrain lies around its entity, wherever and however that is")
@@ -418,6 +465,13 @@ TEST_CASE("A terrain lies around its entity, wherever and however that is")
 	CHECK_EQ(middle->y, near(10 + 3 * HillAt({128, 64})));
 	CHECK_EQ(*placed->PlaceAt({100, 5000, -50}), *middle); // From wherever.
 	CHECK_FALSE(placed->PlaceAt({100 + 257, 0, -50}));
+	// The entity stands elsewhere on it.
+	const Terrain other{.Spacing = 2, .Dug = std::make_shared<const Ground>(ground->WithOrigin({0, 128}))};
+	const std::optional<PlacedGround> moved = PlaceGround(other, assets, ToMatrix({.Position = {100, 10, -50}}));
+	REQUIRE(moved);
+	CHECK_EQ(moved->Box().Min.x, near(100));
+	CHECK_EQ(moved->Box().Max.z, near(-50));
+	CHECK_EQ(moved->PlaceAt({100 + 256, 0, -50 - 128})->y, near(10 + HillAt({128, 64})));
 	const std::optional<GroundHit> hit = placed->CastRay({{100, 200, -50}, {0, -1, 0}});
 	REQUIRE(hit);
 	CHECK_EQ(hit->Place.y, near(middle->y));

@@ -433,8 +433,9 @@ private:
 		const vec3& velocity) const;
 	bool WereTouching(const Part& first, const Part& second) const;
 	// Whether something hits the line where two blocks of a terrain meet, though the ground goes on evenly there.
+	// `velocity`: that of the thing over the ground. `push`: the way it would be pushed.
 	static bool HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
-		const JPH::CollideShapeResult& hit);
+		const vec3& velocity, const JPH::SubShapeID& triangle);
 	static bool BelongTogether(const Thing& a, const Thing& b) // A figure and what it carries.
 	{
 		return a.Bearer == b.At || b.Bearer == a.At || (a.Bearer != Entity::None && a.Bearer == b.Bearer);
@@ -933,7 +934,8 @@ bool PhysicsWorld::Bodies::TakeInGround(Part& part)
 	std::array<float, Ground::Layers> friction{};
 	for (int i = 0; i < Ground::Layers; i++)
 		friction[i] = terrain->Layer(i).Friction;
-	if (part.Ground && part.Ground->Spacing == terrain->Spacing && part.Ground->Cells->Blocks() == now->Blocks())
+	if (part.Ground && part.Ground->Spacing == terrain->Spacing && part.Ground->Cells->Blocks() == now->Blocks() &&
+		part.Ground->Cells->Origin() == now->Origin())
 	{
 		part.Ground->Before = part.Ground->Cells != now ? part.Ground->Cells : nullptr;
 		part.Ground->Cells = std::move(now);
@@ -1890,12 +1892,16 @@ bool PhysicsWorld::Bodies::Carries(const JPH::Body& platform, const Part& part, 
 // What is IsFast is cast along its way, and for that each edge at the rim of a block is one that things can hit: a
 // block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there. Inside a
 // block Jolt leaves out the edges that are none.
-bool PhysicsWorld::Bodies::HitsSeam(
-	const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push, const JPH::CollideShapeResult& hit)
+bool PhysicsWorld::Bodies::HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
+	const vec3& velocity, const JPH::SubShapeID& triangle)
 {
-	constexpr float isLevel = 0.995f; // The cosine of 6 degrees: then it is the triangle that is hit and not its edge.
-	if (glm::dot(FromJolt(solid.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, ToJolt(place))), push) > isLevel)
-		return false;
+	const vec3 normal = FromJolt(solid.GetWorldSpaceSurfaceNormal(triangle, ToJolt(place)));
+	const float into = -glm::dot(velocity, push), intoTriangle = -glm::dot(velocity, normal);
+	if (into > 0 && intoTriangle > 0.7f * into)
+		return false;                 // It goes into the triangle and not only against its edge.
+	constexpr float isLevel = 0.995f; // The cosine of 6 degrees.
+	if (glm::dot(normal, push) > isLevel && into - intoTriangle < 0.1f)
+		return false; // It lies on the triangle, and the push does not throw it up.
 	const JPH::Quat turned = solid.GetRotation();
 	const vec3 inCells(
 		land.CellsFromThing * vec4(FromJolt(turned.Conjugated() * (ToJolt(place) - solid.GetPosition())), 1));
@@ -1912,7 +1918,7 @@ bool PhysicsWorld::Bodies::HitsSeam(
 		if (const std::optional<float> there = land.Cells->HeightAt(at + beside))
 		{
 			const vec3 way = mat3(land.ThingFromCells) * vec3(beside.x, *there - *height, beside.y);
-			if (glm::dot(FromJolt(turned * ToJolt(way)), push) > 0.05f * glm::length(way))
+			if (glm::dot(FromJolt(turned * ToJolt(way)), push) > 0.01f * glm::length(way))
 				return true;
 		}
 	}
@@ -1924,10 +1930,14 @@ JPH::ValidateResult PhysicsWorld::Bodies::OnContactValidate(
 {
 	const bool isCast =
 		first.IsDynamic() && first.GetMotionProperties()->GetMotionQuality() == JPH::EMotionQuality::LinearCast;
-	if (const Land* land = isCast ? PartOf(second, hit.mSubShapeID2).Ground.get() : nullptr;
-		land && HitsSeam(second, *land, FromJolt(base + hit.mContactPointOn2),
-					-FromJolt(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())), hit))
-		return JPH::ValidateResult::RejectContact;
+	if (const Land* land = isCast ? PartOf(second, hit.mSubShapeID2).Ground.get() : nullptr)
+	{
+		const JPH::RVec3 place = base + hit.mContactPointOn2;
+		const vec3 velocity = FromJolt(first.GetLinearVelocity() - second.GetPointVelocity(place));
+		if (HitsSeam(second, *land, FromJolt(place), -FromJolt(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())),
+				velocity, hit.mSubShapeID2))
+			return JPH::ValidateResult::RejectContact;
+	}
 	if (!ThingOf(first).IsMixed && !ThingOf(second).IsMixed)
 		return isCast ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
 	const Part& a = PartOf(first, hit.mSubShapeID1);

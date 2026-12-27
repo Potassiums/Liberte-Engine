@@ -96,6 +96,7 @@ struct TerrainFixture : WindowFixture
 	vec3 PositionOf(EntityId id) const { return Editor->Scene().TryGet<Transform>(Editor->Scene().Find(id))->Position; }
 
 	size_t StepsDone() const { return Editor->GetHistory().Position(); }
+	std::string Remark() { return Shared().LastRemark.Text; }
 	std::string LastStep() const { return StepsDone() == 0 ? "" : Editor->GetHistory().Steps()[StepsDone() - 1].Label; }
 	void HoldChord(ImGuiKey mod, bool isDown)
 	{
@@ -232,6 +233,49 @@ TEST_CASE_FIXTURE(TerrainFixture, "A file that a stroke made is only used again 
 	CHECK_EQ(Placed(other).Cells->Whole().Highest, 0);
 }
 
+TEST_CASE_FIXTURE(TerrainFixture, "The file that a stroke made is not used again once a scene is saved with it")
+{
+	Stay({0, 0, 0}, 5);
+	const AssetId first = Only().Ground;
+	Run("Scene.Save", R"({"Path": "Main.scene"})");
+	Rest();
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	REQUIRE_EQ(Tree(), "");
+	Stay({0, 0, 0}, 5);
+	CHECK(Only().Ground != first);
+}
+
+TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing else from being saved")
+{
+	using std::filesystem::perms;
+	Run("Scene.Save", R"({"Path": "Main.scene"})");
+	Rest();
+	Run("Entity.Create", R"({"Name": "Hut"})");
+	Run("Project.Set", R"({"Values": {"Name": "Island"}})");
+	REQUIRE(Editor->IsProjectModified());
+	Stay({0, 0, 0}, 5);
+	const std::filesystem::path file = *Editor->Assets().FileToChange(Only().Ground);
+	const auto protect = [&](bool isProtected)
+	{
+		std::filesystem::permissions(file, perms::owner_write | perms::group_write | perms::others_write,
+			isProtected ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add);
+	};
+	protect(true);
+	if (!Editor->SaveGrounds()) // Not where a file can be replaced though it is protected.
+	{
+		Press(ImGuiMod_Ctrl | ImGuiKey_S);
+		CHECK_FALSE(Editor->IsModified());
+		CHECK_FALSE(Editor->IsProjectModified());
+		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
+	}
+	protect(false);
+	Press(ImGuiMod_Ctrl | ImGuiKey_S);
+	CHECK_EQ(Remark(), "Saved");
+	const Result<Ground> written = LoadGroundFile(file);
+	REQUIRE(written);
+	CHECK_GT(written->Whole().Highest, 0);
+}
+
 TEST_CASE_FIXTURE(TerrainFixture, "The first terrain lies around the stroke if that is far off")
 {
 	Editor->View().LookAt({1003, 60, -441}, {1003, 0, -501});
@@ -312,6 +356,24 @@ TEST_CASE_FIXTURE(LandFixture, "A stroke has no gaps and is one step, and Esc ta
 	Step();
 	CHECK(*Placed().Cells == *was.Cells);
 	Button(false);
+}
+
+TEST_CASE_FIXTURE(LandFixture, "A stroke that something else ends has nothing to do with what is dragged next")
+{
+	const size_t before = StepsDone();
+	MoveTo(OnScreen({0, 0, 0}));
+	Button(true);
+	Step();
+	Shared().Settings().Mode = EditMode::Selection; // As an agent may do.
+	Step();
+	Button(false);
+	// Dragging something else, a number in the Details for one.
+	Shared().Run("Entity.Rename", *ReadJson(With(R"({"Entity": $1, "Name": "Land"})", {All()[0].ToText()})),
+		{.MergeKey = Shared().DragKey()});
+	CHECK_EQ(StepsDone(), before + 2);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(Tree(), "Terrain");
+	CHECK_GT(HeightAt(0, 0), 0);
 }
 
 TEST_CASE_FIXTURE(LandFixture, "A stroke goes as far as the pointer had come when the button was let go")
@@ -970,6 +1032,7 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain is smoothed, flattened, filled and get
 	CHECK_EQ(LayerAt(200, -200), 3);
 
 	const vec3 before = PositionOf(All()[0]);
+	const Bounds wasThere = Placed().Box();
 	Ask("Resize...");
 	CHECK_FALSE(Item("terrain question/Resize").IsEnabled); // By nothing.
 	TypeInto("terrain question/East", "1");
@@ -977,7 +1040,9 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain is smoothed, flattened, filled and get
 	Rest();
 	CHECK_FALSE(Has("terrain question/East"));
 	CHECK(Placed().Cells->Cells() == ivec2(640, 512));
-	CHECK(PositionOf(All()[0]) == before + vec3(64, 0, 0)); // It is around its entity, and the land stays.
+	CHECK(PositionOf(All()[0]) == before); // Neither the entity nor the land has moved.
+	CHECK(Placed().Box().Min == wasThere.Min);
+	CHECK(Placed().Box().Max == wasThere.Max + vec3(128, 0, 0));
 	Ask("Resize...");
 	TypeInto("terrain question/West", "-5"); // Nothing would be left of it.
 	Press(ImGuiKey_Enter);

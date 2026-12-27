@@ -97,8 +97,10 @@ void AddTerrainApi(ApiBuilder& api)
 {
 	api.Table("Terrain",
 		"The ground of a Terrain. Every function takes the one whose ground is nearest, straight below or above the "
-		"place, or the entity given as the last argument, and gives nil where there is no ground. Layers are counted "
-		"from 1 to 4. What is changed is seen at once, lasts until the scene is loaded anew and is never saved");
+		"place, or the entity given as the last argument. What asks gives nil where there is no ground. What changes "
+		"something gives nil if there is no terrain to change, and false if the place is too far from it. Layers are "
+		"counted from 1 to 4. What is changed is seen at once, lasts until the scene is loaded anew and is never "
+		"saved");
 	api.Function("HeightAt", {"place", "terrain"},
 		"How high the ground lies there, in the world: transform.Position = place:With{ y = Terrain.HeightAt(place) }.",
 		[](ScriptCall& call, const vec3& place, const std::optional<LivingEntity>& terrain) -> std::optional<float>
@@ -131,7 +133,7 @@ void AddTerrainApi(ApiBuilder& api)
 		});
 	api.Function("Size", {"terrain"},
 		"How many metres it is wide along its own X and along its own Z. Without an argument that of the first one "
-		"there is. Its entity stands in the middle.",
+		"there is. Its entity stands in the middle, unless Terrain.Resize gave one side more than the other.",
 		[](ScriptCall& call, const std::optional<LivingEntity>& terrain) -> std::optional<vec2>
 		{
 			const GameTerrains terrains = TerrainsOf(call);
@@ -199,7 +201,8 @@ void AddTerrainApi(ApiBuilder& api)
 			return Change(call, place, terrain, [&](const PlacedGround& ground) { return Sculpt(ground, stroke); });
 		});
 	api.Function("Smooth", {"place", "radius", "strength", "terrain"},
-		"Takes away bumps that are narrower than a quarter of the radius. Answers like Raise.",
+		"Takes away bumps that are narrower than a quarter of the radius, or than three cells if that is more. Answers "
+		"like Raise.",
 		[](ScriptCall& call, const vec3& place, float radius, std::optional<float> strength,
 			const std::optional<LivingEntity>& terrain)
 		{

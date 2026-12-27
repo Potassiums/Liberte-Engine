@@ -32,6 +32,7 @@ public:
 	// After all have been chosen: takes to the card what those need.
 	void Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands, bool isQuiet);
 	uint32_t BlocksWritten() const { return m_BlocksWritten; } // With that, of 128 x 128 cells.
+	uint32_t LeftOut() const { return m_LeftOut; }             // Terrains for which the card had no room.
 	// Lets go of all grounds. What the card still draws with stays until it is done.
 	void Forget();
 
@@ -79,7 +80,7 @@ private:
 	bool m_HasComplained = false;
 	uint64_t m_TryAgainAt = 0; // The card had no room for another ground: not before this picture,
 	size_t m_NoRoomFor = 0;    // for one of so many blocks or more.
-	uint32_t m_BlocksWritten = 0;
+	uint32_t m_BlocksWritten = 0, m_LeftOut = 0;
 
 	std::vector<Shown> m_Shown;
 	std::vector<Shaders::TerrainData> m_Data;

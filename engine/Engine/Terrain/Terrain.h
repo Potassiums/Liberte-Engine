@@ -79,7 +79,7 @@ private:
 // What a terrain consists of just now: null if there is nothing.
 std::shared_ptr<const Ground> GroundOf(const Terrain& terrain, AssetView& assets);
 
-// A ground where it lies in the world. It is around its entity: that stands in the middle, where the height is 0.
+// A ground where it lies in the world: around its entity, which stands at Ground::Origin.
 struct PlacedGround
 {
 	std::shared_ptr<const Ground> Cells; // Never null, never empty.

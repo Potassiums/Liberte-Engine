@@ -332,13 +332,30 @@ TEST_CASE("A flat terrain looks like a flat mesh with the material of its layer"
 	const Image mesh = stage.Picture({480, 300});
 	stage.Scene->Destroy(plane);
 
-	Terrain& terrain = PutTerrain(stage, std::make_shared<const Ground>(ivec2(1, 1)));
+	// From one end to the other as well: the pictures of the layers begin where the entity stands.
+	Terrain& terrain = PutTerrain(stage, std::make_shared<const Ground>(Ground({1, 1}).WithOrigin({0, 0})));
+	stage.Scene->TryGet<Transform>(stage.Find("Terrain"))->Position = {-64, 0, -64};
 	terrain.Layer1 = {.Material = stage.Add("Stones", stones), .Size = 4};
 	// Another layer that is the same makes no difference, however much of each there is.
 	terrain.Layer3 = terrain.Layer1;
 	terrain.Dug = std::make_shared<const Ground>(terrain.Dug->WithShares({0, 0}, {128, 128},
 		[](ivec2 cell, LayerShares shares) { return MixLayer(shares, 2, static_cast<float>(cell.x) / 128); }));
 	const Image ground = stage.Picture({480, 300});
+	// Where the ground goes on at a side they stay as they are.
+	{
+		const Ground larger({2, 1});
+		const std::shared_ptr<const Ground> before = std::exchange(terrain.Dug, nullptr);
+		terrain.Dug = std::make_shared<const Ground>(larger
+				.WithShares({0, 0}, larger.Cells(), [&](ivec2 cell, LayerShares shares)
+					{ return cell.x < 128 ? shares : before->SharesIn(cell - ivec2(128, 0)); })
+				.WithOrigin({128, 0}));
+		const Image grown = stage.Picture({480, 300});
+		size_t moved = 0;
+		for (uint32_t y = 150; y < 300; y++) // Before the old edge, which lies far behind.
+			for (uint32_t x = 200; x < 480; x++)
+				moved += std::abs(grown.At(x, y)[0] - ground.At(x, y)[0]) > 3 ? 1u : 0u;
+		CHECK_LT(moved, 42); // One in a thousand: places are rounded in another way.
+	}
 	size_t others = 0;
 	for (size_t i = 0; i < mesh.Pixels.size(); i++)
 		others += std::abs(mesh.Pixels[i] - ground.Pixels[i]) > 6 ? 1u : 0u;

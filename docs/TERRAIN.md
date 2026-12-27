@@ -16,8 +16,10 @@ viewport in which it is made in `WINDOW.md`.
 | `Brush.h`, `Generate.h` | What makes other grounds of one: the tools, and hills by noise |
 | `Editor/Terrain` | `GroundKeeper` writes files, `HeightPicture` reads pictures of heights |
 
-The entity stands in the middle of its terrain, where the height is 0. A cell is two triangles, cut from its corner at -X -Z to the one
-at +X +Z. What is drawn near the eye, what is solid and what `PlaceAt` answers are the same triangles.
+The entity stands at `Ground::Origin`, a corner of the ground, where the height is 0. In a new ground that is the one in the middle.
+`Terrain.Resize` adds or cuts off cells at the sides, and the origin goes along: so the land stays where it is in every scene that shows
+it, and one file says all of it. A cell is two triangles, cut from its corner at -X -Z to the one at +X +Z. What is drawn near the eye,
+what is solid and what `PlaceAt` answers are the same triangles.
 
 Layers are numbered from 1 to 4 wherever a person, a script or an agent sees a number, and from 0 in the code.
 
@@ -45,7 +47,11 @@ what another program has saved in the meantime.
 A brush changes the ground many times a second and a large file takes a tenth of a second or more to write, so the file is written when
 nothing has changed for a second, and before anything that needs it: saving, exporting, moving files, opening another project,
 quitting (`Session::SaveGrounds`). Only blocks that are new since the last time are packed again. A file that somebody else has changed in that
-time wins, and the log says so.
+time wins, and the log says so. A dab of the brush tells that by the file's time and size alone; before it is written over, the file is
+read, because in its first seconds its time might not tell.
+
+What another program saves in the middle of a step does not become a part of it: undo takes back what was done to the new ground, and
+says that it cannot take back what was done to the old one.
 
 A change raises neither the asset's version nor the assets' revision, else every stroke would have everything that watches assets look at
 all of them. `GroundBook` has the newest one.
@@ -57,8 +63,8 @@ saved. Physics and drawing notice by themselves that it is another one and take 
 
 ## The file
 
-A mark (`TRRN`), a version, a hash, which block lies where, and then each different block once, packed by itself on a thread of its
-own: heights as differences from what the ones beside them let expect, so that hills take about half the room and a flat terrain
+A mark (`TRRN`), a version, a hash, the origin, which block lies where, and then each different block once, packed by itself on a thread
+of its own: heights as differences from what the ones beside them let expect, so that hills take about half the room and a flat terrain
 next to none. What is read is to the last bit what was written. `UnpackGround`
 believes nothing: sizes, numbers that are none, shares that are not 255 together, and blocks that do not fit to each other are
 errors with a message.

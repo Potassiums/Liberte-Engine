@@ -187,7 +187,7 @@ Shift+2, or the menu of modes. Not in a flat scene (`PhysicsRules.IsFlat`), wher
 paints the ground; `TerrainTools` turns that into `Terrain.Sculpt` and `Terrain.Paint`, so an agent can do the same.
 
 - **The first stroke makes the terrain** where there is none, and both are one step. The file stays when that is undone, so the
-  next first stroke takes it again, as long as nobody uses it and nothing is in it.
+  next first stroke takes it again, as long as nobody uses it, nothing is in it, and no scene was saved with it.
 - A stroke sends one command in each picture, with the places that the pointer has passed (`IsSpray`) and with an amount that
   comes from the time, so that it does not matter how many pictures there are in a second. Ramps and lines are one command, when
   the button is let go.

@@ -1146,3 +1146,8 @@ large brush makes hills as quickly as a small one makes mounds.
 **227. Hills are made of our own noise, and it is the same on every computer.** It uses only additions, multiplications and
 square roots, no function that a library may round in its own way. So a seed that somebody writes down gives their landscape
 again anywhere.
+
+**228. The ground says where its entity stands on it.** It could always be the middle, but then a terrain that gets larger at
+one side would have to move its entity, and everything below it back: one change in two files, of which either can be saved
+without the other, and other scenes with the same ground would find their land beside their houses. With the origin in the
+ground, `Terrain.Resize` changes that and nothing else.

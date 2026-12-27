@@ -46,8 +46,8 @@ private:
 		std::shared_ptr<const Ground> Last; // What is in the file
 		uint32_t Version = 0;               // while the asset has this one.
 	};
-	// Whether what is unwritten may still be written over its file.
-	bool IsCurrent(AssetId id, const Unwritten& change);
+	// Whether what is unwritten may still be written over its file. `mayTrustTime`: see AssetDatabase::FollowFile.
+	bool IsCurrent(AssetId id, const Unwritten& change, bool mayTrustTime);
 
 	AssetDatabase& m_Assets;
 	std::map<AssetId, Unwritten> m_Unwritten;

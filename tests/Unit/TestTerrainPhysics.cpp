@@ -373,6 +373,115 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 		CHECK_LT(steps.At(stopped[j]).x, 0.5f);
 }
 
+TEST_CASE_FIXTURE(Grounded, "What is fast and sunk in a little is not thrown up where blocks meet")
+{
+	Lay("Flat", vec3(0), Ground({2, 1}));
+	std::vector<Entity> fast;
+	for (int i = 0; i < 48; i++)
+	{
+		// In one of its steps of half a metre each comes to the line, at another depth and from another place.
+		const float sunk = 0.0003f + 0.0003f * static_cast<float>(i % 4),
+					before = 0.1f + 0.05f * static_cast<float>(i / 4 % 4);
+		const Collider collider =
+			i < 32 ? Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0}
+				   : Collider{.Shape = ColliderShape::Capsule, .Radius = 0.25f, .Height = 1, .Friction = 0};
+		const float up = i < 32 ? 0.25f : 0.5f;
+		fast.push_back(MakeBody("Fast", {-before - (i / 16 % 2 == 0 ? 0.0f : 0.5f), up - sunk, i * 2 - 48}, collider,
+			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+	}
+	for (int i = 0; i < 6; i++)
+	{
+		Step();
+		for (size_t j = 0; j < fast.size(); j++)
+		{
+			CAPTURE(i);
+			CAPTURE(j);
+			CHECK_GT(BodyOf(fast[j]).Velocity.x, 29.8f);
+			CHECK_LT(std::abs(BodyOf(fast[j]).Velocity.y), 0.25f);
+		}
+	}
+}
+
+TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what is fast, as any other does")
+{
+	// How high it is a metre behind its foot. The second one stands ten metres further on, in the middle of a block.
+	for (const float height : {2.0f, 1.0f, 0.5f})
+	{
+		Grounded world;
+		const Entity land = world.Lay("Land", vec3(0), Ground({2, 1}));
+		std::vector<Entity> stopped;
+		for (const int far : {0, 10})
+		{
+			for (int behind = 1; behind <= 6; behind++)
+				world.Level(land, {far + behind, far * 3 - 32}, {far + behind, far * 3 - 2},
+					height * static_cast<float>(behind));
+			world.Level(land, {far + 7, far * 3 - 32}, {far + 7, far * 3 - 2}, 0);
+			for (int i = 0; i < 6; i++)
+				stopped.push_back(world.MakeBody("Fast",
+					{static_cast<float>(far) - 1.6f - 0.07f * static_cast<float>(i),
+						0.25f - 0.004f * static_cast<float>(i), far * 3 - 28 + i * 4},
+					{.Size = vec3(0.5f), .Friction = 0},
+					{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+		}
+		for (int i = 0; i < 30; i++)
+		{
+			world.Step();
+			for (size_t j = 0; j < 6; j++)
+			{
+				CAPTURE(height);
+				CAPTURE(i);
+				CAPTURE(j);
+				// One that is sunk in by a centimetre may lose more of its speed there.
+				CHECK_LT(world.At(stopped[j]).x + 10, world.At(stopped[j + 6]).x + 0.05f);
+				CHECK_GT(world.Above(land, stopped[j]), 0.2f);
+			}
+		}
+		for (const Entity entity : stopped)
+		{
+			CHECK_LT(world.BodyOf(entity).Velocity.x, 24);
+			CHECK_GT(world.At(entity).y, 1.5f);
+		}
+	}
+
+	// A thin ridge: whoever is let through is behind it after one step.
+	Grounded ridge;
+	const Entity thin = ridge.Lay("Ridge", vec3(0), Ground({2, 1}));
+	ridge.TerrainOf(thin).Spacing = 0.25f;
+	ridge.Level(thin, {1, -64}, {1, 64}, 1);
+	std::vector<Entity> crates;
+	for (int i = 0; i < 40; i++)
+		crates.push_back(ridge.MakeBody("Crate",
+			{-0.78f - 0.015f * static_cast<float>(i % 20), i < 20 ? 0.088f : 0.082f, static_cast<float>(i) * 0.7f - 14},
+			{.Size = vec3(0.2f), .Friction = 0},
+			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {40, 0, 0}}));
+	for (int i = 0; i < 4; i++)
+	{
+		ridge.Step();
+		for (size_t j = 0; j < crates.size(); j++)
+		{
+			CAPTURE(i);
+			CAPTURE(j);
+			CHECK_LT(ridge.At(crates[j]).x, 0.2f);
+		}
+	}
+
+	// And what falls onto the line lies on it.
+	Lay("Flat", vec3(0), Ground({2, 1}));
+	std::vector<Entity> falling;
+	for (int i = 0; i < 12; i++)
+		falling.push_back(MakeBody("Falling", {0, 1.5f + 0.1f * static_cast<float>(i), i * 3 - 16},
+			i % 2 == 0 ? Collider{.Size = vec3(0.5f)} : Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f},
+			{.IsFast = true, .Velocity = {i < 6 ? 0 : 10, -20, 0}}));
+	for (int i = 0; i < 60; i++)
+	{
+		Step();
+		for (const Entity entity : falling)
+			CHECK_GT(At(entity).y, 0.2f);
+	}
+	for (const Entity entity : falling)
+		CHECK_EQ(At(entity).y, doctest::Approx(0.25).epsilon(0.02));
+}
+
 TEST_CASE_FIXTURE(Grounded, "A figure walks over hills and over where blocks meet, and a ball rolls into a valley")
 {
 	const Entity land = Lay("Land", vec3(0), MakeHills({2, 2}));

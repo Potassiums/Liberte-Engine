@@ -102,6 +102,7 @@ Ground::Ground(ivec2 blocks, float height)
 
 Ground::Ground(ivec2 blocks, std::vector<HeightsPointer> heights, std::vector<LayersPointer> layers)
 	: m_Blocks(blocks),
+	  m_Origin(blocks * (BlockCells / 2)),
 	  m_Heights(std::move(heights)),
 	  m_Layers(std::move(layers))
 {
@@ -322,12 +323,13 @@ std::optional<GroundHit> Ground::CastRay(const Ray& ray, float farthest) const
 
 bool Ground::HasSameBlocks(const Ground& other) const
 {
-	return m_Blocks == other.m_Blocks && m_Heights == other.m_Heights && m_Layers == other.m_Layers;
+	return m_Blocks == other.m_Blocks && m_Origin == other.m_Origin && m_Heights == other.m_Heights &&
+		   m_Layers == other.m_Layers;
 }
 
 bool Ground::operator==(const Ground& other) const
 {
-	if (m_Blocks != other.m_Blocks)
+	if (m_Blocks != other.m_Blocks || m_Origin != other.m_Origin)
 		return false;
 	for (size_t i = 0; i < m_Heights.size(); i++)
 		if ((m_Heights[i] != other.m_Heights[i] && m_Heights[i]->Heights() != other.m_Heights[i]->Heights()) ||
@@ -369,6 +371,14 @@ std::optional<ivec2> Ground::FindSeam() const
 	return {};
 }
 
+Ground Ground::WithOrigin(ivec2 origin) const
+{
+	assert(glm::all(glm::lessThanEqual(glm::abs(origin), ivec2(FarthestOrigin))));
+	Ground moved = *this;
+	moved.m_Origin = origin;
+	return moved;
+}
+
 Ground Ground::WithHeights(ivec2 first, ivec2 last, const NewHeight& height) const
 {
 	return WithHeightsByPart(first, last, [&](ivec2, ivec2) { return height; });
@@ -401,13 +411,13 @@ Ground Ground::WithHeightsByPart(ivec2 first, ivec2 last, const NewHeightsOf& pa
 				for (int x = from.x; x <= to.x; x++)
 				{
 					const float before = block->At(x, z);
-					const float after = height(low + ivec2(x, z), before);
-					if (after == before || !std::isfinite(after))
+					const float wanted = height(low + ivec2(x, z), before);
+					const float after = std::clamp(wanted, -Farthest, Farthest);
+					if (after == before || !std::isfinite(wanted))
 						continue;
 					if (heights.empty())
 						heights = block->Heights();
-					heights[static_cast<size_t>(z) * HeightBlock::Corners + static_cast<size_t>(x)] =
-						std::clamp(after, -Farthest, Farthest);
+					heights[static_cast<size_t>(z) * HeightBlock::Corners + static_cast<size_t>(x)] = after;
 				}
 			if (!heights.empty())
 				block = std::make_shared<const HeightBlock>(std::move(heights));

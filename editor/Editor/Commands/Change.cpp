@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <ranges>
 
 namespace Engine::Editor
 {
@@ -302,11 +303,14 @@ void ChangeList::Add(Change change)
 	}
 	else if (auto* terrain = std::get_if<TerrainChanged>(&change))
 	{
-		// Nothing else has to do with it, so whatever lies between two of them does not matter.
-		for (Change& earlier : m_Changes)
-			if (auto* first = std::get_if<TerrainChanged>(&earlier); first && first->Id == terrain->Id)
+		// Nothing else has to do with it, so whatever lies between two of them does not matter. Except what another
+		// program has saved in between: that is no part of this step and must not go with it.
+		for (Change& earlier : m_Changes | std::views::reverse)
+			if (auto* last = std::get_if<TerrainChanged>(&earlier); last && last->Id == terrain->Id)
 			{
-				first->After = std::move(terrain->After);
+				if (!last->After->HasSameBlocks(*terrain->Before))
+					break;
+				last->After = std::move(terrain->After);
 				return;
 			}
 	}

@@ -116,8 +116,7 @@ void Describe(StructBuilder<FitArguments>& type)
 		{.Note =
 				"True: instead of one Collider for the whole each entity below that shows something gets its own. So a "
 				"table keeps the room between its legs, also when one Body above all of them lets it fall. Terrain "
-				"gets the "
-				"Shape Terrain, whatever the others get"});
+				"gets the Shape Terrain, whatever the others get"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -410,11 +409,11 @@ void RoundAll(Collider& collider)
 }
 
 Result<Collider> Fit(Session& session, const World& world, const RenderScene& scene, Entity entity,
-	const std::vector<Entity>& parts, FitShape wanted)
+	const std::vector<Entity>& parts, ColliderShape shape)
 {
 	const Collider* before = world.TryGet<Collider>(entity);
 	Collider collider = before ? *before : Collider();
-	collider.Shape = ShapeFor(world, entity, before, wanted);
+	collider.Shape = shape;
 	if (collider.Shape == ColliderShape::Tiles || collider.Shape == ColliderShape::Terrain ||
 		IsOfMeshes(collider.Shape))
 		return collider; // They are as large as they are.
@@ -546,7 +545,7 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 			showing.insert(flat.Source);
 		for (const RenderTerrain& terrain : scene.Terrains)
 			showing.insert(terrain.Source);
-		const auto fit = [&](Entity entity, const std::vector<Entity>& parts, FitShape shape) -> Result<void>
+		const auto fit = [&](Entity entity, const std::vector<Entity>& parts, ColliderShape shape) -> Result<void>
 		{
 			Result<Collider> collider = Fit(session, world, scene, entity, parts, shape);
 			session.Assets().CloseFiles();
@@ -555,6 +554,8 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 			fitted.emplace_back(entity, collider.Take());
 			return {};
 		};
+		const auto shapeFor = [&](Entity entity)
+		{ return ShapeFor(world, entity, world.TryGet<Collider>(entity), arguments.Shape); };
 		for (const EntityId id : arguments.Entities)
 		{
 			const Result<Entity> entity = edit.Find(id);
@@ -563,18 +564,19 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 			const std::vector<Entity> own = OwnOf(world, *entity);
 			if (!arguments.EachPart)
 			{
-				if (const Result<void> good = fit(*entity, own, arguments.Shape); !good)
+				if (const Result<void> good = fit(*entity, own, shapeFor(*entity)); !good)
 					return good.GetError();
 				continue;
 			}
 			const size_t before = fitted.size();
 			for (const Entity part : own)
 			{
-				// Ground is of no other shape, whatever the things on it get.
-				const FitShape shape = world.Has<Terrain>(part) ? FitShape::Automatic : arguments.Shape;
-				if (showing.contains(part))
-					if (const Result<void> good = fit(part, {part}, shape); !good)
-						return good.GetError();
+				if (!showing.contains(part))
+					continue;
+				// Ground is of no other shape, whatever the things on it get, and whatever it had.
+				const ColliderShape shape = world.Has<Terrain>(part) ? ColliderShape::Terrain : shapeFor(part);
+				if (const Result<void> good = fit(part, {part}, shape); !good)
+					return good.GetError();
 			}
 			if (fitted.size() == before)
 				return Error{std::format("\"{}\" has no part that shows anything", world.NameOf(*entity))};

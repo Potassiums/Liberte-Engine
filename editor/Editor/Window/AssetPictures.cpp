@@ -529,7 +529,7 @@ bool AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* c
 			.Range = 12}};
 	m_Renderer->Render(commands, m_Target, scene, {.Eye = eye}, *m_Buffers);
 	m_Renderer->ForgetGrounds(); // Each picture is of another world, and none needs those of the last one.
-	return true;
+	return m_Renderer->Statistics().TerrainsLeftOut == 0;
 }
 
 // What was drawn as a texture of its own with all its mips, each half as large as the one before.

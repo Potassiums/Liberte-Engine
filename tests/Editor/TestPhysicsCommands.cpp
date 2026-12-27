@@ -249,6 +249,12 @@ TEST_CASE_FIXTURE(PhysicsFixture, "What is fitted to a group counts the land in 
 	Run("Collider.Fit", With(R"({"Entities": [$1], "Shape": "Box"})", {village}));
 	CheckNear(Get<Collider>(village).Size, {256, 1.5f, 128});
 	CheckNear(Get<Collider>(village).Center, {0, 3.75f, 0});
+
+	// Also one that was a box before.
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Collider"})", {land}));
+	REQUIRE_EQ(Get<Collider>(land).Shape, ColliderShape::Box);
+	Run("Collider.Fit", With(R"({"Entities": [$1], "EachPart": true})", {land}));
+	CHECK_EQ(Get<Collider>(land).Shape, ColliderShape::Terrain);
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once when it cannot be")

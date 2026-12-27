@@ -5,6 +5,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/NodePictures.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
+#include "Engine/Terrain/Terrain.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
 
@@ -273,6 +274,31 @@ TEST_CASE("One shader for several materials, and one that moves")
 	stage.Picture({64, 64}, RenderShow::Wireframe); // In which nothing of it is seen, so nobody has to draw it again.
 	CHECK_FALSE(stage.Renderer->Statistics().HasMotion);
 	CHECK(at(2) == 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("A terrain draws a layer without the shader of its material, but with all else that this has")
+{
+	GraphStage stage({"Showcase"});
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), {-40, 30, 0}), {.Intensity = 3});
+	stage.SetSky({.Color = {0.3f, 0.4f, 0.6f}});
+	Terrain& terrain = stage.Scene->Add<Terrain>(stage.Put("Terrain", vec3(0)));
+	terrain.Dug = std::make_shared<const Ground>(ivec2(1));
+	Material tiles{.Color = {0.9f, 0.8f, 0.7f, 1}, .ColorTexture = stage.Id("Showcase/TileColor.png")};
+	stage.Look({3, 6, 14}, {0, 0, 0}, 60);
+	terrain.Layer1 = {.Material = stage.Add("Tiles", tiles), .Size = 4};
+	const Image plain = stage.Drawn({320, 200});
+
+	tiles.Shader = stage.AddShader("Own", ShaderGraph());
+	const AssetId shaded = stage.Add("Shaded", tiles);
+	// Something else shows it with its shader.
+	stage.Scene->Add<MeshRenderer>(stage.Put("Cube", vec3(0, 500, 0)), {BuiltInMesh("Cube"), {shaded}});
+	stage.Scene->TryGet<Terrain>(stage.Find("Terrain"))->Layer1.Material = shaded;
+	CHECK(stage.Drawn({320, 200}).Pixels == plain.Pixels);
+	// Whoever chooses the shader itself gets a layer that is nothing but its colour, as without a material.
+	stage.Scene->TryGet<Terrain>(stage.Find("Terrain"))->Layer1.Material = tiles.Shader;
+	const std::array<int, 3> middle = MiddleOf(stage.Drawn({320, 200}));
+	CHECK_FALSE((middle[0] > 200 && middle[1] < 80 && middle[2] > 200)); // What is missing is magenta.
 	CHECK_EQ(stage.Errors(), 0);
 }
 

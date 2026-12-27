@@ -659,7 +659,7 @@ Ground FillLayer(const PlacedGround& ground, int layer, float amount, const Grou
 		for (Ground::LayersPointer& block : layers)
 			if (block->Shares != filled->Shares)
 				block = filled;
-		return Ground(cells.Blocks(), cells.HeightBlocks(), std::move(layers));
+		return Ground(cells.Blocks(), cells.HeightBlocks(), std::move(layers)).WithOrigin(cells.Origin());
 	}
 	return cells.WithShares(ivec2(0), cells.Cells() - 1, [&](ivec2 cell, LayerShares shares)
 		{ return MixLayer(shares, layer, amount * ShareOf(where, cells, scale, cell)); });
@@ -680,7 +680,7 @@ Ground Level(const PlacedGround& ground, float height)
 	for (Ground::HeightsPointer& block : heights)
 		if (block->Whole() != flat->Whole())
 			block = flat;
-	return Ground(cells.Blocks(), std::move(heights), cells.LayerBlocks());
+	return Ground(cells.Blocks(), std::move(heights), cells.LayerBlocks()).WithOrigin(cells.Origin());
 }
 
 Ground SmoothAll(const PlacedGround& ground, float scale)

@@ -21,7 +21,7 @@ namespace
 static_assert(std::endian::native == std::endian::little, "the file has its numbers with the lowest byte first");
 
 constexpr uint32_t s_Mark = 0x4e525254; // "TRRN"
-constexpr uint32_t s_Format = 1;
+constexpr uint32_t s_Format = 2;        // The first one did not say where the origin is: it was in the middle.
 
 struct Header
 {
@@ -34,8 +34,9 @@ struct Header
 };
 static_assert(sizeof(Header) == 32);
 
-// After the header: which block lies at each place, those of heights first, as 16-bit numbers; how large each block is,
-// as 32-bit numbers; and the blocks. One that is the same everywhere is just that one number.
+// After the header: the origin, as two 32-bit numbers; which block lies at each place, those of heights first, as
+// 16-bit numbers; how large each block is, as 32-bit numbers; and the blocks. One that is the same everywhere is just
+// that one number.
 
 constexpr size_t s_FlatSize = 4;
 
@@ -214,6 +215,7 @@ std::vector<std::byte> GroundPacker::Pack(const Ground& ground)
 		});
 
 	std::vector<std::byte> bytes(sizeof(Header));
+	Append(bytes, std::vector<int32_t>{ground.Origin().x, ground.Origin().y});
 	Append(bytes, heights.Places);
 	Append(bytes, layers.Places);
 	std::vector<uint32_t> sizes;
@@ -245,17 +247,27 @@ Result<Ground> UnpackGround(std::span<const std::byte> bytes)
 	std::memcpy(&header, reader.Take(sizeof(header)).data(), sizeof(header));
 	if (header.Mark != s_Mark)
 		return Error{"is no terrain"};
-	if (header.Format != s_Format)
-		return Error{std::format(
-			"is a terrain of format {}, and this version of the engine knows only format {}", header.Format, s_Format)};
+	if (header.Format < 1 || header.Format > s_Format)
+		return Error{std::format("is a terrain of format {}, and this version of the engine knows only those up to {}",
+			header.Format, s_Format)};
 	if (header.Hash != HashBytes(bytes.subspan(sizeof(header))))
 		return broken;
 	constexpr uint32_t Most = Ground::MostBlocks;
 	const size_t count = size_t(header.Width) * header.Depth;
 	const size_t kinds = size_t(header.HeightKinds) + header.LayerKinds;
 	if (header.Width < 1 || header.Depth < 1 || header.Width > Most || header.Depth > Most ||
-		header.HeightKinds > count || header.LayerKinds > count || !reader.Has(count * 4 + kinds * 4))
+		header.HeightKinds > count || header.LayerKinds > count ||
+		!reader.Has(count * 4 + kinds * 4 + (header.Format > 1 ? 8 : 0)))
 		return broken;
+	std::optional<ivec2> origin;
+	if (header.Format > 1)
+	{
+		const auto place = reader.TakeList<int32_t>(2);
+		origin = ivec2(place[0], place[1]);
+		constexpr int Farthest = Ground::FarthestOrigin;
+		if (std::max(place[0], place[1]) > Farthest || std::min(place[0], place[1]) < -Farthest)
+			return broken;
+	}
 	const auto heightPlaces = reader.TakeList<uint16_t>(count), layerPlaces = reader.TakeList<uint16_t>(count);
 	const auto sizes = reader.TakeList<uint32_t>(kinds);
 	std::vector<std::span<const std::byte>> packed;
@@ -320,7 +332,7 @@ Result<Ground> UnpackGround(std::span<const std::byte> bytes)
 		{static_cast<int>(header.Width), static_cast<int>(header.Depth)}, std::move(allHeights), std::move(allLayers));
 	if (const std::optional<ivec2> seam = ground.FindSeam())
 		return Error{std::format("has two heights at the corner {}, {}", seam->x, seam->y)};
-	return ground;
+	return origin ? ground.WithOrigin(*origin) : ground;
 }
 
 Result<Ground> LoadGroundFile(const std::filesystem::path& path, const FileSource* from)

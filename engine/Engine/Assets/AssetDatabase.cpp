@@ -936,14 +936,14 @@ bool AssetDatabase::FollowChanges(std::string_view kind, size_t most)
 	return hasChanged;
 }
 
-bool AssetDatabase::Follow(File& file, bool mayWait)
+bool AssetDatabase::Follow(File& file, bool mayWait, bool mayTrustTime)
 {
 	std::error_code code;
 	const auto changed = std::filesystem::last_write_time(file.Path, code);
 	const uintmax_t size = code ? 0 : std::filesystem::file_size(file.Path, code);
 	if (code) // It is gone, or is just being replaced. Refresh finds out.
 		return false;
-	if (changed == file.Changed && size == file.Size && !file.IsYoung)
+	if (changed == file.Changed && size == file.Size && (!file.IsYoung || mayTrustTime))
 		return false;
 	// A file is mostly emptied first and then written. Only when it has come to rest it is what was meant.
 	const auto age = std::filesystem::file_time_type::clock::now() - changed;
@@ -967,9 +967,9 @@ std::optional<std::filesystem::path> AssetDatabase::FileToChange(AssetId id) con
 	return file ? std::optional(file->Path) : std::nullopt;
 }
 
-bool AssetDatabase::FollowFile(AssetId id)
+bool AssetDatabase::FollowFile(AssetId id, bool mayTrustTime)
 {
-	return FileToChange(id) && Follow(m_Files.at(Find(id)->Path), false);
+	return FileToChange(id) && Follow(m_Files.at(Find(id)->Path), false, mayTrustTime);
 }
 
 Result<void> AssetDatabase::Rewrite(AssetId id, std::span<const std::byte> bytes)

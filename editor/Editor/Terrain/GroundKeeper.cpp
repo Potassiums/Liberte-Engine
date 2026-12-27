@@ -18,15 +18,17 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 			std::format("the terrain '{}' {}. Terrain.MakeOwn makes a copy that can be changed", (*entry)->Name,
 				(*entry)->Provider.empty() ? "belongs to the engine"
 										   : "comes from " + (*entry)->Provider + ", outside of the project")};
+	// Each dab of a brush asks for it, and a large one takes long to read. Write looks more closely.
+	constexpr bool MayTrustTime = true;
 	const auto unwritten = m_Unwritten.find(id);
 	if (unwritten != m_Unwritten.end())
 	{
-		if (IsCurrent(id, unwritten->second))
+		if (IsCurrent(id, unwritten->second, MayTrustTime))
 			return unwritten->second.Content;
 		m_Unwritten.erase(unwritten);
 	}
 	else
-		m_Assets.FollowFile(id);
+		m_Assets.FollowFile(id, MayTrustTime);
 	std::error_code code;
 	const std::filesystem::perms allowed = std::filesystem::status(*file, code).permissions();
 	if (code)
@@ -49,7 +51,7 @@ void GroundKeeper::Set(AssetId id, std::shared_ptr<const Ground> ground)
 	m_WriteAt = Clock::now() + s_Quiet;
 }
 
-bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change)
+bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change, bool mayTrustTime)
 {
 	const AssetEntry* entry = m_Assets.Find(id);
 	const std::optional<std::filesystem::path> file = entry ? m_Assets.FileToChange(id) : std::nullopt;
@@ -60,7 +62,7 @@ bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change)
 			entry ? entry->Path : id.ToText());
 		return false;
 	}
-	m_Assets.FollowFile(id);
+	m_Assets.FollowFile(id, mayTrustTime);
 	if (entry->Version == change.Version)
 		return true;
 	Log::Warning("Terrain",
@@ -75,7 +77,7 @@ Result<void> GroundKeeper::Write()
 	for (auto change = m_Unwritten.begin(); change != m_Unwritten.end();)
 	{
 		const auto& [id, unwritten] = *change;
-		if (IsCurrent(id, unwritten))
+		if (IsCurrent(id, unwritten, false))
 		{
 			Writer& writer = m_Writers[id];
 			const std::shared_ptr<const Ground> content = unwritten.Content;

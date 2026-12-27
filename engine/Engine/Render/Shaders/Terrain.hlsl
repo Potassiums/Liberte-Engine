@@ -101,7 +101,7 @@ float4 GroundPixel(Drawn input) : SV_Target
 	[loop] for (uint i = 0; i < TerrainLayers; i++)
 		if (shares[i] > 0.004)
 		{
-			AddLayer(ground, terrain.Layers[i], shares[i], input.Place, acrossX, acrossY);
+			AddLayer(ground, terrain.Layers[i], shares[i], input.Place - terrain.Origin, acrossX, acrossY);
 			all += shares[i];
 		}
 	const float part = 1 / max(all, 0.004);

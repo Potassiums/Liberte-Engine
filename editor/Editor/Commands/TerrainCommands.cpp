@@ -15,7 +15,6 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include <functional>
 #include <unordered_set>
 
 namespace Engine::Editor
@@ -302,7 +301,8 @@ void Describe(StructBuilder<SetHeightsArguments>& type)
 			.Min = 1,
 			.IsRequired = true});
 	type.Field("Heights", &SetHeightsArguments::Heights,
-		{.Note = "In the world. Row by row, the first at the smallest Z, each from the smallest X on. At most 65536",
+		{.Note = "In the world. Row by row, the first at the smallest Z, each from the smallest X on. At most 65536, "
+				 "and all of them numbers: Terrain.Read has null beside the ground",
 			.Unit = "m",
 			.IsRequired = true});
 }
@@ -322,8 +322,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 	type.Field("Points", &ReadArguments::Points,
 		{.Note = "[x, y, z] in the world: what the ground is like straight below or above each", .Unit = "m"});
 	type.Field("From", &ReadArguments::From,
-		{.Note = "[x, y, z] in the world: a corner of a rectangle whose Heights are wanted, as Terrain.SetHeights "
-				 "takes them. With To, Columns and Rows"});
+		{.Note = "[x, y, z] in the world: a corner of a rectangle whose Heights are wanted, in the order in which "
+				 "Terrain.SetHeights takes them. With To, Columns and Rows"});
 	type.Field("To", &ReadArguments::To, {.Note = "The opposite corner"});
 	type.Field("Columns", &ReadArguments::Columns, {.Note = "How many heights along X", .Min = 0});
 	type.Field("Rows", &ReadArguments::Rows, {.Note = "How many heights along Z", .Min = 0});
@@ -454,20 +454,16 @@ Result<void> CheckSides(ivec2 cells, float spacing)
 		longest, s_LongestSide)};
 }
 
-// All entities that show a ground which is to get so many cells. An error if one of them would get too wide.
-Result<std::vector<Entity>> FindShowing(const World& world, const Target& target, ivec2 cells)
+// An error if one of those that show a ground would get too wide with so many cells.
+Result<void> CheckAllSides(const World& world, const Target& target, ivec2 cells)
 {
-	std::vector<Entity> all;
 	for (const Entity entity : world.InOrder())
 		if (const Terrain* terrain = world.TryGet<Terrain>(entity); terrain && terrain->Ground == target.Id)
-		{
 			if (const Result<void> good = CheckSides(cells, terrain->Spacing); !good)
 				return entity == target.At ? good.GetError()
 										   : Error{std::format("\"{}\" shows the same ground: {}", world.NameOf(entity),
 												 good.GetError().Message)};
-			all.push_back(entity);
-		}
-	return all;
+	return {};
 }
 
 Result<void> CheckMultiple(const char* name, int cells)
@@ -493,6 +489,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 {
 	AssetDatabase& assets = edit.Assets();
 	ivec2 cells(arguments.Width, arguments.Depth);
+	vec2 middle(0); // Of the land, in cells from its entity.
 	if (arguments.Ground)
 	{
 		if (!arguments.Path.empty())
@@ -501,6 +498,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 		if (!ground)
 			return ground.GetError();
 		cells = (*ground)->Cells();
+		middle = vec2(cells) * 0.5f - vec2((*ground)->Origin());
 	}
 	else
 		for (const Result<void>& good :
@@ -525,6 +523,7 @@ Result<Json> Create(Session& session, EditContext& edit, const CreateArguments& 
 				std::format("nothing can be placed below \"{}\", which is scaled to nothing", world.NameOf(parent))};
 		position = vec3(glm::inverse(toWorld) * vec4(position, 1));
 	}
+	position -= vec3(middle.x, 0, middle.y) * arguments.Spacing;
 	const Result<Entity> entity = edit.Create(arguments.Name, parent);
 	if (!entity)
 		return entity.GetError();
@@ -715,8 +714,8 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	const ivec2 wanted = CellsFor(*picture);
 	if (arguments.Resizes && wanted != placed.Cells->Cells())
 	{
-		if (const Result<std::vector<Entity>> all = FindShowing(edit.Scene(), *target, wanted); !all)
-			return Error{all.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
+		if (const Result<void> good = CheckAllSides(edit.Scene(), *target, wanted); !good)
+			return Error{good.GetError().Message + ". Make Spacing smaller, or give Resizes false"};
 		Terrain terrain = *edit.Scene().TryGet<Terrain>(target->At);
 		terrain.Dug = std::make_shared<const Ground>(wanted / Ground::BlockCells);
 		placed = *PlaceGround(terrain, session.Assets(), WorldMatrix(edit.Scene(), target->At, session.Animations()));
@@ -730,28 +729,6 @@ Result<Json> Import(Session& session, EditContext& edit, const ImportArguments& 
 	answer->Set("Pixels", ToList(ivec2(picture->Width, picture->Height)));
 	answer->Set("Bits", static_cast<int>(picture->Depth));
 	return answer;
-}
-
-// Moves an entity to a place next to it, without what is below it.
-void Shift(EditContext& edit, Entity entity, vec3 by)
-{
-	const World& world = edit.Scene();
-	Transform moved = world.Has<Transform>(entity) ? *world.TryGet<Transform>(entity) : Transform();
-	moved.Position = vec3(LocalMatrix(moved) * vec4(by, 1));
-	edit.SetComponent(entity, moved);
-	const std::function<void(Entity)> moveBack = [&](Entity parent)
-	{
-		for (const Entity child : std::vector(world.ChildrenOf(parent)))
-			if (const Transform* transform = world.TryGet<Transform>(child))
-			{
-				Transform stays = *transform;
-				stays.Position -= by;
-				edit.SetComponent(child, stays);
-			}
-			else
-				moveBack(child); // It is where its parent is.
-	};
-	moveBack(entity);
 }
 
 Result<Json> Resize(Session& session, EditContext& edit, const ResizeArguments& arguments)
@@ -778,18 +755,12 @@ Result<Json> Resize(Session& session, EditContext& edit, const ResizeArguments& 
 	const ivec2 has = before.Blocks();
 	if (has.x + std::min(margins.West, margins.East) <= 0 || has.y + std::min(margins.North, margins.South) <= 0)
 		return Error{"nothing of the old land would be left"};
-	const World& world = edit.Scene();
-	const Result<std::vector<Entity>> all = FindShowing(world, *target, blocks * Each);
-	if (!all)
-		return all.GetError();
+	if (glm::any(glm::greaterThan(glm::abs(margins.Origin(before)), ivec2(Ground::FarthestOrigin))))
+		return Error{
+			std::format("the land would begin more than {} cells away from its entity", Ground::FarthestOrigin)};
+	if (const Result<void> good = CheckAllSides(edit.Scene(), *target, blocks * Each); !good)
+		return good.GetError();
 	Result<Json> answer = Put(edit, *target, Resized(before, margins));
-	const vec2 shift = margins.Shift();
-	if (shift != vec2(0))
-		for (const Entity entity : *all)
-		{
-			const float spacing = world.TryGet<Terrain>(entity)->Spacing;
-			Shift(edit, entity, vec3(shift.x, 0, shift.y) * spacing);
-		}
 	answer->Set("Cells", ToList(blocks * Each));
 	return answer;
 }
@@ -893,7 +864,9 @@ Result<Json> Read(Session& session, const ReadArguments& arguments)
 	const Ground& ground = *placed->Cells;
 	const Bounds box = placed->Box();
 	const vec2 size = vec2(ground.Cells()) * GroundScale(*placed).CellSize();
-	Json out = Json::MakeObject({{"Cells", ToList(ground.Cells())}, {"Size", ToJson(size)},
+	const vec2 half = vec2(ground.Cells()) * 0.5f;
+	const vec3 middle(placed->WorldFromCells * vec4(half.x, ground.HeightAt(half).value_or(0), half.y, 1));
+	Json out = Json::MakeObject({{"Cells", ToList(ground.Cells())}, {"Size", ToJson(size)}, {"Middle", ToJson(middle)},
 		{"Lowest", Rounded(box.Min.y)}, {"Highest", Rounded(box.Max.y)}, {"Shares", SharesToJson(SharesOf(ground))}});
 	if (!arguments.Points.empty())
 	{
@@ -1066,9 +1039,8 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 		run(Import));
 	commands.AddEdit<ResizeArguments>(
 		{"Terrain.Resize", "Resize terrain",
-			"Adds cells at the sides of a terrain, as high as its edge is, or cuts some off. The land stays where it "
-			"is: the entity moves, because it is always in the middle, and what is below it does not. In other scenes "
-			"that show the same ground the land lies elsewhere afterwards."},
+			"Adds cells at the sides of a terrain, as high as its edge is, or cuts some off. The land and its entity "
+			"stay where they are, so that is not in the middle any more if one side gets more than the other."},
 		run(Resize));
 	commands.AddEdit<SetHeightsArguments>(
 		{"Terrain.SetHeights", "Set heights of terrain",
@@ -1077,8 +1049,10 @@ void AddTerrainCommands(CommandRegistry& commands, Session& session)
 		run(SetHeights));
 	commands.AddQuery<ReadArguments>(
 		{"Terrain.Read", "Read terrain",
-			"Tells how large a terrain is, between what heights it lies and how much of it each layer covers (Shares, "
-			"0 to 1). For each of Points: Height, Slope in degrees, Normal, Layer (1 to 4, the strongest) and Shares, "
+			"Tells how large a terrain is, where the Middle of its ground is, between what heights it lies and how "
+			"much "
+			"of it each layer covers (Shares, 0 to 1). For each of Points: Height, Slope in degrees, Normal, Layer (1 "
+			"to 4, the strongest) and Shares, "
 			"or null if it is not over the terrain. With From, To, Columns and Rows: Heights row by row, null beside "
 			"the terrain. While a game is played: as it is there."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });

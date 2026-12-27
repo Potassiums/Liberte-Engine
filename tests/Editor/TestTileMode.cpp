@@ -177,6 +177,17 @@ TEST_CASE_FIXTURE(TileFixture, "A stroke has no gaps and is one step, and Esc ta
 	Button(false);
 	CHECK_EQ(StepsDone(), before + 2);
 	CHECK_EQ(Shared().Selected().size(), 0);
+
+	// Something else ends it, as an agent may do: what is dragged next is a step of its own.
+	MoveTo(CellAt(0, -4));
+	Button(true);
+	Step();
+	Shared().Settings().Mode = EditMode::Selection;
+	Step();
+	Button(false);
+	CHECK_EQ(StepsDone(), before + 3);
+	Shared().Run("Entity.Create", *ReadJson(R"({"Name": "Other"})"), {.MergeKey = Shared().DragKey()});
+	CHECK_EQ(StepsDone(), before + 4);
 }
 
 TEST_CASE_FIXTURE(TileFixture, "What is painted is taken away by the eraser, with Shift, or by Del")

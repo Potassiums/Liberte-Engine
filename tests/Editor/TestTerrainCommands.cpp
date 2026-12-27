@@ -58,6 +58,13 @@ struct TerrainFixture : SessionFixture
 	{
 		return Editor->Assets().Kept<GroundBook>().Find(Get<Terrain>(entity).Ground);
 	}
+	PlacedGround PlacedOf(const std::string& entity)
+	{
+		std::optional<PlacedGround> placed =
+			PlaceGround(Get<Terrain>(entity), Editor->Assets(), WorldMatrix(Editor->Scene(), Find(entity)));
+		REQUIRE(placed);
+		return *placed;
+	}
 	std::filesystem::path FileOf(const std::string& entity)
 	{
 		return Game / PathFromUtf8(Editor->Assets().Find(Get<Terrain>(entity).Ground)->Path);
@@ -176,6 +183,17 @@ TEST_CASE_FIXTURE(TerrainFixture, "A terrain is made in one step, with a file th
 	const Json same = Do("Terrain.Create", R"({"IsSolid": false, "Ground": $1})", {made.Find("Ground")->AsString()});
 	CHECK_EQ(same.Find("Path")->AsString(), "Terrains/Terrain.terrain");
 	CHECK_EQ(FileCount(), 2);
+
+	// Its middle comes to lie there, also when the entity does not stand in it any more.
+	Do("Terrain.Resize", R"({"Entity": $1, "East": 256, "North": -128})", {entity});
+	const std::string turned = Create("Turned");
+	Put(turned, {.Position = {10, 0, 0}, .Rotation = FromEulerDegrees({0, 90, 0})});
+	const Json other = Do("Terrain.Create",
+		R"({"IsSolid": false, "Ground": $1, "Spacing": 2, "Position": [100, 5, -40], "Parent": $2})",
+		{made.Find("Ground")->AsString(), turned});
+	const Bounds box = PlacedOf(other.Find("Entity")->AsString()).Box();
+	CHECK_LT(glm::length(box.Center() - vec3(100, 5, -40)), 1e-2f);
+	CHECK_LT(glm::length(box.HalfSize() - vec3(128, 0, 768)), 1e-2f);
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "A new terrain is solid")
@@ -433,7 +451,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "A grid of heights is read as it was set, and 
 	CHECK_EQ(LastStep(), "Set heights of terrain");
 	const Json read = Do("Terrain.Read",
 		R"({"Entity": $1, "From": [-60, 0, -20], "To": [40, 0, 60], "Columns": 3, "Rows": 3,
-			"Points": [[-10, 99, 20], [200, 0, 0]]})",
+			"Points": [[-10, 99, 20], [200, 0, 0], [0, 0, 0]]})",
 		{entity});
 	const Json::Array& heights = read.Find("Heights")->AsArray();
 	REQUIRE_EQ(heights.size(), 9);
@@ -444,6 +462,11 @@ TEST_CASE_FIXTURE(TerrainFixture, "A grid of heights is read as it was set, and 
 	CHECK(read.Find("Points")->AsArray()[1].IsNull());
 	CHECK_EQ(WriteJson(*read.Find("Cells"), JsonStyle::Compact), "[256,256]");
 	CHECK_EQ(WriteJson(*read.Find("Size"), JsonStyle::Compact), "[256,256]");
+	const Json::Array& middle = read.Find("Middle")->AsArray();
+	CHECK_EQ(middle[0].AsReal(), 0);
+	CHECK_EQ(
+		middle[1].AsReal(), doctest::Approx(read.Find("Points")->AsArray()[2].Find("Height")->AsReal()).epsilon(0.001));
+	CHECK_EQ(middle[2].AsReal(), 0);
 	CHECK_EQ(read.Find("Lowest")->AsReal(), doctest::Approx(1).epsilon(0.001));
 	CHECK_EQ(read.Find("Highest")->AsReal(), doctest::Approx(9).epsilon(0.001));
 
@@ -643,9 +666,6 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 {
 	const std::string entity = MakeTerrain(R"(, "Spacing": 0.5)");
 	Put(entity, {.Position = {100, 5, -20}, .Rotation = FromEulerDegrees({0, 30, 0}), .Scale = {2, 1, 2}});
-	const std::string house = Create("House", entity), room = Create("Room", house);
-	Put(house, {.Position = {3, 4, 5}, .Rotation = FromEulerDegrees({0, 0, 20}), .Scale = {1, 3, 1}});
-	Put(room, {.Position = {1, 1, 1}});
 	const std::string copy = MakeTerrain(); // Another one with the same ground.
 	Do("Component.Set", R"({"Entities": [$1], "Component": "Terrain", "Values": {"Ground": $2}})",
 		{copy, Get<Terrain>(entity).Ground.ToText()});
@@ -654,7 +674,7 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 
 	const Ground before = *GroundOf(entity);
 	const World& world = Editor->Scene();
-	const mat4 where = WorldMatrix(world, Find(entity)), roomBefore = WorldMatrix(world, Find(room));
+	const mat4 where = WorldMatrix(world, Find(entity));
 	const std::string text = Text();
 	std::vector<vec3> places; // On what is left of it afterwards.
 	std::vector<Json> points, copyPoints;
@@ -682,11 +702,13 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 	CHECK(after.LayerBlocks()[3] == before.LayerBlocks()[3]);
 	CHECK_EQ(after.CornerAt({0, 70}), before.CornerAt({0, 198})); // What is new goes on from the edge.
 	CHECK_FALSE(after.FindSeam());
-	// What stands on it has not moved either.
-	const mat4 roomAfter = WorldMatrix(world, Find(room));
-	for (int column = 0; column < 4; column++)
-		CHECK_LT(glm::length(roomAfter[column] - roomBefore[column]), 1e-3f);
-	CHECK_NE(Get<Transform>(entity).Position, vec3(100, 5, -20));
+	// Nothing in the scene is another now, so whichever of the two files is saved without the other, they fit.
+	CHECK_EQ(Text(), text);
+	CHECK_EQ(after.Origin(), ivec2(128 + 256, 0));
+	const Json read = Do("Terrain.Read", R"({"Entity": $1})", {entity}); // Else nobody would know where the land is.
+	const vec3 wanted(where * vec4(-128 * 0.5f, 0, 64 * 0.5f, 1));
+	CHECK_EQ(read.Find("Middle")->AsArray()[0].AsReal(), doctest::Approx(wanted.x).epsilon(0.0001));
+	CHECK_EQ(read.Find("Middle")->AsArray()[2].AsReal(), doctest::Approx(wanted.z).epsilon(0.0001));
 
 	Run("Edit.Undo");
 	CHECK_EQ(Text(), text);
@@ -701,6 +723,9 @@ TEST_CASE_FIXTURE(TerrainFixture, "The land stays where it is when a terrain get
 	CHECK_EQ(refusal(R"("South": 3968)"), bounds);
 	CHECK_EQ(refusal(R"("South": 2147483520, "North": 2147483520)"), bounds);
 	CHECK_EQ(refusal(R"("West": 512, "East": -256)"), "nothing of the old land would be left");
+	const auto farAway = std::make_shared<const Ground>(before.WithOrigin({Ground::FarthestOrigin - 100, 0}));
+	Editor->Assets().Kept<GroundBook>().Put(Get<Terrain>(entity).Ground, farAway);
+	CHECK_EQ(refusal(R"("West": 128)"), "the land would begin more than 1000000 cells away from its entity");
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "Things are put on the ground, and turned with it if asked for")

@@ -100,6 +100,9 @@ public:
 	bool IsEmpty() const { return m_Heights.empty(); }
 	ivec2 Blocks() const { return m_Blocks; }
 	ivec2 Cells() const { return m_Blocks * BlockCells; }
+	// The corner at which the entity of a terrain stands, with the height 0. The one in the middle, until cells are
+	// added or cut off at a side; it may even lie beside the ground.
+	ivec2 Origin() const { return m_Origin; }
 	const std::vector<HeightsPointer>& HeightBlocks() const { return m_Heights; } // Row by row, as the next.
 	const std::vector<LayersPointer>& LayerBlocks() const { return m_Layers; }
 	size_t PlaceOf(ivec2 block) const { return static_cast<size_t>(block.y) * m_Blocks.x + block.x; }
@@ -119,7 +122,7 @@ public:
 	HeightSpan SpanOf(int level, ivec2 square) const;
 	HeightSpan Whole() const { return IsEmpty() ? HeightSpan() : SpanOf(Levels - 1, ivec2(0)); }
 
-	// The same blocks, not only the same heights. Quick.
+	// The same blocks at the same place, not only the same heights. Quick.
 	bool HasSameBlocks(const Ground& other) const;
 	bool operator==(const Ground& other) const; // The same heights and layers.
 	// The memory of the blocks that the other one does not have at the same place.
@@ -129,6 +132,8 @@ public:
 	std::optional<ivec2> FindSeam() const;
 
 	// --- others that differ from this one ---
+	static constexpr int FarthestOrigin = 1'000'000; // To each side.
+	Ground WithOrigin(ivec2 origin) const;
 	// Asks for the new height of every corner from `first` to `last`, on several threads if there are many. A corner on
 	// the border of blocks is asked for once for each, so the answer may depend on nothing but its arguments.
 	using NewHeight = std::function<float(ivec2 corner, float height)>;
@@ -145,7 +150,7 @@ public:
 private:
 	void FindSpans();
 
-	ivec2 m_Blocks{0};
+	ivec2 m_Blocks{0}, m_Origin{0};
 	std::vector<HeightsPointer> m_Heights;
 	std::vector<LayersPointer> m_Layers;
 	std::vector<HeightSpan> m_Spans; // Of squares larger than a block, level by level.

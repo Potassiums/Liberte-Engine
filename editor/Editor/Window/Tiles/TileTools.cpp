@@ -11,6 +11,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <utility>
 
 namespace Engine::Editor::Ui
 {
@@ -131,7 +132,8 @@ void TileTools::Update()
 {
 	if (!IsInUse())
 	{
-		m_Stroke.reset();
+		if (std::exchange(m_Stroke, {}))
+			m_Workspace.EndDrag();
 		m_Pointed.reset();
 		return;
 	}

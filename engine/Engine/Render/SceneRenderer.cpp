@@ -1322,6 +1322,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	buffers.Timer.Begin(commands, "TerrainBlocks");
 	parts.Terrains.Write(device, commands, parts.Assets.IsQuiet);
 	m_Statistics.TerrainBlocks = parts.Terrains.BlocksWritten();
+	m_Statistics.TerrainsLeftOut = parts.Terrains.LeftOut();
 	buffers.Timer.End(commands);
 
 	buffers.Timer.Begin(commands, "Skins");

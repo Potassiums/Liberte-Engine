@@ -76,6 +76,8 @@ public:
 	const MeshOnCard& GetMesh(const Shared<EditMesh>& mesh); // Until it is gone or another was put in its place.
 	// No id: the engine's grey one. That of a shader: a material that has it and is plain otherwise.
 	MaterialOnCard GetMaterial(AssetId id);
+	// The same without the shader that it may have, for what is drawn with one of its own. Its index.
+	uint32_t GetPlainMaterial(AssetId id);
 	// Where it is, as SampleTexture in Scene.hlsli takes it.
 	uint32_t GetTexture(AssetId id, TextureUse use, bool& hasFailed);
 	SkyPicture GetSkyPicture(AssetId id);
@@ -139,6 +141,7 @@ private:
 	uint32_t m_MeshCount = 0;
 	std::unordered_map<TextureKey, TextureOnCard, HashKey> m_TexturesOnCard;
 	std::unordered_map<AssetId, MaterialOnCard> m_MaterialsOnCard;
+	std::unordered_map<AssetId, uint32_t> m_PlainMaterials;                     // Of those that have a shader.
 	std::unordered_map<AssetId, std::pair<SkyPicture, uint32_t>> m_SkyPictures; // With their versions.
 	std::pair<std::shared_ptr<const Texture>, SkyPicture> m_OwnSky;             // The last one.
 	std::vector<Shaders::MaterialData> m_MaterialData;

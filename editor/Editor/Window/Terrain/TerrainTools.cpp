@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace Engine::Editor::Ui
 {
@@ -44,6 +45,16 @@ constexpr int MostPoints = 512;                  // Of one dab.
 constexpr double SizeIsShown = 1;                // Seconds, after it was changed.
 constexpr float Hidden = 0.8f;                   // The share of the brush that is seen behind a hill.
 constexpr ImU32 Rim = IM_COL32(12, 14, 17, 150); // Around its lines, for bright ground.
+
+bool IsShown(const World& world, AssetId ground)
+{
+	return std::ranges::any_of(world.Outline(),
+		[&](const World::OutlineEntry& entry)
+		{
+			const Terrain* terrain = world.TryGet<Terrain>(entry.At);
+			return terrain && terrain->Ground == ground;
+		});
+}
 
 vec4 ToLine(ImU32 color)
 {
@@ -187,9 +198,13 @@ void TerrainTools::Update()
 {
 	if (m_Workspace.ModeNow() == EditMode::Terrain && !CanBeUsed()) // Another project was opened, or its rules changed.
 		m_Workspace.Settings().Mode = EditMode::Selection;
+	// The file that a stroke made belongs to the scene once that is saved with it, also if the stroke is undone then.
+	if (m_Made && !m_Workspace.Edited.IsModified() && IsShown(m_Workspace.Edited.Scene(), m_Made->Id))
+		m_Made.reset();
 	if (IsInUse())
 		return;
-	m_Stroke.reset();
+	if (std::exchange(m_Stroke, {}))
+		m_Workspace.EndDrag();
 	m_Pointed.reset();
 }
 
@@ -559,10 +574,8 @@ AssetId TerrainTools::GroundToUseAgain() const
 	Session& session = m_Workspace.Edited;
 	if (!m_Made || m_Made->Scene != session.GetHistory().StateAt(0)) // Another scene may have been saved with it.
 		return {};
-	const World& world = session.Scene();
-	for (const World::OutlineEntry& entry : world.Outline())
-		if (const Terrain* terrain = world.TryGet<Terrain>(entry.At); terrain && terrain->Ground == m_Made->Id)
-			return {};
+	if (IsShown(session.Scene(), m_Made->Id))
+		return {};
 	const std::shared_ptr<const Ground> now =
 		session.Assets().Find(m_Made->Id) ? session.Assets().Kept<GroundBook>().Find(m_Made->Id) : nullptr;
 	return now && *now == *m_Made->AsMade ? m_Made->Id : AssetId();

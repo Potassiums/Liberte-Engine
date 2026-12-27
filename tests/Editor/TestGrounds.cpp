@@ -35,7 +35,7 @@ struct GroundsFixture : SessionFixture
 	GroundsFixture()
 	{
 		// Lifts one corner, as the smallest brush would.
-		Editor->Commands().AddEdit<LiftArguments>({"Test.Lift", "Lift", ""},
+		Editor->Commands().AddEdit<LiftArguments>({"Test.Lift", "Lift", "Lifts one corner."},
 			[](EditContext& edit, const LiftArguments& arguments) -> Result<Json>
 			{
 				const AssetId id = *AssetId::Parse(arguments.Ground);
@@ -211,6 +211,43 @@ TEST_CASE_FIXTURE(GroundsFixture, "What another program does to the file is neve
 	std::filesystem::remove(File);
 	REQUIRE(Editor->SaveGrounds());
 	CHECK_FALSE(std::filesystem::exists(File));
+}
+
+TEST_CASE_FIXTURE(GroundsFixture, "What another program saves in the middle of a step does not become a part of it")
+{
+	Editor->BeginGroup("Both");
+	Lift(10, 1);
+	REQUIRE(Editor->SaveGrounds());
+	REQUIRE(SaveGroundFile(File, Ground({2, 1}, 100)));
+	Lift(20, 1);
+	REQUIRE(Editor->EndGroup());
+	CHECK_EQ(At(20), 101);
+	Run("Edit.Undo");
+	CHECK_EQ(At(20), 100); // And not 5, which is what lay there before the other one came.
+	CHECK_EQ(At(10), 100);
+}
+
+TEST_CASE_FIXTURE(GroundsFixture, "A change that the time of the file does not tell of is found before it is written")
+{
+	Lift(10, 1);
+	REQUIRE(Editor->SaveGrounds());
+	const auto time = std::filesystem::last_write_time(File);
+	const uintmax_t size = std::filesystem::file_size(File);
+	// The same with another number: where the entity stands.
+	const Ground other = Now()->WithOrigin({5, 5});
+	REQUIRE(SaveGroundFile(File, other));
+	std::filesystem::last_write_time(File, time);
+	REQUIRE_EQ(std::filesystem::file_size(File), size);
+
+	AssetDatabase& assets = Editor->Assets();
+	CHECK_FALSE(assets.FollowFile(Id, true));
+	Lift(20, 1); // Who only wants to know quickly believes the time.
+	CHECK_EQ(Now()->Origin(), ivec2(128, 64));
+	REQUIRE(Editor->SaveGrounds());
+	const Result<Ground> there = LoadGroundFile(File);
+	REQUIRE(there);
+	CHECK(*there == other);
+	CHECK_EQ(Now()->Origin(), ivec2(5, 5));
 }
 
 TEST_CASE_FIXTURE(GroundsFixture, "A terrain whose file cannot be written is not changed")

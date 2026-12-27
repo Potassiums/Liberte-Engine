@@ -88,8 +88,9 @@ stands still or is `Kinematic`. It cannot fall, be a trigger or lie in a flat sc
   What `IsOneWay`, is made of `Tiles`, or lies on a layer that ignores the terrain's is left alone, and so is what was below the
   ground already.
 - **Nothing notices where two blocks meet.** What slides or rolls over it goes by the triangles on both sides. What is `IsFast`
-  could hit the rim of the next block, because a block does not know those beside it; `HitsSeam` leaves that out wherever the ground
-  goes on evenly, and a wall right there still stops things.
+  could hit the rim of the next block, because a block does not know those beside it. `HitsSeam` leaves that out wherever the ground
+  goes on evenly and the thing goes along it: only the push of an edge would throw it up. What goes into the triangle itself hits it,
+  so a wall whose foot is right there still stops things.
 - **Size, turn and mirroring** of the entity count. Below one that is stretched unevenly it must not be turned.
 
 `SolidGround` makes one height field for each block of 128 x 128 cells, on several threads, and keeps it beside the assets for as long as

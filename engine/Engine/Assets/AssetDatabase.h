@@ -110,8 +110,10 @@ public:
 	// --- for files that are too large to be written with every change, and that somebody has in another way meanwhile
 	// Where it lies, if it is a file of the project and not only a part of one.
 	std::optional<std::filesystem::path> FileToChange(AssetId file) const;
-	// Takes over what another program has saved into it. True: it is another one now.
-	bool FollowFile(AssetId file);
+	// Takes over what another program has saved into it. True: it is another one now. In the first seconds after a
+	// change the whole file is read, because its time might not tell of another change. `mayTrustTime`: not even then,
+	// for whoever asks often and makes sure before it writes over the file.
+	bool FollowFile(AssetId file, bool mayTrustTime = false);
 	// What all who need it have already, so its version stays the same.
 	Result<void> Rewrite(AssetId file, std::span<const std::byte> bytes);
 
@@ -154,8 +156,9 @@ private:
 		const std::string& path, const std::function<Result<void>(const std::filesystem::path& whole)>& write);
 	void NoteContent(File& file); // What it is like now, also in its label.
 	void NoteContent(File& file, uint64_t hash);
-	bool Follow(File& file, bool mayWait); // See FollowFile. `mayWait`: it can be asked again later.
-	void Renew(AssetId file);              // It and its parts have to be read again.
+	// See FollowFile. `mayWait`: it can be asked again later.
+	bool Follow(File& file, bool mayWait, bool mayTrustTime = false);
+	void Renew(AssetId file); // It and its parts have to be read again.
 
 	std::list<AssetImporter> m_Importers; // Files point at them.
 	std::filesystem::path m_Folder;

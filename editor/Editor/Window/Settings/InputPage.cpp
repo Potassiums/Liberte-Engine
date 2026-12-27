@@ -112,13 +112,10 @@ const char* HowToAsk(ActionKind kind)
 
 std::string NameOfControl(InputControl control)
 {
-	std::string name = WrittenName(control);
+	const std::string name = WrittenName(control);
 	if (name.starts_with("Digit"))
 		return name.substr(5);
-	name = WordsOf(name);
-	if (!name.empty() && std::isdigit(static_cast<unsigned char>(name.back())) && name.starts_with("Keypad"))
-		name.insert(name.size() - 1, " ");
-	return name;
+	return WordsOf(name);
 }
 
 InputBinding BindingFor(const InputAction& action, const InputBinding* now, InputControl control, float value)

@@ -31,9 +31,9 @@ void Describe(StructBuilder<TerrainLayer>& type)
 void Describe(StructBuilder<Terrain>& type)
 {
 	type.Name("Terrain").Note(
-		"Hills and valleys as wide as a level, painted with four layers. It lies around its entity, which is in its "
-		"middle "
-		"at height 0. Terrain.Create makes one with its ground, Terrain.Sculpt and Terrain.Paint change it");
+		"Hills and valleys as wide as a level, painted with four layers. Its entity is at height 0, in the middle "
+		"until Terrain.Resize adds more to one side than to the other. Terrain.Create makes one with its ground, "
+		"Terrain.Sculpt and Terrain.Paint change it");
 	type.Field("Ground", &Terrain::Ground,
 		{.Note = "The heights and what is painted: a .terrain file. Two terrains with the same one change together",
 			.AssetKind = "Terrain"});
@@ -127,10 +127,10 @@ std::shared_ptr<const Ground> GroundOf(const Terrain& terrain, AssetView& assets
 
 mat4 WorldFromCells(const Terrain& terrain, const Ground& ground, const mat4& worldFromEntity)
 {
-	const vec2 middle = vec2(ground.Cells()) * 0.5f;
+	const vec2 origin(ground.Origin());
 	const float spacing = terrain.Spacing;
 	return MultiplyPlaces(worldFromEntity, mat4(vec4(spacing, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, spacing, 0),
-											   vec4(-middle.x * spacing, 0, -middle.y * spacing, 1)));
+											   vec4(-origin.x * spacing, 0, -origin.y * spacing, 1)));
 }
 
 std::optional<PlacedGround> PlaceGround(const Terrain& terrain, AssetView& assets, const mat4& worldFromEntity)

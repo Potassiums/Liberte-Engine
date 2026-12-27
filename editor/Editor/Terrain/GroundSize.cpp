@@ -44,7 +44,7 @@ Ground Resized(const Ground& ground, const GroundMargins& margins)
 			heights.push_back(newHeights);
 			layers.push_back(newLayers);
 		}
-	return Ground(blocks, std::move(heights), std::move(layers));
+	return Ground(blocks, std::move(heights), std::move(layers)).WithOrigin(margins.Origin(ground));
 }
 
 } // namespace Engine::Editor

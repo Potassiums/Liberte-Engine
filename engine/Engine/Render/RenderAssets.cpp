@@ -115,6 +115,7 @@ void RenderAssets::DropWhatChanged()
 	m_FreePlaces.insert(m_FreePlaces.end(), places.begin(), places.end());
 	// Materials are small: they are all made anew, with the places their textures have now.
 	m_MaterialsOnCard.clear();
+	m_PlainMaterials.clear();
 	m_MaterialData.clear();
 	m_Shaders.Begin();
 	m_MaterialsChanged = true;
@@ -383,6 +384,20 @@ MaterialOnCard RenderAssets::GetMaterial(AssetId id)
 	}
 	m_MaterialsOnCard[id] = out;
 	return out;
+}
+
+uint32_t RenderAssets::GetPlainMaterial(AssetId id)
+{
+	if (const auto found = m_PlainMaterials.find(id); found != m_PlainMaterials.end())
+		return found->second;
+	const AssetEntry* entry = m_Source->Find(id);
+	if (entry && entry->Kind == ShaderGraph::s_AssetKind)
+		return m_PlainMaterials[id] = AddMaterial(Material());
+	const Result<std::shared_ptr<const Material>> material =
+		entry ? m_Source->Load<Material>(id) : Result<std::shared_ptr<const Material>>(Error{});
+	if (material && (*material)->Shader)
+		return m_PlainMaterials[id] = AddMaterial(**material);
+	return GetMaterial(id).Index;
 }
 
 const SheetOnCard& RenderAssets::GetSheet(AssetId id)
