@@ -76,6 +76,9 @@ struct Animator
 	std::vector<MotionTrack> Tracks; // The newest last. Empty: it has not begun.
 	std::vector<MotionEvent> Events; // The latest ones, the newest last.
 	GraphPlay InGraph;
+	// Where each joint is in the world, for as long as something else moves them: a Ragdoll. Time stands still for the
+	// Animator meanwhile. Empty: it moves them itself.
+	std::vector<mat4> Held;
 
 	const Motion* Find(std::string_view name) const; // Null: there is none.
 	// From its beginning, also when it is the one that is being played already.

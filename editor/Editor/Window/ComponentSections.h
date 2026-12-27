@@ -3,6 +3,7 @@
 #include "Editor/Window/ParameterRows.h"
 #include "Editor/Window/PrefabParts.h"
 #include "Editor/Window/PropertyRows.h"
+#include "Editor/Window/RagdollRows.h"
 #include "Editor/Window/ScriptRows.h"
 #include "Editor/Window/SoundPlayer.h"
 
@@ -39,6 +40,7 @@ private:
 	ScriptRows m_Scripts;      // In place of the values of Scripts: what counts of them is what the scripts want.
 	AnimatorRows m_OfGraph;    // Below the values of an Animator, in place of its list of Parameters.
 	ParticleRows m_OfEffect;   // The same of a ParticleSource.
+	RagdollRows m_OfBody;      // Below the values of a Ragdoll, in place of its list of Parts.
 	std::unordered_set<std::string> m_Folded;
 };
 

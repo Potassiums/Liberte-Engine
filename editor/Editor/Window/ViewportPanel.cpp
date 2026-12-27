@@ -158,10 +158,15 @@ RenderOverlay ViewportPanel::OverlayOf(Workspace& workspace)
 	overlay.HasGrid = shown.Grid;
 	overlay.OutlineWidth = std::max(1.0f, 2 * ThemeScale());
 	overlay.LineWidth = std::max(1.0f, 1.5f * ThemeScale());
+	const Workspace::RagdollChoice* const part = shown.Handles ? workspace.PartInUse() : nullptr;
+	const Entity figure = part ? world.Find(part->Figure) : Entity::None;
 	if (shown.Colliders)
-		overlay.Lines = LinesOfColliders(world, session.Shapes(), session.Animations());
+		overlay.Lines = LinesOfColliders(world, session.Shapes(), session.Animations(), figure);
 	if (!shown.Handles)
 		return overlay;
+	if (part)
+		AppendRagdollLines(
+			world, figure, session.Shapes(), session.Animations(), part->Joint, 2.6f * ThemeScale(), overlay.Lines);
 	const ToolPreview* preview = workspace.ModelTools().Preview();
 	if (preview)
 	{
@@ -455,6 +460,7 @@ bool ViewportPanel::UseGizmo(Workspace& workspace, bool isHovered)
 	m_Stand.reset();
 	m_Rings.reset();
 	m_IsOnRings = false;
+	m_Part.reset();
 	std::vector<GizmoThing> things;
 	m_Stand = FindGizmo(workspace, things);
 	if (!m_Stand || !isHovered || m_IsLooking || m_IsSliding || io.KeyAlt ||
@@ -472,6 +478,11 @@ bool ViewportPanel::UseGizmo(Workspace& workspace, bool isHovered)
 	m_PullsTool = !things.front().Id;
 	if (m_PullsTool)
 		m_ToolBefore = things.front().Place;
+	else if (m_Part)
+	{
+		const World& world = workspace.Edited.Scene();
+		m_PartsBefore = ToJson(world.TryGet<Ragdoll>(world.Find(m_Part->Figure))->Parts);
+	}
 	else
 		for (const GizmoThing& thing : things)
 		{
@@ -511,8 +522,19 @@ std::optional<GizmoStand> ViewportPanel::FindGizmo(Workspace& workspace, std::ve
 			m_Rings = stand(GizmoTool::Rotate, RingsLength);
 		return stand(GizmoTool::Move, GizmoLength);
 	}
-	if (settings.Tool == GizmoTool::Select)
+	if (const Workspace::RagdollChoice* const part = workspace.PartInUse())
+		m_Part = RagdollHandle::Of(workspace.Edited.Scene(), workspace.Edited.Assets(), workspace.Edited.Animations(),
+			part->Figure, part->Joint, part->IsBend);
+	const GizmoTool tool = m_Part && m_Part->IsBend ? GizmoTool::Rotate : settings.Tool;
+	if (tool == GizmoTool::Select)
 		return {};
+	if (m_Part)
+	{
+		things = {m_Part->Thing()};
+		return GizmoStand::Of(tool,
+			PlaceGizmo(things, {}, tool, settings.Axes, GizmoPivot::Median, {}, m_Seen.Eye.Rotation), m_Seen,
+			Pixels(GizmoLength));
+	}
 	things = GizmoThings(workspace);
 	if (things.empty())
 		return {};
@@ -550,6 +572,11 @@ void ViewportPanel::PullGizmo(Workspace& workspace)
 		handle.IsHeld = true;
 		return;
 	}
+	if (m_Part)
+	{
+		PullPart(workspace);
+		return;
+	}
 	const std::vector<GizmoThing> things = m_Drag->Things();
 	const GizmoTool tool = m_Drag->Began().Tool;
 	Json entities = Json::MakeArray();
@@ -582,6 +609,20 @@ void ViewportPanel::PullGizmo(Workspace& workspace)
 		workspace.Run(
 			"Entity.Place", Json::MakeObject({{"Entities", std::move(entities)}}), {.MergeKey = workspace.DragKey()});
 	m_IsSceneOld = true;
+}
+
+void ViewportPanel::PullPart(Workspace& workspace)
+{
+	const GizmoTool tool = m_Drag->Began().Tool;
+	const char* const label = m_Part->IsBend              ? "Turn what a joint can do"
+							  : tool == GizmoTool::Move   ? "Move ragdoll part"
+							  : tool == GizmoTool::Rotate ? "Turn ragdoll part"
+														  : "Size of a ragdoll part";
+	workspace.Run("Ragdoll.SetPart",
+		Json::MakeObject({{"Entity", m_Part->Figure.ToText()}, {"Joint", m_Part->Joint},
+			{"Values", m_Part->Pulled(tool, m_Drag->Things().front().Place, m_Drag->Change())},
+			{"BothSides", workspace.ChangesBothSides}}),
+		{.MergeKey = workspace.DragKey(), .Label = label});
 }
 
 // Its icon only moves. To turn it or to make it larger is about the sun.
@@ -629,6 +670,11 @@ void ViewportPanel::EndGizmo(Workspace& workspace, bool isTakenBack)
 				handle->Place = m_ToolBefore;
 		}
 	}
+	else if (m_Part && isTakenBack && m_HasPulled)
+		workspace.Run("Component.Set",
+			Json::MakeObject({{"Entities", Json::MakeArray({m_Part->Figure.ToText()})}, {"Component", "Ragdoll"},
+				{"Values", Json::MakeObject({{"Parts", m_PartsBefore}})}}),
+			{.MergeKey = workspace.DragKey()});
 	else if (isTakenBack && m_HasPulled)
 		// To the very numbers it had, so that nothing is left of it, not even a step in the history.
 		for (const Before& before : m_BeforeDrag)
@@ -679,6 +725,8 @@ void ViewportPanel::Click(Workspace& workspace, bool isHovered, bool isFree)
 	for (const Marker& marker : m_Markers) // The last one drawn lies on top.
 		if (DistanceOf(at, marker.At) <= Pixels(MarkerSize) * MarkerPlate)
 			hit = marker.Id;
+	if (!hit && !io.KeyCtrl && !io.KeyShift && ClickPart(workspace, {at.x, at.y}))
+		return;
 	if (!hit)
 	{
 		const std::optional<SurfaceHit> surface = HitAt(workspace, {at.x, at.y});
@@ -703,6 +751,33 @@ void ViewportPanel::Click(Workspace& workspace, bool isHovered, bool isFree)
 	else if (hit)
 		selected = {hit};
 	workspace.Select(std::move(selected));
+}
+
+bool ViewportPanel::ClickPart(Workspace& workspace, vec2 pointer)
+{
+	Session& session = workspace.Edited;
+	const World& world = session.Shown();
+	const std::vector<EntityId> selected = workspace.Selected();
+	const Entity entity = selected.size() == 1 ? world.Find(selected[0]) : Entity::None;
+	const bool isAtWork = workspace.PartInUse() != nullptr;
+	const ViewportOverlays& shown = workspace.Settings().Overlays;
+	if (entity == Entity::None || !world.Has<Ragdoll>(entity) || !shown.Handles || (!shown.Colliders && !isAtWork))
+		return false;
+	const Result<RagdollFigure> figure = FindRagdollFigure(world, session.Assets(), session.Animations(), entity);
+	if (!figure)
+		return false;
+	const std::optional<PartHit> part = PartAt(*figure, m_Seen.RayAt(pointer));
+	const std::optional<SurfaceHit> surface = HitAt(workspace, pointer);
+	Entity owner = surface ? surface->Thing : Entity::None;
+	while (owner != Entity::None && owner != entity)
+		owner = world.ParentOf(owner);
+	const bool isOnFigure = surface && owner == entity; // Its own skin is not in the way.
+	if (part && (!surface || isOnFigure || part->Distance < surface->Distance))
+	{
+		workspace.ChoosePart(selected[0], figure->NameOf(part->Part));
+		return true;
+	}
+	return isAtWork && isOnFigure; // Missed by a hair: no reason to lose the figure.
 }
 
 void ViewportPanel::AcceptAsset(Workspace& workspace)
@@ -785,8 +860,11 @@ void ViewportPanel::Draw(Workspace& workspace)
 
 	FindCameraPreview(workspace);
 
-	const bool isOnGizmo = UseGizmo(workspace, isHovered);
+	const bool wasPulled = m_Drag.has_value(), isOnGizmo = UseGizmo(workspace, isHovered);
 	Modeller& tools = workspace.ModelTools();
+	if (!wasPulled && ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+		workspace.IsEditing() && tools.InUse() == ToolId::None && workspace.PartInUse())
+		workspace.ChoosePart({}, "");
 	Modeller::Look look{.Seen = m_Seen, .Low = m_Low, .High = m_High, .IsOver = isHovered};
 	if (tools.InUse() != ToolId::None)
 	{

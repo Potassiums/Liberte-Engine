@@ -1,6 +1,8 @@
 #include "Engine/Game/Simulation.h"
+#include "Engine/Physics/PhysicsWorld.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
+#include "Render/WindowStage.h"
 #include "Unit/GltfMaker.h"
 
 #include <doctest/doctest.h>
@@ -33,6 +35,89 @@ Animator& PutFigure(Stage& stage, vec3 position, const char* playing, float star
 }
 
 } // namespace
+
+TEST_CASE("Figures fall down")
+{
+	Stage stage({"Mannequin"});
+	SetGround(stage);
+	stage.Scene->Add<Collider>(stage.Put("Ground", vec3(0, -0.5f, 0)), {.Size = {30, 1, 30}});
+	PhysicsWorld physics(*stage.Scene, stage.Assets, {});
+	AnimationPlayer player(stage.Assets);
+	const auto play = [&](int count)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			player.Advance(*stage.Scene, 1.0f / 60, 0);
+			physics.Step(1.0f / 60);
+		}
+	};
+	// The same fall, each time seen a while later.
+	for (int i = 0; i < 6; i++)
+		PutFigure(stage, vec3(-3.4f + 1.4f * static_cast<float>(i), 0, 0), i % 2 ? "Run" : "Walk", 0.3f);
+	std::vector<Entity> all;
+	stage.Scene->Each<Animator>([&](Entity entity, Animator&) { all.push_back(entity); });
+	std::ranges::sort(all, {}, [&](Entity entity) { return stage.Scene->TryGet<Transform>(entity)->Position.x; });
+	play(2);
+	for (size_t i = all.size(); i-- > 0;)
+	{
+		Ragdoll ragdoll{.IsOn = true};
+		ragdoll.PushAt(
+			{0, 20, i < 3 ? -160.0f : 160.0f}, stage.Scene->TryGet<Transform>(all[i])->Position + vec3(0.1f, 1.3f, 0));
+		stage.Scene->Add(all[i], ragdoll);
+		play(i == 0 ? 10 : 12);
+	}
+	stage.Look(vec3(0.8f, 3.2f, 7), vec3(0.2f, 0.3f, 0), 50);
+	CHECK_EQ(CheckAgainstReference("Falling", stage.Picture({960, 400})), "");
+	play(240);
+	CHECK_EQ(CheckAgainstReference("Fallen", stage.Picture({960, 400})), "");
+}
+
+TEST_CASE("The parts of a figure that falls, as one works on them")
+{
+	Engine::Editor::WindowStage stage({1600, 1000});
+	stage.MakeProject();
+	const std::string source = PathToUtf8(PathFromUtf8(TESTS_FOLDER) / "Assets/Mannequin/Mannequin.glb");
+	const Json imported =
+		stage.Run("Asset.Import", WriteJson(Json::MakeObject({{"Files", Json::MakeArray({source})}})));
+	const std::string model = imported.Find("Assets")->AsArray().at(0).Find("Asset")->AsString();
+	stage.Run("Entity.Create", R"({"Name": "Sun", "Components": {"DirectionalLight": {},
+		"Transform": {"Rotation": [-45, 40, 0]}}})");
+	const std::string figure =
+		stage.Run("Model.Place", stage.With(R"({"Model": $1})", {model})).Find("Entity")->AsString();
+	stage.Run("Component.Add", stage.With(R"({"Entities": [$1], "Component": "Ragdoll"})", {figure}));
+	stage.Run(
+		"Ragdoll.SetPart", stage.With(R"({"Entity": $1, "Joint": "LeftHand", "Values": {"IsPart": false}})", {figure}));
+	stage.Run("Ragdoll.SetPart",
+		stage.With(R"({"Entity": $1, "Joint": "LeftUpperArm", "Values": {"Radius": 0.08}})", {figure}));
+	stage.Run("Selection.Set", stage.With(R"({"Entities": [$1]})", {figure}));
+	stage.Editor->View().LookAt({0.55f, 1.5f, 1.35f}, {0.12f, 1.2f, 0});
+	stage.Rest();
+	stage.Click("Details/Animator###section Animator");
+
+	const ImRect details = ImGui::FindWindowByName(Engine::Editor::Ui::PanelName("Details").c_str())->Rect();
+	const ImRect view(420, 80, 840, 80 + details.GetHeight());
+	const uint32_t height = uint32_t(details.GetHeight()), wide = uint32_t(view.GetWidth() + details.GetWidth());
+	Image sheet(wide * 2, height);
+	for (uint32_t i = 0; i < 2; i++) // Its shape is moved, and what its joint can do is turned.
+	{
+		stage.Shared().ChoosePart(*EntityId::Parse(figure), "LeftUpperArm");
+		stage.Shared().PartInUse()->IsBend = i == 1;
+		stage.Shared().Settings().Tool = Engine::Editor::GizmoTool::Move;
+		stage.MoveTo({5, 5});
+		stage.Rest();
+		const Image image = stage.Picture();
+		const auto copy = [&](const ImRect& from, uint32_t to)
+		{
+			for (uint32_t y = 0; y < height; y++)
+				std::copy_n(image.At(uint32_t(from.Min.x), uint32_t(from.Min.y) + y), size_t(from.GetWidth()) * 4,
+					sheet.At(to, y));
+		};
+		copy(view, i * wide);
+		copy(details, i * wide + uint32_t(view.GetWidth()));
+	}
+	CHECK_EQ(CheckAgainstReference("RagdollParts", sheet), "");
+	CHECK_EQ(stage.Complaints(), "");
+}
 
 TEST_CASE("A figure walks and runs")
 {

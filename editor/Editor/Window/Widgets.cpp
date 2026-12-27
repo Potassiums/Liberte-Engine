@@ -942,6 +942,32 @@ bool Section(const char* label, bool& isOpen, Icon icon, std::string_view remark
 	return isOpen;
 }
 
+bool FoldingRow(const char* id, std::string_view name, std::string_view remark, std::string_view hint, bool& isFolded)
+{
+	const ImGuiWindow* window = ImGui::GetCurrentWindow();
+	ImDrawList* list = window->DrawList;
+	const float left = window->InnerRect.Min.x, right = window->InnerRect.Max.x, height = Pixels(28);
+	const ImVec2 at(left, ImGui::GetCursorScreenPos().y);
+	ImGui::SetCursorScreenPos(at);
+	if (ImGui::InvisibleButton(id, {right - left, height}))
+		isFolded = !isFolded;
+	NameItem(ImGui::GetItemID(), id);
+	const bool isHovered = ImGui::IsItemHovered();
+	Hint(hint);
+	if (isHovered)
+		list->AddRectFilled(at, {right, at.y + height}, s_Colors.Hover);
+	list->AddRectFilled({left, at.y + height - 1}, {right, at.y + height}, s_Colors.Line);
+	DrawIcon(list, isFolded ? Icon::Right : Icon::Down,
+		{left + Pixels(6), at.y + std::floor((height - Pixels(10)) / 2)}, Pixels(10), s_Colors.Dim);
+	const float end = right - Pixels(10), from = end - TextWidth(remark);
+	TextIn(list, {left + Pixels(20), at.y}, {from - Pixels(6), at.y + height}, name,
+		isHovered ? s_Colors.Bright : s_Colors.Text);
+	TextIn(list, {from, at.y}, {end + 1, at.y + height}, remark, s_Colors.Dim);
+	ImGui::SetCursorScreenPos(at);
+	ImGui::Dummy({1, height});
+	return !isFolded;
+}
+
 // --- tabs and menus ---
 
 std::string PanelName(std::string_view shown, std::string_view id)

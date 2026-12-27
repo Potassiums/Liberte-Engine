@@ -125,6 +125,41 @@ struct Character
 };
 void Describe(StructBuilder<Character>& type);
 
+// A part of a Ragdoll that is to be other than it was found.
+struct RagdollChange
+{
+	std::string Joint; // Of the skeleton.
+	Json Values;       // Those of its RagdollPartValues (RagdollValues.h) that are not as found: {"Radius": 0.06}.
+};
+void Describe(StructBuilder<RagdollChange>& type);
+
+// Beside an Animator: while it IsOn physics moves the joints of the skeleton and not the Animator, so the character
+// falls down as it stood. What parts it has comes from the skeleton and its meshes: RagdollShape.h.
+struct Ragdoll
+{
+	bool IsOn = false;
+	float Mass = 70;
+	float Friction = 0.6f;
+	float Damping = 0.1f;
+	float Stiffness = 0.1f;
+	std::string Layer;
+	std::string HitLayer; // While it stands. Empty: rays do not meet its parts.
+	std::vector<RagdollChange> Parts;
+
+	// --- while a game is played; not saved ---
+	std::vector<BodyPush> Pushes; // For the next step. It takes them away.
+	bool IsAsleep = false;        // It lies still, and costs nothing until something touches it.
+
+	// The whole of it, by impulse / Mass. In kg m/s.
+	void Push(const vec3& impulse) { Pushes.push_back({.Amount = impulse}); }
+	// Where something hits it: the part that is nearest to that place takes as much as it can, and the whole the rest.
+	void PushAt(const vec3& impulse, const vec3& point)
+	{
+		Pushes.push_back({.Amount = impulse, .Point = point, .HasPoint = true});
+	}
+};
+void Describe(StructBuilder<Ragdoll>& type);
+
 enum class JointKind : uint8_t
 {
 	Fixed,

@@ -253,6 +253,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - The same game is the same to the last bit on this machine.
 - Tried through MCP with the real editor: a small level with slopes, crates, a ball and a figure, from the pictures to the played
   game. Two new reference pictures were looked at before they were accepted.
+- Characters fall down as ragdolls: the engine finds their parts and how far they bend, scripts push them, and a hit says which
+  joint it met, also while they stand (`RAGDOLLS.md`). A part that was found badly is put right in Details or with the gizmo, on both
+  sides of the body at once if wanted.
 - 1000 bodies on a heap take 3.3 ms a step, 1.9 in a flat scene; 10,000 things that stand still 0.9 ms.
 - What a game calculates wrong, like a speed divided by zero, is put back, and the log says so.
 
@@ -443,6 +446,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
    with two computers").
 2. The rest of milestone 4: what plugins can add to the window besides panels, and what is listed above.
 3. Ray tracing (10).
+4. Ragdolls: getting up again, if a game needs it (`RAGDOLLS.md`, "Next").
 
 ## Questions for the user
 

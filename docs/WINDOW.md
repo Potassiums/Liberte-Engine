@@ -28,6 +28,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `PrefabParts` | The row in Details that says what something is a copy of, the list of what is different about it, and the menu Prefab (`PREFABS.md`) |
 | `ScriptRows` | The scripts of an entity in Details, with the values each wants to be given (`LUA.md`) |
 | `ParameterRows` | What an entity in Details tells the asset it plays: a row for each parameter of an Animator's graph (`ANIMATION.md`) or of a ParticleSource's effect (`PARTICLES.md`) |
+| `RagdollRows` | The parts of a character that falls: the list in Details, and the values of the chosen one. `RagdollHandle` (`Editor/View`) is what the gizmo pulls at then (`RAGDOLLS.md`) |
 | `ScriptEditorMenu` | The menu in which the user chooses the program that scripts are opened in |
 | `CodeView` | A script's text to read, with coloured words and the places of mistakes, where a material shows its values |
 | `SettingRows` | The same look for values that belong to no component: the settings of a tool |

@@ -23,6 +23,8 @@ struct ScriptTouch
 	vec3 Position{0.0f};
 	vec3 Normal{0.0f};
 	float Speed = 0;
+	std::string Joint;
+	std::string OtherJoint;
 };
 void Describe(StructBuilder<ScriptTouch>& type);
 ScriptTouch Tellable(const World& world, const Touch& touch);

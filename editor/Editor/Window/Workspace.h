@@ -161,12 +161,25 @@ public:
 	bool IsAwake = false;
 	double LongestRest = std::numeric_limits<double>::infinity(); // Until the next picture.
 
+	// The part of a Ragdoll that is worked on, in Details and in the viewport alike.
+	struct RagdollChoice
+	{
+		EntityId Figure;
+		std::string Joint;
+		bool IsBend = false; // The handles turn what its joint can do, not its shape.
+	};
+	// Null: none. It is one only as long as its figure alone is selected.
+	RagdollChoice* PartInUse();
+	void ChoosePart(EntityId figure, std::string joint); // An empty joint: none.
+	bool ChangesBothSides = false; // Of a body: what is done to its left arm is done to its right.
+
 	// A key for RunOptions::MergeKey: the same as long as a value is being dragged, another one for the next drag.
 	std::string DragKey() const { return "drag " + std::to_string(m_Drag); }
 	void EndDrag() { m_Drag++; }
 
 private:
 	uint64_t m_Drag = 0;
+	std::optional<RagdollChoice> m_Part;
 	std::unique_ptr<Modeller> m_Modeller;
 	std::unique_ptr<TileTools> m_TileTools;
 	std::unique_ptr<TerrainTools> m_TerrainTools;

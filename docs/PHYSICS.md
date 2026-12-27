@@ -11,6 +11,8 @@ flat ones. The work is done by Jolt; its types stay inside `Engine/Physics`.
 | `CollisionLayer` | the same | What passes through what: a list in the project's settings |
 | `PhysicsWorld` | `Physics/PhysicsWorld.h` | Moves everything, one step at a time. The only part that knows Jolt's world |
 | `PhysicsJoints` | `Physics/PhysicsJoints.h` | Its part that holds bodies together |
+| `Ragdoll`, `PhysicsRagdolls`, `RagdollShape` | the same, `Physics/PhysicsRagdolls.h`, `Physics/RagdollShape.h` | Characters whose bones physics moves: `RAGDOLLS.md` |
+| `PhysicsHitParts` | `Physics/PhysicsHitParts.h` | Their limbs while they stand, for rays: head shots. The same document |
 | `PhysicsView` | `PluginApi/PhysicsView.h` | What can be asked: rays, shapes, touches, breaks. Systems and plugins get it in every step |
 | `SolidShape` | `Physics/SolidShape.h` | How large a collider is and where, without Jolt |
 | `SolidTiles` | `Physics/SolidTiles.h` | Which tiles of a map are solid, put together into few large pieces |
@@ -59,7 +61,8 @@ A box, a ball or a capsule costs less than either, so `Collider.Fit` takes those
   triangles; a trigger should be a simple shape.
 - **In a flat scene** `Convex` is the outline of what one sees from the front, with at most 32 corners, and `Mesh` is the lines
   around it, with dents and holes.
-- Bones move no collider. `Collider.Fit` says so, and takes no part of a mesh that hangs on them.
+- Bones move no collider. `Collider.Fit` says so, and takes no part of a mesh that hangs on them. A character that falls has a `Ragdoll`
+  (`RAGDOLLS.md`).
 
 `SolidMeshes` works out each hull and each set of triangles once, without the place and size of who has it, and keeps it beside
 the assets: a hundred equal crates share one, and a game that is begun again finds it there. It is found by all that it was made

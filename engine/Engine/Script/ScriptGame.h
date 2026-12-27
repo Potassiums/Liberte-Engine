@@ -1,5 +1,6 @@
 #pragma once
 // The inside of a ScriptWorld: what the functions that scripts call work with.
+#include "Engine/Animation/AnimationPlayer.h"
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Audio/AudioWorld.h"
 #include "Engine/Input/PlayerInput.h"
@@ -43,6 +44,7 @@ public:
 	PlayerInput& Input() const { return m_Parts.Input; }
 	InterfacePlay& Interface() { return m_Parts.Interface; }
 	const PhysicsWorld& Physics() const { return m_Parts.Physics; }
+	AnimationPlayer& Poses() { return m_Poses; } // To ask where joints are.
 	AudioWorld& Audio() const { return m_Parts.Audio; }
 	GameNetwork& Network() const { return m_Parts.Network; }
 	// `values`: a table on the stack, or 0. False: there is no session, or this peer is gone.
@@ -181,6 +183,7 @@ private:
 	uint64_t DueAt(double seconds) const;
 
 	ScriptParts m_Parts;
+	AnimationPlayer m_Poses;
 	double m_SecondsPerStep;
 	ScriptOptions m_Options;
 	uint64_t m_Step = 0;

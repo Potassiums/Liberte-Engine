@@ -47,6 +47,7 @@ A `JointAttachment` keeps its entity where a joint is, in the editor as in a gam
 - `Joint` is the name of the joint. Details lists those of the skeleton.
 - With `SkipRotation` only the position is the joint's. Rotation and Scale are those of its own Transform, so it still turns with
   what it lies below, as anything does. The rings of the viewport turn it and `Entity.Place` does, but neither can move it.
+- When its character falls as a `Ragdoll` (`RAGDOLLS.md`), physics moves the joints, and what hangs on them goes along.
 - A Target that is not there, has no Animator or itself goes where the entity is (they would lead each other in a circle) is told
   once in the log. Then the Transform counts, as if it hung on nothing.
 

@@ -18,6 +18,7 @@ namespace Engine
 
 ScriptGame::ScriptGame(const ScriptParts& parts, double secondsPerStep, uint64_t step, ScriptOptions options)
 	: m_Parts(parts),
+	  m_Poses(parts.Assets),
 	  m_SecondsPerStep(secondsPerStep),
 	  m_Options(std::move(options)),
 	  m_Step(step),

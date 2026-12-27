@@ -1,5 +1,6 @@
 #pragma once
 // The viewport: the scene's picture, what lies over it, and what the mouse does in it.
+#include "Editor/View/RagdollHandle.h"
 #include "Editor/View/SunHandle.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/GizmoLook.h"
@@ -64,9 +65,12 @@ private:
 	std::optional<GizmoStand> FindGizmo(Workspace& workspace, std::vector<GizmoThing>& things);
 	void PullGizmo(Workspace& workspace);
 	void PullSun(Workspace& workspace, const GizmoThing& thing, const Before& before);
+	void PullPart(Workspace& workspace); // Of a Ragdoll.
 	void EndGizmo(Workspace& workspace, bool isTakenBack);
 	std::vector<GizmoThing> GizmoThings(Workspace& workspace) const; // Those that can be moved, the main one last.
 	void Click(Workspace& workspace, bool isHovered, bool isFree);
+	// Whether the click was about the parts of the Ragdoll that is selected, as far as they can be seen.
+	bool ClickPart(Workspace& workspace, vec2 pointer);
 	void AcceptAsset(Workspace& workspace);
 	std::optional<SurfaceHit> HitAt(Workspace& workspace, vec2 pointer);
 	ScenePlace PlaceAt(Workspace& workspace, std::optional<ImVec2> pointer);
@@ -120,6 +124,8 @@ private:
 	std::vector<Before> m_BeforeDrag;
 	bool m_PullsTool = false; // The drag is that of a tool's handle, which stood here before.
 	Placement m_ToolBefore;
+	std::optional<RagdollHandle> m_Part; // Its handles are the ones that stand there or are pulled.
+	Json m_PartsBefore;                  // Of its Ragdoll.
 
 	bool m_IsLooking = false, m_IsSliding = false, m_IsOrbiting = false; // By the button that is held.
 	bool m_IsStrokeWaiting = false; // Until a field has written what was typed into it.
