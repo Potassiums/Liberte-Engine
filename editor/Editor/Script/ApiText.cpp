@@ -85,6 +85,14 @@ const ApiOwner* FindOwner(std::string_view name)
 	return found == owners.end() ? nullptr : &*found;
 }
 
+// What scripts can call on a component. Null: nothing. Terrain is a component and also a table with functions, which
+// belong to the table alone.
+const ApiOwner* FindComponent(std::string_view name)
+{
+	const ApiOwner* owner = FindOwner(name);
+	return owner && owner->Is == ApiOwner::Kind::Component ? owner : nullptr;
+}
+
 // The described tables that functions take and give, without repetitions, in the order in which they are met.
 std::vector<const Type*> TablesOfApi()
 {
@@ -323,9 +331,11 @@ std::string WriteApiReference(const ComponentRegistry& components)
 		if (!type.Note.empty())
 			out += std::format("\n{}.\n", type.Note);
 		WriteFields(out, type);
-		if (std::ranges::any_of(api.Entries, [&](const ApiEntry& entry) { return entry.Owner == component->Name; }))
+		if (FindComponent(component->Name))
+		{
 			out += "\nWhile a game is played:\n";
-		WriteEntries(out, component->Name);
+			WriteEntries(out, component->Name);
+		}
 		known.insert(&type);
 		GatherInner(type, inner, known);
 	}
@@ -360,10 +370,10 @@ namespace
 // "Sound" is the kind of an asset here, but also a table with functions.
 std::string HintOf(std::string type)
 {
-	if (type.starts_with("list of "))
-		return HintOf(type.substr(8)) + "[]";
 	if (type.ends_with('?'))
 		return HintOf(type.substr(0, type.size() - 1)) + "|nil";
+	if (type.starts_with("list of "))
+		return HintOf(type.substr(8)) + "[]";
 	if (type == "Vector" || type == "any" || type == "table" || type == "function" || type == "string" ||
 		type == "number" || type == "integer" || type == "boolean" || type == "Entity" || type == "Rotation" ||
 		type == "Timer" || type == "PlayingSound" || type == "Script" || type.starts_with("Vec"))
@@ -488,11 +498,12 @@ std::string WriteApiHints(const ComponentRegistry& components, const std::vector
 		if (component->Name.find('/') != std::string::npos)
 			continue; // A name with a slash is none in Lua: entity["example.wind/Wind"].
 		WriteClass(classes, component->Description, "Component");
+		const ApiOwner* const owner = FindComponent(component->Name);
 		for (const ApiEntry& entry : api.Entries)
-			if (entry.Owner == component->Name && entry.Kind == ApiKind::Field)
+			if (owner && entry.Owner == owner->Name && entry.Kind == ApiKind::Field)
 				classes += std::format("---@field {} {} {}\n", entry.Name, HintOf(entry.Returns), entry.Note);
 		classes += std::format("local {} = {{}}\n", component->Name);
-		if (const ApiOwner* owner = FindOwner(component->Name))
+		if (owner)
 			WriteFunctions(classes, *owner);
 		classes += '\n';
 		GatherInner(component->Description, inner, known);

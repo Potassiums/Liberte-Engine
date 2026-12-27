@@ -588,6 +588,7 @@ void AddWorldApi(ApiBuilder& api);
 void AddComponentApi(ApiBuilder& api);
 void AddGameApi(ApiBuilder& api);
 void AddPhysicsApi(ApiBuilder& api);
+void AddTerrainApi(ApiBuilder& api);
 void AddSoundApi(ApiBuilder& api);
 void AddInterfaceApi(ApiBuilder& api);
 void AddScriptApi(ApiBuilder& api);

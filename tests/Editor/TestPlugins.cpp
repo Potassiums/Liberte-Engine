@@ -9,6 +9,9 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Terrain/GroundFile.h"
+#include "Engine/Terrain/Terrain.h"
+#include "Engine/World/Transform.h"
 #include "TemporaryFolder.h"
 #include "Unit/SoundMaker.h"
 
@@ -288,6 +291,38 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	Run("Play.Step", R"({"Frames": 60})");
 	CHECK_GT(heightOf(torn), 7);
 	Run("Play.Stop");
+	Run("Edit.Undo");
+
+	// It finds the ground below its buoys, digs in it and paints it, and the ground's file knows nothing of it.
+	REQUIRE(SaveGroundFile(Project / "Land.terrain", Ground({1, 1}, 1)));
+	Run("Asset.Refresh");
+	const AssetId ground = FindAsset("Terrain", "Land");
+	REQUIRE(ground);
+	const std::string land = Run("Entity.Create",
+		With(R"({"Name": "Land", "Components": {"Terrain": {"Ground": $1}, "Transform": {"Position": [0, -1, 0]}}})",
+			{ground.ToText()}))
+								 .Find("Entity")
+								 ->AsString();
+	const auto landNow = [&]
+	{
+		const World& shown = Editor->Shown();
+		const Entity entity = shown.Find(*EntityId::Parse(land));
+		const std::optional<PlacedGround> placed =
+			PlaceGround(*shown.TryGet<Terrain>(entity), Editor->Assets(), WorldMatrix(shown, entity));
+		REQUIRE(placed);
+		return *placed;
+	};
+	Run("Play.Start", R"({"Paused": true})");
+	Run("Play.Step", R"({"Frames": 60})");
+	const PlacedGround washed = landNow();
+	CHECK_LT(washed.PlaceAt({0, 0, 0})->y, -0.099f); // Two buoys are near it, and the second is 3 m away.
+	CHECK_GT(washed.PlaceAt({0, 0, 0})->y, -0.201f);
+	CHECK_EQ(washed.PlaceAt({30, 0, 0})->y, 0);
+	CHECK_EQ(StrongestLayer(*washed.SharesAt({0, 0, 0})), 3);
+	CHECK_EQ(StrongestLayer(*washed.SharesAt({30, 0, 0})), 0);
+	Run("Play.Stop");
+	CHECK_EQ(landNow().PlaceAt({0, 0, 0})->y, 0);
+	CHECK(*Editor->Assets().Kept<GroundBook>().Find(ground) == Ground({1, 1}, 1));
 	Run("Edit.Undo");
 
 	// The provider, whose assets cannot be changed but copied by nobody else either.

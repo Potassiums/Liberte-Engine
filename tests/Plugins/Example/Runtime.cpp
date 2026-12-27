@@ -228,6 +228,18 @@ private:
 		// One with an effect sprays the more, the faster the water carries it.
 		step.World.Each<Buoy, ParticleSource>([&](Entity, const Buoy&, ParticleSource& spray)
 			{ spray.Set("Speed", std::abs(std::cos(s_Circle * time / usual))); });
+		// Where one is near the ground, the water washes that away: a hand's breadth in every second, down to the sand.
+		step.World.Each<Buoy>(
+			[&](Entity entity, const Buoy&)
+			{
+				const vec3 place(step.World.PlaceOf(entity)[3]);
+				const std::optional<vec3> ground = step.Terrain.PlaceAt(place);
+				if (!ground || glm::distance(*ground, place) > 5)
+					return;
+				const BrushWay way{.Points = {place}, .Radius = 4};
+				step.Terrain.Sculpt({.Tool = TerrainTool::Lower, .Way = way, .Amount = 0.1f * step.Seconds});
+				step.Terrain.Paint({.Way = way, .Layer = 3});
+			});
 	}
 
 	PluginHost* m_Host = nullptr;

@@ -88,6 +88,8 @@ Some things for which people look elsewhere:
 | A figure that walks and jumps | `Character.Velocity` in `FixedUpdate`; `tests/Projects/Lanterns/Scripts/Player.lua` |
 | A shot or a kick | `body:Push(direction * speed * body.Mass)` |
 | Footsteps | `OnEvent` with `event.Name == "Step"`, then `Sound.PlayAt` |
+| How high the ground is, and what lies there | `Terrain.HeightAt(place)`, `Terrain.LayerAt(place)` |
+| A crater, tracks in the snow, a place to build on | `Terrain.Raise(place, 4, -1.5)`, `Terrain.Paint`, `Terrain.Flatten` |
 | A door that opens | `Joint.Target`, with the Joint's `Motor` at `Target` |
 | What a character plays | `Animator.Playing`, or with an Animation Graph `animator:Set("Speed", 3)` and `animator:Fire("Jump")` |
 | The time of day | `World.With("Atmosphere")[1].Atmosphere.Time = 20` |
@@ -96,6 +98,25 @@ Some things for which people look elsewhere:
 | Points and health on the screen | `self.Words.Label.Text = "3 of 5"`, `self.Bar.Picture.Part = 0.6` (`INTERFACE.md`) |
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
 | A name over somebody's head | `Interface.FromWorld`; `tests/Projects/Features/Scripts/Screens.lua` |
+
+## The ground
+
+The table `Terrain` asks a level's ground and changes it while the game runs.
+
+- **Which one**: that whose ground is nearest, straight below or above the place. With several terrains above each other, or
+  for a brush that begins beside one, the entity goes along as the last argument: `Terrain.HeightAt(place, self.Entity)`. A
+  brush changes one terrain only, also where another one lies right beside it.
+- **Layers are counted from 1 to 4**, like the fields `Layer1` to `Layer4` of the component. Heights are those in the world,
+  and lengths are metres there, however the entity is scaled.
+- **What is dug belongs to the game**, never to the asset: it is there for the next line already, stays with its entity, also
+  with a copy of it, and is gone when the scene begins again or another one does. It counts for as long as that, also if
+  `entity.Terrain.Ground` is set to something else meanwhile. What is to last longer has to be written down by the script, in
+  `Shared`, and done again.
+- What is solid follows with the next physics: what `FixedUpdate` digs in the same step, what `Update` digs in the next one.
+- Every change makes the squares of 128 x 128 cells that it touches anew, and then what is drawn and what is solid of them. So
+  one wide brush costs less than many small ones, and one that works in every step is better kept small.
+- `Heights` and `SetHeights` are for whole landscapes: a small map, or hills that a script thinks up. The numbers are spread
+  over a rectangle and what lies between is round, so a few dozen of them are enough for a valley.
 
 ## A step
 
@@ -214,7 +235,7 @@ On 24 December 2026, Release, Ryzen 7 7800X3D, nothing else running; `UnitTests 
 ## Tests
 
 - *Unit*: `Scripts` (callbacks, mistakes, timers, reloading, seeds), `ScriptApi` (each function, and what is said about
-  mistakes), `ScriptBook` (scripts without a game, values), `ScriptLimits` and `ScriptEnds` (scripts that mean harm).
+  mistakes), `TerrainScripts` (asking the ground and digging in it, also from plugins), `ScriptBook` (scripts without a game, values), `ScriptLimits` and `ScriptEnds` (scripts that mean harm).
 - *Editor*: `ScriptCommands`, `ScriptPanels`, and `Games`: the small game played, lost and begun again, twice the same; the
   project that uses every component and every function, which fails and names what is missing; an agent that makes a game
   through MCP, plays it and mends it while it runs.

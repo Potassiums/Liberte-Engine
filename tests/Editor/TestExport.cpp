@@ -13,9 +13,12 @@
 #include "Engine/Player/Recording.h"
 #include "Engine/Plugin/PluginModule.h"
 #include "Engine/PluginApi/PluginStamp.h"
+#include "Engine/Terrain/GroundFile.h"
+#include "Engine/Terrain/Terrain.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -393,6 +396,72 @@ TEST_CASE("What a pack has is what the project had")
 		CHECK_MESSAGE(program.find(ofEditor) == std::string::npos, ofEditor);
 }
 
+TEST_CASE("A terrain goes along with its ground and the materials of its layers, and is the same for scripts")
+{
+	ExportFixture stage("Lanterns");
+	const Ground flat({2, 1});
+	const Ground hills =
+		flat.WithHeights(ivec2(0), flat.Cells(), [](ivec2 corner, float)
+				{ return 9 * std::sin(static_cast<float>(corner.x) * 0.07f + static_cast<float>(corner.y) * 0.2f); })
+			.WithShares({128, 0}, {255, 127}, [](ivec2, LayerShares) { return LayerShares{5, 50, 200, 0}; });
+	REQUIRE(SaveGroundFile(stage.Folder() / "Terrains/Hills.terrain", hills));
+	REQUIRE(WriteTextFile(stage.Folder() / "Scripts/Surveyor.lua", R"(local Surveyor = {}
+function Surveyor:Update()
+	if Game.Step() > 4 then return end
+	local place = Vec3(90, 0, 10)
+	Log.Info(string.format("Ground %.17g %d", Terrain.HeightAt(place), Terrain.LayerAt(place)))
+	Terrain.Raise(place, 5, -1.25)
+	Terrain.Paint(place, 5, 4, 0.3)
+end
+return Surveyor
+)"));
+	stage.Run("Asset.Refresh");
+	const AssetId ground = stage.Editor->Assets().FindFile("Terrains/Hills.terrain")->Id;
+	const std::string moss =
+		stage.Run("Asset.Create", R"({"Path": "Materials/Moss.material"})").Find("Asset")->AsString();
+	const std::string land =
+		stage
+			.Run("Entity.Create", stage.With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, -40, 0]},
+			"Terrain": {"Ground": $1, "Layer3": {"Material": $2}}}})",
+									  {ground.ToText(), moss}))
+			.Find("Entity")
+			->AsString();
+	stage.Run("Script.Attach", stage.With(R"({"Entities": [$1], "Script": "Scripts/Surveyor.lua"})", {land}));
+	stage.Run("Scene.Save");
+	// Changed so recently that it is in no file yet.
+	stage.Run("Terrain.Sculpt",
+		stage.With(R"({"Entity": $1, "Tool": "Raise", "Points": [[90, 0, 10]], "Radius": 10, "Amount": 5})", {land}));
+	const std::shared_ptr<const Ground> edited = stage.Editor->Assets().Kept<GroundBook>().Find(ground);
+	REQUIRE(edited);
+	REQUIRE_FALSE(*edited == hills);
+	const Json exported = stage.Export();
+	CHECK_EQ(ProblemsOf(exported), std::vector<std::string>());
+	{
+		const Result<std::unique_ptr<PackedGame>> game = PackedGame::Open(stage.Target(), stage.Temporary / "User");
+		REQUIRE_MESSAGE(game.IsOk(), game.GetError().Describe());
+		const std::shared_ptr<const Ground> packed = (*game)->Assets().Kept<GroundBook>().Find(ground);
+		REQUIRE(packed);
+		CHECK(*packed == *edited);
+		CHECK((*game)->Assets().Load<Material>(*AssetId::Parse(moss)).IsOk());
+		for (const Error& problem : (*game)->Check())
+			FAIL_CHECK(problem.Describe());
+	}
+
+	stage.Begin(1);
+	stage.Go(30);
+	stage.ExpectNoProblems();
+	const Json played = stage.PlayAgain(PathFromUtf8(exported.Find("Program")->AsString()));
+	CHECK_EQ(played.Find("StoppedScripts")->AsInteger(), 0);
+	CHECK_EQ(LinesOf(*played.Find("Problems")), std::vector<std::string>());
+	CHECK_EQ(SaidByScripts(played), stage.Said());
+	std::vector<std::string> said = SaidByScripts(played);
+	std::erase_if(said, [](const std::string& line) { return !line.starts_with("Script: Ground "); });
+	REQUIRE_EQ(said.size(), 4);
+	CHECK(said[0].ends_with(" 3"));
+	CHECK(said[3].ends_with(" 4")); // Three times 30 % of the way.
+	CHECK_NE(said[0], said[1]);
+}
+
 TEST_CASE("What keeps a project from being exported is said, and nothing is changed")
 {
 	ExportFixture stage("Lanterns");
@@ -501,8 +570,11 @@ TEST_CASE("Whoever exports a game learns which of its assets may not be given aw
 	};
 	use("Moss");
 	CHECK_EQ(nameThem(), "1 asset of Tests/Library is used, which may not be given away: Walls/Moss");
-	for (const char* const material : {"Rust", "Bark", "Clay", "Sand", "Snow"})
+	for (const char* const material : {"Rust", "Bark", "Clay", "Sand"})
 		use(material);
+	stage.Run("Entity.Create", // Painted on the ground it is used as well.
+		stage.With(R"({"Name": "Land", "Components": {"Terrain": {"Layer4": {"Material": $1}}}})",
+			{ProvidedId("Tests", "Library", Material::s_AssetKind, "Snow").ToText()}));
 	CHECK_EQ(nameThem(),
 		"6 assets of Tests/Library are used, which may not be given away: Walls/Bark, Walls/Clay, Walls/Moss, "
 		"Walls/Rust, Walls/Sand and 1 more");

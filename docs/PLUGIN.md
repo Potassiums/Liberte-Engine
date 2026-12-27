@@ -113,7 +113,7 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 | What | Module | How it behaves |
 |---|---|---|
 | **Component types** | both | The same registration the engine's own components use. Serialization, inspector, Lua and automation follow from it |
-| **Systems** | both | Called in every step of a game, after or before named ones. `PluginStep::Physics` tells what touches what, which joints broke and what a ray hits (`PHYSICS.md`); bodies are moved through their components. `PluginStep::Audio` plays sounds (`AUDIO.md`); one that uses it and names no other says `.Before = "Sound"`, or it is heard a step late |
+| **Systems** | both | Called in every step of a game, after or before named ones. `PluginStep::Physics` tells what touches what, which joints broke and what a ray hits (`PHYSICS.md`); bodies are moved through their components. `PluginStep::Audio` plays sounds (`AUDIO.md`); one that uses it and names no other says `.Before = "Sound"`, or it is heard a step late. `PluginStep::Terrain` tells how the ground is somewhere, digs in it and paints it (below) |
 | **Importers** | both | Files of the project to assets, of the engine's kinds or its own. With `Content` they are made and changed in the editor like materials. In an exported game the files lie in a pack, so whatever reads them later goes through `AssetSource::Files`, as `WaveFile` in the example does |
 | **Asset providers** | both | Assets that lie outside the project, read-only, listed at once and loaded on demand: another program's files, an archive. Each has a stable id made from the plugin, the provider and its key there, so references survive. In an exported game the plugin brings them there too, from wherever it takes them. A provider says whether they may be given away; if not, the export names those that the game uses. One of the kind `Prefab` can be a whole level of a foreign format: what is changed on a copy is saved with the scene, and everything else comes from the provider each time (`PREFABS.md`; "Ring" in the example) |
 | **Functions for scripts** | both | `AddFunction<Gust, Damage>("Blow", note, run)`: a described struct for what it takes, one for what it gives back, `void` for neither. Scripts write `Plugins["<plugin>"].Blow{ Strength = 3 }`; checks, `Script.Api` and the text editors' hints follow. It gets what a system gets, and may change the world (`LUA.md`) |
@@ -121,6 +121,14 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 | **Commands** | editor | See below |
 | **Queries** | editor | Commands that only tell something. They have no menu entry and no undo step |
 | **Panels** | editor | In the editor's window. See below |
+
+**The ground of a terrain** is reached through `TerrainAccess` (`Engine/PluginApi/TerrainView.h`), with the same strokes as the
+editor's tools. What it changes belongs to the game that is played, as what scripts dig (`LUA.md`). The fields of the component
+`Terrain` are there like those of any other, but a plugin makes no `Ground` itself and sets no `Terrain::Dug`: whoever draws a
+ground or makes it solid remembers its blocks for longer than a plugin may be there, and what is made in a plugin's code cannot
+be freed any more once that is gone. The functions of `Ground.h` and `Terrain.h` are therefore not in `engine_base`, and a plugin
+that calls one does not link. In the editor a plugin changes grounds as everybody does, with the commands `Terrain.Sculpt`,
+`Terrain.Paint` and `Terrain.SetHeights` through `EditorHost::Run`.
 
 To come, each with what it is about:
 

@@ -6,6 +6,7 @@
 #include "Engine/Platform/Processes.h"
 #include "Engine/Plugin/WorldPort.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Terrain/GameTerrains.h"
 
 #include <algorithm>
 #include <format>
@@ -58,8 +59,9 @@ struct GuardedSystem
 		if (HasFailed)
 			return;
 		WorldPort world(context.Content);
-		PluginStep step{
-			world, context.Assets, context.Input, context.Physics, context.Audio, context.Seconds, context.Step};
+		GameTerrains terrains(context.Content, context.Assets);
+		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, terrains, context.Seconds,
+			context.Step};
 		HasFailed = !From.Guard->Run(From.Part,
 			[&]() -> Result<void>
 			{
@@ -249,7 +251,8 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 				const ScriptParts& parts, float seconds, uint64_t number, const void* arguments, void* answer)
 		{
 			WorldPort world(parts.Content);
-			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, seconds, number};
+			GameTerrains terrains(parts.Content, parts.Assets);
+			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, terrains, seconds, number};
 			return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
 		},
 	});

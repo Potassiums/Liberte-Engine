@@ -48,6 +48,7 @@ const ScriptApi& GetScriptApi()
 		AddComponentApi(builder);
 		AddGameApi(builder);
 		AddPhysicsApi(builder);
+		AddTerrainApi(builder);
 		AddSoundApi(builder);
 		AddInterfaceApi(builder);
 		AddMathApi(builder);

@@ -8,6 +8,7 @@
 #include "Engine/Input/InputMap.h"
 #include "Engine/PluginApi/AudioView.h"
 #include "Engine/PluginApi/PhysicsView.h"
+#include "Engine/PluginApi/TerrainView.h"
 #include "Engine/PluginApi/WorldAccess.h"
 #include "Engine/Reflect/Type.h"
 
@@ -29,6 +30,7 @@ struct PluginStep
 	const InputView& Input;
 	const PhysicsView& Physics;
 	AudioAccess& Audio;
+	TerrainAccess& Terrain;
 	float Seconds = 0; // How long the step is. Never ask a clock instead: the same input has to give the same game.
 	uint64_t Step = 0; // From 1.
 };

@@ -406,6 +406,25 @@ TEST_CASE("Everything that scripts can call says what it does, and each name is 
 	CHECK(rays.Find("Tables")->AsObject().size() >= 2); // What it takes and what it gives.
 }
 
+TEST_CASE("A table with the name of a component keeps its functions to itself")
+{
+	ComponentRegistry components;
+	AddEngineComponents(components);
+	REQUIRE(components.Find("Terrain"));
+	const auto timesIn = [](const std::string& text, std::string_view part)
+	{
+		int times = 0;
+		for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1))
+			times++;
+		return times;
+	};
+	CHECK_EQ(timesIn(WriteApiReference(components), "| `Terrain.HeightAt("), 1);
+	const std::string hints = WriteApiHints(components, {});
+	CHECK_EQ(timesIn(hints, "function Terrain.HeightAt("), 1);
+	CHECK_EQ(timesIn(hints, "function TileMap:Get("), 1); // Those of a component are still there.
+	CHECK_EQ(timesIn(hints, "---@return number[]|nil\nfunction Terrain.SharesAt("), 1);
+}
+
 TEST_CASE_FIXTURE(ScriptFixture, "The hints for text editors are right in themselves")
 {
 	const Json first = Run("Script.WriteHints");
