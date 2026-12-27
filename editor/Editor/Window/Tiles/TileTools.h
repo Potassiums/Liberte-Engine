@@ -63,8 +63,9 @@ public:
 	{
 		ViewPicture Seen;
 		ImVec2 Low, High;
-		bool IsOver = false; // The mouse is over it, and not over a button.
-		bool IsFree = false; // It does nothing else there.
+		bool IsOver = false;           // The mouse is over it, and not over a button.
+		bool IsFree = false;           // It does nothing else there.
+		std::optional<ImVec2> Pressed; // Where a stroke begins in this picture.
 	};
 	void Use(const Look& look);
 	void DrawOver(const Look& look) const;

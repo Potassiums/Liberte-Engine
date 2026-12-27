@@ -55,8 +55,9 @@ constexpr float s_StillUp = 0.7f;
 constexpr float s_StillSide = 0.17f;
 // Corners of triangles that are nearer to each other than this are one, so that nothing catches on the edge between
 // them. Where two blocks of a terrain meet, each has the corners from its own place, and how exact that is depends on
-// how far it lies from the terrain's middle: on one that is turned or has wide cells they are a millimetre apart. What
-// Jolt rounds of the heights is less, a 131,000th of what lies between those of 4 x 4 cells.
+// how far it lies from the terrain's entity: on one that is turned or has wide cells they are a millimetre apart, and
+// more than this only beyond 16 km. What Jolt rounds of the heights is less, a 131,000th of what lies between those of
+// 4 x 4 cells.
 constexpr float s_SameCorner = 2e-3f;
 // What is nearer than this to something below it is carried by it. A figure keeps 2 cm away from what it stands on.
 constexpr float s_CarriedGap = 0.05f;

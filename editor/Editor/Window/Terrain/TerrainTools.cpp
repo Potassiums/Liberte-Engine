@@ -339,11 +339,11 @@ void TerrainTools::Use(const Look& look)
 		m_HasTurnedWheel = true;
 		Resize(std::pow(1.15f, io.MouseWheel));
 	}
-	if (m_Stroke || (look.IsOver && look.IsFree))
-		m_Pointed = TargetAt(look, io.MousePos);
+	if (m_Stroke || ((look.IsOver || look.Pressed) && look.IsFree))
+		m_Pointed = TargetAt(look, look.Pressed.value_or(io.MousePos));
 	if (m_Stroke)
 		GoOn();
-	else if (look.IsOver && look.IsFree && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	else if (look.Pressed && look.IsFree)
 		Begin();
 }
 

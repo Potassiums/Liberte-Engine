@@ -10,7 +10,8 @@ namespace Engine
 namespace
 {
 
-// Farther away from its middle places are told to 2 mm, which is too coarse for nothing to catch where blocks meet.
+// With the entity in its middle no place is farther away than 16 km. Beyond that they are told to 2 mm, which is too
+// coarse for nothing to catch where blocks meet.
 constexpr float s_WidestGround = 32768;
 
 Result<void> Check(const SolidShape& shape, float smallest)

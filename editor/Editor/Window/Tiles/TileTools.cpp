@@ -258,11 +258,11 @@ void TileTools::Use(const Look& look)
 	m_Pointed.reset();
 	if (!IsInUse())
 		return;
-	if (m_Stroke || look.IsOver)
-		m_Pointed = CellAt(look, io.MousePos);
+	if (m_Stroke || look.IsOver || look.Pressed)
+		m_Pointed = CellAt(look, look.Pressed.value_or(io.MousePos));
 	if (m_Stroke)
 		GoOn();
-	else if (look.IsOver && look.IsFree && m_Pointed && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	else if (look.Pressed && look.IsFree && m_Pointed)
 		Begin(*m_Pointed);
 }
 

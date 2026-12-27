@@ -310,6 +310,30 @@ TEST_CASE_FIXTURE(TileFixture, "Tiles are taken from the map with Ctrl, and pain
 	CHECK(Tools().Brush() == TileBrush{.Size = {1, 1}, .Tiles = {3}});
 }
 
+TEST_CASE_FIXTURE(TileFixture, "What was typed before a stroke is a step of its own")
+{
+	const std::string map = AddMap("Ground");
+	Run("Selection.Set", With(R"({"Entities": [$1]})", {map}));
+	Rest();
+	Choose({1, 0}, {1, 0});
+	std::optional<ImVec2> field;
+	for (const Ui::ItemBook::Item& item : Book.Items())
+		if (!field && item.Window == "Details" && item.Label == "##z")
+			field = item.Place.GetCenter();
+	REQUIRE(field);
+	const size_t before = StepsDone();
+	ClickAt(*field);
+	Press(ImGuiMod_Ctrl | ImGuiKey_A);
+	Type("-1"); // Farther away, which nobody sees who looks from the front without a perspective.
+	Drag(CellAt(-2, 0), CellAt(2, 0));
+	CHECK_EQ(StepsDone(), before + 2);
+	CHECK_EQ(CountTiles(), 5);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(CountTiles(), 0);
+	const World& world = Editor->Scene();
+	CHECK_EQ(world.TryGet<Transform>(world.Find(*EntityId::Parse(map)))->Position.z, -1);
+}
+
 TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and an open one is not")
 {
 	const std::string map = AddMap("Ground");

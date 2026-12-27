@@ -811,12 +811,24 @@ void ViewportPanel::Draw(Workspace& workspace)
 			.IsOver = isHovered,
 			.IsFree = !ImGui::GetIO().KeyAlt && !m_IsLooking && !m_IsSliding && !m_IsOrbiting};
 	};
+	const bool hasWaited = std::exchange(m_IsStrokeWaiting, false);
 	if (tiles.IsInUse() || terrain.IsInUse())
 	{
+		TileTools::Look brush = lookForBrush();
+		if (hasWaited || (isHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
+		{
+			// A field that this click leaves writes its text only after this panel is drawn. That is no part of the
+			// stroke, which begins in the next picture then.
+			m_IsStrokeWaiting = !hasWaited && ImGui::GetIO().WantTextInput;
+			if (m_IsStrokeWaiting)
+				workspace.StayAwake();
+			else
+				brush.Pressed = ImGui::GetIO().MouseClickedPos[ImGuiMouseButton_Left];
+		}
 		if (tiles.IsInUse())
-			tiles.Use(lookForBrush());
+			tiles.Use(brush);
 		else
-			terrain.Use(lookForBrush());
+			terrain.Use(brush);
 		m_IsSceneOld = true;
 		m_IsPressed = false;
 	}

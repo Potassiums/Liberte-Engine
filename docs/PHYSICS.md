@@ -198,7 +198,7 @@ bit; a test compares two runs.
 | Thinnest Convex | 1 mm. What is flat has no hull; it is a Mesh or a Box |
 | Widest terrain | 32,768 m, as it is and as its entity makes it. A wider one is not solid, and the log says so |
 | Heights of a terrain | are exact to a 131,000th of what lies between the lowest and the highest of 4 x 4 cells: below 1 mm even in a block that rises by 1 km |
-| Corners where two blocks of a terrain meet | count as one up to 2 mm. Far from the middle of a terrain that is turned or has wide cells they are up to that far apart, because places there are rounded |
+| Corners where two blocks of a terrain meet | count as one up to 2 mm. Far from the entity of a terrain that is turned or has wide cells they are up to that far apart, because places there are rounded. Beyond 16 km from it, where only land lies that was added at one side, it is more, and what slides there may catch |
 | Colliders in the body of a terrain | 31 others beside one of 4096 x 4096 cells. With more nothing of it is solid, and the log says so. It still moves if it is `Kinematic` |
 | Threads | one; only the blocks of a terrain are made on several |
 

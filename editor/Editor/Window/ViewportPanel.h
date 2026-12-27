@@ -122,7 +122,8 @@ private:
 	Placement m_ToolBefore;
 
 	bool m_IsLooking = false, m_IsSliding = false, m_IsOrbiting = false; // By the button that is held.
-	bool m_IsPressed = false;                                            // The left button, for a click.
+	bool m_IsStrokeWaiting = false; // Until a field has written what was typed into it.
+	bool m_IsPressed = false;       // The left button, for a click.
 	ImVec2 m_PressedAt;
 
 	RenderShow m_Show = RenderShow::Picture;

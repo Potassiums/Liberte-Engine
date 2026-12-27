@@ -9,6 +9,8 @@
 #include "Engine/Render/Passes.h"
 #include "Engine/Render/SceneRenderer.h"
 
+#include <chrono>
+
 namespace Engine::Editor::Ui
 {
 
@@ -45,7 +47,8 @@ private:
 		uint64_t SeenAssets = 0;       // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
-		double NotBefore = 0; // The time at which it may be tried again.
+		// When it may be tried again. Not by ImGui's time, which almost stands still while the window rests.
+		std::chrono::steady_clock::time_point NotBefore;
 	};
 	enum class Outcome : uint8_t
 	{

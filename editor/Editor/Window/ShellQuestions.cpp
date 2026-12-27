@@ -35,9 +35,10 @@ void Shell::WhenSaved(std::function<void()> run)
 void Shell::Save(std::function<void()> then)
 {
 	Workspace& shared = m_Workspace;
-	// Also one with nothing in it yet, if there is nothing else that could be meant.
-	const bool needsName =
-		shared.Edited.ScenePath().empty() && (shared.Edited.IsModified() || !shared.Edited.IsProjectModified());
+	// Also one in which nothing has changed, or with nothing in it yet, if there is nothing else that could be meant.
+	const bool wantsScene =
+		shared.Edited.IsModified() || !(shared.Edited.IsProjectModified() || shared.Edited.HasUnsavedGrounds());
+	const bool needsName = wantsScene && shared.Edited.ScenePath().empty();
 	// What cannot be written keeps nothing else from being saved. The terrains are the last, because the scene is saved
 	// with them.
 	const bool isProjectSaved = !shared.Edited.IsProjectModified() || shared.Run("Project.Save");
@@ -47,7 +48,7 @@ void Shell::Save(std::function<void()> then)
 		AskForSceneName();
 		return;
 	}
-	if (!shared.Edited.ScenePath().empty() && !shared.Run("Scene.Save"))
+	if (wantsScene && !shared.Run("Scene.Save"))
 		return;
 	if (const Result<void> good = shared.Edited.SaveGrounds(); !good)
 	{
@@ -96,6 +97,8 @@ void Shell::DrawUnsavedQuestion()
 	if (answer == 0)
 	{
 		m_Workspace.ModelTools().Accept();
+		if (m_Workspace.ModelTools().IsReady()) // It could not be accepted, and why has been said.
+			return;
 		Save(std::move(run));
 	}
 	else if (answer == 1 && run)

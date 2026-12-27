@@ -372,6 +372,29 @@ TEST_CASE_FIXTURE(ModelFixture, "What is not accepted yet is not lost without a 
 	CHECK(Tools().InUse() == ToolId::None);
 }
 
+TEST_CASE_FIXTURE(ModelFixture, "What cannot be accepted keeps the scene open that was to be saved with it")
+{
+	Run("Scene.Save", R"({"Path": "Main.scene"})");
+	const std::string brick = Run("Asset.Create", R"({"Path": "Brick.material"})").Find("Asset")->AsString();
+	Rest();
+	Click("Modelling/Box");
+	Click("Modelling/Grid###asset");
+	Click(brick);
+	ClickOn({0, 0, 0});
+	REQUIRE(Tools().IsReady());
+	REQUIRE(std::filesystem::remove(Folder / "Courtyard/Brick.material"));
+	Run("Asset.Refresh");
+	Press(ImGuiMod_Ctrl | ImGuiKey_N);
+	Rest();
+	REQUIRE(ImGui::GetTopMostPopupModal());
+	Click("Save");
+	Rest();
+	CHECK_FALSE(ImGui::GetTopMostPopupModal());
+	CHECK(Tools().IsReady());
+	CHECK_EQ(Editor->ScenePath().filename(), "Main.scene");
+	CHECK_EQ(Shared().LastRemark.Level, LogLevel::Warning); // Why, and not that it is saved.
+}
+
 // --- drawing ---
 
 TEST_CASE_FIXTURE(ModelFixture, "An outline is drawn corner by corner and pulled up")

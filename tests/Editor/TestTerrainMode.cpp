@@ -279,6 +279,13 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing e
 		CHECK(Editor->IsProjectModified());
 		protect(project, false);
 
+		// Nor does the file of a scene in which nothing has changed.
+		protect(Editor->ScenePath(), true);
+		Press(ImGuiMod_Ctrl | ImGuiKey_S);
+		CHECK_FALSE(Editor->IsProjectModified());
+		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
+		protect(Editor->ScenePath(), false);
+
 		// A scene that has no name yet is asked for one, and has it then.
 		const std::string ground = Only().Ground.ToText();
 		Run("Scene.New", R"({"DiscardChanges": true})");
@@ -292,6 +299,14 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing e
 		CHECK_FALSE(Has("save as/Save"));
 		CHECK_FALSE(Editor->IsModified());
 		CHECK_FALSE(Editor->ScenePath().empty());
+		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
+
+		// But not an empty one, if it is only for the terrain.
+		Run("Scene.New", R"({"DiscardChanges": true})");
+		Rest();
+		Press(ImGuiMod_Ctrl | ImGuiKey_S);
+		Rest();
+		CHECK_FALSE(Has("save as/Save"));
 		CHECK(Remark().find("Terrain.terrain") != std::string::npos);
 	}
 	protect(file, false);

@@ -36,10 +36,10 @@ constexpr int s_MostWaiting = 8;     // Whose assets are being read, so that tho
 constexpr size_t s_MostKept = 256;   // Pictures, or as many as can be seen at a time: 350 kB each.
 constexpr double s_Between = 0.02;   // Seconds until the window looks for the next ones, if nothing else moves in it.
 constexpr double s_UntilQuiet = 0.5; // And whether a terrain is still being worked on.
-constexpr double s_UntilRoom = 2;    // And whether the graphics card has room again.
-constexpr uintmax_t s_LargestPrefab = 2 << 20; // With all that are in it. The window waits while one is read.
-constexpr uint64_t s_LooksKept = 100;          // Pictures of the window: whoever changes a colour changes it further.
-constexpr uint32_t s_Mips = 6;                 // Down to 8 pixels: in lists they are that small.
+constexpr auto s_UntilRoom = std::chrono::seconds(2); // And whether the graphics card has room again.
+constexpr uintmax_t s_LargestPrefab = 2 << 20;        // With all that are in it. The window waits while one is read.
+constexpr uint64_t s_LooksKept = 100; // Pictures of the window: whoever changes a colour changes it further.
+constexpr uint32_t s_Mips = 6;        // Down to 8 pixels: in lists they are that small.
 
 constexpr float s_FieldOfView = 26;
 constexpr float s_RoomAround = 1.1f;
@@ -216,7 +216,7 @@ AssetPicture AssetPictures::Find(AssetId id)
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
 	WatchGrounds(entry);
-	const double wait = entry.NotBefore - ImGui::GetTime();
+	const double wait = std::chrono::duration<double>(entry.NotBefore - std::chrono::steady_clock::now()).count();
 	if (!IsFresh(entry) && wait > 0)
 		m_Workspace.DrawAgainIn(wait);
 	else if (!entry.IsDone && std::exchange(entry.LastWish, m_Now) != m_Now)
@@ -419,7 +419,7 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	{
 		entry.IsDone = false;
 		entry.Texture = before;
-		entry.NotBefore = ImGui::GetTime() + s_UntilRoom;
+		entry.NotBefore = std::chrono::steady_clock::now() + s_UntilRoom;
 	}
 	if (shown != Outcome::Drawn)
 		return shown;
