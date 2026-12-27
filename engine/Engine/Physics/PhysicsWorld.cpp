@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -53,9 +54,12 @@ constexpr float s_StillUp = 0.7f;
 // Nobody stands on what is steeper than this: the cosine of 80 degrees.
 constexpr float s_StillSide = 0.17f;
 // Corners of triangles that are nearer to each other than this are one, so that nothing catches on the edge between
-// them. Each block of a terrain has its heights to a 65,536th of what lies between its lowest and its highest, so where
-// two meet they may be a millimetre apart.
+// them. Where two blocks of a terrain meet, each has the corners from its own place, and how exact that is depends on
+// how far it lies from the terrain's middle: on one that is turned or has wide cells they are a millimetre apart. What
+// Jolt rounds of the heights is less, a 131,000th of what lies between those of 4 x 4 cells.
 constexpr float s_SameCorner = 2e-3f;
+// What is nearer than this to something below it is carried by it. A figure keeps 2 cm away from what it stands on.
+constexpr float s_CarriedGap = 0.05f;
 
 struct Pose // Of an entity in the world.
 {
@@ -149,13 +153,15 @@ struct Thing // What moves as one.
 	vec3 WalkVelocity{0.0f};
 	bool FallsThrough = false;
 	bool Stands = false; // Of this step, before the ground has moved.
+	float Lift = 0;      // How far the ground that has risen takes it along, in m. 0 when that is done.
 };
 
-struct Above // A part of a body that is above the ground of a terrain when a step begins.
+struct Above // A part of a body that is not below the ground of a terrain when a step begins.
 {
 	const Part* What = nullptr;
 	const Part* Ground = nullptr;
 	vec3 Middle{0.0f}; // In the terrain's cells, because that may move as well.
+	bool IsBeside = false;
 };
 
 struct Contact // Of two parts, the one with the lower number first.
@@ -202,6 +208,15 @@ float FrictionOf(const Land& land, const LayerShares& shares)
 		friction += land.Friction[i] * static_cast<float>(shares[i]) / 255;
 	return friction;
 }
+// However little it is: who paints slowly changes a cell by one of 255 in each step, and all of them together are ice.
+bool HoldsOtherwise(const Land& land, const LayerShares& before, const LayerShares& now)
+{
+	// Counted from the first layer, so that nothing is left over by rounding where layers hold as well as each other.
+	float difference = 0;
+	for (size_t i = 1; i < now.size(); i++)
+		difference += (land.Friction[i] - land.Friction[0]) * static_cast<float>(now[i] - before[i]);
+	return std::abs(difference) > 1e-4f;
+}
 
 struct Corners // From one of a block to another.
 {
@@ -243,34 +258,20 @@ vec3 MiddleOf(const PlacedShape& shape)
 	return shape.Position + shape.Rotation * FromJolt(shape.Shape->GetCenterOfMass());
 }
 
-struct WayOut // For what has got below the ground.
+// Which way is up from a place on the ground, with a length of 1. PlacedGround::NormalAt first looks for the ground
+// straight below or above in the world, and where that is turned far, that is another place.
+vec3 UpFrom(const PlacedGround& ground, const vec3& place)
 {
-	vec3 To{0.0f}; // Where its middle has to be for it to lie on the ground.
-	vec3 At{0.0f}; // The place that it lies on then,
-	vec3 Up{0.0f}; // and which way is up from there.
-};
-// Its middle has come from one place to another.
-WayOut FindWayOut(
-	const PlacedGround& ground, const JPH::Shape& shape, const quat& rotation, const vec3& from, const vec3& to)
+	const vec3 inCells(ground.CellsFromWorld * vec4(place, 1));
+	const vec2 at = glm::clamp(vec2(inCells.x, inCells.z), vec2(0), vec2(ground.Cells->Cells()));
+	const vec2 slope = ground.Cells->SlopeAt(at).value_or(vec2(0));
+	return glm::normalize(glm::transpose(mat3(ground.CellsFromWorld)) * vec3(-slope.x, 1, -slope.y));
+}
+// How far a shape reaches down from its middle.
+float ReachOf(const JPH::Shape& shape, const quat& rotation, const vec3& up)
 {
-	const vec3 inCells(ground.CellsFromWorld * vec4(to, 1));
-	const vec3 upright = glm::normalize(vec3(ground.WorldFromCells[1]));
-	const std::optional<GroundHit> hit = ground.CastRay({from, to - from}, 1);
-	WayOut out;
-	if (hit)
-		out.At = hit->Place;
-	else // It was the ground that has moved.
-		out.At = vec3(ground.WorldFromCells *
-					  vec4(inCells.x, inCells.y - HeightOver(*ground.Cells, inCells).value_or(0), inCells.z, 1));
-	out.Up = ground.NormalAt(out.At).value_or(upright);
-	const JPH::Quat turned = JPH::Quat::sFromTo(ToJolt(out.Up), JPH::Vec3::sAxisY()) * ToJolt(rotation);
-	const float reach =
-		-shape.GetWorldSpaceBounds(JPH::Mat44::sRotation(turned.Normalized()), JPH::Vec3::sOne()).mMin.GetY();
-	out.To = out.At + out.Up * reach;
-	// In a narrow valley that may be below the ground on the other side.
-	if (HeightOver(*ground.Cells, vec3(ground.CellsFromWorld * vec4(out.To, 1))).value_or(0) < 0)
-		out.To = out.At + upright * reach;
-	return out;
+	const JPH::Quat turned = JPH::Quat::sFromTo(ToJolt(up), JPH::Vec3::sAxisY()) * ToJolt(rotation);
+	return -shape.GetWorldSpaceBounds(JPH::Mat44::sRotation(turned.Normalized()), JPH::Vec3::sOne()).mMin.GetY();
 }
 
 vec3 MeanPlaceOf(const JPH::ContactManifold& manifold)
@@ -376,9 +377,23 @@ private:
 	bool Put(const Thing& thing, const vec3& position, const quat& rotation); // False: nothing can be below its parent.
 	void GatherTouches();
 
-	// The triangles of a terrain have no inside that could push out what has got below them, as a small thing does that
-	// falls quickly, or everything where the ground is raised. So what was above it is put back onto it.
-	void LiftFigures();
+	// The triangles of a terrain have no inside that could push out what has got below them. So where the ground rises
+	// over something, that is lifted before anything moves, together with all that lies on it or is held to it. And a
+	// small thing that falls through the ground in one step is put back onto it afterwards.
+	void LiftWithGround(size_t first);                                       // From which one of m_Grounds on.
+	float LiftOf(Thing& thing, const Part& ground, const PlacedGround& now); // 0: it is not below the ground.
+	void FindCarried(const Thing& thing, const vec3& way, std::vector<Thing*>& out) const; // Some more than once.
+	static bool CanBeLifted(const Thing& thing)
+	{
+		return thing.Solid && (thing.How == Motion::Dynamic || thing.Figure);
+	}
+	Placement StandOf(Thing& thing) // A figure is where its Transform says: a script may have put it there just now.
+	{
+		if (!thing.Figure)
+			return {.Position = FromJolt(thing.Solid->GetPosition()), .Rotation = FromJolt(thing.Solid->GetRotation())};
+		const Pose pose = SoundPoseOf(thing);
+		return {.Position = pose.Position(), .Rotation = pose.Rotation};
+	}
 	void NoteWhatIsAbove();
 	void PutBack();
 	PlacedGround PlaceGround(const Part& ground, const std::shared_ptr<const Ground>& cells) const;
@@ -1204,7 +1219,7 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		thing.Written = *m_Transforms->TryGet(thing.At);
 	}
 
-	const std::vector<PlacedShape> shapes = ShapesOf(thing);
+	std::vector<PlacedShape> shapes = ShapesOf(thing);
 	// Only triangles can be too many, and to ask takes long where a map has thousands of parts.
 	const auto has = [&](const auto& isShape)
 	{ return std::ranges::any_of(thing.Parts, [&](const auto& part) { return isShape(part->Settings.Shape); }); };
@@ -1216,7 +1231,9 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 							"have. Take the others out of that Body"
 						  : "what is solid of it has more parts and triangles than one body can have. Take several, "
 							"or simpler meshes");
-		return;
+		shapes.clear(); // It goes on moving, but nothing of it is solid.
+		for (const std::unique_ptr<Part>& part : thing.Parts)
+			part->Solid = {};
 	}
 	JPH::RefConst<JPH::Shape> shape = Join(shapes);
 	if (!shape)
@@ -1404,8 +1421,7 @@ void PhysicsWorld::Bodies::WakeWhereOther(const Part& ground)
 			const LayerBlock &oldLayers = *before.LayerBlocks()[at], &layers = *now.LayerBlocks()[at];
 			if (&oldLayers != &layers)
 				if (std::optional<Corners> other = FindOther(oldLayers.Shares, layers.Shares, LayerBlock::Cells,
-						[&](const LayerShares& a, const LayerShares& b)
-						{ return std::abs(FrictionOf(land, a) - FrictionOf(land, b)) > 0.001f; }))
+						[&](const LayerShares& a, const LayerShares& b) { return HoldsOtherwise(land, a, b); }))
 				{
 					other->Last += 1;
 					box.Add(BoxOf(heights, *other));
@@ -1433,13 +1449,15 @@ void PhysicsWorld::Bodies::Step(float seconds)
 	Refresh(seconds);
 	if (!m_System)
 		return;
-	LiftFigures();
+	LiftWithGround(0);
 	for (const std::unique_ptr<Thing>& thing : m_Things)
 		if (thing->Figure)
 			Walk(*thing, seconds);
+	const size_t known = m_Grounds.size();
 	for (const std::unique_ptr<Thing>& thing : m_Things)
 		if (thing->Bearer != Entity::None)
 			Update(*thing, seconds);
+	LiftWithGround(known);
 	m_Joints.Update(*m_System, m_Rules.IsFlat, seconds);
 	NoteWhatIsAbove();
 	// Longer steps than these make stacks shake.
@@ -1677,28 +1695,113 @@ bool PhysicsWorld::Bodies::Stops(const Part& ground, const Part& part)
 		   land.Solid->GetCollisionGroup().CanCollide(thing.Solid->GetCollisionGroup());
 }
 
-void PhysicsWorld::Bodies::LiftFigures()
+float PhysicsWorld::Bodies::LiftOf(Thing& thing, const Part& ground, const PlacedGround& now)
 {
-	for (const Part* ground : m_Grounds)
+	const Placement place = StandOf(thing);
+	const vec3 axis(now.WorldFromCells[1]); // As long as the entity makes a metre of the ground's heights.
+	const float size = glm::length(axis);
+	float lift = 0;
+	for (const std::unique_ptr<Part>& part : thing.Parts)
+	{
+		if (!Stops(ground, *part))
+			continue;
+		const vec3 middle = place.Position + place.Rotation * MiddleOf(part->Solid);
+		const vec3 inCells(now.CellsFromWorld * vec4(middle, 1));
+		const float before = HeightOver(*ground.Ground->Before, inCells).value_or(-1);
+		const float height = HeightOver(*now.Cells, inCells).value_or(0);
+		if (before < 0 || height >= 0)
+			continue;
+		// As high above the ground as it was, so that what lay on each other does so still. Where that has become
+		// steeper this may be too little: it must not reach into it. Beside a cliff that counts only up to 60 degrees.
+		const vec3 up = UpFrom(now, middle - axis * height);
+		const float reach = ReachOf(*part->Solid.Shape, place.Rotation * part->Solid.Rotation, up);
+		const float least = reach / std::max(glm::dot(up, axis / size), 0.5f);
+		lift = std::max(lift, std::max(before * size, least) - height * size);
+	}
+	return lift;
+}
+
+void PhysicsWorld::Bodies::FindCarried(const Thing& thing, const vec3& way, std::vector<Thing*>& out) const
+{
+	JPH::Body& solid = *thing.Solid;
+	std::vector<JPH::Body*> held;
+	m_Joints.FindHeldTo(solid, way, held);
+	for (const JPH::Body* other : held)
+		out.push_back(&ThingOf(*other));
+
+	JPH::CollideShapeSettings settings;
+	settings.mMaxSeparationDistance = s_CarriedGap;
+	JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> hits;
+	const JPH::ObjectLayer layer = solid.GetObjectLayer();
+	m_System->GetNarrowPhaseQueryNoLock().CollideShape(solid.GetShape(), JPH::Vec3::sOne(),
+		solid.GetCenterOfMassTransform(), settings, solid.GetCenterOfMassPosition(), hits,
+		JPH::DefaultBroadPhaseLayerFilter(m_Layers, layer), JPH::DefaultObjectLayerFilter(m_Layers, layer),
+		JPH::IgnoreSingleBodyFilter(solid.GetID()));
+	const vec3 up = glm::normalize(way);
+	for (const JPH::CollideShapeResult& hit : hits.mHits)
+	{
+		const JPH::Body& body = *TryGetSolid(hit.mBodyID2);
+		Thing& other = ThingOf(body);
+		if (!CanBeLifted(other) || BelongTogether(thing, other) ||
+			!solid.GetCollisionGroup().CanCollide(body.GetCollisionGroup()))
+			continue;
+		const Part &below = PartOf(solid, hit.mSubShapeID1), &above = PartOf(body, hit.mSubShapeID2);
+		if ((below.Meets & above.Members) != 0 && !below.Settings.IsTrigger && !above.Settings.IsTrigger &&
+			glm::dot(FromJolt(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero())), up) > s_StillSide)
+			out.push_back(&other);
+	}
+}
+
+void PhysicsWorld::Bodies::LiftWithGround(size_t first)
+{
+	for (const Part* ground : std::span(m_Grounds).subspan(first))
 	{
 		if (!IsSolidGround(*ground) || !HasOtherHeights(*ground->Ground))
-			continue; // Figures feel their way, so they do not get through what stays as it is.
-		const PlacedGround before = PlaceGround(*ground, ground->Ground->Before);
+			continue;
 		const PlacedGround now = PlaceGround(*ground, ground->Ground->Cells);
+		const vec3 upright = glm::normalize(vec3(now.WorldFromCells[1]));
+		std::vector<std::pair<float, Thing*>> sunk;
+		for (const std::unique_ptr<Thing>& thing : m_Things)
+			if (CanBeLifted(*thing))
+				if (const float lift = LiftOf(*thing, *ground, now); lift > 0)
+					sunk.emplace_back(lift, thing.get());
+		// What goes farthest comes first, so nobody is left who could take farther what it carries.
+		std::ranges::stable_sort(sunk, std::ranges::greater(), &std::pair<float, Thing*>::first);
+		std::vector<Thing*> lifted, carried;
+		for (const auto& [lift, lowest] : sunk)
+		{
+			if (lowest->Lift > 0)
+				continue;
+			lowest->Lift = lift;
+			lifted.assign(1, lowest);
+			for (size_t i = 0; i < lifted.size(); i++)
+			{
+				carried.clear();
+				FindCarried(*lifted[i], upright * lift, carried);
+				for (Thing* thing : carried)
+					if (thing->Lift == 0)
+					{
+						thing->Lift = lift;
+						lifted.push_back(thing);
+					}
+			}
+		}
+		if (sunk.empty())
+			continue;
+		// In the order of the things: what wakes up first is moved first, and each run has to be the same.
 		for (const std::unique_ptr<Thing>& thing : m_Things)
 		{
-			if (!thing->Figure || !Stops(*ground, *thing->Parts[0]))
+			if (thing->Lift == 0)
 				continue;
-			const PlacedShape& shape = thing->Parts[0]->Solid;
-			const Pose pose = SoundPoseOf(*thing);
-			const vec3 middle = pose.Position() + pose.Rotation * MiddleOf(shape);
-			const vec3 inCells(now.CellsFromWorld * vec4(middle, 1));
-			if (HeightOver(*before.Cells, inCells).value_or(-1) < 0 || HeightOver(*now.Cells, inCells).value_or(0) >= 0)
-				continue;
-			const WayOut out = FindWayOut(now, *shape.Shape, pose.Rotation * shape.Rotation, middle, middle);
-			Put(*thing, pose.Position() + out.To - middle, pose.Rotation);
-			vec3& velocity = TryGet(m_Characters, thing->At)->Velocity;
-			velocity -= out.Up * std::min(glm::dot(velocity, out.Up), 0.0f);
+			const Placement place = StandOf(*thing);
+			const vec3 to = place.Position + upright * std::exchange(thing->Lift, 0.0f);
+			if (thing->Figure)
+				Put(*thing, to, place.Rotation);
+			else
+			{
+				WakeAround(*thing->Solid); // What only leaned on it.
+				Interface().SetPosition(thing->Solid->GetID(), ToJolt(to), JPH::EActivation::Activate);
+			}
 		}
 	}
 }
@@ -1710,8 +1813,7 @@ void PhysicsWorld::Bodies::NoteWhatIsAbove()
 	{
 		if (!IsSolidGround(*ground))
 			continue;
-		const Land& land = *ground->Ground;
-		const PlacedGround placed = PlaceGround(*ground, land.Before ? land.Before : land.Cells);
+		const PlacedGround placed = PlaceGround(*ground, ground->Ground->Cells);
 		for (const std::unique_ptr<Thing>& thing : m_Things)
 		{
 			if (thing->How != Motion::Dynamic || !thing->Solid || !thing->Solid->IsActive())
@@ -1721,8 +1823,9 @@ void PhysicsWorld::Bodies::NoteWhatIsAbove()
 				if (!Stops(*ground, *part))
 					continue;
 				const vec3 inCells(placed.CellsFromWorld * vec4(PlaceMiddle(*part), 1));
-				if (HeightOver(*placed.Cells, inCells).value_or(-1) >= 0)
-					m_Above.push_back({part.get(), ground, inCells});
+				const std::optional<float> height = HeightOver(*placed.Cells, inCells);
+				if (!height || *height >= 0)
+					m_Above.push_back({part.get(), ground, inCells, !height});
 			}
 		}
 	}
@@ -1738,21 +1841,34 @@ void PhysicsWorld::Bodies::PutBack()
 			ground = PlaceGround(*above.Ground, above.Ground->Ground->Cells);
 		last = above.Ground;
 		const vec3 middle = PlaceMiddle(*above.What);
-		if (HeightOver(*ground.Cells, vec3(ground.CellsFromWorld * vec4(middle, 1))).value_or(0) >= 0)
+		const vec3 inCells(ground.CellsFromWorld * vec4(middle, 1));
+		const std::optional<float> height = HeightOver(*ground.Cells, inCells);
+		if (height && *height >= 0)
 			continue;
+		// It may have come over the edge or gone past it in the same step, and then only its way tells whether it went
+		// through the ground or beside it.
+		const vec3 from(ground.WorldFromCells * vec4(above.Middle, 1));
+		const std::optional<GroundHit> hit = ground.CastRay({from, middle - from}, 1);
+		if (!hit && (above.IsBeside || !height))
+			continue;
+		const vec3 axis(ground.WorldFromCells[1]);
+		const vec3 at = hit ? hit->Place : middle - axis * *height; // It was exactly on it.
+		const vec3 up = UpFrom(ground, at);
 		const JPH::Body& solid = *above.What->Whole->Solid;
 		const PlacedShape& shape = above.What->Solid;
-		const WayOut out = FindWayOut(ground, *shape.Shape, FromJolt(solid.GetRotation()) * shape.Rotation,
-			vec3(ground.WorldFromCells * vec4(above.Middle, 1)), middle);
+		const float reach = ReachOf(*shape.Shape, FromJolt(solid.GetRotation()) * shape.Rotation, up);
+		vec3 to = at + up * reach;
+		// In a narrow valley that may be below the ground on the other side.
+		if (HeightOver(*ground.Cells, vec3(ground.CellsFromWorld * vec4(to, 1))).value_or(0) < 0)
+			to = at + glm::normalize(axis) * reach;
 		const vec3 velocity = FromJolt(solid.GetLinearVelocity());
-		const vec3 against = velocity - FromJolt(above.Ground->Whole->Solid->GetPointVelocity(ToJolt(out.At)));
-		Interface().SetPosition(
-			solid.GetID(), solid.GetPosition() + ToJolt(out.To - middle), JPH::EActivation::Activate);
-		const float into = std::max(-glm::dot(against, out.Up), 0.0f);
-		Interface().SetLinearVelocity(solid.GetID(), ToJolt(velocity + out.Up * into));
+		const vec3 against = velocity - FromJolt(above.Ground->Whole->Solid->GetPointVelocity(ToJolt(at)));
+		Interface().SetPosition(solid.GetID(), solid.GetPosition() + ToJolt(to - middle), JPH::EActivation::Activate);
+		const float into = std::max(-glm::dot(against, up), 0.0f);
+		Interface().SetLinearVelocity(solid.GetID(), ToJolt(velocity + up * into));
 		// Jolt has not noticed how hard it came down, and scripts and sounds want to know.
 		Note(*above.What, *above.Ground,
-			{.Position = out.At, .Normal = out.Up, .Depth = glm::distance(middle, out.To), .Speed = into});
+			{.Position = at, .Normal = up, .Depth = glm::distance(middle, to), .Speed = into});
 	}
 }
 

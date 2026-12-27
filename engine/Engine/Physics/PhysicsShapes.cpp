@@ -18,9 +18,6 @@ namespace Engine
 namespace
 {
 
-// Farther away from its middle places are told to 2 mm, which is too coarse for nothing to catch where blocks meet.
-constexpr float s_WidestGround = 32768;
-
 // Rounds the corners a little, which makes things roll and slide better. Never so much that one sees it.
 float Rounding(vec3 half)
 {
@@ -122,23 +119,9 @@ float RoomAround(const SolidShape& solid)
 
 Result<PlacedShape> MakeGround(SolidGround& solids, const Ground& ground, float spacing, const ShapeOrder& order)
 {
-	if (order.IsFlat)
-		return Error{"its Collider is a Terrain, which has no place in a flat scene. Take Tiles or a Polygon"};
-	const Split split = SplitPlace(order.Place);
-	if (split.IsNothing)
-		return Error{"its Collider is scaled to nothing"};
-	if (split.IsSkewed)
-		return Error{
-			"its Terrain is skewed, because it is turned below an entity whose Scale is not the same along X, Y "
-			"and Z, and so it cannot be solid. Give that one an even Scale, or take the Terrain out of it"};
-	if (!(spacing >= s_SmallestSolid))
-		return Error{"its Terrain has a Spacing that nothing can have"};
-	const vec3 scale = split.At.Scale;
-	const vec2 size = vec2(ground.Cells()) * spacing * glm::max(glm::abs(vec2(scale.x, scale.z)), 1.0f);
-	if (!(std::max(size.x, size.y) <= s_WidestGround))
-		return Error{std::format("its Terrain is {:.6g} m wide, and it can only be solid up to {:.6g} m. Give it a "
-								 "smaller Spacing, or fewer cells with Terrain.Resize",
-			std::max(size.x, size.y), s_WidestGround)};
+	const Result<Placement> place = MeasureGround(ground, spacing, order.Place, order.IsFlat);
+	if (!place)
+		return place.GetError();
 
 	const std::vector<std::shared_ptr<const JPH::Shape>> fields = solids.Make(ground, spacing);
 	std::vector<PlacedShape> blocks;
@@ -149,9 +132,9 @@ Result<PlacedShape> MakeGround(SolidGround& solids, const Ground& ground, float 
 			const vec2 middle = vec2(ivec2(x, z) * 2 + 1 - ground.Blocks()) * (Ground::BlockCells * 0.5f * spacing);
 			blocks.push_back({fields[at].get(), {middle.x, ground.HeightBlocks()[at]->Whole().Lowest, middle.y}});
 		}
-	const JPH::Ref<JPH::Shape> whole = new JPH::ScaledShape(Join(blocks), ToJolt(scale));
+	const JPH::Ref<JPH::Shape> whole = new JPH::ScaledShape(Join(blocks), ToJolt(place->Scale));
 	whole->SetUserData(order.UserData);
-	return PlacedShape{whole.GetPtr(), split.At.Position, split.At.Rotation};
+	return PlacedShape{whole.GetPtr(), place->Position, place->Rotation};
 }
 
 bool CanJoin(std::span<const PlacedShape> shapes)

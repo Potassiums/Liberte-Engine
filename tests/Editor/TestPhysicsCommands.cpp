@@ -7,6 +7,7 @@
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Engine/Reflect/Value.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Terrain/GroundFile.h"
 #include "TemporaryFolder.h"
 
 #include <doctest/doctest.h>
@@ -228,6 +229,75 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by p
 		"cannot "
 		"fall. Take Convex, with EachPart if it has dents that count, or make the Body Kinematic or Static");
 	CHECK_FALSE(Editor->Scene().Has<Collider>(Find(table)));
+}
+
+TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once when it cannot be")
+{
+	REQUIRE(SaveGroundFile(Folder / "Game/Hills.terrain", Ground({3, 1})).IsOk());
+	Run("Asset.Refresh");
+	const std::string hills = Editor->Assets().FindFile("Hills.terrain")->Id.ToText();
+	const std::string cart = Make("Cart", R"({"Transform": {}, "Body": {"Kind": "Kinematic"}})");
+	const std::string land =
+		Make("Land", With(R"({"Transform": {}, "Terrain": {"Ground": $1}})", {hills}), With("$1", {cart}));
+	const auto fit = [&] { return Run("Collider.Fit", With(R"({"Entities": [$1]})", {land})); };
+	const auto refusal = [&]
+	{
+		const std::string message = FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land}));
+		CHECK_FALSE(Editor->Scene().Has<Collider>(Find(land)));
+		return message;
+	};
+	const auto set = [&](const std::string& id, const char* component, const char* values)
+	{
+		Run("Component.Set",
+			With(R"({"Entities": [$1], "Component": ")" + std::string(component) + R"(", "Values": )" + values + "}",
+				{id}));
+	};
+
+	// On what moves by itself it is solid.
+	Json told = fit();
+	CHECK_EQ(Get<Collider>(land).Shape, ColliderShape::Terrain);
+	const Json* solid = told.Find("Entities")->AsArray()[0].Find("Solid");
+	REQUIRE(solid);
+	CHECK_EQ(solid->Find("Triangles")->AsInteger(), 2 * 384 * 128);
+	CHECK_EQ(solid->Find("Remarks"), nullptr);
+	Run("Edit.Undo");
+
+	set(cart, "Body", R"({"Kind": "Dynamic"})");
+	CHECK_EQ(refusal(),
+		"\"Land\" cannot be made solid like this: the Body of \"Cart\" is Dynamic, and a Terrain cannot fall. Make "
+		"the Body Kinematic or Static, or take it away");
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {land}));
+	CHECK(refusal().find("the Body of \"Land\" is Dynamic") != std::string::npos);
+	Run("Edit.Undo");
+	set(cart, "Body", R"({"Kind": "Static"})");
+
+	set(land, "Terrain", R"({"Spacing": 100})");
+	CHECK(refusal().find("its Terrain is 38400 m wide, and it can only be solid up to 32768 m") != std::string::npos);
+	set(land, "Terrain", R"({"Spacing": 1})");
+	set(cart, "Transform", R"({"Scale": [1, 1, 3]})");
+	set(land, "Transform", R"({"Rotation": [0, 30, 0]})");
+	CHECK(refusal().find("its Terrain is skewed") != std::string::npos);
+	set(land, "Transform", R"({"Rotation": [0, 0, 0]})");
+
+	const std::string rules = Make("Rules", R"({"PhysicsRules": {"IsFlat": true}})");
+	CHECK_EQ(refusal(),
+		"\"Land\" cannot be made solid like this: its Collider is a Terrain, which has no place in a flat scene. Take "
+		"Tiles or a Polygon");
+	set(rules, "PhysicsRules", R"({"IsFlat": false})");
+
+	// It may get its ground later.
+	set(land, "Terrain", R"({"Ground": null})");
+	told = fit();
+	solid = told.Find("Entities")->AsArray()[0].Find("Solid");
+	REQUIRE(solid);
+	CHECK_EQ(solid->Find("Triangles")->AsInteger(), 0);
+	REQUIRE(solid->Find("Remarks"));
+	CHECK_EQ(solid->Find("Remarks")->AsArray().size(), 1);
+
+	// It has a Collider from now on, and that stays as it is.
+	set(land, "Collider", R"({"IsTrigger": true})");
+	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land})).find("a Terrain has no inside") !=
+		  std::string::npos);
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "Copies of what is joined are joined to each other")

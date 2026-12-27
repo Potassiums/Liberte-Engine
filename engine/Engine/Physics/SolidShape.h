@@ -3,6 +3,7 @@
 // for the user are both made from this, so one bumps into what one sees.
 #include "Engine/Physics/PhysicsComponents.h"
 #include "Engine/Physics/SolidMeshes.h"
+#include "Engine/Terrain/Ground.h"
 
 #include <span>
 #include <vector>
@@ -48,5 +49,7 @@ struct ShownMeshes
 // whatever its Z, and reaches as far out of it as it is wide. The message says what is wrong: "its Collider ...".
 Result<SolidShape> Measure(
 	const Collider& collider, const mat4& place, bool isFlat, const ShownMeshes* meshes = nullptr);
+// The same for the ground of a terrain, whose cells are `spacing` metres wide: how it is scaled, turned and moved.
+Result<Placement> MeasureGround(const Ground& ground, float spacing, const mat4& place, bool isFlat);
 
 } // namespace Engine

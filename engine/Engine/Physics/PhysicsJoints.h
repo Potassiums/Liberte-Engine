@@ -45,6 +45,8 @@ public:
 	uint32_t CountHeld() const;
 	void Gather();                // Something was added, taken away or put below something else.
 	void LetGo(JPH::Body& solid); // Before it goes. What held it does so again when it is back.
+	// The Dynamic bodies that joints would pull along if this one was put farther by `way`.
+	void FindHeldTo(JPH::Body& solid, const vec3& way, std::vector<JPH::Body*>& out) const;
 	// Between the bodies' own changes and Jolt's step.
 	void Update(JPH::PhysicsSystem& system, bool isFlat, float seconds);
 	// After it. `part`: how long the parts were in which Jolt did it.
@@ -83,6 +85,7 @@ private:
 	bool Prepare(Link& link, const Joint& joint, bool isFlat);
 	void Hold(Link& link, const Joint& joint, uint32_t order);
 	void Drive(Link& link, const Joint& joint, float seconds);
+	static vec3 PlaceOf(const JPH::Body& solid, const Frame& frame); // In the world, as the body is now.
 	static void Wake(JPH::PhysicsSystem& system, const Link& link);
 	// When another joint holds or lets go.
 	void FindGroups();

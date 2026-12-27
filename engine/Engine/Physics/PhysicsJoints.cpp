@@ -172,6 +172,29 @@ void PhysicsJoints::LetGo(JPH::Body& solid)
 		Release(*link);
 }
 
+vec3 PhysicsJoints::PlaceOf(const JPH::Body& solid, const Frame& frame)
+{
+	return FromJolt(solid.GetPosition()) + FromJolt(solid.GetRotation()) * frame.At;
+}
+
+void PhysicsJoints::FindHeldTo(JPH::Body& solid, const vec3& way, std::vector<JPH::Body*>& out) const
+{
+	const auto [first, last] = m_ByBody.equal_range(&solid);
+	for (auto at = first; at != last; ++at)
+	{
+		const Link& link = *at->second;
+		const bool isOwn = link.Solids[1] == &solid;
+		JPH::Body* other = link.Solids[isOwn ? 0 : 1];
+		if (!other->IsDynamic())
+			continue;
+		const float length = glm::distance(
+			PlaceOf(solid, isOwn ? link.Own : link.Other) + way, PlaceOf(*other, isOwn ? link.Other : link.Own));
+		// A rope that is still slack afterwards pulls at nobody.
+		if (link.Shape.Kind != JointKind::Distance || length < link.Shape.Least || length > link.Shape.Most)
+			out.push_back(other);
+	}
+}
+
 void PhysicsJoints::Forget(Link& link)
 {
 	Release(link);
@@ -633,11 +656,9 @@ void PhysicsJoints::Tell(float part)
 		default:
 			break;
 		}
-		const auto placeOf = [](const JPH::Body& solid, const Frame& frame)
-		{ return FromJolt(solid.GetPosition()) + FromJolt(solid.GetRotation()) * frame.At; };
-		const vec3 at = placeOf(*link.Solids[1], link.Own);
+		const vec3 at = PlaceOf(*link.Solids[1], link.Own);
 		if (joint.Kind == JointKind::Distance)
-			travel = glm::distance(at, placeOf(*link.Solids[0], link.Other));
+			travel = glm::distance(at, PlaceOf(*link.Solids[0], link.Other));
 		else if (joint.Kind == JointKind::Ball && link.Shape.Kind == JointKind::Ball)
 			travel = glm::degrees(std::acos(std::clamp(glm::dot(FromJolt(link.Solids[1]->GetRotation()) * link.Own.Axis,
 														   FromJolt(link.Solids[0]->GetRotation()) * link.Other.Axis),

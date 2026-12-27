@@ -10,6 +10,9 @@ namespace Engine
 namespace
 {
 
+// Farther away from its middle places are told to 2 mm, which is too coarse for nothing to catch where blocks meet.
+constexpr float s_WidestGround = 32768;
+
 Result<void> Check(const SolidShape& shape, float smallest)
 {
 	if (!IsSound(shape.Position) || !IsSound(shape.Half) || !IsSound(vec3(shape.Radius, shape.Straight, 0)) ||
@@ -131,6 +134,28 @@ Result<SolidShape> Measure(const Collider& collider, const mat4& place, bool isF
 	if (const Result<void> good = Check(out, smallest); !good)
 		return good.GetError();
 	return out;
+}
+
+Result<Placement> MeasureGround(const Ground& ground, float spacing, const mat4& place, bool isFlat)
+{
+	if (isFlat)
+		return Error{"its Collider is a Terrain, which has no place in a flat scene. Take Tiles or a Polygon"};
+	const Split split = SplitPlace(place);
+	if (split.IsNothing)
+		return Error{"its Collider is scaled to nothing"};
+	if (split.IsSkewed)
+		return Error{
+			"its Terrain is skewed, because it is turned below an entity whose Scale is not the same along X, Y "
+			"and Z, and so it cannot be solid. Give that one an even Scale, or take the Terrain out of it"};
+	if (!(spacing >= s_SmallestSolid))
+		return Error{"its Terrain has a Spacing that nothing can have"};
+	const vec2 scale = glm::max(glm::abs(vec2(split.At.Scale.x, split.At.Scale.z)), 1.0f);
+	const vec2 size = vec2(ground.Cells()) * spacing * scale;
+	if (!(std::max(size.x, size.y) <= s_WidestGround))
+		return Error{std::format("its Terrain is {:.6g} m wide, and it can only be solid up to {:.6g} m. Give it a "
+								 "smaller Spacing, or fewer cells with Terrain.Resize",
+			std::max(size.x, size.y), s_WidestGround)};
+	return split.At;
 }
 
 } // namespace Engine

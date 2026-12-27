@@ -69,17 +69,24 @@ from, so a mesh that has changed has another one at once. What nobody uses any m
 
 A `Collider` with the shape `Terrain` beside a `Terrain` makes its ground solid: the same triangles that are drawn, from above. It
 stands still or is `Kinematic`. It cannot fall, be a trigger or lie in a flat scene, and the log says what to do instead.
+`Collider.Fit` refuses it then with the same reasons, and tells how many triangles are solid.
 
 - **How it holds** is the `Friction` of the layers that are painted under the place of the contact, mixed as they are. The
   collider's own does not count.
 - **It can be dug into while a game is played**, by another `Terrain::Dug`. A step sees by the addresses of the blocks which are new,
   makes only those, and puts them into the body that is there, so joints on it stay as they are. It wakes only what lies around the
-  corners that have another height, or around cells that hold more or less than before.
-- **What was above the ground stays above it.** Triangles have no inside that could push something out. So whatever `Dynamic` thing had
-  its middle above the ground before a step and has it below afterwards is put back where it went through, and loses its speed into the
-  ground: a small thing that falls fast, or everything where the ground was raised. Its touch tells how fast it came. Figures are
-  lifted before they walk. What `IsOneWay`, is made of `Tiles`, or lies on a layer that ignores the terrain's is left alone, and so is
-  what was below the ground already.
+  corners that have another height, or around cells that hold more or less than before, however little it is: a weak brush changes
+  them by one of 255 in each step.
+- **What was above the ground stays above it.** Triangles have no inside that could push something out, so two things are done:
+  - Where the ground has risen over the middle of a `Dynamic` thing or a figure, that is lifted by as much before anything moves.
+    What lies on it goes along, and so does what a joint holds to it, unless it is a rope that is long enough. So stacks and chains
+    stay as they are, and nothing gets a speed from it.
+  - What has its middle above the ground before a step and below it afterwards is put back to where it went through, and loses its
+    speed into the ground, as a small thing does that falls fast. Its touch tells how fast it came. That holds as well for what comes
+    over the edge of the terrain in the same step; then its way tells whether it went through the ground or past it.
+
+  What `IsOneWay`, is made of `Tiles`, or lies on a layer that ignores the terrain's is left alone, and so is what was below the
+  ground already.
 - **Size, turn and mirroring** of the entity count. Below one that is stretched unevenly it must not be turned.
 
 `SolidGround` makes one height field for each block of 128 x 128 cells, on several threads, and keeps it beside the assets for as long as
@@ -158,7 +165,7 @@ A game seen from above sets `Gravity` to 0: a figure then goes everywhere and sl
 ## A step
 
 1. What has changed in the components is taken in. The world keeps a list of the entities that came, went or moved in the tree,
-   so only those are put together anew.
+   so only those are put together anew. What the ground of a terrain has risen over is lifted with it.
 2. Figures walk. They go first, so that they push what they walk into, and stand on what has not moved yet.
 3. What a figure carries follows it.
 4. Everything else moves, and the joints hold it. A step longer than 1/60 s is cut into several, because stacks shake
@@ -186,8 +193,9 @@ bit; a test compares two runs.
 | Corners of a Convex | 256. A round mesh with more loses those that count the least |
 | Thinnest Convex | 1 mm. What is flat has no hull; it is a Mesh or a Box |
 | Widest terrain | 32,768 m, as it is and as its entity makes it. A wider one is not solid, and the log says so |
-| Heights of a terrain | are exact to a 65,000th of what lies between the lowest and the highest of a block |
-| Colliders in the body of a terrain | 31 others beside one of 4096 x 4096 cells. With more nothing of it is solid, and the log says so |
+| Heights of a terrain | are exact to a 131,000th of what lies between the lowest and the highest of 4 x 4 cells: below 1 mm even in a block that rises by 1 km |
+| Corners where two blocks of a terrain meet | count as one up to 2 mm. Far from the middle of a terrain that is turned or has wide cells they are up to that far apart, because places there are rounded |
+| Colliders in the body of a terrain | 31 others beside one of 4096 x 4096 cells. With more nothing of it is solid, and the log says so. It still moves if it is `Kinematic` |
 | Threads | one; only the blocks of a terrain are made on several |
 
 **Scripts** find everything in the components, are told of touches and breaks by `OnTouch`, `OnTouchEnd` and `OnJointBreak`, and
@@ -203,7 +211,8 @@ stands on a slope, how fast a lift carries it. One test changes the tree at rand
 afresh from the same scene. `UnitTests.PhysicsCommands` has the commands, and compares the drawn lines with where something is
 solid, and where a joint's lines end with where the thing gets to. `UnitTests.SolidMeshes` and `UnitTests.Joints` do the same for
 meshes and joints, each with a game that is played twice and compared to the last bit. So does `UnitTests.TerrainPhysics`: it compares
-a terrain with where it is drawn, digs, raises and paints under what lies there, and lets small things fall fast.
+a terrain with where it is drawn, digs, raises and paints under what lies there, and lets small things fall fast, also on one that is
+turned, tilted, mirrored and stretched, on one that stands upright, and over the line between two.
 `UnitTests.Automation` has an agent that builds a door, a chain, a bridge, a lift and a car through MCP and plays them.
 `RenderTests.Overlay` has five pictures of the lines: `Colliders.png`, `CollidersFlat.png`, `CollidersOfMeshes.png`, `Joints.png` and
 `JointsFlat.png`, which were looked at.

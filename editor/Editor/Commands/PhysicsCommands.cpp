@@ -454,31 +454,60 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 	return collider;
 }
 
+Error NotSolid(const World& world, Entity entity, std::string_view why)
+{
+	return Error{std::format("\"{}\" cannot be made solid like this: {}", world.NameOf(entity), why)};
+}
+
+// None, or the entity whose Body makes this one fall.
+Entity WhoMakesFall(const World& world, Entity entity)
+{
+	for (Entity at = entity; at != Entity::None && !world.Has<Character>(at); at = world.ParentOf(at))
+		if (const Body* body = world.TryGet<Body>(at))
+			return body->Kind == BodyKind::Dynamic ? at : Entity::None;
+	return Entity::None;
+}
+
+// What comes of a Terrain. The same as when a game is played, where only the log would tell.
+Result<Json> TellOfGround(Session& session, const World& world, Entity entity, const Collider& collider)
+{
+	if (collider.IsTrigger)
+		return NotSolid(world, entity, "a Terrain has no inside where a trigger could notice anything. Take a Box");
+	if (const Entity falls = WhoMakesFall(world, entity); falls != Entity::None)
+		return NotSolid(world, entity,
+			std::format("the Body of \"{}\" is Dynamic, and a Terrain cannot fall. Make the Body Kinematic or Static, "
+						"or take it away",
+				world.NameOf(falls)));
+	const Terrain& terrain = *world.TryGet<Terrain>(entity);
+	const std::shared_ptr<const Ground> ground = GroundOf(terrain, session.Assets());
+	const Result<Placement> place = MeasureGround(ground ? *ground : Ground(), terrain.Spacing,
+		WorldMatrix(world, entity, session.Animations()), FindRules(world).Rules.IsFlat);
+	if (!place)
+		return NotSolid(world, entity, place.GetError().Message);
+	if (ground)
+		return Json::MakeObject({{"Triangles", 2 * int64_t(ground->Cells().x) * ground->Cells().y}});
+	Json remarks = Json::MakeArray();
+	remarks.Append("its Terrain has no Ground that could be used, so nothing of it is solid yet");
+	return Json::MakeObject({{"Triangles", 0}, {"Remarks", std::move(remarks)}});
+}
+
 // What comes of a Convex or a Mesh, once all are there. It is worked out here already and kept, so a game that is
 // played does not wait for it.
 Result<Json> TellOfMeshes(Session& session, const World& world, Entity entity, const Collider& collider)
 {
-	const auto failure = [&](const std::string& what)
-	{ return Error{std::format("\"{}\" cannot be made solid like this: {}", world.NameOf(entity), what)}; };
-	if (collider.Shape == ColliderShape::Mesh)
-		for (Entity at = entity; at != Entity::None && !world.Has<Character>(at); at = world.ParentOf(at))
-			if (const Body* body = world.TryGet<Body>(at))
-			{
-				if (body->Kind == BodyKind::Dynamic)
-					return failure(
-						std::format("the Body of \"{}\" is Dynamic, and the triangles of a Mesh cannot fall. "
-									"Take Convex, with EachPart if it has dents that count, or make the "
-									"Body Kinematic or Static",
-							world.NameOf(at)));
-				break;
-			}
+	if (const Entity falls = WhoMakesFall(world, entity);
+		falls != Entity::None && collider.Shape == ColliderShape::Mesh)
+		return NotSolid(world, entity,
+			std::format("the Body of \"{}\" is Dynamic, and the triangles of a Mesh cannot fall. Take Convex, with "
+						"EachPart if it has dents that count, or make the Body Kinematic or Static",
+				world.NameOf(falls)));
 	std::vector<MeshSource> sources;
 	MeshFinder(world).Find(entity, collider, sources);
 	const ShownMeshes shown{session.Assets().Kept<SolidMeshes>(), sources};
 	const Result<SolidShape> solid =
 		Measure(collider, WorldMatrix(world, entity, session.Animations()), FindRules(world).Rules.IsFlat, &shown);
 	if (!solid)
-		return failure(solid.GetError().Message);
+		return NotSolid(world, entity, solid.GetError().Message);
 	size_t corners = solid->Points.size(), triangles = 0;
 	Json remarks = Json::MakeArray();
 	for (const PlacedMesh& mesh : solid->Meshes)
@@ -542,9 +571,11 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 	for (const auto& [entity, collider] : fitted)
 	{
 		Json one = Json::MakeObject({{"Entity", edit.Scene().IdOf(entity).ToText()}, {"Collider", ToJson(collider)}});
-		if (IsOfMeshes(collider.Shape))
+		const bool isGround = collider.Shape == ColliderShape::Terrain;
+		if (isGround || IsOfMeshes(collider.Shape))
 		{
-			Result<Json> told = TellOfMeshes(session, edit.Scene(), entity, collider);
+			Result<Json> told = isGround ? TellOfGround(session, edit.Scene(), entity, collider)
+										 : TellOfMeshes(session, edit.Scene(), entity, collider);
 			session.Assets().CloseFiles();
 			if (!told)
 				return told.GetError();

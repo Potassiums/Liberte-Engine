@@ -32,6 +32,13 @@ Ground MakeHills(ivec2 blocks)
 	const Ground flat(blocks);
 	return flat.WithHeights(ivec2(0), flat.Cells(), [](ivec2 corner, float) { return HillAt(corner); });
 }
+// One block of ridges along Z, one of them through its middle, and valleys between them, each a cell from the next.
+Ground MakeRidges(float rise)
+{
+	return Ground({1, 1}).WithHeights(
+		{0, 0}, {128, 128}, [&](ivec2 corner, float) { return corner.x % 2 == 0 ? rise : 0.0f; });
+}
+const Collider s_Pebble{.Shape = ColliderShape::Sphere, .Radius = 0.05f};
 
 struct Grounded : Physical
 {
@@ -64,6 +71,41 @@ struct Grounded : Physical
 		const std::optional<vec3> place = PlacedOf(land).PlaceAt(At(entity));
 		REQUIRE(place);
 		return At(entity).y - place->y;
+	}
+	// Turned, tilted by 20 degrees, mirrored, and not as large along one of its axes as along the others.
+	Entity LayAskew(Ground ground)
+	{
+		const Entity land = Lay("Land", vec3(0), std::move(ground));
+		*Content.TryGet<Transform>(land) = {.Position = {30, -10, 20},
+			.Rotation =
+				glm::angleAxis(glm::radians(70.0f), vec3(0, 1, 0)) * glm::angleAxis(glm::radians(20.0f), vec3(0, 0, 1)),
+			.Scale = {-1, 1.5f, 0.75f}};
+		TerrainOf(land).Spacing = 0.5f;
+		return land;
+	}
+	vec3 UpOf(Entity land) { return glm::normalize(vec3(PlacedOf(land).WorldFromCells[1])); }
+	// The place on the ground that is so many cells from the middle of the terrain.
+	vec3 PlaceOn(Entity land, vec2 cells)
+	{
+		const PlacedGround placed = PlacedOf(land);
+		const vec2 at = vec2(placed.Cells->Cells() / 2) + cells;
+		return vec3(placed.WorldFromCells * vec4(at.x, *placed.Cells->HeightAt(at), at.y, 1));
+	}
+	// Lays a body on ground that is flat there, turned as the terrain is.
+	Entity PutOn(Entity land, vec2 cells, float reach, const Collider& collider, const Body& body = {})
+	{
+		const Entity entity = MakeBody("Body", PlaceOn(land, cells) + UpOf(land) * reach, collider, body);
+		Content.TryGet<Transform>(entity)->Rotation = Content.TryGet<Transform>(land)->Rotation;
+		return entity;
+	}
+	// How far something is above the ground, in metres along what is up for the terrain and not for the world.
+	float HeightOver(Entity land, Entity entity)
+	{
+		const PlacedGround placed = PlacedOf(land);
+		const vec3 inCells(placed.CellsFromWorld * vec4(At(entity), 1));
+		const std::optional<float> height = placed.Cells->HeightAt({inCells.x, inCells.z});
+		REQUIRE(height);
+		return (inCells.y - *height) * glm::length(vec3(placed.WorldFromCells[1]));
 	}
 	std::optional<PhysicsHit> LookDown(float x, float z) { return Get().CastRay({x, 50, z}, {0, -1, 0}, 100); }
 	SolidGround& Kept() { return Assets.Kept<SolidGround>(); }
@@ -153,6 +195,101 @@ TEST_CASE_FIXTURE(Grounded, "Things slide and roll over where blocks meet as ove
 		CHECK_GT(At(roller.Here).z, 0.5f);
 	}
 	CHECK_EQ(TouchesOf(rollers[1].Here), "Stays Land; ");
+}
+
+TEST_CASE_FIXTURE(Grounded, "Nothing catches where blocks meet that are a little apart, because they lie far away")
+{
+	// 20 km wide. Blocks 9 km from the middle are placed to half a millimetre, so on terrains that are turned like
+	// these the corners where two of them meet are 0.15 to 0.8 mm apart. Jolt itself takes corners for one only up to
+	// 0.1 mm.
+	const Ground wide({16, 1});
+	struct Slider
+	{
+		Entity At;
+		vec3 Velocity;
+		float Height;
+	};
+	std::vector<Slider> sliders;
+	for (const float degrees : {5.0f, 20.0f, 50.0f, 65.0f})
+	{
+		const quat turn = glm::angleAxis(glm::radians(degrees), vec3(0, 1, 0));
+		const auto height = static_cast<float>(sliders.size() * 2);
+		// What is 8960 m from its middle, where its last blocks but one and but two meet, lies in the middle here.
+		const Entity land = Lay("Land", turn * vec3(-8960, 0, -5) + vec3(0, height, 0), wide);
+		Content.TryGet<Transform>(land)->Rotation = turn;
+		TerrainOf(land).Spacing = 10;
+		for (int i = 0; i < 5; i++)
+		{
+			// In a step they go by 3.3 cm, so they come to the line in all ways that there are.
+			const float before = 1.5f + 0.0066f * static_cast<float>(i);
+			const Collider collider = i < 3 ? Collider{.Size = vec3(0.6f), .Friction = 0}
+											: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.3f, .Friction = 0};
+			const vec3 velocity = turn * vec3(2, 0, 0);
+			const Entity slider = MakeBody("Slider", turn * vec3(-before, 0, i - 2) + vec3(0, height + 0.3f, 0),
+				collider, {.Damping = 0, .AngularDamping = 0, .Velocity = velocity});
+			Content.TryGet<Transform>(slider)->Rotation = turn;
+			sliders.push_back({slider, velocity, height + 0.3f});
+		}
+	}
+	for (int i = 0; i < 120; i++)
+	{
+		Step();
+		for (const Slider& slider : sliders)
+		{
+			CHECK_LT(glm::distance(BodyOf(slider.At).Velocity, slider.Velocity), 0.05f);
+			CHECK_LT(std::abs(At(slider.At).y - slider.Height), 0.005f);
+		}
+	}
+	for (const Slider& slider : sliders) // All of them have come over.
+		CHECK_GT(glm::dot(At(slider.At), slider.Velocity) / 2, 2);
+}
+
+TEST_CASE_FIXTURE(Grounded, "Fast things slide over gentle bends, and what is cast down notices only sharp ones")
+{
+	for (const float spacing : {10.0f, 0.2f})
+	{
+		CAPTURE(spacing);
+		// Bends of 0.6 degrees. Were the cells one metre wide and scaled afterwards, those of 10 m would count as 6
+		// degrees, and what stands out by 5 stops things.
+		Grounded game;
+		const Entity gentle = game.Lay("Gentle", vec3(0), MakeRidges(0.0055f * spacing));
+		game.TerrainOf(gentle).Spacing = spacing;
+		std::vector<Entity> fast;
+		for (int i = 0; i < 6; i++)
+		{
+			const vec3 at(-11 + 0.09f * static_cast<float>(i), 0, i - 3.3f);
+			const float ground = game.PlacedOf(gentle).PlaceAt(at)->y;
+			fast.push_back(game.MakeBody("Fast", at + vec3(0, ground + 0.26f, 0), {.Size = vec3(0.5f), .Friction = 0},
+				{.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+		}
+		for (int i = 0; i < 40; i++)
+		{
+			game.Step();
+			for (const Entity entity : fast)
+			{
+				CHECK_GT(game.Above(gentle, entity), 0.2f);
+				CHECK_LT(game.Above(gentle, entity), 0.35f);
+				CHECK_GT(game.BodyOf(entity).Velocity.x, 29);
+				CHECK_LT(std::abs(game.BodyOf(entity).Velocity.y), 1);
+			}
+		}
+		CHECK_GT(game.At(fast[0]).x, 8); // Over the valley at -10 m and the ridge at 0.
+
+		// A bend of 4 degrees is as good as none, and what comes down on it is on one of its sides. On one of 20 it is
+		// on the edge. Were the cells one metre wide, both would be the other way round.
+		const bool isSharp = spacing < 1;
+		const float slope = glm::radians(isSharp ? 10.0f : 2.0f), rise = std::tan(slope) * spacing;
+		const Entity ridges = game.Lay("Ridges", {0, 50, 0}, MakeRidges(rise));
+		game.TerrainOf(ridges).Spacing = spacing;
+		game.Step();
+		const std::optional<PhysicsHit> hit =
+			game.Get().CastShape(s_Ball, {0, 55, 0.4f * spacing}, quat(1, 0, 0, 0), {0, -1, 0}, 10);
+		REQUIRE(hit);
+		CHECK_EQ(hit->Thing, ridges);
+		CHECK_EQ(hit->Distance, doctest::Approx(4.5 - rise).epsilon(0.001));
+		CHECK_LT(std::abs(std::abs(hit->Normal.x) - (isSharp ? 0 : std::sin(slope))), 0.003f);
+		CHECK_GT(hit->Normal.y, 0.999f);
+	}
 }
 
 TEST_CASE_FIXTURE(Grounded, "A figure walks over hills and over where blocks meet, and a ball rolls into a valley")
@@ -309,6 +446,46 @@ TEST_CASE_FIXTURE(Grounded, "How the ground holds comes from what is painted the
 	CHECK_EQ(Kept().CountMade(), 1);
 }
 
+TEST_CASE_FIXTURE(Grounded, "However slowly a slope is painted, what sleeps there notices when it holds no more")
+{
+	const float rise = 0.3f;
+	const Entity land = Lay("Slope", vec3(0),
+		Ground({1, 1}).WithHeights(
+			{0, 0}, {128, 128}, [&](ivec2 corner, float) { return rise * static_cast<float>(corner.x - 64); }));
+	Terrain& terrain = TerrainOf(land);
+	terrain.Layer1.Friction = terrain.Layer3.Friction = 0.2f; // It holds up to a rise of 0.45, the root of this.
+	terrain.Layer2.Friction = 0;
+	const auto put = [&](float z)
+	{
+		const vec3 up = glm::normalize(vec3(-rise, 1, 0));
+		const Entity crate = MakeBody(
+			"Crate", vec3(20, 20 * rise, z) + up * 0.25f, {.Size = {1, 0.5f, 1}, .Friction = 1}, {.Damping = 0});
+		Content.TryGet<Transform>(crate)->Rotation = glm::angleAxis(std::atan(rise), vec3(0, 0, 1));
+		return crate;
+	};
+	const Entity crate = put(-10), other = put(-40);
+	Step(300);
+	REQUIRE(BodyOf(crate).IsAsleep);
+	REQUIRE(BodyOf(other).IsAsleep);
+	const vec3 before = At(crate), otherBefore = At(other);
+	for (int i = 1; i <= 255; i++)
+	{
+		// One of 255 in each step, as a weak brush does it. That is less than 0.001 of friction.
+		const auto more = static_cast<uint8_t>(i), less = static_cast<uint8_t>(255 - i);
+		Paint(land, {-64, -20}, {63, -1}, {less, more, 0, 0});
+		Paint(land, {-64, -50}, {63, -30}, {less, 0, more, 0}); // Another layer that holds as well.
+		Step();
+		CHECK(BodyOf(other).IsAsleep);
+		if (i == 120) // Now the root is 0.33.
+			CHECK_LT(glm::distance(At(crate), before), 0.01f);
+	}
+	Step(30);
+	// It lets go at 141, when the root is 0.3, and has come 2.24 m along X by now.
+	CHECK_LT(At(crate).x, before.x - 1.9f);
+	CHECK_GT(At(crate).x, before.x - 2.6f);
+	CHECK_EQ(At(other), otherBefore);
+}
+
 TEST_CASE_FIXTURE(Grounded, "Where layers are mixed the ground holds as they do together")
 {
 	const Entity land = Lay("Land", vec3(0), Ground({1, 1}), {.Shape = ColliderShape::Terrain, .Friction = 0});
@@ -396,6 +573,198 @@ TEST_CASE_FIXTURE(Grounded, "What the ground rises over ends up on it, without b
 	Step(120);
 	for (const Riser& riser : risers)
 		CHECK_EQ(At(riser.At).y, doctest::Approx(riser.Middle).epsilon(0.03));
+}
+
+TEST_CASE_FIXTURE(Grounded, "What lies on each other or is held together stays so when the ground rises under it")
+{
+	for (const float rise : {1.0f, 3.0f}) // With 1 m the upper ones would still be above the ground where they are.
+	{
+		CAPTURE(rise);
+		Grounded game;
+		const Entity land = game.Lay("Land", vec3(0), Ground({1, 1}));
+		const Entity lower = game.MakeBody("Lower", {-20, 0.5f, 0}, s_Box);
+		const Entity upper = game.MakeBody("Upper", {-20, 1.5f, 0}, s_Box);
+		const Entity stand = game.MakeBody("Stand", {-10, 0.5f, 0}, s_Box, {.Mass = 500});
+		const Entity figure = game.MakeFigure({-10, 1.8f, 0});
+		const Entity foot = game.MakeBody("Foot", {0, 0.5f, 0}, s_Box);
+		const Entity sign = game.MakeBody("Sign", {0, 4, 0}, s_Ball); // Nothing but the joint holds it up there.
+		game.Content.Add(sign, Joint{.Kind = JointKind::Fixed, .Other = game.Content.IdOf(foot)});
+		const Entity tied = game.MakeBody("Tied", {10, 0.5f, 0}, s_Box);
+		const Entity beside = game.MakeBody("Beside", {20, 0.5f, 0}, s_Box);
+		game.Content.Add(tied,
+			Joint{.Kind = JointKind::Distance, .Other = game.Content.IdOf(beside), .HasLimits = true, .Most = 12});
+		game.Step(120);
+
+		const std::vector<Entity> risers = {lower, upper, stand, figure, foot, sign, tied};
+		std::vector<vec3> before;
+		for (const Entity riser : risers)
+			before.push_back(game.At(riser));
+		REQUIRE_EQ(game.At(upper).y, doctest::Approx(1.5).epsilon(0.02));
+		REQUIRE_EQ(game.At(sign).y, doctest::Approx(4).epsilon(0.01));
+		game.Level(land, {-25, -5}, {14, 5}, rise);
+		for (int i = 0; i < 60; i++)
+		{
+			game.Step();
+			for (size_t j = 0; j < risers.size(); j++)
+			{
+				CAPTURE(game.Content.NameOf(risers[j]));
+				// From the first step on.
+				CHECK_LT(glm::distance(game.At(risers[j]), before[j] + vec3(0, rise, 0)), 0.05f);
+				if (risers[j] != figure)
+					CHECK_LT(glm::length(game.BodyOf(risers[j]).Velocity), 0.7f);
+			}
+		}
+		CHECK(game.Of(figure).IsOnGround);
+		// The rope is long enough, so it takes nobody along.
+		CHECK_LT(glm::distance(game.At(beside), vec3(20, 0.5f, 0)), 0.03f);
+	}
+}
+
+TEST_CASE_FIXTURE(Grounded, "What goes through the ground in the step in which it comes over its edge is put back too")
+{
+	Lay("Left", {-64, 0, 0}, Ground({1, 1}));
+	Lay("Right", {64, 0, 0}, Ground({1, 1})); // They meet at X = 0.
+	std::vector<Entity> between, outside;
+	std::vector<bool> isBeneath;
+	for (int i = 0; i < 5; i++)
+		for (int j = 0; j < 6; j++)
+		{
+			// In the first step they go by 0.5 m and down by 0.67 m, so by then each has done both.
+			const float across = 0.04f + 0.1f * static_cast<float>(i), down = 0.11f + 0.09f * static_cast<float>(j);
+			const Body body{.Damping = 0, .Velocity = {30, -40, 5}};
+			const float z = static_cast<float>(i * 6 + j) - 15;
+			between.push_back(MakeBody("Between", {-across, down, z}, s_Pebble, body));
+			outside.push_back(MakeBody("Outside", {-128 - across, down, z}, s_Pebble, body));
+			isBeneath.push_back(down / 0.67f < across / 0.5f); // It is down before it comes to the edge.
+		}
+	CHECK_EQ(std::ranges::count(isBeneath, true), 14);
+	for (int i = 0; i < 60; i++)
+	{
+		Step();
+		for (size_t j = 0; j < between.size(); j++)
+		{
+			CAPTURE(j);
+			CHECK_GT(At(between[j]).y, 0);
+			CHECK_EQ(At(outside[j]).y < 0, isBeneath[j]);
+		}
+	}
+}
+
+TEST_CASE_FIXTURE(Grounded, "What flies against a terrain that stands upright is stopped by the slope that it hits")
+{
+	const Entity wall = Lay("Wall", vec3(0), MakeHills({1, 1}));
+	const quat turn = glm::angleAxis(glm::radians(90.0f), vec3(0, 0, 1)); // Its up is -X.
+	Content.TryGet<Transform>(wall)->Rotation = turn;
+	std::vector<Entity> thrown;
+	std::vector<bool> hasHit(40);
+	for (int i = 0; i < 40; i++)
+	{
+		// In a step they go by 1 m.
+		const vec3 at(-3 - 0.05f * static_cast<float>(i), static_cast<float>(i * 7 % 20) - 0.3f,
+			0.9f * static_cast<float>(i) - 17.77f);
+		thrown.push_back(MakeBody("Thrown", at, s_Pebble, {.Damping = 0, .Velocity = {60, 0, 0}}));
+	}
+	for (int i = 0; i < 60; i++)
+	{
+		std::vector<vec3> velocities;
+		for (const Entity entity : thrown)
+			velocities.push_back(BodyOf(entity).Velocity);
+		Step();
+		const PlacedGround placed = PlacedOf(wall);
+		for (size_t j = 0; j < thrown.size(); j++)
+		{
+			CAPTURE(j);
+			CHECK_GT(HeightOver(wall, thrown[j]), -0.001f);
+			Get().EachTouch(thrown[j],
+				[&](const Touch& touch)
+				{
+					if (touch.Phase != TouchPhase::Begins || hasHit[j])
+						return;
+					hasHit[j] = true;
+					const vec3 inCells(placed.CellsFromWorld * vec4(touch.Position, 1));
+					const vec2 slope = *placed.Cells->SlopeAt({inCells.x, inCells.z});
+					const vec3 up = turn * glm::normalize(vec3(-slope.x, 1, -slope.y));
+					// Neighbouring triangles differ by 4.1 degrees at most, and what lies in the way of a line straight
+					// down by up to 25.
+					CHECK_GT(glm::dot(touch.Normal, up), 0.995f);
+					CHECK_LT(std::abs(touch.Speed + glm::dot(velocities[j], up)), 3);
+					CHECK_GT(glm::dot(BodyOf(thrown[j]).Velocity, up), -3);
+				});
+		}
+	}
+	CHECK_EQ(std::ranges::count(hasHit, true), 40);
+}
+
+TEST_CASE_FIXTURE(Grounded, "Nothing falls through a terrain that is turned, tilted, mirrored and stretched")
+{
+	const Entity land = LayAskew(MakeHills({2, 2}));
+	std::vector<Entity> thrown;
+	for (int i = 0; i < 40; i++)
+	{
+		const vec3 at = PlaceOn(land, {i % 8 * 3 - 10.4f, i / 8 * 4 - 8.3f}) + vec3(0, 6 + 0.05f * i, 0);
+		thrown.push_back(MakeBody("Thrown", at, s_Pebble, {.Damping = 0, .Velocity = {15, -40, 5}}));
+	}
+	std::vector<bool> hasHit(thrown.size());
+	for (int i = 0; i < 50; i++)
+	{
+		Step();
+		for (size_t j = 0; j < thrown.size(); j++)
+		{
+			CAPTURE(j);
+			CHECK_GT(HeightOver(land, thrown[j]), -0.001f);
+			Get().EachTouch(thrown[j], [&](const Touch& touch) { hasHit[j] = hasHit[j] || touch.Other == land; });
+		}
+	}
+	CHECK_EQ(std::ranges::count(hasHit, true), 40);
+}
+
+TEST_CASE_FIXTURE(
+	Grounded, "A turned, tilted, mirrored and stretched terrain rises, sinks and holds where it is changed")
+{
+	const Entity land = LayAskew(Ground({2, 2}));
+	TerrainOf(land).Layer1.Friction = 1;
+	TerrainOf(land).Layer2.Friction = 0;
+	const Collider crate{.Size = {1, 0.5f, 1}, .Friction = 1};
+	const Body body{.Damping = 0};
+	const Entity lower = PutOn(land, {0, 0}, 0.25f, crate, body), upper = PutOn(land, {0, 0}, 0.75f, crate, body);
+	// Each where another would be if one of its axes was the wrong way round.
+	const Entity sinks = PutOn(land, {30, 30}, 0.25f, crate, body),
+				 slides = PutOn(land, {-30, -30}, 0.25f, crate, body);
+	const Entity others[] = {PutOn(land, {-30, 30}, 0.25f, crate, body), PutOn(land, {30, -30}, 0.25f, crate, body)};
+	Step(300);
+	for (const Entity entity : {lower, upper, sinks, slides, others[0], others[1]})
+		REQUIRE(BodyOf(entity).IsAsleep);
+	const vec3 up = UpOf(land);
+	const vec3 lowerBefore = At(lower), upperBefore = At(upper), slidesBefore = At(slides);
+	const vec3 othersBefore[] = {At(others[0]), At(others[1])};
+
+	Level(land, {-8, -8}, {8, 8}, 2); // As high as the entity makes that: 3 m.
+	for (int i = 0; i < 30; i++)
+	{
+		Step();
+		CHECK_LT(glm::distance(At(lower), lowerBefore + up * 3.0f), 0.05f);
+		CHECK_LT(glm::distance(At(upper), upperBefore + up * 3.0f), 0.05f);
+	}
+	for (const Entity entity : {sinks, slides, others[0], others[1]})
+		CHECK(BodyOf(entity).IsAsleep);
+
+	Level(land, {25, 25}, {35, 35}, -1);
+	Step();
+	CHECK_FALSE(BodyOf(sinks).IsAsleep);
+	CHECK(BodyOf(slides).IsAsleep);
+	Step(120);
+	CHECK_EQ(HeightOver(land, sinks), doctest::Approx(0.25).epsilon(0.1)); // In the pit, which is 1.5 m deep.
+
+	Paint(land, {-35, -35}, {-25, -25}, s_Second);
+	Step(45);
+	// g sin(20°) t² / 2, down the slope.
+	const vec3 down = glm::normalize(vec3(0, -1, 0) + up * up.y);
+	CHECK_LT(glm::distance(At(slides), slidesBefore + down * 0.965f), 0.1f);
+	for (int i = 0; i < 2; i++)
+	{
+		CHECK(BodyOf(others[i]).IsAsleep);
+		CHECK_EQ(At(others[i]), othersBefore[i]);
+	}
 }
 
 TEST_CASE_FIXTURE(Grounded, "What ignores a terrain's layer falls through it for good")
@@ -530,6 +899,27 @@ TEST_CASE_FIXTURE(Grounded, "A large terrain has room for some other colliders i
 	CHECK_FALSE(LookDown(1, 100));
 	CHECK_EQ(
 		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+}
+
+TEST_CASE_FIXTURE(Grounded, "A body that has too much to be solid still moves, and is solid when it has less")
+{
+	const Entity world = Content.Create("World");
+	Content.Add(world, Transform());
+	Content.Add(world, Body{.Kind = BodyKind::Kinematic, .Velocity = {3, 0, 0}});
+	Content.SetParent(Lay("Land", vec3(0), Ground({32, 32})), world);
+	std::vector<Entity> houses;
+	for (int i = 0; i < 32; i++)
+		houses.push_back(Make("House", {i * 3, 1, 0}, s_Box, world));
+	Step(60);
+	CHECK_EQ(At(world).x, doctest::Approx(3));
+	CHECK_FALSE(LookDown(50, 50));
+	CHECK_EQ(
+		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+	Content.Destroy(houses.back());
+	Step(60);
+	CHECK_EQ(At(world).x, doctest::Approx(6));
+	REQUIRE(LookDown(50, 50));
+	CHECK_EQ(LookDown(50, 50)->Thing, world);
 }
 
 TEST_CASE("Terrains make the same game the same to the last bit, whether they were kept or not")
