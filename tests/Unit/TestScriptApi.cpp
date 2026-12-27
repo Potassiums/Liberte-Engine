@@ -426,6 +426,14 @@ TEST_CASE("The log, the game and the assets")
 	CHECK_CONTAINS(stage.Deny("Sound.Play('Cube')"), "there is no Sound \"Cube\"");
 	CHECK_CONTAINS(stage.Deny("Sound.SetGroupVolume('Musik', 1)"), "Did you mean 'Music'?");
 	stage.Ask("Sound.SetGroupVolume('Music', 0.5)");
+
+	CHECK_EQ(stage.Ask("Graphics.Get().RayTracedShadows"), Json(false));
+	stage.Ask("Graphics.Set({RayTracedShadows = true})");
+	stage.Ask("Graphics.Set({RayTracedReflections = true})"); // What is not named stays.
+	CHECK_EQ(stage.Ask("Graphics.Get().RayTracedShadows and Graphics.Get().RayTracedReflections"), Json(true));
+	stage.Ask("Graphics.Set({RayTracedReflections = false})");
+	CHECK_EQ(stage.Ask("Graphics.Get().RayTracedShadows"), Json(true));
+	CHECK_CONTAINS(stage.Deny("Graphics.Set({RayTracedShadow = true})"), "Did you mean");
 	stage.Step();
 	CHECK_TRUE("Sound.GroupVolume('Music') == 0.5");
 }

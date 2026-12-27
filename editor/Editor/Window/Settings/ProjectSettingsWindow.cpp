@@ -98,6 +98,9 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 	case Page::Audio:
 		DrawPart(workspace, workspace.Edited.Project()->Audio, "Audio.");
 		break;
+	case Page::Graphics:
+		DrawPart(workspace, workspace.Edited.Project()->Graphics, "Graphics.");
+		break;
 	case Page::Network:
 		DrawNetwork(workspace);
 		break;
@@ -110,7 +113,7 @@ void ProjectSettingsWindow::Draw(Workspace& workspace)
 	}
 	ImGui::EndDisabled();
 	ImGui::Dummy({1, Pixels(12)});
-	if (m_Page == Page::Window || m_Page == Page::Audio || m_Page == Page::Network)
+	if (m_Page == Page::Window || m_Page == Page::Audio || m_Page == Page::Graphics || m_Page == Page::Network)
 		DragNamesWidth(workspace.Settings().NamesWidth);
 	ImGui::EndChild();
 	DrawFoot(workspace);
@@ -127,7 +130,8 @@ void ProjectSettingsWindow::DrawPages(Workspace& workspace, float width)
 {
 	constexpr std::array pages = {std::pair("Game", Icon::Play), std::pair("Window", Icon::Window),
 		std::pair("Input", Icon::Gamepad), std::pair("Collision Layers", Icon::Layers), std::pair("Audio", Icon::Sound),
-		std::pair("Network", Icon::Globe), std::pair("Plugins", Icon::Plug), std::pair("Script Editor", Icon::Code)};
+		std::pair("Graphics", Icon::Picture), std::pair("Network", Icon::Globe), std::pair("Plugins", Icon::Plug),
+		std::pair("Script Editor", Icon::Code)};
 	ImGui::Dummy({1, Pixels(8)});
 	for (size_t i = 0; i < pages.size(); i++)
 	{

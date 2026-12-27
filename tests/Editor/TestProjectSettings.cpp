@@ -369,6 +369,24 @@ TEST_CASE_FIXTURE(SettingsWindow, "How loud the game is, and nothing while it is
 	CHECK(Item(In("MostSounds")).IsEnabled);
 }
 
+TEST_CASE_FIXTURE(SettingsWindow, "What is traced is switched here, and by scripts while the game is played")
+{
+	Turn("Graphics");
+	const ImRect name = Item(In("RayTracedReflections")).Place;
+	ClickAt({name.Max.x + 12, name.GetCenter().y}); // The box beside it.
+	Rest();
+	CHECK(Now().Graphics.RayTracedReflections);
+	CHECK_FALSE(Now().Graphics.RayTracedShadows);
+	CHECK(Editor->Graphics() == Now().Graphics);
+	Run("Play.Start");
+	Run("Script.Run", R"lua({"Text": "Graphics.Set({RayTracedShadows = true})"})lua");
+	CHECK(Editor->Graphics() == GraphicsSettings{true, true});
+	Run("Play.Stop");
+	CHECK(Editor->Graphics() == GraphicsSettings{false, true}); // It was only for that game.
+	Undo();
+	CHECK(Editor->Graphics() == GraphicsSettings());
+}
+
 TEST_CASE_FIXTURE(SettingsWindow, "Who can play together, and how bad the network is meanwhile")
 {
 	Turn("Network");

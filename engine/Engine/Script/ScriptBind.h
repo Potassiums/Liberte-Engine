@@ -590,6 +590,7 @@ void AddGameApi(ApiBuilder& api);
 void AddPhysicsApi(ApiBuilder& api);
 void AddTerrainApi(ApiBuilder& api);
 void AddSoundApi(ApiBuilder& api);
+void AddGraphicsApi(ApiBuilder& api);
 void AddInterfaceApi(ApiBuilder& api);
 void AddNetworkApi(ApiBuilder& api);
 void AddScriptApi(ApiBuilder& api);

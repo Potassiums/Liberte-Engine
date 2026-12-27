@@ -95,6 +95,10 @@
 			],
 			"MostSounds": 64
 		},
+		"Graphics": {
+			"RayTracedShadows": true,
+			"RayTracedReflections": true
+		},
 		"Plugins": []
 	}
 }

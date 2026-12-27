@@ -798,7 +798,8 @@ void Session::GatherShown(RenderScene& scene)
 			.Color = light.Color * light.Intensity,
 			.CastsShadows = light.CastsShadows,
 			.ShadowSoftness = light.ShadowSoftness,
-			.ShadowDistance = light.ShadowDistance});
+			.ShadowDistance = light.ShadowDistance,
+			.Size = glm::radians(light.Size)});
 	}
 	if (m_Hidden.empty() || m_Game)
 		return;
@@ -808,6 +809,18 @@ void Session::GatherShown(RenderScene& scene)
 	std::erase_if(scene.Bounces, [&](const RenderBounces& box) { return IsHidden(box.Source); });
 	std::erase_if(scene.Particles, [&](const RenderParticles& source) { return IsHidden(source.Source); });
 	std::erase_if(scene.Lights, [&](const RenderLight& light) { return IsHidden(light.Source); });
+}
+
+GraphicsSettings Session::Graphics() const
+{
+	if (m_Game)
+		return m_Game->Graphics();
+	return m_Project ? m_Project->Graphics : GraphicsSettings();
+}
+
+bool Session::HasRayShadows() const
+{
+	return Graphics().RayTracedShadows && (!m_Card || m_Card->Adapter().RayTracing);
 }
 
 // --- playing ---

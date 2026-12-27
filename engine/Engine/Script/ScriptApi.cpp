@@ -50,6 +50,7 @@ const ScriptApi& GetScriptApi()
 		AddPhysicsApi(builder);
 		AddTerrainApi(builder);
 		AddSoundApi(builder);
+		AddGraphicsApi(builder);
 		AddInterfaceApi(builder);
 		AddNetworkApi(builder);
 		AddMathApi(builder);

@@ -45,6 +45,7 @@ public:
 	const PhysicsWorld& Physics() const { return m_Parts.Physics; }
 	AudioWorld& Audio() const { return m_Parts.Audio; }
 	GameNetwork& Network() const { return m_Parts.Network; }
+	GraphicsSettings& Graphics() const { return m_Parts.Graphics; }
 	// `values`: a table on the stack, or 0. False: there is no session, or this peer is gone.
 	bool SendToPeers(lua_State* L, const std::string& name, int values, PeerId to, SendWay way);
 	uint64_t StepNumber() const { return m_Step; }

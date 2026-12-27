@@ -118,6 +118,10 @@ public:
 	bool IsHidden(Entity entity) const; // By itself or by what is above it.
 	// What the user sees of the world that is shown. A prefab that has no sun gets one while it is open.
 	void GatherShown(RenderScene& scene);
+	GraphicsSettings Graphics() const; // Those of the game while it is played, else the project's.
+	// Whether shadows come from rays now, for which a light's Size counts, and not from maps, for which it is its
+	// ShadowSoftness.
+	bool HasRayShadows() const;
 	// The interface of the game, or of the scene that is edited, on a picture of this size. Good until the next command
 	// or step.
 	InterfaceLayout InterfaceFor(vec2 pixels);
