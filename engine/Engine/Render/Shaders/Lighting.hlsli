@@ -27,10 +27,10 @@ SamplerComparisonState g_ShadowSampler : register(s18, space2);
 SamplerState g_Smooth : register(s19, space2);
 Texture2D<float4> g_RayShadows : register(t35, space2); // How much of each light arrives, where that was traced,
 Texture2D<float4> g_MoreRayShadows : register(t36, space2); // and of four more.
-// What a smooth surface mirrors is found by rays afterwards. For that it says how much it mirrors and how rough it is, and
-// which way it looks.
+// What a smooth surface mirrors is found by rays afterwards. For that it says how much it mirrors and how rough it is,
+// which way it looks, and how far that turns from one pixel to the next.
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_MirroredOut : register(u0, space2);
-[[vk::image_format("rg16snorm")]] RWTexture2D<float2> g_MirrorNormalOut : register(u1, space2);
+[[vk::image_format("rgba16snorm")]] RWTexture2D<float4> g_MirrorNormalOut : register(u1, space2);
 #include "Clusters.hlsli"
 #include "Reflect.hlsli"
 

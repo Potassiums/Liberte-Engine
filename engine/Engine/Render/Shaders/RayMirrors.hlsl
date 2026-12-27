@@ -18,7 +18,7 @@ Texture3D<float> g_ProbeSight : register(t15, space0);
 Texture2D<float2> g_ReflectionTable : register(t16, space0);
 TextureCube<float4> g_SkyReflection : register(t17, space0);
 Texture2D<float4> g_Mirrored : register(t18, space0); // As Lighting.hlsli wrote it, also the next one.
-Texture2D<float2> g_MirrorNormals : register(t19, space0);
+Texture2D<float4> g_MirrorNormals : register(t19, space0);
 StructuredBuffer<ExposureState> g_Exposure : register(t20, space0);
 ConstantBuffer<SkyMoment> g_Moment : register(b2, space0); // These only count where there is an atmosphere.
 Texture2D<float4> g_Through : register(t21, space0);
@@ -79,22 +79,45 @@ float3 FacetToward(float3 toEye, float alpha, float2 at)
 }
 
 // The few that face far away from all others are left out: rays that go there find something once in a while that no neighbour
-// finds, and that would be seen as dots. Where an image is blurred over a few pixels only, few neighbours look at the same,
-// and edges in it would be ragged: there it is half of them.
-float FacetsLeftOut(float alpha)
+// finds, and that would be seen as dots. Neighbours on a ball look at different things, so there it is more of them. And where
+// an image is blurred over a few pixels only, few neighbours look at the same, and edges in it would be ragged: there it is
+// half of them.
+float FacetsLeftOut(float alpha, float turn)
 {
 	const float pixel = g_Frame.IsOrthographic ? g_Frame.PixelSize.y : PixelAngle(); // As if all were as far as it is high.
-	return lerp(0.5, 0.04, smoothstep(2.0, 12.0, 2 * alpha / pixel));
+	const float between = pixel + 2 * turn; // Two neighbours, in the way they look.
+	return lerp(0.5, lerp(0.04, 0.12, 2 * turn / between), smoothstep(2.0, 12.0, 2 * alpha / between));
 }
 
-float3 FacetOf(SeenPoint seen, float3 normal, float alpha, uint2 pixel)
+struct Mirror // As a pixel sees it.
 {
+	float3 Normal; // With its bumps.
+	float Turn; // How far that turns up to the next pixel. A ball shows all around it, and so everything small.
+	float Roughness;
+	float Alpha;
+};
+
+Mirror MirrorAt(int2 pixel, float roughness)
+{
+	const float4 looks = g_MirrorNormals.Load(int3(pixel, 0));
+	Mirror mirror;
+	mirror.Normal = UnpackNormal(looks.xy);
+	mirror.Turn = looks.z;
+	mirror.Roughness = roughness;
+	mirror.Alpha = AlphaOf(roughness);
+	return mirror;
+}
+
+float3 FacetOf(SeenPoint seen, Mirror mirror, uint2 pixel)
+{
+	const float3 normal = mirror.Normal;
+	const float alpha = mirror.Alpha;
 	if (alpha <= 0)
 		return normal;
 	float3 right, up;
 	MakeBasis(normal, right, up);
 	const float3 toEye = float3(dot(seen.ToEye, right), dot(seen.ToEye, up), max(dot(seen.ToEye, normal), 1e-3));
-	const float2 at = SpreadOver(pixel, 0) * float2(1, 1 - FacetsLeftOut(alpha));
+	const float2 at = SpreadOver(pixel, 0) * float2(1, 1 - FacetsLeftOut(alpha, mirror.Turn));
 	const float3 found = FacetToward(toEye, alpha, at);
 	return right * found.x + up * found.y + normal * found.z;
 }
@@ -178,9 +201,9 @@ float3 ThroughHaze(float3 light, float3 from, float3 direction, float distance, 
 		g_Out[at.xy] = 0;
 		return;
 	}
-	const float exposure = g_Exposure[0].Used, alpha = AlphaOf(mirrored.a);
-	const float3 normal = UnpackNormal(g_MirrorNormals.Load(int3(at.xy, 0)));
-	const float3 direction = MirrorWay(seen, FacetOf(seen, normal, alpha, at.xy));
+	const Mirror mirror = MirrorAt(at.xy, mirrored.a);
+	const float exposure = g_Exposure[0].Used, alpha = mirror.Alpha;
+	const float3 direction = MirrorWay(seen, FacetOf(seen, mirror, at.xy));
 	const float3 from = StartOfRays(seen, g_Push.HasGround);
 	const float spread = PixelAngle() + alpha * 0.5; // Of a rough one, a sixteenth of all that it mirrors.
 	const RayHit hit = TraceSight(from, direction, Farthest);
@@ -210,17 +233,17 @@ float FacetsAt(float3 normal, float3 facet, float alpha)
 }
 
 // How many pixels wide a point becomes in the image of something so far away.
-float WidthOfPoint(SeenPoint seen, float alpha, float way)
+float WidthOfPoint(SeenPoint seen, Mirror mirror, float way)
 {
-	return 2 * alpha * way / WidthOfPixel(way + length(seen.Position - g_Frame.CameraPosition));
+	const float pixel = WidthOfPixel(way + length(seen.Position - g_Frame.CameraPosition)) + 2 * mirror.Turn * way;
+	return 2 * mirror.Alpha * way / pixel;
 }
 
 struct Neighbour
 {
 	bool Counts;
 	float Alike;
-	float Roughness;
-	float3 Normal; // With its bumps.
+	Mirror Looks;
 	SeenPoint Seen;
 	float4 Known;
 };
@@ -234,8 +257,7 @@ Neighbour NeighbourAt(int2 there, SeenPoint seen, float roughness)
 	if (!any(mirrored.rgb > 0))
 		return found;
 	found.Seen = PointAt(there, g_Distances.Load(int3(there, 0)));
-	found.Roughness = mirrored.a;
-	found.Normal = UnpackNormal(g_MirrorNormals.Load(int3(there, 0)));
+	found.Looks = MirrorAt(there, mirrored.a);
 	found.Known = g_Known.Load(int3(there, 0));
 	found.Alike = IsAlike(seen, found.Seen.Position, there) * saturate(1 - 8 * abs(mirrored.a - roughness));
 	found.Counts = found.Alike > 0;
@@ -247,33 +269,33 @@ Neighbour NeighbourAt(int2 there, SeenPoint seen, float roughness)
 // The ways in which rays are sent repeat after 16 pixels. Those of neighbours that are 4 pixels apart differ little, and the
 // sixteen next to each other, which are averaged in the second round, differ much: together that is all 256 of them, the
 // same for each pixel. With any other distance a part of the pattern would stay to be seen.
-float4 LookAtRaysAround(int2 at, SeenPoint seen, float3 normal, float roughness, float alpha, float4 own)
+float4 LookAtRaysAround(int2 at, SeenPoint seen, Mirror mirror, float4 own)
 {
 	float width = 0;
 	for (int side = 0; side < 4; side++)
 	{
 		const int2 there = clamp(at + int2(side & 1, side >> 1), 0, int2(g_Frame.ScreenSize) - 1);
-		width += WidthOfPoint(seen, alpha, g_Known.Load(int3(there, 0)).a) / 4;
+		width += WidthOfPoint(seen, mirror, g_Known.Load(int3(there, 0)).a) / 4;
 	}
-	const int apart = width < 4 ? 1 : width < 12 ? 2 : 4;
+	const int apart = width < 3 ? 1 : width < 6 ? 2 : 4;
 	float3 sum = 0;
 	float weights = 0, widths = 0, brightness = 0;
 	for (int i = 0; i < Square(2 * CleanReach + 1); i++)
 	{
 		const int2 away = int2(i % (2 * CleanReach + 1), i / (2 * CleanReach + 1)) - CleanReach;
-		const Neighbour other = NeighbourAt(at + away * apart, seen, roughness);
+		const Neighbour other = NeighbourAt(at + away * apart, seen, mirror.Roughness);
 		if (!other.Counts)
 			continue;
-		const float otherAlpha = max(AlphaOf(other.Roughness), 1e-4);
-		const float3 facet = FacetOf(other.Seen, other.Normal, otherAlpha, at + away * apart);
+		const float3 facet = FacetOf(other.Seen, other.Looks, at + away * apart);
 		const float3 found = other.Seen.Position + MirrorWay(other.Seen, facet) * other.Known.a;
 		const float3 wanted = normalize(normalize(found - seen.Position) + seen.ToEye);
-		const float likelier = FacetsAt(normal, wanted, alpha) / FacetsAt(other.Normal, facet, otherAlpha);
+		const float likelier = FacetsAt(mirror.Normal, wanted, mirror.Alpha) /
+							 FacetsAt(other.Looks.Normal, facet, max(other.Looks.Alpha, 1e-4));
 		const float weight = other.Alike * ShareOfNeighbour(away, CleanReach) * min(likelier, 8);
 		sum += other.Known.rgb * weight;
 		weights += weight;
 		const float bright = weight * (Luminance(other.Known.rgb) + 1e-4);
-		widths += bright * WidthOfPoint(seen, alpha, other.Known.a);
+		widths += bright * WidthOfPoint(seen, mirror, other.Known.a);
 		brightness += bright;
 	}
 	// If one ray among many has found something bright and far away, it is that which has to be spread.
@@ -281,7 +303,7 @@ float4 LookAtRaysAround(int2 at, SeenPoint seen, float3 normal, float roughness,
 }
 
 // Then neighbours are averaged, over a part of how wide the image is blurred there.
-float4 AverageAround(int2 at, SeenPoint seen, float3 normal, float roughness, float alpha, float4 own)
+float4 AverageAround(int2 at, SeenPoint seen, Mirror mirror, float4 own)
 {
 	const float reach = clamp(own.a / 2, 0, CleanReach);
 	float3 sum = 0;
@@ -292,11 +314,11 @@ float4 AverageAround(int2 at, SeenPoint seen, float3 normal, float roughness, fl
 		const float share = ShareOfNeighbour(away, reach);
 		if (share <= 0)
 			continue;
-		const Neighbour other = NeighbourAt(at + away, seen, roughness);
+		const Neighbour other = NeighbourAt(at + away, seen, mirror.Roughness);
 		if (!other.Counts)
 			continue;
-		const float turned = max(1 - dot(normal, other.Normal), 0);
-		const float weight = share * other.Alike * exp(-2 * turned / (alpha * alpha));
+		const float turned = max(1 - dot(mirror.Normal, other.Looks.Normal), 0);
+		const float weight = share * other.Alike * exp(-2 * turned / Square(mirror.Alpha));
 		sum += other.Known.rgb * weight;
 		weights += weight;
 	}
@@ -307,16 +329,15 @@ float4 AverageAround(int2 at, SeenPoint seen, float3 normal, float roughness, fl
 [numthreads(8, 8, 1)] void CleanMain(uint3 at : SV_DispatchThreadID)
 {
 	const float4 mirrored = g_Mirrored.Load(int3(at.xy, 0)), own = g_Known.Load(int3(at.xy, 0));
-	const float alpha = AlphaOf(mirrored.a);
+	const Mirror mirror = MirrorAt(at.xy, mirrored.a);
 	const SeenPoint seen = PointAt(at.xy, g_Distances.Load(int3(at.xy, 0)));
-	if (!seen.IsThere || all(mirrored.rgb <= 0) || alpha <= 1e-4) // What it found is all there is to know.
+	if (!seen.IsThere || all(mirrored.rgb <= 0) || mirror.Alpha <= 1e-4) // What it found is all there is to know.
 	{
 		g_Out[at.xy] = own;
 		return;
 	}
-	const float3 normal = UnpackNormal(g_MirrorNormals.Load(int3(at.xy, 0)));
-	g_Out[at.xy] = g_Push.Round == 0 ? LookAtRaysAround(at.xy, seen, normal, mirrored.a, alpha, own)
-									: AverageAround(at.xy, seen, normal, mirrored.a, alpha, own);
+	g_Out[at.xy] =
+		g_Push.Round == 0 ? LookAtRaysAround(at.xy, seen, mirror, own) : AverageAround(at.xy, seen, mirror, own);
 }
 
 // Adds it to the picture.

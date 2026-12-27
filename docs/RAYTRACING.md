@@ -88,7 +88,7 @@ everywhere, there is nothing to average, and nothing is.
 
 | | Pass | |
 |---|---|---|
-| 1 | Surfaces | As always, but what a smooth surface would mirror of sky and probes is left out. Beside its light a pixel writes how much it mirrors, which way it looks and how rough it is |
+| 1 | Surfaces | As always, but what a smooth surface would mirror of sky and probes is left out. Beside its light a pixel writes how much it mirrors, which way it looks, how far that turns up to the next pixel and how rough it is |
 | 2 | Trace | One ray for each pixel that mirrors enough to be seen: the way a mirror sends it, or for a rough surface one of the ways its microfacets do |
 | 3 | Clean | Rough surfaces only, in two rounds. First each pixel looks at what the rays of 24 neighbours have found, and counts each as much as its own microfacets would have sent a ray there. Then neighbours are averaged, as many as the image is blurred there. Where it is blurred much the 24 are 4 pixels apart, so that both rounds together see all 256 ways in which rays are sent before their pattern repeats |
 | 4 | Add | What came back times how much is mirrored |
@@ -101,6 +101,9 @@ everywhere, there is nothing to average, and nothing is.
 - **Small and very bright**: the sun in a metal ball is met by one ray in thousands. So what a rough mirror finds has wider highlights, as
   wide as the ball's side turns within all that the mirror gathers. Of the ways a ray may take, the few farthest from the middle are left out;
   where the image is blurred over few pixels only, half of them, or its edges would be ragged.
+- **Curved mirrors** show everything small, so an image in them is blurred over fewer pixels than in a flat one, and neighbours see
+  other things: they are asked nearer by, and more of the outermost ways are left out. Otherwise the sun in the floor would be a
+  heap of squares in a ball of metal.
 - **Occlusion** is not counted twice: in a corner the rays find the walls themselves.
 
 ## Where it lies in the picture
@@ -117,23 +120,23 @@ cd build/windows/bin/Release
 TestStarter RenderTests --test-case="How long ray tracing takes*,How long the project with everything*" --no-skip
 ```
 
-On 27 December 2026, 1920 x 1080 while the camera moves, on a GeForce RTX 5070, the second of two runs, which agree within 0.15
-milliseconds on the card. Other programs kept the processor half busy, the card had nothing else to do. All of it on the card, for each picture:
+On 27 December 2026, 1920 x 1080 while the camera moves, on a GeForce RTX 5070, the second of two runs, which agree within 0.02
+milliseconds. Neither the card nor the processor had anything else to do. All of it on the card, for each picture:
 
 | | Without | With shadows | With both | The scene for rays | Shadows | Mirror images |
 |---|---|---|---|---|---|---|
-| Showcase, a sun and two lamps on a smooth floor | 1.24 ms | 1.88 ms | 3.72 ms | 0 | 0.73 ms | 1.81 ms |
-| With twenty characters who run | 1.37 ms | 2.51 ms | 4.60 ms | 0.19 ms | 1.02 ms | 2.08 ms |
-| A hundred showcases: 1,420 things for rays, 82 lights with shadows | 1.69 ms | 2.78 ms | 6.45 ms | 0.25 ms | 0.90 ms | 3.67 ms |
+| Showcase, a sun and two lamps on a smooth floor | 1.23 ms | 1.87 ms | 3.76 ms | 0 | 0.72 ms | 1.86 ms |
+| With twenty characters who run | 1.37 ms | 2.48 ms | 4.67 ms | 0.19 ms | 1.02 ms | 2.13 ms |
+| A hundred showcases: 1,420 things for rays, 82 lights with shadows | 1.68 ms | 2.76 ms | 6.31 ms | 0.25 ms | 0.90 ms | 3.53 ms |
 
-The processor needs up to 0.7 ms more for the hundred, and less than 0.3 ms for the others. What a picture costs goes by how much of it lies
+The processor needs up to 0.6 ms more for the hundred, and less than 0.3 ms for the others. What a picture costs goes by how much of it lies
 in the soft edges of shadows, where six rays are sent and neighbours are asked, and how much of it mirrors.
 
-The feature project, played, has both settings on, terrain, characters, particles and light that bounces: 2.7 ms on the card for each
-picture, 1.0 ms of it for rays, and 3.6 ms together with the step of the game (99 of 100 within 4.5 ms). 60 pictures a second leave 16.7 ms.
+The feature project, played, has both settings on, terrain, characters, particles and light that bounces: 3.1 ms on the card for each
+picture, 1.1 ms of it for rays, and 4.0 ms together with the step of the game (99 of 100 within 4.7 ms). 60 pictures a second leave 16.7 ms.
 
-On the card shadows take 20 bytes for each pixel, 40 where more than four lights with shadows can shine on one place, and mirror images 28:
-at 1920 x 1080 that is 41 or 83 MB, and 58 MB.
+On the card shadows take 20 bytes for each pixel, 40 where more than four lights with shadows can shine on one place, and mirror images 32:
+at 1920 x 1080 that is 41 or 83 MB, and 66 MB.
 
 ## Limits
 
@@ -154,6 +157,7 @@ at 1920 x 1080 that is 41 or 83 MB, and 58 MB.
 - NVRHI does not notice when the card has no memory left for the structure of a shape, and the program ends. That was so before for
   light that bounces. For all other memory the picture is drawn without rays, and the log says so.
 - Edges in a mirror are as hard as its pixels: what smooths the picture's edges at the end is all that smooths these.
+  Where something glows in a floor that is nearly smooth, its edge is uneven by a pixel or two.
 
 ## Tests
 
@@ -174,6 +178,7 @@ cannot trace rays, but for the last one.
 | What has holes, what one looks through | where light must arrive on the floor and where not |
 | Ground from above and from the side | its heights, point by point along the way to the sun |
 | The sun in a metal ball, in a rough mirror | its surroundings: no pixel may stand out |
+| The sun, its image in the floor and a lamp in a ball of metal, in three sizes | their number: each is one spot, without dots beside it |
 | A straight edge in a floor that is nearly smooth | itself: it lies at the same height in every column |
 | A cellar under the ground | darkness |
 | Two views of one world | each of them alone |

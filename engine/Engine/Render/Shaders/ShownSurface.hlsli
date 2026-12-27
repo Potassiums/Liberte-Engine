@@ -21,7 +21,7 @@ float4 ShowSurface(Surface surface, MaterialData material, float3 position, floa
 {
 	const bool isTransparent = material.Flags & MaterialIsTransparent;
 	const float occlusion = isTransparent ? 1.0 : 1 - g_Frame.Occlusion * (1 - g_Occlusion.Load(int3(pixel, 0)));
-	const float exposure = g_Exposure[0].Used;
+	const float exposure = g_Exposure[0].Used, turn = (length(ddx(surface.Normal)) + length(ddy(surface.Normal))) / 2;
 
 	float3 light, mirrored = 0;
 	if (material.Flags & MaterialIsMissing)
@@ -41,7 +41,7 @@ float4 ShowSurface(Surface surface, MaterialData material, float3 position, floa
 		if (any(mirrored > 0))
 		{
 			g_MirroredOut[uint2(pixel)] = float4(mirrored * left, surface.Roughness);
-			g_MirrorNormalOut[uint2(pixel)] = PackNormal(surface.Normal);
+			g_MirrorNormalOut[uint2(pixel)] = float4(PackNormal(surface.Normal), min(turn, 1), 0);
 		}
 	}
 	// Whatever a scene may contain, one pixel must not spread through the whole picture as "not a number".

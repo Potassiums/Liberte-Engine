@@ -79,7 +79,7 @@ Result<void> RayTracer::Create(nvrhi::IDevice* device, nvrhi::IBindingLayout* te
 	desc.enableAutomaticStateTracking(ResourceStates::ShaderResource).setIsUAV(true);
 	m_NoShadow = device->createTexture(desc.setDebugName("NoRayShadow").setFormat(Format::RGBA8_UNORM));
 	m_NoMirror = device->createTexture(desc.setDebugName("NoMirror").setFormat(Format::RGBA16_FLOAT));
-	m_NoMirrorNormal = device->createTexture(desc.setDebugName("NoMirrorNormal").setFormat(Format::RG16_SNORM));
+	m_NoMirrorNormal = device->createTexture(desc.setDebugName("NoMirrorNormal").setFormat(Format::RGBA16_SNORM));
 	m_NotWritten = device->createTexture(desc.setDebugName("NotWritten").setFormat(Format::RGBA8_UNORM));
 	for (nvrhi::TextureHandle& texture : m_NotKnown)
 		texture = device->createTexture(desc.setDebugName("NotKnown").setFormat(Format::RG32_UINT));
@@ -152,7 +152,7 @@ bool RayTracer::MakePictures(ViewRays& rays, uvec2 size, const GraphicsSettings&
 		want(pictures.Mirrors[i], settings.RayTracedReflections, "Mirrors", Format::RGBA16_FLOAT);
 	}
 	want(pictures.Mirrored, settings.RayTracedReflections, "Mirrored", Format::RGBA16_FLOAT);
-	want(pictures.MirrorNormals, settings.RayTracedReflections, "MirrorNormals", Format::RG16_SNORM);
+	want(pictures.MirrorNormals, settings.RayTracedReflections, "MirrorNormals", Format::RGBA16_SNORM);
 	// What passes were given holds on to the pictures.
 	if (!hasShadows)
 		rays.m_First = rays.m_More = rays.m_Clean = rays.m_Finish = {};

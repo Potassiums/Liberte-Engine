@@ -372,9 +372,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   while the game runs.
 - Soft shadows agree with a path tracer that shares no code with them, and a flat mirror with what an eye behind it would see. A
   picture is right at once and never drags behind.
-- Without them, and on a card that traces no rays, not a pixel of any picture has changed.
+- Without them, and on a card that traces no rays, every scene is drawn as before, to the pixel.
 - At 1920 x 1080 on a GeForce RTX 5070 shadows take about 1 ms on the card and mirror images 2 to 4 ms, by how much of the picture mirrors. The
-  feature project has both on and takes 3.6 ms for each step and picture, 99 of 100 within 4.5 ms.
+  feature project has both on and takes 4.0 ms for each step and picture, 99 of 100 within 4.7 ms.
 - `RenderTests.RayTracing` passes on the Radeon in the processor as well.
 - Not tried: a card that really cannot trace rays (the GeForce was told to do without), and one whose memory is full. **Nobody has used the
   page Graphics of the Project Settings with a real mouse yet.**

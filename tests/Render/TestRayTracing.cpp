@@ -243,6 +243,38 @@ Image Draw(Stage& stage, ViewBuffers& buffers, uvec2 size = {320, 200})
 	return image.Take();
 }
 
+// How many places in the middle of the picture, apart from each other, are as bright as that.
+int SpotsIn(const Image& image, float radius, int least)
+{
+	const ivec2 size(image.Width, image.Height);
+	std::vector<bool> isBright(size_t(size.x) * size_t(size.y));
+	const auto at = [&](ivec2 pixel) { return size_t(pixel.y) * size_t(size.x) + size_t(pixel.x); };
+	for (int y = 0; y < size.y; y++)
+		for (int x = 0; x < size.x; x++)
+			isBright[at({x, y})] = image.At(uint32_t(x), uint32_t(y))[1] >= least &&
+								   glm::distance(vec2(x, y) + 0.5f, vec2(size) * 0.5f) < radius;
+	int spots = 0;
+	for (size_t first = 0; first < isBright.size(); first++)
+	{
+		if (!isBright[first])
+			continue;
+		spots++;
+		std::vector<ivec2> left = {{int(first) % size.x, int(first) / size.x}};
+		while (!left.empty())
+		{
+			const ivec2 pixel = left.back();
+			left.pop_back();
+			if (glm::any(glm::lessThan(pixel, ivec2(0))) || glm::any(glm::greaterThanEqual(pixel, size)) ||
+				!isBright[at(pixel)])
+				continue;
+			isBright[at(pixel)] = false;
+			for (int i = 0; i < 9; i++)
+				left.push_back(pixel + ivec2(i % 3 - 1, i / 3 - 1));
+		}
+	}
+	return spots;
+}
+
 } // namespace
 
 TEST_CASE("Shadows are as soft as their lights are wide")
@@ -390,6 +422,41 @@ TEST_CASE("Something small and very bright does not leave squares in a blurred m
 	MESSAGE("eight pixels further it is " << step << " brighter at most");
 	CHECK_GT(image.At(320, 200)[1], 20);
 	CHECK_LE(step, 24);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("A ball of metal shows what is bright around it once, and no dots beside it")
+{
+	Stage stage;
+	if (!CanTrace(stage))
+		return;
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0.1f)});
+	stage.Scene->Add<DirectionalLight>(
+		stage.Put("Sun", vec3(0), vec3(-25, 20, 0)), {.Intensity = 3, .CastsShadows = true});
+	stage.Put(
+		"Floor", "Plane", {.Color = vec4(0.05f, 0.05f, 0.05f, 1), .Roughness = 0.08f}, vec3(0), vec3(0), vec3(40));
+	stage.Put("Wall", "Cube", {.Color = vec4(0.6f, 0.2f, 0.1f, 1), .Roughness = 1}, vec3(-3, 1, 1), vec3(0, 20, 0),
+		vec3(0.4f, 2, 3));
+	stage.Put("Lit", "Cube", {.Color = vec4(0, 0, 0, 1), .Emission = vec3(6, 3, 1)}, vec3(1.6f, 0.2f, 1.2f), vec3(0),
+		vec3(0.4f));
+	stage.Put(
+		"Ball", "Sphere", {.Color = vec4(1, 0.8f, 0.4f, 1), .Metalness = 1, .Roughness = 0.18f}, vec3(0, 0.5f, 0));
+	stage.Look(vec3(0, 1.1f, 4), vec3(0, 0.5f, 0), 17);
+	stage.Graphics = s_Mirrors;
+	// The sun, its image in the floor, and the cube. Near its rim a ball shows all of them once more, very small.
+	for (const uint32_t larger : {1u, 2u, 4u})
+	{
+		const uvec2 size = uvec2(320, 280) * larger;
+		const Image image = stage.Picture(size);
+		SaveOutput(std::format("RayMirrorBall{}", larger), image);
+		for (int least = 100; least <= 250; least += 25)
+		{
+			CAPTURE(larger);
+			CAPTURE(least);
+			CHECK_LE(SpotsIn(image, 0.35f * float(size.y), least), 3);
+		}
+	}
 	CHECK_EQ(stage.Errors(), 0);
 }
 
