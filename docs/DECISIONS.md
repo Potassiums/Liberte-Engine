@@ -1395,3 +1395,28 @@ that is typed back to what it was is none. The price: whoever finds parts differ
 
 **297. Towards is one rotation, not the two directions behind it.** The axis and the side have to be at a right angle, and rings turn both at once. A hinge
 keeps its axis at a right angle to the bone whatever is set, or a knee would turn its shin around instead of bending it.
+
+## The grid of the play area
+
+**316. The grid is calculated, by a node that anybody can use.** It was a picture of 512 x 512 pixels on UVs that a script
+had laid out. Such a picture is blurred from close by, and needs UVs in metres on everything that it is to lie on. The node
+`Grid Texture` works out how much of a pixel lines cover, and lies on all sides of a thing without any UVs. Rejected: a
+special material of the engine's own, which could not be opened, changed or joined with anything in the Shader Editor; and
+planes that are blended where they meet, which show two grids on every ramp.
+
+**317. Lines belong to the thing, unless they are told to follow the world.** A block that moves carries its lines along, one
+that is turned keeps them along its edges, and both have whole squares from their middle on. For ground and walls that are
+built of many blocks the other way is better, because their lines go on from one to the next; so both are there (`Follows`).
+Either way a square is a metre on every side, however the thing and its parents are scaled.
+
+**318. The build compiles the shaders of the starters.** A compiled shader fits one version of the engine's own shader files,
+so in the repository it would be stale after nearly every change to the renderer. Without it a new project would show plain
+colours for a moment, until the editor has compiled it. So the editor has an option for that, `--compile-shaders`, which the
+build uses, and which checks the shaders of any project without opening it. It asks for a project's folder, because opening
+one lays a label beside every file that is an asset. The build also takes files out of the copied resources that are gone
+from the source: in old build folders the picture of the grid would have been copied into every new project for good.
+
+**319. The seven materials of the play area share one shader**, and each brings its colour and roughness along. One place
+says how the lines look, and one shader is compiled instead of seven. So that somebody who opens it in the Shader Editor
+finds the colour, the list beside the canvas shows what the nodes get out of the material itself. A change to the lines
+changes all seven; who wants others for one of them copies the shader.

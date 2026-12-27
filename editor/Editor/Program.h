@@ -13,10 +13,11 @@ enum class ProgramMode : uint8_t
 {
 	Help,
 	Version,
-	Headless, // Waits for others to ask it, through JSON-RPC.
-	Mcp,      // The same, and speaks MCP on its standard input and output.
-	Attach,   // Speaks MCP for an editor that is running already.
-	Window,   // Opens the editor's window. Others may ask it through JSON-RPC as well.
+	Headless,       // Waits for others to ask it, through JSON-RPC.
+	Mcp,            // The same, and speaks MCP on its standard input and output.
+	Attach,         // Speaks MCP for an editor that is running already.
+	Window,         // Opens the editor's window. Others may ask it through JSON-RPC as well.
+	CompileShaders, // Those of a project, and ends.
 };
 
 struct ProgramOptions

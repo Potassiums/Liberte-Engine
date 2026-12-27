@@ -81,6 +81,8 @@ curl http://127.0.0.1:<port>/rpc -H "Authorization: Bearer <token>" \
 `Editor.Commands` lists all there is, with the arguments of each. Only programs on this computer that know the token are
 answered. `Editor.Quit` ends it.
 
+`editor --compile-shaders <folder>` compiles the shaders of a project, says what is wrong with them, and ends.
+
 ## Tests
 
 - `ctest --preset windows-debug -LE gpu` leaves out what needs a graphics card.

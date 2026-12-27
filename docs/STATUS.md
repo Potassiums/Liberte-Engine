@@ -181,8 +181,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   project is.
 - The projects menu, in a window of its own or in front of the editor: the projects that were open here with a picture of how each
   looked last, when that was, version, start scene, plugins and size. It works with the mouse and with the keyboard.
-- A new project begins as a flat scene or as a play area with stairs, ramps, boxes, gaps, a tunnel, a doorway, balls and three
-  figures, all of it solid.
+- A new project begins as a flat scene or as a play area with stairs, ramps, boxes, gaps, a tunnel, a doorway, balls and
+  three figures, all of it solid. Strong lines show a metre and thinner ones a quarter of one, on every side. They are a
+  shader (`Materials/Grid.shader`) that anybody can open and change, and use on what they build; it is compiled already when
+  the project is made.
 - Other programs can use the editor while the menu is open.
 - 29 tests, most of them with a made-up mouse; 7 more draw both screens with the card and start the real program, never shown.
   Four new reference pictures were looked at before they were accepted. **Nobody has seen either on a real desktop yet.**
@@ -200,7 +202,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   **Nobody has used it with a real mouse yet.**
 
 **Shaders made of nodes** (`SHADERS.md` says how they work, how the page is used, what the limits are and how fast it is)
-- A material can look as nodes say: 37 kinds beside the Output, among them textures, noises, ramps, maths, bumps, the time,
+- A material can look as nodes say: 38 kinds beside the Output, among them textures, noises, ramps, maths, bumps, the time,
   and a piece of own HLSL. What it makes is drawn everywhere, in the viewport, in screenshots and in a played game, opaque,
   cut out and transparent.
 - They are compiled in the editor, beside the work, and kept in the project. The renderer without the editor draws them from

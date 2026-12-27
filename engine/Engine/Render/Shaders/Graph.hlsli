@@ -11,10 +11,12 @@ struct ShaderPoint
 	float3 World;	 // Where it is, in metres,
 	float3 Object;	 // in metres of the mesh, before the thing was placed,
 	float3 Origin;	 // and where the thing itself stands in the world.
+	float3 Own;		 // From there, in metres of the world but along the axes of the thing.
 	float2 Uv;		 // With the material's Tiling, Offset and Turn.
 	float2 SecondUv;
 	float4 Color;	 // Painted on the mesh. White where nothing is.
-	float3 Normal;	 // In the world, on the side that is seen.
+	float3 Normal;	 // In the world, on the side that is seen,
+	float3 Facing;	 // and along the axes of the thing.
 	float4 Tangent;	 // The way along which U grows. W: -1 where the texture lies mirrored.
 	float3 ToEye;
 	float Distance;	 // From the eye.
@@ -22,6 +24,7 @@ struct ShaderPoint
 	bool IsFront;
 	MaterialData Material; // What is set in the material itself.
 	uint FirstValue;
+	bool IsForRays; // It is no place, but one of the picture of the material that rays see.
 };
 
 struct GraphDrawn
@@ -37,6 +40,24 @@ struct GraphDrawn
 	nointerpolation uint Instance : INSTANCE;
 };
 
+float3 NormalOr(float3 direction, float3 otherwise)
+{
+	const float squared = dot(direction, direction);
+	return squared > 1e-12 ? direction / sqrt(squared) : otherwise;
+}
+
+// Which way the axes of a thing go in the world, as rows: at right angles and one metre long, also where parents that are
+// scaled unevenly have skewed it, and where it is flat because one of its scales is 0.
+float3x3 AxesOf(float3x3 world)
+{
+	const float3x3 skewed = transpose(world);
+	const float3 y = NormalOr(any(skewed[1] != 0) ? skewed[1] : cross(skewed[2], skewed[0]), float3(0, 1, 0));
+	const float3 along = any(skewed[0] != 0) ? skewed[0] : cross(y, skewed[2]);
+	const float3 x = NormalOr(along - y * dot(along, y), float3(1, 0, 0));
+	const float3 z = cross(x, y);
+	return float3x3(x, y, dot(z, skewed[2]) < 0 ? -z : z);
+}
+
 ShaderPoint PointOf(GraphDrawn input, bool isFront, float3 toEye, float distance, float seconds)
 {
 	const Instance instance = g_Instances[input.Instance];
@@ -44,10 +65,14 @@ ShaderPoint PointOf(GraphDrawn input, bool isFront, float3 toEye, float distance
 	at.World = input.World;
 	at.Object = input.Object;
 	at.Origin = float3(instance.WorldRow0.w, instance.WorldRow1.w, instance.WorldRow2.w);
+	const float3x3 world = float3x3(instance.WorldRow0.xyz, instance.WorldRow1.xyz, instance.WorldRow2.xyz);
+	const float3x3 axes = AxesOf(world);
+	at.Own = mul(axes, mul(world, at.Object));
 	at.Uv = input.Uv;
 	at.SecondUv = input.SecondUv;
 	at.Color = input.Color;
 	at.Normal = normalize(isFront ? input.Normal : -input.Normal);
+	at.Facing = mul(axes, at.Normal);
 	at.Tangent = input.Tangent;
 	at.ToEye = toEye;
 	at.Distance = distance;
@@ -55,6 +80,7 @@ ShaderPoint PointOf(GraphDrawn input, bool isFront, float3 toEye, float distance
 	at.IsFront = isFront;
 	at.Material = g_Materials[instance.Material];
 	at.FirstValue = instance.FirstValue;
+	at.IsForRays = false;
 	return at;
 }
 
@@ -87,12 +113,6 @@ uint ImageAt(ShaderPoint at, uint index)
 float MeanOf(float3 value)
 {
 	return dot(value, 1.0 / 3);
-}
-
-float3 NormalOr(float3 direction, float3 otherwise)
-{
-	const float squared = dot(direction, direction);
-	return squared > 1e-12 ? direction / sqrt(squared) : otherwise;
 }
 
 float Divide(float a, float b)
@@ -245,6 +265,115 @@ float CheckerTexture(float3 place, float scale)
 {
 	const int3 cell = int3(floor(place * scale + 1e-4)); // A little more, or a face that lies at zero would flicker.
 	return float((cell.x + cell.y + cell.z) & 1);
+}
+
+struct Side // Where on a flat side a point is, in metres, and how much farther the next pixels are.
+{
+	float2 At, NextX, NextY;
+};
+
+Side SideAlong(float2 place)
+{
+	Side side;
+	side.At = place;
+	side.NextX = ddx(place);
+	side.NextY = ddy(place);
+	return side;
+}
+
+// Lays a place flat onto the side that it is on. Across is level, and up goes up the side, from where that begins at the
+// height 0: so squares stay square on every slope and on walls that stand askew, and begin at the foot of a ramp. What
+// is round has no such side. There it is the place as seen along the nearest axis.
+Side SideOf(ShaderPoint at, float3 place, float3 facing)
+{
+	const float3 size = abs(facing);
+	const float slant = length(facing.xz);
+	const float3 nextX = ddx(place), nextY = ddy(place);
+	float3 across = float3(1, 0, 0), up = float3(0, 0, 1);
+	// Round is what turns by more than a thousandth for each metre: from close by that is hardly anything from one pixel
+	// to the next. What is flat turns too, by as much as the card is off.
+	const float3 turn = abs(ddx(facing)) + abs(ddy(facing));
+	if (max(turn.x, max(turn.y, turn.z)) > 2e-6 + 1e-3 * (length(nextX) + length(nextY)))
+	{
+		if (size.y < max(size.x, size.z))
+		{
+			across = size.x > size.z ? float3(0, 0, 1) : float3(1, 0, 0);
+			up = float3(0, 1, 0);
+		}
+	}
+	else if (slant > 0.01) // Of what is as good as level nobody can say which way it goes up.
+	{
+		across = float3(facing.z, 0, -facing.x) / slant;
+		up = float3(0, 1 / slant, 0);
+	}
+	Side side;
+	side.At = float2(dot(place, across), dot(place, up));
+	// The place changes evenly from pixel to pixel, also where another side begins.
+	side.NextX = float2(dot(nextX, across), dot(nextX, up));
+	side.NextY = float2(dot(nextY, across), dot(nextY, up));
+	// Rays look along the mesh's UVs, which do not say how large anything is on the thing. So they see it as from far away.
+	if (at.IsForRays)
+		side.NextX = side.NextY = 1e6;
+	return side;
+}
+
+Side SideOfThing(ShaderPoint at)
+{
+	return SideOf(at, at.Own, at.Facing);
+}
+
+Side SideOfWorld(ShaderPoint at)
+{
+	return SideOf(at, at.World, at.Normal);
+}
+
+// Lines as wide as `width` begin at every whole number: how much of the way from 0 to `x` is line.
+float2 Covered(float2 x, float width)
+{
+	return floor(x) * width + min(frac(x), width);
+}
+
+// The same for the thin lines in the middle of every part of a square, only where there is no thick one. It begins where
+// a thick one ends.
+float2 CoveredByThin(float2 x, float width, float thin, float parts)
+{
+	const float2 before = Covered(width / 2 * parts + thin / 2, thin);
+	const float2 square = Covered((1 - width / 2) * parts + thin / 2, thin) - before;
+	return (floor(x) * square + Covered((min(frac(x), 1 - width) + width / 2) * parts + thin / 2, thin) - before) / parts;
+}
+
+// How much of a pixel lines cover, or what they are on average where they are too close together: `apart` is how wide a
+// pixel is, with the way from line to line as 1. From a fifth on they begin to pass into that, and at a half they are
+// nothing else. Their pattern would beat with that of the pixels.
+float2 ShareOf(float2 covered, float2 average, float2 pixel, float2 apart)
+{
+	return lerp(saturate(covered / pixel), average, smoothstep(0.2, 0.5, apart));
+}
+
+// 1 on a line, `strength` on a thin one.
+float GridTexture(
+	ShaderPoint at, Side side, float size, float thickness, float parts, float thinThickness, float strength)
+{
+	size = max(size, 1e-4);
+	parts = clamp(floor(parts + 0.5), 1, 1000);
+	// All of it in squares, for both directions at once.
+	const float width = saturate(thickness / size), thin = parts > 1 ? saturate(thinThickness / size * parts) : 0;
+	float2 pixel = max(sqrt(side.NextX * side.NextX + side.NextY * side.NextY) / size, 1e-5);
+	// Rays look at one metre again and again. If no whole squares fit into it they see the average.
+	const float inMetre = 1 / size;
+	if (at.IsForRays && (inMetre < 0.5 || abs(inMetre - round(inMetre)) > 1e-3))
+		pixel = 1e6;
+	const float2 place = side.At / size, toLine = frac(place + width / 2), fromLine = frac(place - width / 2);
+	const float2 thick =
+		ShareOf(Covered(toLine + pixel / 2, width) - Covered(toLine - pixel / 2, width), width, pixel, pixel);
+	// The thin ones pass into their average earlier, and that lies only where there still is no thick one.
+	const float2 between = CoveredByThin(1, width, thin, parts) / max(1 - width, 1e-6) * (1 - thick);
+	const float2 fine = ShareOf(CoveredByThin(fromLine + pixel / 2, width, thin, parts) -
+									CoveredByThin(fromLine - pixel / 2, width, thin, parts),
+		between, pixel, pixel * parts);
+	const float strong = 1 - (1 - thick.x) * (1 - thick.y);
+	const float empty = max(1 - thick.x - fine.x, 0) * max(1 - thick.y - fine.y, 0);
+	return strong + max(1 - strong - empty, 0) * saturate(strength);
 }
 
 float GradientTexture(float3 place, int shape)

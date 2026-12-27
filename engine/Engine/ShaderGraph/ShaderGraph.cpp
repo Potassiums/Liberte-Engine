@@ -26,11 +26,11 @@ void Describe(EnumBuilder<ShaderNodeKind>& type)
 			 {"MaterialValues", K::MaterialValues}, {"Value", K::Value}, {"Color", K::Color}, {"Vector", K::Vector},
 			 {"ImageTexture", K::ImageTexture}, {"NoiseTexture", K::NoiseTexture},
 			 {"VoronoiTexture", K::VoronoiTexture}, {"CheckerTexture", K::CheckerTexture},
-			 {"GradientTexture", K::GradientTexture}, {"WaveTexture", K::WaveTexture}, {"Mix", K::Mix},
-			 {"HueSaturation", K::HueSaturation}, {"BrightnessContrast", K::BrightnessContrast}, {"Invert", K::Invert},
-			 {"Gamma", K::Gamma}, {"ColorRamp", K::ColorRamp}, {"ToGray", K::ToGray}, {"CombineColor", K::CombineColor},
-			 {"SeparateColor", K::SeparateColor}, {"NormalMap", K::NormalMap}, {"Bump", K::Bump},
-			 {"Mapping", K::Mapping}, {"Scroll", K::Scroll}, {"VectorMath", K::VectorMath},
+			 {"GridTexture", K::GridTexture}, {"GradientTexture", K::GradientTexture}, {"WaveTexture", K::WaveTexture},
+			 {"Mix", K::Mix}, {"HueSaturation", K::HueSaturation}, {"BrightnessContrast", K::BrightnessContrast},
+			 {"Invert", K::Invert}, {"Gamma", K::Gamma}, {"ColorRamp", K::ColorRamp}, {"ToGray", K::ToGray},
+			 {"CombineColor", K::CombineColor}, {"SeparateColor", K::SeparateColor}, {"NormalMap", K::NormalMap},
+			 {"Bump", K::Bump}, {"Mapping", K::Mapping}, {"Scroll", K::Scroll}, {"VectorMath", K::VectorMath},
 			 {"CombineXyz", K::CombineXyz}, {"SeparateXyz", K::SeparateXyz}, {"Math", K::Math},
 			 {"MapRange", K::MapRange}, {"Clamp", K::Clamp}, {"Expression", K::Expression}})
 		type.Value(name, kind);

@@ -69,4 +69,8 @@ private:
 	std::list<Job> m_Jobs; // Threads point at them.
 };
 
+// Has all shaders in the folder of a project, or of what one begins with, compiled and kept without opening it. Returns
+// what is wrong with them.
+std::vector<Error> CompileShadersIn(const std::filesystem::path& folder);
+
 } // namespace Engine::Editor

@@ -245,7 +245,10 @@ void ShaderPanel::DrawInput(ShaderNode& node, const NodeRow& row, const RowPlace
 		const ImVec2 low{place.Left, place.Top}, high{right, place.Top + place.Height};
 		TextIn(list, low, high, socket.Title, s_Colors.Text);
 		if (!row.HasWire && socket.Otherwise != ShaderSocket::Source::Nothing)
-			TextIn(list, low, high, socket.Otherwise == ShaderSocket::Source::Uv ? "The mesh's UV" : "The surface's",
+			TextIn(list, low, high,
+				socket.Otherwise == ShaderSocket::Source::Uv      ? "The mesh's UV"
+				: socket.Otherwise == ShaderSocket::Source::Sides ? "On all sides"
+																  : "The surface's",
 				s_Colors.Faint, 1);
 		return;
 	}

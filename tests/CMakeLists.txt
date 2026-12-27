@@ -11,7 +11,7 @@ target_link_libraries(UnitTests PRIVATE editor_core doctest_headers imgui lua st
 target_include_directories(UnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(UnitTests PRIVATE EDITOR_PROGRAM="$<TARGET_FILE:editor>"
 	TESTS_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}")
-add_dependencies(UnitTests editor)
+add_dependencies(UnitTests editor starter_shaders)
 add_subdirectory(Plugins)
 
 file(GLOB renderSources CONFIGURE_DEPENDS Render/*.cpp Render/*.h)
@@ -24,7 +24,7 @@ target_link_libraries(RenderTests PRIVATE editor_core doctest_headers Vulkan::He
 target_include_directories(RenderTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # New pictures go to a folder of this build's own, because the tests of two builds may run at the same time.
 get_filename_component(buildName ${CMAKE_BINARY_DIR} NAME)
-add_dependencies(RenderTests editor)
+add_dependencies(RenderTests editor starter_shaders)
 target_compile_definitions(RenderTests PRIVATE EDITOR_PROGRAM="$<TARGET_FILE:editor>"
 	TESTS_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}"
 	OUTPUT_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}/Output/${buildName}-$<CONFIG>" TEST_PLUGINS="${CMAKE_BINARY_DIR}/TestPlugins")
@@ -204,6 +204,7 @@ AddSuite(RenderTests GlobalIllumination LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests LightBaking LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Shaders LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests ShaderChanges LABELS gpu ${renderEnvironment})
+AddSuite(RenderTests Grid LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Scenes LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Atmosphere LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests Characters LABELS gpu ${renderEnvironment})
@@ -237,6 +238,8 @@ endif()
 AddProgramTest(Programs.Runtime runtime --version)
 AddProgramTest(Programs.Editor editor --version)
 
+add_test(NAME Build.CopiesResources COMMAND ${CMAKE_COMMAND} -DENGINE=${CMAKE_SOURCE_DIR}
+	-DFOLDER=${CMAKE_BINARY_DIR}/CopiedResources-$<CONFIG> -P ${CMAKE_CURRENT_SOURCE_DIR}/CopyResources.cmake)
 add_test(NAME Build.NeedsNoNetworkAgain COMMAND ${CMAKE_COMMAND} -DENGINE=${CMAKE_SOURCE_DIR}
 	-DFOLDER=${CMAKE_BINARY_DIR}/Offline-$<CONFIG> -DGENERATOR=${CMAKE_GENERATOR} -DPLATFORM=${CMAKE_GENERATOR_PLATFORM}
 	-DDXC=${ENGINE_DXC} -P ${CMAKE_CURRENT_SOURCE_DIR}/ConfigureOffline.cmake)

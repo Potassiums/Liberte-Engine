@@ -8,6 +8,8 @@
 namespace Engine::Editor
 {
 
+inline constexpr const char* s_StartScene = "Scenes/Main.scene"; // In all that begin with one.
+
 enum class ProjectStart : uint8_t
 {
 	Empty,

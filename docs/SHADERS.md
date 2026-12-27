@@ -25,7 +25,10 @@ compiled.
 **A game has no compiler.** It takes the file in `.Shaders`, which the editor writes for every shader of the project, used or
 not. In the file is a key made of the written HLSL and of the engine's own shader files. If it does not fit any more, the
 file is stale and the editor makes it again. The folder can be deleted, and need not be kept under version control, unless
-somebody wants to play the project without having opened it in the editor.
+somebody wants to play the project without having opened it in the editor. `editor --compile-shaders <folder>` writes the files
+of a whole project without opening it, and says what is wrong if one cannot be compiled. The build does that with the starters
+that lie beside the editor, so that a new project has nothing left to compile. Who builds the target `editor` alone has to
+build `starter_shaders` as well.
 
 **While a shader is made**, or when it cannot be, the last one that worked is drawn, with the numbers it had. If there was
 none: the material's own values while it is made, magenta squares and one message in the log when it failed.
@@ -56,15 +59,47 @@ came out of a model's file, or `Materials/New Material` for the empty page. Movi
 | Look around | Wheel zooms, the middle or right button moves the paper, Home shows all, F what is picked |
 
 Beside the canvas is the material on a ball, a cube, a plane or the entity's own mesh, imported or modelled, which can be
-turned, and below it the values of the nodes that are meant to be set (Value, Colour, Vector, textures). The button `</>`
-shows the HLSL, with the lines of the picked node marked. An error is shown at the node it comes from, at its lines, and at
-the bottom of the canvas; a click there goes to the node.
+turned, and below it the values that are meant to be set: those of the material itself that go into the nodes through
+Material Values, and those of the nodes Value, Colour, Vector and of textures. The button `</>` shows the HLSL, with the
+lines of the picked node marked. An error is shown at the node it comes from, at its lines, and at the bottom of the canvas;
+a click there goes to the node.
 
 All of it is in `Editor/Window/ShaderEditor`. `ShaderDesk` holds a copy of the nodes that the mouse changes; `Commit` finds
 the difference and has the commands below do it, all of one gesture as one step of the history. `ShaderPictures` draws the
 preview and the pictures of nodes, only when there is something new to see. It has a renderer of its own, because the light
 of a sky is worked out once for each renderer. What a canvas with nodes does by itself is `NodeCanvas`, which the Animation
 Graph has as well (`WINDOW.md`).
+
+## The grid
+
+**Grid Texture** draws squares by calculation: lines around each, and thin lines that cut it into parts. All its measures are
+metres. The play area that a new project can begin with is covered with it, by one shader, `Materials/Grid.shader`, that all
+of its materials share: each brings its own colour and roughness through Material Values.
+
+- **Where it lies.** With nothing in `Vector` it lies on all sides of a thing at once. On each side it is laid flat: across
+  is level, and up goes up the slope, from where that begins at the height 0. So squares are squares on walls, ramps and
+  whatever stands askew, and begin at the foot of a ramp. No UVs are needed, and scaling a thing gives it more squares, not
+  larger ones. Lines go on around the edges of a block. Where walls meet at another angle only those at the same height do:
+  across, each wall counts for itself. Parents that are scaled unevenly change nothing about the squares, though they skew
+  the thing.
+- **What is round** has no such sides, so there it is the place as seen along the nearest axis. Squares get up to 1.4 times as
+  long where the surface leans away. Lines go on without a break over an upright pillar and a ball that is not stretched; on
+  other things they may have one where the nearest axis changes. A bend with a radius of more than a kilometre counts as
+  flat.
+- **`Follows: Thing`** counts from the thing's own origin along its own axes: what moves carries its lines along, and a block
+  that is turned keeps them along its edges. **`World`** counts from the world's: blocks beside each other share their lines
+  wherever they stand, and the lines stay while a thing moves through them.
+- A wire into `Vector` lays it somewhere else, for example along UVs (in metres then, if `Size` is to be metres).
+- **How wide a line is on the screen.** Each pixel gets the share of it that lines cover, worked out exactly for the box that
+  the pixel is on the surface, not looked up in one point. So a line that is thinner than a pixel becomes fainter and not
+  broken. Where a square is less than five pixels wide its lines begin to pass into what they are on average, and at two
+  there is nothing else, for both directions and for thick and thin lines by themselves: where one looks along the lines at a
+  flat angle, those across the view are gone long before those along it. Without that the pattern of the lines would beat
+  with that of the pixels. A wire into `Size` should bring one number for the whole thing: a size that changes from place to
+  place is not in that share.
+- **What rays see** is a picture of one metre (`GLOBAL_ILLUMINATION.md`), which lies along the mesh's UVs. Those do not say
+  where a grid on all sides has its lines, so rays see its average colour. With a wire into `Vector` they see the lines, if a
+  whole number of squares fits into a metre.
 
 ## Commands
 
@@ -94,6 +129,10 @@ light in it:
 | Voronoi Texture | 0.09 ms |
 | Noise Texture, Detail 5 | 0.34 ms |
 | The same in colours: three of them | 0.86 ms |
+| Grid Texture | 0.12 ms |
+
+The grid was measured on 27 December 2026, when the floor without nodes took 0.09 ms. The play area takes as long with it as
+it did with a picture of the lines: 1.2 ms for all of the card's work, 0.23 ms of it for surfaces.
 
 Materials without a shader cost what they did: they are drawn by the same code as before.
 
@@ -101,8 +140,9 @@ Materials without a shader cost what they did: they are drawn by the same code a
 
 `UnitTests`: `ShaderGraph` (what fits together, the HLSL, the kept files), `ShaderMaker` (every node through the compiler,
 errors at their nodes), `ShaderCommands`, `ShaderEditor` (the page by mouse and keys). `RenderTests`: `Shaders`, where nodes
-made from the materials of the showcase give the picture of the materials themselves, `ShaderChanges`, and three pictures of
-the page in `Interface`.
+made from the materials of the showcase give the picture of the materials themselves, `ShaderChanges`, `Grid` (how wide its
+lines are near and far, against numbers worked out by hand), and four pictures of the page in `Workspaces`. `ExportedGame`
+makes a play area, draws it before anything could be compiled, and exports it.
 
 ## Limits
 

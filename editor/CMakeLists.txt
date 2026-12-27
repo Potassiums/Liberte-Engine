@@ -43,7 +43,25 @@ endif()
 # Pictures and starters that lie beside the program, in Resources, because they are too large to be built into it. A target of
 # its own, so that a changed picture is copied also when the program itself is not linked again.
 add_custom_target(editor_resources
-	COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_SOURCE_DIR}/Resources
-		$<TARGET_FILE_DIR:editor>/Resources
+	COMMAND ${CMAKE_COMMAND} -DFROM=${CMAKE_CURRENT_SOURCE_DIR}/Resources -DTO=$<TARGET_FILE_DIR:editor>/Resources
+		-P ${PROJECT_SOURCE_DIR}/cmake/CopyResources.cmake
 	COMMENT "Copying the editor's resources" VERBATIM)
 add_dependencies(editor editor_resources runtime) # An export copies that one.
+
+# A new project that begins with a starter has its shaders compiled already. They fit the engine's own shader files, so
+# every build makes them anew when those have changed.
+add_custom_target(starter_shaders ALL)
+add_dependencies(starter_shaders editor)
+if(DXC_LIBRARY)
+	if(ENGINE_ASAN AND NOT MSVC)
+		set(withoutLeaks ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0) # Of the compiler, which is not ours.
+	endif()
+	file(GLOB starters RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS Resources/Starters/*/Scenes/Main.scene)
+	foreach(scene IN LISTS starters)
+		cmake_path(GET scene PARENT_PATH starter)
+		cmake_path(GET starter PARENT_PATH starter)
+		add_custom_command(TARGET starter_shaders POST_BUILD
+			COMMAND ${withoutLeaks} $<TARGET_FILE:editor> --compile-shaders $<TARGET_FILE_DIR:editor>/${starter}
+			COMMENT "Compiling the shaders of ${starter}" VERBATIM)
+	endforeach()
+endif()

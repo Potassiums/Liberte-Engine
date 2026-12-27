@@ -241,6 +241,23 @@ TEST_CASE("Only what reaches the Output is written, and numbers are not")
 	CHECK_FALSE(Has(made.Code(), "NoiseTexture("));
 }
 
+TEST_CASE("A grid lies on the sides of a thing or of the world, or where a wire says")
+{
+	Drawing made;
+	const uint32_t grid = made.Add(ShaderNodeKind::GridTexture), place = made.Add(ShaderNodeKind::TextureCoordinate);
+	made.Wire(grid, "Color", 1, "BaseColor");
+	const uint64_t key = made.Key();
+	CHECK(Has(made.Code(), "SideOfThing(at)"));
+	made.Graph.Find(grid)->Values.Set("Size", 0.5f); // Only a number.
+	CHECK(made.Key() == key);
+	made.Graph.Find(grid)->Values.Set("Follows", "World");
+	CHECK(Has(made.Code(), "SideOfWorld(at)"));
+	CHECK(made.Key() != key);
+	made.Wire(place, "UV", grid, "Vector");
+	CHECK(Has(made.Code(), "SideAlong(textureCoordinate3_UV.xy)"));
+	CHECK_FALSE(Has(made.Code(), "SideOf"));
+}
+
 TEST_CASE("Every line of the code knows its node")
 {
 	Drawing made;

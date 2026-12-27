@@ -42,6 +42,7 @@ struct ShaderSocket
 		Nothing,
 		Uv,
 		Surface, // The normal of the surface as it is.
+		Sides,   // Metres along whichever side of the thing the point is on.
 	};
 	std::string Title; // "Base Colour", for people,
 	std::string Name;  // and "BaseColor", in files and commands.

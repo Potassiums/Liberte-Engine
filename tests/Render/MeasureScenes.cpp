@@ -10,6 +10,7 @@
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
 #include "Engine/Terrain/Terrain.h"
+#include "Engine/World/Scene.h"
 #include "Render/Stage.h"
 
 #include <doctest/doctest.h>
@@ -303,6 +304,29 @@ TEST_CASE("How long nodes take" * doctest::skip())
 	measure("Noise", ShaderNodeKind::NoiseTexture, "Factor", detailed);
 	measure("Noise in colours", ShaderNodeKind::NoiseTexture, "Color", detailed);
 	measure("Cells", ShaderNodeKind::VoronoiTexture, "Distance", Json::MakeObject({{"Scale", 12}}));
+	measure("Grid", ShaderNodeKind::GridTexture, "Color", Json::MakeObject());
+	stage.Renderer.reset(); // It asks the maker.
+}
+
+TEST_CASE("How long the play area takes" * doctest::skip())
+{
+	Stage stage({}, false);
+	std::filesystem::copy(PathFromUtf8(EDITOR_PROGRAM).parent_path() / "Resources/Starters/PlayArea",
+		stage.Folder.Path(), std::filesystem::copy_options::recursive);
+	stage.Assets.Refresh();
+	Editor::ShaderMaker maker(stage.Assets);
+	stage.Renderer->TakeShadersFrom(maker);
+	maker.Finish();
+	MESSAGE(stage.Card->Adapter().Name);
+	Result<LoadedScene> scene = LoadSceneFile(stage.Folder / "Scenes/Main.scene", stage.Components);
+	REQUIRE_MESSAGE(scene.IsOk(), scene.GetError().Describe());
+	stage.Scene = std::move(scene->Content);
+	stage.Look(vec3(15, 9.5f, 19), vec3(-1.1f, 0.4f, -5), 40);
+	Measure(stage, "All of it", {1920, 1080});
+	stage.Look(vec3(0, 1.7f, 9), vec3(-3, 1, -8), 60);
+	Measure(stage, "As somebody in it sees it", {1920, 1080});
+	stage.Look(vec3(0, 1.2f, 9), vec3(0, 0, 8.6f), 60);
+	Measure(stage, "Nothing but the floor", {1920, 1080});
 	stage.Renderer.reset(); // It asks the maker.
 }
 
