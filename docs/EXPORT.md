@@ -94,14 +94,15 @@ this is how Steam says where an invitation leads. A recording:
     { "Step": 30, "Control": "Space", "Value": 1 },
     { "Step": 34, "Control": "Space", "Value": 0 },
     { "Step": 60, "Pointer": [640, 360] },
-    { "Step": 90, "Click": "00000000000000a4" }
+    { "Step": 90, "Click": "00000000000000a4" },
+    { "Step": 100, "Click": "00000000000000a7", "Text": "Ada" }
   ],
   "Pictures": [{ "Step": 120, "File": "After two seconds.png" }]
 }
 ```
 
 `Step` counts from 1, and nothing can come after the last of `Steps`. `Control` is named as in `Play.Press`, `Click` is the
-entity of a button as in `Play.Click`. The answer has the `Steps` that were played, whether the game ended itself, its
+entity of a button or an input field as in `Play.Click`, and `Text` is typed into the field that was clicked last. The answer has the `Steps` that were played, whether the game ended itself, its
 `Scene`, what scripts `Said` and all `Problems`. The same recording gives the same game each time, and the same as the
 editor with that seed: `tests/Editor/TestExport.cpp` relies on it. With other players in it that is impossible, because their
 timing varies.

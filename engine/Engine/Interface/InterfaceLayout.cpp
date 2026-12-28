@@ -1,5 +1,7 @@
 #include "Engine/Interface/InterfaceLayout.h"
 
+#include "Engine/Interface/TextEditing.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -11,6 +13,33 @@ namespace
 {
 
 constexpr float ToRadians = 0.01745329252f;
+constexpr float Endless = std::numeric_limits<float>::infinity();
+
+float WidthFor(const InputField& field, float width) // Of the lines of its text, in a Box that is so wide.
+{
+	return field.IsMultiline ? std::max(width - 2 * field.Padding.x, 1.0f) : Endless;
+}
+
+std::shared_ptr<const TextLines> SeenIn(
+	const InputField& field, const Label& label, float width, TextBook& texts, bool hasStops = false)
+{
+	return texts.Get(label, label.Text.empty() ? InLinesOf(field, field.Placeholder) : ShownIn(field, label.Text),
+		WidthFor(field, width), hasStops);
+}
+
+float CaretWidth(const Label& label)
+{
+	return std::max(label.Size * 0.06f, 0.01f);
+}
+
+// So wide that the caret has room behind the last letter too, or the text would move with each one.
+float NeededWidth(const InputField& field, const Label& label, TextBook& texts)
+{
+	float width = 0;
+	for (const TextStop& stop : SeenIn(field, label, Endless, texts, true)->Stops)
+		width = std::max(width, stop.X);
+	return width + CaretWidth(label) + 2 * field.Padding.x;
+}
 
 struct Node // A Box while it is being worked out.
 {
@@ -18,7 +47,8 @@ struct Node // A Box while it is being worked out.
 	int Parent = -1; // -1: the Canvas.
 	const Box* Component = nullptr;
 	const Label* Writing = nullptr;
-	const Stack* Children = nullptr; // Not null: it puts the boxes in it into lines.
+	const InputField* Field = nullptr; // For what is written.
+	const Stack* Children = nullptr;   // Not null: it puts the boxes in it into lines.
 	bool IsShown = true;
 	bool IsInStack = false;
 	vec2 Low{0.0f}, Size{0.0f}, Needed{0.0f};
@@ -35,6 +65,7 @@ public:
 		: m_World(world),
 		  m_Boxes(world),
 		  m_Labels(world),
+		  m_Fields(world),
 		  m_Stacks(world),
 		  m_Texts(texts)
 	{
@@ -80,6 +111,7 @@ private:
 		node.Parent = parent;
 		node.Component = m_Boxes.TryGet(entity);
 		node.Writing = m_Labels.TryGet(entity);
+		node.Field = node.Writing ? m_Fields.TryGet(entity) : nullptr;
 		node.Children = m_Stacks.TryGet(entity);
 		node.IsShown = isShown && node.Component->IsShown;
 		node.IsInStack = isStack;
@@ -140,8 +172,13 @@ private:
 		if (node.Writing)
 		{
 			// Its width is settled when its height is asked for.
-			node.Text = m_Texts.Get(*node.Writing, axis == 0 ? std::numeric_limits<float>::infinity() : node.Size.x);
-			need = std::max(need, node.Text->Size[axis]);
+			const float width = axis == 0 ? Endless : node.Size.x;
+			node.Text =
+				node.Field ? SeenIn(*node.Field, *node.Writing, width, m_Texts) : m_Texts.Get(*node.Writing, width);
+			if (node.Field && axis == 0)
+				need = std::max(need, NeededWidth(*node.Field, *node.Writing, m_Texts));
+			else
+				need = std::max(need, node.Text->Size[axis] + (node.Field ? 2 * node.Field->Padding[axis] : 0));
 		}
 		if (need >= 0)
 			node.Needed[axis] = need;
@@ -235,6 +272,7 @@ private:
 	const World& m_World;
 	World::Lookup<Box> m_Boxes;
 	World::Lookup<Label> m_Labels;
+	World::Lookup<InputField> m_Fields;
 	World::Lookup<Stack> m_Stacks;
 	TextBook& m_Texts;
 	std::vector<Node> m_Nodes; // Each after the one it lies in.
@@ -290,7 +328,108 @@ FlatPlace TurnOf(const Box& box, vec2 low, vec2 size, float extraScale)
 	return place;
 }
 
+// What is selected, line by line, and the caret.
+void PlaceCaret(FieldPlace& field, const BoxPlace& box, const FieldEdit& edit)
+{
+	const TextLines& text = *field.Typed;
+	const Label& label = *box.Writing;
+	const Font& font = *text.Fonts.front();
+	const float height = text.Size.y / float(text.Lines.size());
+	const auto topOf = [&](uint32_t line) // The font's own height is in the middle of its line.
+	{
+		const vec2 begin = box.BeginOf(text, text.Lines[line]);
+		return vec2(begin.x, begin.y - font.Ascent() * label.Size);
+	};
+	const float tall = (font.Ascent() + font.Descent()) * label.Size, wide = CaretWidth(label);
+	const TextStop& at = text.StopFor(edit.Caret, edit.IsAtLineEnd);
+	// Without Padding nothing is seen beside the text, where one half of it would be.
+	const float before = std::max(at.X - wide / 2, field.Seen.Low.x - field.Room.Low.x);
+	field.Caret = {topOf(at.Line) + vec2(before, 0), vec2(wide, tall)};
+	if (field.Component->IsMultiline) // Spaces at the end of a line reach over the edge.
+		field.Caret->Low.x = std::min(field.Caret->Low.x, field.Room.Low.x + field.Room.Size.x - wide);
+	field.ShowsCaret = edit.ShowsCaret && edit.Caret == edit.Anchor && !field.Component->IsReadOnly;
+	if (edit.Caret == edit.Anchor)
+		return;
+	const TextStop& first = text.StopFor(std::min(edit.Caret, edit.Anchor));
+	const TextStop& last = text.StopFor(std::max(edit.Caret, edit.Anchor), true);
+	for (uint32_t line = first.Line; line <= last.Line; line++)
+	{
+		// That the end of a line is selected as well has to be seen, or an empty one would not look selected.
+		const float from = line == first.Line ? first.X : 0;
+		const auto stops = std::ranges::equal_range(text.Stops, line, {}, &TextStop::Line);
+		const float end = std::max(text.Lines[line].Width, std::prev(stops.end())->X); // With the spaces there.
+		const float to = line == last.Line ? last.X : end + label.Size * 0.3f;
+		if (to > from)
+			field.Selected.push_back({topOf(line) + vec2(from, (tall - height) / 2), vec2(to - from, height)});
+	}
+}
+
+void PlaceField(BoxPlace& box, const InputField& component, const FieldEdit* edit, float focus, TextBook& texts)
+{
+	const auto field = std::make_shared<FieldPlace>();
+	const Label& label = *box.Writing;
+	field->Component = &component;
+	field->IsPlaceholder = label.Text.empty();
+	field->Focus = focus;
+	// In a flat one with a single line the text stays in the middle and may reach over the Padding above and below it.
+	field->Room = {component.Padding, box.Size - component.Padding * 2.0f};
+	field->Room.Size.x = std::max(field->Room.Size.x, 0.0f);
+	if (component.IsMultiline)
+		field->Room.Size.y = std::max(field->Room.Size.y, 0.0f);
+	box.Text = SeenIn(component, label, box.Size.x, texts);
+	// Some letters reach a little out of their room, or out of lines that are low, and so do an outline and a shadow.
+	const Font& font = *box.Text->Fonts.front();
+	const float over = std::max((font.Ascent() + font.Descent() - label.LineHeight) * label.Size / 2, 0.0f);
+	const vec2 around = std::max(label.Outline, 0.0f) + glm::abs(label.ShadowOffset);
+	const vec2 aside = glm::min(component.Padding, glm::max(around, vec2(label.Size * 0.1f, over)));
+	vec2 low = field->Room.Low - aside, high = field->Room.Low + field->Room.Size + aside;
+	if (!component.IsMultiline)
+	{
+		low.y = 0;
+		high.y = box.Size.y;
+	}
+	field->Seen.Low = glm::max(low, vec2(0));
+	field->Seen.Size = glm::max(glm::min(high, box.Size) - field->Seen.Low, vec2(0));
+	box.Field = field;
+	if (!edit)
+		return;
+	field->Scroll = edit->Scroll;
+	field->Typed = texts.Get(label, ShownIn(component, label.Text), WidthFor(component, box.Size.x), true);
+	PlaceCaret(*field, box, *edit);
+}
+
 } // namespace
+
+vec2 BoxPlace::BeginOf(const TextLines& text, const TextLine& line) const
+{
+	const vec2 align(static_cast<float>(Writing->Align) * 0.5f, static_cast<float>(Writing->Place) * 0.5f);
+	if (!Field)
+		return vec2((Size.x - line.Width) * align.x, (Size.y - text.Size.y) * align.y + line.Baseline);
+	// What is longer than the field begins at its beginning, and moves from there.
+	vec2 left = Field->Room.Size - vec2(line.Width, text.Size.y);
+	left.x = std::max(left.x, 0.0f);
+	if (Field->Component->IsMultiline)
+		left.y = std::max(left.y, 0.0f);
+	return Field->Room.Low + left * align - Field->Scroll + vec2(0, line.Baseline);
+}
+
+const TextStop* BoxPlace::StopAt(vec2 pixel, bool isOfSign) const
+{
+	const std::optional<FlatPlace> back = Place.Inverse();
+	if (!back || !Field || !Field->Typed)
+		return nullptr;
+	const TextLines& text = *Field->Typed;
+	const vec2 at = (*back)(pixel);
+	const float height = text.Size.y / float(text.Lines.size());
+	const float top = BeginOf(text, text.Lines.front()).y - text.Lines.front().Baseline;
+	const auto number = static_cast<uint32_t>(std::clamp((at.y - top) / height, 0.0f, float(text.Lines.size()) - 1));
+	const float x = at.x - BeginOf(text, text.Lines[number]).x;
+	const TextStop* found = nullptr;
+	for (const TextStop& stop : text.Stops)
+		if (stop.Line == number && (!found || (isOfSign ? stop.X <= x : std::abs(stop.X - x) < std::abs(found->X - x))))
+			found = &stop;
+	return found;
+}
 
 std::vector<Entity> InterfaceTops(const World& world)
 {
@@ -405,6 +544,7 @@ InterfaceLayout LayOut(const World& world, TextBook& texts, vec2 pixels, const L
 
 	const World::Lookup<Picture> pictures(world);
 	const World::Lookup<Button> buttons(world);
+	const World::Lookup<InputField> fields(world);
 	Worker worker(world, texts);
 	for (const Top& top : tops)
 	{
@@ -447,13 +587,17 @@ InterfaceLayout LayOut(const World& world, TextBook& texts, vec2 pixels, const L
 				box.Clip = parent.Component->Clips ? box.Parent : parent.Clip;
 			}
 			float scale = 1;
-			if (const Button* button = box.Pressable)
+			const InputField* const field = node.Writing ? fields.TryGet(node.Source) : nullptr;
+			ButtonLook look;
+			look.Disabled = field ? !field->IsEnabled : box.Pressable && !box.Pressable->IsEnabled;
+			if (options.Looks && (field || box.Pressable))
+				if (const auto found = options.Looks->find(node.Source); found != options.Looks->end())
+					look = found->second;
+			if (field)
+				box.Tint *= glm::mix(
+					glm::mix(vec4(1), field->HighlightedColor, look.Chosen), field->DisabledColor, look.Disabled);
+			else if (const Button* button = box.Pressable)
 			{
-				ButtonLook look;
-				look.Disabled = button->IsEnabled ? 0.0f : 1.0f;
-				if (options.Looks)
-					if (const auto found = options.Looks->find(node.Source); found != options.Looks->end())
-						look = found->second;
 				vec4 tint = glm::mix(vec4(1), button->HighlightedColor, look.Chosen);
 				tint = glm::mix(tint, button->PressedColor, look.Pressed);
 				tint = glm::mix(tint, button->DisabledColor, look.Disabled);
@@ -469,7 +613,10 @@ InterfaceLayout LayOut(const World& world, TextBook& texts, vec2 pixels, const L
 			}
 			box.Tint.a *= std::clamp(node.Component->Opacity, 0.0f, 1.0f);
 			box.Place = around * TurnOf(*node.Component, node.Low, node.Size, scale);
-			if (node.Writing)
+			if (field)
+				PlaceField(box, *field, options.Edit && options.Edit->Field == node.Source ? options.Edit : nullptr,
+					look.Pressed, texts);
+			else if (node.Writing)
 				box.Text = texts.Get(*node.Writing, node.Size.x);
 			layout.Boxes.push_back(std::move(box));
 		}

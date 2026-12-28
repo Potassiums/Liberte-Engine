@@ -68,6 +68,11 @@ struct InputEvent
 	vec2 Pointer{0.0f};
 	// 0 on old recordings: the keyboard, mouse or first pad, according to Control.
 	int Device = 0;
+	// Without a Control: this was typed, and nothing else has happened. It is only for an InputField. With a key: the
+	// letter printed on it, if that is known.
+	char32_t Character = 0;
+
+	bool IsTyped() const { return Control == InputControl::Count && Character != 0; }
 };
 
 inline constexpr int KeyboardId = 1, MouseId = 2, FirstGamepadId = 3;

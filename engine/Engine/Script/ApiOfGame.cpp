@@ -370,6 +370,13 @@ void AddScriptApi(ApiBuilder& api)
 		"Called when a Button is clicked, on its entity or anywhere below it: a script on the top entity of a menu "
 		"receives the clicks of all its buttons, and button.Name is the name of the button.");
 	const ApiParameter peer{"peer", "integer"}, reason{"reason", "string"}, text{"text", "string"};
+	api.Callback(ScriptCallback::OnTextChanged, {{"field", "Entity"}, text},
+		"Called when the player has changed the text of an InputField, on its entity or anywhere below it. It is not "
+		"called when a script changes the text.");
+	api.Callback(ScriptCallback::OnSubmit, {{"field", "Entity"}, text},
+		"Called when the player presses Enter in an InputField, on its entity or anywhere below it: Ctrl+Enter if it "
+		"IsMultiline. Never for one that IsReadOnly. Typing ends then; call field.InputField:Focus() to continue, for "
+		"example in a chat.");
 	api.Callback(ScriptCallback::OnSessionStart, {},
 		"Called when this player has joined a session, as host or as client. OnPeerJoined follows for the players who "
 		"were already there.");

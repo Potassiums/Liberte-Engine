@@ -189,6 +189,12 @@ struct ExportFixture : ProjectFixture
 		Write(Json::MakeObject({{"Click", button}}));
 		Run("Play.Click", WriteJson(Json::MakeObject({{"Entity", button}})));
 	}
+	void Type(const std::string& field, const std::string& text)
+	{
+		Click(field);
+		Write(Json::MakeObject({{"Text", text}}));
+		Run("Play.Type", WriteJson(Json::MakeObject({{"Text", text}})));
+	}
 	void Go(int steps)
 	{
 		Step(steps);
@@ -341,10 +347,17 @@ TEST_CASE("Everything there is works in an exported game")
 	stage.Go(2);
 	stage.Press({"D", "W"});
 	stage.Go(10);
-	bool isClicked = false;
+	bool isClicked = false, isTyped = false;
 	for (int i = 0; i < 60 && !stage.Editor->Game()->WantsToQuit(); i++)
 	{
 		stage.Go(10);
+		if (const Json field = isTyped ? Json() : stage.Ask("Shared.WantsText"); !field.IsNull())
+		{
+			stage.Type(field.AsString(), "Yes");
+			stage.Press({"D", "W", "Enter"});
+			stage.Press({"D", "W"});
+			isTyped = true;
+		}
 		const Json button = isClicked ? Json() : stage.Ask("Shared.WantsClick");
 		if (button.IsNull())
 			continue;

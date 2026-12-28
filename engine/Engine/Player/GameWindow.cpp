@@ -60,7 +60,10 @@ bool GameWindow::TakeInput(Simulation& game, const std::function<bool(const Inpu
 {
 	const std::vector<InputEvent> events = m_Window->TakeEvents();
 	if (m_IsShown) // One that is never shown never has the focus, and a test may have connected some that are made up.
+	{
 		game.SetGamepads(m_Window->Gamepads());
+		game.Interface().UseClipboard(Window::SystemClipboard());
+	}
 	const bool hasFocus = m_Window->IsFocused(), hadFocus = std::exchange(m_HadFocus, hasFocus);
 	if (hadFocus && !hasFocus)
 		game.ReleaseInput();
@@ -68,8 +71,10 @@ bool GameWindow::TakeInput(Simulation& game, const std::function<bool(const Inpu
 		game.Interface().SetPixels(vec2(m_Window->PixelSize()));
 	for (const InputEvent& event : events)
 	{
+		// The right one is AltGr on many keyboards, which writes letters.
 		if (event.Control == InputControl::LeftAlt || event.Control == InputControl::RightAlt)
-			m_IsAltDown = event.Value > 0;
+			m_IsAltDown = event.Value > 0 &&
+						  (event.Control == InputControl::LeftAlt || game.Interface().Focused() == Entity::None);
 		// As in most games. It never reaches the game, which may have something else for Enter.
 		if (event.Control == InputControl::Enter && (event.Value > 0 ? m_IsAltDown : m_IsEnterTaken))
 		{
@@ -87,9 +92,11 @@ void GameWindow::FollowPointer(Simulation& game, bool isWaiting)
 {
 	// The system moves the pointer of a window that holds it, also of one that nobody sees.
 	const bool isHeld = m_IsShown && !isWaiting && m_Window->IsFocused() && game.HoldsPointer();
+	m_Window->ShowTextPointer(m_IsShown && !isHeld && !isWaiting && game.Interface().IsOverText());
 	if (std::exchange(m_IsPointerHeld, isHeld) == isHeld)
 		return;
 	m_Window->HoldPointer(isHeld);
+	game.Interface().HidePointer(isHeld);
 	if (!isHeld) // It appears somewhere else than where the game has seen it last.
 		game.Push({.Control = InputControl::Count, .Value = 0, .Pointer = m_Window->Pointer()});
 }

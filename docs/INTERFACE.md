@@ -11,6 +11,7 @@ work for it as they do for everything else.
 | `Image` | Fills its Box with a texture, a frame of one, or a plain area with round corners and a gradient. Around and in it: a stroke inside, across or outside the edge, a shadow or a glow, an inner shadow. Without `IsFilled` its middle is transparent |
 | `Text` | Writes a text into its Box |
 | `Button` | Makes its Box something to be clicked, or chosen with keys and a gamepad |
+| `InputField` | Lets the player type into the `Text` beside it, and shows a `Placeholder` while that is empty |
 | `Stack` | Puts the Boxes in it side by side or one below the other |
 | `CanvasFolder` | Groups Canvases in the editor. The game ignores it |
 
@@ -56,8 +57,8 @@ menu has **New Canvas**, and so has the bar.
 | A Canvas | Moved by its title, or by its background once it is selected; resized at its corners. It keeps the place it is given, also in the scene file. `Ctrl+D` or `Alt`+drag copies it with all that is on it |
 | Folders | `Ctrl+G` on Canvases puts them into one, and so do their menu and the outliner. A folder has a name and a color, and dragging its label moves all that is in it. **Ungroup** leaves the Canvases where they are |
 | `L` | A link: drag from a button, or from a Canvas, to the Canvas that it opens. Without the tool, drag the dot beside the selection. Dropped on empty paper it makes a Canvas there |
-| The arrow of a link | A click on it asks what the player clicks for that: an existing button, a new one, or anything else on the Canvas. It also sets whether the other Canvas replaces this one or opens on top. To link a button to another Canvas, drag a new link from it: it replaces the old one. `Del` removes a link |
-| `R` `P` `T` `B` | Panel, Image, Text, Button: click where it goes, or drag to give it a size. It becomes a child of what it is drawn on, with `Ctrl` of the Canvas itself, and is anchored to the nearest edges. In a row a line shows where it goes. Bars, rows, columns and empty Boxes have no key |
+| The arrow of a link | A click on it asks what the player clicks for that: an existing button, a new one, or anything else on the Canvas but an input field, on which a click begins to type. It also sets whether the other Canvas replaces this one or opens on top. To link a button to another Canvas, drag a new link from it: it replaces the old one. `Del` removes a link |
+| `R` `P` `T` `B` `I` | Panel, Image, Text, Button, Input Field: click where it goes, or drag to give it a size. It becomes a child of what it is drawn on, with `Ctrl` of the Canvas itself, and is anchored to the nearest edges. In a row a line shows where it goes. Bars, rows, columns and empty Boxes have no key |
 | Drag | Moves it. It snaps to what is set in the menu beside the magnet (`Ctrl` turns snapping off, or on if it is off). Dropped on another Box it becomes a child of that one; `Space` keeps its parent |
 | In a row or a column | A line shows between which two it goes |
 | Handles | Its size. `Shift` keeps the proportions, `Alt` resizes both sides. Dragging beside a corner rotates it; a click there selects what is there |
@@ -70,7 +71,7 @@ menu has **New Canvas**, and so has the bar.
 | `Ctrl+G` | A Box around the selection, or a folder around Canvases. **Wrap In** in the menu makes a row, a column or a panel around it |
 | `F2` | Its name. A double click on the title of a Canvas or the label of a folder does the same |
 | `Enter`, `Shift+Enter`, `Tab` | Selects what is in it, what it lies in, its neighbor |
-| Double click on a text or a button | Edits its text. `Enter` finishes, `Shift+Enter` starts a new line, `Esc` cancels |
+| Double click on a text, a button or an input field | Edits its text, or the placeholder of a field that is empty. `Enter` finishes, `Shift+Enter` starts a new line, `Esc` cancels |
 | `Esc` | Cancels the drag, puts the tool away, clears the selection: one after the other |
 | From the Content Browser | A texture becomes an Image, a font goes to the text it is dropped on, a prefab with a Box becomes an instance, and one that is a Canvas is placed beside the others. Hover over the button "Interface" at the bottom while dragging, and this page comes to the front |
 
@@ -136,6 +137,7 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
 - **Links need no script.** `Canvas.Links` says what is clicked, which Canvas opens and whether it replaces the first or
   opens on top. `Esc` and the right button of a gamepad go back, as long as what was opened is a menu, and the button that
   had led there is chosen again. Scripts are notified of the click as well.
+- **Input fields.** See below.
 - Show and hide a menu with `Canvas.IsShown`. The game keeps running behind it, unless it is a Pause Menu.
 - **A Pause Menu needs no script.** `Esc` or the menu button of a gamepad opens the first Canvas with the `Purpose`
   `PauseMenu` on top of all others, if no menu is open, and closes it again; the game's actions are not notified of that. What it
@@ -143,17 +145,49 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
   game. Until then the game is paused, and of all scripts only those on the menu that is shown keep running (`LUA.md`, "A step").
   Sounds that are already playing continue. It is the same if a script shows it, or if it is shown when the game starts.
 
+## Input fields
+
+An entity with a `Text` and an `InputField`; the tool makes both, with an `Image` behind them. What the player types is the `Text`
+itself, so a script reads it there and can also change it:
+
+```lua
+function Chat:OnSubmit(field, text) -- Enter was pressed in it.
+	Network.Send("Say", { Text = text })
+	field.Text.Text = ""
+	field.InputField:Focus()        -- Otherwise the typing is over.
+end
+```
+
+`OnTextChanged(field, text)` is called when the player has changed the text, `OnSubmit` when they press `Enter`. Like `OnClick`,
+both are called on the scripts of the field and of all that it lies in.
+
+- **What it accepts** is set by `ContentType`: any text, whole or decimal numbers, letters and digits, or a password, which is
+  shown as dots and cannot be copied. `MaxLength` limits the number of characters. An accent, a skin tone or a flag is one character
+  with what it belongs to, for the caret as well. Whatever a field does not accept is left out, also of what is pasted.
+- **Typing begins** with a click, with the arrow keys or `Tab` in a menu, or with `InputField:Focus()`. A field that is
+  highlighted because a menu has opened, or by a gamepad, begins with `Enter` or the gamepad's lower button. Until the typing
+  ends, the game gets nothing from the keyboard but `F1` to `F12`. If it turns the view with the mouse, the pointer is seen again
+  meanwhile; while it is hidden it clicks nothing.
+- **It ends** with `Enter`, with a click elsewhere, which the game still gets, and with `Esc`, which brings back the text from
+  before: what a script had written into the field last when the player changed it for the first time. `Tab` goes on to the next item in a menu, or to the next field of the Canvas outside of one.
+- **With `IsMultiline`** `Enter` starts a new line and `Ctrl+Enter` submits. Lines wrap, and what has no room scrolls.
+- **Keys** are those of every text field: arrows, `Home`, `End`, with `Shift` to select, with `Ctrl` by words; `Ctrl+A`, `C`, `X`,
+  `V`; a double click selects a word, a third one all of it.
+- **The look** is that of the `Image` and the `Text`, `Align` included. The colors of the `InputField` are for the placeholder, the
+  caret, the selection, and for the stroke of the `Image` while somebody types.
+
 ## Commands
 
 | | |
 |---|---|
-| `Interface.Create` | A Canvas, Folder, Panel, Image, Text, Button, Bar, Row, Column or Box with everything it needs. Without a `Parent` it goes on the existing Canvas, or on a new one |
+| `Interface.Create` | A Canvas, Folder, Panel, Image, Text, Button, InputField, Bar, Row, Column or Box with everything it needs. Without a `Parent` it goes on the existing Canvas, or on a new one |
 | `Interface.Read` | What is where on a display of any size, in pixels: the way to check a layout without a picture |
 | `Interface.Place` | Sets where Boxes are and how large, whatever they are anchored to. For a Canvas: where it is on the paper |
 | `Interface.SetPurpose` | Sets what a Canvas is for, with all that the table above says about it. The answer has the result for each Canvas |
 | `Interface.Link`, `.Unlink` | Which Canvas opens, by what, and how: a new link, a changed one, or a removed one |
 | `Interface.Anchor`, `.Align`, `.Wrap` | As on the page. `Wrap` with the kind `Folder` puts Canvases into a folder |
-| `Play.Click` | Clicks a button of the running game, or says why that is not possible |
+| `Play.Click` | Clicks a button or an input field of the running game, or says why that is not possible |
+| `Play.Type` | Types into an input field of the running game, and returns what is in it then |
 
 Everything else is `Component.Set`, `Entity.Reparent` and so on.
 
@@ -171,7 +205,8 @@ pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, l
 | `InterfaceComponents` | `Engine/Interface` | The components and their descriptions |
 | `Font`, `GlyphPicture`, `TextLines` | the same | Reads TrueType, draws one letter, breaks a text into lines |
 | `InterfaceLayout` | the same | `LayOut`: where everything lies on a display of a given size. It stores nothing. Drawing, clicking, the commands and the page all ask this |
-| `InterfacePlay` | the same | Which button is chosen, held or was clicked while the game is running, which menus that opened, and the pause |
+| `InterfacePlay` | the same | Which button is chosen, held or was clicked while the game is running, which menus that opened, and the pause. `InterfaceTyping.cpp` is the part of it for input fields |
+| `TextEditing` | the same | What typing does to a text and its caret, without a screen: where characters and words begin, what a field accepts |
 | `InterfacePainter`, `GlyphStore` | `Engine/Render` | Draw a layout, after everything else and in the display's own colors |
 | `InterfaceMap` | `Editor/GameInterface` | All Canvases of a scene as the editor sees them, and back: which values put a Box somewhere |
 | `CanvasPaper` | the same | Which entities belong to an interface, and where its Canvases lie on the paper |
@@ -192,7 +227,7 @@ exposure and glow, so half-transparent white over black is the gray that drawing
 `ChoiceOf` or `DrawPaint` which field of which component it means. Multiple selection, `Esc` and the history come with those.
 A field that is in the design is also named in `InterfaceDetails::FieldsOf`; any other gets a row below it by itself.
 
-Tests: `Fonts`, `InterfaceLayout`, `InterfacePlay`, `InterfaceCommands`, `CanvasPaper`, `BoxTools`, `InterfacePage`, `InterfaceSheets`,
+Tests: `Fonts`, `InterfaceLayout`, `InterfacePlay`, `InputField`, `InterfaceCommands`, `CanvasPaper`, `BoxTools`, `InterfacePage`, `InterfaceSheets`,
 `InterfaceLinks` and `InterfaceLooks` (the page with a mouse and keys), and with a graphics card `InterfacePictures` and the page's pictures in `Interface`.
 
 ## Speed
@@ -215,7 +250,10 @@ pulses, that is only a few letters.
 
 ## Limits
 
-- No scrolling lists, no text fields, no ready-made sliders. A slider is a Box, an Image and `Interface.FromPixels`.
+- No scrolling lists, no ready-made sliders. A slider is a Box, an Image and `Interface.FromPixels`.
+- Input fields: no undo while typing, no keyboard on the screen for a gamepad, and what is composed with an input method, as for
+  Chinese or Japanese, is seen only once it is finished. The arrows on the keypad do nothing in them. Emojis are kept and
+  counted, but no font draws them yet.
 - One text has one font, one size and one color.
 - The game is seen behind Canvases of three different sizes at once; those of a fourth have a plain background.
 - One fill, one stroke, one shadow and one inner shadow for each Box. For more, lay Boxes over each other. No blur of what is behind.

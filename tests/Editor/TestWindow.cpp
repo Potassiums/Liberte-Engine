@@ -779,6 +779,28 @@ TEST_CASE_FIXTURE(UseFixture, "The gizmo in the corner turns the view")
 
 // --- the game ---
 
+TEST_CASE_FIXTURE(UseFixture, "AltGr writes letters into a field of the game, and P with it does not stop the game")
+{
+	MakeProject();
+	const std::string field =
+		Run("Interface.Create", R"({"Kind": "InputField", "Name": "Name"})").Find("Entity")->AsString();
+	Rest();
+	Press(ImGuiMod_Alt | ImGuiKey_P);
+	Rest();
+	REQUIRE(Shared().IsPlaying());
+	Editor->Advance(0.1);
+	Run("Play.Type", std::format(R"({{"Text": "a", "Entity": "{}"}})", field));
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_RightAlt, true);
+	Press(ImGuiMod_Alt | ImGuiKey_P);
+	Rest();
+	CHECK(Shared().IsPlaying());
+	Editor->Game()->Interface().Unfocus();
+	Press(ImGuiMod_Alt | ImGuiKey_P);
+	Rest();
+	CHECK_FALSE(Shared().IsPlaying());
+	ImGui::GetIO().AddKeyEvent(ImGuiKey_RightAlt, false);
+}
+
 TEST_CASE_FIXTURE(UseFixture, "The game has the keys until Esc, and Esc again ends it")
 {
 	MakeProject();

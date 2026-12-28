@@ -124,6 +124,7 @@ private:
 	void DrawPictureFill(Rows& rows, std::span<const EntityId> ids);
 	void GivePictures(Json fields);      // To those that have none.
 	bool AreTexts() const;               // All that is selected. Then their colours are those of their letters.
+	bool AreLetters() const;             // And nothing else: an InputField has an edge and a shadow of its own.
 	std::vector<EntityId> Texts() const; // With the words on what is selected.
 	std::vector<EntityId> Pictures(const std::function<bool(const Picture&)>& isMeant = {}) const;
 	float Units(float size) const; // On the Canvas that they lie on, of so many on one of the usual size.

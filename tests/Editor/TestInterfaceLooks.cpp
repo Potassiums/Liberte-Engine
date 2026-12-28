@@ -359,6 +359,25 @@ TEST_CASE_FIXTURE(LookFixture, "Below the design are only those values that it h
 	CHECK_FALSE(Has("Details/Grow"));
 }
 
+TEST_CASE_FIXTURE(
+	LookFixture, "The stroke and the shadow of an input field are those of its box, and not of its letters")
+{
+	Put("InputField", "Name", {20, 30}, {200, 50});
+	const std::string name = Named("Name");
+	Pick(name);
+	ScrollTo("Details/##stroke width"); // It has one from the beginning.
+	Write("Details/##stroke width", "4");
+	CHECK_EQ(Get<Picture>(name).Border, 4);
+	CHECK_EQ(Get<Label>(name).Outline, 0);
+	ClickIn("Details/##add effect");
+	Choose("Drop Shadow");
+	CHECK(Get<Picture>(name).Shadow > 0);
+	CHECK_EQ(Get<Label>(name).ShadowOffset, vec2(0));
+	ScrollTo("Details/##text align");
+	CHECK_FALSE(Has("Details/##wraps")); // That is what IsMultiline is for.
+	ScrollTo("Details/Outline");         // Of the letters.
+}
+
 TEST_CASE_FIXTURE(LookFixture, "What the design has only for something else is listed below it")
 {
 	Put("Text", "Words", {20, 30}, {200, 40});
@@ -479,25 +498,30 @@ TEST_CASE_FIXTURE(LookFixture, "Tools that are alike share a button, which shows
 	Press(ImGuiKey_Escape);
 }
 
-TEST_CASE_FIXTURE(LookFixture, "The Button is one of the tools that share theirs with the Panel")
+TEST_CASE_FIXTURE(LookFixture, "The Button and the Input Field share a place in the bar")
 {
+	Press(ImGuiKey_I);
+	CHECK(Has("Interface/##tool Input Field"));
 	CHECK_FALSE(Has("Interface/##tool Button"));
 	Press(ImGuiKey_B);
 	CHECK(Has("Interface/##tool Button"));
-	CHECK_FALSE(Has("Interface/##tool Panel"));
-	Press(ImGuiKey_R);
+	CHECK_FALSE(Has("Interface/##tool Input Field"));
 	CHECK(Has("Interface/##tool Panel"));
-	CHECK_FALSE(Has("Interface/##tool Button"));
 	Press(ImGuiKey_Escape);
 	Rest();
 
 	Click("Interface/##more Panel");
 	Rest();
-	for (const char* name : {"Panel", "Image", "Button", "Bar", "Box"})
+	for (const char* name : {"Panel", "Image", "Bar", "Box"})
 	{
 		CAPTURE(name);
 		CHECK(IsInMenu(name));
 	}
+	Press(ImGuiKey_Escape);
+	Rest();
+	Click("Interface/##more Button");
+	Rest();
+	CHECK(IsInMenu("Input Field"));
 	Choose("Button");
 	Drag(At(20, 30), At(140, 70));
 	Rest();

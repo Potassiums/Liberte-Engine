@@ -97,6 +97,7 @@ Common tasks, and what to write for them:
 | Another level | `World.Load("Scenes/Level2.scene")` |
 | Points and health on the screen | `self.Words.Text.Text = "3 of 5"`, `self.Bar.Image.FillAmount = 0.6` (`INTERFACE.md`) |
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
+| A chat, a name, a password | An `InputField`, and `OnSubmit` in a script on it or above it (`INTERFACE.md`, "Input fields") |
 | A setting for ray-traced shadows or reflections | `Graphics.Set({ RayTracedShadows = true })`, until the game ends (`RAYTRACING.md`) |
 | Settings and scores that are kept for the next time | `Game.Save("Settings", { Volume = 0.5 })`, `Game.Load("Settings")` |
 | Playing with others | `Network.Host`, `Network.Join`, `Network.Send`, `OnMessage` (`NETWORKING.md`) |
@@ -133,7 +134,7 @@ A game runs in steps of the same length, 1/60 s unless the project says otherwis
 | 1 | Clock. What other players sent is taken in | |
 | 2 | Changed files are loaded; new scripts get `Create`, in the order of the outliner. `OnSessionStart`, `OnPeerJoined`, `OnMessage`, `OnPeerLeft`, `OnSessionEnd`, `OnLobbies`, `OnInvited`. `FixedUpdate` | Input of this step. Everything stands as the last step left it |
 | 3 | Animation, sprites, physics | What `FixedUpdate` has set moves now: a push, a character's velocity, a joint's motor |
-| 4 | `OnJointBreak`, `OnTouch`, `OnTouchEnd`, `OnEvent`, `OnClick` | Of this very step. What was clicked since the last one: `Button:WasClicked` says it from 2 on |
+| 4 | `OnJointBreak`, `OnTouch`, `OnTouchEnd`, `OnEvent`, `OnTextChanged`, `OnSubmit`, `OnClick` | Of this very step. What was clicked or typed since the last one: `Button:WasClicked` and `InputField:WasSubmitted` say it from 2 on |
 | 5 | Timers and what waits, then `Update` | Where everything has come to |
 | 6 | What was destroyed gets `Destroy` and goes. If another scene was asked for, it begins | |
 | 7 | Sound. What was sent to other players leaves | What was played in 2 to 6 begins now. It is heard from where the camera is by now |

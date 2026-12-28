@@ -871,6 +871,51 @@ TEST_CASE_FIXTURE(PageFixture, "A double click on a text or a button edits its w
 	CHECK_EQ(Steps(), steps + 1);
 }
 
+TEST_CASE_FIXTURE(PageFixture, "An input field has its tool, and a double click edits what is seen of it")
+{
+	MakeCanvas();
+	ClickAt(At(200, 200));
+	Press(ImGuiKey_I);
+	ClickAt(At(200, 100));
+	Rest();
+	const std::string field = Named("Input Field");
+	REQUIRE_FALSE(field.empty());
+	CHECK_EQ(Get<InputField>(field).Placeholder, "Enter text");
+	const auto edit = [&](const char* words)
+	{
+		const ImVec2 at = PlaceOf("Interface/box Input Field");
+		for (int i = 0; i < 5; i++) // Else it would be a third click.
+			Rest();
+		ClickAt(at);
+		ClickAt(at);
+		Rest();
+		REQUIRE(Has("Interface/##words"));
+		Type(words);
+		Press(ImGuiKey_Enter);
+		Rest();
+		REQUIRE_FALSE(Has("Interface/##words"));
+	};
+	const size_t steps = Steps();
+	edit("Your name");
+	CHECK_EQ(Get<InputField>(field).Placeholder, "Your name");
+	CHECK_EQ(Get<Label>(field).Text, "");
+	CHECK_EQ(Steps(), steps + 1);
+	Press(ImGuiKey_Enter); // It is selected.
+	Rest();
+	REQUIRE(Has("Interface/##words"));
+	Type("Nobody");
+	Press(ImGuiKey_Escape);
+	Rest();
+	CHECK_EQ(Get<InputField>(field).Placeholder, "Your name");
+	CHECK_EQ(Steps(), steps + 1);
+	Run("Component.Set",
+		SessionFixture::With(R"({"Entities": [$1], "Component": "Text", "Values": {"Text": "Ada"}})", {field}));
+	Rest();
+	edit("Grace");
+	CHECK_EQ(Get<Label>(field).Text, "Grace");
+	CHECK_EQ(Get<InputField>(field).Placeholder, "Your name");
+}
+
 TEST_CASE_FIXTURE(PageFixture, "The numbers in the Details, the anchors and what puts things in line")
 {
 	MakeCanvas();
@@ -960,6 +1005,15 @@ TEST_CASE_FIXTURE(PageFixture, "The menu Create makes a Canvas if there is none,
 	CHECK_EQ(Tree(), "Canvas(Button(Label))");
 	CHECK_EQ(Selected(), "Button");
 	CHECK(Has("Interface/sheet Canvas"));
+
+	Click("##shell/create button");
+	Rest();
+	Click("Interface");
+	Rest();
+	Click("Input Field");
+	Rest();
+	CHECK_EQ(Tree(), "Canvas(Button(Label Input Field))"); // In what is selected, as everything.
+	CHECK_EQ(Get<InputField>(Named("Input Field")).Placeholder, "Enter text");
 }
 
 TEST_CASE_FIXTURE(PageFixture, "The menus of the right button")

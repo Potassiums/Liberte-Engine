@@ -2,6 +2,8 @@
 
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Core/Text.h"
+#include "Engine/Interface/TextEditing.h"
 
 #include <algorithm>
 #include <bit>
@@ -14,29 +16,11 @@ namespace Engine
 namespace
 {
 
-// The next character, and on past it. What is no UTF-8 gives the sign for that.
-char32_t Next(std::string_view text, size_t& at)
+constexpr size_t s_MostLetters = 2'000'000; // About 30 MB.
+
+size_t LettersOf(const TextLines& lines)
 {
-	const auto byte = [&](size_t i) { return i < text.size() ? static_cast<uint8_t>(text[i]) : uint8_t(0); };
-	const uint8_t first = byte(at);
-	const size_t more = first < 0x80 ? 0 : (first >> 5) == 6 ? 1 : (first >> 4) == 14 ? 2 : (first >> 3) == 30 ? 3 : 4;
-	if (more == 4)
-	{
-		at++;
-		return 0xfffd;
-	}
-	char32_t character = more == 0 ? first : first & (0x3f >> more);
-	for (size_t i = 1; i <= more; i++)
-	{
-		if ((byte(at + i) >> 6) != 2)
-		{
-			at += i;
-			return 0xfffd;
-		}
-		character = character << 6 | (byte(at + i) & 0x3f);
-	}
-	at += more + 1;
-	return character;
+	return lines.Glyphs.size() + lines.Stops.size();
 }
 
 bool IsSpace(char32_t character)
@@ -63,6 +47,7 @@ bool IsLikeAWord(char32_t character)
 struct Letter
 {
 	TextGlyph Glyph;
+	uint32_t Sign = 0; // Where what is seen as one begins: a letter with its accents, a flag. No line is broken in it.
 	char32_t Character = 0;
 	float Advance = 0;
 	bool IsSpace = false;
@@ -71,22 +56,35 @@ struct Letter
 
 } // namespace
 
-TextLines SetText(
-	std::string_view text, const TextLook& look, std::vector<std::shared_ptr<const Font>> fonts, float width)
+const TextStop& TextLines::StopFor(size_t byte, bool isAtLineEnd) const
+{
+	// Some characters have none, because nothing is seen of them: in front of the next one is the same place.
+	const auto first = std::ranges::lower_bound(Stops, byte, {}, &TextStop::Byte);
+	if (first == Stops.end())
+		return Stops.back();
+	const auto next = std::next(first);
+	return isAtLineEnd || next == Stops.end() || next->Byte != first->Byte ? *first : *next;
+}
+
+TextLines SetText(std::string_view text, const TextLook& look, std::vector<std::shared_ptr<const Font>> fonts,
+	float width, bool hasStops)
 {
 	TextLines out;
 	out.Fonts = std::move(fonts);
 	const Font& first = *out.Fonts.front();
 	const float height = look.LineHeight * look.Size, spacing = look.Spacing * look.Size / 100;
 	const float toBaseline = (height + (first.Ascent() - first.Descent()) * look.Size) / 2;
-	const auto endLine = [&](std::span<const Letter> letters)
+	const auto endLine = [&](std::span<const Letter> letters, std::optional<size_t> end) // Where one can be behind it.
 	{
+		const auto number = static_cast<uint32_t>(out.Lines.size());
 		TextLine line{static_cast<uint32_t>(out.Glyphs.size()), 0, 0, height * float(out.Lines.size()) + toBaseline};
 		float x = 0;
 		for (const Letter& letter : letters)
 		{
 			TextGlyph glyph = letter.Glyph;
 			glyph.X = x;
+			if (hasStops && (&letter == letters.data() || (&letter - 1)->Sign != letter.Sign))
+				out.Stops.push_back({letter.Sign, number, x});
 			// In the middle of the room that the widest digit needs.
 			if (look.HasEvenDigits && letter.Character >= U'0' && letter.Character <= U'9')
 			{
@@ -100,52 +98,71 @@ TextLines SetText(
 				line.Width = x - spacing;
 			}
 		}
+		if (hasStops && end)
+			out.Stops.push_back({static_cast<uint32_t>(*end), number, x});
 		line.Count = static_cast<uint32_t>(out.Glyphs.size()) - line.First;
 		out.Lines.push_back(line);
 		out.Size.x = std::max(out.Size.x, line.Width);
 	};
 
-	text = text.substr(0, s_LongestText);
+	if (text.size() > s_LongestText)
+		text = text.substr(0, PreviousPlace(text, s_LongestText + 1));
 	std::vector<Letter> letters;
-	const auto endParagraph = [&]
+	const auto endParagraph = [&](size_t endByte)
 	{
 		size_t begin = 0;
 		do
 		{
 			float x = 0;
-			size_t end = begin, lastPlace = begin;
+			size_t end = begin, lastPlace = begin, sign = begin;
 			for (; end < letters.size(); end++)
 			{
 				const Letter& letter = letters[end];
-				if (!letter.IsSpace && end > begin && x + letter.Advance - spacing > width * 1.00001f)
+				if (letter.Sign != letters[sign].Sign)
+					sign = end;
+				if (!letter.IsSpace && sign > begin && x + letter.Advance - spacing > width * 1.00001f)
 				{
-					if (lastPlace > begin)
-						end = lastPlace;
+					end = lastPlace > begin ? lastPlace : sign;
 					break;
 				}
 				x += letter.Advance;
 				if (letter.MayEndAfter)
 					lastPlace = end + 1;
 			}
-			endLine(std::span(letters).subspan(begin, end - begin));
+			// The spaces at the end of a line reach out of it: one is behind the last word there, not behind them.
+			std::optional<size_t> stop;
+			if (end == letters.size())
+				stop = endByte;
+			else if (!letters[end - 1].IsSpace)
+				stop = letters[end].Sign;
+			endLine(std::span(letters).subspan(begin, end - begin), stop);
 			begin = end;
 		} while (begin < letters.size());
 		letters.clear();
 	};
 
+	size_t sign = 0, signEnd = 0;
 	for (size_t at = 0; at < text.size();)
 	{
 		const size_t byte = at;
-		const char32_t character = Next(text, at);
+		const char32_t character = NextCharacter(text, at);
 		if (character == U'\n')
 		{
-			endParagraph();
+			endParagraph(byte);
 			continue;
+		}
+		if (byte >= signEnd)
+		{
+			// Nothing of ASCII belongs to the sign before it, and most of what is written is that.
+			const auto isPlain = [&](size_t place) { return static_cast<uint8_t>(text[place]) < 0x80; };
+			sign = byte;
+			signEnd = isPlain(byte) && (at == text.size() || isPlain(at)) ? at : NextPlace(text, byte);
 		}
 		if (character != 0x200b && IsUnseen(character))
 			continue;
 		Letter letter{.Character = character, .IsSpace = IsSpace(character)};
 		letter.Glyph.Byte = static_cast<uint32_t>(byte);
+		letter.Sign = static_cast<uint32_t>(sign);
 		const char32_t drawn = character == U'\t' || character == 0xa0 ? U' ' : character;
 		for (uint32_t i = 0; i < out.Fonts.size() && letter.Glyph.Glyph == 0; i++)
 			if (const uint32_t glyph = out.Fonts[i]->GlyphOf(drawn))
@@ -167,12 +184,14 @@ TextLines SetText(
 			Letter& before = letters.back();
 			if (IsLikeAWord(character))
 				before.MayEndAfter = before.Character != 0xa0;
+			if (before.Sign == letter.Sign)
+				before.MayEndAfter = false;
 			if (before.Glyph.Font == letter.Glyph.Font)
 				before.Advance += font.KerningOf(before.Glyph.Glyph, letter.Glyph.Glyph) * look.Size;
 		}
 		letters.push_back(letter);
 	}
-	endParagraph();
+	endParagraph(text.size());
 	out.Size.y = height * float(out.Lines.size());
 	return out;
 }
@@ -186,8 +205,39 @@ void TextBook::Refresh()
 		m_Revision = revision;
 		m_Fonts.clear();
 		m_Texts.clear();
+		m_Letters = 0;
 		m_Complained.clear();
 	}
+}
+
+void TextBook::Forget(uint64_t usedBefore)
+{
+	std::erase_if(m_Texts,
+		[&](const auto& text)
+		{
+			const bool isOld = text.second.LastUse < usedBefore;
+			if (isOld)
+				m_Letters -= LettersOf(*text.second.Lines);
+			return isOld;
+		});
+}
+
+void TextBook::ForgetOldest()
+{
+	std::vector<std::pair<uint64_t, size_t>> uses;
+	for (const auto& [key, entry] : m_Texts)
+		uses.emplace_back(entry.LastUse, LettersOf(*entry.Lines));
+	std::ranges::sort(uses);
+	size_t left = m_Letters;
+	uint64_t usedBefore = 0;
+	for (const auto& [use, letters] : uses)
+	{
+		if (left <= s_MostLetters / 2)
+			break;
+		left -= letters;
+		usedBefore = use + 1;
+	}
+	Forget(usedBefore);
 }
 
 std::shared_ptr<const Font> TextBook::FontOf(AssetId id)
@@ -207,12 +257,17 @@ std::shared_ptr<const Font> TextBook::FontOf(AssetId id)
 
 std::shared_ptr<const TextLines> TextBook::Get(const Label& label, float width)
 {
+	return Get(label, label.Text, label.Wraps ? width : std::numeric_limits<float>::infinity());
+}
+
+std::shared_ptr<const TextLines> TextBook::Get(const Label& label, std::string_view text, float width, bool hasStops)
+{
 	Refresh();
-	const float shown = label.Wraps ? std::max(width, 1.0f) : std::numeric_limits<float>::infinity();
-	uint64_t key = HashText(label.Text);
+	const float shown = std::max(width, 1.0f);
+	uint64_t key = HashText(text);
 	for (const uint64_t part : {label.Font.Value, uint64_t(std::bit_cast<uint32_t>(label.Size)),
 			 uint64_t(std::bit_cast<uint32_t>(label.LineHeight)), uint64_t(std::bit_cast<uint32_t>(label.Spacing)),
-			 uint64_t(std::bit_cast<uint32_t>(shown)), uint64_t(label.HasEvenDigits)})
+			 uint64_t(std::bit_cast<uint32_t>(shown)), uint64_t(label.HasEvenDigits), uint64_t(hasStops)})
 		key = (key ^ part) * 0x9e3779b97f4a7c15ull ^ (key >> 29);
 
 	Entry& entry = m_Texts[key];
@@ -223,15 +278,18 @@ std::shared_ptr<const TextLines> TextBook::Get(const Label& label, float width)
 	if (const std::shared_ptr<const Font> inter = FontOf({}); inter != fonts.front())
 		fonts.push_back(inter);
 	std::shared_ptr<const TextLines> lines = std::make_shared<const TextLines>(SetText(
-		label.Text, {label.Size, label.LineHeight, label.Spacing, label.HasEvenDigits}, std::move(fonts), shown));
+		text, {label.Size, label.LineHeight, label.Spacing, label.HasEvenDigits}, std::move(fonts), shown, hasStops));
 	entry.Lines = lines;
+	m_Letters += LettersOf(*lines);
 	// A number that counts is another text each time: what nobody has asked for in a long time goes.
 	constexpr size_t Many = 2048;
 	if (m_Texts.size() > Many && m_Uses > m_LastCleaned + Many)
 	{
-		std::erase_if(m_Texts, [&](const auto& text) { return text.second.LastUse + 4 * Many < m_Uses; });
+		Forget(m_Uses - std::min<uint64_t>(m_Uses, 4 * Many));
 		m_LastCleaned = m_Uses;
 	}
+	if (m_Letters > s_MostLetters) // So is a long one that somebody types, with every key.
+		ForgetOldest();
 	return lines;
 }
 

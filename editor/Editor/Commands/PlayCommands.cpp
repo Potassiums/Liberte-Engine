@@ -84,6 +84,19 @@ void Describe(StructBuilder<PointerArguments>& type)
 			.IsRequired = true});
 }
 
+struct TypeArguments
+{
+	std::string Text;
+	EntityId Entity;
+};
+void Describe(StructBuilder<TypeArguments>& type)
+{
+	type.Name("TypeArguments");
+	type.Field("Text", &TypeArguments::Text, {.IsRequired = true});
+	type.Field("Entity", &TypeArguments::Entity,
+		{.Note = "The InputField to type into. Null: the one that is being typed into already"});
+}
+
 struct ClickArguments
 {
 	EntityId Entity;
@@ -91,7 +104,8 @@ struct ClickArguments
 void Describe(StructBuilder<ClickArguments>& type)
 {
 	type.Name("ClickArguments");
-	type.Field("Entity", &ClickArguments::Entity, {.Note = "An entity with a Button", .IsRequired = true});
+	type.Field(
+		"Entity", &ClickArguments::Entity, {.Note = "An entity with a Button or an InputField", .IsRequired = true});
 }
 
 struct ParameterArguments
@@ -180,7 +194,9 @@ void AddPlayCommands(CommandRegistry& commands, Session& session)
 	commands.AddAction<PressArguments>(
 		{"Play.Press", "Press keys",
 			"Presses and releases keys and buttons, tilts sticks and moves the mouse, as a player would. This takes "
-			"effect in the next step. A pressed key stays pressed until it is released."},
+			"effect in the next step. A pressed key stays pressed until it is released. Letters are typed with "
+			"Play.Type: while an InputField has the focus (Interface.Read: IsFocused) the game gets no keys except F1 "
+			"to F12."},
 		[&](const PressArguments& arguments)
 		{
 			std::vector<InputEvent> events;
@@ -193,9 +209,23 @@ void AddPlayCommands(CommandRegistry& commands, Session& session)
 	commands.AddAction<ClickArguments>(
 		{"Play.Click", "Click button",
 			"Clicks a Button of the game's interface, as the mouse or Enter would, wherever it is on the screen. This "
-			"takes effect in the next step. Returns an error with the reason if a player could not click it now. "
-			"Interface.Read lists the buttons."},
+			"takes effect in the next step. An InputField gets the focus, with all of its text selected. Returns an "
+			"error with the reason if a player could not click it now. Interface.Read lists both."},
 		[&](const ClickArguments& arguments) { return EmptyOr(session.ClickInGame(arguments.Entity)); });
+	commands.AddAction<TypeArguments>(
+		{"Play.Type", "Type text",
+			"Types into an InputField of the game's interface, in place of the text that is selected in it: all of it, "
+			"if the field was not being typed into before. Returns the Text that is in it then, without the characters "
+			"that it does not accept. Press Enter with Play.Press to submit it (Ctrl+Enter if it IsMultiline), or "
+			"Escape to cancel. Until then, or "
+			"until something else is clicked, the field keeps the keyboard from the game."},
+		[&](const TypeArguments& arguments) -> Result<Json>
+		{
+			const Result<std::string> text = session.TypeInGame(arguments.Text, arguments.Entity);
+			if (!text)
+				return text.GetError();
+			return Json::MakeObject({{"Text", *text}});
+		});
 	commands.AddAction<ParameterArguments>(
 		{"Play.SetParameter", "Set animation parameter",
 			"Sets a parameter of the animation graph of a character in the game, as the game's own code would. This "

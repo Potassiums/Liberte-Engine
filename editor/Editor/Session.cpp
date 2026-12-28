@@ -976,6 +976,25 @@ Result<void> Session::ClickInGame(EntityId id)
 	return m_Game->Interface().Click(entity);
 }
 
+Result<std::string> Session::TypeInGame(const std::string& text, EntityId field)
+{
+	if (const Result<void> good = CheckPlaying(); !good)
+		return good.GetError();
+	InterfacePlay& play = m_Game->Interface();
+	const World& world = m_Game->Content();
+	const Entity entity = world.Find(field);
+	if (field && (entity == Entity::None || play.Focused() != entity))
+	{
+		if (entity != Entity::None && !world.Has<InputField>(entity))
+			return Error{std::format("\"{}\" has no InputField", world.NameOf(entity))};
+		if (const Result<void> good = ClickInGame(field); !good)
+			return good.GetError();
+	}
+	if (const Result<void> good = play.Type(text); !good)
+		return good.GetError();
+	return world.TryGet<Label>(play.Focused())->Text;
+}
+
 InterfaceLayout Session::InterfaceFor(vec2 pixels)
 {
 	return m_Game ? m_Game->Interface().LayOutFor(pixels) : LayOut(*m_World, m_Assets.Kept<TextBook>(), pixels);

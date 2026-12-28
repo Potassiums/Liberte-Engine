@@ -76,8 +76,8 @@ bool BarButton(const char* id, Icon icon, float width, float height, const BarLo
 std::span<const InterfacePanel::ToolSet> InterfacePanel::ToolSets()
 {
 	static constexpr ToolSet sets[] = {{{Tool::Select}, 1}, {{Tool::Canvas}, 1}, {{Tool::Link}, 1},
-		{{Tool::Panel, Tool::Picture, Tool::Button, Tool::Bar, Tool::Box}, 5}, {{Tool::Row, Tool::Column}, 2},
-		{{Tool::Text}, 1}};
+		{{Tool::Panel, Tool::Picture, Tool::Bar, Tool::Box}, 4}, {{Tool::Button, Tool::InputField}, 2},
+		{{Tool::Row, Tool::Column}, 2}, {{Tool::Text}, 1}};
 	return sets;
 }
 

@@ -1,4 +1,4 @@
-// The interface of the game: what lies where on the screen, and which button is chosen or was clicked.
+// The interface of the game: what lies where on the screen, which button is chosen or was clicked, and what was typed.
 #include "Engine/Interface/InterfacePlay.h"
 #include "Engine/Render/RenderScene.h"
 #include "Engine/Script/ScriptBind.h"
@@ -50,13 +50,26 @@ Entity ButtonOf(ScriptCall& call, LuaPart* self)
 	return self->At;
 }
 
+Entity FieldOf(ScriptCall& call, LuaPart* self)
+{
+	if (!call.Game().Content().Has<InputField>(self->At))
+		FailScript("works only with an InputField");
+	return self->At;
+}
+
+bool HasNews(ScriptCall& call, Entity field, bool isSubmitted)
+{
+	return std::ranges::any_of(call.Game().Interface().News(),
+		[&](const InterfacePlay::FieldNews& news) { return news.Field == field && news.IsSubmitted == isSubmitted; });
+}
+
 } // namespace
 
 void AddInterfaceApi(ApiBuilder& api)
 {
 	api.Table("Interface",
 		"The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a "
-		"Text or a Button, which are changed like any others: self.Entity.Text.Text = \"3\"");
+		"Text, a Button or an InputField, which are changed like any others: self.Entity.Text.Text = \"3\"");
 	api.Function("Pixels", {}, "The size of the game's view.",
 		[](ScriptCall& call) { return call.Game().Interface().Pixels(); });
 	api.Function("SizeOf", {"entity"},
@@ -107,14 +120,17 @@ void AddInterfaceApi(ApiBuilder& api)
 			return Living(call, box ? box->Source : Entity::None);
 		});
 	api.Function("IsPointerOver", {},
-		"Whether the mouse is over a button or a Box that BlocksPointer, or a menu is shown: clicks then do not reach "
-		"the game.",
+		"Whether the mouse is over a button, an input field or a Box that BlocksPointer, or a menu is shown: clicks "
+		"then do not reach the game.",
 		[](ScriptCall& call) { return call.Game().Interface().IsPointerOver(); });
 	api.Function("Chosen", {},
-		"The entity with the button that the mouse is over or that is selected with the keyboard, or nil.",
+		"The entity with the button or the input field that the mouse is over or that is selected with the keyboard, "
+		"or "
+		"nil.",
 		[](ScriptCall& call) { return Living(call, call.Game().Interface().Chosen()); });
 	api.Function("Choose", {"button"},
-		"Selects a button, as the keyboard does; nil: none. Returns false if it cannot be selected because it is not "
+		"Selects a button or an input field, as the keyboard does; nil: none. Returns false if it cannot be selected "
+		"because it is not "
 		"visible or not enabled.",
 		[](ScriptCall& call, std::optional<LivingEntity> button)
 		{ return call.Game().Interface().Choose(button ? button->At : Entity::None); });
@@ -126,6 +142,26 @@ void AddInterfaceApi(ApiBuilder& api)
 		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Held() == ButtonOf(call, self); });
 	api.Function("IsChosen", {}, "Whether the mouse is over it or it is selected with the keyboard.",
 		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Chosen() == ButtonOf(call, self); });
+
+	api.Component("InputField");
+	api.Function("Focus", {},
+		"Lets the player type into it from now on, with all of its text selected. What was typed is in its Text: "
+		"field.Text.Text. While somebody types, the keyboard does not reach the game. Returns false if it is not "
+		"visible or not enabled.",
+		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Focus(FieldOf(call, self)); });
+	api.Function("Unfocus", {}, "Ends the typing, if the player types into this one. The text stays as it is.",
+		[](ScriptCall& call, LuaPart* self)
+		{
+			if (InterfacePlay& play = call.Game().Interface(); play.Focused() == FieldOf(call, self))
+				play.Unfocus();
+		});
+	api.Function("IsFocused", {}, "Whether the player types into it.",
+		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Focused() == FieldOf(call, self); });
+	api.Function("WasChanged", {}, "Whether the player has changed its text since the last step.",
+		[](ScriptCall& call, LuaPart* self) { return HasNews(call, FieldOf(call, self), false); });
+	api.Function("WasSubmitted", {},
+		"Whether the player has pressed Enter in it since the last step: Ctrl+Enter if it IsMultiline.",
+		[](ScriptCall& call, LuaPart* self) { return HasNews(call, FieldOf(call, self), true); });
 }
 
 } // namespace Engine

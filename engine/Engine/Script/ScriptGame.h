@@ -176,7 +176,10 @@ private:
 	void SendTouches();
 	void SendBreaks();
 	void SendEvents();
+	template <class Push>
+	void SendUp(Entity from, ScriptCallback callback, Push&& push);
 	void SendClicks();
+	void SendTyped();
 	void SendArrived();
 	void SendMessageOf(const SessionEvent& event);
 	void SendFound(const LobbyAnswer& found);

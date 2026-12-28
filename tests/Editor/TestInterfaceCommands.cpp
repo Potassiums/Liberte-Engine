@@ -95,13 +95,16 @@ TEST_CASE_FIXTURE(InterfaceFixture, "Something new holds on to what it is near")
 
 TEST_CASE_FIXTURE(InterfaceFixture, "Every kind of part can be made, and lies in the picture")
 {
-	for (const char* kind : {"Box", "Panel", "Image", "Text", "Button", "Bar", "Row", "Column"})
+	for (const char* kind : {"Box", "Panel", "Image", "Text", "Button", "Bar", "InputField", "Row", "Column"})
 	{
 		CAPTURE(kind);
 		const std::string id = Make(R"({"Kind": ")" + std::string(kind) + "\"}");
 		CHECK_NE(Where(id), "nowhere");
-		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind);
+		CHECK_EQ(Editor->Scene().NameOf(Find(id)), kind == std::string("InputField") ? "Input Field" : kind);
 	}
+	const std::string name = Make(R"({"Kind": "InputField", "Text": "Your name"})");
+	CHECK_EQ(Get<InputField>(name).Placeholder, "Your name");
+	CHECK_EQ(Get<Label>(name).Text, "");
 	// One for pixel art has units of its own, and what is put on it fits.
 	const std::string small = Make(R"({"Kind": "Canvas", "Size": [320, 180], "Name": "Small"})");
 	const std::string button = Make(R"({"Kind": "Button", "Parent": $1})", {small});
@@ -574,6 +577,61 @@ TEST_CASE_FIXTURE(InterfaceFixture, "A button is clicked in the game, by name or
 		FailureOf("Play.Click", R"({"Entity": "0123456789abcdef"})").find("there is no entity"), std::string::npos);
 	const Json read = Run("Interface.Read");
 	CHECK(read.Find("Canvases")->AsArray().at(0).Find("Boxes")->AsArray().at(0).Find("IsHeld"));
+}
+
+TEST_CASE_FIXTURE(InterfaceFixture, "An input field opens nothing, but makes a menu of the Canvas it is on")
+{
+	const std::string first = Make(R"({"Kind": "Canvas", "Name": "First"})"),
+					  second = Make(R"({"Kind": "Canvas", "Name": "Second"})"),
+					  field = Make(With(R"({"Kind": "InputField", "Parent": $1})", {second}));
+	Make(With(R"({"Kind": "Text", "Parent": $1})", {second}));
+	Do("Interface.Link", R"({"From": $1, "To": $2})", {first, second});
+	CHECK(Get<Canvas>(second).IsMenu);
+	const std::string why =
+		FailureOf("Interface.Link", With(R"({"From": $1, "To": $2, "By": $3})", {second, first, field}));
+	CHECK_NE(why.find("\"Input Field\" is an InputField"), std::string::npos);
+	CHECK(Get<Canvas>(second).Links.empty());
+	CHECK_FALSE(Editor->Scene().Has<Button>(Find(field)));
+}
+
+TEST_CASE_FIXTURE(InterfaceFixture, "A text is typed into a field of the game, and read back")
+{
+	const std::string name = Make(R"({"Kind": "InputField", "Text": "Your name", "Name": "Name"})");
+	const std::string code = Make(R"({"Kind": "InputField", "TopLeft": [100, 300], "Name": "Code"})");
+	const std::string panel = Make(R"({"Kind": "Panel", "TopLeft": [900, 300], "Name": "Panel"})");
+	Do("Component.Set",
+		R"({"Entities": [$1], "Component": "InputField", "Values": {"ContentType": "Integer", "MaxLength": 3}})",
+		{code});
+	const auto boxOf = [&](size_t i)
+	{ return Run("Interface.Read").Find("Canvases")->AsArray().at(0).Find("Boxes")->AsArray().at(i); };
+	CHECK_EQ(boxOf(0).Find("Text")->AsString(), "");
+	CHECK_EQ(boxOf(0).Find("Placeholder")->AsString(), "Your name");
+	CHECK_FALSE(boxOf(0).Find("IsFocused"));
+	CHECK_EQ(FailureOf("Play.Type", With(R"({"Text": "x", "Entity": $1})", {name})), FailureOf("Play.Step"));
+
+	Run("Play.Start", R"({"Paused": true})");
+	CHECK_NE(FailureOf("Play.Type", R"({"Text": "x"})").find("no InputField has the focus"), std::string::npos);
+	CHECK_EQ(FailureOf("Play.Type", With(R"({"Text": "x", "Entity": $1})", {panel})), "\"Panel\" has no InputField");
+	CHECK_EQ(Run("Play.Type", With(R"({"Text": "Ad", "Entity": $1})", {name})).Find("Text")->AsString(), "Ad");
+	CHECK_EQ(Run("Play.Type", R"({"Text": "a"})").Find("Text")->AsString(), "Ada"); // Where one was.
+	CHECK_EQ(Run("Play.Type", With(R"({"Text": "!", "Entity": $1})", {name})).Find("Text")->AsString(), "Ada!");
+	CHECK(boxOf(0).Find("IsFocused")->AsBool());
+	CHECK_EQ(boxOf(0).Find("Text")->AsString(), "Ada!");
+	CHECK_FALSE(boxOf(0).Find("Placeholder"));
+	CHECK_EQ(Run("Play.Type", With(R"({"Text": "a12345", "Entity": $1})", {code})).Find("Text")->AsString(), "123");
+	CHECK_NE(FailureOf("Play.Type", R"({"Text": "4"})").find("accepts nothing"), std::string::npos);
+	Run("Play.Press", R"({"Controls": [{"Control": "Enter", "Value": 1}, {"Control": "Enter", "Value": 0}]})");
+	Run("Play.Step");
+	CHECK_FALSE(boxOf(1).Find("IsFocused")->AsBool());
+	CHECK_EQ(Run("Play.Type", With(R"({"Text": "", "Entity": $1})", {code})).Find("Text")->AsString(), "");
+	// A script may remove the field that somebody types into, and the next one is typed into before the next step.
+	World& game = Editor->Game()->Content();
+	game.Destroy(game.Find(*EntityId::Parse(code)));
+	CHECK_EQ(Run("Play.Type", With(R"({"Text": "Bo", "Entity": $1})", {name})).Find("Text")->AsString(), "Bo");
+	CHECK_NE(FailureOf("Play.Type", With(R"({"Text": "x", "Entity": $1})", {code})).find("there is no entity"),
+		std::string::npos);
+	Run("Play.Stop");
+	CHECK_EQ(Get<Label>(name).Text, ""); // The scene is as it was.
 }
 
 TEST_SUITE_END();

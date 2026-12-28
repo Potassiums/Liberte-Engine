@@ -19,7 +19,10 @@ void Describe(StructBuilder<RecordedInput>& type)
 	type.Field("Device", &RecordedInput::Device, {.Min = 0});
 	type.Field(
 		"Pointer", &RecordedInput::Pointer, {.Note = "The target of the pointer in the game's view", .Unit = "pixels"});
-	type.Field("Click", &RecordedInput::Click, {.Note = "Used instead of all these: the button to click"});
+	type.Field(
+		"Click", &RecordedInput::Click, {.Note = "Used instead of all these: the Button or InputField to click"});
+	type.Field("Text", &RecordedInput::Text,
+		{.Note = "Used instead: typed into the InputField that has the focus, or that Click gives it to"});
 }
 
 void Describe(StructBuilder<RecordedPicture>& type)
@@ -85,7 +88,21 @@ Result<void> Replay(
 	for (uint64_t step = 1; step <= recording.Steps && !game.WantsToQuit(); step++)
 	{
 		for (; next != recording.Input.end() && next->Step <= step; ++next)
-			if (!next->Click && next->Control != InputControl::Count)
+		{
+			if (next->Click)
+			{
+				const Entity clicked = game.Content().Find(next->Click);
+				if (clicked == Entity::None)
+					return Error{std::format("step {}: there is no entity {} to click", step, next->Click.ToText())};
+				if (const Result<void> good = game.Interface().Click(clicked); !good)
+					return Error{std::format("step {}: {}", step, good.GetError().Message)};
+			}
+			if (!next->Text.empty())
+			{
+				if (const Result<void> good = game.Interface().Type(next->Text); !good)
+					return Error{std::format("step {}: {}", step, good.GetError().Message)};
+			}
+			else if (!next->Click && next->Control != InputControl::Count)
 				game.Push({next->Control, next->Value, {}, next->Device});
 			else if (!next->Click)
 			{
@@ -94,10 +111,7 @@ Result<void> Replay(
 				for (const InputEvent& event : events)
 					game.Push(event);
 			}
-			else if (const Entity button = game.Content().Find(next->Click); button == Entity::None)
-				return Error{std::format("step {}: there is no button {} to click", step, next->Click.ToText())};
-			else if (const Result<void> good = game.Interface().Click(button); !good)
-				return Error{std::format("step {}: {}", step, good.GetError().Message)};
+		}
 		game.Step();
 		if (const Result<void> good = after(step); !good)
 			return good;

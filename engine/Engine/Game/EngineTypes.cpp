@@ -50,6 +50,7 @@ void AddEngineComponents(ComponentRegistry& components)
 	Add<Picture>(components);
 	Add<Label>(components);
 	Add<Button>(components);
+	Add<InputField>(components);
 	AddScriptComponents(components);
 }
 

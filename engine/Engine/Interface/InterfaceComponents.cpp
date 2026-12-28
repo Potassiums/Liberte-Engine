@@ -328,7 +328,9 @@ void Describe(StructBuilder<Label>& type)
 	type.Field("Align", &Label::Align, {.Note = "The horizontal alignment of its lines"});
 	type.Field(
 		"Place", &Label::Place, {.Note = "The vertical alignment in its Box if there is more space than it needs"});
-	type.Field("Wraps", &Label::Wraps, {.Note = "Whether a line that is longer than its Box is wrapped"});
+	type.Field("Wraps", &Label::Wraps,
+		{.Note = "Whether a line that is longer than its Box is wrapped. An InputField wraps if it IsMultiline "
+				 "instead"});
 	type.Field("LineHeight", &Label::LineHeight,
 		{.Note = "The distance from one line to the next, relative to the font size", .Min = 0.5, .Max = 5});
 	type.Field("Spacing", &Label::Spacing,
@@ -367,6 +369,44 @@ void Describe(StructBuilder<Button>& type)
 	type.Field("DisabledFrame", &Button::DisabledFrame, {.Min = -1});
 	type.Field("FadeSeconds", &Button::FadeSeconds,
 		{.Note = "The duration of the transition from one state to another", .Unit = "s", .Min = 0, .Max = 10});
+}
+
+void Describe(EnumBuilder<InputContent>& type)
+{
+	type.Name("InputContent");
+	type.Value("Text", InputContent::Text, "Anything");
+	type.Value("Integer", InputContent::Integer, "Whole numbers, such as -12");
+	type.Value("Decimal", InputContent::Decimal, "Numbers with a decimal point, such as 0.5. A comma becomes one");
+	type.Value("Alphanumeric", InputContent::Alphanumeric, "The letters A to Z and digits, for example for a code");
+	type.Value("Password", InputContent::Password, "Anything. It is shown as dots and cannot be copied");
+}
+
+void Describe(StructBuilder<InputField>& type)
+{
+	type.Name("InputField")
+		.Note("Lets the player type into its Box. What is typed is the Text of the same entity, which it needs: that "
+			  "also gives the font and the alignment. Its background is the entity's Image. Scripts on it and on the "
+			  "entities above it receive OnTextChanged, and OnSubmit when Enter is pressed");
+	type.Field("Placeholder", &InputField::Placeholder, {.Note = "Shown while nothing has been entered"});
+	type.Field("ContentType", &InputField::ContentType, {.Note = "Characters that do not fit are not accepted"});
+	type.Field("MaxLength", &InputField::MaxLength, {.Note = "How many characters fit in. 0: no limit", .Min = 0});
+	type.Field("IsMultiline", &InputField::IsMultiline,
+		{.Note = "Long lines are wrapped, and Enter begins a new one. Ctrl+Enter submits"});
+	type.Field("IsReadOnly", &InputField::IsReadOnly, {.Note = "The text can be selected and copied, but not changed"});
+	type.Field("IsEnabled", &InputField::IsEnabled);
+	type.Field("SelectedFirst", &InputField::SelectedFirst,
+		{.Note = "In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad"});
+	type.Field("Padding", &InputField::Padding,
+		{.Note = "The space between the edges of the Box and the text: left and right, top and bottom", .Min = 0});
+	type.Field("PlaceholderColor", &InputField::PlaceholderColor, s_Color);
+	type.Field("CaretColor", &InputField::CaretColor, s_Color);
+	type.Field(
+		"SelectionColor", &InputField::SelectionColor, {.Note = "Behind selected text", .Min = 0, .IsColor = true});
+	type.Field("HighlightedColor", &InputField::HighlightedColor,
+		TintWhile("While the mouse is over it. Values above 1 make it brighter"));
+	type.Field("DisabledColor", &InputField::DisabledColor, TintWhile("While it is not enabled"));
+	type.Field("FocusedBorderColor", &InputField::FocusedBorderColor,
+		{.Note = "The color of the Border of its Image while the player types in it", .Min = 0, .IsColor = true});
 }
 
 } // namespace Engine

@@ -278,6 +278,31 @@ TEST_CASE_FIXTURE(PlayInputFixture, "Keys that are pressed in the window of a ga
 	ExpectEnd();
 }
 
+TEST_CASE_FIXTURE(PlayInputFixture, "AltGr is for letters while somebody types into a field of the game")
+{
+	const std::string field = Make("Interface.Create", R"({"Kind": "InputField", "Name": "Name"})");
+	Play();
+	const auto altGr = [&](bool isDown)
+	{
+		const LPARAM place = static_cast<LPARAM>(MapVirtualKeyW(VK_MENU, MAPVK_VK_TO_VSC) | KF_EXTENDED) << 16;
+		PostMessageW(Native(), isDown ? WM_KEYDOWN : WM_KEYUP, VK_MENU, isDown ? place | 1 : place | 0xC0000001);
+	};
+	const uvec2 before = Screen().PixelSize();
+	Run("Play.Type", With(R"({"Text": "a", "Entity": $1})", {field}));
+	altGr(true);
+	Press('P');
+	REQUIRE(Editor->Game());
+	Press(VK_RETURN);
+	CHECK_EQ(Screen().PixelSize(), before);
+	CHECK_EQ(Editor->Game()->Interface().Focused(), Entity::None); // It was submitted.
+	Press('P');                                                    // Alt was pressed before that.
+	REQUIRE(Editor->Game());
+	altGr(false);
+	altGr(true);
+	Press('P');
+	ExpectEnd();
+}
+
 TEST_CASE_FIXTURE(PlayInputFixture, "Esc in the window of a game is for the game's own menu first")
 {
 	const std::string menu = Make("Interface.Create", R"({"Kind": "Canvas", "Name": "Pause"})");
@@ -311,13 +336,22 @@ TEST_CASE_FIXTURE(PlayInputFixture, "The mouse reaches the interface of a game, 
 	REQUIRE_FALSE(isShown(options));
 	const vec2 at = vec2(1650, 950) * size.x / 1920.0f; // The Canvas is 1920 units wide, as the window is all of it.
 	const LPARAM place = MAKELPARAM(int(at.x), int(at.y));
-	PostMessageW(Native(), WM_MOUSEMOVE, 0, place);
-	PostMessageW(Native(), WM_LBUTTONDOWN, MK_LBUTTON, place);
-	Rounds(1);
-	Editor->Advance(0.1);
-	PostMessageW(Native(), WM_LBUTTONUP, 0, place);
-	Rounds(1);
-	Editor->Advance(0.1);
+	const auto click = [&]
+	{
+		PostMessageW(Native(), WM_MOUSEMOVE, 0, place);
+		PostMessageW(Native(), WM_LBUTTONDOWN, MK_LBUTTON, place);
+		Rounds(1);
+		Editor->Advance(0.1);
+		PostMessageW(Native(), WM_LBUTTONUP, 0, place);
+		Rounds(1);
+		Editor->Advance(0.1);
+	};
+	Editor->Game()->Interface().HidePointer(
+		true); // As while the game's window holds it: the editor's own does not know.
+	click();
+	CHECK_FALSE(isShown(options));
+	Editor->Game()->Interface().HidePointer(false);
+	click();
 	CHECK(isShown(options));
 	CHECK_FALSE(isShown(menu));
 }

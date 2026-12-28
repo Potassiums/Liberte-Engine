@@ -461,7 +461,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
 - **Of 2D**: normal maps on sprites and shadows from them are limits, not plans, as are isometric and hexagonal grids.
-- **Of a game's interface**: scrolling lists, text fields, ready-made sliders, words in another color within a text,
+- **Of a game's interface**: scrolling lists, emojis, ready-made sliders, words in another color within a text,
   right-to-left writing (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lights, emitters that follow others, the user's own modules (`PARTICLES.md`).
   The brief asks for none of them.

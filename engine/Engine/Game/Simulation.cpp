@@ -55,14 +55,17 @@ bool Simulation::HoldsPointer() const
 {
 	const auto turns = [](const InputBinding& binding)
 	{ return binding.Control == InputControl::MouseX || binding.Control == InputControl::MouseY; };
-	return !m_Interface.IsMenuOpen() && std::ranges::any_of(m_Input.Map().Actions, [&](const InputAction& action)
-											{ return std::ranges::any_of(action.Bindings, turns); });
+	return !m_Interface.IsMenuOpen() && m_Interface.Focused() == Entity::None && m_Interface.Held() == Entity::None &&
+		   std::ranges::any_of(m_Input.Map().Actions,
+			   [&](const InputAction& action) { return std::ranges::any_of(action.Bindings, turns); });
 }
 
 void Simulation::Push(const InputEvent& input)
 {
 	InputEvent event = input;
-	if (!m_Input.Capture(event) && !m_Interface.Push(event))
+	if (event.IsTyped()) // The game hears of the key by itself.
+		m_Interface.Push(event);
+	else if (!m_Input.Capture(event) && !m_Interface.Push(event))
 		m_Input.Deliver(event);
 }
 

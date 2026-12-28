@@ -16,6 +16,8 @@ std::string RepairUtf8(std::string_view text); // With a U+FFFD for each byte th
 // Repaired, cut where a character ends, and without what would break a line. For what a stranger wrote.
 std::string CleanLine(std::string_view text, size_t mostBytes);
 void AppendUtf8(std::string& out, uint32_t codePoint);
+// The one at that byte, and on past it. What is no UTF-8 gives U+FFFD. There has to be one.
+char32_t NextCharacter(std::string_view text, size_t& at);
 
 // A decimal number, all of the text, whatever the system's language is. Empty when it is none or cannot be held.
 std::optional<double> ParseReal(std::string_view text);

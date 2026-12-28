@@ -130,6 +130,7 @@ void ScriptGame::RunAfter()
 		SendTouches();
 		SendEvents();
 	}
+	SendTyped();
 	SendClicks();
 	RunTimers();
 	lua_State* L = m_State->Lua();
@@ -298,32 +299,51 @@ void ScriptGame::SendEvents()
 	}
 }
 
-// To the button itself and then to all above it, so that one script at the top can do what a whole menu does.
+// To the entity itself and then to all above it, so that one script at the top can do what a whole menu does.
+template <class Push>
+void ScriptGame::SendUp(Entity from, ScriptCallback callback, Push&& push)
+{
+	std::vector<Entity> above;
+	for (Entity at = from; at != Entity::None && Content().IsAlive(at); at = Content().ParentOf(at))
+		above.push_back(at);
+	for (const Entity at : above)
+	{
+		const auto found = m_ByEntity.find(at);
+		if (found == m_ByEntity.end() || !Content().IsAlive(at) || !Content().IsAlive(from))
+			continue;
+		const std::vector<Instance*> all = found->second;
+		for (Instance* instance : all)
+			CallBack(*instance, callback, push);
+	}
+}
+
 void ScriptGame::SendClicks()
 {
 	const std::span<const Entity> clicked = m_Parts.Interface.Clicks();
 	const std::vector<Entity> clicks(clicked.begin(), clicked.end());
 	for (const Entity button : clicks)
-	{
-		std::vector<Entity> above;
-		for (Entity at = button; at != Entity::None && Content().IsAlive(at); at = Content().ParentOf(at))
-			above.push_back(at);
-		for (const Entity at : above)
-		{
-			const auto found = m_ByEntity.find(at);
-			if (found == m_ByEntity.end() || !Content().IsAlive(at) || !Content().IsAlive(button))
-				continue;
-			const std::vector<Instance*> all = found->second;
-			for (Instance* instance : all)
-				CallBack(*instance, ScriptCallback::OnClick,
-					[&]
-					{
-						const EntityId id = Content().IdOf(button);
-						PushValue(m_State->Current(), TypeOf<EntityId>(), &id);
-						return 1;
-					});
-		}
-	}
+		SendUp(button, ScriptCallback::OnClick,
+			[&]
+			{
+				const EntityId id = Content().IdOf(button);
+				PushValue(m_State->Current(), TypeOf<EntityId>(), &id);
+				return 1;
+			});
+}
+
+void ScriptGame::SendTyped()
+{
+	const std::span<const InterfacePlay::FieldNews> news = m_Parts.Interface.News();
+	const std::vector<InterfacePlay::FieldNews> all(news.begin(), news.end());
+	for (const InterfacePlay::FieldNews& one : all)
+		SendUp(one.Field, one.IsSubmitted ? ScriptCallback::OnSubmit : ScriptCallback::OnTextChanged,
+			[&]
+			{
+				const EntityId id = Content().IdOf(one.Field);
+				PushValue(m_State->Current(), TypeOf<EntityId>(), &id);
+				PushValue(m_State->Current(), TypeOf<std::string>(), &one.Text);
+				return 2;
+			});
 }
 
 template <class Push>

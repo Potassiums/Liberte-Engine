@@ -650,7 +650,9 @@ void Shell::UpdateActions()
 			shared.HasGameInput = false;
 			shared.Edited.Game()->ReleaseInput();
 		}
-		else if (ImGui::IsKeyChordPressed(ImGuiMod_Alt | ImGuiKey_P))
+		// The right one is AltGr on many keyboards, which writes letters.
+		else if (ImGui::IsKeyChordPressed(ImGuiMod_Alt | ImGuiKey_P) &&
+				 !(ImGui::IsKeyDown(ImGuiKey_RightAlt) && shared.Edited.Game()->Interface().Focused() != Entity::None))
 			shared.Run("Play.Stop");
 		return;
 	}

@@ -93,6 +93,30 @@ void AppendUtf8(std::string& out, uint32_t codePoint)
 	}
 }
 
+char32_t NextCharacter(std::string_view text, size_t& at)
+{
+	const auto byte = [&](size_t i) { return i < text.size() ? static_cast<uint8_t>(text[i]) : uint8_t(0); };
+	const uint8_t first = byte(at);
+	const size_t more = first < 0x80 ? 0 : (first >> 5) == 6 ? 1 : (first >> 4) == 14 ? 2 : (first >> 3) == 30 ? 3 : 4;
+	if (more == 4)
+	{
+		at++;
+		return 0xfffd;
+	}
+	char32_t character = more == 0 ? first : first & (0x3f >> more);
+	for (size_t i = 1; i <= more; i++)
+	{
+		if ((byte(at + i) >> 6) != 2)
+		{
+			at += i;
+			return 0xfffd;
+		}
+		character = character << 6 | (byte(at + i) & 0x3f);
+	}
+	at += more + 1;
+	return character;
+}
+
 std::optional<double> ParseReal(std::string_view text)
 {
 	double value = 0;

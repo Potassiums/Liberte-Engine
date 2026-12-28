@@ -105,7 +105,9 @@ void InterfacePainter::Gather(std::span<const InterfaceLayout> layouts, RenderAs
 				AddClip(layout, i);
 			if (box.Fill)
 				AddPicture(box, OnWholePixels(box.Place, box.Size), assets);
-			if (box.Text)
+			if (box.Field)
+				AddField(box, assets);
+			else if (box.Text)
 				AddLabel(box);
 		}
 		addGrounds(layout.Boxes.size() + 1); // Those with nothing on them.
@@ -116,9 +118,14 @@ void InterfacePainter::Gather(std::span<const InterfaceLayout> layouts, RenderAs
 	}
 }
 
+int InterfacePainter::ClipFor(const BoxPlace& box) const
+{
+	return m_FieldClip >= 0 ? m_FieldClip : box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
+}
+
 const InterfacePainter::Area& InterfacePainter::SeenOf(const BoxPlace& box) const
 {
-	const int clip = box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
+	const int clip = ClipFor(box);
 	return clip >= 0 ? m_Areas[static_cast<size_t>(clip)] : m_Runs.back().Cut;
 }
 
@@ -144,6 +151,11 @@ void InterfacePainter::AddClip(const InterfaceLayout& layout, size_t number)
 		place.At = place(vec2(border));
 		size -= border * 2;
 	}
+	m_ClipOf[number] = MakeClip(place, size, radius, box);
+}
+
+int InterfacePainter::MakeClip(FlatPlace place, vec2 size, float radius, const BoxPlace& box)
+{
 	Area area{vec2(std::numeric_limits<float>::max()), vec2(-std::numeric_limits<float>::max())};
 	for (const vec2 corner : {vec2(0), vec2(size.x, 0), vec2(0, size.y), size})
 	{
@@ -152,10 +164,9 @@ void InterfacePainter::AddClip(const InterfaceLayout& layout, size_t number)
 	}
 	const Area& around = SeenOf(box);
 	area = {glm::max(area.Low - 1.0f, around.Low), glm::min(area.High + 1.0f, around.High)};
-	m_ClipOf[number] = static_cast<int>(m_Clips.size());
-	const int next = box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
-	m_Clips.push_back({place.At, place.X, place.Y, size, radius, next, {}});
+	m_Clips.push_back({place.At, place.X, place.Y, size, radius, ClipFor(box), {}});
 	m_Areas.push_back(area);
+	return static_cast<int>(m_Clips.size()) - 1;
 }
 
 void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, RenderAssets& assets)
@@ -180,7 +191,7 @@ void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, R
 	item.Radius = std::max(picture.Radius, 0.0f);
 	item.Part = picture.FillAmount;
 	item.Flags = static_cast<uint32_t>(picture.FillOrigin) << Shaders::ItemPartShift;
-	item.Clip = box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
+	item.Clip = ClipFor(box);
 
 	if (picture.Shadow > 0 && picture.ShadowColor.a > 0)
 	{
@@ -220,7 +231,10 @@ void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, R
 		if (border.BorderOut > 0 &&
 			IsPlainPlace(place)) // Of one that is an odd number of pixels wide more lies inside.
 			border.BorderOut = std::floor(border.BorderOut * unit) / unit;
-		border.BorderColor = PackForScreen(picture.BorderColor * box.Tint);
+		const vec4 color =
+			box.Field ? glm::mix(picture.BorderColor, box.Field->Component->FocusedBorderColor, box.Field->Focus)
+					  : picture.BorderColor;
+		border.BorderColor = PackForScreen(color * box.Tint);
 	}
 	if (!hasInner) // The border and what is within it are drawn in one go, so that nothing shows between them.
 	{
@@ -262,6 +276,39 @@ void InterfacePainter::FillArea(
 	item.SecondColor = PackForScreen(picture.SecondColor * box.Tint);
 }
 
+void InterfacePainter::AddField(const BoxPlace& box, RenderAssets& assets)
+{
+	const FieldPlace& field = *box.Field;
+	const auto placeOf = [&](const FieldPlace::Part& part)
+	{ return FlatPlace{box.Place.X, box.Place.Y, box.Place(part.Low)}; };
+	if (field.Seen.Size.x <= 0 || field.Seen.Size.y <= 0)
+		return;
+	m_FieldClip = MakeClip(OnWholePixels(placeOf(field.Seen), field.Seen.Size), field.Seen.Size, 0, box);
+	const auto fill = [&](const FieldPlace::Part& part, const FlatPlace& place, const vec4& color)
+	{
+		const Picture plain{.Color = color};
+		AddPicture({.Size = part.Size, .Tint = box.Tint, .Clip = box.Clip, .Fill = &plain}, place, assets);
+	};
+	for (const FieldPlace::Part& part : field.Selected)
+		fill(part, OnWholePixels(placeOf(part), part.Size), field.Component->SelectionColor);
+	if (field.IsPlaceholder)
+		AddLetters(box, vec2(0), 0, field.Component->PlaceholderColor);
+	else
+		AddLabel(box);
+	if (field.Caret && field.ShowsCaret)
+	{
+		FlatPlace place = placeOf(*field.Caret);
+		if (IsPlainPlace(place)) // As wide everywhere as anywhere else, so that it does not change while one types.
+		{
+			const vec2 size = field.Caret->Size;
+			const vec2 pixels = glm::max(glm::floor(size * LengthsOf(place) + 0.5f), vec2(1));
+			place = {vec2(pixels.x / size.x, 0), vec2(0, pixels.y / size.y), glm::floor(place.At + 0.5f)};
+		}
+		fill(*field.Caret, place, field.Component->CaretColor);
+	}
+	m_FieldClip = -1;
+}
+
 void InterfacePainter::AddLabel(const BoxPlace& box)
 {
 	const Label& label = *box.Writing;
@@ -298,11 +345,9 @@ void InterfacePainter::AddLetters(const BoxPlace& box, vec2 offset, float outlin
 	item.Y = isExact ? vec2(0, 1) : place.Y * shrink;
 	item.Color = PackForScreen(color * box.Tint);
 	item.Part = 1;
-	item.Clip = box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
+	item.Clip = ClipFor(box);
 
 	const Area& seen = SeenOf(box);
-	const float across = static_cast<float>(label.Align) * 0.5f, down = static_cast<float>(label.Place) * 0.5f;
-	const float top = (box.Size.y - text.Size.y) * down;
 	const float reach = (label.Size * 2 + outline) * scale; // No letter is farther from where it begins.
 	vec2 moved(0);
 	if (isExact)
@@ -311,7 +356,7 @@ void InterfacePainter::AddLetters(const BoxPlace& box, vec2 offset, float outlin
 				moved[i] = std::copysign(std::max(std::floor(std::abs(offset[i]) * scale + 0.5f), 1.0f), offset[i]);
 	for (const TextLine& line : text.Lines)
 	{
-		const vec2 begin((box.Size.x - line.Width) * across, top + line.Baseline);
+		const vec2 begin = box.BeginOf(text, line);
 		if (place.IsUpright() &&
 			!seen.Touches({vec2(seen.Low.x, place(begin).y - reach), vec2(seen.High.x, place(begin).y + reach)}))
 			continue;

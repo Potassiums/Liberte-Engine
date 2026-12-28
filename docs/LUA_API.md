@@ -23,6 +23,8 @@ What a script receives as self. The script file returns a table whose functions 
 | `self:OnJointBreak(how: JointBreak)` | Called when the Joint of its entity breaks because the force was too great. |
 | `self:OnEvent(event: AnimationEvent)` | Called by an event in an animation clip, for example when a foot touches the ground. The event comes from the Animator or SpriteAnimator of its entity, or from one below it. |
 | `self:OnClick(button: Entity)` | Called when a Button is clicked, on its entity or anywhere below it: a script on the top entity of a menu receives the clicks of all its buttons, and button.Name is the name of the button. |
+| `self:OnTextChanged(field: Entity, text: string)` | Called when the player has changed the text of an InputField, on its entity or anywhere below it. It is not called when a script changes the text. |
+| `self:OnSubmit(field: Entity, text: string)` | Called when the player presses Enter in an InputField, on its entity or anywhere below it: Ctrl+Enter if it IsMultiline. Never for one that IsReadOnly. Typing ends then; call field.InputField:Focus() to continue, for example in a chat. |
 | `self:OnSessionStart()` | Called when this player has joined a session, as host or as client. OnPeerJoined follows for the players who were already there. |
 | `self:OnSessionEnd(reason: string, text: string)` | Called when the session has ended, or could not be joined. reason: "Left" (by this player), "HostLeft", "Removed", "Full", "OtherGame", "OtherVersion", "OtherContent", "Unreachable", "Lost" or "Broken". text is a longer explanation for the player, or empty. |
 | `self:OnPeerJoined(peer: integer)` | Called when another player has joined the session. |
@@ -258,7 +260,7 @@ The graphics settings of the game. They start with those of the project, and are
 
 ## Interface
 
-The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a Text or a Button, which are changed like any others: self.Entity.Text.Text = "3".
+The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a Text, a Button or an InputField, which are changed like any others: self.Entity.Text.Text = "3".
 
 | | |
 |---|---|
@@ -267,9 +269,9 @@ The interface that the player sees on the screen. It consists of entities with a
 | `Interface.FromPixels(pixels: Vec2, entity: Entity): Vec2` | Converts a position on the screen to a position in a Canvas or a Box, in its units from its top left corner: Interface.FromPixels(Input.Pointer(), self.Entity), for example for dragging or a slider. |
 | `Interface.FromWorld(place: Vec3, entity: Entity): Vec2?` | Converts a position in the world in the same way, or returns nil if it is behind the camera: for example for a name above a character's head. Use it as the Position of a Box with the Anchor TopLeft. |
 | `Interface.At(pixels: Vec2): Entity?` | Returns the topmost visible Box at a position on the screen, or nil: for example the Box that an item was dropped on. |
-| `Interface.IsPointerOver(): boolean` | Whether the mouse is over a button or a Box that BlocksPointer, or a menu is shown: clicks then do not reach the game. |
-| `Interface.Chosen(): Entity?` | The entity with the button that the mouse is over or that is selected with the keyboard, or nil. |
-| `Interface.Choose(button?: Entity): boolean` | Selects a button, as the keyboard does; nil: none. Returns false if it cannot be selected because it is not visible or not enabled. |
+| `Interface.IsPointerOver(): boolean` | Whether the mouse is over a button, an input field or a Box that BlocksPointer, or a menu is shown: clicks then do not reach the game. |
+| `Interface.Chosen(): Entity?` | The entity with the button or the input field that the mouse is over or that is selected with the keyboard, or nil. |
+| `Interface.Choose(button?: Entity): boolean` | Selects a button or an input field, as the keyboard does; nil: none. Returns false if it cannot be selected because it is not visible or not enabled. |
 
 ## Network
 
@@ -802,6 +804,37 @@ Fills its Box: with a texture or one of its frames, or without a texture with a 
 | `FillAmount` | number, 0 to 1 | The visible part of it, from 0 to 1, while its shape stays the same: for health and loading bars |
 | `FillOrigin` | "FromLeft", "FromRight", "FromTop", "FromBottom" or "Around" | The side where the visible part starts |
 
+### InputField
+
+Lets the player type into its Box. What is typed is the Text of the same entity, which it needs: that also gives the font and the alignment. Its background is the entity's Image. Scripts on it and on the entities above it receive OnTextChanged, and OnSubmit when Enter is pressed.
+
+| Field | Type | |
+|---|---|---|
+| `Placeholder` | string | Shown while nothing has been entered |
+| `ContentType` | "Text", "Integer", "Decimal", "Alphanumeric" or "Password" | Characters that do not fit are not accepted |
+| `MaxLength` | integer, at least 0 | How many characters fit in. 0: no limit |
+| `IsMultiline` | boolean | Long lines are wrapped, and Enter begins a new one. Ctrl+Enter submits |
+| `IsReadOnly` | boolean | The text can be selected and copied, but not changed |
+| `IsEnabled` | boolean |  |
+| `SelectedFirst` | boolean | In a Canvas that IsMenu: it is selected when the menu is opened with the keyboard or a gamepad |
+| `Padding` | Vec2, at least 0 | The space between the edges of the Box and the text: left and right, top and bottom |
+| `PlaceholderColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `CaretColor` | Vec4, at least 0 | Linear, with the opacity last |
+| `SelectionColor` | Vec4, at least 0 | Behind selected text |
+| `HighlightedColor` | Vec4, at least 0 | While the mouse is over it. Values above 1 make it brighter |
+| `DisabledColor` | Vec4, at least 0 | While it is not enabled |
+| `FocusedBorderColor` | Vec4, at least 0 | The color of the Border of its Image while the player types in it |
+
+While the game is running:
+
+| | |
+|---|---|
+| `inputField:Focus(): boolean` | Lets the player type into it from now on, with all of its text selected. What was typed is in its Text: field.Text.Text. While somebody types, the keyboard does not reach the game. Returns false if it is not visible or not enabled. |
+| `inputField:Unfocus()` | Ends the typing, if the player types into this one. The text stays as it is. |
+| `inputField:IsFocused(): boolean` | Whether the player types into it. |
+| `inputField:WasChanged(): boolean` | Whether the player has changed its text since the last step. |
+| `inputField:WasSubmitted(): boolean` | Whether the player has pressed Enter in it since the last step: Ctrl+Enter if it IsMultiline. |
+
 ### Joint
 
 Connects the RigidBody on this entity, or on its nearest parent, to another body or to the world. For several joints on one body, add them to entities below it. The positions of the two at the start of the game count as 0, so place them as they belong together. In a flat scene it works in the XY plane.
@@ -1117,7 +1150,7 @@ Writes a text into its Box, over its Image if it has one.
 | `Color` | Vec4, at least 0 | Linear, with the opacity last |
 | `Align` | "Left", "Middle" or "Right" | The horizontal alignment of its lines |
 | `Place` | "Top", "Middle" or "Bottom" | The vertical alignment in its Box if there is more space than it needs |
-| `Wraps` | boolean | Whether a line that is longer than its Box is wrapped |
+| `Wraps` | boolean | Whether a line that is longer than its Box is wrapped. An InputField wraps if it IsMultiline instead |
 | `LineHeight` | number, 0.5 to 5 | The distance from one line to the next, relative to the font size |
 | `Spacing` | number | The space between letters, in hundredths of the font size. Negative: closer together |
 | `HasEvenDigits` | boolean | All digits have the same width: for changing numbers, so that nothing jumps |

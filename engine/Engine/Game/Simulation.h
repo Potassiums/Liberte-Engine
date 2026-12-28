@@ -80,7 +80,8 @@ public:
 	const ScriptWorld& Scripts() const { return m_Scripts; }
 	ScriptWorld& Scripts() { return m_Scripts; }
 	bool WantsToQuit() const { return m_Scripts.WantsToQuit(); }
-	// How far the mouse moves counts now, as in a game in which it turns the view, and there is no menu to point at.
+	// How far the mouse moves counts now, as in a game in which it turns the view, there is no menu to point at, nobody
+	// types, and no button is held down.
 	// Whoever shows the game then keeps the pointer from coming to the edge of the screen, and out of sight.
 	bool HoldsPointer() const;
 	// Esc would close a menu of the game or open one, or it is what a player chooses as a new key just now. Whoever

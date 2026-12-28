@@ -279,7 +279,9 @@ std::optional<ImVec2> InterfacePanel::LinkHandle() const
 		(m_Act != Act::None && m_Act != Act::Press) || (m_Sheets.size() < 2 && WhyNoCanvas()))
 		return {};
 	const EntityId id = IdOf(m_View.Active);
-	if (CanvasAround(Scene(), Scene().Find(id)) == Entity::None || SheetOf(id) == m_Sheets.size())
+	const Entity entity = Scene().Find(id);
+	if (CanvasAround(Scene(), entity) == Entity::None || SheetOf(id) == m_Sheets.size() ||
+		ClickedAt(Scene(), entity) == Entity::None)
 		return {};
 	const ImVec4 rect = BoundsOnScreen(id);
 	const ImVec2 low = m_Paper.Low, high(m_Paper.High.x, m_Paper.High.y - CoveredBelow());

@@ -89,6 +89,9 @@ TEST_CASE("Keys and mouse of a window become events")
 	key(WM_KEYDOWN, VK_F5);
 	key(WM_KEYUP, 'W');
 	key(WM_KEYUP, VK_F5);
+	PostMessageW(native, WM_CHAR, 0xE9, 1);
+	PostMessageW(native, WM_CHAR, 0xD83D, 1); // Half of an emoji, and its other half.
+	PostMessageW(native, WM_CHAR, 0xDE00, 1);
 	PostMessageW(native, WM_MOUSEMOVE, 0, MAKELPARAM(100, 50));
 	PostMessageW(native, WM_MOUSEMOVE, 0, MAKELPARAM(110, 45));
 	PostMessageW(native, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(110, 45));
@@ -98,11 +101,14 @@ TEST_CASE("Keys and mouse of a window become events")
 	const std::vector<InputEvent> events = (*window)->TakeEvents();
 
 	std::vector<std::pair<InputControl, float>> buttons;
+	std::u32string typed, printed;
 	vec2 moved(0.0f), pointer(0.0f);
 	float wheel = 0;
 	for (const InputEvent& event : events)
 	{
-		if (event.Control == InputControl::Count)
+		if (event.IsTyped())
+			typed += event.Character;
+		else if (event.Control == InputControl::Count)
 			pointer = event.Pointer;
 		else if (event.Control == InputControl::MouseX)
 			moved.x = event.Value; // Of the last movement.
@@ -111,11 +117,17 @@ TEST_CASE("Keys and mouse of a window become events")
 		else if (event.Control == InputControl::WheelY)
 			wheel += event.Value;
 		else
+		{
 			buttons.emplace_back(event.Control, event.Value);
+			printed += event.Character ? event.Character : U'-';
+		}
 	}
 	using Buttons = std::vector<std::pair<InputControl, float>>;
 	CHECK(buttons == Buttons{{InputControl::W, 1.0f}, {InputControl::F5, 1.0f}, {InputControl::W, 0.0f},
 						 {InputControl::F5, 0.0f}, {InputControl::MouseRight, 1.0f}, {InputControl::MouseRight, 0.0f}});
+	CHECK_NE(typed.find(U"\u00e9\U0001F600"), std::u32string::npos); // Beside what the keys above write.
+	CHECK_NE(printed[0], U'-'); // Which letter depends on the keyboard of this computer.
+	CHECK_EQ(printed[1], U'-');
 	CHECK_EQ(pointer, vec2(110, 45));
 	CHECK_EQ(moved, vec2(10, 5)); // Up is positive.
 	CHECK_EQ(wheel, 1);
@@ -125,7 +137,8 @@ TEST_CASE("Keys and mouse of a window become events")
 	key(WM_KEYDOWN, 'A');
 	Window::PollEvents();
 	SendMessageW(native, WM_KILLFOCUS, 0, 0);
-	const std::vector<InputEvent> after = (*window)->TakeEvents();
+	std::vector<InputEvent> after = (*window)->TakeEvents();
+	std::erase_if(after, [](const InputEvent& event) { return event.IsTyped(); });
 	REQUIRE_EQ(after.size(), 2);
 	CHECK_EQ(after[1].Control, InputControl::A);
 	CHECK_EQ(after[1].Value, 0);

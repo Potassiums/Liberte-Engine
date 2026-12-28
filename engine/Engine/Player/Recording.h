@@ -17,7 +17,8 @@ struct RecordedInput
 	float Value = 0;
 	int Device = 0;
 	vec2 Pointer{0.0f}; // Without a control: where the pointer goes to.
-	EntityId Click;     // In place of all that: the button that is clicked.
+	EntityId Click;     // In place of all that: the button or field that is clicked,
+	std::string Text;   // or what is typed into the field that has the focus.
 };
 void Describe(StructBuilder<RecordedInput>& type);
 

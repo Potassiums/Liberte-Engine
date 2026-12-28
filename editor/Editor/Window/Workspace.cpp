@@ -380,6 +380,7 @@ constexpr Telling s_Tellings[] = {
 	{"MeshRenderer", Icon::Mesh, "Mesh"},
 	{"Canvas", Icon::Screen, "Canvas"},
 	{"CanvasFolder", Icon::Folder, "Folder"},
+	{"InputField", Icon::InputField, "Input Field"},
 	{"Button", Icon::PushButton, "Button"},
 	{"Text", Icon::Letters, "Text"},
 	{"Stack", Icon::Column, "Stack"},

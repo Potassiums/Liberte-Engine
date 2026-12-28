@@ -56,7 +56,17 @@ const InterfaceLayout& InterfacePlay::Layout() const
 
 InterfaceLayout InterfacePlay::LayOutFor(vec2 pixels) const
 {
-	return LayOut(m_World, m_Texts, pixels, {.Looks = &m_Looks});
+	constexpr double BlinkSeconds = 1.06;
+	FieldEdit edit;
+	if (const std::string* const text = TypedText())
+	{
+		const InputField& field = *m_World.TryGet<InputField>(m_Typing.Field);
+		TextCaret caret = m_Typing.Caret;
+		KeepWithin(caret, *text);
+		edit = {m_Typing.Field, ToShown(field, *text, caret.At), ToShown(field, *text, caret.Anchor),
+			m_Typing.IsAtLineEnd, m_Typing.Scroll, std::fmod(m_Typing.Rested, BlinkSeconds) < BlinkSeconds / 2};
+	}
+	return LayOut(m_World, m_Texts, pixels, {.Looks = &m_Looks, .Edit = edit.Field == Entity::None ? nullptr : &edit});
 }
 
 // --- what can be pressed ---
@@ -70,17 +80,19 @@ int InterfacePlay::MenuNow() const
 	return -1;
 }
 
-bool InterfacePlay::CanPress(const BoxPlace& box) const
+bool InterfacePlay::CanUse(const BoxPlace& box) const
 {
-	return box.IsShown && box.Pressable && box.Pressable->IsEnabled && static_cast<int>(box.Canvas) >= MenuNow();
+	const bool isEnabled = box.Field ? box.Field->Component->IsEnabled : box.Pressable && box.Pressable->IsEnabled;
+	return box.IsShown && isEnabled && static_cast<int>(box.Canvas) >= MenuNow();
 }
 
 const BoxPlace* InterfacePlay::First(uint32_t canvas) const
 {
+	const auto isFirst = [](const BoxPlace& box)
+	{ return box.Field ? box.Field->Component->SelectedFirst : box.Pressable->SelectedFirst; };
 	const BoxPlace* first = nullptr;
 	for (const BoxPlace& box : Layout().Boxes)
-		if (box.Canvas == canvas && CanPress(box) &&
-			(!first || (box.Pressable->SelectedFirst && !first->Pressable->SelectedFirst)))
+		if (box.Canvas == canvas && CanUse(box) && (!first || (isFirst(box) && !isFirst(*first))))
 			first = &box;
 	return first;
 }
@@ -91,9 +103,12 @@ bool InterfacePlay::Choose(Entity button)
 	{
 		m_IsOld = true; // A script may have shown it just now.
 		const BoxPlace* box = Layout().Find(button);
-		if (!box || !CanPress(*box))
+		if (!box || !CanUse(*box))
 			return false;
+		if (box->Field)
+			return Focus(button);
 	}
+	EndTyping(false);
 	m_Chosen = button;
 	m_UsesKeys = button != Entity::None;
 	return true;
@@ -104,20 +119,29 @@ Result<void> InterfacePlay::Click(Entity button)
 	const auto name = [&] { return std::format("'{}'", m_World.NameOf(button)); };
 	if (!m_World.IsAlive(button))
 		return Error{"the entity no longer exists"};
-	if (!m_World.Has<Button>(button))
-		return Error{name() + " has no Button"};
+	const bool isField = m_World.Has<InputField>(button);
+	if (!isField && !m_World.Has<Button>(button))
+		return Error{name() + " has neither a Button nor an InputField"};
+	if (isField && !m_World.Has<Label>(button))
+		return Error{name() + " has an InputField, but no Text that could be typed into"};
 	m_IsOld = true; // Something may have been changed since the last step.
 	const BoxPlace* box = Layout().Find(button);
 	if (!box)
 		return Error{name() + " is not visible: it has no Box, or its Canvas is not shown"};
 	if (!box->IsShown)
 		return Error{name() + " is not visible: its Box, or one of its parents, is not shown"};
-	if (!box->Pressable->IsEnabled)
+	if (!(isField ? box->Field->Component->IsEnabled : box->Pressable->IsEnabled))
 		return Error{name() + " is not enabled"};
 	if (const int menu = MenuNow(); static_cast<int>(box->Canvas) < menu)
 		return Error{std::format("{} cannot be clicked while the menu '{}' is shown", name(),
 			m_World.NameOf(Layout().Canvases[static_cast<size_t>(menu)].Source))};
-	m_Clicked.push_back(button);
+	if (isField)
+		Focus(button);
+	else
+	{
+		EndTyping(false);
+		m_Clicked.push_back(button);
+	}
 	return {};
 }
 
@@ -300,10 +324,15 @@ bool InterfacePlay::IsOnMenu(Entity entity) const
 void InterfacePlay::FindPointer(vec2 pointer)
 {
 	const int menu = MenuNow();
-	const BoxPlace* over = Layout().At(pointer, [&](const BoxPlace& box)
-		{ return static_cast<int>(box.Canvas) >= menu && (box.Pressable || box.Component->BlocksPointer); });
+	const auto counts = [&](const BoxPlace& box)
+	{ return static_cast<int>(box.Canvas) >= menu && (box.Pressable || box.Field || box.Component->BlocksPointer); };
+	const BoxPlace* over = m_IsPointerHidden ? nullptr : Layout().At(pointer, counts);
+	m_Under = over ? over->Source : Entity::None;
 	m_IsPointerOver = over || menu >= 0;
-	const Entity button = over && CanPress(*over) ? over->Source : Entity::None;
+	Entity button = over && CanUse(*over) ? over->Source : Entity::None;
+	m_IsOverText = m_Typing.IsMarking || (button != Entity::None && over->Field);
+	if (m_Typing.IsMarking) // Until the mouse is let go, wherever it is.
+		button = m_Typing.Field;
 	// In a menu keys have the last word until the mouse is moved.
 	if (!m_UsesKeys || menu < 0)
 		m_Chosen = m_Held == Entity::None || m_Held == button ? button : Entity::None;
@@ -315,18 +344,31 @@ void InterfacePlay::ReleaseDevice(int device)
 		LetGo(false);
 	if (m_GoingDevice == device)
 		m_Going = Way::None;
+	if (device == KeyboardId)
+	{
+		m_IsShiftHeld = m_IsControlHeld = m_IsAltHeld = false;
+		m_LastKey = m_Typing.OldKey = m_Typing.Repeats = InputControl::Count;
+	}
+	if (device == MouseId)
+		m_Typing.IsMarking = false;
 	m_Sticks.erase(device);
 	std::erase_if(m_Taken, [device](const auto& key) { return key.first == device; });
 }
 
 bool InterfacePlay::Push(const InputEvent& event)
 {
+	if (event.IsTyped())
+	{
+		TypeCharacter(event.Character);
+		return true;
+	}
 	const bool isMouse = event.Control == InputControl::Count || IsMotion(event.Control) ||
 						 (event.Control >= InputControl::MouseLeft && event.Control <= InputControl::MouseForward);
 	const bool isEmpty = !m_World.HasAny<Box>() && !m_World.HasAny<Canvas>();
 	if (!isMouse)
 	{
-		m_UsesKeys |= std::abs(event.Value) > Tilted;
+		if (std::abs(event.Value) > Tilted)
+			m_UsesKeys = true;
 		return PushKey(event);
 	}
 	if (event.Control == InputControl::Count)
@@ -337,22 +379,31 @@ bool InterfacePlay::Push(const InputEvent& event)
 		m_Pointer = event.Pointer;
 		if (!isEmpty)
 			FindPointer(m_Pointer);
+		if (m_Typing.IsMarking)
+			MarkToPointer();
 		return false; // Where the mouse is may always be asked.
 	}
 	if (isEmpty && m_Taken.empty())
 		return false;
+	if (event.Control == InputControl::WheelY && m_Under == m_Typing.Field && TypedText())
+		m_Typing.Scroll.y -= event.Value * 3 * m_World.TryGet<Label>(m_Typing.Field)->Size;
 	if (IsMotion(event.Control))
-		return event.Control == InputControl::WheelX || event.Control == InputControl::WheelY ? m_IsPointerOver
-																							  : MenuNow() >= 0;
+		return event.Control == InputControl::WheelX || event.Control == InputControl::WheelY
+				   ? m_IsPointerOver
+				   : MenuNow() >= 0 || TypedText();
 	if (event.Value != 0)
 	{
 		m_UsesKeys = false;
 		if (m_HasPointer)
 			FindPointer(m_Pointer);
+		if (m_Chosen != m_Typing.Field)
+			EndTyping(false);
 		if (!m_IsPointerOver)
 			return false;
 		m_Taken.emplace_back(event.Device, event.Control);
-		if (event.Control == InputControl::MouseLeft && m_Chosen != Entity::None)
+		if (event.Control == InputControl::MouseLeft && FieldPlaceOf(m_Chosen))
+			ClickField(m_Chosen);
+		else if (event.Control == InputControl::MouseLeft && m_Chosen != Entity::None)
 		{
 			m_HeldBy = event.Control;
 			m_HeldDevice = event.Device;
@@ -360,6 +411,8 @@ bool InterfacePlay::Push(const InputEvent& event)
 		}
 		return true;
 	}
+	if (event.Control == InputControl::MouseLeft)
+		m_Typing.IsMarking = false;
 	if (event.Control == m_HeldBy && event.Device == m_HeldDevice)
 	{
 		FindPointer(m_Pointer);
@@ -371,9 +424,11 @@ bool InterfacePlay::Push(const InputEvent& event)
 
 void InterfacePlay::LetGo(bool isClick)
 {
-	if (isClick && m_Held != Entity::None)
-		m_Clicked.push_back(m_Held);
-	m_Held = Entity::None;
+	const Entity held = std::exchange(m_Held, Entity::None);
+	if (isClick && FieldPlaceOf(held))
+		Focus(held);
+	else if (isClick && held != Entity::None)
+		m_Clicked.push_back(held);
 	m_HeldBy = InputControl::Count;
 }
 
@@ -385,6 +440,17 @@ bool InterfacePlay::PushKey(const InputEvent& event)
 	const bool isDown = event.Value != 0;
 	if (control == InputControl::LeftShift || control == InputControl::RightShift)
 		m_IsShiftHeld = isDown;
+	if (control == InputControl::LeftControl || control == InputControl::RightControl)
+		m_IsControlHeld = isDown;
+	if (control == InputControl::LeftAlt || control == InputControl::RightAlt)
+		m_IsAltHeld = isDown;
+	const bool isKeyboard = control < InputControl::MouseLeft;
+	if (isKeyboard && (isDown || m_LastKey == control))
+		m_LastKey = isDown ? control : InputControl::Count;
+	if (isKeyboard && (isDown || m_Typing.OldKey == control)) // Letters come from the key that was pressed last.
+		m_Typing.OldKey = InputControl::Count;
+	if (isKeyboard && (isDown || m_Typing.Repeats == control)) // Only the last key goes on.
+		m_Typing.Repeats = InputControl::Count;
 	const bool isStick = control == InputControl::GamepadLeftX || control == InputControl::GamepadLeftY;
 	if (IsButton(control) && !isDown)
 	{
@@ -394,6 +460,13 @@ bool InterfacePlay::PushKey(const InputEvent& event)
 			LetGo(true);
 		return std::erase(m_Taken, std::pair{event.Device, control}) > 0;
 	}
+	if (m_Typing.Field != Entity::None && IsButton(control))
+		if (const std::optional<bool> isKept = TypeKey(event))
+		{
+			if (*isKept)
+				m_Taken.emplace_back(event.Device, control);
+			return *isKept;
+		}
 	const bool isEscape = control == InputControl::Escape, isStart = control == InputControl::GamepadStart;
 	const bool goesBack = (isEscape || control == InputControl::GamepadEast || (isStart && m_IsPaused)) && CanGoBack();
 	if (goesBack || ((isEscape || isStart) && CanPause()))
@@ -415,7 +488,7 @@ bool InterfacePlay::PushKey(const InputEvent& event)
 
 	const auto go = [&](Way way)
 	{
-		Go(way);
+		GoOn(way, isKeyboard);
 		m_Going = way;
 		m_GoingBy = control;
 		m_GoingDevice = event.Device;
@@ -478,17 +551,28 @@ bool InterfacePlay::PushKey(const InputEvent& event)
 	else if (m_Held == Entity::None)
 	{
 		const BoxPlace* chosen = m_Chosen == Entity::None ? nullptr : Layout().Find(m_Chosen);
-		if (chosen && CanPress(*chosen))
+		if (chosen && CanUse(*chosen))
 		{
 			m_HeldBy = control;
 			m_HeldDevice = event.Device;
 			m_Held = m_Chosen;
 		}
 		else
-			Go(Way::Next);
+			GoOn(Way::Next, isKeyboard);
 	}
 	m_Taken.emplace_back(event.Device, control);
 	return true;
+}
+
+void InterfacePlay::GoOn(Way way, bool isKeyboard)
+{
+	const Entity before = m_Chosen;
+	Go(way);
+	if (m_Chosen == before)
+		return;
+	EndTyping(false);
+	if (isKeyboard && FieldPlaceOf(m_Chosen)) // With a gamepad one would only pass through it.
+		Focus(m_Chosen);
 }
 
 // To the nearest one that way. What lies beside the way there counts double, so that a column is gone through before
@@ -501,7 +585,7 @@ void InterfacePlay::Go(Way way)
 		return;
 	const InterfaceLayout& layout = Layout();
 	const BoxPlace* chosen = m_Chosen == Entity::None ? nullptr : layout.Find(m_Chosen);
-	if (!chosen || !CanPress(*chosen))
+	if (!chosen || !CanUse(*chosen))
 	{
 		const BoxPlace* first = First(static_cast<uint32_t>(menu));
 		m_Chosen = first ? first->Source : Entity::None;
@@ -509,7 +593,7 @@ void InterfacePlay::Go(Way way)
 	}
 	std::vector<const BoxPlace*> all;
 	for (const BoxPlace& box : layout.Boxes)
-		if (CanPress(box))
+		if (CanUse(box))
 			all.push_back(&box);
 	if (way == Way::Next || way == Way::Previous)
 	{
@@ -581,33 +665,47 @@ void InterfacePlay::Forget()
 	const auto isGone = [&](Entity button)
 	{
 		const BoxPlace* box = m_World.IsAlive(button) ? Layout().Find(button) : nullptr;
-		return !box || !CanPress(*box);
+		return !box || !CanUse(*box);
 	};
 	if (m_Held != Entity::None && isGone(m_Held))
 		LetGo(false);
 	if (m_Chosen != Entity::None && isGone(m_Chosen))
 		m_Chosen = Entity::None;
+	if (m_Typing.Field != Entity::None && isGone(m_Typing.Field))
+		EndTyping(false);
 }
 
 void InterfacePlay::Fade()
 {
 	std::unordered_map<Entity, ButtonLook> looks;
+	const auto fade = [&](Entity entity, const ButtonLook& aim, float seconds)
+	{
+		const auto found = m_Looks.find(entity);
+		if (found == m_Looks.end() || seconds <= 0) // A new one does not fade into what it is.
+		{
+			looks[entity] = aim;
+			return;
+		}
+		const float most = float(m_SecondsPerStep) / seconds;
+		const auto near = [&](float now, float to) { return now + std::clamp(to - now, -most, most); };
+		const ButtonLook& now = found->second;
+		looks[entity] = {
+			near(now.Chosen, aim.Chosen), near(now.Pressed, aim.Pressed), near(now.Disabled, aim.Disabled)};
+	};
+	const auto isChosen = [&](Entity entity) { return entity == m_Chosen || entity == m_Held ? 1.0f : 0.0f; };
 	m_World.Each<Button>(
 		[&](Entity entity, const Button& button)
 		{
-			const auto found = m_Looks.find(entity);
-			const ButtonLook aim{entity == m_Chosen || entity == m_Held ? 1.0f : 0.0f,
-				entity == m_Held && (m_Chosen == m_Held || m_UsesKeys) ? 1.0f : 0.0f, button.IsEnabled ? 0.0f : 1.0f};
-			if (found == m_Looks.end() || button.FadeSeconds <= 0) // A new one does not fade into what it is.
-			{
-				looks[entity] = aim;
-				return;
-			}
-			const float most = float(m_SecondsPerStep) / button.FadeSeconds;
-			const auto near = [&](float now, float to) { return now + std::clamp(to - now, -most, most); };
-			const ButtonLook& now = found->second;
-			looks[entity] = {
-				near(now.Chosen, aim.Chosen), near(now.Pressed, aim.Pressed), near(now.Disabled, aim.Disabled)};
+			fade(entity,
+				{isChosen(entity), entity == m_Held && (m_Chosen == m_Held || m_UsesKeys) ? 1.0f : 0.0f,
+					button.IsEnabled ? 0.0f : 1.0f},
+				button.FadeSeconds);
+		});
+	m_World.Each<InputField>(
+		[&](Entity entity, const InputField& field)
+		{
+			fade(entity, {isChosen(entity), entity == m_Typing.Field ? 1.0f : 0.0f, field.IsEnabled ? 0.0f : 1.0f},
+				Button().FadeSeconds);
 		});
 	m_Looks = std::move(looks);
 }
@@ -615,6 +713,8 @@ void InterfacePlay::Fade()
 void InterfacePlay::Step()
 {
 	m_Clicks = std::exchange(m_Clicked, {});
+	m_News = std::exchange(m_Typed, {});
+	m_Time += m_SecondsPerStep;
 	m_Returned = Entity::None;
 	ForgetClosed();
 	FindPause();
@@ -631,9 +731,10 @@ void InterfacePlay::Step()
 	m_IsPaused = HasPaused();
 	if (!m_World.HasAny<Box>() && !m_World.HasAny<Canvas>())
 	{
-		m_Chosen = m_Held = m_LastMenu = Entity::None;
+		m_Chosen = m_Held = m_LastMenu = m_Under = Entity::None;
 		m_Going = Way::None;
-		m_IsPointerOver = false;
+		m_IsPointerOver = m_IsOverText = false;
+		m_Typing = {};
 		m_Looks.clear();
 		return;
 	}
@@ -644,14 +745,14 @@ void InterfacePlay::Step()
 	{
 		m_LastMenu = menuNow;
 		m_Going = Way::None;
-		if (m_UsesKeys)
+		if (m_UsesKeys && m_Typing.Field == Entity::None)
 			m_Chosen = Entity::None;
 	}
 	// Whoever plays with keys finds something chosen in a menu that opens, and is where they were when one closes.
 	if (menu >= 0 && m_Chosen == Entity::None && m_UsesKeys)
 	{
 		const BoxPlace* returned = m_Returned == Entity::None ? nullptr : Layout().Find(m_Returned);
-		if (const BoxPlace* first = returned && CanPress(*returned) ? returned : First(static_cast<uint32_t>(menu)))
+		if (const BoxPlace* first = returned && CanUse(*returned) ? returned : First(static_cast<uint32_t>(menu)))
 			m_Chosen = first->Source;
 	}
 	if (m_Going != Way::None && menu >= 0)
@@ -659,12 +760,13 @@ void InterfacePlay::Step()
 		m_GoesAgain -= m_SecondsPerStep;
 		if (m_GoesAgain <= 0)
 		{
-			Go(m_Going);
+			GoOn(m_Going, m_GoingBy < InputControl::MouseLeft);
 			m_GoesAgain += NextWait;
 		}
 	}
 	if (m_HasPointer) // What is under it may have moved.
 		FindPointer(m_Pointer);
+	StepTyping();
 	Fade();
 	m_IsOld = true;
 }

@@ -88,7 +88,7 @@ TEST_CASE("What was recorded is pressed again at the step it is for")
 	recording.Input = {{.Step = 2, .Click = *EntityId::Parse("00000000000000a4")}};
 	const Result<void> failed = Replay(game, recording, [](uint64_t) { return Result<void>(); });
 	REQUIRE_FALSE(failed);
-	CHECK_EQ(failed.GetError().Message, "step 2: there is no button 00000000000000a4 to click");
+	CHECK_EQ(failed.GetError().Message, "step 2: there is no entity 00000000000000a4 to click");
 }
 
 TEST_CASE("Another program is run to its end")

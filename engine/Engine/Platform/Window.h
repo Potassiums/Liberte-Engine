@@ -2,6 +2,7 @@
 // A window of the desktop, through GLFW. Only the main thread may use it.
 #include "Engine/Core/Image.h"
 #include "Engine/Core/Result.h"
+#include "Engine/Input/Clipboard.h"
 #include "Engine/Input/InputEvent.h"
 #include "Engine/Math/Math.h"
 
@@ -40,6 +41,8 @@ public:
 	// While the user moves the edge of the window, the system holds the program up in PollEvents and calls this.
 	void WhenHeldUp(std::function<void()> goOn);
 	void HoldPointer(bool isHeld);
+	void ShowTextPointer(bool isText); // The line that says that text can be selected, in place of the arrow.
+	static Clipboard& SystemClipboard();
 	bool ShouldClose() const;
 	uvec2 PixelSize() const; // Zero while it is minimized.
 	vec2 Pointer() const;    // Where the mouse is, in pixels from the upper left corner of the picture.
@@ -66,7 +69,8 @@ public:
 private:
 	explicit Window(GLFWwindow* window);
 	vec2 PixelsPerUnit() const;
-	void ButtonChanged(InputControl control, int action);
+	void KeyChanged(int key, int place, int action);
+	void ButtonChanged(InputControl control, int action, char32_t character = 0);
 	void ResetPointerPosition();
 	void PointerMoved(vec2 pointer);
 	void ReadGamepad();
@@ -78,6 +82,7 @@ private:
 	std::vector<GamepadInfo> m_Gamepads;
 	std::function<void()> m_GoOn;
 	bool m_IsFullScreen = false;
+	bool m_HasTextPointer = false;
 	ivec2 m_PlaceBefore{0}, m_SizeBefore{0}; // As it was before it was on the whole screen.
 };
 

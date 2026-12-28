@@ -1413,6 +1413,16 @@ change that nobody has edited.
 **297. Towards is one rotation, not the two directions behind it.** The axis and the side have to be at a right angle, and the rings
 rotate both at once. A hinge always keeps its axis at a right angle to the bone, or a knee would twist its shin instead of bending it.
 
+## Input fields
+
+**298. An input field is a component beside an Image and a Text.** What is typed is the `Text` of that Text, so scripts, fonts, colors and
+strokes work as everywhere else, and there is nothing new to learn for them. Rejected: an element with children for its box, its text
+and its placeholder, as in Unity: three objects for one thing, of which two may be deleted by mistake.
+
+**299. While somebody types, the game gets no keys but F1 to F12, and `Esc` is for the field first.** Otherwise whoever writes "was" walks
+forward, to the left and back. If each action of a script had to ask about that itself, one would be forgotten. In a menu that opens, a field is
+only highlighted: if typing began by itself, the first key that was meant for the menu would be written into it.
+
 ## The grid of the play area
 
 **316. The grid is calculated, by a node that everybody can use.** It was an image of 512 x 512 pixels on UVs that a script

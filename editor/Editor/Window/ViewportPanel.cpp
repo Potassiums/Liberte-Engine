@@ -832,6 +832,8 @@ void ViewportPanel::Draw(Workspace& workspace)
 	if (workspace.IsPlaying() && workspace.Played == PlayMode::Viewport && !workspace.Edited.IsPaused() && isHovered &&
 		ImGui::IsMouseClicked(0))
 		workspace.HasGameInput = true;
+	if (seesGame && isHovered && workspace.HasGameInput && workspace.Edited.Game()->Interface().IsOverText())
+		ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
 
 	const float scale = ThemeScale();
 	const ViewportOverlays& overlays = workspace.Settings().Overlays;

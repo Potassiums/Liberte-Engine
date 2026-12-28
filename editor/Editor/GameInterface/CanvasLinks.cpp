@@ -25,6 +25,8 @@ Entity CanvasAround(const World& world, Entity entity)
 
 Entity ClickedAt(const World& world, Entity box)
 {
+	if (world.Has<InputField>(box))
+		return Entity::None;
 	for (Entity at = box; at != Entity::None && !world.Has<Canvas>(at); at = world.ParentOf(at))
 		if (world.Has<Button>(at))
 			return at;
@@ -38,7 +40,7 @@ std::vector<Entity> ButtonsOn(const World& world, Entity canvas)
 {
 	std::vector<Entity> found;
 	for (const Entity entity : world.InOrder(canvas))
-		if (world.Has<Button>(entity) && world.Has<Box>(entity))
+		if (world.Has<Button>(entity) && world.Has<Box>(entity) && !world.Has<InputField>(entity))
 			found.push_back(entity);
 	return found;
 }

@@ -37,10 +37,13 @@ private:
 
 	void AddGround(const CanvasPlace& canvas, RenderAssets& assets); // Its Color, over the whole of its room.
 	void AddClip(const InterfaceLayout& layout, size_t number);
+	int MakeClip(FlatPlace place, vec2 size, float radius, const BoxPlace& box); // Within what the box ends at.
+	int ClipFor(const BoxPlace& box) const;                                      // -1: none.
 	void AddPicture(const BoxPlace& box, const FlatPlace& place, RenderAssets& assets);
 	void FillArea( // Its colours and its texture.
 		Shaders::InterfaceItem& item, const BoxPlace& box, const Picture& picture, RenderAssets& assets);
 	void AddLabel(const BoxPlace& box);
+	void AddField(const BoxPlace& box, RenderAssets& assets); // What is written in it, what is selected, the caret.
 	void AddLetters(const BoxPlace& box, vec2 offset, float outline, const vec4& color);
 	const Area& SeenOf(const BoxPlace& box) const; // Outside of it nothing of it can be seen.
 
@@ -57,6 +60,7 @@ private:
 	std::vector<Shaders::InterfaceItem> m_Items;
 	std::vector<Shaders::InterfaceClip> m_Clips;
 	std::vector<int> m_ClipOf; // By the numbers of the boxes: which clip it makes. -1: none.
+	int m_FieldClip = -1;      // While what is in an InputField is added.
 	std::vector<Area> m_Areas; // Of the clips,
 	std::vector<Run> m_Runs;   // the last of which is the one that is gathered now.
 };

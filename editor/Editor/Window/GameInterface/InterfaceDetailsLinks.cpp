@@ -111,7 +111,7 @@ void InterfaceDetails::DrawOpens(Rows& rows)
 	if (m_Ids.size() != 1)
 		return;
 	const Entity item = world.Find(m_Ids.back()), canvas = CanvasAround(world, item);
-	if (canvas == Entity::None || !world.Has<Engine::Button>(item))
+	if (canvas == Entity::None || !world.Has<Engine::Button>(item) || ClickedAt(world, item) == Entity::None)
 		return;
 	std::vector<Entity> targets = CanvasesOf(world);
 	std::erase(targets, canvas);

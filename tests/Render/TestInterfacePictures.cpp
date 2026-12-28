@@ -41,9 +41,9 @@ struct Sheet : Stage
 		(Scene->Add(entity, components), ...);
 		return entity;
 	}
-	Image Seen(uvec2 size)
+	Image Seen(uvec2 size, const LayoutOptions& options = {})
 	{
-		const InterfaceLayout layout = LayOut(*Scene, Assets.Kept<TextBook>(), vec2(size));
+		const InterfaceLayout layout = LayOut(*Scene, Assets.Kept<TextBook>(), vec2(size), options);
 		Result<Image> image = Renderer->Picture(GatherScene(*Scene, Renderer->Animations()),
 			RenderView{.Eye = Eye, .Interface = &layout, .Dither = false}, size);
 		REQUIRE_MESSAGE(image.IsOk(), image.GetError().Describe());
@@ -510,6 +510,69 @@ TEST_CASE("Strokes and effects look right")
 	draw(2, 2, {.InnerShadow = 30, .InnerShadowOffset = {0, 0}, .InnerShadowColor = light});
 	draw(3, 2, {.IsFilled = false, .InnerShadow = 16, .InnerShadowOffset = {6, 6}, .InnerShadowColor = gold});
 	CHECK_EQ(Tests::CheckAgainstReference("InterfaceEffects", sheet.Seen({960, 540}), sheet.WithTextures()), "");
+}
+
+TEST_CASE("Input fields look right: empty, typed into, with a password and with several lines")
+{
+	Sheet sheet({960, 540}, vec3(0.05f, 0.09f, 0.14f));
+	const auto draw = [&](vec2 at, vec2 size, const std::string& text, InputField field, TextAlign align = {})
+	{
+		field.Padding = {16, 10};
+		return sheet.Draw({.Position = at, .Size = size}, sheet.Top,
+			Picture{.Color = {0.005f, 0.008f, 0.013f, 0.92f},
+				.Radius = 10,
+				.Border = 2,
+				.BorderColor = {0.06f, 0.09f, 0.13f, 1}},
+			Label{.Text = text,
+				.Size = 28,
+				.Align = align,
+				.Place = field.IsMultiline ? TextPlace::Top : TextPlace::Middle},
+			field);
+	};
+	draw({40, 40}, {420, 64}, "", {.Placeholder = "Your name"});
+	draw({500, 40}, {420, 64}, "A text that is far too long for its field", {});
+	draw({40, 130}, {420, 64}, "secret", {.ContentType = InputContent::Password});
+	draw({500, 130}, {420, 64}, "Turned off", {.IsEnabled = false});
+	const Entity middle = draw({500, 220}, {420, 64}, "In the middle", {}, TextAlign::Middle);
+	const Entity lines = draw({500, 310}, {420, 190},
+		"Several lines, which are broken where there is no more room.\n\nAnd one more", {.IsMultiline = true});
+	const Entity typed = draw({40, 220}, {420, 64}, "Ada Lovelace", {});
+	sheet.Draw({.Position = {40, 310}, .Size = {420, 190}, .Rotation = 8, .Clips = true}, sheet.Top,
+		Picture{.Color = {0.03f, 0.05f, 0.08f, 1}, .Radius = 20});
+	const std::unordered_map<Entity, ButtonLook> looks = {
+		{typed, {.Pressed = 1}}, {lines, {.Pressed = 1}}, {middle, {.Pressed = 1}}};
+	const auto check = [&](const char* name, const FieldEdit& edit)
+	{
+		CHECK_EQ(Tests::CheckAgainstReference(
+					 name, sheet.Seen({960, 540}, {.Looks = &looks, .Edit = &edit}), sheet.WithTextures()),
+			"");
+	};
+	check("InputFields", {.Field = typed, .Caret = 12, .Anchor = 12, .ShowsCaret = true});
+	check("InputFieldLines", {.Field = lines, .Caret = 66, .Anchor = 8, .ShowsCaret = true});
+
+	// Nothing but whole pixels of the caret, and nothing of the text beside the room that the field has for it, and a
+	// tenth of its Size, as some letters reach over their place.
+	Sheet plain({64, 48});
+	const Entity small = plain.Draw({.Position = {10, 10}, .Size = {40, 28}}, plain.Top,
+		Label{.Text = "MMMMMMMM", .Size = 20, .Color = {1, 0, 0, 1}, .Place = TextPlace::Middle},
+		InputField{.Padding = {6, 0}, .CaretColor = White});
+	const FieldEdit edit{.Field = small, .Caret = 0, .ShowsCaret = true};
+	const Image image = plain.Seen({64, 48}, {.Edit = &edit});
+	int bright = 0;
+	for (uint32_t y = 0; y < 48; y++)
+		for (uint32_t x = 0; x < 64; x++)
+		{
+			const uint8_t* const color = image.At(x, y);
+			if (x < 14 || x >= 46)
+				CHECK_MESSAGE(color[0] == 0, x, " ", y);
+			if (color[1] > 0)
+			{
+				bright++;
+				CHECK_EQ(color[1], 255);
+			}
+		}
+	CHECK_GT(bright, 15);
+	CHECK_LT(bright, 60);
 }
 
 TEST_SUITE_END();

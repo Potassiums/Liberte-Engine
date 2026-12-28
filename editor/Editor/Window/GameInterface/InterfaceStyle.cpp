@@ -43,6 +43,12 @@ bool InterfaceDetails::AreTexts() const
 	return std::ranges::all_of(m_Ids, [&](EntityId id) { return Scene().Has<Label>(Scene().Find(id)); });
 }
 
+bool InterfaceDetails::AreLetters() const
+{
+	return AreTexts() &&
+		   std::ranges::none_of(m_Ids, [&](EntityId id) { return Scene().Has<InputField>(Scene().Find(id)); });
+}
+
 std::vector<EntityId> InterfaceDetails::Texts() const
 {
 	std::vector<EntityId> ids;
@@ -274,7 +280,7 @@ void InterfaceDetails::DrawPictureFill(Rows& rows, std::span<const EntityId> ids
 
 void InterfaceDetails::DrawStroke(Rows& rows)
 {
-	if (AreTexts())
+	if (AreLetters())
 	{
 		std::vector<EntityId> all = Texts(), ids = all;
 		std::erase_if(ids, [&](EntityId id) { return Scene().TryGet<Label>(Scene().Find(id))->Outline <= 0; });
@@ -334,7 +340,7 @@ void InterfaceDetails::DrawEffects(Rows& rows)
 				{.Step = 0.5, .Axis = axis == 0 ? s_Colors.AxisX : s_Colors.AxisY, .Letter = axis == 0 ? "X" : "Y"});
 		rows.Next();
 	};
-	if (AreTexts())
+	if (AreLetters())
 	{
 		std::vector<EntityId> all = Texts(), ids = all;
 		std::erase_if(
@@ -457,8 +463,11 @@ void InterfaceDetails::DrawLetters(Rows& rows)
 		{"##letter spacing", "Text", "Spacing", "Letter spacing, relative to the font size"},
 		[](const Label& label) { return label.Spacing; }, {.Step = 0.2, .Unit = "%", .Letter = "Spacing"});
 	rows.Next();
-	CheckOf<Label>(rows, ids, {"##wraps", "Text", "Wraps", "Wraps lines that are longer than the box"}, &Label::Wraps,
-		"Word wrap");
+	std::vector<EntityId> wrapped(ids.begin(), ids.end());
+	std::erase_if(wrapped, [&](EntityId id) { return world.Has<InputField>(world.Find(id)); }); // That IsMultiline.
+	if (!wrapped.empty())
+		CheckOf<Label>(rows, wrapped, {"##wraps", "Text", "Wraps", "Wraps lines that are longer than the box"},
+			&Label::Wraps, "Word wrap");
 	CheckOf<Label>(rows, ids,
 		{"##even digits", "Text", "HasEvenDigits", "Keeps numbers that change from jumping around"},
 		&Label::HasEvenDigits, "Fixed-width digits");

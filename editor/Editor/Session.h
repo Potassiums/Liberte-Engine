@@ -217,7 +217,9 @@ public:
 	void SetNetworkConditions(const NetworkConditions& conditions);
 	Result<void> SendInput(const std::vector<InputEvent>& events);
 	Result<void> MovePointer(vec2 to);
-	Result<void> ClickInGame(EntityId button); // As if somebody had clicked it, wherever it is.
+	Result<void> ClickInGame(EntityId item); // As if somebody had clicked it, wherever it is.
+	// Into that InputField, or if it is null, into the one that has the focus. Returns what is in it then.
+	Result<std::string> TypeInGame(const std::string& text, EntityId field);
 	// Of the animation graph that a character in the game plays, as its scripts would.
 	Result<void> SetGameParameter(EntityId entity, const std::string& name, const Json& value);
 	void Quit() { m_WantsToQuit = true; }

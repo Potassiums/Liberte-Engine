@@ -17,6 +17,8 @@ enum class ScriptCallback : uint8_t
 	OnJointBreak,
 	OnEvent,
 	OnClick,
+	OnTextChanged,
+	OnSubmit,
 	OnSessionStart,
 	OnSessionEnd,
 	OnPeerJoined,

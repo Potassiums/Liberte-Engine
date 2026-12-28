@@ -45,6 +45,7 @@ private:
 		Picture,
 		Text,
 		Button,
+		InputField,
 		Bar,
 		Row,
 		Column,
@@ -53,7 +54,7 @@ private:
 	};
 	struct ToolText
 	{
-		const char* Name; // As Interface.Create knows it, if that makes one.
+		const char* Name; // Without its spaces: as Interface.Create knows it, if that makes one.
 		Icon Look;
 		ImGuiKey Key;
 		const char* Note;
@@ -414,7 +415,8 @@ private:
 	mutable std::vector<EntityId> m_Copied; // To be pasted.
 	mutable bool m_IsCut = false;           // Then they are not copied but moved.
 
-	EntityId m_Written; // Whose text is typed.
+	EntityId m_Written;           // Whose text is typed.
+	bool m_IsPlaceholder = false; // It is an InputField, and this is what is seen of it.
 	std::string m_Words, m_WordsBefore;
 	bool m_StartsWords = false;
 	int m_WordPictures = 0;

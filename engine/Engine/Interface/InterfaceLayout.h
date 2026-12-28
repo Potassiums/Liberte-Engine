@@ -40,6 +40,26 @@ struct CanvasPlace // A Canvas, and how it lies on the picture.
 	uint32_t Count = 0;
 };
 
+struct FieldPlace // What there is of an InputField, in the units of its Box.
+{
+	struct Part
+	{
+		vec2 Low{0.0f};
+		vec2 Size{0.0f};
+	};
+	const InputField* Component = nullptr;
+	bool IsPlaceholder = false; // That is what is seen of it.
+	float Focus = 0;            // How far it is on its way to looking like one that is typed into, from 0 to 1.
+	Part Room;                  // For the text: inside of its Padding.
+	Part Seen;                  // Nothing of the text is seen outside of this.
+	vec2 Scroll{0.0f};          // How far the text has moved to the left and up.
+	// Only of the one that is typed into:
+	std::shared_ptr<const TextLines> Typed; // With its stops, also while the placeholder is seen.
+	std::optional<Part> Caret;              // Also while it is hidden, because it blinks:
+	bool ShowsCaret = false;
+	std::vector<Part> Selected;
+};
+
 struct BoxPlace
 {
 	Entity Source = Entity::None;
@@ -56,10 +76,16 @@ struct BoxPlace
 	const Picture* Fill = nullptr;
 	const Label* Writing = nullptr;
 	const Button* Pressable = nullptr;
-	int Frame = 0;                         // Of its Picture.
-	std::shared_ptr<const TextLines> Text; // Null: it has no Label.
+	int Frame = 0;                           // Of its Picture.
+	std::shared_ptr<const TextLines> Text;   // Null: it has no Label.
+	std::shared_ptr<const FieldPlace> Field; // Null: it has no InputField, or no Label for it.
 
 	bool Contains(vec2 pixel) const;
+	// Where a line of a text in it begins: on the line that its letters stand on.
+	vec2 BeginOf(const TextLines& text, const TextLine& line) const;
+	// Of the one that is typed into: the stop that is nearest to a pixel, or the one that begins the sign that is seen
+	// there. Null: nobody types into it.
+	const TextStop* StopAt(vec2 pixel, bool isOfSign = false) const;
 };
 
 struct InterfaceLayout
@@ -88,13 +114,24 @@ private:
 struct ButtonLook // How far it is on its way to looking like that, from 0 to 1.
 {
 	float Chosen = 0;
-	float Pressed = 0;
+	float Pressed = 0; // An InputField: typed into.
 	float Disabled = 0;
+};
+
+struct FieldEdit // The InputField that somebody types into. Its places are those of what is seen (TextEditing.h).
+{
+	Entity Field = Entity::None;
+	size_t Caret = 0;
+	size_t Anchor = 0;
+	bool IsAtLineEnd = false; // The caret, where that is not the beginning of the next line (TextLines::StopFor).
+	vec2 Scroll{0.0f};
+	bool ShowsCaret = false;
 };
 
 struct LayoutOptions
 {
 	const std::unordered_map<Entity, ButtonLook>* Looks = nullptr; // Null: as long as no game is played.
+	const FieldEdit* Edit = nullptr;                               // Null: nobody types.
 	// Only this Canvas or, if it is a Box without one, what lies below that. Shown or not. None: all that are shown.
 	Entity Only = Entity::None;
 	// Of that one, in place of the picture's size: how large its picture is, and where on the other one it lies.

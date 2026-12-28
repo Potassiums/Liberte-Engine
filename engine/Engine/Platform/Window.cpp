@@ -1,5 +1,6 @@
 #include "Engine/Platform/Window.h"
 
+#include "Engine/Core/Text.h"
 #include "Engine/Platform/Gamepad.h"
 
 #include <GLFW/glfw3.h>
@@ -183,8 +184,10 @@ Window::Window(GLFWwindow* window)
 {
 	ResetPointerPosition();
 	glfwSetWindowUserPointer(window, this);
-	glfwSetKeyCallback(window, [](GLFWwindow* native, int key, int, int action, int)
-		{ static_cast<Window*>(glfwGetWindowUserPointer(native))->ButtonChanged(ControlOfKey(key), action); });
+	glfwSetKeyCallback(window, [](GLFWwindow* native, int key, int place, int action, int)
+		{ static_cast<Window*>(glfwGetWindowUserPointer(native))->KeyChanged(key, place, action); });
+	glfwSetCharCallback(window, [](GLFWwindow* native, unsigned character)
+		{ static_cast<Window*>(glfwGetWindowUserPointer(native))->m_Events.push_back({.Character = character}); });
 	glfwSetMouseButtonCallback(window,
 		[](GLFWwindow* native, int button, int action, int)
 		{
@@ -220,10 +223,40 @@ void Window::ResetPointerPosition()
 	m_Pointer = vec2(x, y);
 }
 
-void Window::ButtonChanged(InputControl control, int action)
+void Window::ShowTextPointer(bool isText)
+{
+	if (std::exchange(m_HasTextPointer, isText) == isText)
+		return;
+	static GLFWcursor* const line = glfwCreateStandardCursor(GLFW_IBEAM_CURSOR); // Until the program ends.
+	glfwSetCursor(m_Window, isText ? line : nullptr);
+}
+
+Clipboard& Window::SystemClipboard()
+{
+	struct System : Clipboard
+	{
+		std::string Read() override
+		{
+			const char* const text = glfwGetClipboardString(nullptr);
+			return text ? text : "";
+		}
+		void Write(const std::string& text) override { glfwSetClipboardString(nullptr, text.c_str()); }
+	};
+	static System system;
+	return system;
+}
+
+void Window::KeyChanged(int key, int place, int action)
+{
+	const char* const name = action == GLFW_PRESS ? glfwGetKeyName(key, place) : nullptr;
+	size_t first = 0;
+	ButtonChanged(ControlOfKey(key), action, name && *name ? NextCharacter(name, first) : U'\0');
+}
+
+void Window::ButtonChanged(InputControl control, int action, char32_t character)
 {
 	if (control != InputControl::Count && action != GLFW_REPEAT)
-		m_Events.push_back({control, action == GLFW_PRESS ? 1.0f : 0.0f});
+		m_Events.push_back({control, action == GLFW_PRESS ? 1.0f : 0.0f, vec2(0), 0, character});
 }
 
 // GLFW counts in screen units, which on some systems are larger than pixels.

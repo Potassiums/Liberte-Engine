@@ -357,7 +357,7 @@ void Shell::DrawKeysWindow()
 	line("Esc", "Release the keyboard and the mouse. Again: stop");
 	line("Click in the viewport", "Give them back to the game");
 	heading("On the Interface page");
-	line("V  S  R  P  T  B", "Select, Canvas, Panel, Image, Text, Button");
+	line("V  S  R  P  T  B  I", "Select, Canvas, Panel, Image, Text, Button, Input Field");
 	line("Click", "Select. Double-click: the item inside. Ctrl: the topmost item");
 	line("Shift + click, drag around", "Select several");
 	line("A, Alt+A", "Select all items next to it, deselect all");

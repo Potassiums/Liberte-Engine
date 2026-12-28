@@ -13,9 +13,9 @@ std::vector<Entity> CanvasesOf(const World& world); // In the scene's order.
 // The Canvas that an entity lies on, or that it is. None: it lies on none.
 Entity CanvasAround(const World& world, Entity entity);
 // What is clicked where something lies: the button that it is a part of. Without one it is itself, and gets a Button
-// once it is linked.
+// once it is linked. None: it is an InputField, and a click on that begins to type.
 Entity ClickedAt(const World& world, Entity box);
-std::vector<Entity> ButtonsOn(const World& world, Entity canvas);
+std::vector<Entity> ButtonsOn(const World& world, Entity canvas); // Those that can open something.
 // Which of the links of that Canvas is the one of `item`. A link to something that is gone is none.
 std::optional<size_t> LinkBy(const World& world, Entity canvas, Entity item);
 // What a player reads on it, or, if there is nothing to read, its name.

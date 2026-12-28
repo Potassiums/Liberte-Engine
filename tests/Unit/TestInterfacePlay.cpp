@@ -208,7 +208,7 @@ TEST_CASE_FIXTURE(Used, "What cannot be clicked: hidden, not enabled, covered")
 	const auto refused = [&](Entity ofScene) { return Game->Interface().Click(Playing(ofScene)).GetError().Message; };
 	CHECK_EQ(refused(off), "'Off' is not enabled");
 	CHECK_EQ(refused(hidden), "'Hidden' is not visible: its Box, or one of its parents, is not shown");
-	CHECK_EQ(refused(window), "'Window' has no Button");
+	CHECK_EQ(refused(window), "'Window' has neither a Button nor an InputField");
 	CHECK(Game->Interface().Click(Playing(below))); // Who says its name need not reach it.
 	Step();
 	CHECK_EQ(Clicked(), "Below ");

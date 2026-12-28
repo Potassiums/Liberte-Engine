@@ -28,6 +28,7 @@ enum class InterfacePart : uint8_t
 	Text,
 	Button,
 	Bar,
+	InputField,
 	Row,
 	Column,
 	Folder,
@@ -44,6 +45,7 @@ void Describe(EnumBuilder<InterfacePart>& type)
 	type.Value("Bar", InterfacePart::Bar,
 		"For health or loading: a dark background with an item called Fill. Scripts set how much of it is visible: "
 		"bar:Find(\"Fill\").Image.FillAmount = 0.5");
+	type.Value("InputField", InterfacePart::InputField, "The player can type a text into it");
 	type.Value("Row", InterfacePart::Row, "Arranges its items side by side");
 	type.Value("Column", InterfacePart::Column, "Arranges its items from top to bottom");
 	type.Value("Folder", InterfacePart::Folder,
@@ -82,7 +84,7 @@ void Describe(StructBuilder<CreateArguments>& type)
 	type.Field("Anchor", &CreateArguments::Anchor,
 		{.Note = "The anchor that it keeps to when the screen has another shape, as Box.Anchor. Null: the nearest one, "
 				 "or both sides if it reaches from one to the other"});
-	type.Field("Text", &CreateArguments::Text, {.Note = "For a Text or a Button"});
+	type.Field("Text", &CreateArguments::Text, {.Note = "For a Text or a Button. For an InputField: its Placeholder"});
 	type.Field("Texture", &CreateArguments::Texture, {.Note = "For an Image", .AssetKind = "Texture"});
 }
 
@@ -191,12 +193,13 @@ void Describe(StructBuilder<LinkArguments>& type)
 	type.Field("From", &LinkArguments::From, {.Note = "The Canvas that the link starts from", .IsRequired = true});
 	type.Field("To", &LinkArguments::To,
 		{.Note = "The Canvas that is opened. A new link sets it to be hidden until then, unless the link leads to From "
-				 "itself, and makes it a menu, unless it already has items but no Button. Its Purpose takes priority: "
+				 "itself, and makes it a menu, unless it already has items but nothing to press or to type into. Its "
+				 "Purpose takes priority: "
 				 "a MainMenu that a PauseMenu links to is still shown when the game starts. Null, with an Index: "
 				 "unchanged"});
 	type.Field("By", &LinkArguments::By,
-		{.Note = "The item on From that opens it when it is clicked. It gets a Button if it has none. Null: unchanged, "
-				 "and in a new link none yet"});
+		{.Note = "The item on From that opens it when it is clicked. It gets a Button if it has none. An InputField "
+				 "cannot open anything. Null: unchanged, and in a new link none yet"});
 	type.Field("Opens", &LinkArguments::Opens,
 		{.Note = "Replace (From is hidden meanwhile; the default for a new link) or Overlay. Null: unchanged"});
 	type.Field("Index", &LinkArguments::Index,
@@ -395,6 +398,16 @@ public:
 			m_Edit.SetComponent(*fill, Picture{.Color = Rgb(0xc0392b), .Radius = Units(12), .FillAmount = 0.75f});
 			break;
 		}
+		case InterfacePart::InputField:
+			made.Size = Units({400, 64});
+			m_Edit.SetComponent(entity, Picture{.Color = Rgb(0x10161e, 0.92f),
+											.Radius = Units(10),
+											.Border = Units(2),
+											.BorderColor = Rgb(0x445366)});
+			m_Edit.SetComponent(entity, Label{.Text = "", .Size = Letters(28), .Place = TextPlace::Middle});
+			m_Edit.SetComponent(
+				entity, InputField{.Placeholder = TextOr("Enter text"), .Padding = Units(vec2(18, 12))});
+			break;
 		case InterfacePart::Row:
 		case InterfacePart::Column:
 		{
@@ -527,7 +540,8 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments, bool is
 	const Result<Entity> parent = arguments.Parent ? edit.Find(arguments.Parent) : UsualParent(edit, isInPrefab);
 	if (!parent)
 		return parent.GetError();
-	const std::string kind = ToJson(arguments.Kind).AsString();
+	const std::string kind =
+		arguments.Kind == InterfacePart::InputField ? "Input Field" : ToJson(arguments.Kind).AsString();
 	const Result<Entity> entity = edit.Create(arguments.Name.empty() ? FreeName(world, kind) : arguments.Name, *parent,
 		arguments.Index < 0 ? World::AtEnd : static_cast<size_t>(arguments.Index));
 	if (!entity)
@@ -995,6 +1009,10 @@ Result<Json> Link(EditContext& edit, const LinkArguments& arguments)
 		by = *box;
 		if (CanvasAround(world, by) != *from)
 			return Error{std::format("\"{}\" is not on \"{}\"", world.NameOf(by), world.NameOf(*from))};
+		if (world.Has<InputField>(by))
+			return Error{std::format("\"{}\" is an InputField, and a click on it begins to type: link a Button or "
+									 "another item instead",
+				world.NameOf(by))};
 		if (const std::optional<size_t> other = LinkBy(world, *from, by); other && *other != index)
 			return Error{std::format("\"{}\" already opens \"{}\", and one item can only open one Canvas",
 				world.NameOf(by), world.NameOf(world.Find(canvas.Links[*other].To)))};
@@ -1010,10 +1028,13 @@ Result<Json> Link(EditContext& edit, const LinkArguments& arguments)
 	if (const Entity to = world.Find(link.To); isElsewhere && !LeadsTo(world, to, *from))
 	{
 		Canvas opened = *world.TryGet<Canvas>(to);
-		const bool isEmpty = std::ranges::none_of(world.InOrder(to), [&](Entity one) { return world.Has<Box>(one); });
+		const std::vector<Entity> on = world.InOrder(to);
+		const bool isEmpty = std::ranges::none_of(on, [&](Entity one) { return world.Has<Box>(one); });
+		const bool isUsed = std::ranges::any_of(on,
+			[&](Entity one) { return world.Has<Box>(one) && (world.Has<Button>(one) || world.Has<InputField>(one)); });
 		opened.IsShown &= !WaitsFor(opened, canvas);
 		if (!SaysHowItBehaves(opened.Purpose))
-			opened.IsMenu |= isEmpty || !ButtonsOn(world, to).empty();
+			opened.IsMenu |= isEmpty || isUsed;
 		edit.SetComponent(to, opened);
 	}
 	return Json::MakeObject({{"Index", static_cast<int64_t>(index)}});
@@ -1146,12 +1167,19 @@ Result<Json> Read(Session& session, const ReadArguments& arguments)
 			{
 				one.Set("Text", box.Writing->Text);
 				one.Set("Lines", box.Text->Lines.size());
-				if (box.Text->Size.x > box.Size.x + 0.5f || box.Text->Size.y > box.Size.y + 0.5f)
+				if (!box.Field && (box.Text->Size.x > box.Size.x + 0.5f || box.Text->Size.y > box.Size.y + 0.5f))
 					one.Set("TextIsLarger", ToJson(box.Text->Size));
 			}
-			if (box.Pressable)
+			if (box.Field)
 			{
-				one.Set("IsEnabled", box.Pressable->IsEnabled);
+				if (box.Field->IsPlaceholder)
+					one.Set("Placeholder", box.Field->Component->Placeholder);
+				if (game)
+					one.Set("IsFocused", game->Focused() == box.Source);
+			}
+			if (box.Pressable || box.Field)
+			{
+				one.Set("IsEnabled", box.Field ? box.Field->Component->IsEnabled : box.Pressable->IsEnabled);
 				if (game)
 				{
 					one.Set("IsChosen", game->Chosen() == box.Source);
@@ -1179,7 +1207,7 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 			"id as Entity. All items are entities with a Box below an entity with a Canvas; children of a Box are "
 			"placed inside it and drawn over it. Positions and sizes are in units of the Canvas, 1920 x 1080 by "
 			"default, from the top left corner to the right and down. Component.Set changes the look: Image, Text, "
-			"Button, Stack. Render.Screenshot shows it."},
+			"Button, InputField, Stack. Render.Screenshot shows it."},
 		[&](EditContext& edit, const CreateArguments& arguments)
 		{ return Create(edit, arguments, static_cast<bool>(session.OpenPrefab())); });
 	commands.AddEdit<PlaceArguments>({"Interface.Place", "Place",
@@ -1225,7 +1253,7 @@ void AddInterfaceCommands(CommandRegistry& commands, Session& session)
 			"Returns where all items of the interface are, in the order in which they are drawn: in the scene, or in "
 			"the game while it is running. TopLeft and Size are in units and relative to the parent, In, before "
 			"rotation; Pixels is [left, top, width, height] on the screen. TextIsLarger is the space that a text needs "
-			"if it does not fit into its Box."},
+			"if it does not fit into its Box. Placeholder is what an empty InputField shows instead of its Text."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 }
 

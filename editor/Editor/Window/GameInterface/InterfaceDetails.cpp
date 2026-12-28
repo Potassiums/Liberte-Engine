@@ -45,6 +45,7 @@ constexpr std::string_view s_OfPicture[] = {"IsFilled", "Texture", "Fill", "Colo
 constexpr size_t s_OfBackground = 7; // The first ones: all that the design has for the area behind a text.
 constexpr std::string_view s_OfLabel[] = {"Text", "Font", "Size", "Color", "Align", "Place", "Wraps", "LineHeight",
 	"Spacing", "HasEvenDigits", "Outline", "OutlineColor", "ShadowOffset", "ShadowColor"};
+constexpr size_t s_OfTyped = 10; // The first ones: all that the design has for the text in an InputField.
 constexpr std::string_view s_OfCanvas[] = {
 	"Size", "Color", "Purpose", "HasWholeSteps", "Layer", "IsShown", "IsMenu", "Place", "IsPlaced", "Links"};
 constexpr std::string_view s_OfFolder[] = {"Color"};
@@ -95,7 +96,9 @@ std::span<const std::string_view> InterfaceDetails::Drawn(std::string_view compo
 		(component == "CanvasFolder") != (m_Kind == Kind::Folder))
 		return {};
 	const std::span<const std::string_view> fields = FieldsOf(component);
-	return component == "Image" && AreTexts() ? fields.first(s_OfBackground) : fields;
+	if (component == "Image" && AreLetters())
+		return fields.first(s_OfBackground);
+	return component == "Text" && AreTexts() && !AreLetters() ? fields.first(s_OfTyped) : fields;
 }
 
 void InterfaceDetails::Update()

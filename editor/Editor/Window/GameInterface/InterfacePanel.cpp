@@ -68,6 +68,7 @@ const InterfacePanel::ToolText& InterfacePanel::TextOfTool(Tool tool)
 		{"Text", Icon::Letters, ImGuiKey_T,
 			"Click to place a line of text, or drag to draw a box that the text wraps in"},
 		{"Button", Icon::PushButton, ImGuiKey_B, "Can be clicked, or selected with the keyboard or a gamepad"},
+		{"Input Field", Icon::InputField, ImGuiKey_I, "The player can type a text into it"},
 		{"Bar", Icon::Bar, ImGuiKey_None, "For health or loading progress. Scripts set how full it is"},
 		{"Row", Icon::Row, ImGuiKey_None, "Arranges its items side by side"},
 		{"Column", Icon::Column, ImGuiKey_None, "Arranges its items one below the other"},
@@ -432,10 +433,10 @@ void InterfacePanel::DrawBoxesMenu()
 	}
 	if (MenuItem("Select Parent", Icon::Parent, "Shift+Enter"))
 		PickParent();
-	const Entity canvas = CanvasAround(Scene(), entity);
-	if (isOne && canvas != Entity::None && BeginMenu("Link To", Icon::Link, canEdit))
+	const Entity canvas = CanvasAround(Scene(), entity), clicked = ClickedAt(Scene(), entity);
+	if (isOne && canvas != Entity::None && clicked != Entity::None && BeginMenu("Link To", Icon::Link, canEdit))
 	{
-		DrawLinkTargets(Scene().IdOf(canvas), Scene().IdOf(ClickedAt(Scene(), entity)));
+		DrawLinkTargets(Scene().IdOf(canvas), Scene().IdOf(clicked));
 		EndMenu();
 	}
 	if (std::function<void()> chosen = PrefabMenu(m_Workspace))
@@ -450,8 +451,10 @@ void InterfacePanel::DrawBoxesMenu()
 EntityId InterfacePanel::Make(
 	Tool tool, size_t sheet, EntityId parent, int index, vec2 low, std::optional<vec2> size, AssetId texture)
 {
-	Json arguments = Json::MakeObject(
-		{{"Kind", TextOfTool(tool).Name}, {"Parent", parent.ToText()}, {"Index", index}, {"Texture", ToJson(texture)}});
+	std::string kind = TextOfTool(tool).Name;
+	std::erase(kind, ' ');
+	Json arguments =
+		Json::MakeObject({{"Kind", kind}, {"Parent", parent.ToText()}, {"Index", index}, {"Texture", ToJson(texture)}});
 	if (size)
 		arguments.Set("Size", ToJson(*size));
 	const std::optional<Json> made = Do("Interface.Create", std::move(arguments), true);
@@ -573,8 +576,14 @@ void InterfacePanel::DrawTextField()
 		m_Written = {};
 		return;
 	}
+	// What is seen is what is edited: that is the placeholder of a field with nothing in it.
+	const InputField* const field = Scene().TryGet<InputField>(entity);
 	if (m_StartsWords)
-		m_Words = m_WordsBefore = label->Text;
+		m_IsPlaceholder = field && label->Text.empty();
+	m_IsPlaceholder &= field != nullptr;
+	const std::string& now = m_IsPlaceholder ? field->Placeholder : label->Text;
+	if (m_StartsWords)
+		m_Words = m_WordsBefore = now;
 	ImVec2 low(FLT_MAX, FLT_MAX), high(-FLT_MAX, -FLT_MAX);
 	for (const vec2 corner : {vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 1)})
 	{
@@ -611,10 +620,11 @@ void InterfacePanel::DrawTextField()
 			   isBack = hasEnded && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 	if (isBack)
 		m_Words = m_WordsBefore;
-	if (m_Words != label->Text)
+	if (m_Words != now)
 		Do("Component.Set",
-			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})}, {"Component", "Text"},
-				{"Values", Json::MakeObject({{"Text", m_Words}})}}),
+			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})},
+				{"Component", m_IsPlaceholder ? "InputField" : "Text"},
+				{"Values", Json::MakeObject({{m_IsPlaceholder ? "Placeholder" : "Text", m_Words}})}}),
 			true);
 	if (isTaken || hasEnded || (!m_StartsWords && !isActive && ++m_WordPictures > 4))
 	{

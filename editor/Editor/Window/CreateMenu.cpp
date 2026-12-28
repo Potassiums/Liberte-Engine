@@ -109,6 +109,8 @@ const Creation s_Creations[] = {
 	{"Text", Icon::Letters, "Interface", "Text on the screen", "ui label font title", 0, false, nullptr},
 	{"Button", Icon::PushButton, "Interface", "Can be clicked, or selected with the keyboard or a gamepad",
 		"ui menu press", 0, false, nullptr},
+	{"Input Field", Icon::InputField, "Interface", "The player can type a text into it",
+		"ui text box entry chat name form", 0, false, nullptr},
 	{"Bar", Icon::Bar, "Interface", "For health or loading progress. Scripts set how full it is", "ui progress health",
 		0, false, nullptr},
 	{"Row", Icon::Row, "Interface", "Arranges its items side by side", "ui stack layout", 0, false, nullptr},
@@ -171,16 +173,17 @@ void MakeEntity(Workspace& workspace, const std::string& name, Json components, 
 }
 
 // Into what is selected if that lies on a Canvas, and beside it if that is a text.
-void MakeOnCanvas(Workspace& workspace, const char* kind)
+void MakeOnCanvas(Workspace& workspace, std::string kind)
 {
 	const World& world = workspace.Edited.Scene();
+	std::erase(kind, ' ');
 	Json arguments = Json::MakeObject({{"Kind", kind}});
 	if (const std::vector<EntityId> selected = workspace.Selected(); !selected.empty())
 	{
 		Entity at = world.Find(selected.back());
 		if (at != Entity::None && world.Has<Label>(at))
 			at = world.ParentOf(at);
-		if (at != Entity::None && (world.Has<Box>(at) || world.Has<Canvas>(at)) && std::string_view(kind) != "Canvas")
+		if (at != Entity::None && (world.Has<Box>(at) || world.Has<Canvas>(at)) && kind != "Canvas")
 			arguments.Set("Parent", world.IdOf(at).ToText());
 	}
 	const std::optional<Json> made = workspace.Run("Interface.Create", std::move(arguments));

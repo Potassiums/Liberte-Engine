@@ -8,6 +8,7 @@ Screens.Values = {
 	{"Tag", Kind = "Entity", Note = "Stays over the ball"},
 	{"Menu", Kind = "Entity"},
 	{"Go", Kind = "Entity", Note = "A button in the menu"},
+	{"Answer", Kind = "Entity", Note = "An input field in the menu"},
 }
 
 function Screens:Create()
@@ -68,11 +69,23 @@ function Screens:Choose()
 	Wait()
 	That(Interface.IsPointerOver(), "a menu keeps clicks from the game")
 	That(Interface.Choose(self.Go) and Interface.Chosen() == self.Go and button:IsChosen(), "Choose")
+	self:Write()
 	Shared.WantsClick = self.Go
 	WaitUntil(function() return button:WasClicked() end)
 	That(not button:IsHeld() and not self.Menu.Canvas.IsShown, "OnClick comes before what waits")
 	Wait()
 	That(Interface.Chosen() == nil, "and nothing is chosen any more")
+end
+
+function Screens:Write() -- The test types a text into the field and presses Enter.
+	local field = self.Answer.InputField
+	That(not field:IsFocused() and field:Focus() and field:IsFocused(), "Focus")
+	field:Unfocus()
+	That(not field:IsFocused() and Interface.Chosen() == self.Answer, "Unfocus")
+	Shared.WantsText = self.Answer
+	WaitUntil(function() return field:WasSubmitted() end)
+	That(field:WasChanged() and self.Answer.Text.Text == "Yes", "what was typed")
+	That(Shared.Submitted == "Yes", "OnSubmit comes before what waits")
 end
 
 return Screens

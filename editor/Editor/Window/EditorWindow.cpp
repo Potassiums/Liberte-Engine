@@ -216,7 +216,12 @@ void EditorWindow::TakeInput()
 	WindowFrame& frame = m_Shell.Shared().Frame;
 	const std::vector<InputEvent> events = m_Window->TakeEvents();
 	if (m_IsVisible && m_Session.Game())
+	{
 		m_Session.Game()->SetGamepads(m_Window->Gamepads());
+		m_Session.Game()->Interface().UseClipboard(Window::SystemClipboard());
+	}
+	if (m_Session.Game() && !m_Play) // Or that window knows whether its pointer is seen.
+		m_Session.Game()->Interface().HidePointer(m_IsPointerHeld);
 	const ImVec2 dots = ImGui::GetIO().DisplayFramebufferScale;
 	const vec2 pixelsPerPoint(std::max(dots.x, 0.1f), std::max(dots.y, 0.1f));
 	frame.Motion.reset();

@@ -311,6 +311,32 @@ TEST_CASE_FIXTURE(LinkFixture, "With the tool for links one drags from one thing
 	CHECK_EQ(Tree(), "Canvas(Play(Label) More(Label) Title) Options"); // Nothing was drawn.
 }
 
+TEST_CASE_FIXTURE(LinkFixture, "No arrow can be pulled out of an input field")
+{
+	const std::string field = Put("InputField", "Nickname", {240, 100}, {120, 40});
+	Pick(Play);
+	CHECK(Has("Interface/link handle"));
+	Pick(field);
+	CHECK_FALSE(Has("Interface/link handle"));
+	ClickAt(PlaceOf("Interface/box Nickname"), 1);
+	Rest();
+	CHECK_FALSE(Has("Link To"));
+	Press(ImGuiKey_Escape);
+	Rest();
+	Link();
+	Click(s_Arrow);
+	Rest();
+	Click("Other Items");
+	Rest();
+	const auto isOffered = [&](const char* name) // The Outliner has a row for each of them as well.
+	{
+		return std::ranges::any_of(Book.Items(), [&](const Ui::ItemBook::Item& item)
+			{ return item.Label == name && item.Window.find("Menu") != item.Window.npos; });
+	};
+	CHECK_MESSAGE(isOffered("Title"), Book.ListOf());
+	CHECK_FALSE(isOffered("Nickname"));
+}
+
 TEST_CASE_FIXTURE(LinkFixture, "An arrow is taken away with Del, and comes back with Ctrl and Z")
 {
 	Link(Play);

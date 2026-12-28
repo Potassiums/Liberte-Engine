@@ -14,6 +14,7 @@
 		"EditableMesh": 1,
 		"GlobalIllumination": 1,
 		"Image": 1,
+		"InputField": 1,
 		"Joint": 1,
 		"JointAttachment": 1,
 		"MeshRenderer": 1,
@@ -551,7 +552,9 @@
 					"Friction": 0.6,
 					"Damping": 0.1,
 					"Stiffness": 0.1,
-					"Layer": ""
+					"Layer": "",
+					"HitLayer": "",
+					"Parts": []
 				},
 				"Scripts": {
 					"List": [
@@ -692,6 +695,7 @@
 					"Color": [1, 1, 1, 1],
 					"Layer": 0,
 					"IsLit": false,
+					"IsVisible": true,
 					"Chunks": [
 						{
 							"X": 0,
@@ -1139,6 +1143,12 @@
 							"Script": "5135781b33e2e05e",
 							"IsOn": true,
 							"Values": [
+								{
+									"Name": "Answer",
+									"Value": null,
+									"Entity": "d3dc9b0cdcdee797",
+									"Asset": null
+								},
 								{
 									"Name": "Go",
 									"Value": null,
@@ -1818,6 +1828,86 @@
 					"Size": 9,
 					"Color": [1, 1, 1, 1],
 					"Align": "Middle",
+					"Place": "Middle",
+					"Wraps": false,
+					"LineHeight": 1.2,
+					"Spacing": 0,
+					"HasEvenDigits": false,
+					"Outline": 0,
+					"OutlineColor": [0, 0, 0, 1],
+					"ShadowOffset": [0, 0],
+					"ShadowColor": [0, 0, 0, 0.75]
+				}
+			}
+		},
+		{
+			"id": "d3dc9b0cdcdee797",
+			"name": "Answer",
+			"parent": "525ffabe8c5b5792",
+			"components": {
+				"Box": {
+					"Anchor": "TopLeft",
+					"Position": [0, 0],
+					"Size": [133, 21],
+					"Left": 0,
+					"Top": 0,
+					"Right": 0,
+					"Bottom": 0,
+					"SizeToContent": "Nothing",
+					"Grow": 0,
+					"Rotation": 0,
+					"Scale": [1, 1],
+					"Pivot": [0.5, 0.5],
+					"Opacity": 1,
+					"IsShown": true,
+					"Clips": false,
+					"BlocksPointer": false
+				},
+				"Image": {
+					"IsFilled": true,
+					"Texture": null,
+					"Frame": 0,
+					"Fill": "Stretched",
+					"PixelSize": 1,
+					"Color": [0.005181517, 0.008023192, 0.012983031, 0.92],
+					"Gradient": "Plain",
+					"SecondColor": [0, 0, 0, 1],
+					"Radius": 3,
+					"Border": 1,
+					"BorderColor": [0.057805434, 0.086500466, 0.13286833, 1],
+					"BorderPlace": "Inside",
+					"Shadow": 0,
+					"ShadowOffset": [0, 4],
+					"ShadowSpread": 0,
+					"ShadowColor": [0, 0, 0, 0.5],
+					"InnerShadow": 0,
+					"InnerShadowOffset": [0, 4],
+					"InnerShadowColor": [0, 0, 0, 0.5],
+					"FillAmount": 1,
+					"FillOrigin": "FromLeft"
+				},
+				"InputField": {
+					"Placeholder": "Yes or no",
+					"ContentType": "Text",
+					"MaxLength": 0,
+					"IsMultiline": false,
+					"IsReadOnly": false,
+					"IsEnabled": true,
+					"SelectedFirst": false,
+					"Padding": [6, 4],
+					"PlaceholderColor": [1, 1, 1, 0.4],
+					"CaretColor": [1, 1, 1, 1],
+					"SelectionColor": [0.05, 0.3, 1, 0.6],
+					"HighlightedColor": [1.25, 1.25, 1.25, 1],
+					"DisabledColor": [0.6, 0.6, 0.6, 0.5],
+					"FocusedBorderColor": [0.1, 0.45, 1, 1]
+				},
+				"Text": {
+					"Text": "",
+					"Font": null,
+					"Size": 9,
+					"Color": [1, 1, 1, 1],
+					"Align": "Left",
 					"Place": "Middle",
 					"Wraps": false,
 					"LineHeight": 1.2,

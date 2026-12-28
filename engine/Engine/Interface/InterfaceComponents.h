@@ -289,4 +289,34 @@ struct Button
 };
 void Describe(StructBuilder<Button>& type);
 
+enum class InputContent : uint8_t
+{
+	Text,
+	Integer,
+	Decimal,
+	Alphanumeric,
+	Password,
+};
+void Describe(EnumBuilder<InputContent>& type);
+
+// Lets the player type into the Text of the same entity.
+struct InputField
+{
+	std::string Placeholder;
+	InputContent ContentType = InputContent::Text;
+	int MaxLength = 0; // 0: as long as a text can be.
+	bool IsMultiline = false;
+	bool IsReadOnly = false;
+	bool IsEnabled = true;
+	bool SelectedFirst = false;
+	vec2 Padding{12.0f, 8.0f};
+	vec4 PlaceholderColor{1.0f, 1.0f, 1.0f, 0.4f};
+	vec4 CaretColor{1.0f};
+	vec4 SelectionColor{0.05f, 0.3f, 1.0f, 0.6f};
+	vec4 HighlightedColor{1.25f, 1.25f, 1.25f, 1.0f};
+	vec4 DisabledColor{0.6f, 0.6f, 0.6f, 0.5f};
+	vec4 FocusedBorderColor{0.1f, 0.45f, 1.0f, 1.0f};
+};
+void Describe(StructBuilder<InputField>& type);
+
 } // namespace Engine

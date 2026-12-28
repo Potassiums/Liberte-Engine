@@ -323,6 +323,26 @@ TEST_CASE("Fonts and texts are remembered, and a font that cannot be read is Int
 	}
 }
 
+TEST_CASE("A long text that somebody types does not stay in memory once for every letter")
+{
+	Tests::TemporaryFolder folder;
+	AssetDatabase assets;
+	assets.Open(folder.Path());
+	TextBook& book = assets.Kept<TextBook>();
+	const Label score{.Text = "Score", .Size = 20};
+	const auto shown = book.Get(score, 100);
+	const Label label{.Size = 20};
+	std::string text(20000, 'i');
+	const std::weak_ptr<const TextLines> first = book.Get(label, text, 300, true);
+	for (int i = 0; i < 100; i++)
+	{
+		text.pop_back();
+		REQUIRE_EQ(book.Get(label, text, 300, true)->Glyphs.size(), text.size());
+		REQUIRE_EQ(book.Get(score, 100), shown); // What is still asked for stays.
+	}
+	CHECK(first.expired());
+}
+
 TEST_CASE("How long text takes" * doctest::skip())
 {
 	const Font& font = *Inter();
