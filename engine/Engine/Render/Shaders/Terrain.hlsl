@@ -80,11 +80,9 @@ void AddLayer(inout Ground sum, TerrainLayerData layer, float share, float2 plac
 		occlusion += material.OcclusionStrength * (SampleAt(material.OcclusionTexture, at).r - 1);
 	if (material.NormalTexture != NoTexture)
 	{
-		float3 bent;
-		bent.xy = (SampleAt(material.NormalTexture, at).xy * 2 - 1) * material.NormalStrength;
-		bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
+		const float3 bent = UnpackNormal(SampleAt(material.NormalTexture, at).xy, material.NormalStrength);
 		// Along U and V of the picture, where V goes down, and from there along x and z of the ground.
-		const float2 slope = float2(-bent.x, bent.y) / max(bent.z, 0.05);
+		const float2 slope = float2(-bent.x, bent.y) / bent.z;
 		const float4 turn = TurnOfUv(material);
 		sum.Bumps += (turn.xy * slope.x + turn.zw * slope.y) * share;
 	}

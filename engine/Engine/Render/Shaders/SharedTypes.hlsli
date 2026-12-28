@@ -34,6 +34,8 @@ static const uint MaterialIsTransparent = 2;
 static const uint MaterialIsUnlit = 4;
 static const uint MaterialUsesSecondUv = 8; // For the occlusion.
 static const uint MaterialIsMissing = 16;
+static const uint DetailOnSecondUv = 32;
+static const uint DetailUsesVertexAlpha = 64;
 
 static const uint SmoothClampedSampler = 8; // Of the samplers: it goes on at the edges with what is there.
 static const uint TilesAcross = 16;			// Of a square of a map.
@@ -196,7 +198,21 @@ struct MaterialData
 	uint NormalTexture;
 	uint OcclusionTexture;
 	uint EmissionTexture;
+	uint Detail; // One of those below: how a second layer is put over the color.
+	uint DetailTexture;
+	uint DetailMask;
+	float DetailStrength;
+	float2 DetailTiling;
+	uint2 Unused;
 };
+
+static const uint DetailIsNone = 0; // As MaterialDetail.
+static const uint DetailIsMixed = 1;
+static const uint DetailIsMultiplied = 2;
+static const uint DetailIsMultipliedTwice = 3;
+static const uint DetailIsAdded = 4;
+static const uint DetailIsSubtracted = 5;
+static const uint DetailIsSoftLight = 6;
 
 struct FrameData // A part of a picture. In pixels, two numbers of 16 bits in each: X or left, and above it Y or top.
 {

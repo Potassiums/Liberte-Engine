@@ -61,6 +61,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Metallic-roughness materials, opaque, cut out and transparent, with normal, occlusion and emission textures. Suns, point
   and spot lights. Soft shadows from all of them, stable while the camera moves. Light and reflections from an image of
   the sky.
+- A material can have a second layer of texture over its color, mixed as image editors do it. The strength of a normal texture can
+  be above 1.
 - Ambient occlusion, bloom, manual or automatic exposure, two tone curves, anti-aliasing.
 - A test scene with each of these is drawn and compared, on the GeForce RTX 5070 and on the processor's Radeon. All ten new
   reference pictures were looked at before they were accepted; what can be computed is checked without a picture.

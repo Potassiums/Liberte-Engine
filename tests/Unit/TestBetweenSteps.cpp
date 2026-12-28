@@ -121,12 +121,15 @@ TEST_CASE("A box of light goes along with the walls of the lift that it is in")
 	Stage stage;
 	const Entity lift = stage.Add("Lift", Stage::At({0, 0, 0}));
 	stage.Content.Add<GlobalIllumination>(lift);
+	stage.Content.Add<Volume>(lift);
 	stage.See(1, 0.5);
 	stage.Put(lift, Stage::At({0, 0.4f, 0}));
 	const RenderScene& scene = stage.See(2, 0.25);
 	REQUIRE_EQ(scene.Bounces.size(), 1);
 	CHECK_EQ(scene.Bounces[0].WorldFromLocal[3].y, doctest::Approx(0.1f));
 	CHECK_EQ(scene.Bounces[0].WorldFromLocal, stage.PlaceOf(lift));
+	REQUIRE_EQ(scene.Volumes.size(), 1);
+	CHECK_EQ(scene.Volumes[0].WorldFromLocal, stage.PlaceOf(lift));
 }
 
 TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")

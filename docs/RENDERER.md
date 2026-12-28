@@ -90,6 +90,8 @@ these by hand and compares.
 
 - Surfaces: metallic-roughness with GGX. Light that bounces between microfacets more than once is not lost: a white surface
   in a white world disappears, whatever its roughness (the "white furnace", which is a test).
+- `NormalStrength` multiplies the slopes of a normal texture, as in glTF: 3 makes them three times as steep, however steep they
+  are already (`UnpackNormal`).
 - A lamp fades to nothing at its `Range`. glTF lamps without one get the distance where 0.005 lux are left.
 - Shadows are blurred by `ShadowSoftness` meters, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
   cascades move in whole texels and keep their size when the camera turns, so that edges stand still. What stands between
@@ -99,6 +101,15 @@ these by hand and compares.
 - An `Atmosphere` takes the place of that sky and of all suns.
 - In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one
   every number is computed exactly as before.
+
+## A second layer
+
+`Detail` puts another texture over the color of a material: moss on a wall, dirt along the edge of a road, fine grain on something
+large. It is `Mix`, `Multiply`, `Multiply2x`, `Add`, `Subtract` or `SoftLight`, as in an image editor, and is computed in the
+colors of a screen as there, not in amounts of light. How much of it there is at a place is the texture's own opacity times
+`DetailStrength`, times the opacity of `DetailMask` and, with `DetailUsesVertexAlpha`, of the vertices, which then no longer make
+anything transparent. The layer has a tiling of its own and can follow the second UVs. `Detail.hlsli` is the one place for it;
+pictures, rays and the nodes of `ShaderGraphOf` use the same formulas. A terrain draws its layers without it.
 
 ## Limits
 

@@ -283,7 +283,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Inputs = {Share("Factor", 0.5f), Color("A", s_Half), Color("B", s_Half)},
 		.Outputs = {Gives("Color", color)},
 		.Choices = {Choice("Blend", {"Mix", "Multiply", "Add", "Subtract", "Soft Light", "Screen", "Overlay", "Darken",
-										"Lighten", "Color Dodge", "Color Burn", "Difference", "Divide"})},
+										"Lighten", "Color Dodge", "Color Burn", "Difference", "Divide", "Multiply 2x"})},
 		.Switches = {Switch("Clamp"), Switch("As on Screen")}});
 	add({.Kind = K::HueSaturation,
 		.Title = "Hue and Saturation",

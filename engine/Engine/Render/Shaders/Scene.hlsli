@@ -61,6 +61,14 @@ float4 SampleTexture(uint texture, float2 uv)
 	return g_Textures[place].Sample(g_Samplers[sampler], uv);
 }
 
+// What a normal texture says, along its U, V and outwards. The strength is that of the slopes, as in glTF: any is good, also
+// one that makes them steeper than they were painted. Not of length 1.
+float3 UnpackNormal(float2 packed, float strength)
+{
+	const float2 bent = packed * 2 - 1;
+	return float3(bent * strength, max(sqrt(saturate(1 - dot(bent, bent))), 0.05));
+}
+
 // Leaves would get thinner with distance, since the smaller pictures of a texture are averages: the edge is moved to make up
 // for it.
 void CutOut(MaterialData material, float2 uv, float opacity)

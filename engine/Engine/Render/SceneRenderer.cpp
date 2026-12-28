@@ -82,7 +82,7 @@ static_assert(Shaders::CascadeCount == s_CascadeCount);
 static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterRows == LightGrid::Rows &&
 			  Shaders::ClusterSlices == LightGrid::Slices);
 static_assert(sizeof(Shaders::FrameConstants) == 352 && sizeof(Shaders::Instance) == 64 &&
-			  sizeof(Shaders::MaterialData) == 96 && sizeof(Shaders::LightData) == 64 &&
+			  sizeof(Shaders::MaterialData) == 128 && sizeof(Shaders::LightData) == 64 &&
 			  sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
 			  sizeof(Shaders::SkyMoment) == 272);
 

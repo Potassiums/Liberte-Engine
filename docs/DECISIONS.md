@@ -1561,3 +1561,14 @@ and Lua functions would need one more argument.
 **371. A hidden layer is still solid.** `TileMap.IsVisible` is about the picture alone, as that of a `MeshRenderer`. So a layer
 that only says where the walls are, which many games have, needs no transparent tiles. The brushes refuse to paint on a hidden
 layer and say so.
+
+**372. The strength of a normal texture multiplies its slopes.** Before, its two numbers were multiplied and the third one was worked
+out from them, which has no answer for a strength above 1: steep places all became the same wall. glTF defines it as it is now.
+A strength of 1 looks exactly as before, and others below 1 nearly so.
+
+**373. The second layer of a material is mixed as an image editor does it.** Whoever paints one looks at a screen, and old games did
+it that way as well, so in amounts of light it would look different from what was painted. Rejected: only nodes for this, because
+a shader of its own for each such wall is a lot of pipelines for one line of arithmetic, and rays only see one small picture of nodes.
+
+**374. What the vertices say about the layer is their opacity, and only on request.** It is what is painted most, and a mesh that uses
+it for its layer is almost never transparent by it as well. A mask as a texture is there for all others.

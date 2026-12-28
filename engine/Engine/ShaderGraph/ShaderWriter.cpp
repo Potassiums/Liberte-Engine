@@ -482,6 +482,8 @@ void Writer::Mix(const ShaderNode& node)
 		mixed = std::format("abs({} - {})", a, b);
 	else if (how == "Divide")
 		mixed = std::format("Divide({}, {})", a, b);
+	else if (how == "Multiply2x")
+		mixed = std::format("2 * {} * {}", a, b);
 	else
 		assert(how == "Mix");
 	std::string whole = std::format("lerp({}, {}, {})", a, mixed, factor);

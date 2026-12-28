@@ -362,6 +362,7 @@ uint32_t RenderAssets::AddPlainMaterial(uint32_t like, uint32_t color, uint32_t 
 	data.MetalRoughTexture = metalRough;
 	data.EmissionTexture = emission;
 	data.NormalTexture = data.OcclusionTexture = Shaders::NoTexture;
+	data.Detail = Shaders::DetailIsNone;
 	m_MaterialData.push_back(data);
 	m_MaterialsChanged = true;
 	return static_cast<uint32_t>(m_MaterialData.size()) - 1;
@@ -387,10 +388,21 @@ uint32_t RenderAssets::AddMaterial(const Material& material)
 	data.NormalTexture = GetTexture(material.NormalTexture, TextureUse::Normal, hasFailed);
 	data.OcclusionTexture = GetTexture(material.OcclusionTexture, TextureUse::Data, hasFailed);
 	data.EmissionTexture = GetTexture(material.EmissionTexture, TextureUse::Color, hasFailed);
+	data.DetailTexture = data.DetailMask = Shaders::NoTexture;
+	if (material.Detail != MaterialDetail::None && material.DetailTexture)
+	{
+		data.Detail = static_cast<uint32_t>(material.Detail);
+		data.DetailTexture = GetTexture(material.DetailTexture, TextureUse::Color, hasFailed);
+		data.DetailMask = GetTexture(material.DetailMask, TextureUse::Data, hasFailed);
+		data.DetailStrength = material.DetailStrength;
+		data.DetailTiling = material.DetailTiling;
+	}
 	data.Flags = (material.Mode == MaterialMode::Cutout ? Shaders::MaterialIsCutout : 0u) |
 				 (material.Mode == MaterialMode::Transparent ? Shaders::MaterialIsTransparent : 0u) |
 				 (material.IsUnlit ? Shaders::MaterialIsUnlit : 0u) |
 				 (material.OcclusionOnSecondUv ? Shaders::MaterialUsesSecondUv : 0u) |
+				 (material.DetailOnSecondUv ? Shaders::DetailOnSecondUv : 0u) |
+				 (material.DetailUsesVertexAlpha ? Shaders::DetailUsesVertexAlpha : 0u) |
 				 (hasFailed ? Shaders::MaterialIsMissing : 0u);
 	m_MaterialData.push_back(data);
 	m_MaterialsChanged = true;
@@ -403,8 +415,11 @@ MaterialOnCard RenderAssets::AddWithShader(const Material& material)
 		[this](AssetId image, TextureUse use, bool& hasFailed) { return GetTexture(image, use, hasFailed); });
 	Material used = material;
 	if (shader.Shader) // What it says in place of these would load them for nothing.
+	{
 		used.ColorTexture = used.MetalRoughTexture = used.NormalTexture = used.OcclusionTexture = used.EmissionTexture =
 			AssetId();
+		used.Detail = MaterialDetail::None;
+	}
 	const MaterialOnCard out{AddMaterial(used), material.Mode, material.IsTwoSided, shader.Shader};
 	if (!shader.Problem.empty())
 		Complain(material.Shader, {shader.Problem});

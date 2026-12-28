@@ -99,6 +99,34 @@ void SetCube(Stage& stage, const Material& material)
 	stage.Put("Cube", "Cube", material, vec3(0));
 }
 
+// A square of 2 x 2 meters that faces +Z, in the middle of its second texture coordinates on the right and with an
+// opacity of 128 painted on it.
+struct PaintedSquare : AssetProvider
+{
+	static AssetId Id() { return ProvidedId("Tests", "Square", Mesh::s_AssetKind, "Painted"); }
+
+	std::string Name() const override { return "Square"; }
+	Result<std::vector<ProvidedAsset>> List() override
+	{
+		return std::vector<ProvidedAsset>{{"Painted", Mesh::s_AssetKind, "Painted"}};
+	}
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
+	{
+		const auto mesh = std::make_shared<Mesh>();
+		for (const vec2 uv : {vec2(0, 1), vec2(1, 1), vec2(1, 0), vec2(0, 0)})
+		{
+			mesh->Positions.push_back(vec3(uv.x * 2 - 1, 1 - uv.y * 2, 0));
+			mesh->Uvs.push_back(uv);
+			mesh->SecondUvs.push_back(vec2(uv.x + 0.25f, uv.y));
+			mesh->Colors.push_back(0x80ffffff);
+		}
+		mesh->Indices = {0, 1, 2, 0, 2, 3};
+		mesh->Parts = {{0, 6}};
+		mesh->Complete();
+		return std::shared_ptr<const void>(mesh);
+	}
+};
+
 std::array<int, 3> MiddleOf(const Image& image)
 {
 	const uint8_t* pixel = image.At(image.Width / 2 + 2, image.Height / 2 + 2);
@@ -152,6 +180,158 @@ TEST_CASE("The nodes of a material look like the material")
 	// All of it: colours, normal maps, holes with their shadows, glass, glow, both sides, and mirrored things.
 	CHECK_EQ(CheckAgainstReference("Showcase", after, stage.WithTextures()), "");
 	CHECK_LE(LargestDifference(before, after), 12);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("A second layer over the color of a material, its nodes, and what a mirror shows of it")
+{
+	GraphStage stage;
+	stage.Assets.AddProvider(std::make_shared<PaintedSquare>(), "Tests");
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0)});
+	const auto picture = [&](const std::string& name, std::array<uint8_t, 4> left, std::array<uint8_t, 4> right)
+	{
+		Image image(8, 8);
+		for (uint32_t i = 0; i < 64; i++)
+			std::ranges::copy(i % 8 < 4 ? left : right, image.Pixels.begin() + i * 4);
+		REQUIRE(SavePng(stage.Folder / (name + ".png"), image).IsOk());
+		stage.Assets.Refresh();
+		return stage.Id(name + ".png");
+	};
+	const std::array<uint8_t, 4> below{200, 100, 50, 255}, above{120, 180, 220, 128};
+	const Material plain{.IsUnlit = true, .ColorTexture = picture("Below", below, below)};
+	const AssetId detail = picture("Above", above, above);
+	const Entity square = stage.Scene->Create("Square");
+	stage.Scene->Add<Transform>(square);
+	stage.Scene->Add<MeshRenderer>(square, {.Mesh = PaintedSquare::Id()});
+	const auto show = [&](const std::string& name, const Material& material)
+	{ stage.Scene->TryGet<MeshRenderer>(square)->Materials = {stage.Add(name, material)}; };
+	// What an image editor makes of the two with that much of the upper one.
+	const auto expected = [&](MaterialDetail how, float share)
+	{
+		std::array<int, 3> out{};
+		for (size_t i = 0; i < 3; i++)
+		{
+			const float a = float(below[i]) / 255, b = float(above[i]) / 255;
+			const float both = how == MaterialDetail::Multiply        ? a * b
+							   : how == MaterialDetail::MultiplyTwice ? 2 * a * b
+							   : how == MaterialDetail::Add           ? a + b
+							   : how == MaterialDetail::Subtract      ? std::max(a - b, 0.0f)
+							   : how == MaterialDetail::SoftLight     ? a * (a + 2 * b * (1 - a))
+																	  : b;
+			out[i] = int(std::lround(std::clamp(glm::mix(a, both, share), 0.0f, 1.0f) * 255));
+		}
+		return out;
+	};
+	const auto isNear = [](const std::array<int, 3>& a, const std::array<int, 3>& b, int most)
+	{ return std::ranges::equal(a, b, [&](int x, int y) { return std::abs(x - y) <= most; }); };
+	const auto check = [&](const std::string& name, const Material& material, const std::array<int, 3>& wanted)
+	{
+		stage.Look(vec3(0, 0, 2), vec3(0));
+		show(name, material);
+		const std::array<int, 3> drawn = MiddleOf(stage.Picture({64, 64}));
+		CHECK_MESSAGE(isNear(drawn, wanted, 1), name, ": ", drawn[0], " ", drawn[1], " ", drawn[2], " and not ",
+			wanted[0], " ", wanted[1], " ", wanted[2]);
+		Material nodes = material;
+		nodes.Shader = stage.AddShader(name + "Nodes", ShaderGraphOf(material));
+		show(name + "OfNodes", nodes);
+		const std::array<int, 3> written = MiddleOf(stage.Drawn({64, 64}));
+		CHECK_MESSAGE(isNear(written, wanted, 1), name, " of nodes: ", written[0], " ", written[1], " ", written[2]);
+	};
+
+	Material material = plain;
+	material.DetailTexture = detail;
+	check("None", material, {200, 100, 50});
+	using D = MaterialDetail;
+	const float whole = 128.0f / 255;
+	const std::pair<const char*, D> kinds[] = {{"Mix", D::Mix}, {"Multiply", D::Multiply}, {"Twice", D::MultiplyTwice},
+		{"Add", D::Add}, {"Subtract", D::Subtract}, {"Soft", D::SoftLight}};
+	for (const auto& [name, how] : kinds)
+	{
+		material.Detail = how;
+		check(name, material, expected(how, whole));
+	}
+	material.Detail = D::Multiply;
+	material.DetailStrength = 0.5f;
+	check("Weak", material, expected(D::Multiply, whole / 2));
+	material.DetailMask = picture("Mask", {0, 0, 0, 64}, {0, 0, 0, 64});
+	check("Masked", material, expected(D::Multiply, whole / 2 * 64 / 255));
+	material.DetailMask = {};
+	material.DetailUsesVertexAlpha = true;
+	check("Painted", material, expected(D::Multiply, whole / 2 * 128 / 255));
+	material.DetailUsesVertexAlpha = false;
+	material.DetailStrength = 1;
+	// The middle of the square is where the two halves meet, and a quarter of the way on it is all of the right one.
+	material.DetailTexture = picture("Halves", {255, 255, 255, 255}, {0, 0, 0, 255});
+	material.DetailOnSecondUv = true;
+	check("Second", material, {0, 0, 0});
+	material.DetailTiling = vec2(2, 1);
+	material.Offset = vec2(0.125f, 0); // Of all textures: 2 * (0.75 + 0.125) is the right half again.
+	check("Tiled", material, {0, 0, 0});
+	material.Offset = vec2(-0.125f, 0);
+	check("TiledBack", material, {200, 100, 50});
+
+	// Seen by rays in a mirror, it is as bright as something plain of that color.
+	if (stage.Card->Adapter().RayTracing)
+	{
+		stage.Graphics = {.RayTracedReflections = true};
+		stage.Put("Mirror", "Cube", {.Metallic = 1, .Roughness = 0}, vec3(0, 0, 3), vec3(0), vec3(6, 6, 0.1f));
+		stage.Look(vec3(0, 0, 1.2f), vec3(0, 0, 3));
+		const auto mirrored = [&](const std::string& name, const Material& shown)
+		{
+			show(name, shown);
+			return MiddleOf(stage.Picture({64, 64}));
+		};
+		material = plain;
+		material.DetailTexture = detail;
+		material.Detail = D::Multiply;
+		const std::array<int, 3> color = expected(D::Multiply, whole);
+		const std::array<uint8_t, 4> same{uint8_t(color[0]), uint8_t(color[1]), uint8_t(color[2]), 255};
+		const std::array<int, 3> seen = mirrored("InMirror", material);
+		CHECK_GT(seen[0], 20);
+		CHECK(
+			isNear(seen, mirrored("PlainInMirror", {.IsUnlit = true, .ColorTexture = picture("Same", same, same)}), 2));
+		CHECK_FALSE(isNear(seen, mirrored("BelowInMirror", plain), 6));
+	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("The strength of a normal texture is that of its slopes, however steep they get")
+{
+	GraphStage stage;
+	stage.Assets.AddProvider(std::make_shared<PaintedSquare>(), "Tests");
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0)});
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0)), {.Intensity = 3});
+	stage.Look(vec3(0, 0, 2), vec3(0));
+	const Entity square = stage.Scene->Create("Square");
+	stage.Scene->Add<Transform>(square);
+	stage.Scene->Add<MeshRenderer>(square, {.Mesh = PaintedSquare::Id()});
+	// A side that rises by so much for each meter to the right.
+	const auto drawn = [&](const std::string& name, float slope, float strength)
+	{
+		const vec3 normal = glm::normalize(vec3(-slope, 0, 1)) * 127.5f + 127.5f;
+		Image image(4, 4);
+		for (uint32_t i = 0; i < 16; i++)
+			for (int channel = 0; channel < 3; channel++)
+				image.Pixels[i * 4 + static_cast<size_t>(channel)] = static_cast<uint8_t>(std::lround(normal[channel]));
+		REQUIRE(SavePng(stage.Folder / (name + ".png"), image).IsOk());
+		stage.Assets.Refresh();
+		Material material{.Roughness = 1, .NormalTexture = stage.Id(name + ".png"), .NormalStrength = strength};
+		stage.Scene->TryGet<MeshRenderer>(square)->Materials = {stage.Add(name, material)};
+		const int own = MiddleOf(stage.Picture({64, 64}))[1];
+		material.Shader = stage.AddShader(name + "Nodes", ShaderGraphOf(material));
+		stage.Scene->TryGet<MeshRenderer>(square)->Materials = {stage.Add(name + "OfNodes", material)};
+		CHECK(std::abs(MiddleOf(stage.Drawn({64, 64}))[1] - own) <= 1);
+		return own;
+	};
+	for (const float slope : {0.1f, 0.5f, 1.0f})
+	{
+		CAPTURE(slope);
+		CHECK(std::abs(drawn("Steeper", slope, 3) - drawn("AsSteep", slope * 3, 1)) <= 3);
+		CHECK(std::abs(drawn("Flatter", slope, 0.5f) - drawn("AsFlat", slope / 2, 1)) <= 2);
+	}
+	CHECK(drawn("Steep", 1, 3) + 40 < drawn("Flat", 1, 1));
 	CHECK_EQ(stage.Errors(), 0);
 }
 

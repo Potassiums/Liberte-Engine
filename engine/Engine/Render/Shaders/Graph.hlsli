@@ -480,14 +480,12 @@ float3 NormalMap(ShaderPoint at, uint texture, float2 uv, float strength, bool i
 {
 	if (texture == NoTexture)
 		return at.Normal;
-	float3 bent;
-	bent.xy = (SampleTexture(texture, uv).xy * 2 - 1) * strength;
+	float3 bent = UnpackNormal(SampleTexture(texture, uv).xy, strength);
 	if (isGreenFlipped)
 		bent.y = -bent.y;
-	bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
 	const float3 tangent = at.Tangent.xyz * (at.IsFront ? 1 : -1);
 	const float3 bitangent = cross(at.Normal, at.Tangent.xyz) * at.Tangent.w;
-	return normalize(tangent * bent.x + bitangent * bent.y + at.Normal * max(bent.z, 0.05));
+	return normalize(tangent * bent.x + bitangent * bent.y + at.Normal * bent.z);
 }
 
 // By how the height changes from pixel to pixel (Mikkelsen 2010).

@@ -387,6 +387,33 @@ TEST_CASE("The nodes of a material say what it said")
 		{"BaseColor", "Alpha", "Metallic", "Roughness", "Normal", "AmbientOcclusion", "EmissionColor"})
 		CHECK_MESSAGE(graph.WireInto(graph.Output().Id, input), input);
 	CHECK(InputOf(graph.Output(), 7).x == 12);
+
+	// A second layer is a picture that is mixed over the first, as far as four things together say.
+	material.Detail = MaterialDetail::MultiplyTwice;
+	CHECK(ShaderGraphOf(material) == graph); // Without a picture there is none.
+	material.DetailTexture = {6};
+	material.DetailMask = {7};
+	material.DetailStrength = 0.5f;
+	material.DetailUsesVertexAlpha = true;
+	material.DetailOnSecondUv = true;
+	material.DetailTiling = vec2(4, 2);
+	const ShaderGraph layered = ShaderGraphOf(material);
+	const Result<void> right = CheckShaderGraph(layered);
+	REQUIRE_MESSAGE(right.IsOk(), right.GetError().Describe());
+	int products = 0;
+	for (const ShaderNode& node : layered.Nodes)
+	{
+		if (node.Image)
+			images.insert(node.Image.Value);
+		if (node.Kind == ShaderNodeKind::Mix && ChosenOf(node, 0) == "Multiply2x")
+			for (const char* input : {"Factor", "A", "B"})
+				CHECK_MESSAGE(layered.WireInto(node.Id, input), input);
+		if (node.Kind == ShaderNodeKind::Mapping)
+			CHECK(InputOf(node, 3) == vec3(4, 2, 1));
+		products += node.Kind == ShaderNodeKind::Math && ChosenOf(node, 0) == "Multiply" ? 1 : 0;
+	}
+	CHECK(images == std::set<uint64_t>{1, 2, 3, 4, 5, 6, 7});
+	CHECK(products == 5); // Three of them for the layer, one for the opacity and one for the roughness.
 }
 
 TEST_CASE("Compiled shaders are kept in the project")

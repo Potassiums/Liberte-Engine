@@ -230,6 +230,8 @@ constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
 	{"BrightestExposure", "Max Exposure"},
 	{"CastsShadows", "Cast Shadows"},
 	{"DarkestExposure", "Min Exposure"},
+	{"DetailOnSecondUv", "Detail Uses UV2"},
+	{"DetailUsesVertexAlpha", "Detail Uses Vertex Alpha"},
 	{"Everything", "Stretch All"},
 	{"FadeSeconds", "Fade Time"},
 	{"IsInSpace", "Spatial"},

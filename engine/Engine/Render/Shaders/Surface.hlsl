@@ -1,4 +1,5 @@
 // Draws things with their materials and all light.
+#include "Detail.hlsli"
 #include "ShownSurface.hlsli"
 #include "UvTurn.hlsli"
 
@@ -11,6 +12,7 @@ struct Drawn
 	float2 Uv : TEXCOORD0;
 	float2 SecondUv : TEXCOORD1;
 	float4 Color : COLOR;
+	float Painted : PAINTED; // The opacity that is painted on the mesh alone.
 	nointerpolation uint Material : MATERIAL;
 };
 
@@ -30,6 +32,7 @@ Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
 	output.Uv = PlaceUv(material, input.Uv);
 	output.SecondUv = PlaceUv(material, input.SecondUv);
 	output.Color = input.Color * material.Color * TintOf(instance);
+	output.Painted = input.Color.a;
 	output.Material = instance.Material;
 	return output;
 }
@@ -37,9 +40,15 @@ Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
 Surface GetSurface(MaterialData material, Drawn input, bool isFront)
 {
 	Surface surface;
-	float4 color = input.Color;
-	if (material.ColorTexture != NoTexture)
-		color *= SampleTexture(material.ColorTexture, input.Uv);
+	float4 color = material.ColorTexture == NoTexture ? 1 : SampleTexture(material.ColorTexture, input.Uv);
+	if (material.Detail != DetailIsNone)
+	{
+		const float4 detail =
+			SampleTexture(material.DetailTexture, PlaceDetail(material, input.Uv, input.SecondUv));
+		const float mask = material.DetailMask == NoTexture ? 1 : SampleTexture(material.DetailMask, input.Uv).a;
+		color.rgb = AddDetail(material, color.rgb, detail, mask, input.Painted);
+	}
+	color *= input.Color;
 	surface.Color = color.rgb;
 	surface.Opacity = color.a;
 
@@ -47,13 +56,11 @@ Surface GetSurface(MaterialData material, Drawn input, bool isFront)
 	surface.Normal = surface.FlatNormal;
 	if (material.NormalTexture != NoTexture)
 	{
-		float3 bent;
-		bent.xy = (SampleTexture(material.NormalTexture, input.Uv).xy * 2 - 1) * material.NormalStrength;
-		bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
+		const float3 bent = UnpackNormal(SampleTexture(material.NormalTexture, input.Uv).xy, material.NormalStrength);
 		const float side = isFront ? 1 : -1;
 		const float3 tangent = input.Tangent.xyz * side, normal = surface.FlatNormal;
 		const float3 bitangent = cross(input.Normal, input.Tangent.xyz) * input.Tangent.w * side;
-		surface.Normal = normalize(tangent * bent.x + bitangent * bent.y + normal * max(bent.z, 0.05));
+		surface.Normal = normalize(tangent * bent.x + bitangent * bent.y + normal * bent.z);
 	}
 
 	surface.Metalness = material.Metalness;
