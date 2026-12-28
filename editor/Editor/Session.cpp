@@ -426,6 +426,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 		Log::Warning("Assets", "{}", problem.Describe());
 	all.insert(all.end(), files.begin(), files.end());
 	Log::Info("Project", "Opened {} ({})", m_Project->Name, PathToUtf8(folder));
+	FollowProjects();
 	m_Preferences.Remember(folder, m_Project->Name);
 	if (m_Project->StartScene.empty())
 		return all;
@@ -1077,8 +1078,17 @@ Result<SceneRenderer*> Session::Renderer()
 void Session::LoadPreferencesFrom(const std::filesystem::path& path)
 {
 	m_PreferencesFile = path;
-	m_Preferences = LoadPreferences(path);
-	m_SavedPreferences = ToJson(m_Preferences);
+	m_Preferences = LoadPreferences(path, &m_SavedPreferences);
+}
+
+// Another editor may have had the project open since the settings were loaded: its last scene, favorites and so on.
+void Session::FollowProjects()
+{
+	if (m_PreferencesFile.empty() || !SavePreferences())
+		return;
+	Json saved;
+	m_Preferences.Projects = LoadPreferences(m_PreferencesFile, &saved).Projects;
+	m_SavedPreferences.Set("Projects", *saved.Find("Projects"));
 }
 
 Result<void> Session::SavePreferences()

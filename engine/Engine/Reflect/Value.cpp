@@ -118,6 +118,13 @@ bool IsInside(double number, const Field* field)
 	return !field || (number >= field->Min && number <= field->Max);
 }
 
+// Compared as a float: 0.2f is written as 0.2, which is a little less than a limit of 0.2f is as a double.
+bool IsFloatInside(double number, const Field* field)
+{
+	const float value = static_cast<float>(number);
+	return !field || (value >= static_cast<float>(field->Min) && value <= static_cast<float>(field->Max));
+}
+
 Result<void> ReadFloats(
 	const Type& type, float* out, int count, const Json& json, const std::string& name, const Field* field)
 {
@@ -128,7 +135,7 @@ Result<void> ReadFloats(
 	{
 		const Json& element = json.AsArray()[i];
 		if (!element.IsNumber() || !std::isfinite(static_cast<float>(element.AsReal())) ||
-			!IsInside(element.AsReal(), field))
+			!IsFloatInside(element.AsReal(), field))
 			return element.ErrorHere(std::format("{} has to be {}, but its number {} is {}", name,
 				DescribeValid(type, field), i + 1, element.DescribeValue()));
 		numbers[i] = static_cast<float>(element.AsReal());
@@ -445,9 +452,10 @@ Result<void> FromJson(const Type& type, void* value, const Json& json, const std
 	}
 	case TypeKind::Real:
 	{
-		if (!json.IsNumber() || !IsInside(json.AsReal(), field))
+		const bool isDouble = type.Size == sizeof(double);
+		if (!json.IsNumber() || !(isDouble ? IsInside(json.AsReal(), field) : IsFloatInside(json.AsReal(), field)))
 			return WrongValue(type, json, name, field);
-		if (type.Size == sizeof(double))
+		if (isDouble)
 			*static_cast<double*>(value) = json.AsReal();
 		else if (const float number = static_cast<float>(json.AsReal()); std::isfinite(number))
 			*static_cast<float*>(value) = number;

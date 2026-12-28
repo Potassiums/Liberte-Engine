@@ -201,8 +201,9 @@ void InterfacePanel::Draw(Workspace&)
 	const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
 	// When the page gets narrow a wide list gives way first, down to the usual width.
 	float& own = m_Workspace.Settings().Interface.OutlinerWidth;
-	m_HasOutline = room.x > Pixels(std::min(own, InterfaceSettings().OutlinerWidth) + s_LeastPaper);
-	const float outline = m_HasOutline ? std::min(Pixels(own), room.x - Pixels(s_LeastPaper)) : 0;
+	const float widest = room.x - Pixels(s_LeastPaper);
+	m_HasOutline = widest >= Pixels(std::min(own, InterfaceSettings().OutlinerWidth));
+	const float outline = m_HasOutline ? std::min(Pixels(own), widest) : 0;
 	if (room.y > Pixels(20) && room.x > Pixels(40))
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -228,7 +229,7 @@ void InterfacePanel::Draw(Workspace&)
 		DrawPaper({room.x - outline, room.y});
 		if (m_HasOutline)
 			DragListWidth("outliner width", own, at, {at.x + outline, at.y + room.y}, InterfaceSettings::LeastOutliner,
-				std::min(room.x / ThemeScale() - s_LeastPaper, InterfaceSettings::MostOutliner));
+				std::min(widest / ThemeScale(), InterfaceSettings::MostOutliner));
 		ImGui::PopStyleVar();
 	}
 	if (m_Workspace.WantsToRename && !m_HasOutline)

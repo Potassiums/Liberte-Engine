@@ -1,13 +1,16 @@
 #include "Editor/Desktop.h"
 #include "Editor/Preferences.h"
 #include "Editor/SessionFixture.h"
+#include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
 #include "TemporaryFolder.h"
 
 #include <doctest/doctest.h>
 
+#include <atomic>
 #include <chrono>
 #include <fstream>
+#include <thread>
 
 using namespace Engine;
 using namespace Engine::Editor;
@@ -197,6 +200,175 @@ TEST_CASE("Editors that are open at the same time leave alone what another one h
 	CHECK_FALSE(read.MutesGames);
 	REQUIRE(read.Projects.size() == 1);
 	CHECK(read.Projects[0].Name == "Second");
+}
+
+TEST_CASE("Two editors with the same project open keep what each of them knows of it")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	const AssetId cube = BuiltInMesh("Cube"), sphere = BuiltInMesh("Sphere"), plane = BuiltInMesh("Plane");
+	SessionFixture one, other;
+	Preferences &first = one.Editor->UserPreferences(), &second = other.Editor->UserPreferences();
+	const auto save = [](const SessionFixture& editor) { REQUIRE(editor.Editor->SavePreferences().IsOk()); };
+	one.Editor->LoadPreferencesFrom(file);
+	KnownProject* project = &first.Remember(folder / "A", "A");
+	project->Favorites = {cube};
+	project->Marks = {{.Folder = "Art", .Color = "#c86432"}};
+	first.LockedClips = {{.Folder = project->Folder, .Clip = cube}};
+	save(one);
+	other.Editor->LoadPreferencesFrom(file);
+
+	project->Favorites.push_back(sphere);
+	project->Marks.push_back({.Folder = "Sounds", .Icon = "Music"});
+	project->ExportFolder = "D:/Out";
+	project->Opened += 10;
+	first.LockedClips.push_back({.Folder = project->Folder, .Clip = sphere});
+	first.ClosedPanels = {"one/Panel"};
+	first.Overlays.HiddenParts = {"one/Part"};
+	first.Window.X = -1800;
+	save(one);
+	project = &second.Projects.at(0);
+	std::erase(project->Favorites, cube);
+	project->Marks.at(0).Icon = "Star";
+	project->RecentAssets = {plane};
+	project->LastScene = "Scenes/Main.scene";
+	second.LockedClips = {{.Folder = project->Folder, .Clip = plane}};
+	second.ClosedPanels = {"other/Panel"};
+	second.Overlays.HiddenParts = {"other/Part"};
+	second.Window.Width = 1900;
+	save(other);
+
+	const Preferences read = LoadPreferences(file);
+	REQUIRE(read.Projects.size() == 1);
+	const KnownProject& both = read.Projects[0];
+	CHECK(both.Favorites == std::vector{sphere});
+	REQUIRE(both.Marks.size() == 2);
+	CHECK(both.Marks[0].Color == "#c86432");
+	CHECK(both.Marks[0].Icon == "Star");
+	CHECK(both.Marks[1].Icon == "Music");
+	CHECK(both.ExportFolder == "D:/Out");
+	CHECK(both.LastScene == "Scenes/Main.scene");
+	CHECK(both.RecentAssets == std::vector{plane});
+	CHECK(both.Opened == first.Projects.at(0).Opened);
+	CHECK(read.LockedClips.size() == 2); // Each has locked one, and one of them has unlocked the first.
+	CHECK(std::ranges::count(read.LockedClips, cube, &LockedClip::Clip) == 0);
+	CHECK(read.ClosedPanels == std::vector<std::string>{"other/Panel", "one/Panel"});
+	CHECK(read.Overlays.HiddenParts == std::vector<std::string>{"other/Part", "one/Part"});
+	CHECK(read.Window.X == second.Window.X); // The place of one window, not half of each.
+	CHECK(read.Window.Width == 1900);
+}
+
+TEST_CASE("A project is opened as another editor has left it")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	const std::string game = WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}}));
+	SessionFixture one, other;
+	one.Editor->LoadPreferencesFrom(file);
+	other.Editor->LoadPreferencesFrom(file);
+	one.Run("Project.Create", game);
+	KnownProject& project = one.Editor->UserPreferences().Projects.at(0);
+	project.LastScene = "Scenes/Main.scene";
+	project.Favorites = {BuiltInMesh("Cube")};
+	REQUIRE(one.Editor->SavePreferences().IsOk());
+	other.Run("Project.Open", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}})));
+	REQUIRE(other.Editor->UserPreferences().Projects.size() == 1);
+	CHECK(other.Editor->UserPreferences().Projects[0].LastScene == "Scenes/Main.scene");
+	CHECK(other.Editor->UserPreferences().Projects[0].Favorites.size() == 1);
+}
+
+TEST_CASE("The list of projects stays as short as it should be, and loses none that was just opened")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	SessionFixture one, other;
+	Preferences &first = one.Editor->UserPreferences(), &second = other.Editor->UserPreferences();
+	for (size_t i = 0; i < Preferences::MostProjects; i++)
+		first.Projects.push_back({.Folder = std::to_string(i), .Opened = 1000 - int64_t(i)});
+	REQUIRE(SavePreferences(file, first).IsOk());
+	one.Editor->LoadPreferencesFrom(file);
+	other.Editor->LoadPreferencesFrom(file);
+	const std::string oldest = second.Projects.back().Folder;
+	second.Remember(oldest, "Oldest");
+	REQUIRE(other.Editor->SavePreferences().IsOk());
+	first.Remember("New", "New"); // That one falls off this editor's own list.
+	CHECK(std::ranges::count(first.Projects, oldest, &KnownProject::Folder) == 0);
+	REQUIRE(one.Editor->SavePreferences().IsOk());
+	const Preferences read = LoadPreferences(file);
+	CHECK(read.Projects.size() == Preferences::MostProjects);
+	CHECK(std::ranges::count(read.Projects, oldest, &KnownProject::Folder) == 1);
+	CHECK(std::ranges::count(read.Projects, "New", &KnownProject::Folder) == 1);
+}
+
+TEST_CASE("A setting that is wrong is replaced the next time the settings are saved")
+{
+	Log::SetEcho(false);
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	REQUIRE(WriteTextFile(file, R"({"FlightSpeed": "fast", "Interface": {"GridStep": "wide", "Snap": false},
+		"Projects": [{"Folder": "A", "Name": "First"}, {"Folder": "B", "Name": 5}, 7], "ClosedPanels": 3})")
+			.IsOk());
+	uint64_t before = Log::LastNumber();
+	SessionFixture fixture;
+	fixture.Editor->LoadPreferencesFrom(file);
+	CHECK(Log::LastNumber() == before + 5);
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	before = Log::LastNumber();
+	Preferences read = LoadPreferences(file);
+	CHECK(Log::LastNumber() == before);
+	CHECK_FALSE(read.Interface.Snap);
+	REQUIRE(read.Projects.size() == 1);
+	CHECK(read.Projects[0].Name == "First");
+	// As slow as the wheel goes is no mistake, though 0.2 is less than 0.2f.
+	fixture.Editor->UserPreferences().FlightSpeed = Preferences::SlowestFlight;
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	CHECK(LoadPreferences(file).FlightSpeed == Preferences::SlowestFlight);
+	CHECK(Log::LastNumber() == before);
+}
+
+TEST_CASE("Settings that cannot be read are not written over, and a lock that was left behind stops nobody")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json", lock = folder / "Editor.json.lock";
+	Preferences preferences;
+	const Json before = ToJson(preferences);
+	preferences.MutesGames = true;
+	std::filesystem::create_directory(file); // Whatever the reason is.
+	CHECK_FALSE(SaveChangedPreferences(file, ToJson(preferences), before).IsOk());
+	CHECK(std::filesystem::is_directory(file));
+	CHECK_FALSE(std::filesystem::exists(lock));
+	std::filesystem::remove(file);
+
+	std::filesystem::create_directory(lock);
+	std::filesystem::last_write_time(lock, std::filesystem::file_time_type::clock::now() - std::chrono::minutes(1));
+	CHECK(SaveChangedPreferences(file, ToJson(preferences), before).IsOk());
+	CHECK(LoadPreferences(file).MutesGames);
+	CHECK_FALSE(std::filesystem::exists(lock));
+}
+
+TEST_CASE("Editors that save at the same moment lose nothing")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	std::atomic<int> failures = 0;
+	const auto work = [&](const std::string& name)
+	{
+		Preferences own;
+		Json before = ToJson(own);
+		for (int i = 0; i < 25; i++)
+		{
+			own.ClosedPanels.push_back(name + std::to_string(i));
+			Json now = ToJson(own);
+			if (!SaveChangedPreferences(file, now, before))
+				failures++;
+			before = std::move(now);
+		}
+	};
+	{
+		const std::jthread one(work, "one/"), other(work, "other/");
+	}
+	CHECK(failures == 0);
+	CHECK(LoadPreferences(file).ClosedPanels.size() == 50);
 }
 
 TEST_CASE("What a user has set is kept, and one setting that is wrong takes no other with it")

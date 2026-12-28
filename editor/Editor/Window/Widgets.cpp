@@ -939,26 +939,30 @@ void DragNamesWidth(float& share, float top)
 
 void DragListWidth(const char* id, float& width, ImVec2 low, ImVec2 high, float least, float most)
 {
-	const float beside = Pixels(3);
-	const ImVec2 size(2 * beside, high.y - low.y), after = ImGui::GetCursorScreenPos();
+	const float inside = Pixels(2); // Less than on the other side: the list may have a scroll bar there.
+	const ImVec2 size(inside + Pixels(4), high.y - low.y), after = ImGui::GetCursorScreenPos();
 	if (size.y < 1)
 		return;
-	ImGui::SetCursorScreenPos({high.x - beside, low.y});
+	ImGui::SetCursorScreenPos({high.x - inside, low.y});
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::BeginChild(id, size, 0,
 		ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
 			ImGuiWindowFlags_NoNav);
 	ImGui::PopStyleVar();
+	ImGui::PushItemFlag(ImGuiItemFlags_NoFocus, true); // The keys go on to work in the list or beside it.
 	ImGui::InvisibleButton(id, size);
+	ImGui::PopItemFlag();
 	const bool isHeld = ImGui::IsItemActive();
 	if (isHeld || ImGui::IsItemHovered())
 	{
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 		ImGui::GetWindowDrawList()->AddRectFilled({high.x - 1, low.y}, high, s_Colors.Accent);
 	}
-	if (isHeld) // It stays under the pointer where it was taken.
+	// It stays under the pointer where it was taken. A click alone changes nothing: where there is little room the list
+	// is narrower than its width says.
+	if (isHeld && ImGui::GetIO().MouseDragMaxDistanceSqr[0] > 0)
 	{
-		const float edge = ImGui::GetIO().MousePos.x - ImGui::GetCurrentContext()->ActiveIdClickOffset.x + beside;
+		const float edge = ImGui::GetIO().MousePos.x - ImGui::GetCurrentContext()->ActiveIdClickOffset.x + inside;
 		width = std::clamp((edge - low.x) / ThemeScale(), least, std::max(least, most));
 	}
 	ImGui::EndChild();

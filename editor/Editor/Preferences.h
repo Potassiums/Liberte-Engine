@@ -215,10 +215,12 @@ void Describe(StructBuilder<Preferences>& type);
 
 // Those of nobody if there is no such file. What cannot be understood in it is said in the log and left out, because
 // nobody should be kept from their work by it.
-Preferences LoadPreferences(const std::filesystem::path& path);
+// `saved`: what SaveChangedPreferences takes for `before` the next time. That is what is returned, and what was
+// refused.
+Preferences LoadPreferences(const std::filesystem::path& path, Json* saved = nullptr);
 Result<void> SavePreferences(const std::filesystem::path& path, const Preferences& preferences);
-// Writes only what is not as it was `before`. Several editors may be open, each with all of the settings, and what one
-// of them has set must not be undone by the next one that saves.
+// Writes only what is not as it was `before`, down to single favorites of a project. Several editors may be open, each
+// with all of the settings, and what one of them has set must not be undone by the next one that saves.
 Result<void> SaveChangedPreferences(const std::filesystem::path& path, const Json& now, const Json& before);
 
 } // namespace Engine::Editor
