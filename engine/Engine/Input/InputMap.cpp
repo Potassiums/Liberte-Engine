@@ -106,8 +106,8 @@ void Describe(StructBuilder<InputBinding>& type)
 {
 	type.Name("InputBinding");
 	type.Field("Control", &InputBinding::Control, {.IsRequired = true});
-	type.Field("Scale", &InputBinding::Scale, {.Note = "-1 turns it around"});
-	type.Field("Part", &InputBinding::Part, {.Note = "Of a vector: which of its two numbers it is added to"});
+	type.Field("Scale", &InputBinding::Scale, {.Note = "-1 inverts it"});
+	type.Field("Part", &InputBinding::Part, {.Note = "For a vector: the axis that it is added to"});
 	type.Field("Direction", &InputBinding::Direction);
 	type.Field("Player", &InputBinding::Player, {.Note = "0 for all local players", .Min = 0, .Max = 16});
 	type.Field("Id", &InputBinding::Id);
@@ -120,7 +120,7 @@ void Describe(StructBuilder<InputAction>& type)
 	type.Field("Name", &InputAction::Name, {.IsRequired = true});
 	type.Field("Kind", &InputAction::Kind);
 	type.Field("DeadZone", &InputAction::DeadZone,
-		{.Note = "Sticks tilted less than this count as at rest", .Min = 0, .Max = 0.9});
+		{.Note = "Stick movements smaller than this are ignored", .Min = 0, .Max = 0.9});
 	type.Field("Bindings", &InputAction::Bindings);
 	type.Field("Rules", &InputAction::Rules);
 }
@@ -144,7 +144,7 @@ void Describe(StructBuilder<InputMap>& type)
 				if (action.Name.empty())
 					return Error{"an action needs a name"};
 				if (!names.insert(action.Name).second)
-					return Error{std::format("there are two actions called '{}'", action.Name)};
+					return Error{std::format("there are two actions with the name '{}'", action.Name)};
 				std::set<std::string> ids;
 				for (const auto& binding : action.Bindings)
 					if (!binding.Id.empty() && !ids.insert(binding.Id).second)

@@ -57,7 +57,7 @@ TEST_SUITE_BEGIN("SheetCutter");
 TEST_CASE_FIXTURE(CutterFixture, "A picture is whole, cut evenly, or into frames that are found by themselves")
 {
 	CHECK(Sheet().Frames.empty());
-	Click("Details/Even");
+	Click("Details/Grid");
 	Rest();
 	CHECK(Sheet().CellSize == vec2(16)); // A strip has squares.
 	CHECK(Sheet().Frames.empty());
@@ -72,7 +72,7 @@ TEST_CASE_FIXTURE(CutterFixture, "A picture is whole, cut evenly, or into frames
 	CHECK(Sheet().Frames[0].At == vec2(2, 2));
 	CHECK(Sheet().Frames[0].Size == vec2(6, 12));
 	CHECK(Sheet().Frames[1].At == vec2(20, 6));
-	Click("Details/Whole");
+	Click("Details/Single");
 	Rest();
 	CHECK(Sheet().Frames.empty());
 	CHECK(Sheet().CellSize == vec2(0));

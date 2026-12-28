@@ -33,7 +33,7 @@ struct Physical
 		Content.Add(entity, collider);
 		return entity;
 	}
-	Entity MakeBody(const std::string& name, const vec3& at, const Collider& collider, const Body& body = {})
+	Entity MakeBody(const std::string& name, const vec3& at, const Collider& collider, const RigidBody& body = {})
 	{
 		const Entity entity = Make(name, at, collider);
 		Content.Add(entity, body);
@@ -84,7 +84,7 @@ struct Physical
 		}
 	}
 	vec3 At(Entity entity) const { return Content.TryGet<Transform>(entity)->Position; }
-	Body& BodyOf(Entity entity) { return *Content.TryGet<Body>(entity); }
+	RigidBody& BodyOf(Entity entity) { return *Content.TryGet<RigidBody>(entity); }
 	Character& Of(Entity entity) { return *Content.TryGet<Character>(entity); }
 	// "Begins Coin (trigger); "
 	std::string TouchesOf(Entity entity)

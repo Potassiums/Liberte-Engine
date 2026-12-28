@@ -15,9 +15,9 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 	const std::optional<std::filesystem::path> file = m_Assets.FileToChange(id);
 	if (!file)
 		return Error{
-			std::format("the terrain '{}' {}. Terrain.MakeOwn makes a copy that can be changed", (*entry)->Name,
+			std::format("the terrain '{}' {}. Terrain.MakeUnique makes a copy that can be edited", (*entry)->Name,
 				(*entry)->Provider.empty() ? "belongs to the engine"
-										   : "comes from " + (*entry)->Provider + ", outside of the project")};
+										   : "comes from " + (*entry)->Provider + ", outside the project")};
 	// Each dab of a brush asks for it, and a large one takes long to read. Write looks more closely.
 	constexpr bool MayTrustTime = true;
 	const auto unwritten = m_Unwritten.find(id);
@@ -32,9 +32,9 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 	std::error_code code;
 	const std::filesystem::perms allowed = std::filesystem::status(*file, code).permissions();
 	if (code)
-		return Error{"is not there any more", (*entry)->Path};
+		return Error{"no longer exists", (*entry)->Path};
 	if ((allowed & std::filesystem::perms::owner_write) == std::filesystem::perms::none)
-		return Error{"is write-protected, so the terrain cannot be changed", (*entry)->Path};
+		return Error{"is write-protected, so the terrain cannot be edited", (*entry)->Path};
 	return m_Assets.Kept<GroundBook>().Load(id);
 }
 
@@ -58,15 +58,15 @@ bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change, bool mayTrustT
 	std::error_code code;
 	if (!file || !std::filesystem::exists(*file, code))
 	{
-		Log::Warning("Terrain", "{} is not there any more, so its last changes were not written",
-			entry ? entry->Path : id.ToText());
+		Log::Warning(
+			"Terrain", "{} no longer exists, so its last changes were not saved", entry ? entry->Path : id.ToText());
 		return false;
 	}
 	m_Assets.FollowFile(id, mayTrustTime);
 	if (entry->Version == change.Version)
 		return true;
 	Log::Warning("Terrain",
-		"{} was changed by another program too. What that has saved counts, and the last changes made here are gone",
+		"{} was also changed by another program. That version is used, and the last changes made here are lost",
 		entry->Path);
 	return false;
 }
@@ -104,7 +104,7 @@ void GroundKeeper::WriteWhenQuiet(Clock::time_point now)
 	if (const Result<void> good = Write(); !good)
 	{
 		m_WriteAt = now + s_NextAttempt;
-		Log::Error("Terrain", "{}. It is tried again soon", good.GetError().Describe());
+		Log::Error("Terrain", "{}. The editor will try again soon", good.GetError().Describe());
 	}
 }
 

@@ -21,9 +21,9 @@ namespace
 {
 
 // Only what a surface sends back, so that it can be compared with what was worked out by hand.
-PostEffects Plain()
+PostProcessing Plain()
 {
-	PostEffects effects;
+	PostProcessing effects;
 	effects.Tone = Tonemapper::None;
 	effects.Bloom = 0;
 	effects.Occlusion = 0;
@@ -54,7 +54,7 @@ void SetFloor(Stage& stage)
 	stage.Put("Floor", "Plane", {.Color = vec4(1), .Roughness = 1}, vec3(0), vec3(0), vec3(50));
 	stage.Eye.Position = vec3(0, 5, 0);
 	stage.Eye.Rotation = FromEulerDegrees({-90, 0, 0});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky(Night());
 }
 
@@ -68,7 +68,7 @@ TEST_CASE("Shapes in the light of a sun and a sky")
 	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Roughness = 0.9f}, vec3(0), vec3(0), vec3(20));
 	stage.Put("Red", "Sphere", {.Color = vec4(0.8f, 0.1f, 0.05f, 1), .Roughness = 0.3f}, vec3(-1.3f, 0.5f, 0));
 	stage.Put(
-		"Gold", "Cone", {.Color = vec4(1, 0.72f, 0.3f, 1), .Metalness = 1, .Roughness = 0.3f}, vec3(-0.1f, 0.5f, 0));
+		"Gold", "Cone", {.Color = vec4(1, 0.72f, 0.3f, 1), .Metallic = 1, .Roughness = 0.3f}, vec3(-0.1f, 0.5f, 0));
 	stage.Put("Box", "Cube", {.Color = vec4(0.1f, 0.3f, 0.7f, 1), .Roughness = 0.6f}, vec3(1.1f, 0.5f, -0.3f),
 		vec3(0, 30, 0));
 	stage.Put(
@@ -152,7 +152,7 @@ TEST_CASE("Every roughness, of metal and of plastic")
 		for (int i = 0; i < 7; i++)
 			stage.Put(std::format("Ball{}{}", metal, i).c_str(), "Sphere",
 				{.Color = metal ? vec4(0.95f, 0.85f, 0.7f, 1) : vec4(0.1f, 0.25f, 0.6f, 1),
-					.Metalness = static_cast<float>(metal),
+					.Metallic = static_cast<float>(metal),
 					.Roughness = static_cast<float>(i) / 6},
 				vec3((static_cast<float>(i) - 3) * 1.1f, metal ? 0.6f : -0.6f, 0));
 	stage.SetSky({.Texture = stage.Id("Skies/studio_small_09.hdr")});
@@ -168,7 +168,7 @@ TEST_CASE("A white thing in white surroundings cannot be seen")
 	// Everything that falls on it has to come back, whatever it is made of.
 	Stage stage;
 	stage.SetSky({.Color = vec3(0.5f)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	const Entity ball = stage.Put("Ball", vec3(0));
 	stage.Scene->Add<MeshRenderer>(ball, {BuiltInMesh("Sphere"), {AssetId{}}, true});
 	stage.Look(vec3(0, 0, 2), vec3(0));
@@ -178,7 +178,7 @@ TEST_CASE("A white thing in white surroundings cannot be seen")
 			CAPTURE(metalness);
 			CAPTURE(roughness);
 			stage.Scene->TryGet<MeshRenderer>(ball)->Materials[0] =
-				stage.Add("White", {.Color = vec4(1), .Metalness = metalness, .Roughness = roughness});
+				stage.Add("White", {.Color = vec4(1), .Metallic = metalness, .Roughness = roughness});
 			const Image image = stage.Picture({100, 100});
 			CHECK_EQ(LightAt(image, 1, 1), doctest::Approx(0.5).epsilon(0.02));
 			CHECK_EQ(LightInMiddle(image), doctest::Approx(0.5).epsilon(0.03));
@@ -222,7 +222,7 @@ TEST_CASE("Exposure makes a bright scene and a dark one look alike")
 	DirectionalLight& sun = stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-50, 30, 0)));
 	Sky sky;
 	stage.SetSky(sky);
-	PostEffects& effects = stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"));
+	PostProcessing& effects = stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"));
 	stage.Look(vec3(0, 1.5f, 4), vec3(0, 0.4f, 0));
 	const auto brighten = [&](float factor)
 	{
@@ -251,7 +251,7 @@ TEST_CASE("What is transparent is mixed from the back to the front")
 {
 	Stage stage;
 	stage.SetSky(Night());
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	const auto pane = [&](const char* name, vec3 color, float z)
 	{
 		Material material{.Mode = MaterialMode::Transparent, .IsUnlit = true, .Color = vec4(color, 0.5f)};
@@ -282,7 +282,7 @@ TEST_CASE("The same scene gives the same picture every time")
 TEST_CASE("What is missing is drawn so that nobody overlooks it")
 {
 	Stage stage;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.Look(vec3(0, 0, 3), vec3(0));
 	const Entity thing = stage.Put("Thing", vec3(0));
 	const auto isMagenta = [&]
@@ -315,7 +315,7 @@ TEST_CASE("Materials and textures that change are drawn anew")
 {
 	Stage stage;
 	stage.SetSky(Night());
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.Look(vec3(0, 0, 3), vec3(0));
 	const auto paint = [&](uint8_t red, uint8_t green)
 	{

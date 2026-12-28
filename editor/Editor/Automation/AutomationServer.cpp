@@ -56,16 +56,16 @@ HttpResponse AutomationServer::Answer(const HttpMessage& request)
 	const bool isLocal =
 		host && (*host == std::format("127.0.0.1:{}", Port()) || *host == std::format("localhost:{}", Port()));
 	if (request.FindHeader("Origin") || !isLocal)
-		return {403, "only programs on this computer may ask, no pages of a browser"};
+		return {403, "only programs on this computer may send requests, not pages in a browser"};
 	if (!IsAllowed(request))
-		return {401, "the header \"Authorization: Bearer <token>\" with the token of this session is needed"};
+		return {401, "the header \"Authorization: Bearer <token>\" with the token of this session is required"};
 	const size_t methodEnd = request.StartLine.find(' ');
 	const std::string_view target =
 		std::string_view(request.StartLine).substr(std::min(methodEnd, request.StartLine.size()));
 	if (!target.starts_with(" /rpc "))
-		return {404, "there is only /rpc"};
+		return {404, "the only valid path is /rpc"};
 	if (request.StartLine.substr(0, methodEnd) != "POST")
-		return {405, "JSON-RPC requests are sent with POST"};
+		return {405, "JSON-RPC requests have to be sent with POST"};
 	std::string answer = AnswerJsonRpc(m_Session, request.Body);
 	return answer.empty() ? HttpResponse{204} : HttpResponse{200, std::move(answer)};
 }

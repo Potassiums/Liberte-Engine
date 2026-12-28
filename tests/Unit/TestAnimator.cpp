@@ -288,7 +288,7 @@ TEST_CASE_FIXTURE(Stage, "What cannot be played is said once, and the character 
 {
 	Character.Playing = "Fly";
 	Advance(0.1f);
-	CHECK_NE(LastWarning().find("no motion of that name"), std::string::npos);
+	CHECK_NE(LastWarning().find("no motion with that name"), std::string::npos);
 	const uint64_t said = Log::LastNumber();
 	Advance(0.1f);
 	CHECK_EQ(Log::LastNumber(), said);
@@ -305,7 +305,7 @@ TEST_CASE_FIXTURE(Stage, "What cannot be played is said once, and the character 
 	Character.Playing = "Other";
 	Advance(0.1f);
 	CHECK_EQ(Height(), 0);
-	CHECK_NE(LastWarning().find("moves none of the joints"), std::string::npos);
+	CHECK_NE(LastWarning().find("does not move any joint"), std::string::npos);
 	Character.Skeleton = AssetId{78};
 	std::vector<mat4> places(5);
 	CHECK_FALSE(Player.PlaceJoints(Character, places));
@@ -368,7 +368,7 @@ TEST_CASE_FIXTURE(Stage, "A model with a skeleton becomes a character, and what 
 		return place;
 	};
 	CHECK_LT(glm::distance(placeOfTip(*world), vec3(10, 1 + 1 + 0.5f, 0)), 1e-5f);
-	CHECK_NE(LastWarning().find("\"Lost\" is to hang on the joint 'Tail'"), std::string::npos);
+	CHECK_NE(LastWarning().find("\"Lost\" is set to be attached to the joint 'Tail'"), std::string::npos);
 	CHECK_FALSE(world->Has<Transform>(sword));
 
 	Simulation game(world->Copy(), Assets, ProjectSettings(), MakeEngineSystems());
@@ -536,13 +536,13 @@ TEST_CASE_FIXTURE(Apart, "A Target that cannot be hung on is told, and the Trans
 	};
 	Yard.Add<Transform>(Lamp, {own, quat(1, 0, 0, 0), vec3(1)});
 	Hook().Target = EntityId{77};
-	isAlone(Lamp, "\"Lamp\" is to hang on a joint of its Target 000000000000004d, which is not there");
+	isAlone(Lamp, "\"Lamp\" is set to be attached to a joint of its Target 000000000000004d, which does not exist");
 	const Entity stone = Yard.Create("Stone");
 	Hook().Target = Yard.IdOf(stone);
-	isAlone(Lamp, "\"Lamp\" is to hang on a joint of its Target \"Stone\", which has no Animator");
+	isAlone(Lamp, "\"Lamp\" is set to be attached to a joint of its Target \"Stone\", which has no Animator");
 
 	// In a circle: on itself, on what is below it, and two on each other.
-	const char* const circle = "which itself goes where this one is";
+	const char* const circle = "which itself moves with this one";
 	Yard.Add<Animator>(Lamp, *Yard.TryGet<Animator>(Hero));
 	Hook().Target = Yard.IdOf(Lamp);
 	isAlone(Lamp, circle);

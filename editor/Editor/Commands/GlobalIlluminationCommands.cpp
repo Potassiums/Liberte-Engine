@@ -38,15 +38,15 @@ struct BakeArguments
 void Describe(StructBuilder<BakeArguments>& type)
 {
 	type.Name("BakeLightArguments");
-	type.Field("Entities", &BakeArguments::Entities,
-		{.Note = "Each with a GlobalIllumination. Empty: all that there are in the scene"});
+	type.Field(
+		"Entities", &BakeArguments::Entities, {.Note = "Entities with a GlobalIllumination. Empty: all in the scene"});
 	type.Field("Path", &BakeArguments::Path,
-		{.Note = "Only for a single one: a file of the project that ends in .bakedlight. Empty: the one that it shows "
-				 "already, or a new one beside the scene"});
+		{.Note = "Only for a single entity: a file in the project that ends in .bakedlight. Empty: the file that it "
+				 "already uses, or a new one next to the scene"});
 	type.Field("Waits", &BakeArguments::Waits,
-		{.Note =
-				"True: answers when all is done, and the editor's window stands still until then. Otherwise it goes on "
-				"in the background, and GlobalIllumination.Read tells how far it is"});
+		{.Note = "True: the command returns when the baking is finished, and the editor's window does not respond "
+				 "until then. False: the baking continues in the background, and GlobalIllumination.Read returns its "
+				 "progress"});
 }
 
 struct StopArguments
@@ -86,7 +86,7 @@ Result<Json> ReadBox(Session& session, const BoxArguments& arguments)
 			{{"Probes", grid.Probes()}, {"Count", Json::MakeArray({grid.Count.x, grid.Count.y, grid.Count.z})},
 				{"Spacing", ToJson(grid.Spacing)}, {"Min", ToJson(around.Min)}, {"Max", ToJson(around.Max)}});
 	};
-	Json out = Json::MakeObject({{"Live", describe(MakeProbeGrid(place, box.Size, box.Spacing, s_MostProbesInBox))},
+	Json out = Json::MakeObject({{"RealTime", describe(MakeProbeGrid(place, box.Size, box.Spacing, s_MostProbesInBox))},
 		{"Baked", Json()}, {"Problem", Json()}});
 	if (box.Baked)
 	{
@@ -206,15 +206,13 @@ Result<Json> FitBox(Session& session, EditContext& edit, const BoxArguments& arg
 	Bounds bounds = things;
 	bounds.Add(Transformed(ground, boxFromUpright));
 	if (bounds.IsEmpty() && !scene.Terrains.empty())
-		return Error{
-			std::format("\"{}\" has no ground that can be read, or is scaled to nothing: look at its Ground and "
-						"at its Scale",
-				world.NameOf(scene.Terrains[0].Source))};
+		return Error{std::format(
+			"the terrain of \"{}\" cannot be read, or has a scale of 0: check its TerrainData and its Scale",
+			world.NameOf(scene.Terrains[0].Source))};
 	if (bounds.IsEmpty())
-		return Error{
-			"nothing in the scene has a mesh or is a terrain, so there is nothing that light could bounce off"};
+		return Error{"nothing in the scene has a mesh or is a terrain, so there is nothing for light to bounce off"};
 	if (const vec3 whole = bounds.Max - bounds.Min; !std::isfinite(whole.x + whole.y + whole.z))
-		return Error{"something in the scene is too far away or too large for a box around everything"};
+		return Error{"something in the scene is too far away or too large for one box around everything"};
 	// Where a box ends on open ground its light has to pass into that outside, or one would see the edge. But only
 	// beside the things: what is outside shines through walls.
 	float fade = 0;
@@ -285,7 +283,7 @@ Result<Json> Bake(Session& session, const BakeArguments& arguments)
 	if (boxes.empty())
 		return Error{"nothing in the scene has a GlobalIllumination"};
 	if (boxes.size() > 1 && !arguments.Path.empty())
-		return Error{std::format("Path names one file, and there are {} to bake", boxes.size())};
+		return Error{std::format("Path names a single file, but there are {} entities to bake", boxes.size())};
 	const Result<std::vector<std::string>> begun = session.Baking().Begin(boxes, arguments.Path);
 	if (!begun)
 		return begun.GetError();
@@ -303,30 +301,28 @@ Result<Json> Bake(Session& session, const BakeArguments& arguments)
 void AddGlobalIlluminationCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<BoxArguments>(
-		{"GlobalIllumination.Read", "Read light that bounces",
-			"Where the box of a GlobalIllumination lies in the world and how many probes measure light in it: Live as "
-			"it is set, and Baked as it was baked, or null. Problem says why the file of baked light cannot be shown. "
-			"Baking is how much is done of what is being baked, 0 to 1, else null."},
+		{"GlobalIllumination.Read", "Read global illumination",
+			"Returns where the box of a GlobalIllumination is in the world and how many probes it has: RealTime for "
+			"real-time light, and Baked for the baked light, or null. Problem is the reason why the baked light cannot "
+			"be shown. Baking is the progress of a running bake, 0 to 1, otherwise null."},
 		[&](const BoxArguments& arguments) { return ReadBox(session, arguments); });
 	commands.AddEdit<BoxArguments>(
-		{"GlobalIllumination.Fit", "Fit light to the scene",
-			"Gives the box of a GlobalIllumination the Size at which everything in the scene that has a mesh is in it. "
-			"Of terrain it takes what lies below that, however far, or close above it, and beside each thing as far "
-			"as that is high; there its Fade is as wide, else 0. Where nothing has a mesh it takes all of the "
-			"terrain. "
-			"An entity that is there for its box alone is moved into the middle; one with other components or with "
-			"children stays where it is, and its box grows to both sides alike, whatever hills are on the one where "
-			"nothing stands."},
+		{"GlobalIllumination.Fit", "Fit global illumination to scene",
+			"Sets the Size of a GlobalIllumination box so that it contains everything in the scene that has a mesh. Of "
+			"terrain it includes the parts below and slightly above those meshes, and around each mesh as far as the "
+			"mesh is high; the Fade is then that wide, otherwise 0. Without any meshes it contains the whole terrain. "
+			"An entity that only holds the box is moved to the center; one with other components or with children "
+			"stays where it is, and its box grows equally on both sides."},
 		[&](EditContext& edit, const BoxArguments& arguments) { return FitBox(session, edit, arguments); });
 	commands.AddAction<BakeArguments>(
 		{"GlobalIllumination.Bake", "Bake light",
-			"Computes the light that bounces in the box of a GlobalIllumination, as the scene is now, and writes it to "
-			"a file that its Baked shows then. Graphics cards that cannot trace rays need it, and with the Mode Baked "
-			"the others use it as well. Only a card that traces rays can bake. What shows the file is a step of the "
-			"history, the file itself is not. A copy of a box gets a file of its own."},
+			"Computes the bounced light in the box of a GlobalIllumination for the current scene, and writes it to a "
+			"file that its Baked then uses. Graphics cards without ray tracing need it, and with the Mode Baked the "
+			"others use it as well. Baking itself needs a card with ray tracing. Assigning the file can be undone, "
+			"writing it cannot. A copied box gets its own file."},
 		[&](const BakeArguments& arguments) { return Bake(session, arguments); });
 	commands.AddAction<StopArguments>(
-		{"GlobalIllumination.StopBaking", "Stop baking light", "What is written already stays."},
+		{"GlobalIllumination.StopBaking", "Stop baking light", "Files that are already written are kept."},
 		[&](const StopArguments& arguments) -> Result<Json>
 		{
 			if (arguments.Entities.empty())

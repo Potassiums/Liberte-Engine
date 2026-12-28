@@ -6,6 +6,6 @@
 	"hash": "a53eaf7506d6df6d",
 	"version": 1,
 	"settings": {
-		"Reading": "Automatic"
+		"LoadType": "Automatic"
 	}
 }

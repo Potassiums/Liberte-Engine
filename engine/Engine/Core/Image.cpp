@@ -115,7 +115,7 @@ struct PngRows
 Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 {
 	if (!IsPng(bytes))
-		return Error{"this is not a PNG picture"};
+		return Error{"this is not a PNG image"};
 
 	uint32_t width = 0, height = 0, depth = 0, kind = 0;
 	std::vector<std::byte> packed;
@@ -124,24 +124,24 @@ Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 	for (size_t at = 8; !ended;)
 	{
 		if (bytes.size() - at < 12)
-			return Error{"the picture is cut short"};
+			return Error{"the image is incomplete"};
 		const size_t length = GetBig(bytes.subspan(at));
 		if (length > bytes.size() - at - 12)
-			return Error{"the picture is cut short"};
+			return Error{"the image is incomplete"};
 		const std::string_view name(reinterpret_cast<const char*>(&bytes[at + 4]), 4);
 		const std::span<const std::byte> data = bytes.subspan(at + 8, length);
 		if (GetBig(bytes.subspan(at + 8 + length)) != Crc32(bytes.subspan(at + 4, length + 4)))
-			return Error{"the picture is damaged"};
+			return Error{"the image is damaged"};
 		if (name == "IHDR")
 		{
 			if (length != 13)
-				return Error{"the picture is damaged"};
+				return Error{"the image is damaged"};
 			width = GetBig(data);
 			height = GetBig(data.subspan(4));
 			depth = uint32_t(data[8]);
 			kind = uint32_t(data[9]);
 			if (data[12] != std::byte{0})
-				return Error{"interlaced PNG pictures are not supported: save it without interlacing"};
+				return Error{"interlaced PNG images are not supported: save it without interlacing"};
 		}
 		else if (name == "PLTE")
 			palette = data;
@@ -152,17 +152,17 @@ Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 		else if (name == "IEND")
 			ended = true;
 		else if (!(uint8_t(name[0]) & 0x20))
-			return Error{"the picture needs a PNG feature that is not known: " + std::string(name)};
+			return Error{"the image needs an unsupported PNG feature: " + std::string(name)};
 		at += length + 12;
 	}
 	if (width == 0 || height == 0 || width > MostSide || height > MostSide)
-		return Error{"the picture's size is not supported: at most 16384 pixels a side"};
+		return Error{"the image's size is not supported: at most 16384 pixels on a side"};
 
 	const uint32_t channels = kind == 0 || kind == 3 ? 1 : kind == 2 ? 3 : kind == 4 ? 2 : kind == 6 ? 4 : 0;
 	const bool depthFits = depth == 8 || (depth == 16 && kind != 3) ||
 						   ((depth == 1 || depth == 2 || depth == 4) && (kind == 0 || kind == 3));
 	if (channels == 0 || !depthFits || (kind == 3 && (palette.empty() || palette.size() % 3 != 0)))
-		return Error{"the picture is damaged"};
+		return Error{"the image is damaged"};
 
 	const size_t rowBytes = (size_t(width) * channels * depth + 7) / 8;
 	Result<std::vector<std::byte>> rows = ZlibDecompress(packed, (rowBytes + 1) * height);
@@ -170,7 +170,7 @@ Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 		return rows.GetError();
 	if (rows->size() != (rowBytes + 1) * height ||
 		!Unfilter(*rows, rowBytes, height, std::max<size_t>(1, size_t(channels) * depth / 8)))
-		return Error{"the picture is damaged"};
+		return Error{"the image is damaged"};
 	return PngRows{width, height, depth, kind, channels, rowBytes, rows.Take(), palette, transparency};
 }
 
@@ -229,7 +229,7 @@ Result<Image> DecodePng(std::span<const std::byte> bytes)
 			if (png->Kind == 3)
 			{
 				if ((sample[0] + 1) * 3 > palette.size())
-					return Error{"the picture is damaged"};
+					return Error{"the image is damaged"};
 				for (uint32_t c = 0; c < 3; ++c)
 					pixel[c] = uint8_t(palette[sample[0] * 3 + c]);
 				if (sample[0] < transparency.size())
@@ -270,7 +270,7 @@ Result<GreyImage> DecodeGreyPng(std::span<const std::byte> bytes)
 			if (png->Kind == 3)
 			{
 				if ((sum + 1) * 3 > png->Palette.size())
-					return Error{"the picture is damaged"};
+					return Error{"the image is damaged"};
 				const std::span<const std::byte> color = png->Palette.subspan(sum * 3, 3);
 				sum = uint32_t(color[0]) + uint32_t(color[1]) + uint32_t(color[2]);
 				count = 3;
@@ -292,7 +292,7 @@ Result<Image> DecodeImage(std::span<const std::byte> bytes)
 		return DecodeJpeg(bytes);
 	if (IsPng(bytes))
 		return DecodePng(bytes);
-	return Error{"this is neither a PNG nor a JPEG picture"};
+	return Error{"this is neither a PNG nor a JPEG image"};
 }
 
 Result<Image> LoadPng(const std::filesystem::path& path)

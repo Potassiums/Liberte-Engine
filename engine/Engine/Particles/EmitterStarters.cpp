@@ -13,10 +13,10 @@ void Describe(EnumBuilder<EmitterStart>& type)
 	type.Value("Fire", EmitterStart::Fire, "Flames that rise and glow");
 	type.Value("Smoke", EmitterStart::Smoke, "Soft clouds that rise, spread and fade");
 	type.Value("Sparks", EmitterStart::Sparks, "Glowing streaks that bounce");
-	type.Value("Explosion", EmitterStart::Explosion, "One burst to all sides, over at once");
-	type.Value("Dust", EmitterStart::Dust, "Specks that hang in the air");
-	type.Value("Shards", EmitterStart::Shards, "One burst of small bodies that tumble and fall");
-	type.Value("Empty", EmitterStart::Empty, "Particles that stay where they begin");
+	type.Value("Explosion", EmitterStart::Explosion, "One burst in all directions");
+	type.Value("Dust", EmitterStart::Dust, "Specks that float in the air");
+	type.Value("Shards", EmitterStart::Shards, "One burst of small meshes that tumble and fall");
+	type.Value("Empty", EmitterStart::Empty, "Particles that stay where they are spawned");
 }
 
 ParticleEmitter MakeEmitter(EmitterStart start)
@@ -51,7 +51,7 @@ ParticleEmitter MakeEmitter(EmitterStart start)
 			MakeParticleModule(K::Velocity, VelocityModule{V::Between({-0.15f, 0.9f, -0.15f}, {0.15f, 1.9f, 0.15f})}),
 			MakeParticleModule(K::Size, SizeModule{N::Between(0.4f, 0.7f)}), MakeParticleModule(K::Turn)};
 		out.Update = {MakeParticleModule(K::Force, ForceModule{V::Always({0, 1.2f, 0})}),
-			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(1.2f), .Swirls = 0.7f, .Speed = 0.5f}),
+			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(1.2f), .SwirlSize = 0.7f, .Speed = 0.5f}),
 			grows({{0, 0.6f}, {0.25f, 1}, {1, 0.25f}}),
 			fades({{0, {3, 1.1f, 0.25f, 0}}, {0.12f, {3, 1.1f, 0.25f, 0.3f}}, {0.55f, {1.8f, 0.35f, 0.04f, 0.2f}},
 				{1, {0.5f, 0.04f, 0, 0}}})};
@@ -66,7 +66,7 @@ ParticleEmitter MakeEmitter(EmitterStart start)
 			MakeParticleModule(K::Spin, SpinModule{N::Between(-25, 25)}),
 			MakeParticleModule(K::Color, ColorModule{C::Between(vec4(vec3(0.35f), 0.6f), vec4(vec3(0.6f), 0.6f))})};
 		out.Update = {MakeParticleModule(K::Drag, DragModule{N::Always(0.4f), V::Always({0.4f, 0.8f, 0})}),
-			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(0.8f), .Swirls = 1.2f}),
+			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(0.8f), .SwirlSize = 1.2f}),
 			grows({{0, 0.5f}, {1, 2.4f}}), fades({{0, vec4(1, 1, 1, 0)}, {0.15f, vec4(1)}, {1, vec4(1, 1, 1, 0)}})};
 		out.Look = {.IsLit = true, .SoftDistance = 0.4f};
 		break;
@@ -100,7 +100,7 @@ ParticleEmitter MakeEmitter(EmitterStart start)
 			MakeParticleModule(K::Size, SizeModule{N::Between(0.008f, 0.02f)}),
 			MakeParticleModule(K::Color, ColorModule{C::Always({1, 0.95f, 0.85f, 0.6f})})};
 		out.Update = {MakeParticleModule(K::Drag, DragModule{N::Always(1), {}}),
-			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(0.15f), .Swirls = 1.5f, .Speed = 0.1f}),
+			MakeParticleModule(K::Noise, NoiseModule{.Strength = N::Always(0.15f), .SwirlSize = 1.5f, .Speed = 0.1f}),
 			fades({{0, vec4(1, 1, 1, 0)}, {0.2f, vec4(1)}, {0.8f, vec4(1)}, {1, vec4(1, 1, 1, 0)}})};
 		out.Look = {.Blend = ParticleBlend::Added};
 		break;

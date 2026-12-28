@@ -12,21 +12,22 @@ namespace Engine
 Result<void> CheckLobbyData(const LobbyData& data)
 {
 	if (data.size() > LobbyService::MostTexts)
-		return Error{std::format("a lobby takes {} texts, and these are {}", LobbyService::MostTexts, data.size())};
+		return Error{std::format("a lobby can have at most {} texts, not {}", LobbyService::MostTexts, data.size())};
 	size_t bytes = 0;
 	for (const auto& [key, text] : data)
 	{
 		if (key.empty() || key.size() > LobbyService::LongestKey || CleanLine(key, key.size()) != key)
-			return Error{std::format("'{}' is no name for a text of a lobby. It takes 1 to {} bytes in one line",
+			return Error{std::format(
+				"'{}' is not a valid name for a text of a lobby. It has to be 1 to {} bytes long, without line breaks",
 				CleanLine(key, LobbyService::LongestKey), LobbyService::LongestKey)};
 		if (text.size() > LobbyService::LongestText || CleanLine(text, text.size()) != text)
-			return Error{std::format(
-				"the text '{}' of a lobby has to be one line of at most {} bytes", key, LobbyService::LongestText)};
+			return Error{std::format("the text '{}' of a lobby has to be a single line of at most {} bytes", key,
+				LobbyService::LongestText)};
 		bytes += key.size() + text.size();
 	}
 	if (bytes > LobbyService::MostDataBytes)
-		return Error{std::format(
-			"the texts of a lobby have {} bytes together, and {} are allowed", bytes, LobbyService::MostDataBytes)};
+		return Error{std::format("the texts of a lobby have {} bytes together, but at most {} are allowed", bytes,
+			LobbyService::MostDataBytes)};
 	return {};
 }
 

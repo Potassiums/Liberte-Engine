@@ -101,7 +101,7 @@ bool IsWithin(float value, float least, float most) // Not if it is no number.
 enum class Movement : uint8_t
 {
 	Still,
-	Carried,   // It has no Body, or a static one, and something has moved it nevertheless.
+	Carried,   // It has no RigidBody, or a static one, and something has moved it nevertheless.
 	Kinematic, // By its Velocity or by whoever moves it.
 	Dynamic,
 	Figure,
@@ -153,8 +153,8 @@ struct Thing // What moves as one.
 
 	JPH::Body* Solid = nullptr; // Of a figure the body inside of it, by which others notice it.
 	JPH::Ref<JPH::CharacterVirtual> Figure;
-	Body Settings; // As they were taken in or written last.
-	Pose Place;    // The same.
+	RigidBody Settings; // As they were taken in or written last.
+	Pose Place;         // The same.
 	Transform Written;
 	float Height = 0; // Its Z, which does not count in a flat scene.
 	vec3 WalkVelocity{0.0f};
@@ -347,14 +347,14 @@ private:
 		std::unordered_set<const Thing*> Old;
 	};
 	Scope WhatChanged();
-	Entity OwnerOf(Entity collider) const; // The one with the Body.
+	Entity OwnerOf(Entity collider) const; // The one with the RigidBody.
 	void Regroup();
 	void Update(Thing& thing, float seconds);
-	void Rest(Thing& thing, Body* body);              // For as long as a ragdoll falls in its place.
+	void Rest(Thing& thing, RigidBody* body);         // For as long as a ragdoll falls in its place.
 	bool TakeInParts(Thing& thing, const Pose& pose); // Whether any is another than before.
 	bool TakeInGround(Part& part);                    // The same, but not if only its heights and layers are others.
-	void MoveDynamic(Thing& thing, Body& body, const Pose& pose);
-	void MoveKinematic(Thing& thing, const Body& body, const Pose& pose, float seconds);
+	void MoveDynamic(Thing& thing, RigidBody& body, const Pose& pose);
+	void MoveKinematic(Thing& thing, const RigidBody& body, const Pose& pose, float seconds);
 	void Carry(Thing& thing, const Pose& pose, float seconds);
 
 	// --- what Jolt has of it ---
@@ -477,10 +477,10 @@ private:
 	{
 		if (isSound)
 			return;
-		Say(at, std::format("its {} was set to something that it cannot be, and has been put back", name));
+		Say(at, std::format("its {} was set to an invalid value, and has been reset", name));
 		value = good;
 	}
-	void Mend(Entity at, Body& body, const Body& good);
+	void Mend(Entity at, RigidBody& body, const RigidBody& good);
 	void Mend(Entity at, Character& character);
 	// Many have the same parent, so the last one is remembered, until any Transform may have changed.
 	mutable Entity m_LastParent = Entity::None;
@@ -507,7 +507,7 @@ private:
 			vector.z = 0;
 		return vector;
 	}
-	JPH::Vec3 Turning(const Body& body) const
+	JPH::Vec3 Turning(const RigidBody& body) const
 	{
 		const vec3 turning = glm::radians(body.AngularVelocity);
 		return m_Rules.IsFlat ? JPH::Vec3(0, 0, turning.z) : ToJolt(turning);
@@ -567,7 +567,7 @@ private:
 	std::unordered_set<std::string> m_Said;
 	std::optional<World::Lookup<Transform>> m_Transforms;
 	std::optional<World::Lookup<Collider>> m_Colliders;
-	std::optional<World::Lookup<Body>> m_BodyOf;
+	std::optional<World::Lookup<RigidBody>> m_BodyOf;
 	std::optional<World::Lookup<Character>> m_Characters;
 	std::optional<World::Lookup<TileMap>> m_TileMaps;
 	std::optional<World::Lookup<Terrain>> m_Terrains;
@@ -615,13 +615,13 @@ Pose PhysicsWorld::Bodies::SoundPoseOf(const Thing& thing)
 	const Pose pose = PoseOf(thing.At);
 	if (pose == thing.Place || IsSound(pose)) // Mostly it is the one of before, which is.
 		return pose;
-	Say(thing.At, "its Transform, or one above it, says no place where anything can be, so it stays where it was");
+	Say(thing.At, "its Transform, or that of a parent, has no valid position, so it stays where it was");
 	if (thing.How == Movement::Dynamic || thing.How == Movement::Kinematic || thing.How == Movement::Figure)
 		Put(thing, thing.Place.Position(), thing.Place.Rotation);
 	return thing.Place;
 }
 
-void PhysicsWorld::Bodies::Mend(Entity at, Body& body, const Body& good)
+void PhysicsWorld::Bodies::Mend(Entity at, RigidBody& body, const RigidBody& good)
 {
 	Mend(at, "Mass", body.Mass, good.Mass, IsWithin(body.Mass, 1e-3f, s_Farthest));
 	Mend(
@@ -668,7 +668,7 @@ void PhysicsWorld::Bodies::ReadRules()
 {
 	const FoundRules found = FindRules(m_World);
 	if (found.AreSeveral)
-		Say(found.At, "there are several PhysicsRules in the scene, and only these count");
+		Say(found.At, "there are several PhysicsRules in the scene, and only these are used");
 	PhysicsRules now = found.Rules;
 	Mend(found.At, "Gravity", now.Gravity, m_Rules.Gravity, IsSound(now.Gravity));
 	if (now.IsFlat != m_Rules.IsFlat)
@@ -708,7 +708,7 @@ PhysicsWorld::Bodies::Scope PhysicsWorld::Bodies::WhatChanged()
 			std::as_const(m_World).Each<T>([&](Entity entity, const T&) { scope.Entities.push_back(entity); });
 			std::reverse(scope.Entities.begin() + static_cast<std::ptrdiff_t>(first), scope.Entities.end());
 		};
-		add(static_cast<const Body*>(nullptr));
+		add(static_cast<const RigidBody*>(nullptr));
 		add(static_cast<const Collider*>(nullptr));
 		add(static_cast<const Character*>(nullptr));
 		return scope;
@@ -776,14 +776,14 @@ void PhysicsWorld::Bodies::Regroup()
 		if (m_BodyOf->TryGet(entity))
 		{
 			if (isFigure)
-				Say(entity, "it is a Character, so its Body does nothing");
+				Say(entity, "it is a Character, so its RigidBody has no effect");
 			else
 				want(entity).HasBody = true;
 		}
 		if (m_Colliders->TryGet(entity))
 			want(OwnerOf(entity)).Parts.push_back(entity);
 		else if (isFigure)
-			Say(entity, "a Character needs a Collider beside it, which is its shape. Without one it does not move");
+			Say(entity, "a Character needs a Collider on the same entity as its shape. Without one it does not move");
 	}
 
 	// Things and parts that there were stay the same ones, so that touches go on and bodies keep how they move.
@@ -928,7 +928,9 @@ bool PhysicsWorld::Bodies::TakeInParts(Thing& thing, const Pose& pose)
 			const std::optional<uint64_t> layer = m_Layers.Find(now.Layer);
 			if (!layer)
 				Say(part->At,
-					std::format("the project has no CollisionLayer named \"{}\", so it meets everything", now.Layer));
+					std::format(
+						"the project has no CollisionLayer with the name \"{}\", so it collides with everything",
+						now.Layer));
 			part->Members = layer.value_or(1);
 			part->Meets = m_Layers.MetBy(part->Members);
 			hasChanged = true;
@@ -991,7 +993,7 @@ bool PhysicsWorld::Bodies::TakeInGround(Part& part)
 
 void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 {
-	Body* body = thing.HasBody ? TryGet(m_BodyOf, thing.At) : nullptr;
+	RigidBody* body = thing.HasBody ? TryGet(m_BodyOf, thing.At) : nullptr;
 	if (m_Ragdolls.Rests(thing.At))
 	{
 		Rest(thing, body);
@@ -1001,10 +1003,10 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		thing.MustMake = true;
 	if (body)
 	{
-		const Body& used = thing.Settings;
+		const RigidBody& used = thing.Settings;
 		Mend(thing.At, *body, used);
-		if (body->Kind != used.Kind || body->Mass != used.Mass || body->CanTurn != used.CanTurn ||
-			body->IsFast != used.IsFast)
+		if (body->Kind != used.Kind || body->Mass != used.Mass || body->CanRotate != used.CanRotate ||
+			body->ContinuousCollision != used.ContinuousCollision)
 			thing.MustMake = true;
 	}
 	const Pose pose = SoundPoseOf(thing);
@@ -1049,7 +1051,7 @@ void PhysicsWorld::Bodies::Update(Thing& thing, float seconds)
 		body->Pushes.clear();
 }
 
-void PhysicsWorld::Bodies::Rest(Thing& thing, Body* body)
+void PhysicsWorld::Bodies::Rest(Thing& thing, RigidBody* body)
 {
 	if (!std::exchange(thing.Rests, true))
 		Unmake(thing);
@@ -1067,7 +1069,7 @@ void PhysicsWorld::Bodies::Rest(Thing& thing, Body* body)
 	}
 }
 
-void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pose)
+void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, RigidBody& body, const Pose& pose)
 {
 	JPH::BodyInterface& bodies = Interface();
 	const JPH::BodyID id = thing.Solid->GetID();
@@ -1094,7 +1096,7 @@ void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pos
 	{
 		if (!IsSound(push.Amount / body.Mass) || !IsSound(push.Point))
 		{
-			Say(thing.At, "a push on it was none that anything can give, so it had no effect");
+			Say(thing.At, "a force or impulse on it was not valid, so it had no effect");
 			continue;
 		}
 		const JPH::Vec3 amount = ToJolt(push.Turns ? push.Amount : InPlane(push.Amount));
@@ -1114,7 +1116,7 @@ void PhysicsWorld::Bodies::MoveDynamic(Thing& thing, Body& body, const Pose& pos
 	thing.Settings = body;
 }
 
-void PhysicsWorld::Bodies::MoveKinematic(Thing& thing, const Body& body, const Pose& pose, float seconds)
+void PhysicsWorld::Bodies::MoveKinematic(Thing& thing, const RigidBody& body, const Pose& pose, float seconds)
 {
 	thing.Settings = body;
 	if (pose != thing.Place)
@@ -1166,9 +1168,9 @@ void PhysicsWorld::Bodies::MakeSystem()
 Result<PlacedShape> PhysicsWorld::Bodies::ShapeOf(Part& part, float shrink)
 {
 	if (!IsSound(part.Place))
-		return Error{"its Collider is nowhere where anything can be"};
+		return Error{"the position of its Collider is not valid"};
 	if (!IsWithin(part.Settings.Friction, 0, s_Farthest) || !IsWithin(part.Settings.Bounce, 0, s_Farthest))
-		return Error{"its Collider has a Friction or a Bounce that nothing can have"};
+		return Error{"the Friction or Bounce of its Collider is not valid"};
 	ShapeOrder order{part.Place, m_Rules.IsFlat, reinterpret_cast<uint64_t>(&part), shrink};
 	if (part.Settings.Shape == ColliderShape::Terrain)
 		return ShapeOfGround(part, order);
@@ -1199,22 +1201,21 @@ Result<PlacedShape> PhysicsWorld::Bodies::ShapeOf(Part& part, float shrink)
 Result<PlacedShape> PhysicsWorld::Bodies::ShapeOfGround(Part& part, const ShapeOrder& order)
 {
 	if (part.Settings.IsTrigger)
-		return Error{
-			"its Collider is a Terrain, which has no inside where a trigger could notice anything. Take a Box"};
+		return Error{"its Collider is a Terrain, which has no volume that a trigger could detect. Use a Box"};
 	if (!part.Ground)
 	{
 		const Terrain* terrain = m_Terrains->TryGet(part.At);
 		if (!terrain)
-			return Error{"its Collider is made of a Terrain, but it has none"};
-		if (!terrain->Ground)
-			return Error{"its Terrain has no Ground, so there is nothing that could be solid"};
-		const Result<std::shared_ptr<const Ground>> loaded = m_Assets.Kept<GroundBook>().Load(terrain->Ground);
-		return Error{
-			"the Ground of its Terrain cannot be used: " + (loaded ? "it is empty" : loaded.GetError().Describe())};
+			return Error{"its Collider uses a Terrain, but the entity has none"};
+		if (!terrain->TerrainData)
+			return Error{"its Terrain has no TerrainData, so it has no collision"};
+		const Result<std::shared_ptr<const Ground>> loaded = m_Assets.Kept<GroundBook>().Load(terrain->TerrainData);
+		return Error{"the TerrainData of its Terrain cannot be used: " +
+					 (loaded ? "it is empty" : loaded.GetError().Describe())};
 	}
 	Land& land = *part.Ground;
 	if (!std::ranges::all_of(land.Friction, [](float friction) { return IsWithin(friction, 0, s_Farthest); }))
-		return Error{"a layer of its Terrain has a Friction that nothing can have"};
+		return Error{"the Friction of a layer of its Terrain is not valid"};
 	Result<PlacedShape> shape = MakeGround(m_Assets.Kept<SolidGround>(), *land.Cells, land.Spacing, order);
 	if (!shape)
 		return shape;
@@ -1231,15 +1232,14 @@ std::vector<PlacedShape> PhysicsWorld::Bodies::ShapesOf(Thing& thing)
 		part->Solid = {};
 		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Mesh)
 		{
-			Say(part->At,
-				"its Collider is a Mesh, whose triangles cannot fall. Take a Convex or several simple colliders for a "
-				"Dynamic Body, or make the Body Kinematic or Static");
+			Say(part->At, "its Collider is a Mesh, whose triangles cannot fall. Use Convex or several simple colliders "
+						  "for a Dynamic RigidBody, or make the RigidBody Kinematic or Static");
 			continue;
 		}
 		if (thing.How == Movement::Dynamic && part->Settings.Shape == ColliderShape::Terrain)
 		{
 			Say(part->At,
-				"its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static, or take it away");
+				"its Collider is a Terrain, which cannot fall. Make the RigidBody Kinematic or Static, or remove it");
 			continue;
 		}
 		Result<PlacedShape> shape = ShapeOf(*part, 0);
@@ -1260,8 +1260,8 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	thing.MustMake = false;
 	thing.Place = pose;
 	thing.Height = pose.Position().z;
-	const Body* body = thing.HasBody ? m_BodyOf->TryGet(thing.At) : nullptr;
-	thing.Settings = body ? *body : Body();
+	const RigidBody* body = thing.HasBody ? m_BodyOf->TryGet(thing.At) : nullptr;
+	thing.Settings = body ? *body : RigidBody();
 	if (thing.IsFigure)
 		thing.How = Movement::Figure;
 	else if (body && body->Kind == BodyKind::Dynamic)
@@ -1289,10 +1289,10 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	if ((hasGround || has(IsOfMeshes)) && !CanJoin(shapes))
 	{
 		Say(thing.At, hasGround
-						  ? "its Terrain and the other Colliders of its Body are more pieces than one body can "
-							"have. Take the others out of that Body"
-						  : "what is solid of it has more parts and triangles than one body can have. Take several, "
-							"or simpler meshes");
+						  ? "its Terrain and the other Colliders of its RigidBody have more parts than one body can "
+							"have. Remove the others from that RigidBody"
+						  : "its colliders have more parts and triangles than one body can have. Use several "
+							"bodies, or simpler meshes");
 		shapes.clear(); // It goes on moving, but nothing of it is solid.
 		for (const std::unique_ptr<Part>& part : thing.Parts)
 			part->Solid = {};
@@ -1344,15 +1344,15 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 		}
 		settings.mEnhancedInternalEdgeRemoval = true;
 		settings.mMotionQuality =
-			body->IsFast && !isTrigger ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+			body->ContinuousCollision && !isTrigger ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
 		settings.mGravityFactor = body->GravityScale;
 		settings.mLinearDamping = body->Damping;
 		settings.mAngularDamping = body->AngularDamping;
 		using JPH::EAllowedDOFs;
 		if (m_Rules.IsFlat)
 			settings.mAllowedDOFs =
-				body->CanTurn ? EAllowedDOFs::Plane2D : EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY;
-		else if (!body->CanTurn)
+				body->CanRotate ? EAllowedDOFs::Plane2D : EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY;
+		else if (!body->CanRotate)
 			settings.mAllowedDOFs =
 				EAllowedDOFs::TranslationX | EAllowedDOFs::TranslationY | EAllowedDOFs::TranslationZ;
 	}
@@ -1371,7 +1371,7 @@ void PhysicsWorld::Bodies::Make(Thing& thing, const Pose& pose)
 	thing.Solid = Interface().CreateBody(settings);
 	if (!thing.Solid)
 	{
-		Say(Entity::None, std::format("there are more than {} bodies. The others do nothing", s_MostBodies));
+		Say(Entity::None, std::format("there are more than {} bodies. The others have no effect", s_MostBodies));
 		thing.How = Movement::Still;
 		return;
 	}
@@ -1388,7 +1388,7 @@ void PhysicsWorld::Bodies::MakeFigure(Thing& thing, const Pose& pose, JPH::BodyC
 	if (part.Settings.Shape != ColliderShape::Box && part.Settings.Shape != ColliderShape::Sphere &&
 		part.Settings.Shape != ColliderShape::Capsule)
 	{
-		Say(thing.At, "a Character has to have the shape of a Box, a Sphere or a Capsule");
+		Say(thing.At, "a Character needs a Box, a Sphere or a Capsule as its shape");
 		return;
 	}
 	const Result<SolidShape> solid = Measure(part.Settings, part.Place, m_Rules.IsFlat);
@@ -1468,7 +1468,8 @@ void PhysicsWorld::Bodies::TakeIn(Thing& thing, const Limb& limb)
 	const std::optional<uint64_t> layer = m_Layers.Find(limb.Solid.Layer);
 	if (!layer)
 		Say(limb.At,
-			std::format("the project has no CollisionLayer named \"{}\", so it meets everything", limb.Solid.Layer));
+			std::format("the project has no CollisionLayer with the name \"{}\", so it collides with everything",
+				limb.Solid.Layer));
 	thing.At = limb.Owner;
 	part.At = limb.At;
 	part.Joint = limb.Joint;
@@ -1515,7 +1516,7 @@ JPH::Body* PhysicsWorld::Bodies::AddLimb(const Limb& limb)
 	thing->Solid = Interface().CreateBody(settings);
 	if (!thing->Solid)
 	{
-		Say(Entity::None, std::format("there are more than {} bodies. The others do nothing", s_MostBodies));
+		Say(Entity::None, std::format("there are more than {} bodies. The others have no effect", s_MostBodies));
 		return nullptr;
 	}
 	Interface().AddBody(thing->Solid->GetID(), JPH::EActivation::Activate);
@@ -1614,7 +1615,7 @@ void PhysicsWorld::Bodies::Step(float seconds)
 	// Longer steps than these make stacks shake.
 	const int parts = std::max(static_cast<int>(std::ceil(seconds * 60 - 0.01f)), 1);
 	if (m_System->Update(seconds, parts, m_Memory.get(), m_Jobs.get()) != JPH::EPhysicsUpdateError::None)
-		Say(Entity::None, "too many things touch each other at once, so some go through others");
+		Say(Entity::None, "there are too many contacts at once, so some objects pass through others");
 	PutBack();
 	m_Joints.Tell(seconds / static_cast<float>(parts));
 	for (const std::unique_ptr<Thing>& thing : m_Things)
@@ -1655,7 +1656,7 @@ void PhysicsWorld::Bodies::WriteBack(Thing& thing)
 	const bool isAwake = thing.Solid->IsActive();
 	if (thing.How == Movement::Kinematic && (thing.WasCarried || !isAwake))
 		return;
-	Body& body = *TryGet(m_BodyOf, thing.At);
+	RigidBody& body = *TryGet(m_BodyOf, thing.At);
 	const bool sleepsOn = !isAwake && body.IsAsleep && thing.Depth == 0;
 	body.IsAsleep = !isAwake;
 	if (sleepsOn)
@@ -2054,9 +2055,9 @@ bool PhysicsWorld::Bodies::Carries(const JPH::Body& platform, const Part& part, 
 	return rising < 0.1f && depth <= s_SunkInWhenComing - rising * m_Seconds * 1.5f;
 }
 
-// What is IsFast is cast along its way, and for that each edge at the rim of a block is one that things can hit: a
-// block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there. Inside a
-// block Jolt leaves out the edges that are none.
+// What has ContinuousCollision is cast along its way, and for that each edge at the rim of a block is one that things
+// can hit: a block does not know those beside it. Whatever is sunk in by half a millimetre would be thrown up there.
+// Inside a block Jolt leaves out the edges that are none.
 bool PhysicsWorld::Bodies::HitsSeam(const JPH::Body& solid, const Land& land, const vec3& place, const vec3& push,
 	const vec3& velocity, const JPH::SubShapeID& triangle)
 {

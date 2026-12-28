@@ -33,7 +33,7 @@ Result<void> FlatPainter::Create(nvrhi::IDevice* device)
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(22))
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(23)));
 	if (!m_Vertex || !m_Pixel || !m_Mask || !m_Layout)
-		return Error{"the shaders for sprites were refused"};
+		return Error{"the graphics card did not accept the shaders for sprites"};
 	return {};
 }
 
@@ -164,10 +164,10 @@ void FlatPainter::AddSprite(const RenderFlat& flat, uint32_t number, uint32_t fl
 	if (sprite.Fill != SpriteFill::Stretched && !sheet.IsPlain)
 	{
 		flags |= sprite.Fill == SpriteFill::Tiled ? Shaders::SpriteIsTiled : Shaders::SpriteIsSliced;
-		extent = vec2(sprite.Size.x > 0 ? sprite.Size.x * sheet.PixelsPerMetre : frame.Shape.Pixels.x,
-			sprite.Size.y > 0 ? sprite.Size.y * sheet.PixelsPerMetre : frame.Shape.Pixels.y);
+		extent = vec2(sprite.Size.x > 0 ? sprite.Size.x * sheet.PixelsPerMeter : frame.Shape.Pixels.x,
+			sprite.Size.y > 0 ? sprite.Size.y * sheet.PixelsPerMeter : frame.Shape.Pixels.y);
 	}
-	flags |= (sprite.IsLit ? Shaders::SpriteIsLit : 0u) | (sprite.AddsLight ? Shaders::SpriteAddsLight : 0u);
+	flags |= (sprite.IsLit ? Shaders::SpriteIsLit : 0u) | (sprite.Additive ? Shaders::SpriteAddsLight : 0u);
 	m_Seen[number] = {quad.Corner, frame.Index, quad.Right, flags, quad.Up, 0, PackHalves(sprite.Color),
 		std::bit_cast<uvec2>(extent)};
 	batch.Seen.push_back({vec3(flat.WorldFromLocal[3]), sprite.Layer, sprite.SortsByHeight, number});

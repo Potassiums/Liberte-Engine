@@ -156,16 +156,16 @@ TEST_CASE("A file that cannot be used says so once, and the rest plays on")
 		{"local Thing = {}\nfunction Thing:Update() end", "return Player"},
 		{"return 5", "has to return a table, not the number 5"},
 		{"return { Update = 5 }", "'Update' has to be a function"},
-		{"local x = Input.IsDown('Jump')\nreturn {}", "works only while a game is played"},
+		{"local x = Input.IsDown('Jump')\nreturn {}", "only works while the game is running"},
 		{"Speed = 4\nreturn {}", "Write 'local Speed'"},
-		{"local a = Spede\nreturn {}", "there is nothing called 'Spede'"},
+		{"local a = Spede\nreturn {}", "there is no variable or function 'Spede'"},
 		{"return { Values = { Speed = 4 } }", "{ {\"Speed\", 4} } instead of { Speed = 4 }"},
 		{"return { Values = { {\"Speed\", 4, Mni = 3} } }", "Did you mean 'Min'?"},
 		{"return { Values = { {\"Speed\", 4, Min = 5} } }", "at least 5"},
-		{"return { Values = { {\"Speed\"} } }", "needs a start value"},
+		{"return { Values = { {\"Speed\"} } }", "needs a default value"},
 		{"return { Values = { {\"Shot\", Kind = \"Sond\"} } }", "Did you mean 'Sound'?"},
-		{"return { Values = { {\"Entity\", 4} } }", "every script has something called 'Entity' already"},
-		{"return { Values = { {\"Go\", 4} }, Go = print }", "the script has something else called 'Go'"},
+		{"return { Values = { {\"Entity\", 4} } }", "every script already has 'Entity'"},
+		{"return { Values = { {\"Go\", 4} }, Go = print }", "the script already uses the name 'Go' for something else"},
 		{"return { Values = { {\"How\", \"Fast\", Choices = {\"Slow\", \"Quick\"}} } }", "one of Slow or Quick"},
 	};
 	for (const auto& [text, message] : texts)
@@ -200,7 +200,7 @@ return Other
 )")}});
 	stage.Play();
 	stage.Step(2);
-	CHECK_CONTAINS(ProblemOf(stage), "does not come to an end");
+	CHECK_CONTAINS(ProblemOf(stage), "does not end");
 	CHECK_EQ(stage.Run("self.Left", thing), Json("no"));
 	CHECK_EQ(stage.Run("self.Sum", other), Json(200000)); // The next one may begin to count anew.
 }
@@ -280,7 +280,7 @@ TEST_CASE("Tables that resist being read are a mistake of the script, not the en
 		stage.PutText("return setmetatable({}, { __index = function() while true do end end })");
 		stage.Play();
 		stage.Step();
-		CHECK_CONTAINS(ProblemOf(stage), "does not come to an end");
+		CHECK_CONTAINS(ProblemOf(stage), "does not end");
 	}
 	SUBCASE("its values")
 	{
@@ -316,7 +316,7 @@ TEST_CASE("Tables that resist being read are a mistake of the script, not the en
 	{
 		stage.Play();
 		CHECK_CONTAINS(
-			stage.Refuse("setmetatable({}, { __gc = function() while true do end end })"), "'__gc' is not there");
+			stage.Refuse("setmetatable({}, { __gc = function() while true do end end })"), "'__gc' is not available");
 		CHECK_EQ(stage.Run("return getmetatable(setmetatable({}, { __name = 'Own' })).__name"), Json("Own"));
 		CHECK_CONTAINS(stage.Refuse("setmetatable(3, {})"), "table");
 	}
@@ -411,7 +411,7 @@ return Mortal
 	CHECK_EQ(stage.Run("Shared.Last", killer), Json("Victim Child "));
 	CHECK_EQ(stage.Playing(victim), Entity::None);
 	CHECK_EQ(stage.Run("self.Victim:IsAlive()", killer), Json(false));
-	CHECK_CONTAINS(stage.Refuse("self.Victim.Name", killer), "not there any more");
+	CHECK_CONTAINS(stage.Refuse("self.Victim.Name", killer), "no longer exists");
 	CHECK_EQ(stage.Game->Scripts().Counts().Running, 1);
 }
 
@@ -428,7 +428,7 @@ return Coin
 local Thing = {}
 function Thing:Update()
 	if Game.Step() ~= 1 then return end
-	local coin = World.Create("Coin", { Transform = { Position = Vec3(1, 2, 3) }, Body = { Mass = 2 } }, self.Entity)
+	local coin = World.Create("Coin", { Transform = { Position = Vec3(1, 2, 3) }, RigidBody = { Mass = 2 } }, self.Entity)
 	local script = coin:AddScript("Scripts/Coin.lua", { Worth = 5 })
 	self.Ready = script.IsReady
 	self.Worth = script.Worth
@@ -448,7 +448,7 @@ return Thing
 		CHECK_EQ(stage.Run("self.Coin.Parent == self.Entity", thing), Json(true));
 		CHECK_EQ(stage.Run("self.Copy ~= self.Coin", thing), Json(true));
 		CHECK_EQ(stage.Run("self.Copy:Script('Coin').Worth", thing), Json(5));
-		CHECK_EQ(stage.Run("self.Copy.Body.Mass", thing), Json(2));
+		CHECK_EQ(stage.Run("self.Copy.RigidBody.Mass", thing), Json(2));
 		CHECK_EQ(stage.Run("#World.FindAll('Co*')", thing), Json(2));
 		CHECK_CONTAINS(
 			stage.Refuse("self.Coin:AddScript('Scripts/Coin.lua', { Worht = 5 })", thing), "Did you mean 'Worth'?");
@@ -549,7 +549,7 @@ return Feeler
 	const Entity ball = stage.Put("Ball", {{.Script = script}});
 	stage.Scene.TryGet<Transform>(ball)->Position = {0, 3, 0};
 	stage.Scene.Add(ball, Collider{.Shape = ColliderShape::Sphere});
-	stage.Scene.Add(ball, Body{});
+	stage.Scene.Add(ball, RigidBody{});
 	const Entity floor = stage.Put("Floor", {{.Script = script}});
 	stage.Scene.TryGet<Transform>(floor)->Position = {0, -0.5f, 0};
 	stage.Scene.Add(floor, Collider{.Size = {10, 1, 10}});
@@ -740,12 +740,13 @@ TEST_CASE("Scripts reach nothing outside of the game")
 	stage.Play();
 	for (const char* name :
 		{"os", "io", "debug", "package", "load", "loadfile", "dofile", "loadstring", "collectgarbage", "_G"})
-		CHECK_CONTAINS(stage.Refuse(std::string("return ") + name), std::format("there is nothing called '{}'", name));
+		CHECK_CONTAINS(
+			stage.Refuse(std::string("return ") + name), std::format("there is no variable or function '{}'", name));
 	CHECK_CONTAINS(stage.Refuse("string.dump(print)"), "has no 'dump'");
 	CHECK_CONTAINS(stage.Refuse("getmetatable('').__index.rep = nil"), "has no '__index'");
 	CHECK_CONTAINS(stage.Refuse("string.rep = nil"), "belongs to the engine");
 	CHECK_CONTAINS(stage.Refuse("Input.IsDown = nil"), "belongs to the engine");
-	CHECK_CONTAINS(stage.Refuse("print = nil"), "would be there for all scripts");
+	CHECK_CONTAINS(stage.Refuse("print = nil"), "would be global for all scripts");
 	CHECK_CONTAINS(stage.Refuse("setmetatable(Shared, nil).x = Input.IsDwn"), "Did you mean 'IsDown'?");
 	CHECK_EQ(stage.Run("('x'):rep(3)"), Json("xxx"));
 }
@@ -863,7 +864,7 @@ TEST_CASE("A file whose values are wrong changes nothing until it is mended")
 	stage.Write("Thing", text("", 5));
 	stage.Step(2);
 	REQUIRE_EQ(stage.Game->Scripts().Problems().size(), 1);
-	CHECK_CONTAINS(ProblemOf(stage), "needs a start value");
+	CHECK_CONTAINS(ProblemOf(stage), "needs a default value");
 	CHECK_EQ(stage.Game->Scripts().Counts().Stopped, 0);
 	CHECK_EQ(stage.Run("self.Step", thing), Json(1)); // The one from before goes on.
 	stage.Write("Thing", text(", 2", 5));

@@ -140,7 +140,7 @@ void ShaderPanel::DrawSocketHint(const NodeEnd& end) const
 	ImGui::TextUnformatted(socket.Title.c_str());
 	ImGui::SameLine(0, Pixels(8));
 	ImGui::PushStyleColor(ImGuiCol_Text, ColorOf(socket.Sort));
-	ImGui::TextUnformatted(socket.Sort == ShaderSort::Color    ? "Colour"
+	ImGui::TextUnformatted(socket.Sort == ShaderSort::Color    ? "Color"
 						   : socket.Sort == ShaderSort::Vector ? "Vector"
 															   : "Value");
 	ImGui::PopStyleColor();
@@ -193,7 +193,7 @@ void ShaderPanel::DrawOnTop()
 	if (isMaking ? now - m_MakingSince < 0.35 : !isWrong)
 		return;
 	const ShaderProblem problem = isMaking ? ShaderProblem() : m_Report.Problems.front();
-	const std::string text = isMaking ? "Making the shader" : problem.Message.substr(0, problem.Message.find('\n'));
+	const std::string text = isMaking ? "Compiling the shader" : problem.Message.substr(0, problem.Message.find('\n'));
 	const float height = Pixels(26), width = std::min(TextWidth(text) + Pixels(42), end - m_Paper.Low.x - Pixels(220));
 	if (width < Pixels(60))
 		return;

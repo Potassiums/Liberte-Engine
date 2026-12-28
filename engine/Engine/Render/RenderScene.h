@@ -115,7 +115,7 @@ struct RenderScene
 	// In place of the background's Texture: one that is no asset, for a picture that belongs to no scene.
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
-	PostEffects Effects;
+	PostProcessing Effects;
 	SpriteStretches Stretches; // Of the world it was read from, for the next time.
 };
 
@@ -132,7 +132,7 @@ struct RenderCamera
 	Camera Lens;
 };
 RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player); // It has to have a Camera.
-// If it has a PixelsPerMetre: moved and widened by as little as it takes for that. `size` is that of the picture.
+// If it has a PixelsPerMeter: moved and widened by as little as it takes for that. `size` is that of the picture.
 RenderCamera AlignToPixels(const RenderCamera& camera, uvec2 size);
 // The one with the highest priority; of several, the first in the outliner.
 Entity FindCamera(const World& world);

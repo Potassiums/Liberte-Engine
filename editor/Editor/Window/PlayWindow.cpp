@@ -43,7 +43,7 @@ Result<std::unique_ptr<PlayWindow>> PlayWindow::Open(Session& session, const Win
 	{
 		const Result<std::shared_ptr<const Texture>> texture = session.Assets().Load<Texture>(icon);
 		if (!texture)
-			Log::Warning("Play", "The game's window has no icon. {}", texture.GetError().Describe());
+			Log::Warning("Play", "The icon of the game's window could not be set. {}", texture.GetError().Describe());
 		else if (!(*texture)->IsHdr()) // Exporting the game says that no icon can show such a one.
 			(*window)->Screen().SetIcon((*texture)->Picture);
 	}

@@ -300,7 +300,7 @@ TEST_CASE("Nothing is put where it would not be looked for")
 	const Result<void> moved = project.Assets.Move(id, ".Old/Wall.png");
 	REQUIRE_FALSE(moved.IsOk());
 	CHECK_EQ(moved.GetError().Describe(),
-		".Old/Wall.png: no assets are looked for there: folders and files whose names begin with a dot are left out");
+		".Old/Wall.png: assets cannot be there: files and folders whose names start with a dot are ignored");
 	CHECK_EQ(project.IdOf("Wall.png"), id);
 	CHECK_FALSE(project.Assets.Create("A/.B/New.material", AnyValue(TypeOf<Material>())).IsOk());
 	CHECK_FALSE(std::filesystem::exists(project.At("A")));
@@ -344,8 +344,8 @@ TEST_CASE("What is wrong with an asset is said, and nothing of it is thrown away
 	};
 	CHECK_EQ(failure(wall, "Texture"), "none");
 	CHECK_EQ(failure(wall, "Mesh"),
-		wall.ToText() + " ('Wall' in Wall.png) is of the kind Texture, but one of the kind Mesh is needed here");
-	CHECK_EQ(failure({17}, "Mesh"), "there is no asset 0000000000000011 (one of the kind Mesh is needed here)");
+		wall.ToText() + " ('Wall' in Wall.png) is an asset of type Texture, but type Mesh is needed here");
+	CHECK_EQ(failure({17}, "Mesh"), "there is no asset 0000000000000011 (type Mesh is needed here)");
 
 	std::filesystem::remove(project.At("Wall.png"));
 	CHECK_EQ(FirstOf(project.Assets.Refresh(), project), "Broken.gltf:3:1: a ',' before the closing '}'");
@@ -393,7 +393,7 @@ TEST_CASE("Materials are files that can be read and written")
 	ProjectFolder project;
 	Material gold;
 	gold.Color = {1, 0.8f, 0.3f, 1};
-	gold.Metalness = 1;
+	gold.Metallic = 1;
 	REQUIRE(SaveMaterialFile(project.At("Gold.material"), gold).IsOk());
 	CHECK(project.Assets.Open(project.Folder.Path()).empty());
 	const auto read = project.Assets.Load<Material>(project.IdOf("Gold.material"));
@@ -401,13 +401,13 @@ TEST_CASE("Materials are files that can be read and written")
 	CHECK(AreEqual(TypeOf<Material>(), &gold, read->get()));
 
 	REQUIRE(WriteTextFile(project.At("Gold.material"),
-		"{\n\"format\": 1, \"kind\": \"Material\", \"version\": 1,\n\"material\": {\"Metalness\": 2}\n}")
+		"{\n\"format\": 1, \"kind\": \"Material\", \"version\": 1,\n\"material\": {\"Metallic\": 2}\n}")
 			.IsOk());
 	project.Assets.Refresh();
 	const auto bad = project.Assets.Load<Material>(project.IdOf("Gold.material"));
 	REQUIRE_FALSE(bad.IsOk());
 	CHECK_EQ(FirstOf({bad.GetError()}, project),
-		"Gold.material:3:27: material.Metalness has to be a number from 0 to 1, "
+		"Gold.material:3:26: material.Metallic has to be a number from 0 to 1, "
 		"not the number 2");
 }
 

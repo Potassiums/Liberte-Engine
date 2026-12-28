@@ -62,7 +62,7 @@ void Describe(StructBuilder<OutwardModule>& type);
 
 struct InheritModule
 {
-	ParticleNumber Share = ParticleNumber::Always(1);
+	ParticleNumber Amount = ParticleNumber::Always(1);
 };
 void Describe(StructBuilder<InheritModule>& type);
 
@@ -112,7 +112,7 @@ void Describe(StructBuilder<DragModule>& type);
 struct NoiseModule
 {
 	ParticleNumber Strength = ParticleNumber::Always(2);
-	float Swirls = 1;
+	float SwirlSize = 1;
 	float Speed = 0.3f;
 };
 void Describe(StructBuilder<NoiseModule>& type);
@@ -131,7 +131,7 @@ struct AttractModule
 	ParticleNumber Strength = ParticleNumber::Always(5);
 	vec3 Center{0.0f};
 	float Radius = 0;
-	float EndsWithin = 0;
+	float KillRadius = 0;
 };
 void Describe(StructBuilder<AttractModule>& type);
 
@@ -153,7 +153,7 @@ struct FramesModule
 	int First = 0;
 	int Count = 0;
 	bool OverLife = true;
-	float Rounds = 1;
+	float Loops = 1;
 	float FramesPerSecond = 12;
 };
 void Describe(StructBuilder<FramesModule>& type);
@@ -175,10 +175,10 @@ void Describe(EnumBuilder<ParticleImpact>& type);
 
 struct CollideModule
 {
-	ParticleObstacle With = ParticleObstacle::Scene;
+	ParticleObstacle CollideWith = ParticleObstacle::Scene;
 	float Height = 0;
 	float Thickness = 0.5f;
-	ParticleImpact Then = ParticleImpact::Bounce;
+	ParticleImpact OnCollision = ParticleImpact::Bounce;
 	ParticleNumber Bounce = ParticleNumber::Always(0.4f);
 	ParticleNumber Friction = ParticleNumber::Always(0.2f);
 	float Radius = 0.5f;

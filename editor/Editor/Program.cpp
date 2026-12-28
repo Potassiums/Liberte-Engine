@@ -43,18 +43,18 @@ constexpr const char* s_Help =
 	"Opens the editor's window. Other programs can use it at the same time (--mcp --attach).\n"
 	"\n"
 	"  --headless          runs without a window; other programs use it through JSON-RPC.\n"
-	"                      Its first line of output says where, and which token to give\n"
-	"  --mcp               the same, and is an MCP server on its standard input and output\n"
-	"  --mcp --attach      an MCP server for the editor that is running already\n"
+	"                      Its first line of output gives the address and the access token\n"
+	"  --mcp               the same, and acts as an MCP server on standard input and output\n"
+	"  --mcp --attach      an MCP server for the editor that is already running\n"
 	"  --project <folder>  opens a project\n"
-	"  --plugins <folder>  looks for plugins there as well. May be given more than once\n"
-	"  --port <number>     listens on this port instead of any that is free\n"
-	"  --sound             plays sounds aloud without a window too. Otherwise it is silent\n"
-	"  --hidden            the window is made, but never shown. For tests\n"
+	"  --plugins <folder>  also looks for plugins there. Can be given more than once\n"
+	"  --port <number>     listens on this port instead of any free one\n"
+	"  --sound             plays sounds even without a window. Otherwise it is silent\n"
+	"  --hidden            creates the window but never shows it. For tests\n"
 	"  --compile-shaders <folder>\n"
-	"                      compiles the shaders of the project there without opening it, and says\n"
-	"                      what is wrong with them\n"
-	"  --version           says which version this is\n";
+	"                      compiles the shaders of the project in this folder without opening it, and\n"
+	"                      lists their errors\n"
+	"  --version           shows the version\n";
 
 // What the editor does again and again, with a window and without one: answers others and keeps the game going.
 class Routine
@@ -93,7 +93,7 @@ private:
 void SaveLast(Session& session)
 {
 	if (const Result<void> good = session.SaveGrounds(); !good)
-		Log::Error("Terrain", "The last changes are lost. {}", good.GetError().Describe());
+		Log::Error("Terrain", "The last changes could not be saved. {}", good.GetError().Describe());
 }
 
 // Until somebody has it quit.
@@ -197,7 +197,7 @@ int RunWindow(const ProgramOptions& options, Session& session)
 	{
 		loading.Drop();
 		if (!options.IsHidden)
-			TellInFront(ProductName, std::format("The editor cannot start.\n\n{}", error.Describe()));
+			TellInFront(ProductName, std::format("The editor could not start.\n\n{}", error.Describe()));
 		return Fail(error);
 	};
 	loading.Follow({.Step = LoadStep::Graphics});
@@ -212,7 +212,7 @@ int RunWindow(const ProgramOptions& options, Session& session)
 		return fail(server.GetError());
 	const Result<std::unique_ptr<RunningEditor>> announced = RunningEditor::Announce(**server);
 	if (!announced)
-		Log::Warning("Automation", "Others will not find this editor. {}", announced.GetError().Describe());
+		Log::Warning("Automation", "Other programs cannot find this editor. {}", announced.GetError().Describe());
 	Routine routine(session, **server);
 	const auto work = [&]
 	{
@@ -291,7 +291,7 @@ int RunEditor(const ProgramOptions& options)
 		return Fail(server.GetError());
 	const Result<std::unique_ptr<RunningEditor>> announced = RunningEditor::Announce(**server);
 	if (!announced)
-		Log::Warning("Automation", "Others will not find this editor. {}", announced.GetError().Describe());
+		Log::Warning("Automation", "Other programs cannot find this editor. {}", announced.GetError().Describe());
 
 	if (options.Mode == ProgramMode::Headless)
 	{
@@ -315,7 +315,7 @@ int RunEditor(const ProgramOptions& options)
 			// Whoever used it is gone.
 			const Result<Json> state = editor.Call("Editor.State");
 			if (state && state->Find("Scene")->Find("IsModified")->AsBool())
-				Log::Warning("Editor", "Ended by its MCP client with a scene that was not saved");
+				Log::Warning("Editor", "The MCP client closed the editor while the scene had unsaved changes");
 			static_cast<void>(editor.Call("Editor.Quit", Json::MakeObject({{"DiscardChanges", true}})));
 		});
 	const std::future<void> ended = task.get_future();
@@ -379,7 +379,7 @@ Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 				 argument == "--compile-shaders")
 		{
 			if (i + 1 == arguments.size())
-				return Error{std::format("{} needs a value after it", argument)};
+				return Error{std::format("{} needs a value", argument)};
 			const std::string& value = arguments[++i];
 			if (argument == "--compile-shaders")
 				onlyCompiles = true;
@@ -393,22 +393,22 @@ Result<ProgramOptions> ReadOptions(const std::vector<std::string>& arguments)
 				return Error{std::format("--port has to be a number from 0 to 65535, not '{}'", value)};
 		}
 		else
-			return Error{std::format("unknown option '{}'. --help lists those there are", argument)};
+			return Error{std::format("unknown option '{}'. --help lists the valid ones", argument)};
 	}
 	if (onlyCompiles)
 	{
 		if (arguments.size() != 2)
-			return Error{"--compile-shaders does nothing else, so no other option goes with it"};
+			return Error{"--compile-shaders cannot be combined with other options"};
 		options.Mode = ProgramMode::CompileShaders;
 		return options;
 	}
 	if (isAttached && !isMcp)
-		return Error{"--attach goes with --mcp only"};
+		return Error{"--attach can only be used with --mcp"};
 	if (isAttached &&
 		(isHeadless || !options.Project.empty() || !options.Plugins.empty() || options.Port != 0 || options.PlaysSound))
-		return Error{"--attach uses the editor that is running, so nothing else can be asked for with it"};
+		return Error{"--attach uses the editor that is already running, so no other options can be combined with it"};
 	if (options.IsHidden && (isMcp || isHeadless))
-		return Error{"--hidden is for the editor's window, and --mcp and --headless open none"};
+		return Error{"--hidden is for the editor's window, but --mcp and --headless do not open one"};
 	options.Mode = isAttached   ? ProgramMode::Attach
 				   : isMcp      ? ProgramMode::Mcp
 				   : isHeadless ? ProgramMode::Headless

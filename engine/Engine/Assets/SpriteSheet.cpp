@@ -13,11 +13,10 @@ namespace Engine
 namespace
 {
 
-constexpr std::string_view s_PivotNote =
-	"The place of a frame that lies where the entity is, and what it is turned around: 0, 0 is its lower left corner, "
-	"1, 1 its upper right one";
-constexpr std::string_view s_BorderNote =
-	"How much at the left, top, right and bottom keeps its size when a sprite with the Fill Sliced gets larger";
+constexpr std::string_view s_PivotNote = "The point of a frame that is at the entity's position, and that it rotates "
+										 "around: 0, 0 is the bottom left corner, 1, 1 the top right one";
+constexpr std::string_view s_BorderNote = "The size of the borders at the left, top, right and bottom that are not "
+										  "stretched when a sprite with the Fill Sliced gets larger";
 
 bool IsWhole(const vec2& pixels)
 {
@@ -32,7 +31,7 @@ bool IsWhole(const vec4& pixels)
 Result<void> CheckFrame(const std::string& name, vec2 size, const vec4& border)
 {
 	if (border.x + border.z > size.x || border.y + border.w > size.y)
-		return Error{std::format("the Border of {} is larger than it: {} x {} pixels", name, size.x, size.y)};
+		return Error{std::format("the Border of {} is larger than the frame: {} x {} pixels", name, size.x, size.y)};
 	return {};
 }
 
@@ -74,9 +73,9 @@ Result<void> CheckAutoTiles(const std::vector<AutoTile>& tiles)
 void Describe(StructBuilder<SpriteFrame>& type)
 {
 	type.Name("SpriteFrame");
-	type.Field("Name", &SpriteFrame::Name, {.Note = "For people. Sprites name a frame by its number, from 0"});
+	type.Field("Name", &SpriteFrame::Name, {.Note = "Only for people. Sprites refer to a frame by its number, from 0"});
 	type.Field("At", &SpriteFrame::At,
-		{.Note = "Its upper left corner, to the right and down from that of the picture", .Unit = "pixels", .Min = 0});
+		{.Note = "The top left corner, to the right and down from that of the image", .Unit = "pixels", .Min = 0});
 	type.Field("Size", &SpriteFrame::Size, {.Unit = "pixels", .Min = 1, .Max = 65535, .IsRequired = true});
 	type.Field("Pivot", &SpriteFrame::Pivot, {.Note = s_PivotNote});
 	type.Field("Border", &SpriteFrame::Border, {.Note = s_BorderNote, .Unit = "pixels", .Min = 0});
@@ -93,24 +92,27 @@ void Describe(StructBuilder<SpriteClipEvent>& type)
 {
 	type.Name("SpriteClipEvent").Row();
 	type.Field("At", &SpriteClipEvent::At,
-		{.Note = "Which of the clip's Frames, counted from 0", .Min = 0, .IsRequired = true});
-	type.Field("Name", &SpriteClipEvent::Name, {.Note = "What scripts are told: \"Step\"", .IsRequired = true});
+		{.Note = "The position in the clip's Frames, numbered from 0", .Min = 0, .IsRequired = true});
+	type.Field("Name", &SpriteClipEvent::Name, {.Note = "The name that scripts receive: \"Step\"", .IsRequired = true});
 }
 
 void Describe(StructBuilder<SpriteClip>& type)
 {
 	type.Name("SpriteClip");
-	type.Field("Name", &SpriteClip::Name, {.Note = "What SpriteAnimator.Playing calls it", .IsRequired = true});
+	type.Field("Name", &SpriteClip::Name, {.Note = "The name that SpriteAnimator.Playing uses", .IsRequired = true});
 	type.Field("Frames", &SpriteClip::Frames,
-		{.Note = "Their numbers, one after the other. The same one may come again", .Min = 0, .IsRequired = true});
+		{.Note = "The frame numbers in the order in which they are played. A number can occur several times",
+			.Min = 0,
+			.IsRequired = true});
 	type.Field("Rate", &SpriteClip::Rate, {.Unit = "frames per second", .Min = 0.001, .Max = 1000});
 	type.Field("Loops", &SpriteClip::Loops);
 	type.Field("Next", &SpriteClip::Next,
-		{.Note = "The clip that follows when one that doesn't loop has ended. Empty: its last frame stays"});
+		{.Note = "The clip that follows when a clip that does not loop has ended. Empty: its last frame stays"});
 	type.Field("MovesTiles", &SpriteClip::MovesTiles,
-		{.Note = "True: wherever its first frame lies in a TileMap, the clip is played there. For water and torches"});
+		{.Note = "True: wherever its first frame is used in a TileMap, the clip is played there. For water and "
+				 "torches"});
 	type.Field("Events", &SpriteClip::Events,
-		{.Note = "Told to the scripts of the entity, by OnEvent, when these frames are first seen. Not by tiles"});
+		{.Note = "Sent to the scripts of the entity as OnEvent when these frames are first shown. Ignored for tiles"});
 	type.Check(
 		[](const SpriteClip& clip) -> Result<void>
 		{
@@ -119,7 +121,7 @@ void Describe(StructBuilder<SpriteClip>& type)
 			for (const SpriteClipEvent& event : clip.Events)
 				if (static_cast<size_t>(event.At) >= clip.Frames.size())
 					return Error{std::format("the event \"{}\" of the clip \"{}\" is At {}, but it has {} Frames, "
-											 "counted from 0",
+											 "numbered from 0",
 						event.Name, clip.Name, event.At, clip.Frames.size())};
 			return {};
 		});
@@ -128,11 +130,10 @@ void Describe(StructBuilder<SpriteClip>& type)
 void Describe(StructBuilder<TileShape>& type)
 {
 	type.Name("TileShape");
-	type.Field("Frames", &TileShape::Frames, {.Note = "Their numbers", .Min = 0, .IsRequired = true});
+	type.Field("Frames", &TileShape::Frames, {.Note = "The frame numbers", .Min = 0, .IsRequired = true});
 	type.Field("Points", &TileShape::Points,
-		{.Note = "The corners of what is solid, one after the other, 3 to 32, without a dent: to the right and down "
-				 "from "
-				 "the frame's upper left corner. Empty: nothing of it is solid",
+		{.Note = "The corners of the solid area in order, 3 to 32, which have to form a convex shape: to the right and "
+				 "down from the frame's top left corner. Empty: the tile is not solid",
 			.Unit = "pixels",
 			.Min = 0});
 	type.Check(
@@ -141,7 +142,7 @@ void Describe(StructBuilder<TileShape>& type)
 			if (shape.Points.empty())
 				return {};
 			if (const Result<void> good = CheckOutline(shape.Points); !good)
-				return Error{std::format("what is solid {}", good.GetError().Message)};
+				return Error{std::format("the solid area {}", good.GetError().Message)};
 			return {};
 		});
 }
@@ -192,13 +193,13 @@ void Describe(StructBuilder<AutoTileFrame>& type)
 	type.Name("AutoTileFrame").Row();
 	type.Field("Frame", &AutoTileFrame::Frame, {.Note = "Its number", .Min = 0, .IsRequired = true});
 	type.Field("Around", &AutoTileFrame::Around,
-		{.Note = "Where it fits: the cell and the eight around it, in three rows from the upper left one. # belongs to "
-				 "the same auto tile, a point does not: \"... .## .##\" is the upper left corner, \"### ### ###\" the "
-				 "center. A corner counts only where both sides next to it join. If no frame fits, the closest one is "
+		{.Note = "Where it fits: the cell and the eight around it, in three rows from the top left. # belongs to the "
+				 "same auto tile, a period does not: \"... .## .##\" is the top left corner, \"### ### ###\" the "
+				 "center. A corner is used only if both sides next to it join. If no frame fits, the closest one is "
 				 "used"});
 	type.Field("Weight", &AutoTileFrame::Weight,
-		{.Note = "Of frames with the same Around one is chosen at random, one with a Weight of 2 twice as often. 0: "
-				 "only by hand",
+		{.Note = "One of the frames with the same Around is chosen at random, a frame with a Weight of 2 twice as "
+				 "often. 0: only by hand",
 			.Min = 0});
 	type.Field("Against", &AutoTileFrame::Against,
 		{.Note = "The name of another auto tile that this frame shows beyond its edges, for a transition to that one. "
@@ -208,7 +209,7 @@ void Describe(StructBuilder<AutoTileFrame>& type)
 		{
 			if (!ReadSides(frame.Around))
 				return Error{
-					std::format("Around is \"{}\", and has to be three rows of three with # and points, with a # "
+					std::format("Around is \"{}\", and has to be three rows of three with # and periods, with a # "
 								"in the center: \"... .## .##\"",
 						frame.Around)};
 			return {};
@@ -218,11 +219,11 @@ void Describe(StructBuilder<AutoTileFrame>& type)
 void Describe(StructBuilder<AutoTile>& type)
 {
 	type.Name("AutoTile");
-	type.Field("Name", &AutoTile::Name, {.Note = "What TileMap.Paint and scripts call it", .IsRequired = true});
+	type.Field("Name", &AutoTile::Name, {.Note = "The name that TileMap.Paint and scripts use", .IsRequired = true});
 	type.Field("Frames", &AutoTile::Frames,
-		{.Note = "Its tiles, each in one auto tile only. Sheet.AddAutoTile finds out what they are"});
+		{.Note = "Its tiles. A tile can be in one auto tile only. Sheet.AddAutoTile recognizes them"});
 	type.Field("JoinsWith", &AutoTile::JoinsWith,
-		{.Note = "The names of other auto tiles that it has no edge to, and they none to it"});
+		{.Note = "The names of other auto tiles that it joins without an edge between them"});
 	type.Check(
 		[](const AutoTile& tile) -> Result<void>
 		{
@@ -235,35 +236,36 @@ void Describe(StructBuilder<AutoTile>& type)
 void Describe(StructBuilder<SpriteSheet>& type)
 {
 	type.Name("SpriteSheet");
-	type.Field("PixelsPerMetre", &SpriteSheet::PixelsPerMetre,
-		{.Note = "How large its frames are in a scene", .Min = 0.001, .Max = 100000});
+	type.Field("PixelsPerMeter", &SpriteSheet::PixelsPerMeter,
+		{.Note = "The size of its frames in a scene", .Min = 0.001, .Max = 100000, .FormerName = "PixelsPerMetre"});
 	type.Field("CellSize", &SpriteSheet::CellSize,
-		{.Note = "Cuts the picture into cells of this size, numbered from 0, row by row from the upper left one. "
-				 "0, 0: the whole picture is the only frame",
+		{.Note = "Slices the image into cells of this size, numbered from 0, row by row from the top left. 0, 0: the "
+				 "whole image is a single frame",
 			.Unit = "pixels",
 			.Min = 0,
 			.Max = 65535});
 	type.Field("Margin", &SpriteSheet::Margin,
-		{.Note = "What is left and above of the first cell", .Unit = "pixels", .Min = 0, .Max = 65535});
+		{.Note = "The space to the left of and above the first cell", .Unit = "pixels", .Min = 0, .Max = 65535});
 	type.Field("Spacing", &SpriteSheet::Spacing,
-		{.Note = "What is between two cells", .Unit = "pixels", .Min = 0, .Max = 65535});
+		{.Note = "The space between two cells", .Unit = "pixels", .Min = 0, .Max = 65535});
 	type.Field("Pivot", &SpriteSheet::Pivot, {.Note = s_PivotNote});
 	type.Field("Border", &SpriteSheet::Border, {.Note = s_BorderNote, .Unit = "pixels", .Min = 0});
 	type.Field("Frames", &SpriteSheet::Frames,
-		{.Note = "In place of cells, for pictures of different sizes in one. Sheet.Cut finds them"});
-	type.Field("Clips", &SpriteSheet::Clips, {.Note = "Movements, made up of frames"});
+		{.Note = "Used instead of cells, for sheets with images of different sizes. Sheet.Slice finds them"});
+	type.Field("Clips", &SpriteSheet::Clips, {.Note = "Animations made of frames"});
 	type.Field("TileShapes", &SpriteSheet::TileShapes,
-		{.Note = "What of a tile is solid where that is not the whole cell, for slopes, half blocks and grass. It "
-				 "counts for a TileMap with a Collider of the Shape Tiles"});
+		{.Note = "The solid area of tiles that do not fill the whole cell, for slopes, half blocks and grass. Used by "
+				 "a TileMap with a Collider with the Shape Tiles"});
 	type.Field("AutoTiles", &SpriteSheet::AutoTiles,
-		{.Note = "Ground and walls whose edges and corners are chosen while they are painted", .KeyedBy = "Name"});
+		{.Note = "Ground and walls whose edges and corners are chosen automatically while painting",
+			.KeyedBy = "Name"});
 	type.Check(
 		[](const SpriteSheet& sheet) -> Result<void>
 		{
 			if (!IsWhole(sheet.CellSize) || !IsWhole(sheet.Margin) || !IsWhole(sheet.Spacing) || !IsWhole(sheet.Border))
 				return Error{"CellSize, Margin, Spacing and Border have to be whole pixels"};
 			if ((sheet.CellSize.x == 0) != (sheet.CellSize.y == 0))
-				return Error{"a CellSize needs a width and a height. 0, 0: the whole picture is one frame"};
+				return Error{"a CellSize needs a width and a height. 0, 0: the whole image is one frame"};
 			for (size_t i = 0; i < sheet.Clips.size(); i++)
 				for (size_t j = 0; j < i; j++)
 					if (sheet.Clips[i].Name == sheet.Clips[j].Name)
@@ -273,7 +275,7 @@ void Describe(StructBuilder<SpriteSheet>& type)
 				shaped.insert(shaped.end(), shape.Frames.begin(), shape.Frames.end());
 			std::ranges::sort(shaped);
 			if (const auto twice = std::ranges::adjacent_find(shaped); twice != shaped.end())
-				return Error{std::format("TileShapes gives the frame {} two shapes", *twice)};
+				return Error{std::format("TileShapes contains the frame {} twice", *twice)};
 			if (const Result<void> good = CheckAutoTiles(sheet.AutoTiles); !good)
 				return good;
 			return sheet.CellSize.x > 0 ? CheckFrame("a cell", sheet.CellSize, sheet.Border) : Result<void>();
@@ -348,9 +350,8 @@ Result<std::vector<SpriteFrame>> FindFrames(const Image& picture, int distance, 
 			freeAt(x, y) = picture.At(static_cast<uint32_t>(x), static_cast<uint32_t>(y))[3] > 0 ? 1 : 0;
 
 	if (std::ranges::count(isFree, uint8_t(0)) == 0)
-		return Error{
-			"has no transparent pixels, so nothing in it tells where a frame ends. Sheet.CellSize cuts it into "
-			"cells of one size"};
+		return Error{"has no transparent pixels, so its frames cannot be detected. Sheet.CellSize slices it into cells "
+					 "of the same size"};
 
 	constexpr size_t MostParts = 10000; // Each is compared with each. More are noise, not pictures.
 	std::vector<Box> boxes;
@@ -378,10 +379,9 @@ Result<std::vector<SpriteFrame>> FindFrames(const Image& picture, int distance, 
 			}
 			boxes.push_back(box);
 			if (boxes.size() > MostParts)
-				return Error{
-					std::format("falls into more than {} separate parts, so its frames cannot be told apart by "
-								"what is empty between them",
-						MostParts)};
+				return Error{std::format(
+					"has more than {} separate parts, so its frames cannot be detected by the empty space between them",
+					MostParts)};
 		}
 
 	// A hand that hangs beside its body belongs to it, and so does whatever lies within the box of another.
@@ -418,7 +418,7 @@ Result<std::vector<SpriteFrame>> FindFrames(const Image& picture, int distance, 
 		first = static_cast<size_t>(end - boxes.begin());
 	}
 	if (boxes.empty())
-		return Error{std::format("has nothing in it that is {} pixels large", smallest)};
+		return Error{std::format("contains nothing that is at least {} pixels in size", smallest)};
 	std::vector<SpriteFrame> frames;
 	for (const Box& box : boxes)
 		frames.push_back(

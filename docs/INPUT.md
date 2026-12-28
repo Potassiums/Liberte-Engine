@@ -31,7 +31,7 @@ default pad layout and a restriction on what players can bind:
 - Local players run from 1 to `Input.Players` (default 1, maximum 16). `Input.WasPressed("Hit")` queries player
   1. `Input.WasPressed("Hit", 2)` queries the second local player. A client playing the second fighter in a network
   match can still use local player 1. Record the resolved actions for each simulation step before sending or replaying them.
-- `Input.Devices()` lists the keyboard (1), mouse (2) and connected GLFW gamepads (3 onwards). `Player` is the
+- `Input.Devices()` lists the keyboard (1), mouse (2) and connected GLFW gamepads (3 and up). `Player` is the
   assignment, 0 for an unassigned gamepad or shared keyboard. The mouse belongs to player 1. `SharedKeyboard`
   defaults to true. Binding `Player` 0 applies to every player; use individual numbers for a split keyboard.
 - `Assignment` defaults to `Automatic`: the next gamepad goes to the first player without one. `Manual` leaves
@@ -45,7 +45,7 @@ default pad layout and a restriction on what players can bind:
   the events to `Simulation::Push`. `ReleaseInput()` clears held controls when input leaves the game. In a system
   or plugin use `step.Input.ForPlayer(2)` (null if unavailable). In automation, `Play.Press` accepts `Device`
   on each control and `Play.Read` includes `Players`, `Devices` and `Rebinding`. For injected pads send the first
-  event for each in the desired connection order.
+  event for each one in the desired connection order.
 
 ## Building a controls menu
 
@@ -81,7 +81,7 @@ device class; optionally specify `Device` to require one assigned pad. Held cont
 The default axis thresholds are 0.65 to capture and 0.25 to release. Pointer motion is ignored during capture.
 For a button driven by a stick, `Direction` can select its `Positive` or `Negative` side.
 
-`CanRebind` and `CanClear` default to true. Empty allow lists impose no restriction. Nonempty `AllowedControls`
+`CanRebind` and `CanClear` default to true. Empty allow lists impose no restriction. Non-empty `AllowedControls`
 and `AllowedCategories` must both match when present. Exclusions take priority. `Conflict` can be `Ask` (default),
 `Allow`, `Reject`, `Swap` or `Replace`. Only actions in the same `Context` are compared. A shared keyboard
 conflict with a different player cannot change that player's settings. Changes take effect on a fixed step.
@@ -92,4 +92,4 @@ conflict with a different player cannot change that player's settings. Changes t
 `Input.SaveBindings()` on Apply. These functions return an empty string on success or an explanation on failure.
 The editor uses `PlayInput` beside editor preferences, keyed by project folder. Other hosts pass a per-game user
 file to `Simulation`; omit it for isolated tests. Only overrides and profile selections are saved. Assignments
-are made anew on launch.
+are made again on each launch.

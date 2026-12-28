@@ -23,7 +23,7 @@ Acorn 17
 Squashed
 Acorn 18
 Home with 18 acorns after 0:29
-Began Scenes/Main.scene
+Loaded Scenes/Main.scene
 Begins with 18 acorns
 Acorn 1
 Acorn 2

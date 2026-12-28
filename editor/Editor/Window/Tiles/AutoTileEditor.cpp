@@ -132,7 +132,8 @@ void AutoTileEditor::DrawButtons(Workspace& workspace, AssetId sheet)
 		return;
 	}
 	if (Button("Auto Tile###make auto tile", Icon::AutoTile, {.IsEnabled = canChange && !tools.Brush().IsEmpty()},
-			"Makes an auto tile of the tiles that are chosen\nIts edges and corners fit by themselves while you paint"))
+			"Create an auto tile from the selected tiles\nIts edges and corners are chosen automatically while you "
+			"paint"))
 		Make(workspace, sheet);
 }
 
@@ -259,7 +260,7 @@ void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
 	if (const Edit edit = m_Rows.Text("Name", name); edit.IsDone && name != before && !name.empty())
 	{
 		if (FindAutoTile(tiles, name))
-			workspace.Say(std::format("There is an auto tile named \"{}\" already", name), LogLevel::Warning);
+			workspace.Say(std::format("There is already an auto tile named \"{}\"", name), LogLevel::Warning);
 		else
 		{
 			tile.Name = name;
@@ -290,7 +291,7 @@ void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
 		{.Low = 0,
 			.High = 10,
 			.Typed = std::pair(0.0, 1000.0),
-			.Note = "How often the chosen tile is taken where several fit. 0: only by hand",
+			.Note = "How often the selected tile is used if several fit. 0: only by hand",
 			.Standard = 1.0,
 			.IsEnabled = isAnyChosen});
 	m_Weight = edit && !edit.IsDone && !edit.IsTakenBack ? std::optional(weight) : edit ? std::nullopt : m_Weight;
@@ -309,7 +310,7 @@ void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
 		const auto beyond = isAnyChosen ? std::ranges::find(names, chosen->Against) : names.end();
 		int index = beyond == names.end() ? 0 : static_cast<int>(beyond - names.begin());
 		if (m_Rows.Choice("Next To", index, choices,
-				{.Note = "What the chosen tiles show beyond their edges", .Standard = 0, .IsEnabled = isAnyChosen}))
+				{.Note = "What the selected tiles show beyond their edges", .Standard = 0, .IsEnabled = isAnyChosen}))
 			change([&](AutoTileFrame& frame) { frame.Against = index > 0 ? names[static_cast<size_t>(index)] : ""; },
 				"What a tile is next to");
 		for (size_t i = 1; i < names.size(); i++)
@@ -317,7 +318,7 @@ void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
 			AutoTile& other = *std::ranges::find(tiles, names[i], &AutoTile::Name);
 			bool joins = Has(tile.JoinsWith, other.Name) || Has(other.JoinsWith, before);
 			if (!m_Rows.Switch(
-					("Joins " + names[i]).c_str(), joins, {.Note = "There is no edge between the two", .Standard = 0}))
+					("Joins " + names[i]).c_str(), joins, {.Note = "No edge between the two", .Standard = 0}))
 				continue;
 			std::erase(tile.JoinsWith, other.Name);
 			std::erase(other.JoinsWith, before);

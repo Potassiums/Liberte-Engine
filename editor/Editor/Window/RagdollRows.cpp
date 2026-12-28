@@ -16,8 +16,8 @@ namespace
 
 constexpr float RowPoints = 28; // As the rows of PropertyRows.
 constexpr const char* s_Note =
-	"What it is made of when it falls, and where shots hit it. All of this was found from its joints and meshes. A "
-	"click on a part shows what can be changed of it, and its handles in the viewport";
+	"What it consists of when it falls, and where shots hit it. All of this was found from its joints and meshes. "
+	"Click a part to edit it here, or with its handles in the viewport";
 
 std::string PathOf(const std::string& joint) // In the component.
 {
@@ -131,7 +131,7 @@ size_t RagdollRows::Draw(Workspace& workspace, const std::vector<EntityId>& enti
 	if (entities.size() != 1)
 	{
 		if (isShown && !isFiltered)
-			drawHead("of several characters");
+			drawHead("multiple characters");
 		return 0;
 	}
 	const World& world = workspace.Edited.Shown();
@@ -200,9 +200,8 @@ void RagdollRows::DrawPart(const Shown& shown, size_t part, PropertyRows& rows, 
 	if (isChosen && joint != m_LastChosen && (row.Top < seen.Min.y || row.Top + 6 * row.Height > seen.Max.y))
 		ImGui::SetScrollHereY(0.2f);
 	const size_t count = change ? ChangedFields(*change).size() : 0;
-	Hint(std::format("{}{}",
-		isChosen ? "Click again to be done with it" : "Click to work on it, here and in the viewport",
-		count == 0 ? "" : std::format("\n{} of its values are other than found", count)));
+	Hint(std::format("{}{}", isChosen ? "Click again to deselect it" : "Click to edit it, here and in the viewport",
+		count == 0 ? "" : std::format("\nChanged values: {}", count)));
 	if (row.IsPressed)
 		rows.Later([&workspace = shown.Shared, id = shown.Commands.Id, to = isChosen ? std::string() : joint]
 			{ workspace.ChoosePart(id, to); });
@@ -217,7 +216,7 @@ void RagdollRows::DrawPart(const Shown& shown, size_t part, PropertyRows& rows, 
 		isChosen || row.IsHovered ? s_Colors.Bright : s_Colors.Text);
 	TextIn(row.List, {from, row.Top}, {end + 1, row.Top + row.Height}, what, s_Colors.Dim);
 	if ((change || isOwn) && row.ButtonAtEnd("##reset part " + joint, Icon::Reset,
-								 isOwn ? "Back to how the prefab has this part" : "Back to how this part was found"))
+								 isOwn ? "Revert this part to the prefab" : "Reset this part to what was found"))
 		shown.TakeBack(joint, rows);
 	row.End();
 	if (isChosen)
@@ -266,16 +265,16 @@ void RagdollRows::DrawHandles(const Shown& shown, size_t part)
 	const ImVec2 at(ImGui::GetCurrentWindow()->InnerRect.Min.x, ImGui::GetCursorScreenPos().y);
 	ImGui::SetCursorScreenPos({at.x + Pixels(34), at.y + Pixels(3)});
 	if (Button("Shape##handles", Icon::Cube, {.IsOn = !choice->IsBend || !bends},
-			"The handles in the viewport move, turn and scale the shape of this part, as the viewport's tools say"))
+			"The gizmo in the viewport moves, rotates and scales the shape of this part"))
 		choice->IsBend = false;
 	ImGui::SameLine(0, Pixels(2));
 	if (Button("Bend##handles", Icon::Angle, {.IsOn = choice->IsBend && bends, .IsEnabled = bends},
-			"The rings in the viewport turn the middle of what its joint can do. How far it goes from there is said by "
-			"Swing, Aside and Twist"))
+			"The gizmo in the viewport rotates the center of its joint's range. Swing, Side Swing and Twist define how "
+			"far it can move from there"))
 		choice->IsBend = true;
 	ImGui::SameLine(0, Pixels(10));
 	if (Button("Both Sides##handles", Icon::Flip, {.IsOn = shown.Shared.ChangesBothSides},
-			"What is changed on one side of the body is changed on the other as well, mirrored: LeftArm and RightArm"))
+			"Changes to one side of the body are also made to the other one, mirrored: LeftArm and RightArm"))
 		shown.Shared.ChangesBothSides = !shown.Shared.ChangesBothSides;
 	ImGui::SetCursorScreenPos(at);
 	ImGui::Dummy({1, FieldHeight() + Pixels(6)});
@@ -296,8 +295,8 @@ void RagdollRows::DrawOther(const Shown& shown, const RagdollChange& change, Pro
 	{ TextIn(row.List, {row.Split + Pixels(2), row.Top}, {end, row.Top + row.Height}, text, color); };
 	if (number < 0)
 	{
-		drawRemark("Not in its skeleton", s_Colors.Warning);
-		if (row.ButtonAtEnd("##take out " + joint, Icon::Close, "Take it out: it does nothing"))
+		drawRemark("Not in the skeleton", s_Colors.Warning);
+		if (row.ButtonAtEnd("##take out " + joint, Icon::Close, "Remove it: it has no effect"))
 			shown.TakeBack(joint, rows);
 	}
 	else
@@ -305,12 +304,11 @@ void RagdollRows::DrawOther(const Shown& shown, const RagdollChange& change, Pro
 		const RagdollPart& above = shape.Parts[static_cast<size_t>(shape.PartOf[static_cast<size_t>(number)])];
 		const Json* const isPart = change.Values.IsObject() ? change.Values.Find("IsPart") : nullptr;
 		const bool isLeftOut = isPart && !isPart->AsBool();
-		drawRemark(isLeftOut
-					   ? std::format("Goes along with {}", shape.Bones->Joints[static_cast<size_t>(above.Joint)].Name)
-					   : "No part, so what is changed of it does nothing",
+		drawRemark(isLeftOut ? std::format("Moves with {}", shape.Bones->Joints[static_cast<size_t>(above.Joint)].Name)
+							 : "Not a part, so its changes have no effect",
 			s_Colors.Dim);
 		if (row.ButtonAtEnd("##reset part " + joint, Icon::Reset,
-				isLeftOut ? "Make it a part again, as it was found" : "Take back what was changed"))
+				isLeftOut ? "Make it a part again, as it was found" : "Reset what was changed"))
 			shown.TakeBack(joint, rows);
 	}
 	row.End();
@@ -322,8 +320,8 @@ void RagdollRows::DrawAdding(const Shown& shown, PropertyRows& rows)
 	const RagdollShape& shape = *shown.Figure.Shape;
 	ImGui::Dummy({1, Pixels(4)});
 	ImGui::SetCursorPosX(Pixels(20));
-	const bool isPressed = Button("Add Part", Icon::Plus, {.IsFlat = false},
-		"Let another joint move by itself, one that goes along with a part so far");
+	const bool isPressed = Button(
+		"Add Part", Icon::Plus, {.IsFlat = false}, "Let a joint move by itself that now moves with another part");
 	const float wide = Pixels(240);
 	if (BeginPicker("joints", isPressed, m_Words, wide))
 	{
@@ -348,8 +346,7 @@ void RagdollRows::DrawAdding(const Shown& shown, PropertyRows& rows)
 			}
 		}
 		if (!isAny)
-			ImGui::TextDisabled(
-				"%s", m_Words.empty() ? "All that could be parts are" : "No other joint is called that");
+			ImGui::TextDisabled("%s", m_Words.empty() ? "All possible joints are parts already" : "No matches");
 		ImGui::EndChild();
 		EndPopupMenu();
 	}

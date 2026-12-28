@@ -566,21 +566,21 @@ struct GameInterface
 	{
 		Play = Make(R"({"Kind": "Canvas", "Name": "Play", "Size": [1280, 720]})");
 		const std::string life =
-			Make(R"({"Kind": "Panel", "Name": "Life", "Parent": "$", "Low": [32, 32], "Size": [360, 92]})", Play);
-		Make(R"({"Kind": "Text", "Name": "Name", "Parent": "$", "Low": [20, 12], "Text": "Wanderer"})", life);
-		Make(R"({"Kind": "Bar", "Name": "Health", "Parent": "$", "Low": [20, 56], "Size": [320, 18]})", life);
+			Make(R"({"Kind": "Panel", "Name": "Life", "Parent": "$", "TopLeft": [32, 32], "Size": [360, 92]})", Play);
+		Make(R"({"Kind": "Text", "Name": "Name", "Parent": "$", "TopLeft": [20, 12], "Text": "Wanderer"})", life);
+		Make(R"({"Kind": "Bar", "Name": "Health", "Parent": "$", "TopLeft": [20, 56], "Size": [320, 18]})", life);
 		Slots = Make(
-			R"({"Kind": "Row", "Name": "Slots", "Parent": "$", "Low": [440, 616], "Size": [400, 72], "Anchor": "Bottom"})",
+			R"({"Kind": "Row", "Name": "Slots", "Parent": "$", "TopLeft": [440, 616], "Size": [400, 72], "Anchor": "Bottom"})",
 			Play);
 		for (int i = 0; i < 4; i++)
 			Make(R"({"Kind": "Panel", "Name": "Slot", "Parent": "$", "Size": [72, 72]})", Slots);
 		Make(
-			R"({"Kind": "Text", "Name": "Score", "Parent": "$", "Low": [1130, 36], "Text": "12 450", "Anchor": "TopRight"})",
+			R"({"Kind": "Text", "Name": "Score", "Parent": "$", "TopLeft": [1130, 36], "Text": "12 450", "Anchor": "TopRight"})",
 			Play);
 
 		Menu = Make(R"({"Kind": "Canvas", "Name": "Pause", "Size": [1280, 720]})");
 		List = Make(
-			R"({"Kind": "Column", "Name": "List", "Parent": "$", "Low": [480, 220], "Size": [320, 280], "Anchor": "Middle"})",
+			R"({"Kind": "Column", "Name": "List", "Parent": "$", "TopLeft": [480, 220], "Size": [320, 280], "Anchor": "Middle"})",
 			Menu);
 		for (const char* text : {"Continue", "Settings", "Leave"})
 			Buttons.push_back(
@@ -616,7 +616,7 @@ TEST_CASE("The Interface page: the Canvases of a game with one thing selected")
 	FillScene(stage);
 	GameInterface made(stage);
 	const std::string small = made.Make(R"({"Kind": "Canvas", "Name": "Shop", "Size": [640, 360]})");
-	made.Make(R"({"Kind": "Panel", "Name": "Goods", "Parent": "$", "Low": [40, 40], "Size": [560, 100]})", small);
+	made.Make(R"({"Kind": "Panel", "Name": "Goods", "Parent": "$", "TopLeft": [40, 40], "Size": [560, 100]})", small);
 	stage.Run("Interface.Wrap",
 		R"({"Entities": [")" + made.Menu + R"(", ")" + small + R"("], "Kind": "Folder", "Name": "Menus"})");
 	stage.Run("Selection.Set", R"({"Entities": [")" + made.Slots + "\"]}");
@@ -716,7 +716,7 @@ TEST_CASE("The Interface page: arrows to the Canvases that are opened, and what 
 	GameInterface made(stage);
 	const std::string options = made.Make(R"({"Kind": "Canvas", "Name": "Options", "Size": [1280, 720]})");
 	const std::string back = made.Make(
-		R"({"Kind": "Button", "Name": "Back", "Parent": "$", "Text": "Back", "Low": [480, 560], "Size": [320, 80]})",
+		R"({"Kind": "Button", "Name": "Back", "Parent": "$", "Text": "Back", "TopLeft": [480, 560], "Size": [320, 80]})",
 		options);
 	const auto link = [&](const std::string& from, const std::string& to, const std::string& by)
 	{
@@ -763,9 +763,9 @@ TEST_CASE("What the Details show of a button, a text, a Canvas and a folder")
 	stage.MakeProject();
 	FillScene(stage);
 	GameInterface made(stage);
-	const std::string text =
-		made.Make(R"({"Kind": "Text", "Name": "Title", "Parent": "$", "Low": [500, 60], "Text": "Paused"})", made.Menu);
-	stage.Run("Component.Set", R"({"Entities": [")" + made.Buttons[0] + R"("], "Component": "Picture",
+	const std::string text = made.Make(
+		R"({"Kind": "Text", "Name": "Title", "Parent": "$", "TopLeft": [500, 60], "Text": "Paused"})", made.Menu);
+	stage.Run("Component.Set", R"({"Entities": [")" + made.Buttons[0] + R"("], "Component": "Image",
 		"Values": {"Border": 2, "BorderColor": [1, 1, 1, 0.5], "Shadow": 12, "ShadowOffset": [0, 6]}})");
 	const std::string folder =
 		stage.Run("Interface.Wrap", R"({"Entities": [")" + made.Menu + R"("], "Kind": "Folder", "Name": "Menus"})")
@@ -1442,7 +1442,7 @@ TEST_CASE("The preview shows what was modelled")
 															  shader + R"(", "IsUnlit": true}})")
 									 .Find("Asset")
 									 ->AsString();
-	const std::string box = stage.Run("Mesh.MakeForm", R"({"Form": "Box"})").Find("Entity")->AsString();
+	const std::string box = stage.Run("Mesh.CreateShape", R"({"Form": "Box"})").Find("Entity")->AsString();
 	stage.Run("Component.Set", R"({"Entities": [")" + box +
 								   R"("], "Component": "MeshRenderer", "Values": {"Materials": [")" + material +
 								   "\"]}}");
@@ -1489,7 +1489,7 @@ TEST_CASE("The Modelling Mode with a house in the making")
 		REQUIRE(point);
 		return ImVec2(picture.Min.x + point->x, picture.Min.y + point->y);
 	};
-	stage.Click("Modelling/CubeGrid"); // On nothing: the crate that is selected has a mesh of the engine.
+	stage.Click("Modeling/CubeGrid"); // On nothing: the crate that is selected has a mesh of the engine.
 	stage.Drag(at({0.5f, 0, 1.5f}), at({2.5f, 0, 2.5f}));
 	stage.Press(ImGuiKey_E);
 	stage.Press(ImGuiKey_E);
@@ -1540,7 +1540,7 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	stage.MakeProject();
 	stage.Run("Scene.New", R"({"Start": "Flat"})");
 	const std::string tiles = stage
-								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMetre": 8, "Colors": {
+								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMeter": 8, "Colors": {
 		"g": "#5aa83c", "G": "#7cc850", "d": "#7a5230", "D": "#5f3e24", "s": "#8a8f98", "S": "#a9afb8", "k": "#5b6068",
 		"w": "#3f86c8", "W": "#8fc4ea", "y": "#f2c84b", "Y": "#c9962a", "r": "#c8483c"}, "Frames": [
 		{"Rows": ["GGGGGGGG", "gGggGGgg", "dgddgddg", "dddddddd", "ddDddddd", "dddddDdd", "dDdddddd", "dddddddd"]},
@@ -1591,7 +1591,7 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 
 	const std::string figures =
 		stage
-			.Run("Sheet.Draw", R"({"Path": "Pictures/Figures.png", "PixelsPerMetre": 8, "Colors": {
+			.Run("Sheet.Draw", R"({"Path": "Pictures/Figures.png", "PixelsPerMeter": 8, "Colors": {
 		"k": "#2b2140", "r": "#c8483c", "R": "#ee8a74", "y": "#f2c84b", "Y": "#c9962a", "g": "#5aa83c", "b": "#7a5230"},
 		"Frames": [
 		{"Rows": ["..............", "..kk...kk.....", ".krrk.krrk....", "krRrrkrrrrk...", "krrrrrrrrrk...", ".krrrrrrrk....",
@@ -1622,7 +1622,7 @@ TEST_CASE("The layers of a level in the Tile Mode, one of them hidden")
 	stage.MakeProject();
 	stage.Run("Scene.New", R"({"Start": "Flat"})");
 	const std::string tiles = stage
-								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMetre": 8, "Colors": {
+								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMeter": 8, "Colors": {
 		"g": "#5aa83c", "G": "#7cc850", "d": "#7a5230", "D": "#5f3e24", "h": "#4a6078", "H": "#5a7492", "r": "#c8483c"},
 		"Frames": [
 		{"Rows": ["GGGGGGGG", "gGggGGgg", "dgddgddg", "dddddddd", "ddDddddd", "dddddDdd", "dDdddddd", "dddddddd"]},
@@ -1677,7 +1677,7 @@ TEST_CASE("Two clips of a figure, chosen over its sheet in Details")
 		frames.Append(Json::MakeObject({{"Rows", rows}}));
 	}
 	const Json drawn =
-		stage.Run("Sheet.Draw", WriteJson(Json::MakeObject({{"Path", "Pictures/Hero.png"}, {"PixelsPerMetre", 8},
+		stage.Run("Sheet.Draw", WriteJson(Json::MakeObject({{"Path", "Pictures/Hero.png"}, {"PixelsPerMeter", 8},
 									{"Colors", *ReadJson(R"({"h": "#7a4a26", "s": "#f0c39a", "k": "#2b2140",
 		"r": "#c8483c", "b": "#3f6fb8"})")},
 									{"Frames", frames}})));
@@ -1748,7 +1748,7 @@ TEST_CASE("Two auto tiles with a level that is painted with them, and the sheet 
 	stage.Run("Asset.Import", WriteJson(Json::MakeObject({{"Files", Json::MakeArray({source})}})));
 	const AssetId sheet = stage.Editor->Assets().FindFile("Meadow.png")->Id;
 	stage.Run("Asset.Set", WriteJson(Json::MakeObject({{"Asset", sheet.ToText()},
-							   {"Values", *ReadJson(R"({"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16,
+							   {"Values", *ReadJson(R"({"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16,
 		"Filter": "Pixelated"})")}})));
 	const auto add = [&](const char* name, const Json& frames)
 	{

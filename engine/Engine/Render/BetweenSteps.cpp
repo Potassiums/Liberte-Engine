@@ -190,7 +190,7 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	for (RenderBounces& box : scene.Bounces)
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const float pixelsPerMetre =
-		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMetre, 0.0f) : 0;
+		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMeter, 0.0f) : 0;
 	ForEachBatchInParallel(scene.Flats.size(), BatchSize,
 		[&](size_t first, size_t end)
 		{

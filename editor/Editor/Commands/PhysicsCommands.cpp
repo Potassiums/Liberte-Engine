@@ -34,7 +34,7 @@ void DescribeFilter(StructBuilder<T>& type)
 		{.Note = "Only colliders in one of these CollisionLayers of the project. Empty: all"});
 	type.Field("SeesTriggers", static_cast<bool T::*>(&LookFor::SeesTriggers));
 	type.Field("Except", static_cast<EntityId T::*>(&LookFor::Except),
-		{.Note = "An entity that is not looked for, with all that belongs to its body"});
+		{.Note = "An entity to ignore, with everything that belongs to its body"});
 }
 
 struct RayArguments : LookFor
@@ -58,9 +58,9 @@ struct OverlapArguments : LookFor
 void Describe(StructBuilder<OverlapArguments>& type)
 {
 	type.Name("OverlapArguments");
-	type.Field("At", &OverlapArguments::At, {.Note = "The middle of the box", .Unit = "m", .IsRequired = true});
+	type.Field("At", &OverlapArguments::At, {.Note = "The center of the box", .Unit = "m", .IsRequired = true});
 	type.Field("Size", &OverlapArguments::Size,
-		{.Note = "Of the box, from side to side. A flat scene does not ask for Z", .Unit = "m", .Min = 0.001});
+		{.Note = "The full size of the box. Z is ignored in a flat scene", .Unit = "m", .Min = 0.001});
 	DescribeFilter(type);
 }
 
@@ -72,8 +72,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("PhysicsReadArguments");
 	type.Field("Entity", &ReadArguments::Entity,
-		{.Note = "One with a Body, a Character, a Collider, a Joint or a Ragdoll. Null: only how many of them there "
-				 "are"});
+		{.Note = "An entity with a RigidBody, a Character, a Collider, a Joint or a Ragdoll. Null: only the total "
+				 "numbers"});
 }
 
 enum class FitShape : uint8_t
@@ -90,16 +90,16 @@ void Describe(EnumBuilder<FitShape>& type)
 {
 	type.Name("FitShape");
 	type.Value("Automatic", FitShape::Automatic,
-		"The shape of the Collider that is there already. Without one Tiles for a TileMap, Terrain for a Terrain, a "
-		"Capsule for a Character and a Box for everything else");
+		"The shape of the existing Collider. If there is none: Tiles for a TileMap, Terrain for a Terrain, a Capsule "
+		"for a Character and a Box for everything else");
 	type.Value("Box", FitShape::Box).Value("Sphere", FitShape::Sphere).Value("Capsule", FitShape::Capsule);
-	type.Value("Polygon", FitShape::Polygon, "Around what is not empty in a sprite's picture, with up to 8 corners");
+	type.Value("Polygon", FitShape::Polygon, "Around the visible part of a sprite's image, with up to 8 corners");
 	type.Value("Convex", FitShape::Convex,
-		"The hull around its meshes, without their dents and holes: for things that fall and are neither a box nor "
-		"round. Costs more than a Box, Sphere or Capsule, so take one of those where it is near enough");
+		"The convex hull of its meshes, without dents and holes: for falling objects that are neither a box nor round. "
+		"It costs more than a Box, Sphere or Capsule, so prefer one of those where it is close enough");
 	type.Value("Mesh", FitShape::Mesh,
-		"The triangles of its meshes as they are: for what stays where it is, such as rooms, landscapes and whole "
-		"levels. Cannot fall");
+		"The exact triangles of its meshes: for objects that do not move, such as rooms, landscapes and whole levels. "
+		"It cannot fall");
 }
 
 struct FitArguments
@@ -114,10 +114,9 @@ void Describe(StructBuilder<FitArguments>& type)
 	type.Field("Entities", &FitArguments::Entities, {.IsRequired = true});
 	type.Field("Shape", &FitArguments::Shape);
 	type.Field("EachPart", &FitArguments::EachPart,
-		{.Note =
-				"True: instead of one Collider for the whole each entity below that shows something gets its own. So a "
-				"table keeps the room between its legs, also when one Body above all of them lets it fall. Terrain "
-				"gets the Shape Terrain, whatever the others get"});
+		{.Note = "True: each visible entity below gets its own Collider, instead of one for the whole object. This "
+				 "keeps the space between the legs of a table, for example, also when a single RigidBody above them "
+				 "makes it fall. Terrain always gets the Shape Terrain"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -147,8 +146,8 @@ public:
 				std::string names;
 				for (const CollisionLayer& layer : Layers())
 					names += (names.empty() ? "" : ", ") + layer.Name;
-				return Error{std::format(
-					"the project has no CollisionLayer named \"{}\". It has {}", name, names.empty() ? "none" : names)};
+				return Error{std::format("the project has no CollisionLayer named \"{}\". The layers are {}", name,
+					names.empty() ? "none" : names)};
 			}
 		if (!wanted.Except)
 			return filter;
@@ -179,7 +178,7 @@ private:
 Result<Json> CastRay(Session& session, const RayArguments& arguments)
 {
 	if (arguments.From == arguments.To)
-		return Error{"From and To are the same place, so there is no way between them"};
+		return Error{"From and To are the same position, so there is no ray between them"};
 	const Asked asked(session);
 	const Result<PhysicsFilter> filter = asked.FilterOf(arguments);
 	if (!filter)
@@ -239,13 +238,13 @@ Result<Json> ReadPhysics(Session& session, const ReadArguments& arguments)
 	const Entity entity = world.Find(arguments.Entity);
 	if (entity == Entity::None)
 		return Error{std::format("there is no entity with the id {}", arguments.Entity.ToText())};
-	const Body* body = world.TryGet<Body>(entity);
+	const RigidBody* body = world.TryGet<RigidBody>(entity);
 	const Character* character = world.TryGet<Character>(entity);
 	const Joint* joint = world.TryGet<Joint>(entity);
 	const Ragdoll* ragdoll = world.TryGet<Ragdoll>(entity);
 	if (!body && !character && !joint && !ragdoll && !world.Has<Collider>(entity))
-		return Error{std::format(
-			"\"{}\" has no Body, no Character, no Collider, no Joint and no Ragdoll", world.NameOf(entity))};
+		return Error{
+			std::format("\"{}\" has no RigidBody, Character, Collider, Joint or Ragdoll", world.NameOf(entity))};
 	Json out = Json::MakeObject();
 	if (character)
 	{
@@ -316,7 +315,7 @@ std::vector<Entity> OwnOf(const World& world, Entity entity)
 	std::vector<Entity> out{entity};
 	for (size_t i = 0; i < out.size(); i++)
 		for (const Entity below : world.ChildrenOf(out[i]))
-			if (!world.Has<Collider>(below) && !world.Has<Body>(below) && !world.Has<Character>(below))
+			if (!world.Has<Collider>(below) && !world.Has<RigidBody>(below) && !world.Has<Character>(below))
 				out.push_back(below);
 	return out;
 }
@@ -326,7 +325,7 @@ Result<Extent> ExtentOf(
 {
 	const mat4 toWorld = WorldMatrix(world, entity, session.Animations());
 	if (std::abs(glm::determinant(glm::mat3(toWorld))) < 1e-12f)
-		return Error{std::format("\"{}\" is scaled to nothing", world.NameOf(entity))};
+		return Error{std::format("\"{}\" has a scale of 0", world.NameOf(entity))};
 	const mat4 toEntity = glm::inverse(toWorld);
 	const std::unordered_set<Entity> own(parts.begin(), parts.end());
 
@@ -365,8 +364,8 @@ Result<Extent> ExtentOf(
 		}
 	}
 	if (extent.Box.IsEmpty())
-		return Error{std::format("\"{}\" shows nothing that a Collider could be fitted to. Component.Set gives it any "
-								 "size",
+		return Error{std::format("\"{}\" has nothing visible that a Collider could be fitted to. Component.Set can "
+								 "give the Collider any size",
 			world.NameOf(entity))};
 	return extent;
 }
@@ -454,9 +453,9 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 		break;
 	case ColliderShape::Polygon:
 		if (extent->Edges.empty())
-			return Error{std::format(
-				"\"{}\" has no sprite that a Polygon could go around. A Box, Sphere or Capsule fits anything",
-				world.NameOf(entity))};
+			return Error{
+				std::format("\"{}\" has no sprite for a Polygon. A Box, Sphere or Capsule works with everything",
+					world.NameOf(entity))};
 		collider.Center = vec3(0);
 		collider.Points = OutlineAround(extent->Edges, s_FittedPoints);
 		break;
@@ -475,14 +474,14 @@ Result<Collider> Fit(Session& session, const World& world, const RenderScene& sc
 
 Error NotSolid(const World& world, Entity entity, std::string_view why)
 {
-	return Error{std::format("\"{}\" cannot be made solid like this: {}", world.NameOf(entity), why)};
+	return Error{std::format("\"{}\" cannot get this collider: {}", world.NameOf(entity), why)};
 }
 
-// None, or the entity whose Body makes this one fall.
+// None, or the entity whose RigidBody makes this one fall.
 Entity WhoMakesFall(const World& world, Entity entity)
 {
 	for (Entity at = entity; at != Entity::None && !world.Has<Character>(at); at = world.ParentOf(at))
-		if (const Body* body = world.TryGet<Body>(at))
+		if (const RigidBody* body = world.TryGet<RigidBody>(at))
 			return body->Kind == BodyKind::Dynamic ? at : Entity::None;
 	return Entity::None;
 }
@@ -491,11 +490,11 @@ Entity WhoMakesFall(const World& world, Entity entity)
 Result<Json> TellOfGround(Session& session, const World& world, Entity entity, const Collider& collider)
 {
 	if (collider.IsTrigger)
-		return NotSolid(world, entity, "a Terrain has no inside where a trigger could notice anything. Take a Box");
+		return NotSolid(world, entity, "a Terrain has no volume that a trigger could detect. Use a Box");
 	if (const Entity falls = WhoMakesFall(world, entity); falls != Entity::None)
 		return NotSolid(world, entity,
-			std::format("the Body of \"{}\" is Dynamic, and a Terrain cannot fall. Make the Body Kinematic or Static, "
-						"or take it away",
+			std::format("the RigidBody of \"{}\" is Dynamic, but a Terrain cannot fall. Make the RigidBody Kinematic "
+						"or Static, or remove it",
 				world.NameOf(falls)));
 	const Terrain& terrain = *world.TryGet<Terrain>(entity);
 	const std::shared_ptr<const Ground> ground = GroundOf(terrain, session.Assets());
@@ -506,7 +505,7 @@ Result<Json> TellOfGround(Session& session, const World& world, Entity entity, c
 	if (ground)
 		return Json::MakeObject({{"Triangles", 2 * int64_t(ground->Cells().x) * ground->Cells().y}});
 	Json remarks = Json::MakeArray();
-	remarks.Append("its Terrain has no Ground that could be used, so nothing of it is solid yet");
+	remarks.Append("its Terrain has no usable TerrainData, so it has no collision yet");
 	return Json::MakeObject({{"Triangles", 0}, {"Remarks", std::move(remarks)}});
 }
 
@@ -517,8 +516,8 @@ Result<Json> TellOfMeshes(Session& session, const World& world, Entity entity, c
 	if (const Entity falls = WhoMakesFall(world, entity);
 		falls != Entity::None && collider.Shape == ColliderShape::Mesh)
 		return NotSolid(world, entity,
-			std::format("the Body of \"{}\" is Dynamic, and the triangles of a Mesh cannot fall. Take Convex, with "
-						"EachPart if it has dents that count, or make the Body Kinematic or Static",
+			std::format("the RigidBody of \"{}\" is Dynamic, but the triangles of a Mesh cannot fall. Use Convex, with "
+						"EachPart if the dents matter, or make the RigidBody Kinematic or Static",
 				world.NameOf(falls)));
 	std::vector<MeshSource> sources;
 	MeshFinder(world).Find(entity, collider, sources);
@@ -590,7 +589,7 @@ Result<Json> FitAll(Session& session, EditContext& edit, const FitArguments& arg
 					return good.GetError();
 			}
 			if (fitted.size() == before)
-				return Error{std::format("\"{}\" has no part that shows anything", world.NameOf(*entity))};
+				return Error{std::format("\"{}\" has no visible parts", world.NameOf(*entity))};
 		}
 	}
 	for (const auto& [entity, collider] : fitted)
@@ -620,29 +619,30 @@ void AddPhysicsCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddEdit<FitArguments>(
 		{"Collider.Fit", "Fit collider",
-			"Makes entities solid: gives each a Collider as large as what it shows with all that is below it, or makes "
-			"the one it has that large. What of a sprite is empty does not count. For it to fall it needs a Body as "
-			"well. Things of a simple form do best with a Box, Sphere or Capsule. A model of many parts that stays in "
-			"its place becomes solid as a whole with the Shape Mesh on its topmost entity; to fall it takes Convex. "
+			"Makes entities solid: adds a Collider of the size of their visible parts, including all children, or "
+			"resizes the existing one. The empty areas of a sprite are ignored. To fall, an entity also needs a "
+			"RigidBody. Box, Sphere and Capsule are best for simple shapes. A model with many parts that does not move "
+			"becomes solid as a whole with the Shape Mesh on its top entity; to fall it needs Convex. "
 			"Render.Screenshot with Colliders shows them."},
 		[&](EditContext& edit, const FitArguments& arguments) { return FitAll(session, edit, arguments); });
 	commands.AddQuery<RayArguments>(
-		{"Physics.CastRay", "Cast a ray",
-			"The first solid thing on the straight way from one place to another: the Entity with its Body or "
-			"Character, or null if nothing is in the way, the Collider if that is on another entity, and where it is "
-			"hit. What the ray begins in does not count. Asks the game while it is played, else the scene."},
+		{"Physics.CastRay", "Cast ray",
+			"Returns the first solid object on the straight line between two positions: the Entity with its RigidBody "
+			"or Character, or null if there is none, the Collider if that is on another entity, and the position of "
+			"the hit. Objects that the ray starts in are ignored. Uses the game while it is running, otherwise the "
+			"scene."},
 		[&](const RayArguments& arguments) { return CastRay(session, arguments); });
 	commands.AddQuery<OverlapArguments>(
-		{"Physics.Overlap", "What is in a box",
-			"Which solid things are in a box or reach into it, as when one asks whether there is room for something. "
-			"Asks the game while it is played, else the scene."},
+		{"Physics.Overlap", "Overlap box",
+			"Returns the solid objects that are in a box or overlap it, for example to test whether there is enough "
+			"space for something. Uses the game while it is running, otherwise the scene."},
 		[&](const OverlapArguments& arguments) { return FindInBox(session, arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"Physics.Read", "Read physics",
-			"What a body or a character in the game does: how fast it is, whether it is asleep or on the ground, and "
-			"what it touched in the last step. A Normal points from the other thing towards it. Of a Joint how far it "
-			"has gone, whom it holds with how much force, and why it holds nothing if it does not. Without an Entity: "
-			"how much there is altogether, and which joints broke in the last step."},
+			"Returns the state of a body or a character in the game: its velocity, whether it is asleep or on the "
+			"ground, and what it touched in the last step. A Normal points from the other object toward it. For a "
+			"Joint: how far it has moved, what it connects, its force, and the reason if it does not hold anything. "
+			"Without an Entity: the total numbers, and the joints that broke in the last step."},
 		[&](const ReadArguments& arguments) { return ReadPhysics(session, arguments); });
 }
 

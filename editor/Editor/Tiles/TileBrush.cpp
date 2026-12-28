@@ -89,7 +89,7 @@ Result<TileBrush> PickTiles(const TileMap& map, ivec2 from, ivec2 to)
 	if (first.x > last.x || first.y > last.y)
 		return TileBrush{.Size = ivec2(1), .Tiles = {Tile::Nothing}};
 	if (const int64_t count = int64_t(last.x - first.x + 1) * (last.y - first.y + 1); count > s_LargestBrush)
-		return Error{std::format("{} x {} tiles are more than the {} that can be taken at once", last.x - first.x + 1,
+		return Error{std::format("{} x {} tiles are too many. At most {} can be picked at once", last.x - first.x + 1,
 			last.y - first.y + 1, s_LargestBrush)};
 	TileBrush brush{.Size = last - first + 1, .Tiles = {}};
 	for (int y = first.y; y <= last.y; y++)
@@ -164,9 +164,9 @@ Result<std::vector<ivec2>> AreaAround(const TileMap& map, ivec2 start, const Aut
 	{
 		const ivec2 cell = cells[i];
 		if (before == Tile::Nothing && (cell.x <= first.x || cell.y <= first.y || cell.x >= last.x || cell.y >= last.y))
-			return Error{
-				std::format("the empty cells around {}, {} are not enclosed by tiles: they go on past the map's edge",
-					start.x, start.y)};
+			return Error{std::format(
+				"the empty cells around {}, {} are not enclosed by tiles: they continue past the map's edge", start.x,
+				start.y)};
 		if (cells.size() > static_cast<size_t>(s_MostCellsAtOnce))
 			return Error{std::format("the area around {}, {} has more than the {} cells that can be filled at once",
 				start.x, start.y, s_MostCellsAtOnce)};

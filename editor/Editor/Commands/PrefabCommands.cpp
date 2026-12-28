@@ -24,9 +24,10 @@ struct CreateArguments
 void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
-	type.Field("Entity", &CreateArguments::Entity, {.Note = "With everything below it", .IsRequired = true});
+	type.Field("Entity", &CreateArguments::Entity, {.Note = "With all its children", .IsRequired = true});
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "Of the new file, from the project's folder: Prefabs/Lamp.prefab", .IsRequired = true});
+		{.Note = "The path of the new file, relative to the project's folder: Prefabs/Lamp.prefab",
+			.IsRequired = true});
 }
 
 struct PlaceArguments
@@ -41,8 +42,8 @@ void Describe(StructBuilder<PlaceArguments>& type)
 {
 	type.Name("PlaceArguments");
 	type.Field("Prefab", &PlaceArguments::Prefab, {.IsRequired = true, .AssetKind = Prefab::s_AssetKind});
-	type.Field("Name", &PlaceArguments::Name, {.Note = "Empty: the prefab's"});
-	type.Field("Parent", &PlaceArguments::Parent, {.Note = "Null: at the top"});
+	type.Field("Name", &PlaceArguments::Name, {.Note = "Empty: the prefab's name"});
+	type.Field("Parent", &PlaceArguments::Parent, {.Note = "Null: at the top level"});
 	type.Field("Position", &PlaceArguments::Position, {.Unit = "m"});
 	type.Field("Rotation", &PlaceArguments::Rotation);
 }
@@ -55,7 +56,8 @@ void Describe(StructBuilder<EntityArguments>& type)
 {
 	type.Name("EntityArguments");
 	type.Field("Entity", &EntityArguments::Entity,
-		{.Note = "The copy's first entity, or for what is different about one part that part", .IsRequired = true});
+		{.Note = "The top entity of the instance, or one of its parts for the overrides of that part only",
+			.IsRequired = true});
 }
 
 struct ChooseArguments
@@ -68,17 +70,16 @@ void Describe(StructBuilder<ChooseArguments>& type)
 {
 	type.Name("ChooseArguments");
 	type.Field("Entity", &ChooseArguments::Entity,
-		{.Note = "The copy's first entity: all that is different about the copy. A part: what is different about that "
-				 "one",
+		{.Note = "The top entity of the instance: all its overrides. A part: only the overrides of that part",
 			.IsRequired = true});
-	type.Field("Component", &ChooseArguments::Component, {.Note = "Only that of the entity. Empty: everything"});
+	type.Field(
+		"Component", &ChooseArguments::Component, {.Note = "Only this component of the entity. Empty: everything"});
 	type.Field("Field", &ChooseArguments::Field,
-		{.Note =
-				"Only that of the component, as in Color. Empty: all of it. Name without a component: only the name of "
-				"a part"});
+		{.Note = "Only this field of the component, such as Color. Empty: all fields. Name without a component: only "
+				 "the name of a part"});
 	type.Field("Part", &ChooseArguments::Part,
-		{.Note = "Only that this part was deleted, which Prefab.Changes names by its id in the prefab. With the copy's "
-				 "first entity as Entity"});
+		{.Note = "Only the deletion of this part, given by its id in the prefab from Prefab.Changes. Entity has to be "
+				 "the top entity of the instance"});
 }
 
 struct UnpackArguments
@@ -89,9 +90,9 @@ struct UnpackArguments
 void Describe(StructBuilder<UnpackArguments>& type)
 {
 	type.Name("UnpackArguments");
-	type.Field("Entity", &UnpackArguments::Entity, {.Note = "The copy's first entity", .IsRequired = true});
+	type.Field("Entity", &UnpackArguments::Entity, {.Note = "The top entity of the instance", .IsRequired = true});
 	type.Field("All", &UnpackArguments::All,
-		{.Note = "False: copies of other prefabs that were in it go on as such. True: they are unpacked as well"});
+		{.Note = "False: instances of other prefabs inside it stay instances. True: they are unpacked as well"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -99,7 +100,7 @@ void Describe(StructBuilder<UnpackArguments>& type)
 Error IsPartOf(const World& world, Entity part, Entity copy)
 {
 	return Error{std::format(
-		"\"{}\" is only a part of \"{}\", which is the copy of a prefab", world.NameOf(part), world.NameOf(copy))};
+		"\"{}\" is only a part of \"{}\", which is an instance of a prefab", world.NameOf(part), world.NameOf(copy))};
 }
 
 // The first entity of a copy whose prefab can be read.
@@ -111,7 +112,7 @@ Result<Entity> FindWholeCopy(const EditContext& edit, EntityId id)
 	const World& world = edit.Scene();
 	const Entity copy = FindCopy(world, *entity);
 	if (copy == Entity::None)
-		return Error{std::format("\"{}\" is no copy of a prefab", world.NameOf(*entity))};
+		return Error{std::format("\"{}\" is not an instance of a prefab", world.NameOf(*entity))};
 	if (copy != *entity)
 		return IsPartOf(world, *entity, copy);
 	return copy;
@@ -196,7 +197,7 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments)
 	if (const Entity copy = FindCopy(world, *entity); copy != Entity::None && copy != *entity)
 		return IsPartOf(world, *entity, copy);
 	if (PathFromUtf8(arguments.Path).extension() != ".prefab")
-		return Error{"the name of a prefab's file has to end in .prefab", arguments.Path};
+		return Error{"the name of a prefab file has to end in .prefab", arguments.Path};
 
 	// The ids are such that those in the scene stay as they are, now that it is a copy.
 	const EntityId rootId = world.IdOf(*entity), newId = EntityId::Make();
@@ -352,7 +353,7 @@ Result<Json> ReadCopy(const World& world, const EntityArguments& arguments)
 		return Error{std::format("there is no entity with the id {}", arguments.Entity.ToText())};
 	const Entity copy = FindCopy(world, entity);
 	if (copy == Entity::None)
-		return Error{std::format("\"{}\" is no copy of a prefab", world.NameOf(entity))};
+		return Error{std::format("\"{}\" is not an instance of a prefab", world.NameOf(entity))};
 	const PrefabLink& link = *world.LinkOf(copy);
 	ChangeLister list(world, copy);
 	if (entity != copy)
@@ -443,12 +444,12 @@ Result<Choice> Choose(const EditContext& edit, const ChooseArguments& arguments)
 	if (isNew)
 		out.Copy = FindCopy(world, world.ParentOf(*entity));
 	if (out.Copy == Entity::None)
-		return Error{std::format("\"{}\" belongs to no copy of a prefab", world.NameOf(*entity))};
+		return Error{std::format("\"{}\" is not part of a prefab instance", world.NameOf(*entity))};
 	if (const Result<void> good = CheckContent(edit, out.Copy, true); !good)
 		return good.GetError();
 	const bool isName = arguments.Component.empty() && arguments.Field == "Name";
 	if (arguments.Component.empty() && !arguments.Field.empty() && !isName)
-		return Error{"with a Field its Component has to be named"};
+		return Error{"with a Field, its Component is required as well"};
 	const PrefabLink& link = *world.LinkOf(out.Copy);
 	const World& prefab = *link.Content->Entities;
 	out.Rest = ReadChanges(world, out.Copy, link);
@@ -463,8 +464,7 @@ Result<Choice> Choose(const EditContext& edit, const ChooseArguments& arguments)
 		if (*entity != out.Copy)
 			return IsPartOf(world, *entity, out.Copy);
 		if (!out.Rest.Without.erase(arguments.Part))
-			return Error{
-				std::format("of \"{}\" no part {} was deleted", world.NameOf(*entity), arguments.Part.ToText())};
+			return Error{std::format("\"{}\" has no deleted part {}", world.NameOf(*entity), arguments.Part.ToText())};
 		out.Taken.Without.insert(arguments.Part);
 		out.Kept.Without.erase(arguments.Part);
 		return out;
@@ -500,13 +500,14 @@ Result<Choice> Choose(const EditContext& edit, const ChooseArguments& arguments)
 	const bool isAdded = of(out.Rest).Added.contains(arguments.Component);
 	EntityChanges taken = TakeOut(of(out.Rest), arguments.Component, arguments.Field);
 	if (taken.IsEmpty() && isName)
-		return Error{isRoot ? "the name of a copy's first entity is always its own"
-							: std::format("\"{}\" has the name it has in the prefab", world.NameOf(*entity))};
+		return Error{isRoot ? "the name of an instance's top entity always belongs to the instance"
+							: std::format("\"{}\" has the same name as in the prefab", world.NameOf(*entity))};
 	if (taken.IsEmpty() && !arguments.Component.empty())
 		return Error{
-			isAdded ? std::format("the {0} of \"{1}\" is all its own, so no field of it can be chosen. Leave out Field",
+			isAdded ? std::format("the {0} of \"{1}\" does not exist in the prefab, so no single field can be "
+								  "selected. Leave out Field",
 						  arguments.Component, world.NameOf(*entity))
-					: std::format("{}{} of \"{}\" is as in the prefab. Prefab.Changes lists what is not",
+					: std::format("{}{} of \"{}\" is the same as in the prefab. Prefab.Changes lists the overrides",
 						  arguments.Component, arguments.Field.empty() ? "" : "." + arguments.Field,
 						  world.NameOf(*entity))};
 	of(out.Taken) = std::move(taken);
@@ -523,9 +524,9 @@ Result<Json> RevertChanges(EditContext& edit, const ChooseArguments& arguments)
 		return choice.GetError();
 	const World& world = edit.Scene();
 	if (choice->Copy != FindCopy(world, *edit.Find(arguments.Entity)))
-		return Error{std::format("\"{}\" was put there by the scene, so the prefab has nothing in its place. "
-								 "Entity.Delete removes it",
-			world.NameOf(*edit.Find(arguments.Entity)))};
+		return Error{
+			std::format("\"{}\" was added in the scene and does not exist in the prefab. Entity.Delete removes it",
+				world.NameOf(*edit.Find(arguments.Entity)))};
 	const PrefabLink& link = *world.LinkOf(choice->Copy);
 	const bool isWhole = arguments.Entity == world.IdOf(choice->Copy) && arguments.Component.empty() &&
 						 arguments.Field.empty() && !arguments.Part;
@@ -658,42 +659,40 @@ Result<Json> Unpack(EditContext& edit, const UnpackArguments& arguments)
 void AddPrefabCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddEdit<CreateArguments>(
-		{"Prefab.Create", "Make prefab",
-			"Writes an entity with everything below it into a file of its own, of which there can be any number of "
-			"copies, and returns that as Prefab. The entity itself becomes the first copy. OnlyInScene names "
-			"components with references to entities outside of it, which a prefab cannot have: they stay with this "
-			"copy."},
+		{"Prefab.Create", "Create prefab",
+			"Writes an entity with all its children to a file, which can have any number of instances, and returns it "
+			"as Prefab. The entity itself becomes the first instance. OnlyInScene lists components with references to "
+			"entities outside of it, which a prefab cannot have: they stay with this instance."},
 		Create);
 	commands.AddEdit<PlaceArguments>(
 		{"Prefab.Place", "Place prefab",
-			"Puts a copy of a prefab into the scene and returns its first entity as Entity. It changes when the prefab "
-			"does, except for what is changed about the copy itself, which is done as with all entities. Its parts can "
-			"be deleted and others put below them, but they cannot be moved to another parent. Scene.Open opens the "
-			"prefab itself."},
+			"Adds an instance of a prefab to the scene and returns its top entity as Entity. It changes with the "
+			"prefab, except for its own overrides, which are made by editing it like any entity. Its parts can be "
+			"deleted and new children added, but parts cannot be moved to another parent. Scene.Open opens the prefab "
+			"itself."},
 		[&](EditContext& edit, const PlaceArguments& arguments)
 		{ return Place(edit, arguments, session.OpenPrefab()); });
 	commands.AddQuery<EntityArguments>(
-		{"Prefab.Changes", "What is different about a copy",
-			"Which prefab an entity is a copy of, and what is different from it. Kind is Value (of a Field), Added or "
-			"Removed (a Component), Name, Deleted (a Part) or New (an entity the scene has put below it). References "
-			"to other parts name them by their ids in the prefab. The first entity's name, position and rotation are "
-			"always the copy's own and not listed."},
+		{"Prefab.Changes", "List prefab overrides",
+			"Returns the prefab of an instance, and what is different from it. Kind is Value (of a Field), Added or "
+			"Removed (a Component), Name, Deleted (a Part) or New (an entity added below it in the scene). References "
+			"to other parts use their ids in the prefab. The name, position and rotation of the top entity always "
+			"belong to the instance and are not listed."},
 		[&](const EntityArguments& arguments) { return ReadCopy(session.Shown(), arguments); });
 	commands.AddEdit<ChooseArguments>(
 		{"Prefab.Apply", "Apply to prefab",
-			"Puts what is different about a copy into its prefab, and so into all other copies that are not different "
-			"in the same. For a whole copy that includes parts that were deleted and entities that were put below it; "
-			"one of these alone can be named as Entity too. It goes into the prefab that was placed, also if the part "
-			"comes from another one inside of that. The file is written at once. OnlyInScene as for Prefab.Create."},
+			"Writes the overrides of an instance to its prefab, and so to all other instances that do not override the "
+			"same values. For a whole instance this includes deleted parts and added entities; one added entity can "
+			"also be passed as Entity. The changes go into the prefab that was placed, even if the part comes from a "
+			"prefab nested in it. The file is saved at once. OnlyInScene as for Prefab.Create."},
 		ApplyChanges);
-	commands.AddEdit<ChooseArguments>(
-		{"Prefab.Revert", "Revert to prefab",
-			"Makes a copy as its prefab is, in all that is different or a part of that. What the scene has put below "
-			"it stays."},
+	commands.AddEdit<ChooseArguments>({"Prefab.Revert", "Revert to prefab",
+										  "Removes all overrides of an instance, or some of them, so that it matches "
+										  "its prefab again. Entities added in the scene are kept."},
 		RevertChanges);
-	commands.AddEdit<UnpackArguments>(
-		{"Prefab.Unpack", "Unpack prefab",
-			"Makes ordinary entities of a copy, which follow no prefab any more. They stay as they are."},
+	commands.AddEdit<UnpackArguments>({"Prefab.Unpack", "Unpack prefab",
+										  "Turns an instance into ordinary entities that are no longer connected to a "
+										  "prefab. Their values stay the same."},
 		Unpack);
 }
 

@@ -34,7 +34,7 @@ struct TileFixture : WindowFixture
 		if (isCut)
 			Run("Asset.Set",
 				With(
-					R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16}})", {Sheet()}));
+					R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16}})", {Sheet()}));
 		LookFromTheFront();
 		Press(TilesMode);
 		Rest();
@@ -127,7 +127,7 @@ struct AutoTileFixture : TileFixture
 		REQUIRE(SavePng(Folder / "Courtyard/Beach.png", image).IsOk());
 		Run("Asset.Refresh");
 		Beach = Editor->Assets().FindFile("Beach.png")->Id;
-		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMetre": 16}})",
+		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16}})",
 							 {Beach.ToText()}));
 		Tools().SetSheet(Beach);
 		Rest();
@@ -423,7 +423,7 @@ TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and
 	ClickCell(6, 0);
 	CHECK_EQ(StepsDone(), before + 1);
 	CHECK_EQ(Shared().LastRemark.Text,
-		"The empty cells around 6, 0 are not enclosed by tiles: they go on past the map's edge");
+		"The empty cells around 6, 0 are not enclosed by tiles: they continue past the map's edge");
 
 	Choose({2, 0}, {3, 0});
 	Press(ImGuiKey_G);
@@ -561,12 +561,12 @@ TEST_CASE_FIXTURE(UncutFixture, "A picture is cut into tiles in the panel, each 
 	};
 	type("Tiles/Tile Width", "16");
 	CHECK(settings().CellSize == vec2(16, 16)); // Most are square.
-	CHECK_EQ(settings().PixelsPerMetre, 16);
+	CHECK_EQ(settings().PixelsPerMeter, 16);
 	type("Tiles/Tile Height", "8");
 	CHECK(settings().CellSize == vec2(16, 8));
-	CHECK_EQ(settings().PixelsPerMetre, 16);
+	CHECK_EQ(settings().PixelsPerMeter, 16);
 	type("Tiles/Tile Width", "32");
-	CHECK_EQ(settings().PixelsPerMetre, 16); // Who has cut it knows how large it is to be.
+	CHECK_EQ(settings().PixelsPerMeter, 16); // Who has cut it knows how large it is to be.
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	CHECK(settings().CellSize == vec2(16, 8));
 	ClickAt(OnScreen({0.5f, 0.25f, 0}));

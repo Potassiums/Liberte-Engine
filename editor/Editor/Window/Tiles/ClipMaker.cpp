@@ -134,13 +134,13 @@ void ClipMaker::Make(Workspace& workspace, AssetId texture, std::vector<int> fra
 		clip.Rate = clips.back().Rate;
 	const std::string name = clip.Name;
 	clips.push_back(std::move(clip));
-	Write(workspace, texture, clips, "Make a clip");
+	Write(workspace, texture, clips, "Create a clip");
 	Take(name);
 }
 
 void ClipMaker::Double(Workspace& workspace, AssetId texture)
 {
-	ChangeOpen(workspace, texture, "Double frames of a clip",
+	ChangeOpen(workspace, texture, "Duplicate frames of a clip",
 		[&](SpriteClip& clip) { m_Chosen = DoubleFrames(clip, m_Chosen); });
 }
 
@@ -163,7 +163,7 @@ void ClipMaker::DrawEventBox(Workspace& workspace, AssetId texture, ImVec2 at)
 	if (std::exchange(m_AsksForEvent, false))
 		ImGui::SetKeyboardFocusHere();
 	const bool isDone = TextField("##event name", m_EventName, Pixels(180)).IsDone;
-	Hint("Scripts get it in OnEvent when the frame is shown\nEmpty: no event");
+	Hint("Sent to scripts as OnEvent when the frame is shown\nEmpty: no event");
 	if (isDone)
 		ChangeOpen(workspace, texture, "Event of a clip",
 			[&](SpriteClip& clip)
@@ -406,7 +406,7 @@ void ClipMaker::DrawSettings(Workspace& workspace, AssetId texture, const Sprite
 	if (TextField("##clip name", name, width - square - gap).IsDone && name != clip.Name && !name.empty())
 	{
 		if (FindClip(clips, name))
-			workspace.Say(std::format("There is a clip named \"{}\" already", name), LogLevel::Warning);
+			workspace.Say(std::format("There is already a clip named \"{}\"", name), LogLevel::Warning);
 		else
 		{
 			std::vector<SpriteClip> renamed = clips;
@@ -434,7 +434,7 @@ void ClipMaker::DrawSettings(Workspace& workspace, AssetId texture, const Sprite
 	const Edit edit = NumberField("##clip rate", rate,
 		{.Low = 1, .High = 60, .Typed = std::pair(0.1, 1000.0), .Step = 0.1, .HasBar = false, .Unit = "fps"},
 		width - 2 * (square + gap));
-	Hint("How many frames are shown in a second");
+	Hint("Frames per second");
 	m_Rate = edit && !edit.IsDone && !edit.IsTakenBack ? std::optional(rate) : edit ? std::nullopt : m_Rate;
 	if (edit.IsDone && float(rate) != clip.Rate)
 		ChangeOpen(
@@ -444,7 +444,7 @@ void ClipMaker::DrawSettings(Workspace& workspace, AssetId texture, const Sprite
 		ChangeOpen(workspace, texture, "Loop a clip", [](SpriteClip& one) { one.Loops = !one.Loops; });
 	ImGui::SetCursorScreenPos({at.x + width - square, at.y + line});
 	if (Button("##clip moves tiles", Icon::Tiles, {.IsOn = clip.MovesTiles, .Width = square},
-			"Play it on Tile Maps\nWherever a tile is the clip's first frame, as water or torches"))
+			"Animate Tile Maps\nWherever a tile is the first frame of the clip, such as water or torches"))
 		ChangeOpen(workspace, texture, "Clip on tile maps", [](SpriteClip& one) { one.MovesTiles = !one.MovesTiles; });
 
 	ImGui::SetCursorScreenPos({at.x, at.y + 2 * line});
@@ -460,7 +460,7 @@ void ClipMaker::DrawSettings(Workspace& workspace, AssetId texture, const Sprite
 		std::ranges::find_if(clip.Events, [&](const SpriteClipEvent& one) { return IsIn(m_Chosen, one.At); });
 	if (Button("##frame event", Icon::Event,
 			{.IsOn = event != clip.Events.end(), .IsEnabled = isChosen, .Width = square},
-			"Event\nScripts are told when the frame is shown"))
+			"Event\nSent to scripts as OnEvent when the frame is shown"))
 	{
 		m_EventName = event != clip.Events.end() ? event->Name : "";
 		m_AsksForEvent = true;

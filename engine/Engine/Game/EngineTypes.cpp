@@ -34,7 +34,7 @@ void AddEngineComponents(ComponentRegistry& components)
 	AddAnimationComponents(components);
 	AddSpriteAnimator(components);
 	Add<Collider>(components);
-	Add<Body>(components);
+	Add<RigidBody>(components);
 	Add<Character>(components);
 	Add<Ragdoll>(components);
 	Add<Joint>(components);

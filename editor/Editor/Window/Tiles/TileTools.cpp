@@ -20,11 +20,12 @@ namespace
 {
 
 constexpr TileToolText s_Texts[s_TileToolCount] = {
-	{"Brush", Icon::Brush, ImGuiKey_B, "Paints with the tiles that are chosen"},
-	{"Rectangle", Icon::Rectangle, ImGuiKey_R, "Fills a rectangle, from one corner to the other"},
-	{"Fill", Icon::Bucket, ImGuiKey_G, "Everything with the same tile that hangs together"},
-	{"Eraser", Icon::Eraser, ImGuiKey_E, "Takes tiles away. With another tool: hold Shift"},
-	{"Picker", Icon::Pipette, ImGuiKey_I, "Takes tiles from the map to paint with, also several. Or hold Ctrl"},
+	{"Brush", Icon::Brush, ImGuiKey_B, "Paints with the selected tiles"},
+	{"Rectangle", Icon::Rectangle, ImGuiKey_R, "Fills a rectangle from corner to corner"},
+	{"Fill", Icon::Bucket, ImGuiKey_G, "Fills a connected area of the same tile"},
+	{"Eraser", Icon::Eraser, ImGuiKey_E, "Removes tiles. Other tools do this while you hold Shift"},
+	{"Picker", Icon::Pipette, ImGuiKey_I,
+		"Picks one or more tiles from the map to paint with. Other tools do this while you hold Ctrl"},
 };
 
 constexpr float SmallestCell = 5;      // Points. Lines closer to each other would only be a haze.
@@ -60,8 +61,8 @@ const char* TileTools::Help() const
 	if (!IsInUse())
 		return "";
 	if (EditsAutoTile())
-		return "Drag over the marks: where the tile continues     Center: choose     Shift: remove from the auto tile";
-	return "Ctrl: take tiles from the map     Shift: erase     X, Y: flip     Z: turn";
+		return "Drag on the marks: where the tile continues     Center: select     Shift: remove from the auto tile";
+	return "Ctrl: pick tiles     Shift: erase     X, Y: flip     Z: rotate";
 }
 
 void TileTools::Take(TileBrush brush)
@@ -383,8 +384,8 @@ void TileTools::FillArea(ivec2 cell, bool erases)
 	else if (erases || hand.IsOne())
 	{
 		if (HasMap(label))
-			PutOne("TileMap.Flood", Json::MakeObject({{"At", ToCell(cell)}}), erases ? Tile::Nothing : hand.At({0, 0}),
-				label);
+			PutOne("TileMap.FloodFill", Json::MakeObject({{"At", ToCell(cell)}}),
+				erases ? Tile::Nothing : hand.At({0, 0}), label);
 	}
 	else
 		Put(FillCells(hand, *area, hand.CornerAt(cell), false), label);
@@ -396,7 +397,7 @@ void TileTools::FillRectangle(ivec2 from, ivec2 to, bool erases)
 	const char* label = LabelOf(TileToolId::Rectangle, erases);
 	const TileBrush hand = Hand();
 	if (int64_t(size.x) * size.y > s_MostCellsAtOnce)
-		m_Workspace.Say(std::format("{} x {} cells are more than the {} that can be filled at once", size.x, size.y,
+		m_Workspace.Say(std::format("{} x {} cells are too many. At most {} can be filled at once", size.x, size.y,
 							s_MostCellsAtOnce),
 			LogLevel::Warning);
 	else if (erases || hand.IsOne())

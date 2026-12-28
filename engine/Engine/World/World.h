@@ -226,7 +226,7 @@ private:
 	const ComponentType& TypeFor() const
 	{
 		const ComponentType* type = m_Registry.Find<T>();
-		assert(type && "this component type was never registered");
+		assert(type && "this component type is not registered");
 		return *type;
 	}
 	const ComponentPool* PoolOf(const ComponentType& type) const

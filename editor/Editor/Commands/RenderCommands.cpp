@@ -36,42 +36,45 @@ void Describe(StructBuilder<ScreenshotArguments>& type)
 {
 	type.Name("ScreenshotArguments");
 	type.Field("Camera", &ScreenshotArguments::Camera,
-		{.Note = "An entity with a Camera. Null: the one with the highest priority or, if there is none, a view of "
+		{.Note = "An entity with a Camera. Null: the Camera with the highest priority or, if there is none, a view of "
 				 "the whole scene"});
 	type.Field("OfView", &ScreenshotArguments::OfView,
-		{.Note = "True, in place of a camera: as the user sees the scene in the editor. View.Set changes that"});
+		{.Note = "True: the user's current view of the scene in the editor, instead of a camera. View.Set changes it"});
 	type.Field("From", &ScreenshotArguments::From,
-		{.Note = "Together with At, in place of a camera: from where", .Unit = "m"});
-	type.Field("At", &ScreenshotArguments::At, {.Note = "What is in the middle of the picture then", .Unit = "m"});
+		{.Note = "The position of the view, together with At, instead of a camera", .Unit = "m"});
+	type.Field("At", &ScreenshotArguments::At, {.Note = "The point in the center of the image", .Unit = "m"});
 	type.Field("FieldOfView", &ScreenshotArguments::FieldOfView,
-		{.Note = "With From and At: from the lower to the upper edge", .Unit = "degrees", .Min = 1, .Max = 170});
+		{.Note = "With From and At: the vertical field of view", .Unit = "degrees", .Min = 1, .Max = 170});
 	type.Field("Width", &ScreenshotArguments::Width,
-		{.Note = "0: 1280, or as large as the game's own picture while one is played",
+		{.Note = "0: 1280, or the size of the game's own view while it is running",
 			.Unit = "pixels",
 			.Min = 0,
 			.Max = 8192});
 	type.Field("Height", &ScreenshotArguments::Height,
-		{.Note = "0: 720, or the same", .Unit = "pixels", .Min = 0, .Max = 8192});
+		{.Note = "0: 720, or the size of the game's own view while it is running",
+			.Unit = "pixels",
+			.Min = 0,
+			.Max = 8192});
 	type.Field("Interface", &ScreenshotArguments::Interface,
-		{.Note = "Whether what the game shows on the screen lies over the picture. It never does with OfView, or with "
-				 "From and At"});
+		{.Note = "Whether the game's interface is drawn over the image. It is never drawn with OfView, or with From "
+				 "and At"});
 	type.Field("Seconds", &ScreenshotArguments::Seconds,
-		{.Note = "Moves the characters this much further for the picture, and only there: how their Animators go on",
+		{.Note = "Advances the characters' Animators by this time, for this image only",
 			.Unit = "s",
 			.Min = 0,
 			.Max = 600});
 	type.Field("Show", &ScreenshotArguments::Show,
-		{.Note = "Occlusion: only how much of the sky each place sees. Normals: only which way surfaces face. "
-				 "Wireframe: only the edges of all triangles, sprites and tiles, also behind others; no particles"});
+		{.Note = "Occlusion: only the ambient occlusion. Normals: only the directions of the surfaces. Wireframe: only "
+				 "the edges of all triangles, sprites and tiles, including hidden ones, but no particles"});
 	type.Field("Colliders", &ScreenshotArguments::Colliders,
-		{.Note = "True: lines around everything that has a Collider, green for what is solid and yellow for triggers. "
-				 "They are weaker where something hides them. What IsOneWay has an arrow the way it lets things "
-				 "through. A Joint is blue, with a line to each of the two it holds and an arc or a bar as far as it "
-				 "can go. One that holds nothing is a red cross"});
+		{.Note = "True: outlines of all Colliders, green for solid ones and yellow for triggers. They are fainter "
+				 "behind other objects. A Collider with IsOneWay has an arrow in the direction that lets objects "
+				 "through. A Joint is blue, with a line to both of its bodies and an arc or a bar that shows its "
+				 "limits. A Joint that does not hold anything is a red cross"});
 	type.Field("Path", &ScreenshotArguments::Path,
-		{.Note = "Writes the picture to this file, ending in .png, instead of returning it. In a folder of the project "
-				 "whose name begins with a dot, as in .Pictures/Hall.png, it does not become an asset"});
-	type.Field("Overwrite", &ScreenshotArguments::Overwrite, {.Note = "True: a file at Path may be replaced"});
+		{.Note = "Writes the image to this file, ending in .png, instead of returning it. In a project folder whose "
+				 "name starts with a dot, such as .Pictures/Hall.png, it does not become an asset"});
+	type.Field("Overwrite", &ScreenshotArguments::Overwrite, {.Note = "True: a file at Path is replaced"});
 }
 
 Result<RenderCamera> ChooseCamera(
@@ -79,7 +82,7 @@ Result<RenderCamera> ChooseCamera(
 {
 	const bool isBetween = arguments.From != arguments.At;
 	if ((arguments.Camera ? 1 : 0) + (arguments.OfView ? 1 : 0) + (isBetween ? 1 : 0) > 1)
-		return Error{"only one of these can be given: a Camera, OfView, or From and At"};
+		return Error{"only one of these can be used: a Camera, OfView, or From and At"};
 	if (arguments.OfView)
 		return session.View().Eye(session.Shapes().BoundsOf(scene));
 	if (isBetween)
@@ -118,10 +121,10 @@ Result<Json> TakeScreenshot(Session& session, const ScreenshotArguments& argumen
 			return found.GetError();
 		path = found.Take();
 		if (path.extension() != ".png")
-			return Error{"the name of the picture's file has to end in .png", arguments.Path};
+			return Error{"the name of the image file has to end in .png", arguments.Path};
 		std::error_code code;
 		if (!arguments.Overwrite && std::filesystem::exists(path, code))
-			return Error{"is there already. Overwrite: true replaces it", session.NameFile(path)};
+			return Error{"already exists. Overwrite: true replaces it", session.NameFile(path)};
 	}
 	const Result<SceneRenderer*> renderer = session.Renderer();
 	if (!renderer)
@@ -195,10 +198,10 @@ void AddRenderCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddAction<ScreenshotArguments>(
 		{"Render.Screenshot", "Screenshot",
-			"Draws the scene, or the game while it is played, as one of its cameras sees it or from any place. Returns "
-			"the picture, or writes it to a file. MeshParts is how many things are in the picture. A thing whose mesh, "
-			"material or texture is missing is checkered in magenta; Log.Read says why. What Interface.Create makes "
-			"lies over it."},
+			"Renders the scene, or the game while it is running, through one of its cameras or from any position. "
+			"Returns the image, or writes it to a file. MeshParts is the number of mesh parts in the image. An object "
+			"whose mesh, material or texture is missing has a magenta checkerboard; Log.Read gives the reason. The "
+			"interface from Interface.Create is drawn over it."},
 		[&](const ScreenshotArguments& arguments) { return TakeScreenshot(session, arguments); });
 }
 

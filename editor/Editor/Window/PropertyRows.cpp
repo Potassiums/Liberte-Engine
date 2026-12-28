@@ -409,8 +409,8 @@ void PropertyRows::DrawRow(const Row& row)
 			// An entity there is not the one here, so nobody could do anything with its id.
 			if (row.Standard && !folds && !(m_Source->Copy && CanNameEntities(*row.ValueType)))
 				if (const std::string standard = DescribeStandard(*row.ValueType, row.Standard); !standard.empty())
-					hint += (hint.empty() ? "" : "\n") +
-							std::string(m_Source->Copy ? "In the prefab: " : "Standard: ") + standard;
+					hint += (hint.empty() ? "" : "\n") + std::string(m_Source->Copy ? "In the prefab: " : "Default: ") +
+							standard;
 			Hint(hint);
 		}
 		if (folds)
@@ -428,14 +428,13 @@ void PropertyRows::DrawRow(const Row& row)
 		ImGui::SetCursorScreenPos({right - reset, y});
 		if (row.IsElement)
 		{
-			if (isLit &&
-				Button("##take out", Icon::Close, {.Width = Pixels(22), .IconSize = 12, .IconColor = s_Colors.Dim},
-					"Take it out of the list"))
+			if (isLit && Button("##take out", Icon::Close,
+							 {.Width = Pixels(22), .IconSize = 12, .IconColor = s_Colors.Dim}, "Remove from the list"))
 				EditList(ListAround(row), [at = IndexOf(row)](Json::Array& all) { all.erase(all.begin() + at); });
 		}
 		else if (isChanged &&
 				 Button("##reset", Icon::Reset, {.Width = Pixels(22), .IconSize = 13, .IconColor = s_Colors.Dim},
-					 m_Source->Copy ? "Back to the prefab's" : "Back to the standard"))
+					 m_Source->Copy ? "Revert to prefab" : "Reset to default"))
 			TakeBack(row);
 		DrawRowMenu(row);
 		ImGui::PopID();
@@ -532,17 +531,16 @@ void PropertyRows::DrawRowMenu(const Row& row)
 						copy = WithFreeName(copy, all, copy.Find("Name")->AsString());
 					all.insert(all.begin() + index + 1, std::move(copy));
 				});
-		if (MenuItem("Take Out", Icon::Trash))
+		if (MenuItem("Remove", Icon::Trash))
 			EditList(whole, [index](Json::Array& all) { all.erase(all.begin() + index); });
 	}
 	else if (row.Standard)
 	{
 		ImGui::Separator();
 		const PrefabFields* const copy = m_Source->Copy;
-		if (MenuItem(
-				copy ? "Back to the Prefab's" : "Back to the Standard", Icon::Reset, nullptr, false, IsChanged(row)))
+		if (MenuItem(copy ? "Revert to Prefab" : "Reset to Default", Icon::Reset, nullptr, false, IsChanged(row)))
 			TakeBack(row);
-		if (copy && MenuItem("Apply to the Prefab", Icon::Check, nullptr, false, IsChanged(row)))
+		if (copy && MenuItem("Apply to Prefab", Icon::Check, nullptr, false, IsChanged(row)))
 			Later([run = copy->Run, path = row.Path] { run("Prefab.Apply", path); });
 	}
 	EndPopupMenu();
@@ -646,7 +644,7 @@ void PropertyRows::DrawValue(const Row& row, float width)
 		{
 			const auto& name = *static_cast<const std::string*>(FieldIn(value, *type.FindField("Name")));
 			const ImVec2 at = ImGui::GetCursorScreenPos();
-			TextIn(ImGui::GetWindowDrawList(), at, {at.x + width, at.y + FieldHeight()}, isMixed ? "several" : name,
+			TextIn(ImGui::GetWindowDrawList(), at, {at.x + width, at.y + FieldHeight()}, isMixed ? "Mixed" : name,
 				s_Colors.Dim);
 		}
 		break; // Of others the fields say it, below.
@@ -689,16 +687,17 @@ void PropertyRows::DrawParticleValue(const Row& row, float width)
 		Icon Look;
 		const char* Note;
 	};
-	static constexpr Way ways[] = {{ParticleValueKind::Constant, "Constant", Icon::Minus, "Always the same"},
-		{ParticleValueKind::Random, "Random", Icon::Expand, "Between two, another one for each particle"},
-		{ParticleValueKind::Curve, "Curve", Icon::Curve, "Changes with the time. Its keys are below"},
+	static constexpr Way ways[] = {{ParticleValueKind::Constant, "Constant", Icon::Minus, "A fixed value"},
+		{ParticleValueKind::Random, "Random", Icon::Expand,
+			"A random value between two limits, chosen for each particle"},
+		{ParticleValueKind::Curve, "Curve", Icon::Curve, "Changes over time. Its keys are below"},
 		{ParticleValueKind::Parameter, "Parameter", Icon::Key,
-			"One of the effect's Parameters, which each source and scripts can change"}};
+			"One of the effect's Parameters, which each source and scripts can set"}};
 	const Way& way = ways[static_cast<size_t>(kind)];
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const float gap = Pixels(4), button = Pixels(26), left = at.x + button + gap, rest = width - button - gap;
 	if (Button("##way", way.Look, {.IsFlat = false, .Width = button, .IconSize = 14},
-			isMixed ? "They are not all of one kind" : std::format("{}: {}", way.Name, way.Note)))
+			isMixed ? "The selected items use different modes" : std::format("{}: {}", way.Name, way.Note)))
 		ImGui::OpenPopup("ways");
 	if (BeginPopupMenu("ways", {at.x, at.y + FieldHeight() + Pixels(2)}))
 	{
@@ -744,12 +743,12 @@ void PropertyRows::DrawParticleValue(const Row& row, float width)
 		break;
 	case ParticleValueKind::Random:
 		if (isVector) // Six numbers have no room.
-			TextIn(list, {left, at.y}, {left + rest, at.y + FieldHeight()}, "between two, below", s_Colors.Dim);
+			TextIn(list, {left, at.y}, {left + rest, at.y + FieldHeight()}, "random, see below", s_Colors.Dim);
 		else
 		{
 			const float half = std::floor((field - gap) / 2);
 			draw(valueRow, left, half);
-			draw(part("Most"), left + half + gap, half);
+			draw(part("Max"), left + half + gap, half);
 		}
 		break;
 	case ParticleValueKind::Curve:
@@ -773,7 +772,7 @@ void PropertyRows::DrawParameterChoice(const Row& name, const std::vector<std::s
 	if (choices.empty())
 	{
 		const ImVec2 at = ImGui::GetCursorScreenPos();
-		TextIn(ImGui::GetWindowDrawList(), at, {at.x + width, at.y + FieldHeight()}, "add one to Parameters, below",
+		TextIn(ImGui::GetWindowDrawList(), at, {at.x + width, at.y + FieldHeight()}, "add one under Parameters below",
 			s_Colors.Dim);
 		return;
 	}
@@ -861,7 +860,7 @@ void PropertyRows::DrawTextChoice(const Row& row, const TextChoices& choices, fl
 	const bool isMissing = !isMixed && !now.empty() && !choices.Names.empty() &&
 						   std::ranges::find(choices.Names, now) == choices.Names.end();
 	const bool isPressed = ListField("##value",
-		isMixed       ? "several"
+		isMixed       ? "Mixed"
 		: now.empty() ? "Choose one"
 					  : now,
 		{.Look = isMissing ? Icon::Warning : Icon::None,
@@ -881,7 +880,7 @@ void PropertyRows::DrawTextChoice(const Row& row, const TextChoices& choices, fl
 	if (found.empty())
 	{
 		ImGui::PushTextWrapPos(wide);
-		ImGui::TextDisabled("%s", choices.Names.empty() ? choices.WhyNone.c_str() : "Nothing is called that");
+		ImGui::TextDisabled("%s", choices.Names.empty() ? choices.WhyNone.c_str() : "No matches");
 		ImGui::PopTextWrapPos();
 	}
 	ImGuiListClipper clipper;
@@ -909,11 +908,11 @@ void PropertyRows::DrawEntity(const Row& row, float width)
 	const EntityId id = *static_cast<const EntityId*>(row.Values.back());
 	const Entity now = world.Find(id);
 	const bool isMixed = IsMixed(row);
-	const std::string name = isMixed ? "several" : !id ? "None" : now == Entity::None ? "Gone" : world.NameOf(now);
+	const std::string name = isMixed ? "Mixed" : !id ? "None" : now == Entity::None ? "Missing" : world.NameOf(now);
 	const bool isPressed = Button(std::format("{}###entity", name).c_str(),
 		now != Entity::None && !isMixed ? IconOfEntity(world, now) : Icon::None,
 		{.IsFlat = false, .Opens = true, .Width = width, .IconColor = 0},
-		now != Entity::None ? "Click to choose another one" : "");
+		now != Entity::None ? "Click to choose another item" : "");
 	if (ImGui::BeginDragDropTarget())
 	{
 		if (ImGui::AcceptDragDropPayload(s_EntityPayload) && !m_Workspace->Dragged.empty())
@@ -972,10 +971,10 @@ void PropertyRows::DrawListHead(const Row& row, float width)
 	const bool isUneven =
 		std::ranges::any_of(row.Values, [&](const void* value) { return type.ListCount(value) != count; });
 	const ImVec2 at = ImGui::GetCursorScreenPos();
-	const std::string text = isUneven ? "several" : std::format("{} {}", count, count == 1 ? "element" : "elements");
+	const std::string text = isUneven ? "Mixed" : std::format("{} {}", count, count == 1 ? "element" : "elements");
 	TextIn(ImGui::GetWindowDrawList(), at, {at.x + width - Pixels(28), at.y + FieldHeight()}, text, s_Colors.Dim);
 	ImGui::SetCursorScreenPos({at.x + width - Pixels(24), at.y});
-	if (!Button("##add", Icon::Plus, {.Width = Pixels(24), .IconSize = 14}, "Add one at the end"))
+	if (!Button("##add", Icon::Plus, {.Width = Pixels(24), .IconSize = 14}, "Add an element at the end"))
 		return;
 	// Like the last one, because most lists hold much the same.
 	const AnyValue fresh(*type.Element);

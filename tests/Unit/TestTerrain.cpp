@@ -352,7 +352,7 @@ TEST_CASE("A damaged terrain file says so and is not used")
 	bad[0] = std::byte{'X'};
 	const Result<Ground> other = UnpackGround(bad);
 	REQUIRE_FALSE(other);
-	CHECK_NE(other.GetError().Message.find("no terrain"), std::string::npos);
+	CHECK_NE(other.GetError().Message.find("is not a terrain"), std::string::npos);
 	bad = good;
 	bad[4] = std::byte{9};
 	const Result<Ground> newer = UnpackGround(bad);
@@ -415,7 +415,7 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	CHECK(*found == hills);
 	const Ground* address = found.get();
 	CHECK_EQ(book.Find(id).get(), address);
-	CHECK_EQ(GroundOf(Terrain{.Ground = id}, assets).get(), address);
+	CHECK_EQ(GroundOf(Terrain{.TerrainData = id}, assets).get(), address);
 	CHECK_FALSE(GroundOf(Terrain(), assets));
 
 	// The editor changes it, and later somebody else its file.
@@ -423,7 +423,7 @@ TEST_CASE("A terrain is one more kind of asset, read once and held")
 	book.Put(id, changed);
 	CHECK_EQ(book.Find(id), changed);
 	const auto dug = std::make_shared<const Ground>(ivec2(1), -3.0f);
-	CHECK_EQ(GroundOf(Terrain{.Ground = id, .Dug = dug}, assets), dug);
+	CHECK_EQ(GroundOf(Terrain{.TerrainData = id, .Dug = dug}, assets), dug);
 	REQUIRE(SaveGroundFile(folder / "Hills.terrain", Ground({2, 1}, 9)));
 	assets.Refresh();
 	std::shared_ptr<const Ground> other = book.Find(id);

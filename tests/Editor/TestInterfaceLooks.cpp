@@ -300,7 +300,7 @@ TEST_CASE_FIXTURE(LookFixture, "The numbers of several that differ are given to 
 	const std::string a = Put("Panel", "A", {20, 30}, {100, 60}), b = Put("Panel", "B", {140, 30}, {80, 60}),
 					  frame = Put("Box", "Frame", {240, 30}, {80, 60});
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Picture", "Values": {"Radius": 3}})", {b}));
+		SessionFixture::With(R"({"Entities": [$1], "Component": "Image", "Values": {"Radius": 3}})", {b}));
 	Run("Selection.Set", SessionFixture::With(R"({"Entities": [$1, $2, $3]})", {a, b, frame}));
 	Rest();
 	Write("Details/##radius", "9");
@@ -364,8 +364,7 @@ TEST_CASE_FIXTURE(LookFixture, "What the design has only for something else is l
 	Put("Text", "Words", {20, 30}, {200, 40});
 	const std::string words = Named("Words");
 	Run("Component.Add",
-		SessionFixture::With(
-			R"({"Entities": [$1, $2], "Component": "Picture", "Fields": {"Border": 3}})", {words, Top}));
+		SessionFixture::With(R"({"Entities": [$1, $2], "Component": "Image", "Fields": {"Border": 3}})", {words, Top}));
 	Pick(words); // Its stroke is that of its letters, so the line around its background is not in the design.
 	ScrollTo("Details/##add stroke");
 	ScrollTo("Details/Border");
@@ -459,17 +458,17 @@ TEST_CASE_FIXTURE(LookFixture, "Each press of the anchors and of what puts thing
 TEST_CASE_FIXTURE(LookFixture, "Tools that are alike share a button, which shows the one that was used last")
 {
 	CHECK(Has("Interface/##tool Panel"));
-	CHECK_FALSE(Has("Interface/##tool Picture"));
+	CHECK_FALSE(Has("Interface/##tool Image"));
 	Click("Interface/##more Panel");
 	Rest();
-	Click("Picture");
+	Click("Image");
 	Rest();
-	CHECK(Has("Interface/##tool Picture"));
+	CHECK(Has("Interface/##tool Image"));
 	CHECK_FALSE(Has("Interface/##tool Panel"));
 	Drag(At(20, 30), At(120, 90));
 	Rest();
-	CHECK_EQ(Tree(), "Canvas(Picture)");
-	CHECK(Has("Interface/##tool Picture"));
+	CHECK_EQ(Tree(), "Canvas(Image)");
+	CHECK(Has("Interface/##tool Image"));
 	Click("Interface/##more Row");
 	Rest();
 	Click("Column");
@@ -494,7 +493,7 @@ TEST_CASE_FIXTURE(LookFixture, "The Button is one of the tools that share theirs
 
 	Click("Interface/##more Panel");
 	Rest();
-	for (const char* name : {"Panel", "Picture", "Button", "Bar", "Box"})
+	for (const char* name : {"Panel", "Image", "Button", "Bar", "Box"})
 	{
 		CAPTURE(name);
 		CHECK(IsInMenu(name));

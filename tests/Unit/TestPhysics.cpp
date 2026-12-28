@@ -27,7 +27,7 @@ TEST_CASE_FIXTURE(Physical, "What falls falls as on the earth, and comes to rest
 	const Entity floating = MakeBody("Floating", {5, 5, 0}, s_Ball, {.GravityScale = 0});
 	const Entity box = MakeBody("Box", {0, 3, 0}, s_Box);
 	const Entity ball = MakeBody("Ball", {3, 3, 0}, s_Ball);
-	const Entity capsule = MakeBody("Capsule", {-3, 3, 0}, {.Shape = ColliderShape::Capsule}, {.CanTurn = false});
+	const Entity capsule = MakeBody("Capsule", {-3, 3, 0}, {.Shape = ColliderShape::Capsule}, {.CanRotate = false});
 	const Entity roof = MakeBody(
 		"Roof", {-6, 3, 0}, {.Shape = ColliderShape::Polygon, .Size = vec3(2), .Points = {{-1, 0}, {1, 0}, {0, 1}}});
 	Step(60);
@@ -161,7 +161,7 @@ TEST_CASE_FIXTURE(Physical, "Lifts carry what stands on them, whoever moves them
 	Collider plate{.Size = {4, 0.5f, 4}, .Friction = 1};
 	const Entity driven = MakeBody("Driven", {0, 0, 0}, plate, {.Kind = BodyKind::Kinematic, .Velocity = {1, 0.5f, 0}});
 	const Entity moved = MakeBody("Moved", {10, 0, 0}, plate, {.Kind = BodyKind::Kinematic});
-	const Entity still = Make("Still", {20, 0, 0}, plate); // No Body, and somebody moves it nevertheless.
+	const Entity still = Make("Still", {20, 0, 0}, plate); // No RigidBody, and somebody moves it nevertheless.
 	std::vector<Entity> boxes;
 	for (int i = 0; i < 3; i++)
 		boxes.push_back(MakeBody("Box", {i * 10, 0.75f, 0}, {.Friction = 1}));
@@ -193,7 +193,7 @@ TEST_CASE_FIXTURE(Physical, "A body is made up of the colliders below it, with t
 	// A bar with a weight at one end: it tips over to that side.
 	const Entity bar = Content.Create("Bar", group);
 	Content.Add(bar, Transform{vec3(0, 1.5f, 0)});
-	Content.Add(bar, Body());
+	Content.Add(bar, RigidBody());
 	Content.Add(bar, Collider{.Size = {3, 0.2f, 0.4f}});
 	const Entity weight = Make("Weight", {1.25f, 0.35f, 0}, {.Size = vec3(0.5f)}, bar);
 	Make("Pillar", {2, 1, 0}, {.Size = {0.3f, 2, 0.3f}});
@@ -242,7 +242,7 @@ TEST_CASE_FIXTURE(Physical, "What is fast goes through thin walls unless it says
 	const Entity slow = MakeBody("Slow", {1, 2, 0}, {.Shape = ColliderShape::Sphere, .Radius = 0.05f},
 		{.GravityScale = 0, .Velocity = {200, 0, 0}});
 	const Entity fast = MakeBody("Fast", {1, -2, 0}, {.Shape = ColliderShape::Sphere, .Radius = 0.05f},
-		{.GravityScale = 0, .IsFast = true, .Velocity = {200, 0, 0}});
+		{.GravityScale = 0, .ContinuousCollision = true, .Velocity = {200, 0, 0}});
 	Step(10);
 	CHECK_GT(At(slow).x, 20);
 	CHECK_LT(At(fast).x, 10);
@@ -348,9 +348,9 @@ TEST_CASE("What makes no sense in layers and shapes is refused with the reason")
 	CHECK_EQ(
 		layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall"}, {"Name": "Ghost", "Ignores": ["Wall"]}]})"), "");
 	CHECK_EQ(layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall"}, {"Name": "Wall"}]})"),
-		"settings: two CollisionLayers are named \"Wall\"");
+		"settings: two CollisionLayers have the name \"Wall\"");
 	CHECK_EQ(layers(R"({"Name": "A", "CollisionLayers": [{"Name": "Wall", "Ignores": ["Goast"]}]})"),
-		"settings: the CollisionLayer \"Wall\" ignores \"Goast\", which is not among them");
+		"settings: the CollisionLayer \"Wall\" ignores \"Goast\", which does not exist");
 	const auto collider = [](const char* text)
 	{
 		const Result<Collider> read = FromJson<Collider>(*ReadJson(text), "Collider");
@@ -358,11 +358,11 @@ TEST_CASE("What makes no sense in layers and shapes is refused with the reason")
 	};
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [1, 0], [0, 1]]})"), "");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [0, 1], [1, 0]]})"), ""); // The other way round.
-	CHECK_EQ(collider(R"({"Shape": "Polygon"})"), "Collider: the Polygon needs 3 to 32 points and has 0");
+	CHECK_EQ(collider(R"({"Shape": "Polygon"})"), "Collider: the Polygon needs 3 to 32 points, but has 0");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [2, 0], [2, 2], [1, 0.5], [0, 2]]})"),
-		"Collider: the Polygon has a dent at 1, 0.5. Make it of several without dents");
+		"Collider: the Polygon is not convex at 1, 0.5. Split it into several convex shapes");
 	CHECK_EQ(collider(R"({"Shape": "Polygon", "Points": [[0, 0], [1, 1], [2, 2]]})"),
-		"Collider: the Polygon has no area: its points lie on one line");
+		"Collider: the Polygon has no area: its points are on one line");
 	CHECK_FALSE(collider(R"({"Shape": "Polygon", "Points": [[0, 2], [1, -1], [-1, 1], [1, 1], [-1, -1]]})").empty());
 }
 
@@ -380,7 +380,8 @@ TEST_CASE_FIXTURE(Physical, "What is below a mirrored parent is drawn where it i
 		const Entity bar = Content.Create("Bar", inner);
 		Content.Add(bar, Transform());
 		Content.Add(bar, Collider{.Size = {4, 0.2f, 0.4f}});
-		Content.Add(bar, Body{.GravityScale = 0, .Damping = 0, .AngularDamping = 0, .AngularVelocity = {0, 45, 0}});
+		Content.Add(
+			bar, RigidBody{.GravityScale = 0, .Damping = 0, .AngularDamping = 0, .AngularVelocity = {0, 45, 0}});
 		const auto along = [&] { return glm::normalize(vec3(WorldMatrix(Content, bar)[0])); };
 		const vec3 before = along();
 		Step(60);
@@ -760,7 +761,7 @@ TEST_CASE_FIXTURE(Physical, "Up and down slopes of tiles a figure walks as on a 
 	const AssetId texture = Assets.FindFile("Tiles.png")->Id;
 	AnyValue settings = Assets.ReadValues(texture).Take();
 	SpriteSheet& sheet = static_cast<TextureSettings*>(settings.Data())->Sheet;
-	sheet.PixelsPerMetre = 16;
+	sheet.PixelsPerMeter = 16;
 	sheet.CellSize = {16, 16};
 	sheet.TileShapes = {{{1}, {{0, 16}, {16, 0}, {16, 16}}}, {{2}, {{0, 8}, {16, 8}, {16, 16}, {0, 16}}}};
 	REQUIRE(Assets.WriteValues(texture, settings).IsOk());
@@ -955,8 +956,8 @@ TEST_CASE_FIXTURE(Physical, "Whatever changes in the tree, the same things are t
 					Content.SetParent(entity, parent);
 			}
 			else if (kind == 6)
-				Content.Has<Body>(entity) ? Content.Remove<Body>(entity)
-										  : void(Content.Add(entity, Body{.Kind = BodyKind::Kinematic}));
+				Content.Has<RigidBody>(entity) ? Content.Remove<RigidBody>(entity)
+											   : void(Content.Add(entity, RigidBody{.Kind = BodyKind::Kinematic}));
 			else if (kind == 7)
 				Content.Has<Collider>(entity)
 					? Content.Remove<Collider>(entity)

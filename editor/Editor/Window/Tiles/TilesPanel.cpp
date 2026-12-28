@@ -47,7 +47,7 @@ void TilesPanel::DrawCutting(Workspace& workspace, AssetId sheet)
 		return;
 	Json values = Json::MakeObject({{"Sheet.CellSize", ToJson(*m_Cell)}});
 	if (!isCut) // So that a tile is a metre wide, as the grid and the player are measured.
-		values.Set("Sheet.PixelsPerMetre", m_Cell->x);
+		values.Set("Sheet.PixelsPerMeter", m_Cell->x);
 	if (*m_Cell != now)
 		workspace.Run("Asset.Set", Json::MakeObject({{"Asset", sheet.ToText()}, {"Values", std::move(values)}}),
 			{.Label = "Size of the tiles"});
@@ -60,13 +60,13 @@ void TilesPanel::DrawTurning(Workspace& workspace, AssetId sheet)
 	const float left = ImGui::GetCurrentWindow()->InnerRect.Min.x + Pixels(8), top = ImGui::GetCursorScreenPos().y;
 	const ButtonLook look{.IsEnabled = tools.AutoTile().empty()}; // Which chooses how its tiles lie.
 	ImGui::SetCursorScreenPos({left, top + Pixels(4)});
-	if (Button("##flip x", Icon::Mirror, look, "Flip sideways", "X"))
+	if (Button("##flip x", Icon::Mirror, look, "Flip horizontally", "X"))
 		tools.FlipX();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##flip y", Icon::MirrorY, look, "Flip upside down", "Y"))
+	if (Button("##flip y", Icon::MirrorY, look, "Flip vertically", "Y"))
 		tools.FlipY();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##turn", Icon::Undo, look, "Turn to the left\nShift+Z: to the right", "Z"))
+	if (Button("##turn", Icon::Undo, look, "Rotate left\nShift+Z: rotate right", "Z"))
 		tools.Turn();
 	ImGui::SameLine(0, Pixels(10));
 	m_AutoTiles.DrawButtons(workspace, sheet);
@@ -168,7 +168,7 @@ void TilesPanel::DrawSheet(Workspace& workspace, AssetId sheet)
 	m_Sheet.Begin(workspace, sheet, room, m_Cell ? &cuts : nullptr);
 	const SheetShape& shape = m_Sheet.Shape();
 	if (shape.IsPlain())
-		EmptyNote(Icon::Tiles, "No tiles yet", "Drop a picture with tiles here");
+		EmptyNote(Icon::Tiles, "No tiles yet", "Drop an image with tiles here");
 	else if (workspace.IsEditing())
 	{
 		if (tools.EditsAutoTile() && !m_Cell)

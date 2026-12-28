@@ -21,14 +21,14 @@ struct ReadArguments
 {
 	AssetId Animation;
 	std::string Joint = "*";
-	int Most = 10;
+	int Max = 10;
 };
 void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("ReadArguments");
 	type.Field("Animation", &ReadArguments::Animation, {.IsRequired = true, .AssetKind = Animation::s_AssetKind});
-	type.Field("Joint", &ReadArguments::Joint, {.Note = "Only the keys of these. * stands for any text: Left*"});
-	type.Field("Most", &ReadArguments::Most, {.Note = "At most so many joints are returned", .Min = 0});
+	type.Field("Joint", &ReadArguments::Joint, {.Note = "Only the keys of these joints. * stands for any text: Left*"});
+	type.Field("Max", &ReadArguments::Max, {.Note = "The maximum number of joints to return", .Min = 0});
 }
 
 struct KeyToSet
@@ -37,7 +37,7 @@ struct KeyToSet
 	std::string Curve;
 	float Seconds = 0;
 	float Value = 0;
-	std::string Way;
+	std::string Interpolation;
 	std::string Ease;
 };
 void Describe(StructBuilder<KeyToSet>& type)
@@ -45,19 +45,18 @@ void Describe(StructBuilder<KeyToSet>& type)
 	type.Name("KeyToSet").Note("As in [\"LeftHand\", \"Rotation.X\", 0.5, 30] or [..., 30, \"Curve\"]").Row();
 	type.Field("Joint", &KeyToSet::Joint, {.IsRequired = true});
 	type.Field("Curve", &KeyToSet::Curve,
-		{.Note = "Position, Rotation or Scale, each with .X, .Y or .Z. Position is in metres from the joint above, "
-				 "Rotation in degrees from how the joint rests",
+		{.Note = "Position, Rotation or Scale, each with .X, .Y or .Z. Position is in meters from the parent joint, "
+				 "Rotation in degrees from the joint's rest pose",
 			.IsRequired = true});
 	type.Field("Seconds", &KeyToSet::Seconds, {.Unit = "s", .Min = 0, .IsRequired = true});
 	type.Field("Value", &KeyToSet::Value, {.IsRequired = true});
-	type.Field("Way", &KeyToSet::Way,
-		{.Note =
-				"How it goes on to the next key: Linear, Constant, Curve (smooth), Turn (all of a Rotation the "
-				"shortest way round), or eased: Sinusoidal, Quadratic, Cubic, Quartic, Quintic, Exponential, Circular, "
-				"Back, Bounce, Elastic. Empty: as the key that is there, or else as the one before it"});
+	type.Field("Interpolation", &KeyToSet::Interpolation,
+		{.Note = "The interpolation to the next key: Linear, Constant, Curve (smooth), Turn (the whole Rotation takes "
+				 "the shortest way), or an easing: Sinusoidal, Quadratic, Cubic, Quartic, Quintic, Exponential, "
+				 "Circular, Back, Bounce, Elastic. Empty: the same as the existing key, or as the previous one"});
 	type.Field("Ease", &KeyToSet::Ease,
-		{.Note = "Of an eased Way: Automatic, In (slow at this key), Out (slow at the next one) or InOut. Empty: as "
-				 "Way"});
+		{.Note = "For an easing: Automatic, In (slow at this key), Out (slow at the next one) or InOut. Empty: the "
+				 "same as Interpolation"});
 }
 
 struct SetKeysArguments
@@ -84,10 +83,10 @@ void Describe(StructBuilder<CurveToSet>& type)
 	type.Field("Joint", &CurveToSet::Joint, {.IsRequired = true});
 	type.Field("Curve", &CurveToSet::Curve, {.Note = "As for Animation.SetKeys: Rotation.X", .IsRequired = true});
 	type.Field("Keys", &CurveToSet::Keys,
-		{.Note = "All it is to have, by time. A row is [Seconds, Value, Way, In, Out, InSeconds, InValue, OutSeconds, "
-				 "OutValue, Ease], of which only the first two are needed. None: the joint is not moved this way any "
-				 "more. "
-				 "Those after the end are kept but not played",
+		{.Note =
+				"All keys of the curve, by time. A row is [Seconds, Value, Interpolation, In, Out, InSeconds, InValue, "
+				"OutSeconds, OutValue, Ease], of which only the first two are required. None: the curve is removed. "
+				"Keys after the end are kept but not played",
 			.IsRequired = true});
 }
 
@@ -116,7 +115,7 @@ void Describe(StructBuilder<RemoveKeysArguments>& type)
 	type.Name("RemoveKeysArguments");
 	type.Field("Animation", &RemoveKeysArguments::Animation, {.IsRequired = true, .AssetKind = Animation::s_AssetKind});
 	type.Field("Joint", &RemoveKeysArguments::Joint, {.Note = "* stands for any text", .IsRequired = true});
-	type.Field("Curve", &RemoveKeysArguments::Curve, {.Note = "Rotation.X, or Rotation.* for all three"});
+	type.Field("Curve", &RemoveKeysArguments::Curve, {.Note = "Rotation.X, or Rotation.* for all three axes"});
 	type.Field("From", &RemoveKeysArguments::From, {.Unit = "s"});
 	type.Field("To", &RemoveKeysArguments::To, {.Note = "Keys at this time are removed as well", .Unit = "s"});
 }
@@ -131,7 +130,7 @@ void Describe(StructBuilder<AnimatorArguments>& type)
 	type.Name("AnimatorArguments");
 	type.Field("Entity", &AnimatorArguments::Entity, {.IsRequired = true});
 	type.Field("Joints", &AnimatorArguments::Joints,
-		{.Note = "Also tells where these are in the world. * stands for any text: *Foot. Empty: none"});
+		{.Note = "Also returns where these joints are in the world. * stands for any text: *Foot. Empty: none"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -156,7 +155,7 @@ Result<Json> ReadAnimation(AssetDatabase& assets, const ReadArguments& arguments
 	Json joints = Json::MakeArray();
 	int count = 0;
 	for (const JointCurves& joint : curves.Joints)
-		if (MatchesPattern(joint.Joint, arguments.Joint) && ++count <= arguments.Most)
+		if (MatchesPattern(joint.Joint, arguments.Joint) && ++count <= arguments.Max)
 			joints.Append(ToJson(joint));
 	Json events = Json::MakeArray();
 	for (const AnimationEvent& event : curves.Events)
@@ -192,21 +191,21 @@ Result<JointCurves*> CurvesOf(AnimationCurves& curves, const std::string& joint,
 			known.push_back(one.Joint);
 	return Error{std::format("there is no joint '{}'.{}{}", joint, Suggest(joint, known),
 		curves.Skeleton ? " Asset.Read lists those of a Skeleton"
-						: " The animation has no Skeleton that could name others than its own")};
+						: " The animation has no Skeleton, so only its own joints can be named")};
 }
 
 Result<int> FindChannel(const std::string& curve)
 {
 	if (const std::optional<int> channel = ChannelOfCurve(curve))
 		return *channel;
-	return Error{
-		std::format("there is no curve '{}'. There are Position, Rotation and Scale, each with .X, .Y and .Z", curve)};
+	return Error{std::format(
+		"there is no curve '{}'. The curves are Position, Rotation and Scale, each with .X, .Y and .Z", curve)};
 }
 
 Result<void> CheckWay(int channel, std::optional<KeyWay> way)
 {
 	if (way == KeyWay::Turn && PartOf(channel) != JointPart::Rotation)
-		return Error{std::format("{} cannot go on by Turn, only a Rotation can", CurveOfChannel(channel))};
+		return Error{std::format("{} cannot use Turn, only a Rotation can", CurveOfChannel(channel))};
 	return {};
 }
 
@@ -217,9 +216,9 @@ Result<void> SetOne(AnimationCurves& curves, const KeyToSet& key, AssetDatabase&
 		return channel.GetError();
 	std::optional<KeyWay> way;
 	std::optional<KeyEase> ease;
-	if (!key.Way.empty())
+	if (!key.Interpolation.empty())
 	{
-		const Result<KeyWay> read = FromJson<KeyWay>(Json(key.Way), "Way");
+		const Result<KeyWay> read = FromJson<KeyWay>(Json(key.Interpolation), "Interpolation");
 		if (!read)
 			return read.GetError();
 		way = *read;
@@ -234,9 +233,9 @@ Result<void> SetOne(AnimationCurves& curves, const KeyToSet& key, AssetDatabase&
 	if (const Result<void> good = CheckWay(*channel, way); !good)
 		return good;
 	if (key.Seconds > curves.Seconds + SameKeySeconds)
-		return Error{std::format("a key at {} s would come after the end of the animation at {} s. Asset.Set changes "
-								 "its Seconds",
-			key.Seconds, curves.Seconds)};
+		return Error{
+			std::format("a key at {} s would be after the end of the animation at {} s. Asset.Set changes its Seconds",
+				key.Seconds, curves.Seconds)};
 	const Result<JointCurves*> joint = CurvesOf(curves, key.Joint, assets);
 	if (!joint)
 		return joint.GetError();
@@ -252,11 +251,11 @@ Result<void> SetWhole(AnimationCurves& curves, const CurveToSet& set, AssetDatab
 	for (size_t i = 0; i < set.Keys.size(); i++)
 	{
 		const CurveKey& key = set.Keys[i];
-		if (const Result<void> good = CheckWay(*channel, key.Way); !good)
+		if (const Result<void> good = CheckWay(*channel, key.Interpolation); !good)
 			return Error{std::format("Keys[{}]: {}", i, good.GetError().Message)};
 		if (i > 0 && key.Seconds - set.Keys[i - 1].Seconds < SameKeySeconds)
-			return Error{std::format("Keys[{}] at {} s has to come after the one before it, by {} s at least", i,
-				key.Seconds, SameKeySeconds)};
+			return Error{std::format(
+				"Keys[{}] at {} s has to be at least {} s after the previous one", i, key.Seconds, SameKeySeconds)};
 	}
 	const Result<JointCurves*> joint = CurvesOf(curves, set.Joint, assets);
 	if (!joint)
@@ -439,43 +438,40 @@ void AddAnimationCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<ReadArguments>(
 		{"Animation.Read", "Read animation",
-			"The keys of an animation, joint by joint, also of one that is a part of a model's file. A key is a row: "
-			"[Seconds, Value, Way], where Way says how it goes on to the next one and is left out if it is Linear; the "
-			"rest of the row is as Animation.SetCurves says. "
-			"Count says how many joints there are. Only a file of its own can be changed (CanBeChanged): Asset.Create "
-			"makes one, Walk.animation, From the part. One that IsLocked refuses every change until Asset.Set sets "
-			"that to false: somebody wants it to stay as it is."},
+			"Returns the keys of an animation, joint by joint. This also works for animations inside a model's file. A "
+			"key is a row: [Seconds, Value, Interpolation], where Interpolation leads to the next key and is left out "
+			"if it is Linear; the rest of the row is explained at Animation.SetCurves. Count is the number of joints. "
+			"Only an animation with its own file can be changed (CanBeChanged): Asset.Create makes one, "
+			"Walk.animation, From the one in the model. An animation that IsLocked refuses every change until "
+			"Asset.Set sets that to false: somebody wants it to stay as it is."},
 		[&](const ReadArguments& arguments) { return ReadAnimation(session.Assets(), arguments); });
 	commands.AddEdit<SetKeysArguments>(
 		{"Animation.SetKeys", "Set keys",
-			"Gives keys of an animation new values, or adds them. A joint that had none gets curves. "
-			"Animation.SetCurves "
-			"sets whole curves with their handles; the length and the Events are set by Asset.Set, as in {\"Seconds\": "
-			"2, \"Events\": [{\"Seconds\": 0.4, \"Name\": \"Step\"}]}."},
+			"Changes or adds keys of an animation. A joint without keys gets new curves. Animation.SetCurves sets "
+			"whole curves with their tangent handles; Asset.Set sets the length and the Events, for example "
+			"{\"Seconds\": 2, \"Events\": [{\"Seconds\": 0.4, \"Name\": \"Step\"}]}."},
 		SetKeys);
 	commands.AddEdit<SetCurvesArguments>(
 		{"Animation.SetCurves", "Set curves",
-			"Puts whole curves in place of those an animation has: what moving, scaling, thinning out or bending many "
-			"keys comes to. Animation.Read gives them in the same rows. Curves that are not named stay as they are. "
-			"Rotations turn evenly the shortest way with \"Turn\", for which X, Y and Z need their keys at the same "
-			"times."},
+			"Replaces whole curves of an animation, for example to move, scale, simplify or reshape many keys at once. "
+			"Animation.Read returns them in the same format. Curves that are not named stay as they are. Rotations "
+			"with \"Turn\" rotate evenly the shortest way, and need keys for X, Y and Z at the same times."},
 		SetCurves);
-	commands.AddEdit<RemoveKeysArguments>(
-		{"Animation.RemoveKeys", "Remove keys",
-			"Takes keys out of an animation. A joint without any is moved by it no longer. Removed says how many it "
-			"were."},
+	commands.AddEdit<RemoveKeysArguments>({"Animation.RemoveKeys", "Remove keys",
+											  "Removes keys from an animation. A joint without keys is no longer "
+											  "animated by it. Removed is the number of removed keys."},
 		TakeKeys);
 	commands.AddQuery<AnimatorArguments>(
 		{"Animator.Read", "Read animator",
-			"What a character does at the moment: Tracks, the motions that are being played, the newest last, with the "
-			"time each is at and how far it is Faded in (0 to 1); and Events, the latest that its clips told, with the "
-			"step of the game. Both are empty until the game is played. Render.Screenshot with Seconds shows it "
-			"without playing. One that plays an animation graph has no Tracks but Graph: its Parameters as they are "
-			"now, the States its machines are in, the newest last, with how much of each is to be seen, and the Clips "
-			"that come of it; LooksAt are the LookAt nodes that turn a joint, with their Target in the world, the "
-			"Strength they do it with and how much of that is to be seen; Reaches are the TwoBoneIK nodes that bend a "
-			"limb, with what comes into them and, as Weight, how much of that is to be seen; Masks are the MaskedBlend "
-			"nodes that lay one pose over another. What goes into those has half of their Weight in each pose."},
+			"Returns what a character is currently playing. Tracks are the animations that are playing, the newest "
+			"last, each with its time and how far it is Faded in (0 to 1). Events are the latest events of its clips, "
+			"with the step of the game. Both are empty until the game is running. Render.Screenshot with Seconds shows "
+			"the animation without running the game. An Animator with an animation graph has Graph instead of Tracks: "
+			"its current Parameters; the active States of its state machines, the newest last, with their weights; and "
+			"the Clips that are playing. LooksAt are the LookAt nodes that rotate a joint, with their Target in the "
+			"world, their Strength and their weight; Reaches are the TwoBoneIK nodes that bend a limb, with their "
+			"inputs and their Weight; Masks are the MaskedBlend nodes that layer one pose over another. The inputs of "
+			"a MaskedBlend each have half of its Weight."},
 		[&](const AnimatorArguments& arguments) { return ReadAnimator(session, arguments); });
 }
 

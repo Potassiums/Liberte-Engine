@@ -102,7 +102,7 @@
 					"Volume": 1
 				}
 			],
-			"MostSounds": 64
+			"MaxSounds": 64
 		},
 		"Plugins": []
 	}

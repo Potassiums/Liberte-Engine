@@ -82,9 +82,10 @@ float ShaderPanel::DrawPreview(ImVec2 low, ImVec2 size)
 		Body On;
 		const char* Hint;
 	};
-	for (const Choice& choice : {Choice{"##on sphere", Icon::Sphere, Body::Sphere, "On a sphere"},
-			 {"##on cube", Icon::Cube, Body::Cube, "On a cube"}, {"##on plane", Icon::Plane, Body::Plane, "On a plane"},
-			 {"##on model", Icon::Mesh, Body::Model, "On the entity's own mesh"}})
+	for (const Choice& choice : {Choice{"##on sphere", Icon::Sphere, Body::Sphere, "Preview on a sphere"},
+			 {"##on cube", Icon::Cube, Body::Cube, "Preview on a cube"},
+			 {"##on plane", Icon::Plane, Body::Plane, "Preview on a plane"},
+			 {"##on model", Icon::Mesh, Body::Model, "Preview on the item's own mesh"}})
 	{
 		if (button(x - column, below, choice.Id, choice.Look, m_Look.On == choice.On, false, choice.Hint,
 				choice.On != Body::Model || renderer))
@@ -92,10 +93,9 @@ float ShaderPanel::DrawPreview(ImVec2 low, ImVec2 size)
 		below += Pixels(29);
 	}
 	const float lights = x + side + column - each;
-	if (button(lights, y, "##main light", Icon::Sun, m_Look.HasMainLight, true, "The main light"))
+	if (button(lights, y, "##main light", Icon::Sun, m_Look.HasMainLight, true, "Main light"))
 		m_Look.HasMainLight = !m_Look.HasMainLight;
-	if (button(
-			lights, y + Pixels(29), "##side light", Icon::Light, m_Look.HasSideLight, true, "The light from the side"))
+	if (button(lights, y + Pixels(29), "##side light", Icon::Light, m_Look.HasSideLight, true, "Side light"))
 		m_Look.HasSideLight = !m_Look.HasSideLight;
 
 	ImGui::SetCursorScreenPos({x, y});
@@ -174,8 +174,8 @@ void ShaderPanel::DrawParameters()
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	ImGui::SetCursorScreenPos({at.x + Pixels(8), at.y + Pixels(4)});
 	ImGui::PushTextWrapPos(width - Pixels(8));
-	ImGui::TextDisabled("%s", ids.empty() && !own ? "Value, Colour, Vector and Image Texture nodes are listed here."
-												  : "No parameter is called that");
+	ImGui::TextDisabled("%s", ids.empty() && !own ? "Value, Color, Vector and Image Texture nodes are listed here."
+												  : "No matching parameters");
 	ImGui::PopTextWrapPos();
 }
 
@@ -194,7 +194,7 @@ void ShaderPanel::DrawRowName(const RowName& name, ImVec2 at, ImVec2 size, float
 	}
 	NameItem(ImGui::GetItemID(), ("parameter " + name.Text).c_str());
 	const bool isHovered = ImGui::IsItemHovered();
-	Hint("Show its node");
+	Hint("Show this node");
 	DrawIcon(
 		list, name.Look, {at.x + padding, at.y + std::floor((line - Pixels(15)) / 2)}, Pixels(15), ColorOf(name.Sort));
 	TextIn(list, {at.x + padding + Pixels(22), at.y}, {at.x + padding + words - Pixels(4), at.y + line}, name.Text,
@@ -273,9 +273,9 @@ size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 	// It may be gone from the asset with the first of these commands, so all of it is a copy.
 	const Engine::Material now = *material;
 	const uint32_t opacity = user("Alpha"), emission = user("Emission");
-	row(user("Color") ? user("Color") : opacity, "Colour", "Color", ShaderSort::Color,
+	row(user("Color") ? user("Color") : opacity, "Color", "Color", ShaderSort::Color,
 		color(now.Color, opacity != 0, true));
-	row(user("Metallic"), "Metallic", "Metalness", ShaderSort::Value, number(now.Metalness, {.Low = 0, .High = 1}));
+	row(user("Metallic"), "Metallic", "Metallic", ShaderSort::Value, number(now.Metallic, {.Low = 0, .High = 1}));
 	row(user("Roughness"), "Roughness", "Roughness", ShaderSort::Value, number(now.Roughness, {.Low = 0, .High = 1}));
 	row(emission, "Emission", "Emission", ShaderSort::Color, color(vec4(now.Emission, 1), false, false));
 	row(emission, "Emission Strength", "EmissionStrength", ShaderSort::Value,

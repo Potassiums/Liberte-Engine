@@ -31,7 +31,7 @@ function Plate:FixedUpdate(seconds)
 	local ease = self.Share * self.Share * (3 - 2 * self.Share)
 	-- By its velocity, so that whoever stands on it is carried.
 	local to = self.Place + self.Away * (1 - ease)
-	self.Bridge.Body.Velocity = (to - self.Bridge.WorldPosition) / seconds
+	self.Bridge.RigidBody.Velocity = (to - self.Bridge.WorldPosition) / seconds
 	if before ~= self.Share then
 		self.Top.Transform.Position = self.Rest - Vec3(0, 0.08 * ease, 0)
 		self.Top.MeshRenderer.Materials[1] = self.Count > 0 and "Materials/Plate On.material" or "Materials/Plate.material"

@@ -386,7 +386,7 @@ TEST_CASE("Light bounces the same by night as under a sun, once the exposure is 
 	AddLight(stage, vec3(0, 1.5f, 0), vec3(4.4f, 3.4f, 4.4f));
 	stage.Look(vec3(0, 1.6f, 1.9f), vec3(0, 1.3f, -2), 75);
 	PointLight& lamp = *stage.Scene->TryGet<PointLight>(stage.Find("Lamp"));
-	PostEffects& effects = *stage.Scene->TryGet<PostEffects>(stage.Find("Effects"));
+	PostProcessing& effects = *stage.Scene->TryGet<PostProcessing>(stage.Find("Effects"));
 	const Image before = stage.Picture({160, 100});
 	const float intensity = lamp.Intensity;
 	for (const float stops : {-15.0f, 16.0f}) // Some thousandths of a lux, and some hundred thousand.
@@ -624,12 +624,12 @@ TEST_CASE("White things in white surroundings cannot be seen where light bounces
 	if (!CanFollow(stage))
 		return;
 	stage.SetSky({.Color = vec3(0.5f)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	for (const float metalness : {0.0f, 1.0f})
 		for (const float roughness : {0.1f, 0.5f, 1.0f})
 		{
 			const std::string name = std::format("Ball {} {}", metalness, roughness);
-			stage.Put(name.c_str(), "Sphere", {.Color = vec4(1), .Metalness = metalness, .Roughness = roughness},
+			stage.Put(name.c_str(), "Sphere", {.Color = vec4(1), .Metallic = metalness, .Roughness = roughness},
 				vec3(roughness * 3 - 1.5f, metalness * 1.4f, 0));
 		}
 	AddLight(stage, vec3(0, 0.7f, 0), vec3(5, 4, 3));
@@ -646,7 +646,7 @@ TEST_CASE("What stands at the side of a box and looks out of it is as bright as 
 	Stage stage;
 	if (!CanFollow(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.6f)});
 	stage.Look(vec3(5, 4, 6), vec3(0), 40);
 	// A room that is open in front and above, seen from outside, and a box that ends just where it does.
@@ -774,7 +774,7 @@ TEST_CASE("Baked light looks as the live one does, also on a card that traces no
 		// It stays as it was baked, whatever happens in the room.
 		stage.Scene->TryGet<PointLight>(stage.Find("Lamp"))->Intensity = 0;
 		CHECK_GT(Average(stage.Picture({160, 100})), 0.1f * Average(live));
-		light.Mode = LightBounce::Live;
+		light.Mode = LightBounce::RealTime;
 		CHECK_EQ(Brightest(stage.Picture({160, 100})), 0);
 		CHECK_EQ(stage.Errors(), 0);
 	}
@@ -795,7 +795,7 @@ TEST_CASE("Baked light looks as the live one does, also on a card that traces no
 	const Result<std::unique_ptr<LightBaker>> baker =
 		LightBaker::Begin(*other.Card, *other.Renderer, *other.Scene, other.Scene->IdOf(entity));
 	REQUIRE_FALSE(baker.IsOk());
-	CHECK_NE(baker.GetError().Message.find("traces rays"), std::string::npos);
+	CHECK_NE(baker.GetError().Message.find("with ray tracing"), std::string::npos);
 	CHECK_EQ(other.Errors(), 0);
 }
 
@@ -1043,7 +1043,7 @@ TEST_CASE("Ground is made for rays the same way whatever box was there before, a
 	if (!CanFollow(stage))
 		return;
 	stage.SetSky({.Color = vec3(0.6f)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	const Entity entity = stage.Put("Ground", vec3(0));
 	Terrain& ground = stage.Scene->Add<Terrain>(entity);
 	const Ground flat(ivec2(16));
@@ -1120,7 +1120,7 @@ TEST_CASE("Ground that is drawn coarsely from far away has no holes in its light
 	if (!CanFollow(stage))
 		return;
 	stage.SetSky({.Color = vec3(0.6f)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
 	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
 	const Ground flat(ivec2(2));
@@ -1164,7 +1164,7 @@ TEST_CASE("On open ground nobody sees where a box ends that fades")
 	if (!CanFollow(stage))
 		return;
 	stage.SetSky({.Color = vec3(0.6f)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
 	ground.Layer1 = {.Color = vec3(0.75f), .Roughness = 1};
 	const Ground flat(ivec2(2));
@@ -1205,7 +1205,7 @@ TEST_CASE("Ground stops the light of what lies below it, as it does in shadow ma
 	if (!CanFollow(stage))
 		return;
 	stage.SetSky({.Color = vec3(0)});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	Terrain& ground = stage.Scene->Add<Terrain>(stage.Put("Ground", vec3(0)));
 	ground.Spacing = 0.25f;
 	ground.Dug = std::make_shared<const Ground>(ivec2(1));

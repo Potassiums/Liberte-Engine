@@ -61,14 +61,14 @@ struct LightFixture : WindowFixture
 
 TEST_CASE_FIXTURE(LightFixture, "The lighting begins with the few settings that matter most")
 {
-	Put(R"({"Atmosphere": {}, "PostEffects": {}})");
+	Put(R"({"Atmosphere": {}, "PostProcessing": {}})");
 	ShowPanel();
 	CHECK_FALSE(Shared().Settings().AllLighting);
 	CHECK(Has("Lighting/###Time of Day"));
 	CHECK(Has("Lighting/###Clouds"));
 	Wheel(PlaceOf("Lighting/###Clouds"), -20);
 	CHECK(Has("Lighting/###Exposure"));
-	CHECK(Has("Lighting/###Glow"));
+	CHECK(Has("Lighting/###Bloom"));
 	Wheel(PlaceOf("Lighting/###Clouds"), 20);
 	CHECK_FALSE(Has("Lighting/##search lighting"));
 
@@ -207,10 +207,10 @@ TEST_CASE_FIXTURE(LightFixture, "The simple lighting leaves out what is not seen
 
 TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed number as far as is valid")
 {
-	Put(R"({"Atmosphere": {}, "PostEffects": {"Exposure": 9}})");
+	Put(R"({"Atmosphere": {}, "PostProcessing": {"Exposure": 9}})");
 	ShowPanel();
 	Wheel(PlaceOf("Lighting/###Clouds"), -20);
-	const auto now = [&] { return The<PostEffects>().Exposure; };
+	const auto now = [&] { return The<PostProcessing>().Exposure; };
 	// There and back again in one drag, which begins beyond the usual end.
 	const ImVec2 at = PlaceOf("Lighting/###Exposure");
 	MoveTo(at);
@@ -230,10 +230,10 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 	CHECK(now() == 30); // The most there is.
 
 	// Small ones go in small steps.
-	const ImVec2 glow = PlaceOf("Lighting/###Glow");
+	const ImVec2 glow = PlaceOf("Lighting/###Bloom");
 	Drag(glow, {glow.x + 20, glow.y});
 	Rest();
-	CHECK(The<PostEffects>().Bloom == doctest::Approx(0.065).epsilon(0.002));
+	CHECK(The<PostProcessing>().Bloom == doctest::Approx(0.065).epsilon(0.002));
 }
 
 TEST_CASE_FIXTURE(LightFixture, "Esc brings back what was dragged, and not the colour before it")
@@ -322,7 +322,7 @@ TEST_CASE_FIXTURE(LightFixture, "Whoever turns the sun's icon turns the sun")
 	CHECK(The<Transform>().Position == place.Position);
 	CHECK(The<Transform>().Rotation == place.Rotation);
 	CHECK(Steps() == steps + 1);
-	CHECK(Editor->GetHistory().Steps().back().Label == "Turn the sun");
+	CHECK(Editor->GetHistory().Steps().back().Label == "Rotate the sun");
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	CHECK(HeavensOf(The<Atmosphere>()).ToSun == before);
 }

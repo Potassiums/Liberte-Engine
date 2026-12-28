@@ -36,16 +36,19 @@ void Describe(StructBuilder<SetSunArguments>& type)
 	type.Name("SetSunArguments");
 	type.Field("Entity", &SetSunArguments::Entity, {.IsRequired = true});
 	type.Field("Height", &SetSunArguments::Height,
-		{.Note = "Of its middle above the horizon. 60: high; 6: low and warm; 0: it sets; -5: dusk; -18: night",
+		{.Note = "The height of its center above the horizon. 60: high; 6: low and warm; 0: sunset; -5: dusk; -18: "
+				 "night",
 			.Unit = "degrees",
 			.Min = -90,
 			.Max = 90,
 			.IsRequired = true});
-	type.Field("IsAfternoon", &SetSunArguments::IsAfternoon, {.Note = "If not, it stands there in the morning"});
+	type.Field("IsAfternoon", &SetSunArguments::IsAfternoon,
+		{.Note = "True: the sun is at this height in the evening. False: in the morning"});
 	type.Field("TurnsNorth", &SetSunArguments::TurnsNorth,
-		{.Note = "Changes North as well, so that the sun is seen where Turn says"});
+		{.Note = "Also changes North, so that the sun is in the direction of Turn"});
 	type.Field("Turn", &SetSunArguments::Turn,
-		{.Note = "Only with TurnsNorth. Around the vertical, counter-clockwise from above. 0: along -Z; 90: along -X",
+		{.Note = "Only with TurnsNorth. The direction around the vertical axis, counterclockwise from above. 0: along "
+				 "-Z; 90: along -X",
 			.Unit = "degrees"});
 }
 
@@ -112,9 +115,8 @@ Result<Json> SetSun(EditContext& edit, const SetSunArguments& arguments)
 	if (std::abs(heightAt(arguments.Height) - arguments.Height) > 0.1f)
 	{
 		const float lowest = heightAt(-90), highest = heightAt(90);
-		return Error{std::format(
-			"the sun does not stand {} degrees high at a latitude of {} on {:04}-{:02}-{:02}: it "
-			"goes from {:.1f} to {:.1f} degrees there. Another Latitude, Month or Day changes that",
+		return Error{std::format("the sun does not reach {} degrees at a latitude of {} on {:04}-{:02}-{:02}: it moves "
+								 "between {:.1f} and {:.1f} degrees there. Change Latitude, Month or Day",
 			arguments.Height, atmosphere.Latitude, atmosphere.Year, atmosphere.Month, atmosphere.Day, lowest, highest)};
 	}
 	Json values = Json::MakeObject({{"Time", atmosphere.Time}});
@@ -135,17 +137,17 @@ void AddAtmosphereCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<AtmosphereArguments>(
 		{"Atmosphere.Read", "Read atmosphere",
-			"Where sun and moon stand at the atmosphere's time, and what light comes from them. Height is in degrees "
-			"above the horizon, Bearing in degrees from north by east, Direction points to it in the world. Lit says "
-			"how much of the moon's face is. Sunrise, Noon and Sunset are hours of that day, null if the sun does not "
-			"rise or set. Light tells From what the light with the shadows comes, Sun, Moon or null, its Color in lux, "
-			"and what falls FromSky on level ground."},
+			"Returns where the sun and the moon are at the atmosphere's time, and the light they give. Height is in "
+			"degrees above the horizon, Bearing in degrees clockwise from north, Direction points toward it in the "
+			"world. Lit is the share of the moon that is lit. Sunrise, Noon and Sunset are hours of that day, or null "
+			"if the sun does not rise or set. Light describes the light that casts shadows: From is Sun, Moon or null, "
+			"Color is in lux, and FromSky is the light of the sky on level ground."},
 		[&](const AtmosphereArguments& arguments) { return ReadAtmosphere(session.Shown(), arguments); });
 	commands.AddEdit<SetSunArguments>(
-		{"Atmosphere.SetSun", "Place the sun",
-			"Sets the Time at which the sun stands so high on the atmosphere's date, as in {\"Height\": 4} for a low "
-			"evening sun, and returns it. Where the sun is then comes from the place and the date; TurnsNorth turns "
-			"the whole sky so that it stands where Turn says."},
+		{"Atmosphere.SetSun", "Place sun",
+			"Finds the Time at which the sun reaches this height on the atmosphere's date, as in {\"Height\": 4} for a "
+			"low evening sun, sets it and returns it. The place and the date then decide the direction of the sun; "
+			"TurnsNorth rotates the whole sky so that the sun is in the direction of Turn."},
 		SetSun);
 }
 

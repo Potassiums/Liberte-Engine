@@ -20,14 +20,15 @@ namespace
 {
 
 constexpr TerrainToolText s_Texts[s_TerrainToolCount] = {
-	{"Raise", Icon::Raise, ImGuiKey_R, "Piles up hills. With Shift it lowers", "Raise terrain"},
-	{"Lower", Icon::Lower, ImGuiKey_L, "Digs valleys. With Shift it raises", "Lower terrain"},
-	{"Smooth", Icon::Smooth, ImGuiKey_S, "Takes away bumps. With another tool: hold Shift", "Smooth terrain"},
+	{"Raise", Icon::Raise, ImGuiKey_R, "Raises the terrain. Hold Shift to lower it", "Raise terrain"},
+	{"Lower", Icon::Lower, ImGuiKey_L, "Lowers the terrain. Hold Shift to raise it", "Lower terrain"},
+	{"Smooth", Icon::Smooth, ImGuiKey_S, "Smooths out bumps. Other tools do this while you hold Shift",
+		"Smooth terrain"},
 	{"Flatten", Icon::Flatten, ImGuiKey_T,
-		"Brings the ground to the height where the stroke begins. Ctrl takes a height", "Flatten terrain"},
-	{"Noise", Icon::Noise, ImGuiKey_N, "Makes it uneven", "Roughen terrain"},
-	{"Ramp", Icon::Ramp, ImGuiKey_P, "An even slope, dragged from one end to the other", "Ramp on terrain"},
-	{"Paint", Icon::Brush, ImGuiKey_B, "Paints a layer. Shift takes it away, Ctrl takes one from the ground",
+		"Levels the terrain to the height where the stroke starts. Ctrl+click picks a height", "Flatten terrain"},
+	{"Noise", Icon::Noise, ImGuiKey_N, "Adds random bumps", "Add noise to terrain"},
+	{"Ramp", Icon::Ramp, ImGuiKey_P, "Makes an even slope. Drag from one end to the other", "Add ramp to terrain"},
+	{"Paint", Icon::Brush, ImGuiKey_B, "Paints a layer. Shift erases it, Ctrl+click picks one from the terrain",
 		"Paint terrain"},
 };
 
@@ -52,7 +53,7 @@ bool IsShown(const World& world, AssetId ground)
 		[&](const World::OutlineEntry& entry)
 		{
 			const Terrain* terrain = world.TryGet<Terrain>(entry.At);
-			return terrain && terrain->Ground == ground;
+			return terrain && terrain->TerrainData == ground;
 		});
 }
 
@@ -134,9 +135,9 @@ const char* TerrainTools::Help() const
 	switch (m_Tool)
 	{
 	case TerrainToolId::Paint:
-		return "Ctrl: take the layer from the ground     Shift: erase     [ ]: size";
+		return "Ctrl: pick layer     Shift: erase     [ ]: size";
 	case TerrainToolId::Flatten:
-		return "Ctrl: take the height from the ground     Shift: smooth     [ ]: size";
+		return "Ctrl: pick height     Shift: smooth     [ ]: size";
 	case TerrainToolId::Raise:
 		return "Shift: lower     [ ]: size";
 	case TerrainToolId::Lower:
@@ -368,9 +369,9 @@ std::string TerrainTools::WhatIsMissing() const
 			continue;
 		const Entity entity = world.Find(id);
 		const Result<std::shared_ptr<const Ground>> ground =
-			session.Assets().Kept<GroundBook>().Load(world.TryGet<Terrain>(entity)->Ground);
-		first = std::format("Nothing can be done to \"{}\": {}", world.NameOf(entity),
-			ground ? "it is flattened to nothing" : ground.GetError().Describe());
+			session.Assets().Kept<GroundBook>().Load(world.TryGet<Terrain>(entity)->TerrainData);
+		first = std::format("\"{}\" cannot be edited: {}", world.NameOf(entity),
+			ground ? "its scale is 0" : ground.GetError().Describe());
 	}
 	return first;
 }
@@ -384,8 +385,8 @@ void TerrainTools::Begin()
 			m_Workspace.Say(missing, LogLevel::Warning);
 		else if (Terrains(false).empty())
 			m_Workspace.Say(Terrains(true).empty()
-								? "A terrain is made on the ground, and there is none where that points"
-								: "The terrain is hidden, so nothing can be done to it",
+								? "A new terrain needs a point on the ground plane. Point at the ground"
+								: "The terrain is hidden, so it cannot be edited",
 				LogLevel::Warning);
 		return;
 	}
@@ -651,7 +652,7 @@ EntityId TerrainTools::Make(const char* label, vec3 place, AssetId ground)
 	Json arguments = Json::MakeObject({{"Name", FreeName(session.Scene(), given ? given->Name : "Terrain")},
 		{"Position", ToJson(middle)}, {"Parent", ToJson(m_Workspace.PlaceOfNew({}).Parent)}});
 	if (const AssetId used = ground ? ground : GroundToUseAgain())
-		arguments.Set("Ground", ToJson(used));
+		arguments.Set("TerrainData", ToJson(used));
 	else
 	{
 		arguments.Set("Width", int(NewWidth));
@@ -665,7 +666,7 @@ EntityId TerrainTools::Make(const char* label, vec3 place, AssetId ground)
 	m_Terrain = *id;
 	m_Workspace.Select({*id});
 	if (const std::optional<PlacedGround> made = PlacedNow(*id); made && !ground)
-		m_Made = MadeGround{session.Scene().TryGet<Terrain>(session.Scene().Find(*id))->Ground, made->Cells,
+		m_Made = MadeGround{session.Scene().TryGet<Terrain>(session.Scene().Find(*id))->TerrainData, made->Cells,
 			session.GetHistory().StateAt(0)};
 	return *id;
 }

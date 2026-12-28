@@ -28,10 +28,10 @@ struct ShapeChoice
 const ShapeChoice s_Shapes[] = {
 	{"As Designed", "Each Canvas at its own size", {}},
 	{"16:9", "Most screens", vec2(1920, 1080)},
-	{"16:10", "Many laptops, and small computers to hold", vec2(1920, 1200)},
-	{"21:9", "Wide screens", vec2(2520, 1080)},
-	{"4:3", "Old screens and tablets", vec2(1440, 1080)},
-	{"9:16", "A phone held upright", vec2(1080, 1920)},
+	{"16:10", "Many laptops and handheld PCs", vec2(1920, 1200)},
+	{"21:9", "Ultrawide screens", vec2(2520, 1080)},
+	{"4:3", "Older screens and tablets", vec2(1440, 1080)},
+	{"9:16", "A phone in portrait orientation", vec2(1080, 1920)},
 };
 
 struct BarLook
@@ -168,7 +168,7 @@ void InterfacePanel::DrawBar()
 				continue;
 			ImGui::SetCursorScreenPos({x, y});
 			if (BarButton(std::format("##more {}", TextOfTool(set.Tools[0]).Name).c_str(), Icon::Up, more, side,
-					{.IsEnabled = canEdit, .IsMore = true}, isCanvas ? "Sizes and folders" : "Others like it"))
+					{.IsEnabled = canEdit, .IsMore = true}, isCanvas ? "Sizes and folders" : "Similar tools"))
 			{
 				m_OpenSet = i;
 				open(isCanvas ? "canvas sizes" : "tool set");
@@ -185,7 +185,8 @@ void InterfacePanel::DrawBar()
 		bool& isOn = m_Workspace.Settings().Interface.Snap;
 		ImGui::SetCursorScreenPos({x, y});
 		if (BarButton("##snap to others", Icon::Magnet, side, side, {.IsOn = isOn, .IsSwitch = true, .HasMore = true},
-				isOn ? "Snapping\nCtrl while dragging: off" : "Snapping\nCtrl while dragging: on"))
+				isOn ? "Snapping\nHold Ctrl while dragging to turn it off"
+					 : "Snapping\nHold Ctrl while dragging to turn it on"))
 			isOn = !isOn;
 		ImGui::SetCursorScreenPos({x + side, y});
 		if (BarButton("##more snap", Icon::Up, more, side, {.IsMore = true}, "What to snap to"))
@@ -219,7 +220,7 @@ void InterfacePanel::DrawBarMenus()
 		for (int i = 1; i < int(Tool::Count); i++)
 			row(Tool(i));
 		ImGui::Separator();
-		if (MenuItem(PickedOnPaper().empty() ? "New Folder" : "Put into a Folder", Icon::Folder, "Ctrl+G", false,
+		if (MenuItem(PickedOnPaper().empty() ? "New Folder" : "Group into Folder", Icon::Folder, "Ctrl+G", false,
 				!WhyNoCanvas()))
 			MakeFolder();
 		ImGui::Separator();
@@ -255,7 +256,7 @@ void InterfacePanel::DrawSnapMenu()
 			isOn = !isOn;
 	};
 	turn("Other Items", Icon::Layers, settings.SnapItems);
-	turn("Canvas Edges and Middle", Icon::Screen, settings.SnapCanvas);
+	turn("Canvas Edges and Center", Icon::Screen, settings.SnapCanvas);
 	turn("Grid", Icon::Grid, settings.SnapGrid);
 	ImGui::Separator();
 	for (const float step : s_Steps)
@@ -275,11 +276,11 @@ void InterfacePanel::DrawNewMenu()
 	MenuHeading("New Canvas");
 	DrawNewCanvases();
 	ImGui::Separator();
-	if (MenuItem(PickedOnPaper().empty() ? "New Folder" : "Put into a Folder", Icon::Folder, "Ctrl+G"))
+	if (MenuItem(PickedOnPaper().empty() ? "New Folder" : "Group into Folder", Icon::Folder, "Ctrl+G"))
 		MakeFolder();
 	ImGui::EndDisabled();
 	Hint(
-		problem ? problem : "Folders keep Canvases together: here and in the list at the left. The game does not care");
+		problem ? problem : "Folders group Canvases here and in the list on the left. They have no effect on the game");
 }
 
 // --- at the top ---
@@ -318,10 +319,10 @@ void InterfacePanel::DrawPills()
 	};
 	if (hasShapes)
 		menu("shape", "shape menu", Icon::Screen, shape, m_Shape.has_value(), shapes,
-			"See how the Canvases look on screens of another shape. They stay as they are", [&] { DrawShapeMenu(); });
+			"Preview the Canvases on screens of another shape. This does not change them", [&] { DrawShapeMenu(); });
 	if (hasSizes)
-		menu("zoom", "zoom menu", Icon::None, zoom, false, sizes, "How large it is shown", [&] { DrawZoomMenu(); });
-	menu("page view", "view menu", Icon::Show, "", false, view, "What is seen of the page", [&] { DrawViewMenu(); });
+		menu("zoom", "zoom menu", Icon::None, zoom, false, sizes, "Zoom", [&] { DrawZoomMenu(); });
+	menu("page view", "view menu", Icon::Show, "", false, view, "View options", [&] { DrawViewMenu(); });
 }
 
 void InterfacePanel::DrawShapeMenu()
@@ -338,9 +339,9 @@ void InterfacePanel::DrawShapeMenu()
 
 void InterfacePanel::DrawZoomMenu()
 {
-	if (MenuItem("Larger", Icon::Plus, "Wheel"))
+	if (MenuItem("Zoom In", Icon::Plus, "Wheel"))
 		ZoomTo(NextZoom(m_View.Zoom, 1), Middle());
-	if (MenuItem("Smaller", Icon::Minus, "Wheel"))
+	if (MenuItem("Zoom Out", Icon::Minus, "Wheel"))
 		ZoomTo(NextZoom(m_View.Zoom, -1), Middle());
 	ImGui::Separator();
 	for (const float zoom : {0.25f, 0.5f, 1.0f, 2.0f})

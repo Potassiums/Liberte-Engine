@@ -15,7 +15,7 @@ namespace
 
 Error IsThereAlready(const std::filesystem::path& path)
 {
-	return Error{"is there already, so the project cannot begin with a new one", PathToUtf8(path)};
+	return Error{"already exists, so a new one cannot be created there", PathToUtf8(path)};
 }
 
 // All or nothing, as far as that can be known before.
@@ -28,7 +28,7 @@ Result<void> CopyStarter(const std::filesystem::path& from, const std::filesyste
 		if (std::error_code gone; file->is_regular_file(gone))
 			files.push_back(file->path().lexically_relative(from));
 	if (code || files.empty())
-		return Error{"is not there, though it belongs to the program", PathToUtf8(from)};
+		return Error{"was not found, although it is part of the program", PathToUtf8(from)};
 	for (const std::filesystem::path& path : files)
 		if (std::filesystem::exists(to / path, code))
 			return IsThereAlready(to / path);
@@ -48,12 +48,12 @@ Result<void> CopyStarter(const std::filesystem::path& from, const std::filesyste
 void Describe(EnumBuilder<ProjectStart>& type)
 {
 	type.Name("ProjectStart");
-	type.Value("Empty", ProjectStart::Empty, "Nothing at all");
+	type.Value("Empty", ProjectStart::Empty, "An empty project");
 	type.Value("Flat", ProjectStart::Flat, "The scene that Scene.New makes with Start: Flat, for a 2D game");
 	type.Value("PlayArea", ProjectStart::PlayArea,
-		"A 3D scene to try things out in: a floor, walls, stairs, ramps, boxes, gaps, a tunnel, a doorway, balls that "
-		"roll and three figures that stand, all of it solid, with a sky and a Camera. Its models and materials are "
-		"copied into the project");
+		"A 3D scene for testing: a floor, walls, stairs, ramps, boxes, gaps, a tunnel, a doorway, balls that roll and "
+		"three standing figures, all of them solid, with a sky and a Camera. Its models and materials are copied into "
+		"the project");
 }
 
 Result<std::string> MakeProjectStart(

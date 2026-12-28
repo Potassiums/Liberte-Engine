@@ -20,7 +20,7 @@ void DrawBounceButtons(Workspace& workspace, EntityId box, const std::function<v
 	ImGui::PushID("bounce");
 	ImGui::SetCursorScreenPos({left, top});
 	if (Button("Fit to Scene", Icon::Frame, {.IsFlat = false, .Width = each},
-			"Around all things, with the ground below them"))
+			"Fits the box around the whole scene, including the ground"))
 		later([&workspace, box]
 			{ workspace.Run("GlobalIllumination.Fit", Json::MakeObject({{"Entity", box.ToText()}})); });
 	ImGui::SetCursorScreenPos({left + each + gap, top});
@@ -36,7 +36,7 @@ void DrawBounceButtons(Workspace& workspace, EntityId box, const std::function<v
 				});
 	}
 	else if (Button("Bake###bake", Icon::Bounce, {.IsFlat = false, .Width = each},
-				 "Into a file, for graphics cards that cannot trace rays"))
+				 "Bakes the light into a file, for graphics cards without ray tracing"))
 		later(
 			[&workspace, box]
 			{

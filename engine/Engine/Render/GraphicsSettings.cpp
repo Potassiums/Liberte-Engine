@@ -7,11 +7,12 @@ void Describe(StructBuilder<GraphicsSettings>& type)
 {
 	type.Name("GraphicsSettings");
 	type.Field("RayTracedShadows", &GraphicsSettings::RayTracedShadows,
-		{.Note = "Shadows are sharp where things touch and grow softer the farther they fall. Without a graphics card "
-				 "that can trace rays they stay as they are"});
+		{.Note = "Shadows are sharp where objects touch and get softer with distance. On graphics cards without ray "
+				 "tracing they stay as they are"});
 	type.Field("RayTracedReflections", &GraphicsSettings::RayTracedReflections,
-		{.Note = "Smooth surfaces mirror what is around them, also what is not in the picture. Without a graphics card "
-				 "that can trace rays they stay as they are"});
+		{.Note = "Smooth surfaces reflect what is around them, even what is outside the frame. On graphics cards "
+				 "without "
+				 "ray tracing they stay as they are"});
 }
 
 } // namespace Engine

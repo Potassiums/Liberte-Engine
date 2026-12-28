@@ -100,7 +100,7 @@ uint8_t DropLooseCorners(uint8_t sides);
 
 struct SpriteSheet
 {
-	float PixelsPerMetre = 100;
+	float PixelsPerMeter = 100;
 	vec2 CellSize{0.0f};
 	vec2 Margin{0.0f};
 	vec2 Spacing{0.0f};

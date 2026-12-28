@@ -83,7 +83,7 @@ struct GraphState
 	uint32_t Machine = 0; // The Id of a StateMachine.
 	std::string Name;
 	vec2 Position{0.0f};
-	bool StartsAgain = true; // Its clips begin anew when it is entered. Else they go on where they were left.
+	bool RestartOnEnter = true; // Its clips begin anew when it is entered. Else they go on where they were left.
 	bool operator==(const GraphState&) const = default;
 };
 void Describe(StructBuilder<GraphState>& type);

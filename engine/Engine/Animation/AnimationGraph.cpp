@@ -42,7 +42,7 @@ void Describe(StructBuilder<GraphMaskJoint>& type)
 	type.Name("GraphMaskJoint");
 	type.Field("Joint", &GraphMaskJoint::Joint, {.Note = "Its name in the skeleton", .IsRequired = true});
 	type.Field("Weight", &GraphMaskJoint::Weight,
-		{.Note = "How much of Over is seen on it and on all below it, down to those that the mask names themselves",
+		{.Note = "How strongly Over affects it and all joints below it, down to those that the mask names themselves",
 			.Min = 0,
 			.Max = 1});
 }
@@ -51,37 +51,36 @@ void Describe(StructBuilder<GraphNode>& type)
 {
 	type.Name("GraphNode");
 	type.Field("Id", &GraphNode::Id,
-		{.Note = "By which wires and states name it. Once in a graph, also among states and transitions, never 0"});
+		{.Note = "Used by wires and states. Unique in the graph, also among states and transitions, never 0"});
 	type.Field("Kind", &GraphNode::Kind, {.IsRequired = true});
-	type.Field("State", &GraphNode::State, {.Note = "The state whose nodes it belongs to. 0: the graph itself"});
-	type.Field("Label", &GraphNode::Label, {.Note = "Another title for it. Empty: that of its kind"});
-	type.Field("Position", &GraphNode::Position, {.Note = "Of its upper left corner on the canvas, Y down"});
+	type.Field("State", &GraphNode::State, {.Note = "The state that the node belongs to. 0: the graph itself"});
+	type.Field("Label", &GraphNode::Label, {.Note = "A custom title. Empty: the name of its type"});
+	type.Field("Position", &GraphNode::Position, {.Note = "The top left corner on the canvas, Y down"});
 	type.Field("Values", &GraphNode::Values,
-		{.Note = "An object: what its inputs are where no wire comes in, and what is chosen, as in {\"Speed\": 1.5, "
+		{.Note = "An object: the values of inputs that are not connected, and its choices, as in {\"Speed\": 1.5, "
 				 "\"Play\": \"Once\"}"});
-	type.Field("Clip", &GraphNode::Clip, {.Note = "Of Clip: what it plays", .AssetKind = Animation::s_AssetKind});
+	type.Field(
+		"Clip", &GraphNode::Clip, {.Note = "For Clip: the animation to play", .AssetKind = Animation::s_AssetKind});
 	type.Field("Points", &GraphNode::Points,
-		{.Note = "Of Blend1D and Blend2D: where the inputs 1, 2, ... are played alone, as in [[0, 0], [1.4, 0]]. "
-				 "Blend1D uses the first number only"});
-	type.Field("Parameter", &GraphNode::Parameter, {.Note = "Of Parameter: the name of the one it gives"});
-	type.Field("Code", &GraphNode::Code, {.Note = "Of Expression: its formula"});
+		{.Note = "For Blend1D and Blend2D: the positions where the inputs 1, 2, ... are played alone, as in [[0, 0], "
+				 "[1.4, 0]]. Blend1D only uses the first number"});
+	type.Field("Parameter", &GraphNode::Parameter, {.Note = "For Parameter: the name of the parameter"});
+	type.Field("Code", &GraphNode::Code, {.Note = "For Expression: its formula"});
 	type.Field("Joint", &GraphNode::Joint,
-		{.Note = "The name of a joint, as in the skeleton. Of LookAt: the one it turns. Of TwoBoneIK: the one that the "
-				 "limb begins with, such as a thigh or an upper arm"});
+		{.Note = "The name of a joint in the skeleton. For LookAt: the joint that is rotated. For TwoBoneIK: the joint "
+				 "where the limb starts, such as a thigh or an upper arm"});
 	type.Field("Mask", &GraphNode::Mask,
-		{.Note = "Of MaskedBlend: the joints on which Over is seen, each with all below it, as in [{\"Joint\": "
+		{.Note = "For MaskedBlend: the joints that Over affects, each with everything below it, as in [{\"Joint\": "
 				 "\"Spine\"}, {\"Joint\": \"Head\", \"Weight\": 0}] for the upper body without the head"});
-	type.Field("First", &GraphNode::First, {.Note = "Of StateMachine: the state it begins with"});
-	type.Field("EntryPosition", &GraphNode::EntryPosition,
-		{.Note = "Of StateMachine: where the box lies from which the arrow leads to the first state"});
-	type.Field("AnyPosition", &GraphNode::AnyPosition,
-		{.Note = "Of StateMachine: where the box lies from which the transitions out of any state lead"});
+	type.Field("First", &GraphNode::First, {.Note = "For StateMachine: its entry state"});
+	type.Field("EntryPosition", &GraphNode::EntryPosition, {.Note = "For StateMachine: the position of the Entry box"});
+	type.Field("AnyPosition", &GraphNode::AnyPosition, {.Note = "For StateMachine: the position of the Any State box"});
 	type.Field("IsFolded", &GraphNode::IsFolded, {.Note = "Only its title is shown on the canvas"});
 }
 
 void Describe(StructBuilder<GraphWire>& type)
 {
-	type.Name("GraphWire").Note("As in [2, 1, \"Pose\"]: from what comes out of a node to an input").Row();
+	type.Name("GraphWire").Note("As in [2, 1, \"Pose\"]: from the output of a node to an input").Row();
 	type.Field("From", &GraphWire::From, {.Note = "The Id of a node", .IsRequired = true});
 	type.Field("To", &GraphWire::To, {.Note = "The Id of a node", .IsRequired = true});
 	type.Field("Input", &GraphWire::Input, {.IsRequired = true});
@@ -91,33 +90,34 @@ void Describe(StructBuilder<GraphState>& type)
 {
 	type.Name("GraphState");
 	type.Field("Id", &GraphState::Id);
-	type.Field("Machine", &GraphState::Machine, {.Note = "The StateMachine it is a state of", .IsRequired = true});
-	type.Field("Name", &GraphState::Name, {.Note = "Once in a machine", .IsRequired = true});
-	type.Field("Position", &GraphState::Position, {.Note = "Of its upper left corner on the canvas, Y down"});
-	type.Field("StartsAgain", &GraphState::StartsAgain,
-		{.Note = "Its clips begin anew whenever it is entered. Else they go on where they were left"});
+	type.Field("Machine", &GraphState::Machine, {.Note = "The StateMachine that it belongs to", .IsRequired = true});
+	type.Field("Name", &GraphState::Name, {.Note = "Unique in the machine", .IsRequired = true});
+	type.Field("Position", &GraphState::Position, {.Note = "The top left corner on the canvas, Y down"});
+	type.Field("RestartOnEnter", &GraphState::RestartOnEnter,
+		{.Note = "Its clips restart whenever the state is entered. Otherwise they continue where they stopped",
+			.FormerName = "StartsAgain"});
 }
 
 void Describe(EnumBuilder<TransitionWait>& type)
 {
 	type.Name("TransitionWait")
-		.Value("Condition", TransitionWait::Condition, "It is taken when its Condition holds")
+		.Value("Condition", TransitionWait::Condition, "Taken when its Condition is true")
 		.Value("Finished", TransitionWait::Finished,
-			"It is taken when the state has played to its end; of a loop, to the end of the round");
+			"Taken when the state has played to its end; for a loop, at the end of the current cycle");
 }
 
 void Describe(EnumBuilder<TransitionMoment>& type)
 {
 	type.Name("TransitionMoment")
 		.Value("BeforeTheEnd", TransitionMoment::BeforeTheEnd,
-			"Early enough for the change to be complete when the clip ends")
-		.Value("AtTheEnd", TransitionMoment::AtTheEnd, "When it has ended");
+			"Starts early enough for the transition to be complete when the clip ends")
+		.Value("AtTheEnd", TransitionMoment::AtTheEnd, "Starts when the clip has ended");
 }
 
 void Describe(EnumBuilder<TransitionCurve>& type)
 {
 	type.Name("TransitionCurve")
-		.Value("Smooth", TransitionCurve::Smooth, "Begins and ends softly")
+		.Value("Smooth", TransitionCurve::Smooth, "Starts and ends smoothly")
 		.Value("Linear", TransitionCurve::Linear);
 }
 
@@ -126,21 +126,21 @@ void Describe(StructBuilder<GraphTransition>& type)
 	type.Name("GraphTransition");
 	type.Field("Id", &GraphTransition::Id);
 	type.Field("Machine", &GraphTransition::Machine, {.Note = "The StateMachine it belongs to", .IsRequired = true});
-	type.Field("From", &GraphTransition::From, {.Note = "The state it leaves. 0: whichever it is in"});
+	type.Field("From", &GraphTransition::From, {.Note = "The state it leaves. 0: any state"});
 	type.Field("To", &GraphTransition::To, {.Note = "The state it leads to", .IsRequired = true});
-	type.Field("Wait", &GraphTransition::Wait, {.Note = "What it waits for"});
+	type.Field("Wait", &GraphTransition::Wait, {.Note = "The trigger of the transition"});
 	type.Field("Condition", &GraphTransition::Condition,
-		{.Note = "A formula that is on or off, with the graph's parameters in it: Speed > 0.1 and not Crouching. "
-				 "`time` is how many seconds it has been in the state"});
-	type.Field("When", &GraphTransition::When, {.Note = "Where Wait is Finished"});
-	type.Field("Seconds", &GraphTransition::Seconds,
-		{.Note = "How long it takes to fade over", .Unit = "s", .Min = 0, .Max = 60});
+		{.Note = "A formula with the graph's parameters that is on or off: Speed > 0.1 and not Crouching. `time` is "
+				 "the time in the state in seconds"});
+	type.Field("When", &GraphTransition::When, {.Note = "If Wait is Finished"});
+	type.Field(
+		"Seconds", &GraphTransition::Seconds, {.Note = "The duration of the fade", .Unit = "s", .Min = 0, .Max = 60});
 	type.Field("Curve", &GraphTransition::Curve);
 	type.Field("Priority", &GraphTransition::Priority,
-		{.Note = "Of several that could be taken in the same moment, the one with the lowest number is",
+		{.Note = "If several transitions are possible at the same moment, the one with the lowest number is taken",
 			.Min = 1,
 			.Max = 99});
-	type.Field("IsOff", &GraphTransition::IsOff, {.Note = "It is never taken"});
+	type.Field("IsOff", &GraphTransition::IsOff, {.Note = "The transition is never taken"});
 }
 
 void Describe(EnumBuilder<ParameterKind>& type)
@@ -148,36 +148,37 @@ void Describe(EnumBuilder<ParameterKind>& type)
 	type.Name("ParameterKind")
 		.Value("Number", ParameterKind::Number)
 		.Value("Switch", ParameterKind::Switch, "On or off")
-		.Value("Trigger", ParameterKind::Trigger, "On for one step of the game, then off again by itself")
-		.Value("Vec3", ParameterKind::Vec3, "Three numbers, as a place in the world for a LookAt")
-		.Value("Quat", ParameterKind::Quat, "How something is turned, as a foot in the world for a TwoBoneIK");
+		.Value("Trigger", ParameterKind::Trigger, "On for one step of the game, then automatically off again")
+		.Value("Vec3", ParameterKind::Vec3, "Three numbers, such as a position in the world for a LookAt")
+		.Value("Quat", ParameterKind::Quat, "A rotation, such as that of a foot in the world for a TwoBoneIK");
 }
 
 void Describe(StructBuilder<GraphParameter>& type)
 {
 	type.Name("GraphParameter");
 	type.Field("Name", &GraphParameter::Name,
-		{.Note = "A letter, then letters, digits and _, so that formulas can use it", .IsRequired = true});
+		{.Note = "A letter, followed by letters, digits and _, so that formulas can use it", .IsRequired = true});
 	type.Field("Kind", &GraphParameter::Kind);
 	type.Field("Start", &GraphParameter::Start,
-		{.Note = "What it is as long as nobody sets it. Of a switch 0 for off and 1 for on"});
-	type.Field("Min", &GraphParameter::Min, {.Note = "Of a number. The same as Max: it has no limits"});
+		{.Note = "The value until something sets it. For a switch 0 for off and 1 for on"});
+	type.Field("Min", &GraphParameter::Min, {.Note = "For a number. The same as Max: no limits"});
 	type.Field("Max", &GraphParameter::Max);
-	type.Field("Unit", &GraphParameter::Unit, {.Note = "Is shown behind the number"});
+	type.Field("Unit", &GraphParameter::Unit, {.Note = "Shown behind the number"});
 	type.Field("StartVec3", &GraphParameter::StartVec3,
-		{.Note = "Of a Vec3: what it is as long as nobody sets it, in place of Start", .GoesWith = "Kind: Vec3"});
-	type.Field("StartQuat", &GraphParameter::StartQuat, {.Note = "The same of a Quat", .GoesWith = "Kind: Quat"});
+		{.Note = "For a Vec3: the value until something sets it, instead of Start", .GoesWith = "Kind: Vec3"});
+	type.Field("StartQuat", &GraphParameter::StartQuat, {.Note = "The same for a Quat", .GoesWith = "Kind: Quat"});
 }
 
 void Describe(StructBuilder<AnimationGraph>& type)
 {
 	type.Name("AnimationGraph");
 	type.Field("Nodes", &AnimationGraph::Nodes,
-		{.Note = "Of the graph itself and of all states in it. Each of those has exactly one Output"});
+		{.Note = "The nodes of the graph itself and of all its states. Each of those has exactly one Output"});
 	type.Field("Wires", &AnimationGraph::Wires);
 	type.Field("States", &AnimationGraph::States);
 	type.Field("Transitions", &AnimationGraph::Transitions);
-	type.Field("Parameters", &AnimationGraph::Parameters, {.Note = "What a game sets to say what the character does"});
+	type.Field(
+		"Parameters", &AnimationGraph::Parameters, {.Note = "The values that a game sets to control the character"});
 	type.Check(CheckAnimationGraph);
 }
 
@@ -344,13 +345,13 @@ Result<void> CheckEnds(const AnimationGraph& graph, const GraphWire& wire)
 	const GraphNode *from = graph.Find(wire.From), *to = graph.Find(wire.To);
 	if (!from || !to)
 		return Error{std::format("there is no node {}", from ? wire.To : wire.From)};
-	const std::string source = std::format("node {}, a {}", from->Id, NameOf(from->Kind)),
-					  target = std::format("node {}, a {}", to->Id, NameOf(to->Kind));
+	const std::string source = std::format("node {} ({})", from->Id, NameOf(from->Kind)),
+					  target = std::format("node {} ({})", to->Id, NameOf(to->Kind));
 	if (!InfoOf(from->Kind).Gives)
-		return Error{std::format("nothing comes out of {}", source)};
+		return Error{std::format("{} has no output", source)};
 	if (from->State != to->State)
 		return Error{std::format(
-			"{}, and {} do not lie together: a wire cannot lead into a state or out of it", source, target)};
+			"{} and {} are not in the same state: a wire cannot lead into a state or out of it", source, target)};
 	std::vector<std::string> known;
 	std::optional<GraphSort> wanted;
 	for (const GraphSocket& socket : InputsOf(*to))
@@ -361,9 +362,9 @@ Result<void> CheckEnds(const AnimationGraph& graph, const GraphWire& wire)
 			wanted = socket.Sort;
 	}
 	if (known.empty())
-		return Error{std::format("no wire can go into {}", target)};
+		return Error{std::format("{} has no inputs", target)};
 	if (!wanted)
-		return Error{std::format("{}, has no input '{}' for a wire.{} It has {}", target, wire.Input,
+		return Error{std::format("{} has no input '{}' for a wire.{} It has {}", target, wire.Input,
 			Suggest(wire.Input, known), JoinWords(known))};
 	const auto called = [](GraphSort sort)
 	{
@@ -376,14 +377,14 @@ Result<void> CheckEnds(const AnimationGraph& graph, const GraphWire& wire)
 	// What a parameter that is gone was is not known any more. ProblemsOf tells that one.
 	const bool isLost = from->Kind == GraphNodeKind::Parameter && !graph.FindParameter(from->Parameter);
 	if (!Fits(gives, *wanted) && !(isLost && *wanted != GraphSort::Pose))
-		return Error{std::format(
-			"{} of {} takes {}, and out of {} comes {}", wire.Input, target, called(*wanted), source, called(gives))};
+		return Error{std::format("{} of {} needs {}, but the output of {} is {}", wire.Input, target, called(*wanted),
+			source, called(gives))};
 	return {};
 }
 
 Error Circle(const GraphWire& wire)
 {
-	return Error{std::format("a wire from node {} to node {} would close a circle: {} already leads to {}", wire.From,
+	return Error{std::format("a wire from node {} to node {} would form a loop: {} already leads to {}", wire.From,
 		wire.To, wire.To, wire.From)};
 }
 
@@ -522,20 +523,20 @@ Result<void> CheckParameters(const AnimationGraph& graph)
 		if (const Result<void> good = CheckFormulaName(each.Name); !good)
 			return about(good.GetError().Message);
 		if (IsSameName(each.Name, "time"))
-			return about("it cannot be called that: in conditions `time` is how long it has been in the state");
+			return about("this name is not allowed: in conditions `time` is the time in the state");
 		if (graph.FindParameter(each.Name) != &each)
-			return about("there is another one of that name");
+			return about("there is already another parameter with that name");
 		if (!std::isfinite(each.Start) || !std::isfinite(each.Min) || !std::isfinite(each.Max))
 			return about("Start, Min and Max have to be numbers");
 		if (each.Min > each.Max)
 			return about(std::format("Min, {}, is above Max, {}", each.Min, each.Max));
 		if (each.Kind == ParameterKind::Vec3 && each.Start != 0)
-			return about("Start is one number, and it is a Vec3: that begins with StartVec3, as in [0, 1.6, 2]");
+			return about("Start is a single number, but this is a Vec3: use StartVec3 instead, as in [0, 1.6, 2]");
 		if (each.Kind == ParameterKind::Quat && each.Start != 0)
-			return about("Start is one number, and it is a Quat: that begins with StartQuat, three numbers for the "
-						 "degrees around X, Y and Z, as in [0, 90, 0], or four for x, y, z and w");
+			return about("Start is a single number, but this is a Quat: use StartQuat instead, with three numbers for "
+						 "the degrees around X, Y and Z, as in [0, 90, 0], or four for x, y, z and w");
 		if (each.Kind != ParameterKind::Number && each.Start != 0 && each.Start != 1)
-			return about("Start has to be 0 or 1: it is on or off");
+			return about("Start has to be 0 or 1: off or on");
 	}
 	return {};
 }
@@ -545,26 +546,26 @@ Result<void> CheckNode(const AnimationGraph& graph, const GraphNode& node)
 	const GraphNodeInfo& info = InfoOf(node.Kind);
 	const std::string name = NameOf(node.Kind);
 	if (node.State != 0 && !graph.FindState(node.State))
-		return Error{std::format("it is to belong to the state {}, which there is not", node.State)};
+		return Error{std::format("its state {} does not exist", node.State)};
 	if (!IsPlace(node.Position) || !IsPlace(node.EntryPosition) || !IsPlace(node.AnyPosition))
-		return Error{"its Position is no place"};
+		return Error{"its Position is not valid"};
 	if (!node.Values.IsObject())
 		return Error{"Values has to be an object, as in {\"Speed\": 1.5}"};
 	for (const Json::Member& value : node.Values.AsObject())
 		if (const Result<void> good = CheckGraphValue(node, value.Name, value.Value); !good)
 			return good;
 	if (node.Clip && node.Kind != GraphNodeKind::Clip)
-		return Error{std::format("a {} takes no Clip: that is a node of its own, with a wire from it", name)};
+		return Error{std::format("{} has no Clip: add a Clip node and connect it", name)};
 	if (!node.Parameter.empty() && node.Kind != GraphNodeKind::Parameter)
-		return Error{std::format("a {} takes no Parameter: that is a node of its own, with a wire from it", name)};
+		return Error{std::format("{} has no Parameter: add a Parameter node and connect it", name)};
 	if (!node.Code.empty() && node.Kind != GraphNodeKind::Expression)
-		return Error{std::format("a {} takes no Code: that belongs to an Expression", name)};
+		return Error{std::format("{} has no Code: only an Expression has one", name)};
 	if (!node.Joint.empty() && !info.HasJoint())
-		return Error{std::format("a {} takes no Joint: that belongs to a LookAt or a TwoBoneIK", name)};
+		return Error{std::format("{} has no Joint: only a LookAt or a TwoBoneIK has one", name)};
 	if (!node.Mask.empty() && !info.HasMask)
-		return Error{std::format("a {} takes no Mask: that belongs to a MaskedBlend", name)};
+		return Error{std::format("{} has no Mask: only a MaskedBlend has one", name)};
 	if (node.Mask.size() > AnimationGraph::s_MostPoints)
-		return Error{std::format("its Mask can name {} joints at most", AnimationGraph::s_MostPoints)};
+		return Error{std::format("its Mask can contain at most {} joints", AnimationGraph::s_MostPoints)};
 	for (size_t i = 0; i < node.Mask.size(); i++)
 	{
 		const GraphMaskJoint& each = node.Mask[i];
@@ -572,19 +573,19 @@ Result<void> CheckNode(const AnimationGraph& graph, const GraphNode& node)
 			return Error{std::format("the Weight of '{}' in its Mask has to be a number from 0 to 1", each.Joint)};
 		for (size_t before = 0; before < i; before++)
 			if (!each.Joint.empty() && node.Mask[before].Joint == each.Joint)
-				return Error{std::format("its Mask names '{}' twice", each.Joint)};
+				return Error{std::format("its Mask contains '{}' twice", each.Joint)};
 	}
 	if (!node.Points.empty() && !info.HasPoints)
-		return Error{std::format("a {} takes no Points", name)};
+		return Error{std::format("{} has no Points", name)};
 	if (info.HasPoints && (node.Points.empty() || node.Points.size() > AnimationGraph::s_MostPoints))
-		return Error{std::format("it has to have from 1 to {} Points", AnimationGraph::s_MostPoints)};
+		return Error{std::format("it needs 1 to {} Points", AnimationGraph::s_MostPoints)};
 	if (!std::ranges::all_of(node.Points, IsPlace))
 		return Error{"each of its Points has to be two numbers"};
 	if (node.First != 0)
 	{
 		const GraphState* first = graph.FindState(node.First);
 		if (node.Kind != GraphNodeKind::StateMachine || !first || first->Machine != node.Id)
-			return Error{std::format("First is to be one of its states, and {} is none", node.First)};
+			return Error{std::format("First has to be one of its states, but {} is not", node.First)};
 	}
 	return {};
 }
@@ -597,20 +598,21 @@ Result<void> CheckStates(const AnimationGraph& graph)
 		{ return Error{std::format("state {} '{}': {}", state.Id, state.Name, message)}; };
 		const GraphNode* machine = graph.Find(state.Machine);
 		if (!machine || machine->Kind != GraphNodeKind::StateMachine)
-			return about(std::format("its Machine has to be the Id of a StateMachine, and {} is none", state.Machine));
+			return about(std::format("its Machine has to be the Id of a StateMachine, but {} is not", state.Machine));
 		if (state.Name.empty())
 			return about("it needs a name");
 		if (!IsPlace(state.Position))
-			return about("its Position is no place");
+			return about("its Position is not valid");
 		for (const GraphState& other : graph.States)
 			if (&other != &state && other.Machine == state.Machine && IsSameName(other.Name, state.Name))
-				return about("there is another state of that name in the machine");
+				return about("there is already another state with that name in the machine");
 		// Up to the graph itself: a machine that lies in one of its own states would have no end.
 		int depth = 0;
 		for (const GraphState* at = &state; at; depth++)
 		{
 			if (depth >= AnimationGraph::s_Deepest)
-				return about(std::format("machines can lie in states of machines {} deep, and never in themselves",
+				return about(std::format(
+					"machines can be nested in states of other machines up to {} levels deep, and never in themselves",
 					AnimationGraph::s_Deepest));
 			const GraphNode* above = graph.Find(at->Machine);
 			at = above ? graph.FindState(above->State) : nullptr;
@@ -622,15 +624,15 @@ Result<void> CheckStates(const AnimationGraph& graph)
 		{ return Error{std::format("transition {}: {}", each.Id, message)}; };
 		const GraphNode* machine = graph.Find(each.Machine);
 		if (!machine || machine->Kind != GraphNodeKind::StateMachine)
-			return about(std::format("its Machine has to be the Id of a StateMachine, and {} is none", each.Machine));
+			return about(std::format("its Machine has to be the Id of a StateMachine, but {} is not", each.Machine));
 		const GraphState *from = graph.FindState(each.From), *to = graph.FindState(each.To);
 		if (!to || to->Machine != each.Machine)
-			return about(std::format("To has to be a state of its machine, and {} is none", each.To));
+			return about(std::format("To has to be a state of its machine, but {} is not", each.To));
 		if (each.From != 0 && (!from || from->Machine != each.Machine))
-			return about(std::format(
-				"From has to be a state of its machine, or 0 for whichever it is in, and {} is neither", each.From));
+			return about(
+				std::format("From has to be a state of its machine, or 0 for any state, but {} is neither", each.From));
 		if (each.From == each.To)
-			return about("it leads from a state to itself");
+			return about("it leads from a state to the same state");
 	}
 	return {};
 }
@@ -643,10 +645,9 @@ Result<void> CheckAnimationGraph(const AnimationGraph& graph)
 	const auto take = [&](uint32_t id, const std::string& what) -> Result<void>
 	{
 		if (id == 0)
-			return Error{std::format("{} has no Id: it has to be a number from 1 on", what)};
+			return Error{std::format("{} has no Id: it has to be a number of at least 1", what)};
 		if (!ids.insert(id).second)
-			return Error{
-				std::format("the Id {} is there twice: nodes, states and transitions need different ones", id)};
+			return Error{std::format("the Id {} is used twice: nodes, states and transitions need different ones", id)};
 		return {};
 	};
 	if (const Result<void> good = CheckParameters(graph); !good)
@@ -687,7 +688,7 @@ Result<void> CheckAnimationGraph(const AnimationGraph& graph)
 		if (const Result<void> good = CheckEnds(graph, wire); !good)
 			return good;
 		if (!taken.insert({wire.To, wire.Input}).second)
-			return Error{std::format("two wires go into {} of node {}", wire.Input, wire.To)};
+			return Error{std::format("two wires lead to {} of node {}", wire.Input, wire.To)};
 		if (tried.Leads(wire.To, wire.From))
 			return Circle(wire);
 		tried.Wires.push_back(wire);
@@ -724,27 +725,27 @@ std::vector<GraphProblem> ProblemsOf(const AnimationGraph& graph)
 			if (const GraphState* state = graph.FindState(node.State))
 				all.push_back({state->Id, std::format("the state '{}' has nothing to play yet", state->Name)});
 			else
-				say("nothing goes into the Output yet: the character stands as its skeleton rests");
+				say("nothing is connected to the Output yet: the character stays in its rest pose");
 			continue;
 		}
 		if (node.Kind == GraphNodeKind::Clip && !node.Clip)
 			say("it has no clip yet");
 		if (node.Kind == GraphNodeKind::Parameter && !graph.FindParameter(node.Parameter))
-			say(node.Parameter.empty() ? std::string("it names no parameter yet")
+			say(node.Parameter.empty() ? std::string("it has no parameter yet")
 									   : std::format("there is no parameter '{}'", node.Parameter));
 		if (node.Kind == GraphNodeKind::Expression)
 			if (const Result<Formula> formula = Formula::Read(node.Code, names); !formula)
 				say(formula.GetError().Message);
 		if (InfoOf(node.Kind).HasJoint() && node.Joint.empty())
-			say(node.Kind == GraphNodeKind::LookAt ? "it has no joint yet, so nothing is turned"
+			say(node.Kind == GraphNodeKind::LookAt ? "it has no joint yet, so nothing is rotated"
 												   : "it has no start bone yet, so nothing is moved");
 		else if (node.Kind == GraphNodeKind::LookAt &&
 				 std::abs(glm::dot(AxisNamed(ChosenOf(node, 0)), AxisNamed(ChosenOf(node, 1)))) > 0.5f)
-			say("its AimAxis and its UpAxis lie along the same line, so nothing says how the joint turns around it: "
+			say("its AimAxis and its UpAxis are on the same line, which leaves the rotation around it undefined: "
 				"choose another UpAxis");
 		if (InfoOf(node.Kind).HasMask &&
 			std::ranges::all_of(node.Mask, [](const GraphMaskJoint& each) { return each.Joint.empty(); }))
-			say("its mask names no joint yet, so Over is not to be seen");
+			say("its mask is empty, so Over has no effect yet");
 		if (node.Kind == GraphNodeKind::StateMachine &&
 			std::ranges::find(graph.States, node.Id, &GraphState::Machine) == graph.States.end())
 			say("it has no states yet");
@@ -753,7 +754,7 @@ std::vector<GraphProblem> ProblemsOf(const AnimationGraph& graph)
 			if (socket.Sort == GraphSort::Pose && !graph.WireInto(node.Id, socket.Name))
 				missing.push_back(socket.Name);
 		if (!missing.empty())
-			say(std::format("nothing goes into {}", JoinWords(missing)));
+			say(std::format("{} is not connected", JoinWords(missing)));
 	}
 	for (const GraphTransition& each : graph.Transitions)
 	{

@@ -62,59 +62,60 @@ void MakeTerrain(Workspace& workspace, const ScenePlace& place)
 }
 
 const Creation s_Creations[] = {
-	{"Directional Light", Icon::DirectionalLight, "Lights",
-		"Light from far away that falls the same way everywhere, like the sun's", "sun parallel", 3, true,
-		[] { return Only("DirectionalLight"); }, vec3(-50, 30, 0)},
-	{"Point Light", Icon::PointLight, "Lights", "Shines to all sides, like a bulb", "bulb lamp omni", 2, true,
+	{"Directional Light", Icon::DirectionalLight, "Lights", "Light with the same direction everywhere, like the sun",
+		"sun parallel", 3, true, [] { return Only("DirectionalLight"); }, vec3(-50, 30, 0)},
+	{"Point Light", Icon::PointLight, "Lights", "Shines in all directions, like a bulb", "bulb lamp omni", 2, true,
 		[] { return Only("PointLight"); }},
-	{"Spot Light", Icon::SpotLight, "Lights", "Shines in a cone, like a torch", "torch lamp", 3, true,
+	{"Spot Light", Icon::SpotLight, "Lights", "Shines in a cone, like a flashlight", "flashlight torch lamp", 3, true,
 		[] { return Only("SpotLight"); }, vec3(-90, 0, 0)},
-	{"Atmosphere", Icon::Cloud, "Lights", "A sky with sun, moon and clouds by the time of day, and its light",
+	{"Atmosphere", Icon::Cloud, "Lights", "A sky with sun, moon and clouds that follow the time of day",
 		"sky sun weather day night", 3, true, [] { return Only("Atmosphere"); }},
-	{"Plain Sky", Icon::Sky, "Lights", "One colour or a picture all around, and its light", "background ambient hdri",
-		0, false, [] { return Only("Sky"); }},
+	{"Plain Sky", Icon::Sky, "Lights", "One color or an image all around the scene", "background ambient hdri", 0,
+		false, [] { return Only("Sky"); }},
 	{s_BounceBox, Icon::Bounce, "Lights", "Light that bounces off walls and floors, in a box around the scene",
 		"gi bounce indirect ambient probes radiosity", 2, true, [] { return Only("GlobalIllumination"); }},
-	{"Camera", Icon::Camera, "Cameras", "What a game sees", "view", 1.6f, true, [] { return Only("Camera"); }},
-	{"Post Effects", Icon::Contrast, "Cameras", "Exposure, glow, shading in corners and the picture's colours",
-		"bloom exposure tone", 0, false, [] { return Only("PostEffects"); }},
-	{"Cube", Icon::Cube, "Shapes", "One metre each way", "box block primitive", 0.5f, true,
+	{"Camera", Icon::Camera, "Cameras", "The view that the player sees", "view", 1.6f, true,
+		[] { return Only("Camera"); }},
+	{"Post Processing", Icon::Contrast, "Cameras", "Exposure, bloom, ambient occlusion and tone mapping",
+		"bloom exposure tone", 0, false, [] { return Only("PostProcessing"); }},
+	{"Cube", Icon::Cube, "Shapes", "A cube with sides of one meter", "box block primitive", 0.5f, true,
 		[] { return MeshOf("Cube"); }},
-	{"Sphere", Icon::SolidSphere, "Shapes", "A ball, one metre across", "ball primitive", 0.5f, true,
+	{"Sphere", Icon::SolidSphere, "Shapes", "A ball one meter across", "ball primitive", 0.5f, true,
 		[] { return MeshOf("Sphere"); }},
-	{"Cylinder", Icon::SolidCylinder, "Shapes", "One metre high and one across", "pillar tube primitive", 0.5f, true,
-		[] { return MeshOf("Cylinder"); }},
-	{"Cone", Icon::SolidCone, "Shapes", "One metre high and one across", "spike primitive", 0.5f, true,
+	{"Cylinder", Icon::SolidCylinder, "Shapes", "One meter high and one meter across", "pillar tube primitive", 0.5f,
+		true, [] { return MeshOf("Cylinder"); }},
+	{"Cone", Icon::SolidCone, "Shapes", "One meter high and one meter across", "spike primitive", 0.5f, true,
 		[] { return MeshOf("Cone"); }},
-	{"Plane", Icon::SolidPlane, "Shapes", "Flat, one metre each way", "floor ground square primitive", 0, true,
-		[] { return MeshOf("Plane"); }},
+	{"Plane", Icon::SolidPlane, "Shapes", "A flat square with sides of one meter", "floor ground square primitive", 0,
+		true, [] { return MeshOf("Plane"); }},
 	{"Terrain", Icon::Terrain, "Shapes", "Ground with hills and valleys, as wide as a level",
 		"landscape ground hills mountains heightmap", 0, true, nullptr, vec3(0), MakeTerrain},
-	{"Sprite", Icon::Picture, "2D", "A flat picture", "image", 0, true, [] { return Only("SpriteRenderer"); }},
-	{"Tile Map", Icon::Tiles, "2D", "A plane of cells that are filled with tiles", "grid level", 0, true,
+	{"Sprite", Icon::Picture, "2D", "A flat image", "image", 0, true, [] { return Only("SpriteRenderer"); }},
+	{"Tile Map", Icon::Tiles, "2D", "A grid whose cells are filled with tiles", "grid level", 0, true,
 		[] { return Only("TileMap"); }},
-	{"Sound", Icon::Sound, "Sounds", "Comes from its place, and gets weaker with its distance", "audio noise source", 1,
+	{"Sound", Icon::Sound, "Sounds", "Comes from its position and gets quieter with distance", "audio noise source", 1,
 		true, [] { return Only("SoundSource"); }},
-	{"Music", Icon::Sound, "Sounds", "The same everywhere, and again and again", "audio track background", 0, false,
+	{"Music", Icon::Sound, "Sounds", "Equally loud everywhere, and looped", "audio track background", 0, false,
 		[] { return Json::MakeObject({{"SoundSource", MusicOf({})}}); }},
-	{"Listener", Icon::Sound, "Sounds", "The game is heard from here, and not from its camera", "audio ears", 1.6f,
+	{"Listener", Icon::Sound, "Sounds", "The game is heard from here instead of from its camera", "audio ears", 1.6f,
 		true, [] { return Only("SoundListener"); }},
-	{"Particles", Icon::Effect, "Other", "Fire, smoke, sparks: plays an effect made of particles",
+	{"Particles", Icon::Effect, "Other", "Plays a particle effect, such as fire, smoke or sparks",
 		"effect emitter vfx fire smoke sparks", 0.5f, true, [] { return Only("ParticleSource"); }},
-	{"Canvas", Icon::Screen, "Interface", "A menu, or what is seen while one plays: everything else lies on one",
+	{"Canvas", Icon::Screen, "Interface", "A menu or the HUD. All other interface items are on one",
 		"canvas hud ui menu", 0, false, nullptr},
-	{"Panel", Icon::Panel, "Interface", "An area with round corners on the screen", "ui box window", 0, false, nullptr},
-	{"Picture", Icon::Picture, "Interface", "Shows a texture on the screen", "ui image icon", 0, false, nullptr},
-	{"Text", Icon::Letters, "Interface", "Words on the screen", "ui label font title", 0, false, nullptr},
-	{"Button", Icon::PushButton, "Interface", "Can be clicked, and chosen with the keys or a gamepad", "ui menu press",
-		0, false, nullptr},
-	{"Bar", Icon::Bar, "Interface", "For health or loading. Scripts set how much of it is filled", "ui progress health",
-		0, false, nullptr},
-	{"Row", Icon::Row, "Interface", "Puts what is in it side by side", "ui stack layout", 0, false, nullptr},
-	{"Column", Icon::Column, "Interface", "Puts what is in it one below the other", "ui stack layout list", 0, false,
+	{"Panel", Icon::Panel, "Interface", "An area with rounded corners on the screen", "ui box window", 0, false,
 		nullptr},
-	{"Empty", Icon::Axes, "Other", "Only a place: to hold others, or for a script to find", "group folder parent", 0,
-		true, [] { return Json::MakeObject(); }},
+	{"Image", Icon::Picture, "Interface", "Shows a texture on the screen", "ui image icon", 0, false, nullptr},
+	{"Text", Icon::Letters, "Interface", "Text on the screen", "ui label font title", 0, false, nullptr},
+	{"Button", Icon::PushButton, "Interface", "Can be clicked, or selected with the keyboard or a gamepad",
+		"ui menu press", 0, false, nullptr},
+	{"Bar", Icon::Bar, "Interface", "For health or loading progress. Scripts set how full it is", "ui progress health",
+		0, false, nullptr},
+	{"Row", Icon::Row, "Interface", "Arranges its items side by side", "ui stack layout", 0, false, nullptr},
+	{"Column", Icon::Column, "Interface", "Arranges its items one below the other", "ui stack layout list", 0, false,
+		nullptr},
+	{"Empty", Icon::Axes, "Other", "Only a position: to group other items, or as a marker for scripts",
+		"group folder parent", 0, true, [] { return Json::MakeObject(); }},
 };
 
 struct Group
@@ -327,11 +328,11 @@ void DrawCreateMenu(Workspace& workspace)
 					found[static_cast<size_t>(i)]->Note, width))
 				chosen = found[static_cast<size_t>(i)];
 		if (count == 0)
-			ImGui::TextDisabled("Nothing is called that");
+			ImGui::TextDisabled("No matches");
 	}
 	else
 	{
-		MenuHeading("Put into the Scene");
+		MenuHeading("Add to Scene");
 		for (const Group& group : s_Groups)
 		{
 			if (!BeginMenu(group.Name, group.Look))
@@ -347,7 +348,7 @@ void DrawCreateMenu(Workspace& workspace)
 			EndMenu();
 		}
 		if (!s_Menu.Recent.empty())
-			MenuHeading("Used Last");
+			MenuHeading("Recently Used");
 		for (const Creation* creation : s_Menu.Recent)
 			if (ChoiceRow(
 					std::format("{}##last", creation->Name).c_str(), creation->Look, false, creation->Note, width))
@@ -390,7 +391,7 @@ void PlacePrefab(Workspace& workspace, AssetId prefab, EntityId parent, const Tr
 		return;
 	SelectMade(workspace, *made);
 	if (const size_t problems = made->Find("Problems")->AsArray().size())
-		workspace.Say(std::format("{} in the prefab could not be read. The Output Log says more",
+		workspace.Say(std::format("{} in the prefab could not be read. See the Output Log for details",
 						  problems == 1 ? "Something" : std::format("{} items", problems)),
 			LogLevel::Warning);
 }
@@ -407,7 +408,7 @@ void GiveScript(Workspace& workspace, const std::vector<EntityId>& entities, Ass
 	}
 	if (to.empty())
 	{
-		workspace.Say("That script is there already");
+		workspace.Say("That script is already attached");
 		return;
 	}
 	workspace.NoteUse(script);
@@ -467,7 +468,7 @@ void PlaceAsset(Workspace& workspace, AssetId asset, const ScenePlace& place, En
 	{
 		if (thing == Entity::None)
 		{
-			workspace.Say(std::format("\"{}\" goes onto something that it is to move", entry.Name), LogLevel::Warning);
+			workspace.Say(std::format("Drop \"{}\" on an item to attach it", entry.Name), LogLevel::Warning);
 			return;
 		}
 		const EntityId id = world.IdOf(thing);
@@ -495,7 +496,7 @@ void PlaceAsset(Workspace& workspace, AssetId asset, const ScenePlace& place, En
 	{
 		if (thing == Entity::None || !world.Has<MeshRenderer>(thing))
 		{
-			workspace.Say(std::format("\"{}\" goes onto something that has a mesh", entry.Name), LogLevel::Warning);
+			workspace.Say(std::format("Drop \"{}\" on an item that has a mesh", entry.Name), LogLevel::Warning);
 			return;
 		}
 		// Onto all of its parts: which one is meant cannot be told from a place.

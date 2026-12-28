@@ -20,10 +20,10 @@ enum class Curve : uint8_t
 	Straight,
 };
 constexpr RowChoice s_Curves[] = {
-	{"Handles", "A drag while clicking pulls the handles, as with a pen; a click alone makes a corner"},
-	{"Smooth", "It runs roundly through all its points"}, {"Straight", "From point to point"}};
-constexpr RowChoice s_Grounds[] = {{"Surface", "Each point lies on what is under the pointer"},
-	{"Plane", "All of it lies on one plane, that of the first point"}};
+	{"Handles", "Drag while clicking to pull out handles, as with a pen tool. A click alone makes a corner"},
+	{"Smooth", "A smooth curve through all points"}, {"Straight", "Straight lines between the points"}};
+constexpr RowChoice s_Grounds[] = {{"Surface", "Each point is on the surface under the pointer"},
+	{"Plane", "All points are on one plane, that of the first point"}};
 
 struct SplineOptions // Stay from one to the next.
 {
@@ -79,14 +79,13 @@ public:
 			if (!options.IsOnPlane)
 			{
 				rows.Switch("Follow Surface", options.Follows,
-					{.Note = "Between its points too it lies on the surface: it gets more of them where it has to",
+					{.Note = "The line follows the surface between its points too. This adds points where needed",
 						.Standard = 1});
 				rows.Number("Above Surface", options.Above,
 					{.Low = -100,
 						.High = 100,
 						.Unit = "m",
-						.Note = "How far from the surface it runs. A little, so that what is made of it does not "
-								"flicker in the ground",
+						.Note = "The line's distance from the surface. A small distance prevents flickering",
 						.Standard = 0.02});
 			}
 			rows.Switch("Closed", m_Now.IsClosed, {.IsEnabled = points.size() > 2});
@@ -95,7 +94,7 @@ public:
 			return;
 		SplineKnot& knot = points[static_cast<size_t>(m_Picked)].Knot;
 		if (m_Now.Options.Kind != Curve::Straight &&
-			rows.Switch("Corner", knot.Corner, {.Note = "The line has a kink here"}))
+			rows.Switch("Corner", knot.Corner, {.Note = "A sharp corner at this point"}))
 		{
 			if (knot.Corner)
 				knot.In = knot.Out = dvec3(0.0);
@@ -149,17 +148,16 @@ public:
 	{
 		const bool hasHandles = m_Now.Options.Kind == Curve::Handles;
 		if (m_Now.HasEnded)
-			return hasHandles ? "Drag a point or a handle (Shift: only this one). Click a point: its settings. Del: "
-								"remove it. Enter: accept, Esc: throw it away"
-							  : "Drag a point to move it. Click it: its settings. Del: remove it. Enter: accept, Esc: "
-								"throw it away";
+			return hasHandles ? "Drag a point or a handle (Shift: only this handle). Click a point: show its settings. "
+								"Del: remove it. Enter: accept. Esc: discard"
+							  : "Drag a point to move it. Click it: show its settings. Del: remove it. Enter: accept. "
+								"Esc: discard";
 		if (m_Now.Points.empty())
-			return "Click: where the line begins. Ctrl: without the grid. Esc: end";
-		return hasHandles
-				   ? "Click: a corner. Click and drag: a round point. Double click or Enter: end it. On the first "
-					 "point: close it. Backspace: one back. Esc: give it up"
-				   : "Click: the next point. Double click or Enter: end it. On the first point: close it. "
-					 "Backspace: one back. Ctrl: without the grid. Esc: give it up";
+			return "Click: set the first point. Ctrl: ignore the grid. Esc: exit";
+		return hasHandles ? "Click: add a corner. Click and drag: add a curved point. Double-click or Enter: finish. "
+							"Click the first point: close the line. Backspace: remove the last point. Esc: cancel"
+						  : "Click: add a point. Double-click or Enter: finish. Click the first point: close the line. "
+							"Backspace: remove the last point. Ctrl: ignore the grid. Esc: cancel";
 	}
 	void DrawOver(ModelWork& work, ImDrawList* list) override
 	{

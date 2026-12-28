@@ -10,7 +10,7 @@
 		"WrapU": "Clamp",
 		"WrapV": "Clamp",
 		"Sheet": {
-			"PixelsPerMetre": 16,
+			"PixelsPerMeter": 16,
 			"CellSize": [16, 16],
 			"Margin": [0, 0],
 			"Spacing": [0, 0],

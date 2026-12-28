@@ -16,11 +16,10 @@ namespace Engine::Editor
 namespace
 {
 
-constexpr const char* s_ScriptNote = "Its path from the project's folder, as in Scripts/Player.lua, or its id";
+constexpr const char* s_ScriptNote = "Its path relative to the project's folder, such as Scripts/Player.lua, or its id";
 constexpr const char* s_ValuesNote =
-	"An object with the names from the script's table Values: {\"Speed\": 4, \"Shot\": \"Sounds/Shot.wav\"}. An asset "
-	"is named by its path or id, an entity by its id. Null: what the script says itself. Script.Read tells what is "
-	"valid";
+	"An object with the names from the script's Values table: {\"Speed\": 4, \"Shot\": \"Sounds/Shot.wav\"}. An asset "
+	"is given by its path or id, an entity by its id. Null: the script's default. Script.Read returns the valid values";
 
 struct CreateArguments
 {
@@ -30,9 +29,9 @@ struct CreateArguments
 void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
-	type.Field(
-		"Path", &CreateArguments::Path, {.Note = "From the project's folder: Scripts/Player.lua", .IsRequired = true});
-	type.Field("Text", &CreateArguments::Text, {.Note = "Empty: a small example to begin with"});
+	type.Field("Path", &CreateArguments::Path,
+		{.Note = "Relative to the project's folder: Scripts/Player.lua", .IsRequired = true});
+	type.Field("Text", &CreateArguments::Text, {.Note = "Empty: a small example"});
 }
 
 struct ScriptArguments
@@ -54,7 +53,7 @@ void Describe(StructBuilder<WriteArguments>& type)
 {
 	type.Name("WriteArguments");
 	type.Field("Script", &WriteArguments::Script, {.Note = s_ScriptNote, .IsRequired = true});
-	type.Field("Text", &WriteArguments::Text, {.Note = "All of it", .IsRequired = true});
+	type.Field("Text", &WriteArguments::Text, {.Note = "The whole text", .IsRequired = true});
 }
 
 struct ReplaceArguments
@@ -68,9 +67,9 @@ void Describe(StructBuilder<ReplaceArguments>& type)
 	type.Name("ReplaceArguments");
 	type.Field("Script", &ReplaceArguments::Script, {.Note = s_ScriptNote, .IsRequired = true});
 	type.Field("Old", &ReplaceArguments::Old,
-		{.Note = "A part of the text exactly as it is there, with its spaces and line ends. It has to be there once",
+		{.Note = "The exact text to replace, with its spaces and line ends. It has to occur exactly once",
 			.IsRequired = true});
-	type.Field("New", &ReplaceArguments::New, {.Note = "What stands there after that", .IsRequired = true});
+	type.Field("New", &ReplaceArguments::New, {.Note = "The new text", .IsRequired = true});
 }
 
 struct CheckArguments
@@ -82,8 +81,9 @@ void Describe(StructBuilder<CheckArguments>& type)
 {
 	type.Name("CheckArguments");
 	type.Field("Script", &CheckArguments::Script,
-		{.Note = "Its path from the project's folder. Empty: all scripts, and those of the open scene's entities"});
-	type.Field("Text", &CheckArguments::Text, {.Note = "Is checked in place of what is in the file"});
+		{.Note = "Its path relative to the project's folder. Empty: all scripts, and the script settings of the open "
+				 "scene's entities"});
+	type.Field("Text", &CheckArguments::Text, {.Note = "Checks this text instead of the contents of the file"});
 }
 
 struct AttachArguments
@@ -152,7 +152,7 @@ void Describe(StructBuilder<ReorderArguments>& type)
 	type.Field("Entities", &ReorderArguments::Entities, {.IsRequired = true});
 	type.Field("Script", &ReorderArguments::Script, {.Note = s_ScriptNote, .IsRequired = true});
 	type.Field("By", &ReorderArguments::By,
-		{.Note = "How many places later it is called; -1: one earlier. Not further than to the first or the last",
+		{.Note = "How many places later it is called; -1: one earlier. It stops at the first and the last place",
 			.IsRequired = true});
 }
 
@@ -165,9 +165,9 @@ void Describe(StructBuilder<RunArguments>& type)
 {
 	type.Name("RunArguments");
 	type.Field("Text", &RunArguments::Text,
-		{.Note = "Lua: World.Find('Player').Position, or several lines with a return", .IsRequired = true});
+		{.Note = "Lua code: World.Find('Player').Position, or several lines with a return", .IsRequired = true});
 	type.Field("Entity", &RunArguments::Entity,
-		{.Note = "Is called entity in the text, and its first script self. Null: both are nil"});
+		{.Note = "Available as entity in the code, and its first script as self. Null: both are nil"});
 }
 
 struct ApiArguments
@@ -178,7 +178,7 @@ void Describe(StructBuilder<ApiArguments>& type)
 {
 	type.Name("ApiArguments");
 	type.Field("Find", &ApiArguments::Find,
-		{.Note = "What it has to do with: Physics, CastRay, entity:, touch. Empty: an overview with names only"});
+		{.Note = "A search text: Physics, CastRay, entity:, touch. Empty: an overview with names only"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -266,13 +266,13 @@ Result<void> ReplaceOnce(std::string& text, const ReplaceArguments& arguments)
 {
 	const size_t at = arguments.Old.empty() ? std::string::npos : text.find(arguments.Old);
 	if (at == std::string::npos)
-		return Error{std::format("Old is not in {}. It has to be as it is there, with its tabs and line ends: "
-								 "Script.Read gives the text",
+		return Error{std::format(
+			"Old was not found in {}. It has to match exactly, with tabs and line ends: Script.Read returns the text",
 			arguments.Script)};
 	if (text.find(arguments.Old, at + 1) != std::string::npos)
-		return Error{std::format("Old is more than once in {}. With more of what stands around it it is clear which "
-								 "one is meant",
-			arguments.Script)};
+		return Error{
+			std::format("Old occurs more than once in {}. Include more of the surrounding text to make it unique",
+				arguments.Script)};
 	text.replace(at, arguments.Old.size(), arguments.New);
 	return {};
 }
@@ -384,7 +384,7 @@ Result<Json> ReadProblems(const Session& session)
 {
 	const Simulation* game = session.Game();
 	if (!game)
-		return Error{"no game is being played. Play.Start begins one; Script.Check looks at scripts without one"};
+		return Error{"no game is running. Play.Start starts one; Script.Check checks scripts without a game"};
 	Json problems = Json::MakeArray();
 	for (const ScriptProblem& problem : game->Scripts().Problems())
 	{
@@ -410,9 +410,8 @@ Result<Json> RunLine(Session& session, const RunArguments& arguments)
 {
 	Simulation* game = session.Game();
 	if (!game)
-		return Error{
-			"no game is being played, and scripts run nowhere else. Play.Start begins one, with Paused true if "
-			"it shall wait"};
+		return Error{"no game is running, and scripts only run in a game. Play.Start starts one, with Paused true to "
+					 "keep it paused"};
 	ScriptWorld::Answer answer = game->Scripts().Evaluate(arguments.Text, arguments.Entity);
 	if (!answer.Problem.empty())
 		return answer.Problem.front().What;
@@ -425,21 +424,20 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddAction<CreateArguments>(
 		{"Script.Create", "New script",
-			"Makes a script: a .lua file that says what entities do. It has to return a table; the engine calls its "
-			"functions Create, FixedUpdate, Update, OnTouch and others with self as the table of one entity's script "
-			"(self.Entity is the entity). Text is checked, and Problem says what is wrong with it; the file is written "
-			"either way. Script.Attach puts it on an entity. Script.Api tells what scripts can call."},
+			"Creates a script: a .lua file that defines what entities do. It has to return a table; the engine calls "
+			"its functions Create, FixedUpdate, Update, OnTouch and others with self as the table of one entity's "
+			"script (self.Entity is the entity). Text is checked, and Problem contains the error, if any; the file is "
+			"written either way. Script.Attach adds it to an entity. Script.Api lists what scripts can call."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });
 	commands.AddQuery<ScriptArguments>(
-		{"Script.Read", "Read a script",
-			"The Text of a script, the Values it wants to be given for each entity with what is valid, which of its "
-			"functions the engine calls, Hints about what is probably a mistake, and the Problem if it cannot be "
-			"used."},
+		{"Script.Read", "Read script",
+			"Returns the Text of a script, its Values with what is valid for each, the functions that the engine "
+			"calls, Hints about probable errors, and the Problem if it cannot be used."},
 		[&](const ScriptArguments& arguments) { return Read(session, arguments); });
 	commands.AddEdit<WriteArguments>(
-		{"Script.Write", "Write a script",
-			"Replaces the whole text of a script and says what is wrong with it. It may be done while the game is "
-			"played: the game takes the change over in its next step, and each script keeps what is in its self.",
+		{"Script.Write", "Write script",
+			"Replaces the whole text of a script and returns its errors. This also works while the game is running: "
+			"the change takes effect in the next step, and each script keeps the data in its self.",
 			true},
 		[&](EditContext& edit, const WriteArguments& arguments)
 		{
@@ -450,11 +448,10 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 					return {};
 				});
 		});
-	commands.AddEdit<ReplaceArguments>(
-		{"Script.Replace", "Change a script",
-			"Replaces one place in the text of a script and says what is wrong with it. As Script.Write it may be done "
-			"while the game is played.",
-			true},
+	commands.AddEdit<ReplaceArguments>({"Script.Replace", "Edit script",
+										   "Replaces one place in the text of a script and returns its errors. Like "
+										   "Script.Write, this also works while the game is running.",
+										   true},
 		[&](EditContext& edit, const ReplaceArguments& arguments)
 		{
 			return ChangeText(
@@ -462,13 +459,12 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 		});
 	commands.AddQuery<CheckArguments>(
 		{"Script.Check", "Check scripts",
-			"Looks for mistakes without playing: whether scripts can be read and run, whether their Values are right, "
-			"and whether what is set for them at the open scene's entities still fits. Lists only what is wrong. What "
-			"a "
-			"function does wrong shows only when it is called: Play.Step, then Script.Problems."},
+			"Finds errors without running the game: whether scripts can be loaded, whether their Values are valid, and "
+			"whether the values set for entities in the open scene still match. Only lists the errors. Errors inside a "
+			"function only show when it is called: Play.Step, then Script.Problems."},
 		[&](const CheckArguments& arguments) { return Check(session, arguments); });
 	commands.AddEdit<AttachArguments>(
-		{"Script.Attach", "Give entities a script",
+		{"Script.Attach", "Attach script",
 			"Adds a script to the Scripts of each entity, which are called in this order, and sets its Values."},
 		[&](EditContext& edit, const AttachArguments& arguments)
 		{
@@ -477,7 +473,7 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 					AssetId script) -> Result<Json>
 				{
 					if (at != uses.end())
-						return Error{std::format("{} has the script {} already. Script.SetValues sets its Values",
+						return Error{std::format("{} already has the script {}. Script.SetValues sets its Values",
 							edit.Scene().NameOf(entity), session.Assets().Find(script)->Path)};
 					ScriptUse use{.Script = script};
 					if (const Result<void> good = SetValues(session.Scripts(), use, arguments.Values); !good)
@@ -487,9 +483,9 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 				});
 		});
 	commands.AddEdit<SetValuesArguments>(
-		{"Script.SetValues", "Set values of a script",
-			"Sets what a script is given at each of these entities when the game begins, and returns all of it. Those "
-			"that are not named stay as they are."},
+		{"Script.SetValues", "Set script values",
+			"Sets the values that a script gets on each of these entities when the game starts, and returns all of "
+			"them. Values that are not named stay as they are."},
 		[&](EditContext& edit, const SetValuesArguments& arguments)
 		{
 			return ChangeUses(session, edit, arguments.Entities, arguments.Script,
@@ -504,7 +500,7 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 				});
 		});
 	commands.AddEdit<DetachArguments>(
-		{"Script.Detach", "Take a script away", "Removes a script and its Values from each of these entities."},
+		{"Script.Detach", "Remove script", "Removes a script and its Values from each of these entities."},
 		[&](EditContext& edit, const DetachArguments& arguments)
 		{
 			return ChangeUses(session, edit, arguments.Entities, arguments.Script,
@@ -518,8 +514,8 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 				});
 		});
 	commands.AddEdit<SwitchArguments>(
-		{"Script.Switch", "Switch a script on or off",
-			"One that is off is not called at all when the game begins at these entities. What is set for it stays."},
+		{"Script.Switch", "Turn script on or off",
+			"A script that is turned off is not called for these entities when the game starts. Its values are kept."},
 		[&](EditContext& edit, const SwitchArguments& arguments)
 		{
 			return ChangeUses(session, edit, arguments.Entities, arguments.Script,
@@ -532,9 +528,9 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 					return Json::MakeObject();
 				});
 		});
-	commands.AddEdit<ReorderArguments>(
-		{"Script.Reorder", "Change the order of scripts",
-			"The scripts of an entity are called one after the other. This moves one of them, and says its new Index."},
+	commands.AddEdit<ReorderArguments>({"Script.Reorder", "Reorder scripts",
+										   "The scripts of an entity are called one after the other. This moves one of "
+										   "them, and returns its new Index."},
 		[&](EditContext& edit, const ReorderArguments& arguments)
 		{
 			return ChangeUses(session, edit, arguments.Entities, arguments.Script,
@@ -551,37 +547,33 @@ void AddScriptCommands(CommandRegistry& commands, Session& session)
 					return Json::MakeObject({{"Index", static_cast<int64_t>(to)}});
 				});
 		});
-	commands.AddQuery<NoArguments>({"Script.Problems", "Mistakes of scripts",
-									   "What scripts of the game that is played did wrong: the message with file and "
-									   "line, the Trace of how it came "
-									   "there, the first Entity it happened at, in which Function and Step, and how "
-									   "many Times. A script that made "
-									   "a mistake is not called any more until its file is changed; all others go on."},
+	commands.AddQuery<NoArguments>(
+		{"Script.Problems", "Script errors",
+			"Returns the errors of scripts in the running game: the message with file and line, the call stack as "
+			"Trace, the first Entity it happened to, the Function and the Step, and how many Times it happened. A "
+			"script with an error is no longer called until its file is changed; all others continue."},
 		[&](const NoArguments&) { return ReadProblems(session); });
 	commands.AddAction<RunArguments>(
-		{"Script.Run", "Run a line of Lua",
-			"Runs Lua in the game that is played, between two steps, and returns its Value: to look at anything "
-			"scripts "
-			"can see, or to try something. What it changes is changed in the game, never in the scene."},
+		{"Script.Run", "Run Lua code",
+			"Runs Lua code in the running game, between two steps, and returns its Value: to read anything that "
+			"scripts can access, or to try something out. It changes the game, never the scene."},
 		[&](const RunArguments& arguments) { return RunLine(session, arguments); });
 	commands.AddQuery<ApiArguments>(
-		{"Script.Api", "What scripts can do",
-			"What scripts can call, and what it takes and gives. A component's fields are there under the names that "
+		{"Script.Api", "Script API",
+			"Returns what scripts can call, with parameters and results. The fields of a component have the names that "
 			"Component.Types lists: self.Entity.Transform.Position."},
 		[&](const ApiArguments& arguments) -> Result<Json>
 		{
 			Json out = DescribeApi(arguments.Find, session.ScriptFunctions());
 			if (const Json* found = out.Find("Found"); found && found->AsArray().empty())
-				return Error{
-					std::format("nothing that scripts can call has to do with '{}'. Without Find all names are "
-								"listed",
-						arguments.Find)};
+				return Error{std::format(
+					"nothing in the script API matches '{}'. Without Find, all names are listed", arguments.Find)};
 			return out;
 		});
-	commands.AddAction<NoArguments>({"Script.WriteHints", "Write hints for text editors",
-										"Writes what scripts can call into the project's folder .lua-api, so that text "
-										"editors with the Lua language "
-										"server complete names and show notes. Script.Create does that as well."},
+	commands.AddAction<NoArguments>(
+		{"Script.WriteHints", "Write code completion files",
+			"Writes the script API to the project's folder .lua-api, so that text editors with the Lua language server "
+			"can complete names and show notes. Script.Create does this as well."},
 		[&](const NoArguments&) -> Result<Json>
 		{
 			if (!session.Project())

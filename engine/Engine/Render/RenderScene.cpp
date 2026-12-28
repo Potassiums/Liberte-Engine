@@ -40,7 +40,7 @@ mat4 PlaceBelow(const mat4& parent, const Transform* transform, uint32_t depth)
 using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>, World::Lookup<MeshRenderer>,
 	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
 	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<GlobalIllumination>,
-	World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostEffects>>;
+	World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
 
 template <class... Lookups>
 std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
@@ -272,10 +272,10 @@ RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player
 RenderCamera AlignToPixels(const RenderCamera& camera, uvec2 size)
 {
 	RenderCamera out = camera;
-	if (camera.Lens.Kind != Projection::Orthographic || camera.Lens.PixelsPerMetre <= 0 || size.x == 0 || size.y == 0)
+	if (camera.Lens.Kind != Projection::Orthographic || camera.Lens.PixelsPerMeter <= 0 || size.x == 0 || size.y == 0)
 		return out;
-	const float whole = static_cast<float>(size.y) / (camera.Lens.Height * camera.Lens.PixelsPerMetre);
-	const float step = 1 / (std::max(std::round(whole), 1.0f) * camera.Lens.PixelsPerMetre); // Metres to a pixel.
+	const float whole = static_cast<float>(size.y) / (camera.Lens.Height * camera.Lens.PixelsPerMeter);
+	const float step = 1 / (std::max(std::round(whole), 1.0f) * camera.Lens.PixelsPerMeter); // Metres to a pixel.
 	out.Lens.Height = static_cast<float>(size.y) * step;
 	// An odd number of pixels has the middle of one in its middle, an even one the edge between two.
 	const auto align = [&](vec3 axis, uint32_t pixels)

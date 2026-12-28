@@ -152,7 +152,7 @@ public:
 	Result<std::shared_ptr<const void>> Read(const AssetPart* part) override
 	{
 		if (!part)
-			return Error{"the engine's own assets are no asset themselves"};
+			return Error{"built-in assets cannot be read from a file"};
 		if (part->Kind == "Material")
 		{
 			auto material = std::make_shared<Material>();

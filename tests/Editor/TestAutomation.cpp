@@ -106,14 +106,14 @@ TEST_CASE("HTTP that is not understood is refused, not guessed at")
 		const Result<std::optional<HttpMessage>> message = TakeHttpMessage(received);
 		return message ? "" : message.GetError().Message;
 	};
-	CHECK_EQ(
-		failureOf("GET / HTTP/1.1\r\nHost\r\n\r\n"), "'Host' is no header: it has to be a name, a colon and a value");
+	CHECK_EQ(failureOf("GET / HTTP/1.1\r\nHost\r\n\r\n"),
+		"'Host' is not a header: it has to be a name, a colon and a value");
 	CHECK(
 		failureOf("GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n").find("Content-Length") != std::string::npos);
 	for (const char* length : {"-1", "5x", "", "99999999999999999999999", "999999999999"})
 		CHECK(failureOf(std::format("GET / HTTP/1.1\r\nContent-Length: {}\r\n\r\n", length))
 				.starts_with("Content-Length"));
-	CHECK_EQ(failureOf(std::string(20000, 'a')), "the head of a message is longer than 16384 bytes");
+	CHECK_EQ(failureOf(std::string(20000, 'a')), "the header of a message is longer than 16384 bytes");
 }
 
 TEST_CASE_FIXTURE(ServerFixture, "The editor answers on a connection that stays open")
@@ -390,20 +390,20 @@ TEST_CASE_FIXTURE(
 
 	const std::string frame = make("Frame", R"({"Transform":{"Position":[-0.6,1,0]},"Collider":{"Size":[0.2,2,0.2]}})");
 	const std::string door = make("Door", R"({"Transform":{"Position":[0,1.02,0]},"Collider":{"Size":[1,2,0.05]},
-		"Body":{"Mass":20},"Joint":{"Kind":"Hinge","Other":$1,"Position":[-0.5,0,0],"HasLimits":true,"Least":-90,
-		"Most":90}})",
+		"RigidBody":{"Mass":20},"Joint":{"Kind":"Hinge","ConnectedBody":$1,"Position":[-0.5,0,0],"HasLimits":true,"Min":-90,
+		"Max":90}})",
 		{frame});
 	make("Ball", R"({"Transform":{"Position":[0.3,1,3]},"Collider":{"Shape":"Sphere","Radius":0.2},
-		"Body":{"Mass":10,"Velocity":[0,0,-12],"GravityScale":0}})");
+		"RigidBody":{"Mass":10,"Velocity":[0,0,-12],"GravityScale":0}})");
 
 	std::string link;
 	std::vector<std::string> links;
 	for (int i = 0; i < 5; i++)
 		links.push_back(link = make("Link",
 							std::format(R"({{"Transform":{{"Position":[10,{},0]}},
-			"Collider":{{"Shape":"Capsule","Radius":0.05,"Height":0.3}},"Body":{{"AngularDamping":0.5}},
+			"Collider":{{"Shape":"Capsule","Radius":0.05,"Height":0.3}},"RigidBody":{{"AngularDamping":0.5}},
 			"Joint":{{"Kind":"Ball","Position":[0,0.15,0]{}}}}})",
-								5 - 0.3 * i, i ? R"(,"Other":$1)" : ""),
+								5 - 0.3 * i, i ? R"(,"ConnectedBody":$1)" : ""),
 							{link}));
 
 	const std::string shore = make("Shore", R"({"Transform":{"Position":[19,3,0]},"Collider":{"Size":[1,0.2,2]}})");
@@ -413,27 +413,27 @@ TEST_CASE_FIXTURE(
 	for (int i = 0; i < 4; i++) // They hang through: two go down, two go up.
 		planks.push_back(make("Plank",
 			std::format(R"({{"Transform":{{"Position":[{},{},0],"Rotation":[0,0,{}]}},
-			"Collider":{{"Size":[0.94,0.1,2]}},"Body":{{"Mass":5,"AngularDamping":1}},
-			"Joint":{{"Other":$1,"Position":[-0.5,0,0],"Axis":[0,0,1],"BreakForce":3000}}}})",
+			"Collider":{{"Size":[0.94,0.1,2]}},"RigidBody":{{"Mass":5,"AngularDamping":1}},
+			"Joint":{{"ConnectedBody":$1,"Position":[-0.5,0,0],"Axis":[0,0,1],"BreakForce":3000}}}})",
 				19.97 + 0.9397 * i, i % 3 ? 2.487 : 2.829, i < 2 ? -20 : 20),
 			{i ? planks.back() : shore}));
 	// It is held at its other end too, by an entity below it.
-	make("End", R"({"Transform":{"Position":[0.5,0,0]},"Joint":{"Other":$1,"Axis":[0,0,1],"BreakForce":3000}})", {far},
-		planks.back());
+	make("End", R"({"Transform":{"Position":[0.5,0,0]},"Joint":{"ConnectedBody":$1,"Axis":[0,0,1],"BreakForce":3000}})",
+		{far}, planks.back());
 	const std::string anvil = make("Anvil", R"({"Transform":{"Position":[21.38,6,0]},"Collider":{"Size":[0.8,0.8,0.8]},
-		"Body":{"Mass":900}})");
+		"RigidBody":{"Mass":900}})");
 
 	const std::string lift = make("Lift", R"({"Transform":{"Position":[30,0.1,0]},"Collider":{"Size":[2,0.2,2]},
-		"Body":{"Mass":100},"Joint":{"Kind":"Slider","HasLimits":true,"Most":4,"Motor":"Target","Target":3,"Speed":2,
+		"RigidBody":{"Mass":100},"Joint":{"Kind":"Slider","HasLimits":true,"Max":4,"Motor":"Target","Target":3,"Speed":2,
 		"Strength":3000}})");
 
 	const std::string car = make("Car", R"({"Transform":{"Position":[50,0.8,0]},"Collider":{"Size":[1.4,0.5,3.4]},
-		"Body":{"Mass":600}})");
+		"RigidBody":{"Mass":600}})");
 	for (const auto& [x, z] : {std::pair(-0.95, -1.2), {0.95, -1.2}, {-0.95, 1.2}, {0.95, 1.2}})
 		make("Wheel",
 			std::format(R"({{"Transform":{{"Position":[{},0.4,{}]}},
-			"Collider":{{"Shape":"Sphere","Radius":0.4,"Friction":1.5}},"Body":{{"Mass":20}},
-			"Joint":{{"Other":$1,"Axis":[1,0,0],"Motor":"Speed","Speed":-400,"Strength":200}}}})",
+			"Collider":{{"Shape":"Sphere","Radius":0.4,"Friction":1.5}},"RigidBody":{{"Mass":20}},
+			"Joint":{{"ConnectedBody":$1,"Axis":[1,0,0],"Motor":"Speed","Speed":-400,"Strength":200}}}})",
 				50 + x, z),
 			{car});
 
@@ -499,17 +499,17 @@ TEST_CASE("The program's options")
 	CHECK_FALSE(ReadOptions({"--project", "A"})->IsHidden);
 	CHECK(ReadOptions({"--project", "A", "--hidden"})->IsHidden);
 	CHECK_FALSE(failureOf({"--mcp", "--hidden"}).empty());
-	CHECK_EQ(failureOf({"--headles"}), "unknown option '--headles'. --help lists those there are");
-	CHECK_EQ(failureOf({"--port"}), "--port needs a value after it");
+	CHECK_EQ(failureOf({"--headles"}), "unknown option '--headles'. --help lists the valid ones");
+	CHECK_EQ(failureOf({"--port"}), "--port needs a value");
 	CHECK_EQ(failureOf({"--port", "65536"}), "--port has to be a number from 0 to 65535, not '65536'");
-	CHECK_EQ(failureOf({"--attach"}), "--attach goes with --mcp only");
+	CHECK_EQ(failureOf({"--attach"}), "--attach can only be used with --mcp");
 	CHECK_FALSE(failureOf({"--attach", "--mcp", "--port", "80"}).empty());
 	CHECK_FALSE(ReadOptions({"--mcp"})->PlaysSound);
 	CHECK(ReadOptions({"--mcp", "--sound"})->PlaysSound);
 	CHECK_FALSE(failureOf({"--attach", "--mcp", "--sound"}).empty()); // The other one has decided that already.
 	CHECK(ReadOptions({"--compile-shaders", "A B"})->Mode == ProgramMode::CompileShaders);
 	CHECK_EQ(ReadOptions({"--compile-shaders", "A B"})->Project, "A B");
-	CHECK_EQ(failureOf({"--compile-shaders"}), "--compile-shaders needs a value after it");
+	CHECK_EQ(failureOf({"--compile-shaders"}), "--compile-shaders needs a value");
 	CHECK_FALSE(failureOf({"--compile-shaders", "A", "--mcp"}).empty());
 }
 

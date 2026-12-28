@@ -63,8 +63,8 @@ void Shell::Save(std::function<void()> then)
 	if (std::error_code code; !picture.empty() && !std::filesystem::exists(picture, code))
 		KeepPicture(shared.Edited);
 	const Modeller& tools = shared.ModelTools();
-	shared.Say(tools.IsReady() ? std::format("Saved, but without the {}: it is not accepted yet", tools.Text().Name)
-							   : "Saved");
+	shared.Say(
+		tools.IsReady() ? std::format("Saved without the {}, which is not accepted yet", tools.Text().Name) : "Saved");
 	if (then)
 		then();
 }
@@ -73,15 +73,15 @@ void Shell::DrawUnsavedQuestion()
 {
 	if (std::exchange(m_AsksAboutSaving, false))
 		ImGui::OpenPopup("unsaved");
-	if (!BeginQuestion("unsaved", "Save the changes?"))
+	if (!BeginQuestion("unsaved", "Save Changes?"))
 		return;
 	const Session& session = m_Workspace.Edited;
 	if (session.IsModified())
-		ImGui::TextUnformatted(std::format(
-			"The {} {} has changes that are not saved.", session.OpenPrefab() ? "prefab" : "scene", NameOfScene())
+		ImGui::TextUnformatted(
+			std::format("The {} {} has unsaved changes.", session.OpenPrefab() ? "prefab" : "scene", NameOfScene())
 				.c_str());
 	if (session.IsProjectModified())
-		ImGui::TextUnformatted("The project's settings have changes that are not saved.");
+		ImGui::TextUnformatted("The project's settings have unsaved changes.");
 	ProblemLine(m_Problem);
 	const Modeller& tools = m_Workspace.ModelTools();
 	if (tools.IsReady())
@@ -126,7 +126,7 @@ void Shell::DrawSaveAs()
 		return;
 	if (ImGui::IsWindowAppearing())
 		ImGui::SetKeyboardFocusHere();
-	QuestionField(session.Project() ? "In the project's folder" : "Its whole path", m_SceneName,
+	QuestionField(session.Project() ? "In the project's folder" : "The full path", m_SceneName,
 		isPrefab ? "Prefabs/Lamp.prefab" : "Scenes/Main.scene");
 	std::string path = m_SceneName;
 	if (!path.empty() && !path.ends_with(".scene") && !path.ends_with(".prefab"))
@@ -137,7 +137,7 @@ void Shell::DrawSaveAs()
 	if (isOther)
 	{
 		ImGui::PushStyleColor(ImGuiCol_Text, s_Colors.Warning);
-		ImGui::TextUnformatted("There is a file with this name already. It would be replaced.");
+		ImGui::TextUnformatted("There is already a file with this name. It will be replaced.");
 		ImGui::PopStyleColor();
 	}
 	ProblemLine(m_Problem);
@@ -197,7 +197,7 @@ void Shell::DrawOpening()
 	if (m_Opened->second++ < s_PicturesOfWait)
 	{
 		const ProjectWish& wish = m_Opened->first;
-		DrawWait(std::format("{} {}...", wish.What == ProjectWish::Kind::Create ? "Making" : "Opening",
+		DrawWait(std::format("{} {}...", wish.What == ProjectWish::Kind::Create ? "Creating" : "Opening",
 			wish.Name.empty() ? PathToUtf8(wish.Folder.filename()) : wish.Name));
 		return;
 	}
@@ -330,77 +330,77 @@ void Shell::DrawKeysWindow()
 		ImGui::Dummy({width, Pixels(20)});
 	};
 	heading("In the viewport");
-	line("Right button", "Hold it to look round");
-	line("Right button + W A S D", "Fly; E and Q up and down");
+	line("Right button", "Hold to look around");
+	line("Right button + W A S D", "Fly, with E and Q up and down");
 	line("Right button + wheel", "Fly faster or slower");
-	line("Middle button", "Hold it to shift the view");
-	line("Alt + left button", "Look at it from all round");
-	line("Wheel", "Nearer and farther, towards the pointer");
-	line("Click", "Select; Shift adds, Ctrl adds or takes away");
-	line("Drag the gizmo", "Move, turn or scale; Esc takes it back");
-	line("Ctrl while dragging", "In steps; with snapping on, without them");
-	line("Shift while dragging", "Finer");
-	line("The gizmo at the top right", "Click: look from that side. Drag: turn the view");
-	heading("In the Modelling Mode");
-	line("Click", "Puts down what the tool makes; Shift: and goes on with the next");
-	line("Enter", "Accepts it: then it is in the scene, in one step");
-	line("Esc", "Breaks off what is under way; again: throws it away");
-	line("Ctrl+Z, Ctrl+Y", "The tool's own steps, until it is accepted");
+	line("Middle button", "Hold to pan the view");
+	line("Alt + left button", "Orbit around the selection");
+	line("Wheel", "Zoom toward the mouse pointer");
+	line("Click", "Select. Shift: add, Ctrl: add or remove");
+	line("Drag the gizmo", "Move, rotate or scale. Esc: cancel");
+	line("Ctrl while dragging", "Snap, or move freely if snapping is on");
+	line("Shift while dragging", "Move more slowly");
+	line("Axes at the top right", "Look from that side, or rotate the view");
+	heading("In the Modeling Mode");
+	line("Click", "Place the shape. Shift: continue with another one");
+	line("Enter", "Accept: adds the result to the scene");
+	line("Esc", "Cancel the current step. Again: discard the result");
+	line("Ctrl+Z, Ctrl+Y", "Undo or redo the tool's own steps until you accept");
 	heading("In the Terrain Mode");
 	line("R  L  S  T  N  P  B", "Raise, Lower, Smooth, Flatten, Noise, Ramp, Paint");
-	line("1  2  3  4", "The layer to paint with");
-	line("[ and ], Ctrl + wheel", "Smaller and larger");
-	line("Shift + drag", "The opposite, or smooths");
-	line("Ctrl + click", "Takes the layer or the height that is there");
-	line("Esc", "Takes back the stroke that is under way; else: leaves the mode");
-	heading("While a game is played");
-	line("Esc", "Gives back the keys and the mouse; again: stops");
-	line("Click into the picture", "Gives them to the game again");
+	line("1  2  3  4", "Choose the layer to paint");
+	line("[ and ], Ctrl + wheel", "Make the brush smaller or larger");
+	line("Shift + drag", "Do the opposite, or smooth");
+	line("Ctrl + click", "Pick the layer or the height under the pointer");
+	line("Esc", "Cancel the current stroke, or leave the mode");
+	heading("While the game is running");
+	line("Esc", "Release the keyboard and the mouse. Again: stop");
+	line("Click in the viewport", "Give them back to the game");
 	heading("On the Interface page");
-	line("V  S  R  P  T  B", "Select, Canvas, Panel, Picture, Text, Button");
-	line("Click", "The outer one; double click: what is in it; Ctrl: what is on top");
-	line("Shift + click, drag around", "Several");
-	line("A, Alt+A", "Everything beside it, nothing");
-	line("Enter, Shift+Enter or Backspace", "What is in it, what it lies in");
-	line("Tab", "Its neighbour; Shift: the one before");
-	line("Drag", "Ctrl: without stopping in line, Shift: straight, Space: keeps its parent");
-	line("Alt + drag, Ctrl+D or Shift+D", "A copy; a click puts it down");
-	line("G", "Moves with the mouse until a click");
-	line("Handles", "Shift: in shape, Alt: both sides. Beside a corner it is turned");
-	line("Arrow keys", "By one unit; Shift: ten. In a row: to another place");
-	line("[ and ]", "Backward, forward; Shift: all the way");
-	line("Ctrl+G", "Puts them into a new Box");
-	line("Shift+A", "Adds something where the mouse is");
-	line("Del or X", "Deletes them");
-	line("Alt", "Hold it to see how far items are apart");
-	line("F, Home", "All of what is selected, all of the Canvases");
-	line("Right button", "Drag: moves the paper. Click: a menu");
+	line("V  S  R  P  T  B", "Select, Canvas, Panel, Image, Text, Button");
+	line("Click", "Select. Double-click: the item inside. Ctrl: the topmost item");
+	line("Shift + click, drag around", "Select several");
+	line("A, Alt+A", "Select all items next to it, deselect all");
+	line("Enter, Shift+Enter or Backspace", "Select its contents, select its parent");
+	line("Tab", "Select the next item. Shift: the previous one");
+	line("Drag", "Move. Ctrl: no snapping, Shift: one axis, Space: keep parent");
+	line("Alt + drag, Ctrl+D or Shift+D", "Duplicate. Click to place it");
+	line("G", "Move with the mouse until you click");
+	line("Handles", "Shift: proportional, Alt: centered. Beside a corner: rotate");
+	line("Arrow keys", "Move by one unit. Shift: by ten. In a row or column: reorder");
+	line("[ and ]", "Send backward, bring forward. Shift: all the way");
+	line("Ctrl+G", "Group them in a new Box");
+	line("Shift+A", "Add an item at the mouse pointer");
+	line("Del or X", "Delete");
+	line("Alt", "Hold to show the distances between items");
+	line("F, Home", "Frame the selection, frame all Canvases");
+	line("Right button", "Drag to pan. Click for a menu");
 	heading("On the VFX page");
-	line("Space", "Holds the effect, or lets it go on");
-	line("Home", "Plays it from the beginning");
-	line("Arrow keys", "To the next emitter or part");
-	line("Alt + arrow keys, or drag it", "To another place; Alt while dragging: a copy");
-	line("Shift+A", "Another emitter");
-	line("Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D", "Cut, copy, paste, duplicate an emitter or a part");
-	line("H, F2, Del", "Switch it off, rename the emitter, delete it");
-	line("Esc", "From a part to its emitter, and to the effect");
+	line("Space", "Pause or play the effect");
+	line("Home", "Restart the effect");
+	line("Arrow keys", "Select the next emitter or module");
+	line("Alt + arrow keys, or drag it", "Reorder. Alt while dragging: copy");
+	line("Shift+A", "Add an emitter");
+	line("Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D", "Cut, copy, paste or duplicate an emitter or a module");
+	line("H, F2, Del", "Turn it on or off, rename the emitter, delete it");
+	line("Esc", "Go from a module to its emitter, then to the effect");
 	heading("In the Outliner");
-	line("Drag", "Onto another: into it. Between two: to that place");
-	line("Double click", "Goes to where it is in the picture");
+	line("Drag", "Drop on an item to make it a child, or between two to reorder");
+	line("Double-click", "Frame it in the viewport");
 	line("F2", "Rename");
-	line("Click on an eye", "Hides it in the editor; a game shows it");
+	line("Click an eye", "Hide it in the editor only. The game still shows it");
 	heading("In the Content Browser");
-	line("Double click, Enter", "Opens it");
-	line("Backspace", "To the folder that this one lies in");
-	line("Drag", "Into the viewport, onto a property, into a folder");
+	line("Double-click, Enter", "Open");
+	line("Backspace", "Go to the parent folder");
+	line("Drag", "Drop in the viewport, on a property or in a folder");
 	line("Ctrl+X, Ctrl+C, Ctrl+V", "Cut, copy and paste files");
-	line("Ctrl+D, F2, Del", "Duplicate, rename, delete them");
-	line("Ctrl+Shift+N", "A new folder");
-	line("Ctrl + wheel", "The size of the tiles");
+	line("Ctrl+D, F2, Del", "Duplicate, rename or delete files");
+	line("Ctrl+Shift+N", "Create a folder");
+	line("Ctrl + wheel", "Change the thumbnail size");
 	heading("In fields");
-	line("Drag sideways", "Changes the number; Shift: finer, Ctrl: coarser, Esc: back");
-	line("Click", "Type it; 90/4 is worked out");
-	line("Right click", "Copy, paste, back to the standard");
+	line("Drag sideways", "Change the number. Shift: finer, Ctrl: coarser, Esc: cancel");
+	line("Click", "Type a value or a calculation such as 90/4");
+	line("Right click", "Copy, paste or reset to default");
 	heading("Everywhere");
 	for (size_t i = 0; i < static_cast<size_t>(ActionId::Count); i++)
 	{
@@ -419,7 +419,7 @@ void Shell::DrawAbout()
 		return;
 	ImGui::TextUnformatted("An engine and an editor for games in 2D and 3D.");
 	ImGui::TextDisabled("%s", std::format("Version {}", ProductVersion).c_str());
-	ImGui::TextDisabled("Its window is drawn with Dear ImGui %s, its words in Inter.", IMGUI_VERSION);
+	ImGui::TextDisabled("The window uses Dear ImGui %s and the font Inter.", IMGUI_VERSION);
 	constexpr const char* answers[] = {"Close"};
 	if (Answers(answers) >= 0)
 		ImGui::CloseCurrentPopup();

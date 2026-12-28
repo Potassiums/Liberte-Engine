@@ -33,22 +33,22 @@ bool ComponentSections::BeginSection(
 static TextChoices JointsFor(Session& session, const std::vector<Entity>& entities)
 {
 	const World& world = session.Shown();
-	TextChoices out{.WhyMissing = "The skeleton of its Animator has no joint of this name"};
+	TextChoices out{.WhyMissing = "The skeleton of its Animator has no joint with this name"};
 	std::vector<AssetId> seen;
 	for (const Entity entity : entities)
 	{
 		const Entity animated = session.Animations().AnimatorOf(world, entity);
 		if (animated == Entity::None)
 			return {.WhyNone = world.TryGet<JointAttachment>(entity)->Target
-								   ? "It cannot hang on its Target. Choose another one that has an Animator"
-								   : "Nothing above it has an Animator. Choose one as its Target"};
+								   ? "It cannot be attached to its Target. Select another one that has an Animator"
+								   : "None of its parents has an Animator. Select one as its Target"};
 		const AssetId id = world.TryGet<Animator>(animated)->Skeleton;
 		if (std::ranges::find(seen, id) != seen.end())
 			continue;
 		const auto skeleton = id ? session.Assets().Load<Skeleton>(id) : Error{""};
 		if (!skeleton)
 			return {.WhyNone =
-						std::format("The Animator of \"{}\" has no Skeleton that can be read", world.NameOf(animated))};
+						std::format("The Skeleton of the Animator of \"{}\" cannot be read", world.NameOf(animated))};
 		if (seen.empty())
 			for (const SkeletonJoint& joint : (*skeleton)->Joints)
 				out.Names.push_back(joint.Name);
@@ -63,8 +63,9 @@ static TextChoices JointsFor(Session& session, const std::vector<Entity>& entiti
 // The clips that the sprites of all of these have.
 static TextChoices ClipsFor(Session& session, const std::vector<Entity>& entities)
 {
-	TextChoices out{.WhyNone = "The texture of its SpriteRenderer has no clips. They are made over it, in its details",
-		.WhyMissing = "The texture of its SpriteRenderer has no clip of this name"};
+	TextChoices out{
+		.WhyNone = "The texture of its SpriteRenderer has no clips. Create them in the Details of the texture",
+		.WhyMissing = "The texture of its SpriteRenderer has no clip with this name"};
 	for (const Entity entity : entities)
 	{
 		const auto* sprite = session.Shown().TryGet<SpriteRenderer>(entity);
@@ -149,10 +150,10 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const float right = at.x + ImGui::GetContentRegionAvail().x;
 	// What scripts have by themselves is measured by the scripts, which say it in their own rows.
-	const std::string remark = isNew          ? "not in the prefab"
+	const std::string remark = isNew          ? "added here"
 							   : changed == 0 ? ""
 							   : !isScripts   ? std::format("{} changed", changed)
-							   : source.Copy  ? "not as in the prefab"
+							   : source.Copy  ? "changed"
 											  : "";
 	const bool isOpen = BeginSection(
 		type.Name, heading.empty() ? WordsOf(type.Name) : heading, IconOfComponent(type.Name), remark, true);
@@ -218,13 +219,13 @@ void ComponentSections::DrawMenu(Workspace& workspace, const std::vector<EntityI
 		set(*fields);
 	if (source.Copy)
 	{
-		if (MenuItem("Back to the Prefab's", Icon::Reset, nullptr, false, isEditing && isChanged))
+		if (MenuItem("Revert to Prefab", Icon::Reset, nullptr, false, isEditing && isChanged))
 			m_Rows.Later([run = source.Copy->Run] { run("Prefab.Revert", ""); });
 	}
-	else if (MenuItem("Back to the Standard", Icon::Reset, nullptr, false, isEditing && isChanged))
+	else if (MenuItem("Reset to Default", Icon::Reset, nullptr, false, isEditing && isChanged))
 		set(ToJson(type.Description, source.Standard));
 	if ((source.Copy || isNew) &&
-		MenuItem("Apply to the Prefab", Icon::Check, nullptr, false, isEditing && (isChanged || isNew)))
+		MenuItem("Apply to Prefab", Icon::Check, nullptr, false, isEditing && (isChanged || isNew)))
 		m_Rows.Later([&workspace, id = ids.back().ToText(), name = type.Name]
 			{ workspace.Run("Prefab.Apply", Json::MakeObject({{"Entity", id}, {"Component", name}})); });
 	ImGui::Separator();
@@ -247,9 +248,9 @@ void ComponentSections::DrawRemoved(Workspace& workspace, const PrefabPart& part
 		};
 		ImGui::Dummy({1, Pixels(6)});
 		ImGui::SetCursorPosX(Pixels(10));
-		button("Put It Back", Icon::Reset, "As the prefab has it", "Prefab.Revert");
+		button("Restore", Icon::Reset, "Restores it as it is in the prefab", "Prefab.Revert");
 		ImGui::SameLine(0, Pixels(6));
-		button("Remove from the Prefab", Icon::Trash, "And so from all of its copies", "Prefab.Apply");
+		button("Remove from Prefab", Icon::Trash, "Also removes it from all other instances", "Prefab.Apply");
 		ImGui::Dummy({1, Pixels(6)});
 	}
 	ImGui::PopID();
@@ -258,13 +259,13 @@ void ComponentSections::DrawRemoved(Workspace& workspace, const PrefabPart& part
 void ComponentSections::DrawKept(Workspace& workspace, Entity entity, const KeptComponent& kept)
 {
 	ImGui::PushID(kept.Name.c_str());
-	if (BeginSection("kept " + kept.Name, WordsOf(kept.Name), Icon::Warning, "not understood", false))
+	if (BeginSection("kept " + kept.Name, WordsOf(kept.Name), Icon::Warning, "unknown component", false))
 	{
 		ImGui::SetCursorPosX(Pixels(10));
 		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - Pixels(10));
 		ImGui::Dummy({1, Pixels(4)});
 		ImGui::SetCursorPosX(Pixels(10));
-		ImGui::TextWrapped("%s. It does nothing, and is saved again as it was.", kept.Reason.c_str());
+		ImGui::TextWrapped("%s. It has no effect and is saved unchanged.", kept.Reason.c_str());
 		ImGui::PopTextWrapPos();
 		ImGui::Dummy({1, Pixels(4)});
 		ImGui::SetCursorPosX(Pixels(10));
@@ -359,7 +360,7 @@ void ComponentMenu::Draw(Workspace& workspace, const std::vector<EntityId>& enti
 			chosen = &choice;
 	}
 	if (count == 0)
-		ImGui::TextDisabled("Nothing is called that");
+		ImGui::TextDisabled("No matches");
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))

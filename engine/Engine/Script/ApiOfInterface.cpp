@@ -29,7 +29,7 @@ FlatPlace PlaceOf(ScriptCall& call, Entity entity)
 		return {vec2(unit, 0), vec2(0, unit), vec2(0)};
 	}
 	FailScript(std::format("'{}' {}", world.NameOf(entity),
-		world.Has<Box>(entity) ? "lies nowhere: its Canvas is not shown" : "has neither a Canvas nor a Box"));
+		world.Has<Box>(entity) ? "is not on the screen: its Canvas is not shown" : "has neither a Canvas nor a Box"));
 }
 
 vec2 FromPixels(ScriptCall& call, Entity entity, vec2 pixels)
@@ -55,12 +55,13 @@ Entity ButtonOf(ScriptCall& call, LuaPart* self)
 void AddInterfaceApi(ApiBuilder& api)
 {
 	api.Table("Interface",
-		"What the player sees on the screen and points at. What it consists of are entities with a Canvas, a Box, a "
-		"Picture, a Label or a Button, and those are changed like any others: self.Entity.Label.Text = \"3\"");
-	api.Function("Pixels", {}, "How large the picture of the game is.",
+		"The interface that the player sees on the screen. It consists of entities with a Canvas, a Box, an Image, a "
+		"Text or a Button, which are changed like any others: self.Entity.Text.Text = \"3\"");
+	api.Function("Pixels", {}, "The size of the game's view.",
 		[](ScriptCall& call) { return call.Game().Interface().Pixels(); });
 	api.Function("SizeOf", {"entity"},
-		"How large a Box is now, in units of its Canvas, or how much room a Canvas has: its Size, or more to one side.",
+		"The current size of a Box, in units of its Canvas, or the size of the visible area of a Canvas: its Size, or "
+		"more on one side.",
 		[](ScriptCall& call, LivingEntity entity)
 		{
 			ScriptGame& game = call.Game();
@@ -73,12 +74,12 @@ void AddInterfaceApi(ApiBuilder& api)
 			return vec2(0);
 		});
 	api.Function("FromPixels", {"pixels", "entity"},
-		"Where a place in the picture lies in a Canvas or a Box, in its units from its upper left corner: "
-		"Interface.FromPixels(Input.Pointer(), self.Entity) for something that is dragged, or a slider.",
+		"Converts a position on the screen to a position in a Canvas or a Box, in its units from its top left corner: "
+		"Interface.FromPixels(Input.Pointer(), self.Entity), for example for dragging or a slider.",
 		[](ScriptCall& call, vec2 pixels, LivingEntity entity) { return FromPixels(call, entity.At, pixels); });
 	api.Function("FromWorld", {"place", "entity"},
-		"The same of a place in the world, or nil if it is behind the camera: for a name over somebody's head. A Box "
-		"with the Anchor TopLeft gets it as its Position.",
+		"Converts a position in the world in the same way, or returns nil if it is behind the camera: for example for "
+		"a name above a character's head. Use it as the Position of a Box with the Anchor TopLeft.",
 		[](ScriptCall& call, const vec3& place, LivingEntity entity) -> std::optional<vec2>
 		{
 			const World& world = call.Game().Content();
@@ -96,7 +97,8 @@ void AddInterfaceApi(ApiBuilder& api)
 			return FromPixels(call, entity.At, at);
 		});
 	api.Function("At", {"pixels"},
-		"The Box on top that is seen at a place in the picture, or nil: onto which something was let go.",
+		"Returns the topmost visible Box at a position on the screen, or nil: for example the Box that an item was "
+		"dropped on.",
 		[](ScriptCall& call, vec2 pixels)
 		{
 			const InterfacePlay& play = call.Game().Interface();
@@ -105,22 +107,24 @@ void AddInterfaceApi(ApiBuilder& api)
 			return Living(call, box ? box->Source : Entity::None);
 		});
 	api.Function("IsPointerOver", {},
-		"Whether the mouse is over a button, over a Box that BlocksPointer, or a menu is shown: then clicks do not "
-		"reach the game.",
+		"Whether the mouse is over a button or a Box that BlocksPointer, or a menu is shown: clicks then do not reach "
+		"the game.",
 		[](ScriptCall& call) { return call.Game().Interface().IsPointerOver(); });
-	api.Function("Chosen", {}, "The entity with the button that the mouse is over or that keys have chosen, or nil.",
+	api.Function("Chosen", {},
+		"The entity with the button that the mouse is over or that is selected with the keyboard, or nil.",
 		[](ScriptCall& call) { return Living(call, call.Game().Interface().Chosen()); });
 	api.Function("Choose", {"button"},
-		"Chooses a button, as keys do; nil: none. False if it cannot be chosen, because it is not seen or not enabled.",
+		"Selects a button, as the keyboard does; nil: none. Returns false if it cannot be selected because it is not "
+		"visible or not enabled.",
 		[](ScriptCall& call, std::optional<LivingEntity> button)
 		{ return call.Game().Interface().Choose(button ? button->At : Entity::None); });
 
 	api.Component("Button");
-	api.Function("WasClicked", {}, "Whether that happened since the last step, with the mouse, keys or a gamepad.",
+	api.Function("WasClicked", {}, "Whether it was clicked since the last step, with the mouse, keyboard or a gamepad.",
 		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().WasClicked(ButtonOf(call, self)); });
 	api.Function("IsHeld", {}, "Whether it is held down.",
 		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Held() == ButtonOf(call, self); });
-	api.Function("IsChosen", {}, "Whether the mouse is over it or keys have chosen it.",
+	api.Function("IsChosen", {}, "Whether the mouse is over it or it is selected with the keyboard.",
 		[](ScriptCall& call, LuaPart* self) { return call.Game().Interface().Chosen() == ButtonOf(call, self); });
 }
 

@@ -143,7 +143,7 @@ struct Mirror
 	// How far off a pixel in it is at most, but for `share` of them, which may be at the edges of things.
 	int Compare(const std::string& name, float share = 0.02f) const
 	{
-		const Entity glass = On.Put("Glass", "Cube", {.Color = vec4(1), .Metalness = 1, .Roughness = 0},
+		const Entity glass = On.Put("Glass", "Cube", {.Color = vec4(1), .Metallic = 1, .Roughness = 0},
 			vec3(0, 1.5f, At - 0.05f), vec3(0), vec3(4, 3, 0.1f));
 		On.Scene->TryGet<MeshRenderer>(glass)->CastsShadows = false;
 		On.Look(Eye, Target);
@@ -403,13 +403,13 @@ TEST_CASE("Something small and very bright does not leave squares in a blurred m
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.05f)});
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-80, 0, 0)), {.Intensity = 10});
-	stage.Put("Wall", "Cube", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metalness = 1, .Roughness = 0.3f}, vec3(0, 2, -2),
+	stage.Put("Wall", "Cube", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metallic = 1, .Roughness = 0.3f}, vec3(0, 2, -2),
 		vec3(0), vec3(12, 8, 0.2f));
 	// Above the picture. The sun's highlight on it is as bright as the sun and less than a pixel wide.
-	stage.Put("Ball", "Sphere", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metalness = 1, .Roughness = 0}, vec3(0, 4.5f, 3));
+	stage.Put("Ball", "Sphere", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metallic = 1, .Roughness = 0}, vec3(0, 4.5f, 3));
 	stage.Look(vec3(0, 2, 5), vec3(0, 2, -2), 40);
 	stage.Graphics = s_Mirrors;
 	const Image image = stage.Picture({640, 400});
@@ -430,7 +430,7 @@ TEST_CASE("A ball of metal shows what is bright around it once, and no dots besi
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.1f)});
 	stage.Scene->Add<DirectionalLight>(
 		stage.Put("Sun", vec3(0), vec3(-25, 20, 0)), {.Intensity = 3, .CastsShadows = true});
@@ -440,8 +440,7 @@ TEST_CASE("A ball of metal shows what is bright around it once, and no dots besi
 		vec3(0.4f, 2, 3));
 	stage.Put("Lit", "Cube", {.Color = vec4(0, 0, 0, 1), .Emission = vec3(6, 3, 1)}, vec3(1.6f, 0.2f, 1.2f), vec3(0),
 		vec3(0.4f));
-	stage.Put(
-		"Ball", "Sphere", {.Color = vec4(1, 0.8f, 0.4f, 1), .Metalness = 1, .Roughness = 0.18f}, vec3(0, 0.5f, 0));
+	stage.Put("Ball", "Sphere", {.Color = vec4(1, 0.8f, 0.4f, 1), .Metallic = 1, .Roughness = 0.18f}, vec3(0, 0.5f, 0));
 	stage.Look(vec3(0, 1.1f, 4), vec3(0, 0.5f, 0), 17);
 	stage.Graphics = s_Mirrors;
 	// The sun, its image in the floor, and the cube. Near its rim a ball shows all of them once more, very small.
@@ -465,9 +464,9 @@ TEST_CASE("Edges in a floor that is nearly smooth are not ragged")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
-	stage.Put("Floor", "Plane", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metalness = 1, .Roughness = 0.08f}, vec3(0),
+	stage.Put("Floor", "Plane", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Metallic = 1, .Roughness = 0.08f}, vec3(0),
 		vec3(0), vec3(60));
 	// From one side of the picture to the other, so that its edges lie at the same height everywhere.
 	stage.Put(
@@ -502,13 +501,13 @@ TEST_CASE("Under an empty sky a mirror image by rays is what the sky's pictures 
 	Stage stage({"Skies"});
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.4f, 0.5f, 0.6f)});
 	stage.Look(vec3(0, 0, 3), vec3(0));
 	for (int i = 0; i < 6; i++)
 	{
 		const Entity ball = stage.Put(std::format("Ball{}", i).c_str(), "Sphere",
-			{.Color = vec4(0.9f, 0.8f, 0.7f, 1), .Metalness = i < 3 ? 1.0f : 0.0f, .Roughness = 0.25f * float(i % 3)},
+			{.Color = vec4(0.9f, 0.8f, 0.7f, 1), .Metallic = i < 3 ? 1.0f : 0.0f, .Roughness = 0.25f * float(i % 3)},
 			vec3(0));
 		stage.Graphics = {};
 		const Image without = stage.Picture({200, 200});
@@ -524,8 +523,8 @@ TEST_CASE("A flat mirror shows what an eye behind it would see")
 	Stage stage({"Mannequin", "Skies", "Showcase"});
 	if (!CanTrace(stage))
 		return;
-	PostEffects plain = Plain();
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), plain);
+	PostProcessing plain = Plain();
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), plain);
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-50, 150, 0)), {.Intensity = 1.5f});
 	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Roughness = 1}, vec3(0), vec3(0), vec3(30));
 	stage.Graphics = s_Both;
@@ -599,7 +598,7 @@ TEST_CASE("Characters cast the shadows of how they stand now")
 		return;
 	const auto begin = [](Stage& on, float start)
 	{
-		on.Scene->Add<PostEffects>(on.Scene->Create("Effects"), Plain());
+		on.Scene->Add<PostProcessing>(on.Scene->Create("Effects"), Plain());
 		on.SetSky({.Color = vec3(0.1f)});
 		on.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Roughness = 1}, vec3(0), vec3(0), vec3(30));
 		on.Scene->Add<DirectionalLight>(on.Put("Sun", vec3(0), vec3(-35, 60, 0)), {.Intensity = 3});
@@ -644,7 +643,7 @@ TEST_CASE("Particles that are bodies cast shadows and are seen in a mirror")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	stage.Put("Floor", "Plane", {.Color = vec4(0.8f, 0.8f, 0.8f, 1), .Roughness = 1}, vec3(0), vec3(0), vec3(30));
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-90, 0, 0)), {.Intensity = 2});
@@ -691,7 +690,7 @@ TEST_CASE("Light passes through the holes of what is cut out, and through what o
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	Image holes(2, 1); // Its left half is there.
 	holes.Pixels = {255, 255, 255, 255, 255, 255, 255, 0};
@@ -720,7 +719,7 @@ TEST_CASE("Ground throws its own shadows and no false ones")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	const std::shared_ptr<const Ground> ground = Make({2, 2}, Hills, 1);
 	Terrain& terrain = stage.Scene->Add<Terrain>(stage.Put("Terrain", vec3(128, 0, 128)));
@@ -802,10 +801,10 @@ TEST_CASE("A blurred mirror image of the stars is no brighter than a clear one")
 	Stage stage({"Skies"});
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	const Entity air = stage.Scene->Create("Air");
 	Atmosphere& night = stage.Scene->Add<Atmosphere>(air, {.Time = 0});
-	stage.Put("Mirror", "Plane", {.Metalness = 1, .Roughness = 0.17f}, vec3(0), vec3(0), vec3(100));
+	stage.Put("Mirror", "Plane", {.Metallic = 1, .Roughness = 0.17f}, vec3(0), vec3(0), vec3(100));
 	stage.Look(vec3(0, 3, 0), vec3(0, 0, -3), 60);
 	stage.Graphics = {.RayTracedReflections = true};
 	const auto average = [&](const char* name)
@@ -832,7 +831,7 @@ TEST_CASE("Without a perspective it does not matter how far away the eye is")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.1f)});
 	const Material pale{.Color = vec4(0.8f, 0.8f, 0.8f, 1), .Roughness = 1};
 	const Entity sun = stage.Put("Sun", vec3(0), vec3(-50, 30, 0));
@@ -846,7 +845,7 @@ TEST_CASE("Without a perspective it does not matter how far away the eye is")
 		for (int i = 0; i < 12; i++)
 			stage.Put("Shelf", "Cube", pale, vec3(0.6f + float(i) * 0.25f, 0.6f, 0.3f), vec3(0), vec3(0.1f, 0.05f, 3));
 		stage.Put("Roof", "Cube", pale, vec3(2.2f, 3.5f, 2.6f), vec3(0), vec3(2.5f, 0.05f, 1.5f));
-		stage.Put("Metal", "Cube", {.Metalness = 1, .Roughness = 0.25f}, vec3(-1.4f, 0.1f, 0.5f), vec3(0),
+		stage.Put("Metal", "Cube", {.Metallic = 1, .Roughness = 0.25f}, vec3(-1.4f, 0.1f, 0.5f), vec3(0),
 			vec3(1.6f, 0.2f, 2));
 	}
 	SUBCASE("ground, whose bumps throw long shadows")
@@ -877,7 +876,7 @@ TEST_CASE("What rays do not do is still done by shadow maps")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.02f)});
 	stage.Put("Floor", "Plane", {.Color = vec4(0.8f, 0.8f, 0.8f, 1), .Roughness = 1}, vec3(0), vec3(0), vec3(30));
 	stage.Put("Roof", "Cube", {.Color = vec4(0.8f, 0.8f, 0.8f, 1), .Roughness = 1}, vec3(-1, 2, 0), vec3(0),
@@ -921,7 +920,7 @@ TEST_CASE("It is dark under the ground")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	const Entity terrain = stage.Put("Terrain", vec3(0));
 	stage.Scene->Add<Terrain>(terrain).Dug = std::make_shared<const Ground>(ivec2(2, 2));
@@ -941,10 +940,10 @@ TEST_CASE("Views of one world do not disturb each other")
 	Stage stage({"Mannequin"});
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.Scene->Add<Terrain>(stage.Put("Terrain", vec3(0))).Dug = Make({2, 2}, Hills, 0.3f);
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-30, 60, 0)), {.Intensity = 2});
-	stage.Put("Ball", "Sphere", {.Metalness = 1, .Roughness = 0.1f}, vec3(1.5f, 3, 0));
+	stage.Put("Ball", "Sphere", {.Metallic = 1, .Roughness = 0.1f}, vec3(1.5f, 3, 0));
 	const Entity figure = stage.PutModel("Mannequin/Mannequin.glb");
 	stage.Scene->TryGet<Transform>(figure)->Position.y = 2;
 	stage.Graphics = s_Both;
@@ -974,7 +973,7 @@ TEST_CASE("Where there is nothing at all, rays are no trouble")
 	const Image off = stage.Picture({64, 64});
 	stage.Graphics = s_Both;
 	CHECK(stage.Picture({64, 64}).Pixels == off.Pixels);
-	const Entity ball = stage.Put("Ball", "Sphere", {.Metalness = 1, .Roughness = 0}, vec3(0, 0, -3));
+	const Entity ball = stage.Put("Ball", "Sphere", {.Metallic = 1, .Roughness = 0}, vec3(0, 0, -3));
 	CHECK(stage.Picture({64, 64}).Pixels != off.Pixels);
 	stage.Scene->Destroy(ball);
 	CHECK(stage.Picture({64, 64}).Pixels == off.Pixels);

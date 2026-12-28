@@ -130,15 +130,16 @@ TEST_CASE("A manifest says what is wrong with it")
 	CHECK_EQ(problemOf(R"("Id": "example.a-1")" + rest), "none");
 	for (const char* id : {"example", "Example.a", ".a", "a.", "a..b", "a.1b", "a.b-", "a/b.c", "a.b c",
 			 "example.much-too-long-to-be-part-of-every-name"})
-		CHECK_MESSAGE(Contains(problemOf("\"Id\": \"" + std::string(id) + "\"" + rest), "is no id for a plugin"), id);
+		CHECK_MESSAGE(
+			Contains(problemOf("\"Id\": \"" + std::string(id) + "\"" + rest), "is not a valid id for a plugin"), id);
 	CHECK(Contains(problemOf(R"("Id": "a.b", "Name": "A", "Version": "1.x", "EngineApi": "1.0", "Runtime": "A")"),
-		"numbers with dots"));
+		"numbers separated by dots"));
 	CHECK(Contains(problemOf(R"("Id": "a.b", "Name": "A", "Version": "1.0", "EngineApi": "1.0")"), "nothing to load"));
 	CHECK(Contains(problemOf(R"("Id": "a.b", "Name": "A", "Version": "1.0", "EngineApi": "1.0", "Runtime": "../A")"),
 		"not paths"));
 	CHECK(Contains(problemOf(R"("Name": "A")"), "Id"));
 	REQUIRE(WriteTextFile(folder / "Plugin.json", R"({"kind": "Project"})"));
-	CHECK(Contains(LoadPluginManifest(folder.Path()).GetError().Describe(), "does not describe a plugin"));
+	CHECK(Contains(LoadPluginManifest(folder.Path()).GetError().Describe(), "this is not a plugin file"));
 }
 
 TEST_CASE("Versions are compared number by number")
@@ -172,7 +173,7 @@ TEST_CASE("Plugins are found in folders, the first of an id counts")
 	CHECK_EQ(ids, "a.a a.b a.c ");
 	REQUIRE_EQ(problems.size(), 2);
 	CHECK(Contains(problems[0].Describe(), "Broken"));
-	CHECK(Contains(problems[1].Describe(), "a.a is left out"));
+	CHECK(Contains(problems[1].Describe(), "a.a is ignored"));
 }
 
 TEST_CASE("A module that does not fit is refused before any of its C++ types is used")
@@ -187,11 +188,11 @@ TEST_CASE("A module that does not fit is refused before any of its C++ types is 
 		const Result<void> result = CheckPluginStamp(&stamp);
 		return result ? "none" : result.GetError().Message;
 	};
-	CHECK(Contains(CheckPluginStamp(nullptr).GetError().Message, "no module of a plugin"));
-	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.StructSize++; }), "no module of a plugin"));
-	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.Magic = 1; }), "no module of a plugin"));
-	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.ApiMajor++; }), "version 2.0 of the interface"));
-	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.ApiMinor++; }), "version 1.1 of the interface"));
+	CHECK(Contains(CheckPluginStamp(nullptr).GetError().Message, "not a plugin module"));
+	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.StructSize++; }), "not a plugin module"));
+	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.Magic = 1; }), "not a plugin module"));
+	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.ApiMajor++; }), "version 2.0 of the plugin interface"));
+	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.ApiMinor++; }), "version 1.1 of the plugin interface"));
 	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.Build = "gcc 2"; }), "built with gcc 2"));
 	CHECK(Contains(problemOf([](PluginStamp& stamp) { stamp.Key = "0"; }), "headers of another version"));
 }
@@ -237,7 +238,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	// The system: a quarter of a wave later one is on its crest, the other, whose wave is faster, down again.
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "SpriteRenderer"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "TileMap"})", {first}));
-	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Label"})", {first}));
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Text"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "ParticleSource"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "GlobalIllumination"})", {first}));
 	Run("Play.Start", R"({"Paused": true})");
@@ -261,7 +262,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK_EQ(Get<Transform>(first).Position.y, 0);
 
 	// It asks what touches its buoys, and pushes that.
-	const std::string thrown = Run("Entity.Create", R"({"Name": "Ball", "Components": {"Body": {},
+	const std::string thrown = Run("Entity.Create", R"({"Name": "Ball", "Components": {"RigidBody": {},
 		"Collider": {"Shape": "Sphere"}, "Transform": {"Position": [0, 2, 0]}}})")
 								   .Find("Entity")
 								   ->AsString();
@@ -286,7 +287,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	Run("Edit.Undo");
 
 	// It is told which joint broke, and lets that buoy rise.
-	const std::string torn = Run("Entity.Create", R"({"Name": "Torn", "Components": {"Body": {}, "Collider": {},
+	const std::string torn = Run("Entity.Create", R"({"Name": "Torn", "Components": {"RigidBody": {}, "Collider": {},
 		"Joint": {"Kind": "Fixed", "BreakForce": 5}, "example.buoys/Buoy": {"Height": 0},
 		"Transform": {"Position": [9, 5, 0]}}})")
 								 .Find("Entity")
@@ -303,7 +304,8 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	const AssetId ground = FindAsset("Terrain", "Land");
 	REQUIRE(ground);
 	const std::string land = Run("Entity.Create",
-		With(R"({"Name": "Land", "Components": {"Terrain": {"Ground": $1}, "Transform": {"Position": [0, -1, 0]}}})",
+		With(
+			R"({"Name": "Land", "Components": {"Terrain": {"TerrainData": $1}, "Transform": {"Position": [0, -1, 0]}}})",
 			{ground.ToText()}))
 								 .Find("Entity")
 								 ->AsString();
@@ -444,7 +446,7 @@ TEST_CASE_FIXTURE(PluginFixture, "What was unpacked stays so when nobody knows a
 	Run("Edit.Undo");
 	CHECK_EQ(Tree(), "Lamp(Bulb)");
 	CHECK_EQ(Text(), unpacked);
-	CHECK(WaitForLog(before, "\"Lamp\" cannot be a copy of its prefab again"));
+	CHECK(WaitForLog(before, "\"Lamp\" could not become an instance of its prefab again"));
 	std::filesystem::rename(Folders::Temporary / "Away", Project / "Lamp.prefab");
 	Run("Asset.Refresh");
 	CHECK_EQ(Text(), unpacked);
@@ -511,10 +513,10 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")
 		const Result<std::unique_ptr<Transport>> transport = OpenTransport(Editor->Transports(), address, 0);
 		return transport ? "none" : transport.GetError().Message;
 	};
-	CHECK(Contains(problemOf("bottle:a"), "begins with 'memory:' or 'udp:'"));
+	CHECK(Contains(problemOf("bottle:a"), "starts with 'memory:' or 'udp:'"));
 	Use(s_Buoys);
-	CHECK(Contains(problemOf("steam:1"), "begins with 'memory:', 'udp:' or 'bottle:'"));
-	CHECK(Contains(problemOf("bottle"), "nothing here can reach 'bottle'"));
+	CHECK(Contains(problemOf("steam:1"), "starts with 'memory:', 'udp:' or 'bottle:'"));
+	CHECK(Contains(problemOf("bottle"), "nothing can connect to 'bottle'"));
 	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("Transports"), JsonStyle::Compact),
 		R"(["bottle"])");
 	// It is updated without a game. Before that this one is not ready, and says so.
@@ -552,7 +554,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")
 TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a place where games find each other")
 {
 	const LobbyGame game{"test.boats", 1};
-	const Lobby lobby{.Address = "bottle:a", .Name = "Ann", .Members = 1, .Most = 2, .Data = {{"sea", "calm"}}};
+	const Lobby lobby{.Address = "bottle:a", .Name = "Ann", .Members = 1, .Max = 2, .Data = {{"sea", "calm"}}};
 	Use(s_Buoys);
 	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("LobbyServices"), JsonStyle::Compact),
 		R"(["flags"])");
@@ -738,7 +740,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin cannot pull away what is running")
 {
 	Use(s_Faulty);
 	// Its edits ask for other commands in the middle of their work.
-	CHECK(Contains(FailureOf("example.faulty/RunInside"), "in the middle of another edit"));
+	CHECK(Contains(FailureOf("example.faulty/RunInside"), "during another edit"));
 	// One that takes itself out goes when its code is no longer needed.
 	Run("example.faulty/Leave");
 	Editor->Poll();
@@ -751,7 +753,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin cannot pull away what is running")
 	const uint64_t log = Log::LastNumber();
 	Run("Play.Start", R"({"Paused": true})");
 	Run("Play.Step", R"({"Frames": 2})");
-	CHECK(WaitForLog(log, "in the middle of a game's step"));
+	CHECK(WaitForLog(log, "during a step of the game"));
 	Run("Play.Stop");
 }
 
@@ -798,7 +800,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Requirements that cannot be met are explained"
 	add("a.lonely", "1.0", R"({"Id": "a.missing", "Version": "1.0"})");
 	CHECK(Contains(WriteJson(Use("a.old")), "it needs version 1.3 of example.buoys"));
 	CHECK(Contains(WriteJson(Use("a.next")), "it needs version 2.0 of example.buoys"));
-	CHECK(Contains(WriteJson(Use("a.round")), "in a circle: a.round, a.trip and then a.round"));
+	CHECK(Contains(WriteJson(Use("a.round")), "in a loop: a.round, a.trip and then a.round"));
 	CHECK(Contains(FailureOf("Plugin.Use", R"({"Plugin": "a.lonely"})"), "a.lonely needs a.missing"));
 	CHECK(IsActive(s_Buoys));
 
@@ -1013,7 +1015,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 	SUBCASE("in its transport")
 	{
 		SetFault("TransportName");
-		CHECK(Contains(WriteJson(Use(s_Faulty)), "'udp:' are the engine's"));
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "'udp:' belong to the engine"));
 		CHECK_EQ(Editor->Transports().size(), 3); // The engine's, and that of the other plugin.
 		SetFault("");
 		Reload(s_Faulty);
@@ -1051,11 +1053,8 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 			way->Update(0, events);
 			CHECK_EQ(std::ranges::count(events, kept, &TransportEvent::Connection), 1);
 			CHECK_EQ(std::ranges::count(events, closed, &TransportEvent::Connection), 0);
-			CHECK(std::ranges::all_of(events,
-				[](const TransportEvent& event)
-				{
-					return event.What == TransportEvent::Kind::Closed && Contains(event.Reason, "mistake in its code");
-				}));
+			CHECK(std::ranges::all_of(events, [](const TransportEvent& event)
+				{ return event.What == TransportEvent::Kind::Closed && Contains(event.Reason, "error in its code"); }));
 			CHECK_EQ(way->Address(), "");
 			CHECK_FALSE(way->Connect("faulty:a"));
 		}
@@ -1063,7 +1062,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 	SUBCASE("in its lobbies")
 	{
 		SetFault("LobbyName");
-		CHECK(Contains(WriteJson(Use(s_Faulty)), "lobbies called 'local' are taken care of by the engine"));
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "the lobby service 'local' is already provided by the engine"));
 		CHECK_EQ(Editor->Lobbies().size(), 2); // The engine's, and those of the other plugin.
 		SetFault("");
 		Reload(s_Faulty);
@@ -1075,7 +1074,7 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 
 		// Whatever fails, whoever waits for an answer gets one, and after that everything says why it does nothing.
 		const LobbyGame game{"test.boats", 1};
-		const Lobby lobby{.Address = "memory:a", .Name = "Ann", .Members = 1, .Most = 2};
+		const Lobby lobby{.Address = "memory:a", .Name = "Ann", .Members = 1, .Max = 2};
 		for (const char* place : {"OpenLobby", "CloseLobby", "FindLobbies", "UpdateLobbies", "ConnectLobbies", "MyName",
 				 "Friends", "Invite", "TakeInvitation"})
 		{
@@ -1100,12 +1099,12 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 			static_cast<void>(service->TakeInvitation(game));
 			const std::optional<LobbyAnswer> answer = service->Update(0);
 			REQUIRE_EQ(answer.has_value(), isLooking);
-			CHECK((!answer || Contains(answer->Problem, "mistake in its code")));
+			CHECK((!answer || Contains(answer->Problem, "error in its code")));
 			SetFault("");
 			CHECK_FALSE(service->Update(0));
 			CHECK_EQ(service->MyName(), "");
 			CHECK(service->Friends().empty());
-			CHECK(Contains(service->Open(game, lobby).GetError().Message, "mistake in its code"));
+			CHECK(Contains(service->Open(game, lobby).GetError().Message, "error in its code"));
 			CHECK_FALSE(service->Connect());
 			CHECK_FALSE(service->Invite("1"));
 			CHECK_FALSE(service->TakeInvitation(game));
@@ -1164,7 +1163,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin that ended the program is left out un
 	// What is there when the program ended while it loaded the plugin. No program has this number.
 	const std::filesystem::path marker = User / "PluginsBeingLoaded" / s_Buoys;
 	REQUIRE(WriteTextFile(marker, "2147483644"));
-	CHECK(Contains(WriteJson(Use(s_Buoys)), "the program ended last time"));
+	CHECK(Contains(WriteJson(Use(s_Buoys)), "the program crashed last time"));
 	CHECK_FALSE(IsActive(s_Buoys));
 	CHECK(Reload(s_Buoys).Find("Problems")->AsArray().empty());
 	CHECK(IsActive(s_Buoys));

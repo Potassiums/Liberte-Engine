@@ -173,7 +173,7 @@ void Speakers::Run(std::stop_token stop)
 			{
 				close();
 				nextTry = Clock::now() + s_TryAgain;
-				Report({false, {}, "The speakers do not play any more"});
+				Report({false, {}, "The audio output has stopped"});
 			}
 			if (device && now - lastSound > s_CloseAfter)
 			{

@@ -51,9 +51,8 @@ void SoundDesk::Follow(const Simulation* game, bool isPaused, bool isMuted)
 Result<void> SoundDesk::Listen(AssetId sound, const How& how)
 {
 	if (!m_Speakers)
-		return Error{
-			"this editor was started without a window that is seen, so it is silent. With --sound it plays aloud. "
-			"Sound.Check says what the scene sounds like, and Asset.Read how loud a sound is"};
+		return Error{"this editor was started without a visible window, so it is silent. With --sound it plays sounds "
+					 "anyway. Sound.Check describes what the scene sounds like, and Asset.Read how loud a sound is"};
 	Result<std::shared_ptr<const Sound>> loaded = m_Assets.Load<Sound>(sound);
 	if (!loaded)
 		return loaded.GetError();
@@ -61,7 +60,7 @@ Result<void> SoundDesk::Listen(AssetId sound, const How& how)
 	const double start = how.Loops ? std::fmod(how.Start, what->Seconds()) : static_cast<double>(how.Start);
 	if (start >= what->Seconds())
 		return Error{
-			std::format("it is over after {:.3g} s, so it cannot begin at {:.3g} s", what->Seconds(), how.Start)};
+			std::format("the sound is only {:.3g} s long, so it cannot start at {:.3g} s", what->Seconds(), how.Start)};
 
 	StopListening();
 	m_Sound = sound;

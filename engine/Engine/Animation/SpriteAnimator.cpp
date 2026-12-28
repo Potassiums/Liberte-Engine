@@ -16,12 +16,12 @@ namespace Engine
 void Describe(StructBuilder<SpriteAnimator>& type)
 {
 	type.Name("SpriteAnimator")
-		.Note("Plays the clips of the texture of the SpriteRenderer beside it, while the game is played");
+		.Note("Plays the clips of the texture of the SpriteRenderer on the same entity, while the game is running");
 	type.Field("Playing", &SpriteAnimator::Playing,
-		{.Note = "The name of a clip in the texture's Sheet. Naming another begins that one. Empty: nothing moves"});
-	type.Field("Speed", &SpriteAnimator::Speed, {.Note = "1: at the clip's Rate. 0 holds it", .Min = 0});
+		{.Note = "The name of a clip in the texture's Sheet. Another name starts that clip. Empty: no animation"});
+	type.Field("Speed", &SpriteAnimator::Speed, {.Note = "1: the clip's Rate. 0 pauses it", .Min = 0});
 	type.Field("Start", &SpriteAnimator::Start,
-		{.Note = "How far into the first clip it begins, so that not all torches flicker alike",
+		{.Note = "The start time in the first clip, so that several torches do not flicker in sync",
 			.Unit = "s",
 			.Min = 0});
 }
@@ -74,8 +74,8 @@ void SpritePlayer::Advance(World& world, float seconds, uint64_t step)
 			const SpriteClip* clip = sheet.Find(animator.Playing);
 			if (!clip)
 			{
-				std::string said = std::format(
-					"{}: the Sheet of its texture has no clip named \"{}\"", world.NameOf(entity), animator.Playing);
+				std::string said = std::format("{}: the Sheet of its texture has no clip with the name \"{}\"",
+					world.NameOf(entity), animator.Playing);
 				if (m_Said.insert(said).second)
 					Log::Warning("Animation", "{}", said);
 				return;

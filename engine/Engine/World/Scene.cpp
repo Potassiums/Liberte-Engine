@@ -176,7 +176,7 @@ public:
 		Result<void> good = ReadEntities(prefab.Versions, prefab.Entities);
 		if (const size_t count = m_Scene.Content->ChildrenOf(Entity::None).size(); good && count != 1)
 			good = Error{std::format(
-				"a prefab has one entity above all others, and here {}", count == 0 ? "is none" : "are several")};
+				"a prefab needs a single top entity, but there {}", count == 0 ? "is none" : "are several")};
 		return Finish(good);
 	}
 
@@ -218,7 +218,7 @@ private:
 	{
 		for (const Json::Member& member : object.AsObject())
 			if (!known.contains(member.Name))
-				return member.Value.ErrorHere(std::format("\"{}\" does not belong here", member.Name));
+				return member.Value.ErrorHere(std::format("\"{}\" is not allowed here", member.Name));
 		return {};
 	}
 
@@ -230,14 +230,13 @@ private:
 		if (!kind)
 			return kind.GetError();
 		if ((*kind)->AsString() != "Scene")
-			return (*kind)->ErrorHere(
-				std::format("this is a file of the kind {}, not a scene", (*kind)->DescribeValue()));
+			return (*kind)->ErrorHere(std::format("this is not a scene: \"kind\" is {}", (*kind)->DescribeValue()));
 		const Result<const Json*> format = Member(json, "format", Json::Kind::Integer, "a whole number");
 		if (!format)
 			return format.GetError();
 		if ((*format)->AsInteger() < 1 || (*format)->AsInteger() > s_SceneFormat)
 			return (*format)->ErrorHere(std::format(
-				"the scene has format {}; this program reads up to {}", (*format)->AsInteger(), s_SceneFormat));
+				"the scene has format {}, but this program reads up to {}", (*format)->AsInteger(), s_SceneFormat));
 		if (const Result<void> good = CheckMembers(json, {"format", "kind", "versions", "entities"}); !good)
 			return good;
 
@@ -355,7 +354,7 @@ private:
 		else if (const auto known = m_Versions.find(name); known != m_Versions.end())
 			version = known->second;
 		if (version < 1)
-			return place.ErrorHere(std::format("\"versions\" does not say which version of {} this is", name));
+			return place.ErrorHere(std::format("\"versions\" does not contain the version of {}", name));
 		name = m_Scene.Content->Registry().NameNow(name);
 		return version;
 	}
@@ -388,7 +387,7 @@ private:
 					return component.Value.ErrorHere(
 						std::format("{} has to be an object, not {}", known, component.Value.DescribeValue()));
 				if (!to->insert({known, {*version, component.Value}}).second)
-					return component.Value.ErrorHere(std::format("{} is there twice", known));
+					return component.Value.ErrorHere(std::format("{} occurs twice", known));
 			}
 		}
 		const Result<const Json*> removed = Member(json, "removed", Json::Kind::Array, "a list of names", false);
@@ -398,7 +397,8 @@ private:
 			for (const Json& name : (*removed)->AsArray())
 			{
 				if (!name.IsString())
-					return name.ErrorHere(std::format("a component's name is needed, not {}", name.DescribeValue()));
+					return name.ErrorHere(
+						std::format("the name of a component is expected, not {}", name.DescribeValue()));
 				changes.Removed.insert(m_Scene.Content->Registry().NameNow(name.AsString()));
 			}
 		return {};
@@ -443,10 +443,10 @@ private:
 				const std::optional<EntityId> id = EntityId::Parse(part.Name);
 				if (!id || !*id)
 					return part.Value.ErrorHere(
-						std::format("'{}' is no id of an entity: that has 16 hexadecimal digits", part.Name));
+						std::format("'{}' is not the id of an entity, which has 16 hexadecimal digits", part.Name));
 				if (!part.Value.IsObject())
 					return part.Value.ErrorHere(
-						std::format("what is different is an object, not {}", part.Value.DescribeValue()));
+						std::format("an override has to be an object, not {}", part.Value.DescribeValue()));
 				if (const Result<void> good = CheckMembers(part.Value, {"name", "changed", "added", "removed"}); !good)
 					return good;
 				const Result<const Json*> name = Member(part.Value, "name", Json::Kind::String, "a text", false);
@@ -479,7 +479,7 @@ private:
 		World& world = *m_Scene.Content;
 		const Result<std::shared_ptr<const PrefabContent>> content =
 			m_Prefabs ? m_Prefabs->Get(link.Prefab)
-					  : Result<std::shared_ptr<const PrefabContent>>(Error{"prefabs are not read here"});
+					  : Result<std::shared_ptr<const PrefabContent>>(Error{"prefabs cannot be read here"});
 		if (!content)
 			AddProblem(world.NameOf(root), content.GetError());
 		else if (m_Told.insert(link.Prefab).second)
@@ -501,15 +501,15 @@ private:
 			return parentText.GetError();
 		const Json* const below = json.Find("below");
 		if (!*parentText && below)
-			return below->ErrorHere("\"below\" needs a \"parent\", the copy of a prefab to which the part belongs");
+			return below->ErrorHere("\"below\" needs a \"parent\", the prefab instance to which the part belongs");
 		if (!*parentText)
 			return {};
 		const Result<EntityId> parentId = ReadId(**parentText);
 		if (!parentId)
 			return parentId.GetError();
 		if (below && !m_Copies.contains(*parentId))
-			return below->ErrorHere(std::format(
-				"\"below\" names a part of a copy of a prefab, and {} is no such copy", parentId->ToText()));
+			return below->ErrorHere(
+				std::format("\"below\" names a part of a prefab instance, but {} is not one", parentId->ToText()));
 		const EntityId id = *EntityId::Parse(json.Find("id")->AsString());
 		const Entity entity = world.Find(id);
 		const Entity parent = world.Find(*parentId);
