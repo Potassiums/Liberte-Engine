@@ -1377,6 +1377,17 @@ ten levels would load all ten of them for their thumbnails.
 own for the user yet, and "Open Scripts In" is in the same window. The headings "Project" and "User" appear only if a plugin has
 both.
 
+**328. A plugin's system puts prefabs into a game with `World.Spawn`, and the ids in the copy follow from the step.** Before, only scripts
+could do that, so a plugin that brings a level and a player had to build the player entity by entity, and whatever the user had changed about
+the prefab was lost. The ids come from the prefab, the number of the step and how many entities there are, because the same input has
+to give the same game. The scripts in the copy begin with the next step, as those of all entities that a system makes.
+
+**329. A plugin brings the actions that its systems ask for, and the project has the last word.** Without this, whoever uses a plugin with a
+player in it would have to make ten actions by hand before anything moves. An action of the project takes the place of the plugin's
+as a whole: a mixture of both would leave keys that nobody can find in the settings. Rejected: writing the actions into the project when the plugin is
+switched on, which would leave them behind when it goes, and keep old keys when a newer version of the plugin has better ones. Not done yet:
+Project Settings > Input does not list the actions of plugins.
+
 ## Ragdolls
 
 How they work is in `RAGDOLLS.md`.

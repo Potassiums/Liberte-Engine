@@ -246,6 +246,7 @@ private:
 	ComponentRegistry& m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_ScriptFunctions;
+	std::vector<PluginAction> m_PluginActions;
 	std::vector<TransportKind> m_Transports; // The engine's own come first.
 	std::vector<LobbyKind> m_Lobbies;        // Likewise.
 	CommandRegistry m_Commands;

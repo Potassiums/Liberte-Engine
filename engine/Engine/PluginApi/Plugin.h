@@ -106,6 +106,9 @@ public:
 		return AddComponent(TypeOf<T>());
 	}
 	virtual Result<void> AddSystem(PluginSystem system) = 0;
+	// What its systems ask the player for, with the controls that it has unless the project says otherwise: an action
+	// of the same name in the project's settings takes its place.
+	virtual Result<void> AddInputAction(InputAction action) = 0;
 	// Something for scripts. What it takes and what it gives back are described structs, or void:
 	//     registrar.AddFunction<Gust, Damage>("Blow", "Blows once", [](PluginStep& step, const Gust& gust) { ... });
 	// A script writes Plugins["<plugin>"].Blow{ Strength = 3 }, may leave out any field, and gets a table with those of

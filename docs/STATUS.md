@@ -138,6 +138,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - It can also have pages of its own in the bottom bar, which open its kinds of assets; lines, icons, texts and draggable
   handles in the viewport; rows in Details; and thumbnails and icons for its components and assets. The example plugin uses
   all of them. **Nobody has used them with a real mouse yet.**
+- Its systems can put prefabs into a game that runs, and bring actions with their keys along, which the project can change.
 - They come and go with the project, and can be built again and reloaded while it is open. Nothing is lost without them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they
   were.

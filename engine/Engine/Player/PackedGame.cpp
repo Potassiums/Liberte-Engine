@@ -82,9 +82,10 @@ Result<void> PackedGame::Read(const std::filesystem::path& folder, const std::fi
 	m_User = user.empty() ? UserFolder(m_Settings.Name) : user;
 
 	// Before the assets: some are read by plugins, and scenes have their components.
-	m_Plugins = std::make_unique<PluginLoader>(PluginTargets{m_Components, m_Systems, m_Functions, m_Transports,
-												   m_Lobbies, m_Assets, [](const auto&) {}}, // There is no world yet.
-		PluginFolders{.Places = {}, .User = m_User, .IsForPlayers = true});
+	m_Plugins =
+		std::make_unique<PluginLoader>(PluginTargets{m_Components, m_Systems, m_Functions, m_Actions, m_Transports,
+										   m_Lobbies, m_Assets, [](const auto&) {}}, // There is no world yet.
+			PluginFolders{.Places = {}, .User = m_User, .IsForPlayers = true});
 	if (const std::vector<Error> problems = m_Plugins->Sync(std::filesystem::absolute(folder), m_Settings.Plugins);
 		!problems.empty())
 		return problems[0];
@@ -124,7 +125,9 @@ Result<void> PackedGame::Begin(uint64_t seed, bool hasPlayer, bool reachesOthers
 		.Functions = m_Functions,
 		.Saves = hasPlayer ? m_User / "Saves" : std::filesystem::path()};
 	NetworkOptions network{.Kinds = m_Transports, .Lobbies = m_Lobbies, .Seed = options.Seed};
-	m_Game = std::make_unique<Simulation>(std::move(scene->Content), m_Assets, m_Settings, m_Systems, options,
+	ProjectSettings settings = m_Settings;
+	settings.Input = WithActions(std::move(settings.Input), m_Actions);
+	m_Game = std::make_unique<Simulation>(std::move(scene->Content), m_Assets, settings, m_Systems, options,
 		hasPlayer ? m_User / "Input.json" : std::filesystem::path(),
 		hasPlayer || reachesOthers ? std::move(network) : WithoutOthers(std::move(network)));
 	// Who finds something odd can then see it again.

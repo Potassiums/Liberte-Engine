@@ -685,6 +685,74 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin plays sounds, and asks whether they a
 	CHECK(check.Find("Sounds")->AsArray()[0].Find("Entity")->IsNull());
 }
 
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings actions for its keys, and puts prefabs into a game")
+{
+	Use(s_Buoys);
+	Run("Entity.Create", R"({"Name": "One", "Components": {"Transform": {}, "example.buoys/Buoy": {"Height": 0}}})");
+	const auto press = [&](const char* control)
+	{
+		for (const char* value : {"1", "0"})
+		{
+			Run("Play.Press", std::format(R"({{"Controls": [{{"Control": "{}", "Value": {}}}]}})", control, value));
+			Run("Play.Step");
+		}
+	};
+	const auto ids = [&]
+	{
+		std::vector<EntityId> all;
+		for (const Entity entity : Editor->Shown().InOrder())
+			all.push_back(Editor->Shown().IdOf(entity));
+		return all;
+	};
+	const auto play = [&](const char* control)
+	{
+		Run("Play.Start", R"({"Paused": true})");
+		press(control);
+	};
+	play("Insert");
+	press("F9");
+	const World& game = Editor->Shown();
+	REQUIRE_EQ(game.InOrder().size(), 13);
+	const Entity ring = game.ChildrenOf(Entity::None)[1];
+	CHECK_EQ(game.NameOf(ring), "Ring");
+	CHECK_EQ(game.TryGet<Transform>(ring)->Position, vec3(0, 2, 0));
+	const std::vector<EntityId> first = ids();
+	Run("Play.Stop");
+	CHECK_EQ(Editor->Scene().Count(), 1);
+	// The same input gives the same game, down to the ids of what was put into it.
+	play("Insert");
+	press("F9");
+	CHECK(ids() == first);
+	Run("Play.Stop");
+
+	// The project has the last word about the keys, and may leave the action without any.
+	Run("Project.Set", R"({"Values": {"Input": {"Actions": [{"Name": "DropRing", "Bindings": [{"Control": "K"}]}]}}})");
+	play("Insert");
+	CHECK_EQ(Editor->Shown().Count(), 1);
+	press("K");
+	CHECK_EQ(Editor->Shown().Count(), 7);
+	Run("Play.Stop");
+	Run("Project.Set", R"({"Values": {"Input": {"Actions": []}}})");
+	Use(s_Buoys, false);
+	Run("Play.Start", R"({"Paused": true})");
+	CHECK(Run("Play.Read").Find("Players")->AsArray()[0].Find("Actions")->AsArray().empty());
+}
+
+TEST_CASE("What the project says about an action counts more than what a plugin says")
+{
+	InputMap map;
+	map.Actions = {{.Name = "Jump", .Bindings = {{.Control = InputControl::Up}}}};
+	const std::vector<PluginAction> actions = {
+		{"one", {.Name = "Jump", .Bindings = {{.Control = InputControl::Space}}}},
+		{"one", {.Name = "Fire", .Bindings = {{.Control = InputControl::MouseLeft}}}},
+		{"two", {.Name = "Fire", .Bindings = {{.Control = InputControl::F}}}}};
+	const InputMap both = WithActions(map, actions);
+	REQUIRE_EQ(both.Actions.size(), 2);
+	CHECK_EQ(both.Actions[0].Bindings[0].Control, InputControl::Up);
+	CHECK_EQ(both.Actions[1].Name, "Fire");
+	CHECK_EQ(both.Actions[1].Bindings[0].Control, InputControl::MouseLeft);
+}
+
 TEST_CASE_FIXTURE(PluginFixture, "What a plugin's command does is one step, whichever way it does it")
 {
 	Use(s_Buoys);
@@ -1029,6 +1097,13 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 					 [](const LogEntry& entry) { return Contains(entry.Message, "thrown in Update"); }),
 			1);
 		CHECK_EQ(StatusOf(s_Faulty).Failures.size(), 1);
+	}
+	SUBCASE("in its actions")
+	{
+		SetFault("NoControls");
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "the action Break has no controls to begin with"));
+		SetFault("SameAction");
+		CHECK(Contains(WriteJson(Reload(s_Faulty)), "example.faulty has an action Break already"));
 	}
 	SUBCASE("in its transport")
 	{

@@ -242,6 +242,10 @@ public:
 			});
 			!good)
 			return good;
+		if (const Result<void> good = registrar.AddInputAction(
+				{.Name = "DropRing", .Bindings = {{.Control = InputControl::Insert}, {.Control = InputControl::F9}}});
+			!good)
+			return good;
 		// After what came from other players, which decides about this very step.
 		return registrar.AddSystem({.Name = "Float",
 			.Run = [this, ahead = 0.0f](PluginStep& step) mutable { Float(step, ahead); },
@@ -294,8 +298,26 @@ private:
 					ahead = tide->Seconds - own;
 		return ahead;
 	}
+	// Another ring of cones, 2 m over every buoy that is a root.
+	static void DropRings(PluginStep& step)
+	{
+		std::vector<vec3> places; // Nothing may be put into the world while it is looked through.
+		step.World.Each<Buoy, Transform>(
+			[&](Entity entity, const Buoy&, const Transform& transform)
+			{
+				if (step.World.ParentOf(entity) == Entity::None)
+					places.push_back(transform.Position);
+			});
+		for (const vec3& place : places)
+			if (const Result<Entity> ring = step.World.Spawn(
+					ProvidedId("example.buoys", "Cones", "Prefab", "Ring"), {.Position = place + vec3(0, 2, 0)}))
+				if (Buoy* buoy = step.World.TryGet<Buoy>(step.World.ChildrenOf(*ring).front()))
+					buoy->Height = 0; // A ring lies still.
+	}
 	void Float(PluginStep& step, float& ahead)
 	{
+		if (const ActionState* drop = step.Input.Find("DropRing"); drop && drop->WasPressed)
+			DropRings(step);
 		if (const auto* second = step.Input.ForPlayer(2); second && second->ValueOf(InputControl::GamepadStart) > 0)
 			return; // The second player can hold the buoys still.
 		const float usual = Choices().WaveSeconds;

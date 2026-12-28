@@ -59,7 +59,7 @@ struct GuardedSystem
 	{
 		if (HasFailed)
 			return;
-		WorldPort world(context.Content);
+		WorldPort world(context.Content, &context.Prefabs, context.Step);
 		GameTerrains terrains(context.Content, context.Assets);
 		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, context.Network, terrains,
 			context.Seconds, context.Step};
@@ -448,6 +448,22 @@ Result<void> PluginIntake::AddSystem(PluginSystem system)
 	return {};
 }
 
+Result<void> PluginIntake::AddInputAction(InputAction action)
+{
+	// The checks are those of the project's own.
+	InputMap alone;
+	alone.Actions.push_back(action);
+	if (const Result<void> good = TypeOf<InputMap>().Check(&alone); !good)
+		return good;
+	if (action.Bindings.empty())
+		return Error{std::format("the action {} has no controls to begin with", action.Name)};
+	if (std::ranges::any_of(m_Targets.Actions,
+			[&](const PluginAction& other) { return other.Owner == m_Plugin.Id && other.Action.Name == action.Name; }))
+		return Error{std::format("the plugin {} has an action {} already", m_Plugin.Id, action.Name)};
+	m_Targets.Actions.push_back({m_Plugin.Id, std::move(action)});
+	return {};
+}
+
 Result<void> PluginIntake::AddFunction(PluginFunction function)
 {
 	if (!IsGoodName(function.Name) || !function.Run)
@@ -473,7 +489,7 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 				run = std::move(function.Run)](
 				const ScriptParts& parts, float seconds, uint64_t number, const void* arguments, void* answer)
 		{
-			WorldPort world(parts.Content);
+			WorldPort world(parts.Content, &parts.Prefabs, number);
 			GameTerrains terrains(parts.Content, parts.Assets);
 			PluginStep step{
 				world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains, seconds, number};
@@ -640,6 +656,14 @@ void LogForPlugin(const LoadedPlugin& plugin, PluginHost::Level level, std::stri
 }
 
 // --- the loader ------------------------------------------------------------------------------------------------------
+
+InputMap WithActions(InputMap map, std::span<const PluginAction> actions)
+{
+	for (const PluginAction& each : actions)
+		if (std::ranges::find(map.Actions, each.Action.Name, &InputAction::Name) == map.Actions.end())
+			map.Actions.push_back(each.Action);
+	return map;
+}
 
 PluginLoader::PluginLoader(PluginTargets targets, PluginFolders folders)
 	: m_Targets(std::move(targets)),
@@ -874,6 +898,7 @@ void PluginLoader::UnloadLast()
 	RemoveMore(*plugin);
 	std::erase_if(m_Targets.Systems, [&](const System& system) { return system.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Functions, [&](const ScriptFunction& function) { return function.Owner == plugin->Id; });
+	std::erase_if(m_Targets.Actions, [&](const PluginAction& action) { return action.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Transports, [&](const TransportKind& kind) { return kind.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Lobbies, [&](const LobbyKind& kind) { return kind.Owner == plugin->Id; });
 	for (const ComponentType* type : m_Targets.Components.All())

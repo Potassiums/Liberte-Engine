@@ -1,6 +1,7 @@
 #pragma once
 // A world as a plugin sees it: Engine/PluginApi/WorldAccess.h.
 #include "Engine/PluginApi/WorldAccess.h"
+#include "Engine/World/PrefabBook.h"
 #include "Engine/World/World.h"
 
 namespace Engine
@@ -9,8 +10,11 @@ namespace Engine
 class WorldPort final : public WorldAccess
 {
 public:
-	explicit WorldPort(World& world)
-		: m_World(world)
+	// `prefabs`: of a game that runs. Null: nothing can be put into this world.
+	explicit WorldPort(World& world, PrefabBook* prefabs = nullptr, uint64_t step = 0)
+		: m_World(world),
+		  m_Prefabs(prefabs),
+		  m_Step(step)
 	{
 	}
 
@@ -26,6 +30,7 @@ public:
 		return m_World.Create(std::move(name), CheckedOrNone(parent));
 	}
 	void Destroy(Entity entity) override { m_World.Destroy(Checked(entity)); }
+	Result<Entity> Spawn(AssetId prefab, const Transform& place, Entity parent) override;
 
 	// The engine asserts that an entity exists. A plugin's mistake must not end the program, so here it is an
 	// exception, which the plugin's guard catches.
@@ -41,6 +46,8 @@ protected:
 
 private:
 	World& m_World;
+	PrefabBook* m_Prefabs;
+	uint64_t m_Step;
 };
 
 } // namespace Engine

@@ -59,8 +59,8 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	m_Lobbies = MakeEngineLobbies();
 	if (plugins.User.empty())
 		plugins.User = UserFolder();
-	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_Transports, m_Lobbies, m_Assets,
-		[this](const std::function<void(World&)>& run) { run(*m_World); }};
+	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_PluginActions, m_Transports, m_Lobbies,
+		m_Assets, [this](const std::function<void(World&)>& run) { run(*m_World); }};
 	m_Plugins = std::make_unique<EditorPlugins>(*this, targets, std::move(plugins));
 	AddEntityCommands(m_Commands, m_Animations);
 	AddEntityQueries(m_Commands, *this);
@@ -873,7 +873,8 @@ Result<void> Session::StartGame(bool isPaused, uint64_t seed)
 		return Error{"the game is already being played. Play.Stop ends it"};
 	if (const Result<void> good = CheckNoGroupIsOpen("playing"); !good)
 		return good;
-	const ProjectSettings settings = m_Project.value_or(ProjectSettings());
+	ProjectSettings settings = m_Project.value_or(ProjectSettings());
+	settings.Input = WithActions(std::move(settings.Input), m_PluginActions);
 	ScriptOptions options = OptionsOfScripts(seed);
 	std::filesystem::path inputFile;
 	if (!m_PreferencesFile.empty() && !m_ProjectFolder.empty())
