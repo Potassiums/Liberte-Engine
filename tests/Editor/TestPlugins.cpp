@@ -11,6 +11,7 @@
 #include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
@@ -373,6 +374,11 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK_EQ((*Editor->Assets().Load<Mesh>(felt))->Parts[0].Material, paint);
 	CHECK(Contains(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 1}})", {paint.ToText()})),
 		"comes from example.buoys/Cones"));
+	const Result<std::shared_ptr<const ShaderGraph>> stripes =
+		Editor->Assets().Load<ShaderGraph>(FindAsset("Shader", "Stripes"));
+	REQUIRE(stripes);
+	CHECK(CheckShaderGraph(**stripes));
+	CHECK_EQ((*stripes)->Wires.size(), 1);
 	Run("Model.Place", With(R"({"Model": $1})", {hat.ToText()}));
 	CHECK(Contains(Tree(), "Hat(Felt)"));
 	Run("Edit.Undo");

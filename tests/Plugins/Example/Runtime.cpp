@@ -11,6 +11,7 @@
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/World/PrefabAsset.h"
 #include "Engine/World/Transform.h"
 
@@ -85,6 +86,18 @@ Prefab MakeRing()
 	return prefab;
 }
 
+// Waves of light and dark, put together from nodes.
+ShaderGraph MakeStripes()
+{
+	ShaderGraph graph;
+	ShaderNode wave = MakeShaderNode(ShaderNodeKind::WaveTexture, {-240, 0});
+	wave.Id = graph.FreeId();
+	const ShaderWire wire{wave.Id, "Factor", graph.Output().Id, "BaseColor"};
+	graph.Nodes.push_back(std::move(wave));
+	[[maybe_unused]] const Result<void> good = graph.Connect(wire); // The test looks at it.
+	return graph;
+}
+
 // Cones with three sides, four sides, ... some of them as a prefab, and one as a model that has its mesh and its paint
 // as parts. None of them is in a file: they are calculated when somebody wants one.
 class Cones final : public AssetProvider
@@ -98,7 +111,7 @@ public:
 	bool MayExport() const override { return true; }
 	Result<std::vector<ProvidedAsset>> List() override
 	{
-		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"},
+		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}, {"Stripes", "Shader", "Cones/Stripes"},
 			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}}};
 		for (int sides = 3; sides <= m_Most(); sides++)
 			all.push_back({std::to_string(sides), "Mesh", std::format("Cones/With {} sides", sides)});
@@ -108,6 +121,8 @@ public:
 	{
 		if (asset.Kind == Prefab::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<Prefab>(MakeRing()));
+		if (asset.Kind == ShaderGraph::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(MakeStripes()));
 		const auto id = [](const char* kind, const char* key)
 		{ return ProvidedId("example.buoys", "Cones", kind, key); };
 		if (asset.Kind == Model::s_AssetKind)

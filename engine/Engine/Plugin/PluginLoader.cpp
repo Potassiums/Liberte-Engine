@@ -20,8 +20,8 @@ namespace
 
 constexpr int s_SettingsFormat = 1;
 
-constexpr std::string_view s_EngineKinds[] = {
-	"Mesh", "Material", "Texture", "Model", "Skeleton", "Animation", "Sound", "Script", "Prefab"};
+constexpr std::string_view s_EngineKinds[] = {"Mesh", "Material", "Texture", "Shader", "Model", "Skeleton", "Animation",
+	"Sound", "Script", "Prefab"};
 
 // "system Wind": for the guard's messages.
 std::string PartName(std::string_view what, std::string_view name)

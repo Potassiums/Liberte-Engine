@@ -84,6 +84,9 @@ device and the type registry. It links `engine_base` instead, the part of the en
 pictures, described types), of which two copies do no harm. It gets everything else through the interfaces that are passed to it. The
 log is not in `engine_base`, so a plugin that uses it by mistake does not link.
 
+`Engine/ShaderGraph/ShaderGraph.h` and `ShaderNodes.h` are in it too, so an `AssetProvider` can put a shader together from nodes
+(`MakeShaderNode`, `ShaderGraph::Connect`) and give its materials that one (`SHADERS.md`).
+
 Rejected: the engine as a shared library, which contradicts the brief; plugins compiled into the editor, which makes users of a
 plugin build the engine; Lua plugins, which cannot read binary formats fast enough. Lua plugins may still be added later for editor
 tools; the interface allows it.

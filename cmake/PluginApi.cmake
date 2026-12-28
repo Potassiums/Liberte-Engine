@@ -16,7 +16,8 @@ foreach(name World/Entity World/PrefabAsset World/Transform Assets/Asset Assets/
 	Physics/PhysicsComponents Physics/RagdollValues Audio/AudioComponents Audio/Sound Interface/InterfaceComponents
 	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush
 	Network/Packet Network/SessionTypes Network/Transport Network/MemoryTransport
-	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer)
+	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer
+	Render/Fog Render/Volume ShaderGraph/ShaderGraph ShaderGraph/ShaderNodes)
 	list(APPEND pluginHeaders ${engineRoot}/engine/Engine/${name}.h)
 endforeach()
 
