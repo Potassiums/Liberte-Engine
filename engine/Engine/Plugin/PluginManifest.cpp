@@ -99,11 +99,11 @@ void Describe(StructBuilder<PluginManifest>& type)
 		[](const PluginManifest& manifest) -> Result<void>
 		{
 			if (!IsPluginId(manifest.Id))
-				return Error{std::format("'{}' is no id for a plugin: it takes small letters, digits and -, in two or "
-										 "more parts with a dot between, as in example.terrain-tools",
+				return Error{std::format("'{}' is not a valid id for a plugin: use lower-case letters, digits and -, "
+										 "in two or more parts separated by dots, such as example.terrain-tools",
 					manifest.Id)};
 			if (!IsVersion(manifest.Version) || !IsVersion(manifest.EngineApi))
-				return Error{"Version and EngineApi have to be numbers with dots between, as in 1.2.0"};
+				return Error{"Version and EngineApi have to be numbers separated by dots, such as 1.2.0"};
 			if (manifest.Runtime.empty() && manifest.Editor.empty())
 				return Error{"it has neither a Runtime nor an Editor module, so there is nothing to load"};
 			if (!IsModuleName(manifest.Runtime) || !IsModuleName(manifest.Editor))
@@ -124,7 +124,7 @@ Result<PluginManifest> LoadPluginManifest(const std::filesystem::path& folder)
 	if (member("kind") != Json("Plugin") || member("format") != Json(s_ManifestFormat) || !version.IsInteger() ||
 		version.AsInteger() < 1 || version.AsInteger() > 1'000'000)
 		return json->ErrorHere(
-			"this does not describe a plugin: \"kind\" has to be \"Plugin\", \"format\" 1 and \"version\" 1", file);
+			"this is not a plugin file: \"kind\" has to be \"Plugin\", \"format\" 1 and \"version\" 1", file);
 	PluginManifest manifest;
 	const Result<void> good = FromVersionedJson(
 		TypeOf<PluginManifest>(), &manifest, static_cast<int>(version.AsInteger()), member("plugin"), "plugin");
@@ -151,7 +151,7 @@ std::vector<FoundPlugin> FindPlugins(const std::vector<std::filesystem::path>& f
 			same == found.end())
 			found.push_back({folder, *manifest});
 		else if (!std::filesystem::equivalent(same->Folder, folder, code))
-			problems.push_back({std::format("{} is left out, because the one in {} was found first", manifest->Id,
+			problems.push_back({std::format("{} is ignored, because the one in {} was found first", manifest->Id,
 									PathToUtf8(same->Folder)),
 				PathToUtf8(folder)});
 		return true;

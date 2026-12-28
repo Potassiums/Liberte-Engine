@@ -57,7 +57,7 @@ protected:
 	{
 		const ComponentType* type = m_Edit.Scene().Registry().FindKey(key);
 		if (!type)
-			return Error{"a component was to be set that nobody has registered"};
+			return Error{"this component type is not registered"};
 		return m_Edit.SetComponent(m_Scene.Checked(entity), *type, value);
 	}
 
@@ -94,7 +94,7 @@ public:
 	Result<void> AddPanel(const PanelText& text, std::unique_ptr<EditorPanel> panel) override
 	{
 		if (!panel)
-			return Error{std::format("the panel {} has nothing that draws it", text.Id)};
+			return Error{std::format("the panel {} has no object that draws it", text.Id)};
 		const Held<EditorPanel> held{m_Module, m_Plugin.Guard, std::format("the panel {}", text.Id), std::move(panel)};
 		return m_Session.ForWindow().AddPanel(
 			m_Plugin.Id, text, Host(),
@@ -104,7 +104,7 @@ public:
 	Result<void> AddViewportPart(const ViewportPartText& text, std::unique_ptr<ViewportPart> part) override
 	{
 		if (!part)
-			return Error{std::format("the viewport part {} has nothing that draws it", text.Id)};
+			return Error{std::format("the viewport part {} has no object that draws it", text.Id)};
 		const Held<ViewportPart> held{
 			m_Module, m_Plugin.Guard, std::format("the viewport part {}", text.Id), std::move(part)};
 		return m_Session.ForWindow().AddViewportPart(m_Plugin.Id, text, Host(),
@@ -113,12 +113,12 @@ public:
 	Result<void> AddDetailsPart(const DetailsPartText& text, std::unique_ptr<DetailsPart> part) override
 	{
 		if (!part)
-			return Error{std::format("the Details part {} has nothing that draws it", text.Id)};
+			return Error{std::format("the Details part {} has no object that draws it", text.Id)};
 		// Else nobody would ever see it, or know why.
 		if (!text.Component.empty() && !m_Session.Scene().Registry().Find(text.Component))
 			return Error{
 				std::format("the Details part {} belongs to a component '{}', which does not exist. If another "
-							"plugin brings it, name that plugin in Requires, so that it is loaded first",
+							"plugin provides it, add that plugin to Requires, so that it is loaded first",
 					text.Id, text.Component)};
 		const Held<DetailsPart> held{
 			m_Module, m_Plugin.Guard, std::format("the Details part {}", text.Id), std::move(part)};
@@ -245,11 +245,11 @@ Result<void> EditorPlugins::LoadMore(LoadedPlugin& plugin, const PluginManifest&
 	plugin.Modules.push_back(*module);
 	const auto create = (*module)->Find<EditorPlugin* (*)()>(s_EditorPluginCreateFunction);
 	if (!create)
-		return Error{"its module for the editor has no ENGINE_EDITOR_PLUGIN in it"};
+		return Error{"its module for the editor contains no ENGINE_EDITOR_PLUGIN"};
 	plugin.Extra = std::make_unique<EditorPart>();
 	EditorPart& part = *PartOf(plugin);
 	EditorIntake registrar(Targets(), plugin, *module, m_Session);
-	Result<void> good = plugin.Guard->Run("the beginning of the editor's part",
+	Result<void> good = plugin.Guard->Run("the registration of the editor module",
 		[&]() -> Result<void>
 		{
 			part.Object.reset(create());
@@ -259,7 +259,7 @@ Result<void> EditorPlugins::LoadMore(LoadedPlugin& plugin, const PluginManifest&
 		return good;
 	WarnOfIdleIcons(plugin);
 	part.Host = std::make_unique<EditorHostPort>(Targets(), plugin, CacheOf(plugin), m_Session);
-	good = plugin.Guard->Run("the start of the editor's part", [&] { return part.Object->Start(*part.Host); });
+	good = plugin.Guard->Run("the start of the editor module", [&] { return part.Object->Start(*part.Host); });
 	part.IsStarted = good.IsOk();
 	return good;
 }
@@ -276,8 +276,8 @@ void EditorPlugins::WarnOfIdleIcons(const LoadedPlugin& plugin) const
 			!m_Session.Scene().Registry().Find(icon.Name) &&
 			std::ranges::find(importers, icon.Name, &AssetImporter::Kind) == importers.end())
 			Log::Warning("Plugin",
-				"{} gives an icon to '{}', which is neither a component nor the kind of one of its importers. Unless "
-				"its files have parts of this kind, nobody will see it",
+				"{} gives an icon to '{}', which is neither a component nor the asset kind of one of its importers. "
+				"The icon is never shown, unless its files contain parts of this kind",
 				plugin.Id, icon.Name);
 }
 
@@ -285,7 +285,7 @@ void EditorPlugins::StopMore(LoadedPlugin& plugin)
 {
 	EditorPart* part = PartOf(plugin);
 	if (part && std::exchange(part->IsStarted, false))
-		static_cast<void>(plugin.Guard->Run("the end of the editor's part",
+		static_cast<void>(plugin.Guard->Run("the shutdown of the editor module",
 			[&]() -> Result<void>
 			{
 				part->Object->Stop();
@@ -304,7 +304,7 @@ void EditorPlugins::TellSettingsChanged(LoadedPlugin& plugin)
 {
 	EditorPart* part = PartOf(plugin);
 	if (part && part->IsStarted)
-		static_cast<void>(plugin.Guard->Run("the change of settings in the editor's part",
+		static_cast<void>(plugin.Guard->Run("the settings change in the editor module",
 			[&]() -> Result<void>
 			{
 				part->Object->SettingsChanged();

@@ -140,8 +140,7 @@ void PhysicsRagdolls::Mend(Figure& figure, Ragdoll& ragdoll)
 	{
 		if (value >= least && value <= most)
 			return;
-		m_Host.Say(
-			figure.At, std::format("its {} was set to something that it cannot be, and has been put back", name));
+		m_Host.Say(figure.At, std::format("its {} was set to an invalid value, and has been reset", name));
 		value = good;
 	};
 	mend("Mass", ragdoll.Mass, figure.Used.Mass, 1e-3f, s_Farthest);
@@ -169,7 +168,7 @@ void PhysicsRagdolls::CheckParts(const Figure& figure, const Ragdoll& ragdoll)
 		for (const RagdollChange& change : ragdoll.Parts)
 			if ((*skeleton)->Find(change.Joint) < 0)
 				m_Host.Say(figure.At,
-					std::format("its Ragdoll changes the part \"{}\", but its skeleton has no joint of that name",
+					std::format("its Ragdoll changes the part \"{}\", but its skeleton has no joint with this name",
 						change.Joint));
 }
 
@@ -201,9 +200,9 @@ void PhysicsRagdolls::Refresh(bool isFlat, float seconds)
 			figure.IsReady = true;
 		}
 		if (!ragdoll.HitLayer.empty() && !m_Host.HasLayer(ragdoll.HitLayer))
-			m_Host.Say(
-				figure.At, std::format("the project has no CollisionLayer named \"{}\", so nothing meets its parts",
-							   ragdoll.HitLayer));
+			m_Host.Say(figure.At,
+				std::format("the project has no CollisionLayer with the name \"{}\", so nothing hits its parts",
+					ragdoll.HitLayer));
 		if (!ragdoll.IsOn)
 		{
 			End(figure);
@@ -214,7 +213,7 @@ void PhysicsRagdolls::Refresh(bool isFlat, float seconds)
 			End(figure); // Nobody would see it.
 		else if (figure.Limbs.empty() && !figure.HasFailed)
 		{
-			const Result<void> begun = isFlat ? Error{"nobody falls out of the plane of a flat scene"}
+			const Result<void> begun = isFlat ? Error{"a character cannot fall out of the plane of a flat scene"}
 											  : Begin(figure, ragdoll, place, seconds);
 			if (!begun)
 			{
@@ -284,7 +283,7 @@ Result<void> PhysicsRagdolls::Begin(Figure& figure, const Ragdoll& ragdoll, cons
 		return scale.GetError();
 	Animator* animator = m_World.TryGet<Animator>(figure.At);
 	if (!animator)
-		return Error{"it has no Animator beside it, whose joints it could move"};
+		return Error{"there is no Animator on the same entity whose joints it could move"};
 	// As it stands now, and as it would stand a step later: how fast each hand and foot is follows from that.
 	animator->Held.clear();
 	std::vector<mat4> now, next;
@@ -322,7 +321,7 @@ Result<void> PhysicsRagdolls::Begin(Figure& figure, const Ragdoll& ragdoll, cons
 		if (!body)
 		{
 			End(figure);
-			return Error{"there is no room for its parts, or they are nowhere where anything can be"};
+			return Error{"there are too many bodies for its parts, or their positions are not valid"};
 		}
 		figure.Limbs.push_back(body);
 		figure.Masses.push_back(limb.Mass);
@@ -437,7 +436,7 @@ void PhysicsRagdolls::Push(Figure& figure, Ragdoll& ragdoll)
 	{
 		if (!IsSound(push.Amount / mass) || !IsSound(push.Point))
 		{
-			m_Host.Say(figure.At, "a push on it was none that anything can give, so it had no effect");
+			m_Host.Say(figure.At, "a push on it was not valid, so it had no effect");
 			continue;
 		}
 		if (!push.HasPoint)

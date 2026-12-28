@@ -8,10 +8,9 @@ namespace Engine
 void AddGraphicsApi(ApiBuilder& api)
 {
 	api.Table("Graphics",
-		"What the game asks of the graphics card. It begins with what the project says, and stays as it is from one "
-		"scene to the next");
-	api.Function("Get", {}, "As it is now.", [](ScriptCall& call) { return call.Game().Graphics(); });
-	api.Function("Set", {"settings"}, "What the table does not name stays as it is.",
+		"The graphics settings of the game. They start with those of the project, and are kept when the scene changes");
+	api.Function("Get", {}, "Returns the current settings.", [](ScriptCall& call) { return call.Game().Graphics(); });
+	api.Function("Set", {"settings"}, "Changes the settings that are in the table. The others stay as they are.",
 		[](ScriptCall& call, const GraphicsSettings&)
 		{
 			// That has been read, so there is nothing wrong with it, but it does not tell what the table left out.

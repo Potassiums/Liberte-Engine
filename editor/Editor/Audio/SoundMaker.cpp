@@ -98,19 +98,22 @@ void Describe(StructBuilder<Tone>& type)
 	type.Field("Seconds", &Tone::Seconds, {.Min = 0.001, .Max = MostSecondsOfTones});
 	type.Field("Shape", &Tone::Shape,
 		{.Note = "Sine is the softest, then Triangle, Square and Saw. Noise is for steps, crashes and wind: its "
-				 "Frequency "
-				 "says how rough it is, 500 rumbles and 10000 hisses"});
+				 "Frequency sets its character: 500 rumbles, 10000 hisses"});
 	type.Field("Frequency", &Tone::Frequency,
-		{.Note = "The A in the middle is 440; the next half tone is 1.0595 times as much",
+		{.Note = "440 is the A above middle C; each semitone up multiplies the frequency by 1.0595",
 			.Unit = "Hz",
 			.Min = 10,
 			.Max = 20000});
 	type.Field("EndFrequency", &Tone::EndFrequency,
-		{.Note = "It glides there until its end. 0: it stays", .Unit = "Hz", .Min = 0, .Max = 20000});
+		{.Note = "The frequency it glides to until its end. 0: it stays the same",
+			.Unit = "Hz",
+			.Min = 0,
+			.Max = 20000});
 	type.Field("Volume", &Tone::Volume, {.Min = 0, .Max = 1});
-	type.Field("Attack", &Tone::Attack, {.Note = "How long it takes to come", .Unit = "s", .Min = 0});
+	type.Field("Attack", &Tone::Attack, {.Note = "How long the sound fades in", .Unit = "s", .Min = 0});
 	type.Field("Release", &Tone::Release,
-		{.Note = "How long it takes to go, at the end of its Seconds. As long as those: like a string or a bell",
+		{.Note = "How long the sound fades out at the end of its Seconds. As long as Seconds: it decays like a string "
+				 "or a bell",
 			.Unit = "s",
 			.Min = 0});
 }

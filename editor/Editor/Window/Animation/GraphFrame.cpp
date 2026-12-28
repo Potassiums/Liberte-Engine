@@ -73,8 +73,7 @@ void GraphFrame::DrawUnreadable(ImVec2 size)
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, s_CanvasGround);
 	ImGui::BeginChild("unreadable", size);
 	ImGui::PopStyleColor();
-	EmptyNote(Icon::Error, std::format("{} cannot be read", m_Desk.Name()).c_str(),
-		"The log says what is wrong with the file");
+	EmptyNote(Icon::Error, std::format("{} cannot be read", m_Desk.Name()).c_str(), "See the Output Log for details");
 	ImGui::EndChild();
 }
 
@@ -170,12 +169,12 @@ void GraphFrame::DrawHeader()
 	{
 		DrawTools(x, y, hasSizes, hasStep);
 		if (button("##arrange graph", Icon::Arrange, {.IsEnabled = m_Shared.IsEditing(), .Width = each - Pixels(2)},
-				"Put all of it in order"))
+				"Arrange everything"))
 			ArrangeSheet();
 	}
 	bool& hasSide = m_Shared.Settings().Graph.*m_Side;
 	if (button("##graph side", Icon::Drawer, {.IsOn = hasSide, .IsQuiet = true, .Width = each - Pixels(2)},
-			"Show the character and what can be set"))
+			"Show the character and the details"))
 		hasSide = !hasSide;
 	ImGui::EndDisabled();
 	ImGui::SetCursorScreenPos({at.x, at.y + height});
@@ -192,15 +191,15 @@ void GraphFrame::DrawPlayback(float x, float y, bool hasOuter, bool hasSpeed)
 	};
 	const bool isInGame = m_Desk.IsInGame(), isRunning = m_Desk.IsRunning();
 	ImGui::BeginDisabled(isInGame);
-	if (hasOuter && button("##restart graph", Icon::ToStart, "From the beginning, with the start values", "Shift+Left"))
+	if (hasOuter && button("##restart graph", Icon::ToStart, "Restart with the start values", "Shift+Left"))
 		m_Desk.Restart();
 	if (button("##run graph", isRunning ? Icon::Pause : Icon::Play,
-			isInGame    ? "The game plays it now"
+			isInGame    ? "The game is playing it"
 			: isRunning ? "Pause"
 						: "Play",
 			"Space", isRunning))
 		m_Desk.Run(!isRunning);
-	if (hasOuter && button("##step graph", Icon::FrameOn, "A sixtieth of a second on", "Right"))
+	if (hasOuter && button("##step graph", Icon::FrameOn, "Step forward 1/60 s", "Right"))
 		m_Desk.StepOnce();
 	if (hasSpeed)
 	{
@@ -209,7 +208,7 @@ void GraphFrame::DrawPlayback(float x, float y, bool hasOuter, bool hasSpeed)
 		if (NumberField("##graph speed", speed, {.Low = 0.05, .High = 4, .Step = 0.02, .HasBar = false, .Unit = "x"},
 				Pixels(56)))
 			m_Desk.Speed = float(speed);
-		Hint("How fast it is played here. Right-click: 1");
+		Hint("Preview speed. Right-click: back to 1");
 		if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
 			m_Desk.Speed = 1;
 	}
@@ -221,7 +220,7 @@ void GraphFrame::DrawGraphMenu(ImVec2 at, float width)
 	ImGui::SetCursorScreenPos(at);
 	const bool isPressed =
 		Button(std::format("{}###graph", m_Desk.Name()).c_str(), width < Pixels(84) ? Icon::None : Icon::Nodes,
-			{.IsFlat = false, .Opens = true, .Width = width}, "Which graph is shown");
+			{.IsFlat = false, .Opens = true, .Width = width}, "Choose a graph");
 	if (!BeginPicker("graphs", isPressed, m_GraphWords, Pixels(260)))
 		return;
 	const bool canEdit = m_Shared.IsEditing();
@@ -229,12 +228,12 @@ void GraphFrame::DrawGraphMenu(ImVec2 at, float width)
 	{
 		if (MenuItem("New Graph", Icon::Plus, nullptr, false, canEdit))
 			m_Desk.Create(false);
-		if (m_Desk.HasMotions() && MenuItem("New from What It Does", Icon::Person, nullptr, false, canEdit))
+		if (m_Desk.HasMotions() && MenuItem("New Graph from Motions", Icon::Person, nullptr, false, canEdit))
 			m_Desk.Create(true);
 		if (m_Desk.CanBeGiven() &&
-			MenuItem(std::format("Give It to {}", m_Characters.NameOfCharacter()).c_str(), Icon::Right))
+			MenuItem(std::format("Assign to {}", m_Characters.NameOfCharacter()).c_str(), Icon::Right))
 			m_Desk.GiveToCharacter();
-		if (!m_Desk.IsDraft() && MenuItem("Show in the Content Browser", Icon::Browser))
+		if (!m_Desk.IsDraft() && MenuItem("Show in Content Browser", Icon::Browser))
 			m_Shared.ShowAsset(m_Desk.Id());
 		ImGui::Separator();
 	}
@@ -250,7 +249,7 @@ void GraphFrame::DrawGraphMenu(ImVec2 at, float width)
 			ImGui::CloseCurrentPopup();
 		}
 	if (all.empty())
-		ImGui::TextDisabled(m_GraphWords.empty() ? "There is none yet" : "None is called that");
+		ImGui::TextDisabled(m_GraphWords.empty() ? "No graphs yet" : "No matches");
 	EndPopupMenu();
 }
 
@@ -298,7 +297,7 @@ std::optional<ImVec4> GraphFrame::DrawProblem(ImVec2 low, ImVec2 high)
 		m_Desk.ShowPart(all[0].Id);
 	NameItem(ImGui::GetItemID(), "graph problem");
 	const bool isHovered = ImGui::IsItemHovered();
-	Hint(text + "\nClick: show it");
+	Hint(text + "\nClick to show it");
 	ImDrawList* list = ImGui::GetWindowDrawList();
 	list->AddRectFilled(from, to, isHovered ? s_Colors.ButtonHot : s_Colors.Popup, Pixels(4));
 	list->AddRect(from, to, Fade(s_Colors.Warning, 0.6f), Pixels(4));
@@ -346,12 +345,13 @@ ImVec4 GraphFrame::DrawPath(ImVec2 at, float most)
 			if (isLast)
 			{
 				if (Button(std::format("{}###machine", steps[i].Name).c_str(), Icon::None,
-						{.Opens = true, .Width = each}, "Which machine of the graph is shown"))
+						{.Opens = true, .Width = each}, "Choose a state machine"))
 					ImGui::OpenPopup("machines");
 				DrawMachineMenu({x, at.y + height + Pixels(2)});
 			}
 			else if (Button(std::format("{}###path {}", steps[i].Name, i).c_str(), Icon::None, {.Width = each},
-						 i + 2 == steps.size() ? "Up to there" : "", i + 2 == steps.size() ? "Backspace" : nullptr))
+						 i + 2 == steps.size() ? "Go up to this level" : "",
+						 i + 2 == steps.size() ? "Backspace" : nullptr))
 				m_Desk.OpenPart(steps[i].Id);
 			x += each;
 		}

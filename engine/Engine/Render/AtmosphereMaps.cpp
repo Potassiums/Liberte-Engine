@@ -73,7 +73,7 @@ Result<void> AtmosphereMaps::Create(nvrhi::IDevice* device)
 		layout.addItem(item);
 	m_SkyLayout = device->createBindingLayout(layout);
 	if (!m_SkyLayout)
-		return Error{"the resources of the sky could not be laid out"};
+		return Error{"the resources of the sky could not be created"};
 	return {};
 }
 

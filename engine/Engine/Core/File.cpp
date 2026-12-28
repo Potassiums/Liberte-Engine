@@ -25,7 +25,7 @@ Result<Container> ReadWhole(const std::filesystem::path& path)
 	stream.seekg(0);
 	stream.read(reinterpret_cast<char*>(content.data()), size);
 	if (!stream)
-		return Error{"cannot be read to its end", PathToUtf8(path)};
+		return Error{"cannot be read completely", PathToUtf8(path)};
 	return content;
 }
 
@@ -74,7 +74,7 @@ Result<std::filesystem::path> FindInside(const std::filesystem::path& folder, co
 		code ? std::filesystem::path() : std::filesystem::weakly_canonical(whole / path, code);
 	const std::filesystem::path within = code ? std::filesystem::path() : wanted.lexically_relative(whole);
 	if (within.empty() || within == "." || *within.begin() == "..")
-		return Error{std::format("has to be something inside {}", PathToUtf8(folder)), PathToUtf8(path)};
+		return Error{std::format("has to be inside {}", PathToUtf8(folder)), PathToUtf8(path)};
 	return whole / within;
 }
 

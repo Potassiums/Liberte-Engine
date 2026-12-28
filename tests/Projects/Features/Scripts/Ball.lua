@@ -9,7 +9,7 @@ function Ball:Create()
 end
 
 function Ball:Try()
-	local body = self.Entity.Body
+	local body = self.Entity.RigidBody
 	WaitUntil(function() return body.IsAsleep end)
 	That(self.Touched.Floor, "OnTouch tells of the floor")
 	That(self.Entity:Touches()[1].Other.Name == "Floor", "Touches")

@@ -46,7 +46,7 @@ struct BounceFixture : SessionFixture
 	void CheckFit(const std::string& box, vec3 low, vec3 high)
 	{
 		Fit(box);
-		const Json live = *Read(box).Find("Live");
+		const Json live = *Read(box).Find("RealTime");
 		const vec3 from = VectorOf(*live.Find("Min")), to = VectorOf(*live.Find("Max"));
 		INFO("from ", from.x, " ", from.y, " ", from.z, " to ", to.x, " ", to.y, " ", to.z);
 		CHECK_LT(glm::distance(from, low), 0.05f);
@@ -82,11 +82,11 @@ TEST_CASE_FIXTURE(BounceFixture, "A box is fitted around everything that has a m
 	Fit(below);
 	CHECK_LT(glm::distance(Get<GlobalIllumination>(below).Size, vec3(3, 1.6f, 4.1f)), 0.02f);
 	const Json read = Read(below);
-	CHECK_LT(glm::distance(VectorOf(*read.Find("Live")->Find("Min")), vec3(-3, -0.2f, -3)), 0.02f);
-	CHECK_LT(glm::distance(VectorOf(*read.Find("Live")->Find("Max")), vec3(5.2f, 3, 3)), 0.02f);
+	CHECK_LT(glm::distance(VectorOf(*read.Find("RealTime")->Find("Min")), vec3(-3, -0.2f, -3)), 0.02f);
+	CHECK_LT(glm::distance(VectorOf(*read.Find("RealTime")->Find("Max")), vec3(5.2f, 3, 3)), 0.02f);
 	CHECK(read.Find("Baked")->IsNull());
 	CHECK(read.Find("Baking")->IsNull());
-	CHECK_EQ(read.Find("Live")->Find("Probes")->AsInteger(), 6 * 4 * 9);
+	CHECK_EQ(read.Find("RealTime")->Find("Probes")->AsInteger(), 6 * 4 * 9);
 }
 
 TEST_CASE_FIXTURE(BounceFixture, "Fitting a box moves nothing that belongs to the scene")
@@ -103,7 +103,7 @@ TEST_CASE_FIXTURE(BounceFixture, "Fitting a box moves nothing that belongs to th
 	PutBlock("Other", "[-1, 1.5, 0]", "[1, 1, 1]");
 	Fit(wall);
 	CHECK_EQ(Get<Transform>(wall).Position, vec3(2, 1.5f, 0));
-	const Json read = *Read(wall).Find("Live");
+	const Json read = *Read(wall).Find("RealTime");
 	CHECK_LT(glm::distance(VectorOf(*read.Find("Min")), vec3(-1.5f, 0, -3)), 0.03f);
 	CHECK_LT(glm::distance(VectorOf(*read.Find("Max")), vec3(7.5f, 3, 3)), 0.03f);
 }
@@ -119,8 +119,8 @@ TEST_CASE_FIXTURE(BounceFixture, "A box is told of although its file cannot be r
 		Put("Light", R"({"Transform": {}, "GlobalIllumination": {"Baked": ")" + entry->Id.ToText() + "\"}}");
 	const Json read = Read(box);
 	CHECK(read.Find("Baked")->IsNull());
-	CHECK_NE(read.Find("Problem")->AsString().find("is no baked light"), std::string::npos);
-	CHECK_GT(read.Find("Live")->Find("Probes")->AsInteger(), 0);
+	CHECK_NE(read.Find("Problem")->AsString().find("is not a baked light file"), std::string::npos);
+	CHECK_GT(read.Find("RealTime")->Find("Probes")->AsInteger(), 0);
 }
 
 TEST_CASE_FIXTURE(BounceFixture, "Over a lone floor there is room for light")
@@ -193,7 +193,7 @@ TEST_CASE_FIXTURE(BounceFixture, "Things that are endlessly far apart cannot be 
 	const std::string above = Put("Above", R"({"Transform": {"Scale": [1e30, 1, 1]}})");
 	const std::string stretched =
 		Put("Stretched", R"({"Transform": {"Scale": [1e30, 1, 1]}, "GlobalIllumination": {}})", "\"" + above + "\"");
-	CHECK_LE(Read(stretched).Find("Live")->Find("Probes")->AsInteger(), 16384);
+	CHECK_LE(Read(stretched).Find("RealTime")->Find("Probes")->AsInteger(), 16384);
 }
 
 TEST_CASE_FIXTURE(
@@ -276,7 +276,7 @@ TEST_CASE_FIXTURE(BounceFixture, "A box takes the ground that lies below it, how
 	{
 		set(land, R"({"Rotation": [30, 0, 0]})");
 		Fit(box);
-		const Json live = *Read(box).Find("Live");
+		const Json live = *Read(box).Find("RealTime");
 		const vec3 low = VectorOf(*live.Find("Min")), high = VectorOf(*live.Find("Max"));
 		const float down = 10 * std::tan(glm::radians(30.0f)); // At the side, and as deep as a cell reaches beyond it.
 		CHECK_LT(glm::distance(vec2(low.x, low.z), vec2(-10)), 0.03f);
@@ -288,7 +288,7 @@ TEST_CASE_FIXTURE(BounceFixture, "A box takes the ground that lies below it, how
 		// Far above it, too, there is what lies below, and not what would be hit along its own up.
 		set(house, R"({"Position": [0, 103, 0]})");
 		Fit(box);
-		const Json above = *Read(box).Find("Live");
+		const Json above = *Read(box).Find("RealTime");
 		CHECK_LT(glm::distance(VectorOf(*above.Find("Min")), vec3(-10, low.y, -10)), 0.03f);
 		CHECK_LT(glm::distance(VectorOf(*above.Find("Max")), vec3(10, 106, 10)), 0.03f);
 	}
@@ -328,7 +328,8 @@ TEST_CASE_FIXTURE(BounceFixture, "Where the ground of a terrain is missing that 
 {
 	const std::string box = Put("Light", R"({"Transform": {}, "GlobalIllumination": {}})");
 	Put("Land", R"({"Transform": {}, "Terrain": {}})");
-	CHECK_NE(FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box})).find("\"Land\" has no ground"),
+	CHECK_NE(FailureOf("GlobalIllumination.Fit", With(R"({"Entity": $1})", {box}))
+				 .find("the terrain of \"Land\" cannot be read"),
 		std::string::npos);
 }
 
@@ -342,7 +343,7 @@ TEST_CASE_FIXTURE(BounceFixture, "A box around nothing but a terrain has all of 
 	const vec3 size = Get<GlobalIllumination>(box).Size;
 	CHECK_EQ(size.x, doctest::Approx(1024));
 	CHECK_EQ(size.z, doctest::Approx(256));
-	const Json live = *Read(box).Find("Live");
+	const Json live = *Read(box).Find("RealTime");
 	const float apart = VectorOf(*live.Find("Spacing")).y;
 	CHECK_GT(apart, 2);
 	CHECK_GT(VectorOf(*live.Find("Max")).y, 40 + 1.5f * apart);
@@ -361,7 +362,9 @@ TEST_CASE_FIXTURE(BounceFixture, "What cannot be baked is refused with what woul
 		"");
 	const std::string one = Put("One", R"({"Transform": {}, "GlobalIllumination": {}})");
 	const std::string other = Put("Other", R"({"Transform": {}, "GlobalIllumination": {}})");
-	CHECK_EQ(has(FailureOf("GlobalIllumination.Bake", R"({"Path": "Light.bakedlight"})"), "there are 2 to bake"), "");
+	CHECK_EQ(
+		has(FailureOf("GlobalIllumination.Bake", R"({"Path": "Light.bakedlight"})"), "there are 2 entities to bake"),
+		"");
 	CHECK_EQ(has(FailureOf("GlobalIllumination.Bake", With(R"({"Entities": [$1], "Path": "Light.png"})", {one})),
 				 "has to end in .bakedlight"),
 		"");

@@ -229,7 +229,7 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 	SearchField("##find joint", "Search joints...", m_JointWords, names - Pixels(8) - each);
 	ImGui::SetCursorScreenPos({m_Left - each - Pixels(1), y});
 	if (Button("##joints that move", Icon::Filter, {.IsOn = m_HasOnlyMoving, .Width = each - Pixels(1)},
-			"Only joints that move in this clip"))
+			"Show only animated joints"))
 		m_HasOnlyMoving = !m_HasOnlyMoving;
 
 	TimelineSettings& settings = m_Workspace.Settings().Timeline;
@@ -256,7 +256,7 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 			isOneWay &= doc.WayOf(ref) == firstWay;
 			isOneKind &= key.In == first.In && key.Out == first.In;
 			isOneEase &= key.Ease == first.Ease;
-			areEased &= IsEased(key.Way);
+			areEased &= IsEased(key.Interpolation);
 			sharesCurve |= !channels.insert(ref.On()).second;
 		}
 		const bool canChange = m_Desk.CanChange();
@@ -272,14 +272,13 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 		const auto opener = [](bool isOne, auto kind, const char* id, const char* hint, const char* shortcut, Menu menu)
 		{
 			return Opener{
-				isOne ? Ui::NameOf(kind) : "Several", isOne ? IconOf(kind) : Icon::None, id, hint, shortcut, menu};
+				isOne ? Ui::NameOf(kind) : "Mixed", isOne ? IconOf(kind) : Icon::None, id, hint, shortcut, menu};
 		};
 		const Opener openers[] = {
-			opener(isOneWay, firstWay, "key way", "Interpolation Mode: how it goes on to the next key", "T", Menu::Way),
+			opener(isOneWay, firstWay, "key way", "Interpolation Mode to the next key", "T", Menu::Way),
 			areEased ? opener(isOneEase, first.Ease, "key easing", "Easing Type: at which end it is slow", "Ctrl+E",
 						   Menu::Ease)
-					 : opener(isOneKind, first.In, "key handles", "Handle Type: how the key's handles lie", "V",
-						   Menu::Handles)};
+					 : opener(isOneKind, first.In, "key handles", "Handle Type of the key", "V", Menu::Handles)};
 		const auto widthOf = [](const Opener& one, bool hasIcon)
 		{ return TextWidth(one.Text) + Pixels(hasIcon && one.Look != Icon::None ? 58.0f : 36.0f); };
 		// What is left beside them is for the two numbers: with their names, or at least so wide that they can be read.
@@ -329,12 +328,12 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 		{
 			number("##key frame", "Frame", true,
 				{.Low = 0, .High = double(Length()), .Step = 0.5, .HasBar = false, .IsMixed = !isOneFrame},
-				"The frame of the chosen key");
+				"Frame of the selected key");
 			number("##key value", "Value", false,
 				{.Step = PartOf(keys.front().Channel) == JointPart::Rotation ? 0.5 : 0.002,
 					.HasBar = false,
 					.IsMixed = !isOneValue},
-				"The value of the chosen key");
+				"Value of the selected key");
 			x += Pixels(3);
 		}
 		for (const Opener& one : openers)
@@ -354,7 +353,7 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 			TextIn(list, {x + Pixels(6), at.y}, {right, at.y + high}, text, s_Colors.Dim);
 	}
 	else if (!m_Shown.empty())
-		TextIn(list, {x, at.y}, {right, at.y + high}, "Click a key, or draw a box round several", s_Colors.Faint);
+		TextIn(list, {x, at.y}, {right, at.y + high}, "Click a key, or drag a box around several", s_Colors.Faint);
 
 	x = right + Pixels(8);
 	const auto button = [&](const char* id, Icon icon, const char* hint, const char* key, bool isOn = false)
@@ -374,11 +373,11 @@ void TimelinePanel::DrawCurveBar(ImVec2 at, float width)
 			Open(Menu::SnapTo, {x - each, y + FieldHeight() + Pixels(2)});
 		x += more;
 	}
-	if (buttons > 1 && button("##fewer keys", Icon::Minus, "Fewer keys, as near to the curves as you say", nullptr))
+	if (buttons > 1 && button("##fewer keys", Icon::Minus, "Reduce keys within a given error", nullptr))
 		Open(Menu::Thin, {x - each - Pixels(150), y + FieldHeight() + Pixels(2)});
 	if (buttons > 2 && button("##show all keys", Icon::Expand, "Show all", "Home"))
 		FrameAll();
-	if (buttons > 3 && button("##show chosen keys", Icon::Target, "Show the chosen keys", "F"))
+	if (buttons > 3 && button("##show chosen keys", Icon::Target, "Show the selected keys", "F"))
 		FrameChosen();
 }
 
@@ -415,7 +414,7 @@ void TimelinePanel::DrawJoints(ImVec2 at, ImVec2 size)
 		if (lines.empty())
 		{
 			ImGui::SetCursorPos({Pixels(10), Pixels(6)});
-			ImGui::TextDisabled("No joint is called that");
+			ImGui::TextDisabled("No matching joints");
 		}
 		ImGuiListClipper clipper;
 		clipper.Begin(static_cast<int>(lines.size()), high);
@@ -528,9 +527,9 @@ void TimelinePanel::DrawJointRow(int joint, std::optional<int> channel, float wi
 									   : s_Colors.Faint);
 	};
 	toggle(high.x - icons, "hide", isHidden ? Icon::EyeOff : Icon::Eye, m_HiddenChannels, isHidden,
-		isHidden ? "Show it again" : "Hide it");
+		isHidden ? "Show" : "Hide");
 	toggle(high.x - icons + each, "lock", Icon::Lock, m_LockedChannels, isLocked,
-		isLocked ? "Locked: its keys cannot be changed.\nClick: unlock it" : "Lock it, so that nothing changes it");
+		isLocked ? "Locked: its keys cannot be changed.\nClick to unlock it" : "Lock it to protect it from changes");
 	ImGui::SetCursorScreenPos({low.x, high.y});
 }
 
@@ -676,8 +675,8 @@ void TimelinePanel::DrawCanvas(ImVec2 at, ImVec2 size)
 		if (!m_Number.empty())
 			text += (m_Act == Act::Scale ? " by " : ": ") + m_Number;
 		if (!m_IsHeld)
-			text += m_Number.empty() ? "   Click: keep it. Esc: take it back. Or type a number"
-									 : "   Enter: keep it. Esc: take it back";
+			text += m_Number.empty() ? "   Click: confirm. Esc: cancel. Or type a number"
+									 : "   Enter: confirm. Esc: cancel";
 		TextIn(list, {at.x + Pixels(60), m_CurvesHigh.y - Pixels(24)}, {m_CurvesHigh.x, m_CurvesHigh.y - Pixels(4)},
 			text, s_Colors.Dim);
 	}

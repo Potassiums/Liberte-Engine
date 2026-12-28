@@ -173,11 +173,11 @@ def main():
            SoundSource=source("Brook", Near=1.5, Far=25))
     create("Clock", [3.5, 1, 1.5], size=[0.6, 2, 0.4], shape="Cube", color=[0.6, 0.25, 0.06],
            SoundSource=source("Clock", Near=1, Far=20))
-    way = create("The bee's way", [0, 1.7, 6], Body={"Kind": "Kinematic", "AngularVelocity": [0, 0.8, 0]})
+    way = create("The bee's way", [0, 1.7, 6], RigidBody={"Kind": "Kinematic", "AngularVelocity": [0, 0.8, 0]})
     create("Bee", [0, 0, -2.5], parent=way, size=[0.15, 0.15, 0.15], shape="Sphere", color=[0.9, 0.6, 0.02],
            SoundSource=source("Bee", Near=1, Far=12))
     create("Train", [-60, 1, -6], size=[8, 2, 2], shape="Cube", color=[0.55, 0.03, 0.03],
-           Body={"Kind": "Kinematic", "Velocity": [10, 0, 0]}, SoundSource=source("Train", Near=8, Far=45))
+           RigidBody={"Kind": "Kinematic", "Velocity": [10, 0, 0]}, SoundSource=source("Train", Near=8, Far=45))
     editor.use("Scene.Save", Path="Room.scene")
     editor.use("Project.Set", Values={"StartScene": "Room.scene"})
     editor.use("Project.Save")

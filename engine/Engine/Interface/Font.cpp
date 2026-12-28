@@ -38,15 +38,14 @@ Result<Font> Font::Parse(std::vector<std::byte> bytes)
 	const Table file{&font.m_Bytes, 0, font.m_Bytes.size()};
 	const uint32_t kind = file.U32(0);
 	if (kind == Tag("OTTO"))
-		return Error{
-			"has PostScript outlines (as most .otf files), which are not read. Take the font as .ttf: most are "
-			"offered as both"};
+		return Error{"has PostScript outlines (like most .otf files), which are not supported. Use the .ttf version of "
+					 "the font: most fonts are available as both"};
 	if (kind == Tag("ttcf"))
-		return Error{"is a collection of several fonts. Take one of them as a file of its own"};
+		return Error{"is a collection of several fonts. Save one of them as a separate file"};
 	if (kind == Tag("wOFF") || kind == Tag("wOF2"))
-		return Error{"is made for web pages. Take the font as .ttf"};
+		return Error{"is a web font. Use the .ttf version of the font"};
 	if (kind != 0x00010000 && kind != Tag("true"))
-		return Error{"is no TrueType font"};
+		return Error{"is not a TrueType font"};
 
 	const auto find = [&](uint32_t tag) -> Place
 	{
@@ -71,15 +70,14 @@ Result<Font> Font::Parse(std::vector<std::byte> bytes)
 
 	const uint16_t units = head.U16(18);
 	if (units < 16 || units > 16384)
-		return Error{
-			std::format("is damaged: it has {} units to a letter's size, and 16 to 16384 are possible", units)};
+		return Error{std::format("is damaged: it has {} units per em, but only 16 to 16384 are possible", units)};
 	font.m_Unit = 1.0f / units;
 	font.m_HasLongLocations = head.U16(50) != 0;
 	font.m_GlyphCount =
 		static_cast<uint32_t>(std::min<size_t>(most.U16(4), font.m_Locations.Size / (font.m_HasLongLocations ? 4 : 2)));
 	font.m_WidthCount = static_cast<uint32_t>(std::min<size_t>(across.U16(34), font.m_Metrics.Size / 4));
 	if (font.m_GlyphCount == 0 || font.m_WidthCount == 0)
-		return Error{"is damaged: it has no letters"};
+		return Error{"is damaged: it has no glyphs"};
 
 	int ascent = across.I16(4), descent = across.I16(6);
 	if (ascent - descent <= 0)
@@ -135,7 +133,7 @@ Result<void> Font::ReadCharacters(const Table& map)
 		}
 	}
 	if (bestRank == 0)
-		return Error{"does not say which letter is which, in no way that is read"};
+		return Error{"has no supported table that assigns characters to glyphs"};
 
 	const auto add = [&](uint32_t character, uint32_t glyph)
 	{
@@ -186,7 +184,7 @@ Result<void> Font::ReadCharacters(const Table& map)
 	const auto rest = std::ranges::unique(m_Characters, {}, &std::pair<char32_t, uint16_t>::first);
 	m_Characters.erase(rest.begin(), rest.end());
 	if (m_Characters.empty())
-		return Error{"is damaged: it has no letters"};
+		return Error{"is damaged: it has no glyphs"};
 	return {};
 }
 

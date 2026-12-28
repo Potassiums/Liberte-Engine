@@ -133,7 +133,7 @@ void SetCopy(const Document& document, EntityId id, const std::optional<PrefabLi
 	}
 	const std::shared_ptr<const PrefabContent> content = document.Prefabs.GetLatest(link->Prefab);
 	const auto fail = [&](std::string_view reason)
-	{ Log::Error("Scene", "\"{}\" cannot be a copy of its prefab again: {}", world.NameOf(root), reason); };
+	{ Log::Error("Scene", "\"{}\" could not become an instance of its prefab again: {}", world.NameOf(root), reason); };
 	// Nobody can say which of the entities below it would be parts. As strangers they would be in the way of these
 	// later.
 	if (!content && !world.LinkOf(root) && !world.ChildrenOf(root).empty())
@@ -161,19 +161,19 @@ void SetAsset(const Document& document, AssetId id, const Json& from, const Json
 	const auto set = [&]() -> Result<void>
 	{
 		if (!entry || !assets.EditableTypeOf(id))
-			return Error{"it is not there any more"};
+			return Error{"it no longer exists"};
 		Result<AnyValue> values = assets.ReadValues(id);
 		if (!values)
 			return values.GetError();
 		if (ToJson(values->GetType(), values->Data()) != from)
-			return Error{"another program changed it since, so it is left as it is"};
+			return Error{"another program has changed it since, so it was left unchanged"};
 		if (const Result<void> good = FromJson(values->GetType(), values->Data(), to, "values"); !good)
 			return good;
 		return assets.WriteValues(id, *values);
 	};
 	if (const Result<void> good = set(); !good)
-		Log::Error("Assets", "The change to {} cannot be taken back or done again: {}",
-			entry ? entry->Path : id.ToText(), good.GetError().Describe());
+		Log::Error("Assets", "The change to {} could not be undone or redone: {}", entry ? entry->Path : id.ToText(),
+			good.GetError().Describe());
 	else if (entry->Kind == Prefab::s_AssetKind)
 		RefreshCopies(
 			document.Scene, document.Prefabs); // The other changes of the step are about what it makes of them.
@@ -189,8 +189,8 @@ void SetGround(const Document& document, AssetId id, const Ground& from, const s
 		return;
 	}
 	const AssetEntry* entry = document.Assets.Find(id);
-	Log::Error("Terrain", "The change to {} cannot be taken back or done again: {}", entry ? entry->Path : id.ToText(),
-		now ? "another program changed it since, so it is left as it is" : now.GetError().Describe());
+	Log::Error("Terrain", "The change to {} could not be undone or redone: {}", entry ? entry->Path : id.ToText(),
+		now ? "another program has changed it since, so it was left unchanged" : now.GetError().Describe());
 }
 
 struct Redoer

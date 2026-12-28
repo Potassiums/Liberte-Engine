@@ -63,8 +63,8 @@ void TimelinePanel::DrawKeys(ImVec2 at, ImVec2 size)
 	if (ImGui::InvisibleButton("clip length", {width, ruler}) && CanEdit())
 		Open(Menu::Length, {left, at.y + ruler + Pixels(2)});
 	const bool isHot = ImGui::IsItemHovered() && canChange;
-	Hint(canChange ? "How many frames it has, and how many go by in a second.\nClick: change them"
-				   : "How many frames it has, and how many go by in a second");
+	Hint(canChange ? "Length in frames, and frames per second.\nClick to change them"
+				   : "Length in frames, and frames per second");
 	TextIn(list, {left, at.y}, {left + width, at.y + ruler}, rate, isHot ? s_Colors.Bright : s_Colors.Dim, 0.5f);
 
 	const bool isWhole = m_Start == 0 && m_End == Length();
@@ -75,7 +75,7 @@ void TimelinePanel::DrawKeys(ImVec2 at, ImVec2 size)
 		ImGui::SetCursorScreenPos({m_Left - Pixels(26), at.y + ruler - Pixels(1)});
 		if (Button("##whole clip", Icon::Reset,
 				{.Width = Pixels(22), .Height = bar + Pixels(2), .IconSize = 12, .IconColor = s_Colors.Dim},
-				"Play all of the clip again"))
+				"Play the whole clip again"))
 		{
 			m_Start = 0;
 			m_End = Length();
@@ -229,7 +229,7 @@ void TimelinePanel::DrawRange(ImVec2 at, ImVec2 size)
 		list->AddLine({middle, top + Pixels(3)}, {middle, bottom - Pixels(3)}, s_Colors.Well);
 	}
 	if (!ImGui::IsItemActive())
-		Hint("What is played: drag its ends, or all of it.\nDouble-click: the whole clip");
+		Hint("Playback range: drag its ends or the whole bar.\nDouble-click: the whole clip");
 	if (const float x = std::floor(place(m_Frame)) + 0.5f; x > at.x && x < at.x + size.x)
 		list->AddLine({x, at.y + 1}, {x, at.y + size.y - 1}, Fade(ColorOfHead(), 0.8f), Pixels(1.4f));
 }
@@ -331,8 +331,7 @@ void TimelinePanel::DrawRows(ImVec2 at, ImVec2 size)
 	list->PopClipRect();
 	if (m_Rows.empty())
 		TextIn(list, {m_Left + Pixels(12), at.y}, {m_RowsHigh.x, std::min(m_RowsHigh.y, at.y + Pixels(28))},
-			m_Joints.empty() ? "Choose a joint below to see its keys"
-							 : "This joint has no keys in this clip: it stands still",
+			m_Joints.empty() ? "Select a joint below to see its keys" : "This joint has no keys in this clip",
 			s_Colors.Dim);
 	if (most > 0) // There is more than fits.
 	{

@@ -36,7 +36,7 @@ bool EffectPictures::Prepare(Workspace& workspace)
 	Result<std::unique_ptr<SceneRenderer>> renderer = SceneRenderer::Create(**card, session.Assets());
 	if (!renderer)
 	{
-		Log::Error("Render", "There are no pictures of effects: {}", renderer.GetError().Describe());
+		Log::Error("Render", "Effect thumbnails are not available: {}", renderer.GetError().Describe());
 		m_IsImpossible = true;
 		return false;
 	}

@@ -80,9 +80,9 @@ Box InterfaceMap::PutTo(Entity entity, const BoxSpot& spot) const
 	const BoxRoom room = RoomOf(entity);
 	if (room.IsStack)
 	{
-		if (!FitsWidth(box.Fits))
+		if (!FitsWidth(box.SizeToContent))
 			box.Size.x = spot.Size.x;
-		if (!FitsHeight(box.Fits))
+		if (!FitsHeight(box.SizeToContent))
 			box.Size.y = spot.Size.y;
 		return box;
 	}

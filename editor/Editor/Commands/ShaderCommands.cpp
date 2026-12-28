@@ -39,9 +39,9 @@ void Describe(StructBuilder<CreateArguments>& type)
 {
 	type.Name("CreateArguments");
 	type.Field("Path", &CreateArguments::Path,
-		{.Note = "From the project's folder: Materials/Rust.shader", .IsRequired = true});
+		{.Note = "Relative to the project's folder: Materials/Rust.shader", .IsRequired = true});
 	type.Field("From", &CreateArguments::From,
-		{.Note = "A Material: begins with nodes that look like it, to go on from there. Null: only the Output",
+		{.Note = "A Material: starts with nodes that reproduce its look. Null: only the Output",
 			.AssetKind = Material::s_AssetKind});
 }
 
@@ -54,7 +54,8 @@ void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("ReadArguments");
 	type.Field("Shader", &ReadArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
-	type.Field("WithCode", &ReadArguments::WithCode, {.Note = "Also the HLSL that is made of the nodes"});
+	type.Field(
+		"WithCode", &ReadArguments::WithCode, {.Note = "Also returns the HLSL that is generated from the nodes"});
 }
 
 struct AddArguments
@@ -68,11 +69,11 @@ void Describe(StructBuilder<AddArguments>& type)
 	type.Name("AddArguments");
 	type.Field("Shader", &AddArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
 	type.Field("Nodes", &AddArguments::Nodes,
-		{.Note = "Only Kind is needed. What Values leaves out gets its standard. An Id that is taken is replaced by a "
-				 "free one",
+		{.Note = "Only Kind is required. Values that are not given get their default. An Id that is already used is "
+				 "replaced by a free one",
 			.IsRequired = true});
-	type.Field("Wires", &AddArguments::Wires,
-		{.Note = "Among them, by the Ids they are given here, and to nodes that are there already"});
+	type.Field(
+		"Wires", &AddArguments::Wires, {.Note = "Between the new nodes, by the Ids given here, and to existing nodes"});
 }
 
 struct SetArguments
@@ -85,10 +86,9 @@ void Describe(StructBuilder<SetArguments>& type)
 	type.Name("SetArguments");
 	type.Field("Shader", &SetArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
 	type.Field("Nodes", &SetArguments::Nodes,
-		{.Note =
-				"A list of objects, each with the Id of a node and what is to change of it, named as Shader.Read names "
-				"it: [{\"Id\": 3, \"Values\": {\"Factor\": 0.3}, \"IsMuted\": false}]. What is left out stays, also "
-				"in Values",
+		{.Note = "A list of objects, each with the Id of a node and its changes, using the names from Shader.Read: "
+				 "[{\"Id\": 3, \"Values\": {\"Factor\": 0.3}, \"IsMuted\": false}]. Everything that is left out stays "
+				 "unchanged, also in Values",
 			.IsRequired = true});
 }
 
@@ -103,7 +103,8 @@ void Describe(StructBuilder<RemoveArguments>& type)
 	type.Name("RemoveArguments");
 	type.Field("Shader", &RemoveArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
 	type.Field("Nodes", &RemoveArguments::Nodes, {.Note = "Their Ids", .IsRequired = true});
-	type.Field("JoinWires", &RemoveArguments::JoinWires, {.Note = "What came into them goes on to where they led"});
+	type.Field("JoinWires", &RemoveArguments::JoinWires,
+		{.Note = "Reconnects the inputs of a removed node to the nodes that used its output"});
 }
 
 struct ConnectArguments
@@ -139,7 +140,8 @@ void Describe(StructBuilder<DisconnectArguments>& type)
 {
 	type.Name("DisconnectArguments");
 	type.Field("Shader", &DisconnectArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
-	type.Field("Inputs", &DisconnectArguments::Inputs, {.Note = "Those that the wires go into", .IsRequired = true});
+	type.Field(
+		"Inputs", &DisconnectArguments::Inputs, {.Note = "The inputs whose wires are removed", .IsRequired = true});
 }
 
 struct ArrangeArguments
@@ -151,7 +153,7 @@ void Describe(StructBuilder<ArrangeArguments>& type)
 {
 	type.Name("ArrangeArguments");
 	type.Field("Shader", &ArrangeArguments::Shader, {.IsRequired = true, .AssetKind = ShaderGraph::s_AssetKind});
-	type.Field("Nodes", &ArrangeArguments::Nodes, {.Note = "Only these, by their Ids. Empty: all"});
+	type.Field("Nodes", &ArrangeArguments::Nodes, {.Note = "Only the nodes with these Ids. Empty: all"});
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -175,7 +177,7 @@ Json DescribeSocket(const ShaderSocket& socket, bool isInput)
 	else if (socket.Otherwise == ShaderSocket::Source::Surface)
 		out.Set("WithoutWire", "The mesh's normal");
 	else if (socket.Otherwise == ShaderSocket::Source::Sides)
-		out.Set("WithoutWire", "Metres along every side of the thing, or of the world, as Follows says");
+		out.Set("WithoutWire", "Meters along every side of the object or of the world, depending on Follows");
 	if (socket.HasLimits())
 	{
 		out.Set("Min", socket.Min);
@@ -320,7 +322,7 @@ Result<ShaderNode*> FindNode(ShaderGraph& graph, uint32_t id)
 	std::vector<std::string> known;
 	for (const ShaderNode& node : graph.Nodes)
 		known.push_back(std::to_string(node.Id));
-	return Error{std::format("there is no node {}. There are {}", id, JoinWords(known))};
+	return Error{std::format("there is no node {}. The nodes are {}", id, JoinWords(known))};
 }
 
 Result<void> Connect(ShaderGraph& graph, const std::vector<ShaderWire>& wires)
@@ -341,7 +343,7 @@ Result<Json> Add(EditContext& edit, const AddArguments& arguments)
 			for (const ShaderNode& wanted : arguments.Nodes)
 			{
 				if (wanted.Kind == ShaderNodeKind::Output)
-					return Error{"there is an Output already, and there cannot be two"};
+					return Error{"there is already an Output, and there can only be one"};
 				if (wanted.Id && given.contains(wanted.Id))
 					return Error{std::format("two of the Nodes have the Id {}", wanted.Id)};
 				ShaderNode node = wanted;
@@ -394,8 +396,8 @@ Result<void> SetNode(ShaderGraph& graph, const Json& fields)
 	if (const Json* kind = fields.Find("Kind"))
 	{
 		if (*kind != Json(Engine::NameOf((*node)->Kind)))
-			return Error{std::format(
-				"node {} is a {} and stays one: add another in its place", *number, Engine::NameOf((*node)->Kind))};
+			return Error{std::format("the Kind of node {} is {} and cannot be changed: add another node instead",
+				*number, Engine::NameOf((*node)->Kind))};
 		others.Remove("Kind");
 	}
 	if (const Json* values = fields.Find("Values"))
@@ -435,7 +437,7 @@ Result<Json> Remove(EditContext& edit, const RemoveArguments& arguments)
 				if (!node)
 					return node.GetError();
 				if ((*node)->Kind == ShaderNodeKind::Output)
-					return Error{std::format("node {} is the Output, which has to stay", id)};
+					return Error{std::format("node {} is the Output, which cannot be removed", id)};
 			}
 			graph.Remove(arguments.Nodes, arguments.JoinWires);
 			return {};
@@ -452,7 +454,7 @@ Result<Json> Disconnect(EditContext& edit, const DisconnectArguments& arguments)
 				if (const Result<ShaderNode*> node = FindNode(graph, input.Node); !node)
 					return node.GetError();
 				if (!graph.Disconnect(input.Node, input.Input))
-					return Error{std::format("no wire goes into '{}' of node {}", input.Input, input.Node)};
+					return Error{std::format("input '{}' of node {} is not connected", input.Input, input.Node)};
 			}
 			return {};
 		}));
@@ -480,55 +482,54 @@ Result<Json> Arrange(EditContext& edit, const ArrangeArguments& arguments)
 void AddShaderCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<KindsArguments>(
-		{"Shader.Kinds", "Kinds of nodes",
-			"The nodes that a shader can be made of: their Inputs, with what each is as long as no wire comes in, "
-			"their "
-			"Outputs, their Choices, the first of which is the standard, and their Switches. A wire may join any two "
-			"Sorts: a Value becomes a grey, and a Color becomes its brightness. Colours are linear."},
+		{"Shader.Kinds", "Shader node types",
+			"Returns the node types for shaders: their Inputs, with the values that are used while they are not "
+			"connected, their Outputs, their Choices, the first of which is the default, and their Switches. A wire "
+			"can connect any two Sorts: a Value becomes a gray, and a Color becomes its brightness. Colors are "
+			"linear."},
 		ListKinds);
 	commands.AddAction<CreateArguments>(
 		{"Shader.Create", "New shader",
-			"Makes a shader out of nodes, a file of its own, and returns its id as Asset. It decides nothing until a "
-			"material has it: Asset.Set with {\"Shader\": id}. Then the nodes say how things with that material look, "
-			"and only Mode, CutoutLevel, IsTwoSided, IsUnlit, Tiling, Offset and Turn still count in the material "
-			"itself. Several materials may share one: the MaterialValues node gives it what each of them says."},
+			"Creates a shader made of nodes as a new file and returns its id as Asset. It has no effect until a "
+			"material uses it: Asset.Set with {\"Shader\": id}. The nodes then define how that material looks, and "
+			"only Mode, AlphaCutoff, IsTwoSided, IsUnlit, Tiling, Offset and Rotation of the material itself are still "
+			"used. Several materials can share a shader: the MaterialValues node gives it the values of each "
+			"material."},
 		[&](const CreateArguments& arguments) { return Create(session, arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"Shader.Read", "Read shader",
-			"The Nodes and Wires of a shader, the Materials that have it, whether it Works, and else the Problems, "
-			"with "
-			"the Id of the Node each comes from. It waits until the shader has been compiled. What does not lead to "
-			"the Output is left out of the shader. Render.Screenshot shows how it looks."},
+			"Returns the Nodes and Wires of a shader, the Materials that use it, whether it Works, and otherwise the "
+			"Problems, with the Id of the Node that causes each. It waits until the shader is compiled. Nodes that are "
+			"not connected to the Output are not part of the shader. Render.Screenshot shows how it looks."},
 		[&](const ReadArguments& arguments) { return Read(session, arguments); });
 	commands.AddEdit<AddArguments>(
 		{"Shader.Add", "Add nodes",
-			"Puts nodes into a shader, with wires, and returns their Ids as Nodes. As in {\"Nodes\": [{\"Id\": 10, "
-			"\"Kind\": \"NoiseTexture\", \"Values\": {\"Scale\": 8}}, {\"Id\": 11, \"Kind\": \"ColorRamp\"}], "
-			"\"Wires\": [[10, \"Factor\", 11, \"Factor\"], [11, \"Color\", 1, \"BaseColor\"]]}. The Output of a new "
-			"shader is node 1. Shader.Arrange puts them where people can read them."},
+			"Adds nodes and wires to a shader, and returns the Ids of the nodes as Nodes. Example: {\"Nodes\": "
+			"[{\"Id\": 10, \"Kind\": \"NoiseTexture\", \"Values\": {\"Scale\": 8}}, {\"Id\": 11, \"Kind\": "
+			"\"ColorRamp\"}], \"Wires\": [[10, \"Factor\", 11, \"Factor\"], [11, \"Color\", 1, \"BaseColor\"]]}. The "
+			"Output of a new shader is node 1. Shader.Arrange lays them out so that they are easy to read."},
 		Add);
-	commands.AddEdit<SetArguments>(
-		{"Shader.Set", "Change nodes",
-			"Changes what is set in nodes, their names or where they are. Numbers, colours and textures show at once, "
-			"without compiling."},
+	commands.AddEdit<SetArguments>({"Shader.Set", "Change nodes",
+									   "Changes the values, names or positions of nodes. Changes to numbers, colors "
+									   "and textures are visible at once, without compiling."},
 		Set);
 	commands.AddEdit<RemoveArguments>(
-		{"Shader.Remove", "Remove nodes", "Takes nodes out of a shader, with their wires. The Output has to stay."},
+		{"Shader.Remove", "Remove nodes",
+			"Removes nodes from a shader, with their wires. The Output cannot be removed."},
 		Remove);
-	commands.AddEdit<ConnectArguments>(
-		{"Shader.Connect", "Connect nodes",
-			"Lays wires from outputs to inputs. One that came into the same input before is replaced. None may lead "
-			"back to where it comes from."},
+	commands.AddEdit<ConnectArguments>({"Shader.Connect", "Connect nodes",
+										   "Adds wires from outputs to inputs. An existing wire to the same input is "
+										   "replaced. Wires cannot form a loop."},
 		[](EditContext& edit, const ConnectArguments& arguments)
 		{
 			return EmptyOr(ChangeGraph(
 				edit, arguments.Shader, [&](ShaderGraph& graph) { return Connect(graph, arguments.Wires); }));
 		});
 	commands.AddEdit<DisconnectArguments>(
-		{"Shader.Disconnect", "Disconnect inputs", "Takes the wires out of inputs of nodes."}, Disconnect);
+		{"Shader.Disconnect", "Disconnect inputs", "Removes the wires from inputs of nodes."}, Disconnect);
 	commands.AddEdit<ArrangeArguments>(
 		{"Shader.Arrange", "Arrange nodes",
-			"Puts nodes in order on the canvas, in columns that lead to the Output from the left."},
+			"Arranges nodes on the canvas in columns that lead to the Output from the left."},
 		Arrange);
 }
 

@@ -269,7 +269,7 @@ TEST_CASE_FIXTURE(ViewFixture, "The view is set, read and brought before entitie
 	CheckNear(*FromJson<vec3>(*set.Find("At"), "At"), {0, 0, 0});
 	CHECK_EQ(set.Find("FieldOfView")->AsReal(), 40);
 	CHECK_EQ(FailureOf("View.Set", R"({"From": [1, 1, 1], "At": [1, 1, 1]})"),
-		"From and At are the same place, so there is no direction to look along");
+		"From and At are the same position, so there is no direction to look in");
 
 	const std::string group = Create("group");
 	const std::string cube = Place("Cube", R"({"Position": [20, 0, 0]})", '"' + group + '"');
@@ -313,8 +313,9 @@ TEST_CASE_FIXTURE(ViewFixture, "The nearest surface at a place of the picture is
 TEST_CASE_FIXTURE(ViewFixture, "What is made in the editor is hit, framed and measured as it is at the moment")
 {
 	Run("View.Set", R"({"From": [0, 0, 10], "At": [0, 0, 0]})");
-	const std::string box =
-		Run("Mesh.MakeForm", R"({"Form": "Box", "Pivot": "Middle", "Position": [0, 0, 1]})").Find("Entity")->AsString();
+	const std::string box = Run("Mesh.CreateShape", R"({"Form": "Box", "Pivot": "Middle", "Position": [0, 0, 1]})")
+								.Find("Entity")
+								->AsString();
 	const auto hit = [&]() -> std::optional<vec3>
 	{
 		const Json found = Run("View.Pick", R"({"At": [640, 360]})");
@@ -325,7 +326,7 @@ TEST_CASE_FIXTURE(ViewFixture, "What is made in the editor is hit, framed and me
 	};
 	REQUIRE(hit());
 	CheckNear(*hit(), {0, 0, 1.5f});
-	Run("Mesh.PutCubes",
+	Run("Mesh.EditCubes",
 		With(R"({"Entity": $1, "CellSize": 0.5, "Blocks": [{"From": [-1, -1, 1], "To": [1, 1, 3]}]})", {box}));
 	CheckNear(*hit(), {0, 0, 2.5f});
 	CHECK_EQ(Run("Collider.Fit", With(R"({"Entities": [$1]})", {box}))
@@ -351,7 +352,8 @@ TEST_CASE_FIXTURE(ViewFixture, "The ground of a terrain is hit from above, frame
 			Ground({2, 1}).WithHeights({130, 0}, {200, 128}, [](ivec2 corner, float) { return corner.x - 130.0f; })));
 	REQUIRE(land);
 	const std::string terrain = Run("Entity.Create",
-		With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, 5, 0]}, "Terrain": {"Ground": $1}}})",
+		With(
+			R"({"Name": "Land", "Components": {"Transform": {"Position": [0, 5, 0]}, "Terrain": {"TerrainData": $1}}})",
 			{land->ToText()}))
 									.Find("Entity")
 									->AsString();
@@ -405,7 +407,7 @@ TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is 
 	{
 		CAPTURE(place);
 		const std::string terrain = Run("Entity.Create",
-			std::format(R"({{"Name": "Land", "Components": {{"Transform": {}, "Terrain": {{"Ground": "{}"}}}}}})",
+			std::format(R"({{"Name": "Land", "Components": {{"Transform": {}, "Terrain": {{"TerrainData": "{}"}}}}}})",
 				place, land->ToText()))
 										.Find("Entity")
 										->AsString();
@@ -504,7 +506,8 @@ TEST_CASE_FIXTURE(ViewFixture, "A character is hit where it stands at the moment
 	Run("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [3, 2, 1]}]})", {gem}));
 	CheckNear(InWorld(gem), {3, 2, 1});
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1}]})", {sword})),
-		"\"Sword\" hangs on a joint and is where that is, whatever its Transform says. What is below it can be placed");
+		"\"Sword\" is attached to a joint, which decides its position regardless of its Transform. Its children can be "
+		"placed");
 
 	// With SkipRotation it can be turned, and nothing moves it away.
 	Run("Component.Set",
@@ -514,9 +517,8 @@ TEST_CASE_FIXTURE(ViewFixture, "A character is hit where it stands at the moment
 	CheckNear(InWorld(sword), held);
 	CHECK_GT(glm::abs(glm::dot(Get<Transform>(sword).Rotation, FromEulerDegrees({0, 90, 0}))), 0.9999f);
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [0, 0, 0]}]})", {sword})),
-		"\"Sword\" hangs on a joint and is where that is, whatever its Transform says. With SkipRotation its Rotation "
-		"and "
-		"Scale can be set, but no Position");
+		"\"Sword\" is attached to a joint, which decides its position regardless of its Transform. With SkipRotation "
+		"its Rotation and Scale can be set, but not its Position");
 
 	const RenderScene scene = GatherScene(Editor->Scene(), Editor->Animations());
 	const Bounds box = Editor->Shapes().BoundsOf(scene);
@@ -570,10 +572,10 @@ TEST_CASE_FIXTURE(ViewFixture, "Entities are placed in the world, each in its ow
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [1, 0]}]})", {child})),
 		"Entity.Place.Entities.Position has to be a list of 3 numbers, not a list of 2");
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1}, {"Entity": $1}]})", {child})),
-		"\"child\" is named twice");
+		"\"child\" is listed twice");
 	Run("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Scale": [0, 1, 1]}]})", {parent}));
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [1, 0, 0]}]})", {child})),
-		"\"child\" cannot be placed in the world, because \"parent\" is scaled to nothing");
+		"\"child\" cannot be placed in the world, because \"parent\" has a scale of 0");
 	Run("Component.Remove", With(R"({"Entities": [$1], "Component": "Transform"})", {other}));
 	CHECK_EQ(FailureOf("Entity.Place", With(R"({"Entities": [{"Entity": $1}]})", {other})),
 		"\"other\" has no Transform. Component.Add gives it one");

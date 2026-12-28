@@ -20,10 +20,10 @@ void Describe(StructBuilder<StartArguments>& type)
 {
 	type.Name("StartArguments");
 	type.Field("Paused", &StartArguments::Paused,
-		{.Note = "True: nothing happens until Play.Step or Play.Resume, so that every run is the same"});
+		{.Note = "True: the game waits for Play.Step or Play.Resume, so that every run is the same"});
 	type.Field("Seed", &StartArguments::Seed,
-		{.Note = "Of all that is random in scripts: with the same one and the same keys the same game comes out. 0: "
-				 "another one each time"});
+		{.Note = "The seed for all random numbers in scripts: the same seed and the same input give the same game. 0: "
+				 "a different one each time"});
 }
 
 struct StepArguments
@@ -47,15 +47,15 @@ void Describe(StructBuilder<ControlValue>& type)
 	type.Name("ControlValue");
 	type.Field("Control", &ControlValue::Control, {.IsRequired = true});
 	type.Field("Device", &ControlValue::Device,
-		{.Note = "0 infers keyboard, mouse or the first pad. Gamepads start at 3.", .Min = 0});
+		{.Note = "0: chosen automatically: keyboard, mouse or the first gamepad. Gamepads start at 3", .Min = 0});
 	type.Field("Value", &ControlValue::Value,
-		{.Note = "Keys and buttons: 1 pressed, 0 let go. Sticks: -1 to 1, triggers: 0 to 1. MouseX, MouseY, WheelX and "
-				 "WheelY: how far it is moved"});
+		{.Note = "Keys and buttons: 1 pressed, 0 released. Sticks: -1 to 1, triggers: 0 to 1. MouseX, MouseY, WheelX "
+				 "and WheelY: the distance moved"});
 	type.Check(
 		[](const ControlValue& input) -> Result<void>
 		{
 			if (input.Device && std::min(input.Device, FirstGamepadId) != DefaultDevice(input.Control))
-				return Error{"use device 1 for keyboard, 2 for mouse or 3 and up for gamepads"};
+				return Error{"use device 1 for the keyboard, 2 for the mouse, or 3 and up for gamepads"};
 			return {};
 		});
 }
@@ -67,7 +67,8 @@ struct PressArguments
 void Describe(StructBuilder<PressArguments>& type)
 {
 	type.Name("PressArguments");
-	type.Field("Controls", &PressArguments::Controls, {.Note = "In the order in which it happens", .IsRequired = true});
+	type.Field(
+		"Controls", &PressArguments::Controls, {.Note = "In the order in which they happen", .IsRequired = true});
 }
 
 struct PointerArguments
@@ -78,7 +79,7 @@ void Describe(StructBuilder<PointerArguments>& type)
 {
 	type.Name("PointerArguments");
 	type.Field("Position", &PointerArguments::Position,
-		{.Note = "From the upper left corner of the game's picture, whose size Play.Read says",
+		{.Note = "From the top left corner of the game's view, whose size Play.Read returns",
 			.Unit = "pixels",
 			.IsRequired = true});
 }
@@ -90,7 +91,7 @@ struct ClickArguments
 void Describe(StructBuilder<ClickArguments>& type)
 {
 	type.Name("ClickArguments");
-	type.Field("Entity", &ClickArguments::Entity, {.Note = "With a Button", .IsRequired = true});
+	type.Field("Entity", &ClickArguments::Entity, {.Note = "An entity with a Button", .IsRequired = true});
 }
 
 struct ParameterArguments
@@ -103,10 +104,10 @@ void Describe(StructBuilder<ParameterArguments>& type)
 {
 	type.Name("ParameterArguments");
 	type.Field("Entity", &ParameterArguments::Entity, {.IsRequired = true});
-	type.Field("Name", &ParameterArguments::Name, {.Note = "Of a parameter of its graph", .IsRequired = true});
+	type.Field("Name", &ParameterArguments::Name, {.Note = "The name of a parameter of its graph", .IsRequired = true});
 	type.Field("Value", &ParameterArguments::Value,
-		{.Note = "A number, or true and false. A trigger that is set to true is on for one step. Of a Vec3 three "
-				 "numbers, as in [0, 1.6, 2]. Of a Quat the degrees around X, Y and Z, as in [0, 90, 0], or x, y, z "
+		{.Note = "A number, or true and false. A trigger that is set to true stays on for one step. For a Vec3 three "
+				 "numbers, as in [0, 1.6, 2]. For a Quat the degrees around X, Y and Z, as in [0, 90, 0], or x, y, z "
 				 "and w",
 			.IsRequired = true});
 }
@@ -153,22 +154,21 @@ Result<Json> ReadGame(const Session& session)
 
 void AddPlayCommands(CommandRegistry& commands, Session& session)
 {
-	commands.AddAction<StartArguments>(
-		{"Play.Start", "Play",
-			"Plays the open scene, as it is now, in a copy: Play.Stop leaves the scene exactly as it was. The scene "
-			"cannot be edited meanwhile."},
+	commands.AddAction<StartArguments>({"Play.Start", "Play",
+										   "Plays a copy of the open scene as it is now: Play.Stop leaves the scene "
+										   "exactly as it was. The scene cannot be edited while the game is running."},
 		[&](const StartArguments& arguments) { return EmptyOr(session.StartGame(arguments.Paused, arguments.Seed)); });
-	commands.AddAction<NoArguments>({"Play.Stop", "Stop", "Ends the game. The scene is as it was before Play.Start."},
+	commands.AddAction<NoArguments>({"Play.Stop", "Stop", "Stops the game. The scene is as it was before Play.Start."},
 		[&](const NoArguments&) { return EmptyOr(session.StopGame()); });
-	commands.AddAction<NoArguments>({"Play.Pause", "Pause", "Holds the game."},
+	commands.AddAction<NoArguments>({"Play.Pause", "Pause", "Pauses the game."},
 		[&](const NoArguments&) { return EmptyOr(session.PauseGame(true)); });
-	commands.AddAction<NoArguments>({"Play.Resume", "Resume", "Lets a paused game run on."},
+	commands.AddAction<NoArguments>({"Play.Resume", "Resume", "Resumes a paused game."},
 		[&](const NoArguments&) { return EmptyOr(session.PauseGame(false)); });
 	commands.AddAction<StepArguments>(
 		{"Play.Step", "Step",
-			"Pauses the game and advances it by exactly so many frames, each one step of the simulation (the project's "
-			"StepsPerSecond, 60 unless changed). Returns how many steps it has taken since it began, how many scripts "
-			"were stopped by a mistake (Script.Problems tells which), and whether the game has ended itself."},
+			"Pauses the game and advances it by an exact number of frames, each one step of the simulation (the "
+			"project's StepsPerSecond, 60 by default). Returns the number of steps since the start, how many scripts "
+			"were stopped by an error (Script.Problems lists them), and whether the game has ended itself."},
 		[&](const StepArguments& arguments) -> Result<Json>
 		{
 			if (const Result<void> good = session.StepGame(arguments.Frames); !good)
@@ -179,8 +179,8 @@ void AddPlayCommands(CommandRegistry& commands, Session& session)
 		});
 	commands.AddAction<PressArguments>(
 		{"Play.Press", "Press keys",
-			"Presses and lets go of keys and buttons, tilts sticks and moves the mouse, as a person would. The next "
-			"step sees it. What is pressed stays pressed until it is let go."},
+			"Presses and releases keys and buttons, tilts sticks and moves the mouse, as a player would. This takes "
+			"effect in the next step. A pressed key stays pressed until it is released."},
 		[&](const PressArguments& arguments)
 		{
 			std::vector<InputEvent> events;
@@ -188,26 +188,25 @@ void AddPlayCommands(CommandRegistry& commands, Session& session)
 				events.push_back({control.Control, control.Value, {}, control.Device});
 			return EmptyOr(session.SendInput(events));
 		});
-	commands.AddAction<PointerArguments>(
-		{"Play.MovePointer", "Move the pointer", "Moves the mouse pointer to a place."},
+	commands.AddAction<PointerArguments>({"Play.MovePointer", "Move pointer", "Moves the mouse pointer to a position."},
 		[&](const PointerArguments& arguments) { return EmptyOr(session.MovePointer(arguments.Position)); });
 	commands.AddAction<ClickArguments>(
-		{"Play.Click", "Click a button",
-			"Clicks a Button of the game's interface, as the mouse or Enter would, wherever it is on the screen. The "
-			"next step sees it. An error if a player could not click it now, and why. Interface.Read lists them."},
+		{"Play.Click", "Click button",
+			"Clicks a Button of the game's interface, as the mouse or Enter would, wherever it is on the screen. This "
+			"takes effect in the next step. Returns an error with the reason if a player could not click it now. "
+			"Interface.Read lists the buttons."},
 		[&](const ClickArguments& arguments) { return EmptyOr(session.ClickInGame(arguments.Entity)); });
 	commands.AddAction<ParameterArguments>(
-		{"Play.SetParameter", "Set an animation parameter",
-			"Sets a parameter of the animation graph that a character in the game plays, as the game's own code would. "
-			"The next step sees it. Animator.Read tells what came of it."},
+		{"Play.SetParameter", "Set animation parameter",
+			"Sets a parameter of the animation graph of a character in the game, as the game's own code would. This "
+			"takes effect in the next step. Animator.Read shows the result."},
 		[&](const ParameterArguments& arguments)
 		{ return EmptyOr(session.SetGameParameter(arguments.Entity, arguments.Name, arguments.Value)); });
 	commands.AddQuery<NoArguments>(
-		{"Play.Read", "State of the game",
-			"Whether a game is played or paused, how many steps it has taken, and what the project's input actions "
-			"were in the last step. Picture is how large the picture is that the player sees, in pixels. Scene is the "
-			"one it is in: scripts can go to another. Entity.Read reads its "
-			"entities."},
+		{"Play.Read", "Game state",
+			"Returns whether the game is running or paused, the number of steps so far, and the values of the "
+			"project's input actions in the last step. Picture is the size of the player's view in pixels. Scene is "
+			"the current scene: scripts can load another one. Entity.Read returns the game's entities."},
 		[&](const NoArguments&) { return ReadGame(session); });
 }
 

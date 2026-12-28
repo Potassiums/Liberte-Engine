@@ -37,7 +37,7 @@ TEST_CASE_FIXTURE(QueryFixture, "Entities are found by name, component and place
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Health"})", {room}));
 	CHECK_EQ(Find("{}"), "House Room Lamp 1 Lamp 2 (4)");
 	CHECK_EQ(Find(R"({"Name": "Lamp*"})"), "Lamp 1 Lamp 2 (2)");
-	CHECK_EQ(Find(R"({"Name": "Lamp*", "Most": 1})"), "Lamp 1 (2)");
+	CHECK_EQ(Find(R"({"Name": "Lamp*", "Max": 1})"), "Lamp 1 (2)");
 	CHECK_EQ(Find(With(R"({"Below": $1})", {house})), "Room Lamp 1 (2)");
 	CHECK_EQ(Find(R"({"Components": ["Health", "Transform"]})"), "Room (1)");
 	CHECK_EQ(Find(R"({"Components": ["Marker"]})"), "(0)");
@@ -91,7 +91,7 @@ TEST_CASE_FIXTURE(QueryFixture, "The log is read on from where the last answer e
 	Log::Info("Test", "one");
 	Log::Debug("Test", "two");
 	Log::Error("Test", "three");
-	const Json first = read(start, ", \"Most\": 1");
+	const Json first = read(start, ", \"Max\": 1");
 	REQUIRE_EQ(first.Find("Lines")->AsArray().size(), 1);
 	CHECK_EQ(first.Find("Lines")->AsArray()[0].Find("Message")->AsString(), "one");
 	CHECK(first.Find("HasMore")->AsBool());

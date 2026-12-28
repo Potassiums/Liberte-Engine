@@ -126,8 +126,7 @@ void ChooseUnit(SolidMesh& mesh)
 		mesh.Origin = middle;
 }
 
-const char* const s_IsFlat =
-	"its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box";
+const char* const s_IsFlat = "its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box";
 
 Result<JPH::RefConst<JPH::ConvexHullShape>> HullAround(const JPH::Array<JPH::Vec3>& points, float size, float rounding)
 {
@@ -191,7 +190,7 @@ Result<void> MakeHull(const Soup& soup, bool isLight, SolidMesh& out)
 	// Now it is known how much its corners can be rounded, and of what few points it is made.
 	hull = HullAround(corners, size, std::min(JPH::cDefaultConvexRadius, thickness * 0.05f));
 	if (!hull)
-		return Error{"no hull can be made around its mesh: " + hull.GetError().Message};
+		return Error{"no convex hull can be made for its mesh: " + hull.GetError().Message};
 	const_cast<JPH::ConvexHullShape*>(hull->GetPtr())->SetDensity(isLight ? 1e-3f : 1000.0f);
 	out.Shape = Hold(**hull);
 	return {};
@@ -214,7 +213,7 @@ Result<size_t> MakeTriangles(std::vector<std::array<uint32_t, 3>> triangles, siz
 		return Error{"none of the triangles of its mesh has an area"};
 	const JPH::Shape::ShapeResult made = settings.Create();
 	if (made.HasError())
-		return Error{std::format("its mesh cannot be made solid: {}", std::string_view(made.GetError()))};
+		return Error{std::format("its mesh cannot be used for a collider: {}", std::string_view(made.GetError()))};
 	out.Shape = Hold(*made.Get());
 	triangles.clear();
 	for (const JPH::IndexedTriangle& triangle : settings.mIndexedTriangles)
@@ -263,8 +262,7 @@ Result<void> MakeWalls(const Soup& soup, SolidMesh& out)
 			break;
 	}
 	if (edges.empty())
-		return Error{
-			"its mesh has no area when it is seen from the front, as everything in a flat scene is. Take a Box"};
+		return Error{"its mesh has no area when it is seen from the front, as in a flat scene. Use a Box"};
 	std::ranges::sort(edges);
 	edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
 	std::vector<SolidMesh::Line> border;
@@ -295,7 +293,7 @@ Result<void> MakeWalls(const Soup& soup, SolidMesh& out)
 std::string NameOf(const AssetView& assets, const MeshSource& source)
 {
 	const AssetEntry* entry = source.Asset ? assets.Find(source.Asset) : nullptr;
-	return entry ? std::format("the mesh \"{}\"", entry->Name) : "its modelled mesh";
+	return entry ? std::format("the mesh \"{}\"", entry->Name) : "its EditableMesh";
 }
 
 } // namespace
@@ -492,7 +490,7 @@ Result<std::shared_ptr<const SolidMesh>> SolidMeshes::Get(Form form, std::span<c
 		{
 			const AssetEntry* entry = m_Assets.Find(piece.Source->Asset);
 			if (!entry)
-				return Error{std::format("its mesh {} is not there any more", piece.Source->Asset.ToText())};
+				return Error{std::format("its mesh {} no longer exists", piece.Source->Asset.ToText())};
 			edition = entry->Version;
 		}
 		add(piece.Source->Asset.Value);
@@ -551,12 +549,12 @@ Result<std::shared_ptr<const SolidMesh>> SolidMeshes::Get(Form form, std::span<c
 	const auto make = [&]() -> Result<void>
 	{
 		if (soup.All == 0 && soup.WithBones)
-			return Error{"its mesh is moved by bones, and what is solid cannot follow them. Take a Capsule, or name "
-						 "another Mesh"};
+			return Error{
+				"its mesh is moved by bones, which a collider cannot follow. Use a Capsule, or set another Mesh"};
 		if (soup.All == 0)
 			return Error{"its mesh is empty"};
 		if (soup.Triangles.empty())
-			return Error{"its mesh has no triangle whose corners are anywhere"};
+			return Error{"its mesh has no triangle with valid corners"};
 		if (form == Form::Hull || form == Form::LightHull)
 			return MakeHull(soup, form == Form::LightHull, *solid);
 		if (form == Form::Walls)
@@ -578,11 +576,10 @@ Result<std::shared_ptr<const SolidMesh>> SolidMeshes::Get(Form form, std::span<c
 	else
 	{
 		if (good < soup.All)
-			solid->Remark =
-				std::format("{} of the {} triangles of {} have no area, or are there twice, and are left out",
-					soup.All - good, soup.All, NameOf(m_Assets, *pieces[0].Source));
+			solid->Remark = std::format("{} of the {} triangles of {} have no area or are duplicates, and are ignored",
+				soup.All - good, soup.All, NameOf(m_Assets, *pieces[0].Source));
 		else if (soup.WithBones)
-			solid->Remark = std::format("{} is moved by bones, which nothing solid can follow, and is left out",
+			solid->Remark = std::format("{} is moved by bones, which a collider cannot follow, and is ignored",
 				NameOf(m_Assets, *soup.WithBones));
 		kept.Solid = std::move(solid);
 	}
@@ -624,9 +621,9 @@ Result<std::vector<PlacedMesh>> SolidMeshes::Make(const Order& order, std::span<
 {
 	if (sources.empty())
 		return Error{
-			"its Collider is made from a mesh, but it shows none. Name one in its Mesh, or take another Shape"};
+			"its Collider is made from a mesh, but it has no visible mesh. Set its Mesh, or use another Shape"};
 	const Split whole = SplitPlace(order.Place);
-	const Error nothing{"its Collider is scaled to nothing"};
+	const Error nothing{"its Collider has a scale of 0"};
 	if (whole.IsNothing)
 		return nothing;
 	const bool isHull = order.Shape == ColliderShape::Convex;

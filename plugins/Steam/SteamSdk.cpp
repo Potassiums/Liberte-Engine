@@ -82,17 +82,16 @@ public:
 		{
 			ForgetApp();
 			if (result == k_ESteamAPIInitResult_NoSteamClient)
-				return Error{"Steam is not running on this computer. Start it, sign in, and try again"};
-			return Error{std::format("Steam does not start for the App ID {}. It says: {}", app, message)};
+				return Error{"Steam is not running on this computer. Start it, sign in and try again"};
+			return Error{std::format("Steam does not start for the App ID {}. It reports: {}", app, message)};
 		}
 		if (const uint32_t is = SteamUtils()->GetAppID(); is != app)
 		{
 			SteamAPI_Shutdown();
 			ForgetApp();
-			return Error{
-				std::format("the project's App ID is {}, but Steam runs this program as {}. Set the right one, "
-							"or remove steam_appid.txt beside the program",
-					app, is)};
+			return Error{std::format("the project's App ID is {}, but Steam runs this program as {}. Set the right "
+									 "one, or remove steam_appid.txt next to the program",
+				app, is)};
 		}
 		m_Changed.Register(this, &SteamSdk::OnChanged);
 		m_Shutdown.Register(this, &SteamSdk::OnShutdown);

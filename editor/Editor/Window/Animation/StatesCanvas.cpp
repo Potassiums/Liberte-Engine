@@ -429,19 +429,19 @@ void StatesPanel::DropWire()
 	if (to && !graph.FindState(to))
 	{
 		if (to != from)
-			remark(to == s_EntryId ? "Nothing leads to Entry" : "Nothing leads to Any state");
+			remark(to == s_EntryId ? "A transition cannot lead to Entry" : "A transition cannot lead to Any State");
 	}
 	else if (to && from == s_EntryId)
 	{
 		if (Machine().First == to)
 			return;
 		Machine().First = to;
-		m_Desk.Commit("Begin in " + m_Desk.NameOfPart(to));
+		m_Desk.Commit("Start in " + m_Desk.NameOfPart(to));
 	}
 	else if (to && from == to)
 	{
 		if (taken || isFar)
-			remark("A state can't lead to itself");
+			remark("A state cannot lead to itself");
 	}
 	else if (to && taken)
 	{
@@ -489,18 +489,18 @@ std::optional<StatesPanel::Landing> StatesPanel::LandingOf(
 		const GraphTransition* transition = graph.FindTransition(ArrowUnder(mouse));
 		if (!asked || !transition)
 		{
-			note = "Onto an arrow: into its condition";
+			note = "Drop it on an arrow to add it to the condition";
 			return {};
 		}
 		const std::string arrow = m_Desk.NameOfPart(transition->Id);
 		const std::optional<std::string> condition = AskForToo(graph, transition->Condition, *asked);
 		if (!condition)
 		{
-			note = std::format("{} asks for {} already", arrow, asked->Name);
+			note = std::format("{} already checks {}", arrow, asked->Name);
 			return {};
 		}
 		note = std::format("{}: when {}{}", arrow, *condition,
-			transition->Wait == TransitionWait::Finished ? ", no longer at the end" : "");
+			transition->Wait == TransitionWait::Finished ? ", instead of at the end" : "");
 		return Landing{.On = transition->Id};
 	}
 	const GraphState* state = graph.FindState(BoxAt(mouse, 0).Id);
@@ -509,7 +509,7 @@ std::optional<StatesPanel::Landing> StatesPanel::LandingOf(
 		const Playing playing = PlayingOf(state->Id);
 		if (playing.Only && playing.Only->Clip == clip)
 		{
-			note = state->Name + " plays it already";
+			note = state->Name + " already plays it";
 			return {};
 		}
 		if (playing.Only || playing.IsNothing) // That one plays it then.
@@ -542,7 +542,7 @@ void StatesPanel::AcceptDrop() // A clip out of the Content Browser or the Timel
 		if (!entry || entry->Kind != Animation::s_AssetKind)
 		{
 			if (ImGui::AcceptDragDropPayload(s_AssetPayload))
-				m_Workspace.Say("Only animations can be put here", LogLevel::Warning);
+				m_Workspace.Say("Only animations can be dropped here", LogLevel::Warning);
 			return;
 		}
 	}

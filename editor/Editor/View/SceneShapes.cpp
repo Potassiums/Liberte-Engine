@@ -299,7 +299,7 @@ bool SceneShapes::IsSolidAt(const RenderFlat& flat, vec2 at)
 	{
 		vec2 pixel = vec2(place.x, 1 - place.y) * frame->Size;
 		if (flat.Sprite)
-			pixel = PlaceInFrame(*flat.Sprite, *frame, sheet.Sheet.PixelsPerMetre, vec2(place.x, 1 - place.y));
+			pixel = PlaceInFrame(*flat.Sprite, *frame, sheet.Sheet.PixelsPerMeter, vec2(place.x, 1 - place.y));
 		const uvec2 whole(frame->At + glm::clamp(glm::floor(pixel), vec2(0), frame->Size - 1.0f));
 		opacity *= static_cast<float>(opacities[size_t(whole.y) * sheet.Picture.x + whole.x]) / 255;
 	}

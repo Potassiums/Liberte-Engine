@@ -12,7 +12,8 @@ namespace Engine::Editor
 namespace
 {
 
-constexpr std::string_view s_PathNote = "From the project's folder: Models/Crate.glb, or Models for a whole folder";
+constexpr std::string_view s_PathNote =
+	"Relative to the project's folder: Models/Crate.glb, or Models for a whole folder";
 
 struct FolderArguments
 {
@@ -21,7 +22,8 @@ struct FolderArguments
 void Describe(StructBuilder<FolderArguments>& type)
 {
 	type.Name("FolderArguments");
-	type.Field("Path", &FolderArguments::Path, {.Note = "From the project's folder: Models/Trees", .IsRequired = true});
+	type.Field(
+		"Path", &FolderArguments::Path, {.Note = "Relative to the project's folder: Models/Trees", .IsRequired = true});
 }
 
 struct FromToArguments
@@ -34,7 +36,7 @@ void Describe(StructBuilder<FromToArguments>& type)
 	type.Name("FromToArguments");
 	type.Field("Path", &FromToArguments::Path, {.Note = s_PathNote, .IsRequired = true});
 	type.Field("To", &FromToArguments::To,
-		{.Note = "Its new path, with its name. Folders on the way are made", .IsRequired = true});
+		{.Note = "Its new path including its name. Missing folders are created", .IsRequired = true});
 }
 
 struct PathsArguments
@@ -53,10 +55,10 @@ Result<Json> MakeFolder(Session& session, const FolderArguments& arguments)
 		return folder.GetError();
 	std::error_code code;
 	if (std::filesystem::exists(*folder, code))
-		return Error{"is there already", arguments.Path};
+		return Error{"already exists", arguments.Path};
 	std::filesystem::create_directories(*folder, code);
 	if (code)
-		return Error{"cannot be made: " + code.message(), arguments.Path};
+		return Error{"cannot be created: " + code.message(), arguments.Path};
 	return Json::MakeObject({{"Path", session.NameFile(*folder)}});
 }
 
@@ -65,22 +67,21 @@ Result<Json> MakeFolder(Session& session, const FolderArguments& arguments)
 void AddFileCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddAction<FolderArguments>(
-		{"File.MakeFolder", "New folder", "Makes a folder in the project, with those on the way to it."},
+		{"File.MakeFolder", "New folder", "Creates a folder in the project, including missing parent folders."},
 		[&](const FolderArguments& arguments) { return MakeFolder(session, arguments); });
 	commands.AddAction<FromToArguments>(
 		{"File.Move", "Move or rename",
-			"Moves a file or a whole folder inside the project, or gives it another name. What uses the assets in it "
-			"goes on finding them. It is not a step of the history: to undo it, move it back."},
+			"Moves or renames a file or a whole folder inside the project. All references to its assets stay valid. "
+			"This is not a step of the undo history: to undo it, move it back."},
 		[&](const FromToArguments& arguments) { return EmptyOr(session.MoveFile(arguments.Path, arguments.To)); });
 	commands.AddAction<FromToArguments>({"File.Copy", "Copy",
-											"Copies a file or a whole folder inside the project, with how its assets "
-											"are imported. The copies are assets "
-											"of their own."},
+											"Copies a file or a whole folder inside the project, including import "
+											"settings. The copies are separate assets."},
 		[&](const FromToArguments& arguments) { return EmptyOr(session.CopyFile(arguments.Path, arguments.To)); });
 	commands.AddAction<PathsArguments>(
 		{"File.Delete", "Delete",
-			"Puts files and folders of the project into the system's Recycle Bin, where the user can restore them. "
-			"What uses an asset in them no longer finds it. The scene that is open cannot be deleted."},
+			"Moves files and folders of the project to the system's Recycle Bin, where the user can restore them. "
+			"References to assets in them will be missing. The open scene cannot be deleted."},
 		[&](const PathsArguments& arguments) { return EmptyOr(session.DeleteFiles(arguments.Paths)); });
 }
 

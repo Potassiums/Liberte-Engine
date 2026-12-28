@@ -265,7 +265,7 @@ TEST_CASE("What a game keeps on the pixels of its pictures stays on them between
 	const Entity eye = stage.Content.Create("Eye"), figure = stage.Content.Create("Figure");
 	const Entity cloud = stage.Content.Create("Cloud");
 	const float pixel = 1.0f / 16;
-	stage.Content.Add<Camera>(eye, {.Kind = Projection::Orthographic, .Height = 9, .PixelsPerMetre = 16});
+	stage.Content.Add<Camera>(eye, {.Kind = Projection::Orthographic, .Height = 9, .PixelsPerMeter = 16});
 	stage.Content.Add<SpriteRenderer>(figure);
 	stage.Content.Add<SpriteRenderer>(cloud);
 	for (const Entity entity : {eye, figure, cloud})

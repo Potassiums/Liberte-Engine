@@ -680,7 +680,7 @@ Edit NumberField(const char* id, double& value, const NumberLook& look, float wi
 				right = box.Max.x - Pixels(4), opacity = isDisabled ? 0.45f : 1.0f;
 	if (look.IsMixed)
 	{
-		TextIn(list, {x, box.Min.y}, {right, box.Max.y}, "several", s_Colors.Dim);
+		TextIn(list, {x, box.Min.y}, {right, box.Max.y}, "Mixed", s_Colors.Dim);
 		return edit;
 	}
 	const std::string text = NumberText(value, look);
@@ -761,7 +761,7 @@ bool ListField(const char* id, std::string_view text, const ListLook& look, floa
 bool ChoiceField(const char* id, int& index, std::span<const std::string> choices, float width, bool isMixed)
 {
 	const bool isKnown = index >= 0 && static_cast<size_t>(index) < choices.size();
-	const std::string shown = isMixed ? "several" : isKnown ? choices[static_cast<size_t>(index)] : "";
+	const std::string shown = isMixed ? "Mixed" : isKnown ? choices[static_cast<size_t>(index)] : "";
 	const ImVec2 at = ImGui::GetCursorScreenPos(), end{at.x + width, at.y + FieldHeight()};
 	const bool isHovered = ImGui::IsMouseHoveringRect(at, end) && ImGui::IsWindowHovered();
 	ImDrawList* list = ImGui::GetWindowDrawList();
@@ -827,7 +827,7 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 	}
 	list->AddRect(at, end, isHovered ? s_Colors.EdgeHot : s_Colors.Edge, Pixels(3));
 	if (isMixed)
-		TextIn(list, {at.x + Pixels(8), at.y}, end, "several", s_Colors.Dim);
+		TextIn(list, {at.x + Pixels(8), at.y}, end, "Mixed", s_Colors.Dim);
 	ImGui::PushID(id);
 	if (isPressed)
 		ImGui::OpenPopup("pick");
@@ -887,7 +887,7 @@ Edit TextField(const char* id, std::string& text, float width, bool isMixed)
 	ImGui::PushStyleColor(ImGuiCol_Border, isTyping ? s_Colors.Accent : s_Colors.Edge);
 	ImGui::PushItemFlag(ImGuiItemFlags_LiveEditOnInputText, false); // It counts when it is finished.
 	ImGui::SetNextItemWidth(width);
-	const bool isEdited = ImGui::InputTextWithHint(id, isMixed ? "several" : "", &typed) && (isMixed || typed != text);
+	const bool isEdited = ImGui::InputTextWithHint(id, isMixed ? "Mixed" : "", &typed) && (isMixed || typed != text);
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor(4);
 	if (!isEdited)
@@ -935,6 +935,38 @@ void DragNamesWidth(float& share, float top)
 	window->DrawList->AddRectFilled({x - 1, top}, {x, bottom}, s_Colors.Accent);
 	if (ImGui::IsItemActive())
 		share = std::clamp((ImGui::GetIO().MousePos.x - room.Min.x) / room.GetWidth(), 0.15f, 0.8f);
+}
+
+void DragListWidth(const char* id, float& width, ImVec2 low, ImVec2 high, float least, float most)
+{
+	const float inside = Pixels(2); // Less than on the other side: the list may have a scroll bar there.
+	const ImVec2 size(inside + Pixels(4), high.y - low.y), after = ImGui::GetCursorScreenPos();
+	if (size.y < 1)
+		return;
+	ImGui::SetCursorScreenPos({high.x - inside, low.y});
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+	ImGui::BeginChild(id, size, 0,
+		ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+			ImGuiWindowFlags_NoNav);
+	ImGui::PopStyleVar();
+	ImGui::PushItemFlag(ImGuiItemFlags_NoFocus, true); // The keys go on to work in the list or beside it.
+	ImGui::InvisibleButton(id, size);
+	ImGui::PopItemFlag();
+	const bool isHeld = ImGui::IsItemActive();
+	if (isHeld || ImGui::IsItemHovered())
+	{
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+		ImGui::GetWindowDrawList()->AddRectFilled({high.x - 1, low.y}, high, s_Colors.Accent);
+	}
+	// It stays under the pointer where it was taken. A click alone changes nothing: where there is little room the list
+	// is narrower than its width says.
+	if (isHeld && ImGui::GetIO().MouseDragMaxDistanceSqr[0] > 0)
+	{
+		const float edge = ImGui::GetIO().MousePos.x - ImGui::GetCurrentContext()->ActiveIdClickOffset.x + inside;
+		width = std::clamp((edge - low.x) / ThemeScale(), least, std::max(least, most));
+	}
+	ImGui::EndChild();
+	ImGui::SetCursorScreenPos(after);
 }
 
 bool Section(const char* label, bool& isOpen, Icon icon, std::string_view remark, float reservedAtRight)

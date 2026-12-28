@@ -188,7 +188,7 @@ TEST_CASE("An area is what hangs together by its sides, and ends at tiles")
 	REQUIRE(area.IsOk());
 	CHECK_EQ(area->size(), 14);
 	CHECK_EQ(AreaAround(map, {9, 9}).GetError().Message,
-		"the empty cells around 9, 9 are not enclosed by tiles: they go on past the map's edge");
+		"the empty cells around 9, 9 are not enclosed by tiles: they continue past the map's edge");
 	CHECK_FALSE(AreaAround(TileMap(), {0, 0}).IsOk());
 }
 

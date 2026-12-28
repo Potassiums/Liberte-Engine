@@ -64,7 +64,7 @@ struct MakeOptions
 {
 	FaceKind Faces = FaceKind::Sides;
 	PivotKind Pivot = PivotKind::Base;
-	double UvMetres = 1; // To one picture.
+	double UvMeters = 1; // To one picture.
 	uint16_t Material = 0;
 };
 // Closed where the form has an inside (all but Rectangle and Disc, which look up). Values out of range are brought into

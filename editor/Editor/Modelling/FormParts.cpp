@@ -30,7 +30,7 @@ void Maker::Triangle(const Corner& a, const Corner& b, const Corner& c, uint32_t
 	const auto uv = [&](const Corner& k)
 	{
 		return vec2{
-			float((m_Space == Space::Plan ? k.Uv.x : -k.Uv.x) / m_How.UvMetres), float(-k.Uv.y / m_How.UvMetres)};
+			float((m_Space == Space::Plan ? k.Uv.x : -k.Uv.x) / m_How.UvMeters), float(-k.Uv.y / m_How.UvMeters)};
 	}; // a picture's v goes down.
 	m_Mesh.Triangles.push_back({.At = {a.At, b.At, c.At},
 		.Uv = {uv(a), uv(b), uv(c)},

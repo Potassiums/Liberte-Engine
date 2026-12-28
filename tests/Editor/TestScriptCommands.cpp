@@ -94,7 +94,7 @@ TEST_CASE_FIXTURE(ScriptFixture, "A script is made, read, changed and brought ba
 
 	Run("Script.Write", R"({"Script": "Scripts/Counter.lua", "Text": "return {}"})");
 	CHECK_EQ(FileText("Scripts/Counter.lua"), "return {}");
-	CHECK_EQ(Run("Editor.State").Find("Undo")->AsString(), "Write a script");
+	CHECK_EQ(Run("Editor.State").Find("Undo")->AsString(), "Write script");
 }
 
 TEST_CASE_FIXTURE(ScriptFixture, "What cannot be done with a script is told")
@@ -109,17 +109,17 @@ TEST_CASE_FIXTURE(ScriptFixture, "What cannot be done with a script is told")
 		return FailureOf("Script.Replace",
 			WriteJson(Json::MakeObject({{"Script", "Scripts/Counter.lua"}, {"Old", old}, {"New", ""}})));
 	};
-	CHECK(Has(replace("nothing like it"), "is not in Scripts/Counter.lua"));
-	CHECK(Has(replace(""), "is not in Scripts/Counter.lua"));
+	CHECK(Has(replace("nothing like it"), "was not found in Scripts/Counter.lua"));
+	CHECK(Has(replace(""), "was not found in Scripts/Counter.lua"));
 	CHECK(Has(replace("self.Count"), "more than once"));
 	CHECK(Has(FailureOf("Script.Detach", With(R"({"Entities": [$1], "Script": "Scripts/Counter.lua"})", {tree})),
 		"Tree does not have the script Scripts/Counter.lua"));
-	CHECK(Has(FailureOf("Script.Run", R"({"Text": "1"})"), "no game is being played"));
-	CHECK(Has(FailureOf("Script.Problems"), "no game is being played"));
+	CHECK(Has(FailureOf("Script.Run", R"({"Text": "1"})"), "no game is running"));
+	CHECK(Has(FailureOf("Script.Problems"), "no game is running"));
 	CHECK(Has(FailureOf("Script.Api", R"({"Find": "Teleport"})"), "Teleport"));
 	Run("Script.Attach", With(R"({"Entities": [$1], "Script": "Scripts/Counter.lua"})", {tree}));
 	CHECK(Has(FailureOf("Script.Attach", With(R"({"Entities": [$1], "Script": "Scripts/Counter.lua"})", {tree})),
-		"already. Script.SetValues"));
+		"already has the script Scripts/Counter.lua. Script.SetValues"));
 }
 
 TEST_CASE_FIXTURE(ScriptFixture, "A new script runs as it is, and is there to be filled in")

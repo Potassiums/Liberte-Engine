@@ -27,7 +27,7 @@ SeenPoint PointAt(uint2 pixel, float distance)
 // one, and would be in its shadow, so a ray begins on top of it. What is deeper than the two ever differ lies in a cellar.
 float3 StartOfRays(SeenPoint seen, bool hasGround)
 {
-	const float lift = LeastLift(seen.Position) + 0.25 / PixelsPerMetre(seen.Distance);
+	const float lift = LeastLift(seen.Position) + 0.25 / PixelsPerMeter(seen.Distance);
 	float3 from = seen.Position + seen.Normal * lift;
 	if (hasGround)
 	{

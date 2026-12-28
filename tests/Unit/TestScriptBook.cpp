@@ -96,7 +96,7 @@ TEST_CASE("Values are set and checked by what the script says")
 	CHECK_CONTAINS(refuse("Lives", 1.5), "whole number");
 	CHECK_CONTAINS(refuse("Level", "Hart"), "Did you mean 'Hard'?");
 	CHECK_CONTAINS(refuse("Shape", "Spere"), "Did you mean 'Sphere'?");
-	CHECK_CONTAINS(refuse("Shape", "Scripts/Player.lua"), "is of the kind Script");
+	CHECK_CONTAINS(refuse("Shape", "Scripts/Player.lua"), "is an asset of type Script");
 	CHECK_CONTAINS(refuse("Sped", 5), "Did you mean 'Speed'?");
 	CHECK_EQ(use.Find("Speed")->Value, Json(7));
 	CHECK(book.SetValue(use, "Speed", Json()));
@@ -221,7 +221,7 @@ TEST_CASE("What does not fit any more is told, and does no harm")
 	stage.Write("Player", "local Player = {}\nPlayer.Values = { {'Speed', 3, Max = 5} }\nreturn Player");
 	const std::vector<std::string> wrong = book.Check(scripts);
 	REQUIRE_EQ(wrong.size(), 2);
-	CHECK_CONTAINS(wrong[0], "no value 'Level' any more");
+	CHECK_CONTAINS(wrong[0], "no longer has a value 'Level'");
 	CHECK_CONTAINS(wrong[1], "Speed");
 	stage.Play();
 	stage.Step();
@@ -306,7 +306,7 @@ return { Values = { {"Length", 5} }, Update = function() Wind.Blow() end })");
 	CHECK(book.Read(script).Problem.empty());
 	CHECK_EQ(book.Read(script).Values.size(), 1);
 	CHECK_CONTAINS(book.Check("Plugins['example.wind'].Blow()", "Now.lua").Problem.at(0).What.Describe(),
-		"while a game is played");
+		"while the game is running");
 }
 
 } // namespace Engine

@@ -183,7 +183,7 @@ Json DescribeApi(std::string_view find, const std::vector<ScriptFunction>& funct
 				if (entry.Owner == owner.Name)
 					names.Append(entry.Name);
 			const bool isObject = owner.Is == ApiOwner::Kind::Object || owner.Is == ApiOwner::Kind::Component;
-			out.Set(owner.Name.empty() ? "Names of their own"
+			out.Set(owner.Name.empty() ? "Global names"
 					: isObject         ? "Every " + owner.Name
 									   : owner.Name,
 				Json::MakeObject({{"Note", owner.Note}, {"Has", std::move(names)}}));
@@ -198,7 +198,7 @@ Json DescribeApi(std::string_view find, const std::vector<ScriptFunction>& funct
 		Json lua = Json::MakeArray();
 		for (const std::string& name : api.FromLua)
 			lua.Append(name);
-		out.Set("Lua's own", std::move(lua));
+		out.Set("Lua's standard library", std::move(lua));
 		return out;
 	}
 
@@ -291,11 +291,10 @@ std::string WriteApiReference(const ComponentRegistry& components)
 	const ScriptApi& api = GetScriptApi();
 	std::string out =
 		"# What scripts can do\n\n"
-		"This file is made from the engine's bindings: do not change it by hand. A test compares the two and writes a "
-		"new one to `tests/Output` when they differ. How scripts are written is told by [LUA.md](LUA.md).\n\n"
-		"`name?` may be left out, and a result with `?` may be `nil`. Wherever an asset is wanted its path does as "
-		"well: "
-		"`\"Sounds/Shot.wav\"`.\n";
+		"This file is generated from the engine's bindings: do not edit it by hand. A test compares the two and writes "
+		"a new file to `tests/Output` when they differ. [LUA.md](LUA.md) explains how to write scripts.\n\n"
+		"`name?` is optional, and a result with `?` can be `nil`. Wherever an asset is expected, its path works as "
+		"well: `\"Sounds/Shot.wav\"`.\n";
 	const auto heading = [&](std::string_view text, std::string_view note)
 	{
 		out += std::format("\n## {}\n", text);
@@ -306,10 +305,11 @@ std::string WriteApiReference(const ComponentRegistry& components)
 	{
 		if (owner.Is == ApiOwner::Kind::Component)
 			continue;
-		heading(owner.Name.empty() ? "Names of their own" : owner.Name, owner.Note);
+		heading(owner.Name.empty() ? "Global names" : owner.Name, owner.Note);
 		WriteEntries(out, owner.Name);
 	}
-	heading("Tables", "What some functions take or give. All fields of what they take may be left out");
+	heading(
+		"Tables", "Tables that some functions take or return. All fields of the tables that they take are optional");
 	for (const Type* type : TablesOfApi())
 	{
 		if (components.FindKey(type->Key))
@@ -320,8 +320,9 @@ std::string WriteApiReference(const ComponentRegistry& components)
 		WriteFields(out, *type);
 	}
 	heading("Components",
-		"What an entity has is there by its name, `entity.Body`, or `nil`. All of it can be read and set, unless it "
-		"stands among what is there while a game is played and does not say that it can be");
+		"The components of an entity are available by name, such as `entity.RigidBody`, or `nil` if it "
+		"has none. All fields can be read and set, except those listed under \"While the game is "
+		"running\" that do not say that they can be set");
 	std::vector<const Type*> inner;
 	std::set<const Type*> known;
 	for (const ComponentType* component : components.All())
@@ -333,13 +334,13 @@ std::string WriteApiReference(const ComponentRegistry& components)
 		WriteFields(out, type);
 		if (FindComponent(component->Name))
 		{
-			out += "\nWhile a game is played:\n";
+			out += "\nWhile the game is running:\n";
 			WriteEntries(out, component->Name);
 		}
 		known.insert(&type);
 		GatherInner(type, inner, known);
 	}
-	heading("Parts of components", "What lies in a component, or in a list of one");
+	heading("Parts of components", "Types used in a component, or in a list of one");
 	for (const Type* type : inner)
 	{
 		out += std::format("\n### {}\n", type->Name);
@@ -347,8 +348,9 @@ std::string WriteApiReference(const ComponentRegistry& components)
 			out += std::format("\n{}.\n", type->Note);
 		WriteFields(out, *type);
 	}
-	heading("Lua's own", "These are there as [Lua's manual](https://www.lua.org/manual/5.4/manual.html#6) tells. What "
-						 "is not named here is not there: files, programs, modules of the system");
+	heading("Lua's standard library",
+		"These work as described in [Lua's manual](https://www.lua.org/manual/5.4/manual.html#6). Anything not listed "
+		"here is not available, such as files, programs and system modules");
 	std::map<std::string, std::string> libraries;
 	for (const std::string& name : api.FromLua)
 	{
@@ -467,9 +469,9 @@ void WriteFunctions(std::string& out, const ApiOwner& owner)
 std::string WriteApiHints(const ComponentRegistry& components, const std::vector<ScriptFunction>& functions)
 {
 	const ScriptApi& api = GetScriptApi();
-	std::string out = "---@meta\n"
-					  "-- Made by the editor, for text editors that complete names with it (Script.WriteHints). "
-					  "Nothing of it runs.\n\n";
+	std::string out =
+		"---@meta\n"
+		"-- Generated by the editor for code completion in text editors (Script.WriteHints). None of it runs.\n\n";
 	// Vectors have no type of their own in the bindings: each has as many numbers as its name says.
 	static constexpr const char* s_Numbers[] = {"x", "y", "z", "w"};
 	for (int count = 2; count <= 4; count++)

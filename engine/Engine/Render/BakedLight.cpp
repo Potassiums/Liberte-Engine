@@ -98,10 +98,10 @@ Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes)
 {
 	Header header;
 	if (bytes.size() < sizeof(header))
-		return Error{"is too short for baked light"};
+		return Error{"is too short for a baked light file"};
 	std::memcpy(&header, bytes.data(), sizeof(header));
 	if (header.Magic != Header::s_Magic)
-		return Error{"is no baked light"};
+		return Error{"is not a baked light file"};
 	if (header.Version != Header::s_Version || header.Texels != Shaders::ProbeTexels ||
 		header.Sights != Shaders::SightSize)
 		return Error{"was baked by another version of the editor. Bake it again"};
@@ -112,7 +112,7 @@ Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes)
 								? uint64_t(s_MostProbesInBox) + 1
 								: uint64_t(header.Count.x) * header.Count.y * header.Count.z;
 	if (probes == 0 || probes > s_MostProbesInBox)
-		return Error{std::format("is damaged: it has {} x {} x {} probes, and 1 to {} are possible", header.Count.x,
+		return Error{std::format("is damaged: it has {} x {} x {} probes, but 1 to {} are possible", header.Count.x,
 			header.Count.y, header.Count.z, s_MostProbesInBox)};
 	for (int axis = 0; axis < 3; axis++)
 		if (!(header.Spacing[axis] > 0 && header.Spacing[axis] <= 1e7f))
@@ -122,8 +122,8 @@ Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes)
 	if (!sorted)
 		return sorted.GetError();
 	if (sorted->size() != light.Words.size() * 4)
-		return Error{std::format("is damaged: it has {} bytes of light, and {} belong to its probes", sorted->size(),
-			light.Words.size() * 4)};
+		return Error{std::format(
+			"is damaged: it has {} bytes of light, but its probes need {}", sorted->size(), light.Words.size() * 4)};
 	SortBack(*sorted, std::as_writable_bytes(std::span(light.Words)).data());
 	// A single number that is none would spread over the whole picture.
 	constexpr uint32_t PlaceWords = 4, LightWords = Shaders::ProbeTexels * Shaders::ProbeTexels * 2;
@@ -134,7 +134,7 @@ Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes)
 				words.first(PlaceWords), [](uint32_t word) { return std::abs(std::bit_cast<float>(word)) <= 1; }) ||
 			!std::ranges::all_of(std::views::iota(size_t(0), LightWords / 2),
 				[&](size_t texel) { return words[PlaceWords + texel * 2 + 1] >> 24 <= 160; })) // PackLight: below 2^33.
-			return Error{std::format("is damaged: probe {} has a place or a light that cannot be", probe)};
+			return Error{std::format("is damaged: probe {} has an invalid position or light", probe)};
 	}
 	return light;
 }

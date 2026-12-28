@@ -39,7 +39,7 @@
 					"Projection": "Perspective",
 					"FieldOfView": 60,
 					"Height": 10,
-					"PixelsPerMetre": 0,
+					"PixelsPerMeter": 0,
 					"Near": 0.1,
 					"Priority": 0
 				},
@@ -76,7 +76,7 @@
 					"Texture": null,
 					"Color": [0.3, 0.4, 0.6],
 					"Intensity": 1,
-					"Turn": 0,
+					"Rotation": 0,
 					"IsVisible": true
 				},
 				"Transform": {

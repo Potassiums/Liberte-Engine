@@ -111,7 +111,7 @@ GraphProgram::GraphProgram(std::shared_ptr<const AnimationGraph> graph)
 		State& made = States.emplace_back();
 		made.Id = state.Id;
 		made.Name = state.Name;
-		made.StartsAgain = state.StartsAgain;
+		made.RestartOnEnter = state.RestartOnEnter;
 		std::vector<const GraphTransition*> out;
 		for (const bool isAny : {false, true})
 			for (const GraphTransition& each : from.Transitions)
@@ -776,7 +776,7 @@ void GraphPlayer::Enter(std::vector<GraphStay>& stays, const GraphProgram::Chang
 	for (GraphStay& stay : stays) // Its clips can only be at one place, and that belongs to the new stay.
 		if (stay.State == state.Id)
 			Hold(stay);
-	if (state.StartsAgain)
+	if (state.RestartOnEnter)
 		ForgetState(static_cast<size_t>(change.To));
 	if (stays.size() == s_MostStays) // The two oldest become one, so that nothing jumps.
 	{
@@ -833,7 +833,7 @@ void GraphPlayer::RunMachine(size_t at, float rate, bool begins, bool goesOn)
 		const auto first = static_cast<size_t>(machine.First);
 		stays.clear();
 		stays.push_back({.State = m_Program->States[first].Id});
-		if (m_Program->States[first].StartsAgain)
+		if (m_Program->States[first].RestartOnEnter)
 			ForgetState(first);
 		isNew = true;
 	}
@@ -880,7 +880,7 @@ void GraphPlayer::RunMachine(size_t at, float rate, bool begins, bool goesOn)
 					.Share = stay.Share,
 					.Rate = rate,
 					.Leads = scratch.Leads && isNewest,
-					.GoesOn = goesOn || (isNew && isNewest && !from.StartsAgain)},
+					.GoesOn = goesOn || (isNew && isNewest && !from.RestartOnEnter)},
 				from.Name);
 		}
 		else

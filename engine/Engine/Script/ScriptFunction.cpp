@@ -24,12 +24,12 @@ static int RunFunction(lua_State* L, const ScriptFunction& function)
 	std::optional<AnyValue> arguments, answer;
 	const int count = lua_gettop(L);
 	if (!function.Arguments && count > 0)
-		FailScript("takes nothing");
+		FailScript("takes no arguments");
 	if (function.Arguments)
 	{
 		arguments.emplace(*function.Arguments);
 		if (count > 1 || (count == 1 && lua_type(L, 1) != LUA_TTABLE))
-			FailScript(std::format("takes one table with names, {}{{ {} = … }}, not {}", function.Name,
+			FailScript(std::format("takes one table with named arguments, {}{{ {} = … }}, not {}", function.Name,
 				function.Arguments->Fields.empty() ? "Name" : function.Arguments->Fields.front().Name,
 				count > 1 ? std::format("{} values", count) : DescribeAt(L, 1)));
 		if (count == 1)

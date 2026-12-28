@@ -13,7 +13,7 @@ Result<void> MemoryTransport::CheckAddress(const std::string& address) const
 	const std::string start = m_Kind + ":";
 	if (address.starts_with(start) && address.size() > start.size())
 		return {};
-	return Error{std::format("'{}' is no address within a process. It has to be like '{}host'", address, start)};
+	return Error{std::format("'{}' is not an address within a process. It has to look like '{}host'", address, start)};
 }
 
 MemoryTransport::~MemoryTransport()
@@ -28,9 +28,9 @@ Result<void> MemoryTransport::Listen(const std::string& address)
 	if (const Result<void> good = CheckAddress(address); !good)
 		return good;
 	if (!m_Address.empty())
-		return Error{std::format("it listens at {} already", m_Address)};
+		return Error{std::format("it is already listening at {}", m_Address)};
 	if (!m_Network->m_Listening.emplace(address, this).second)
-		return Error{std::format("another one listens at {} already", address)};
+		return Error{std::format("another one is already listening at {}", address)};
 	m_Address = address;
 	return {};
 }
@@ -50,7 +50,7 @@ Result<ConnectionId> MemoryTransport::Connect(const std::string& address)
 	{
 		m_Arrived.push_back({.What = TransportEvent::Kind::Closed,
 			.Connection = mine,
-			.Reason = std::format("nobody answers at {}", address)});
+			.Reason = std::format("there is no answer from {}", address)});
 		return mine;
 	}
 	MemoryTransport& other = *found->second;

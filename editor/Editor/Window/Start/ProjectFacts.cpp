@@ -48,11 +48,12 @@ std::tm LocalTime(int64_t seconds)
 	const auto time = static_cast<std::time_t>(seconds);
 	std::tm local{};
 #ifdef _WIN32
-	localtime_s(&local, &time);
+	const bool isKnown = localtime_s(&local, &time) == 0;
 #else
-	localtime_r(&time, &local);
+	const bool isKnown = localtime_r(&time, &local) != nullptr;
 #endif
-	return local;
+	// A time that is too far away, such as one in milliseconds, has no date that could be shown.
+	return isKnown || seconds == 0 ? local : LocalTime(0);
 }
 
 std::string DayText(const std::tm& then, const std::tm& now)

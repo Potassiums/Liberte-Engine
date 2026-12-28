@@ -39,27 +39,28 @@ void Describe(EnumBuilder<ShaderNodeKind>& type)
 void Describe(StructBuilder<ShaderStop>& type)
 {
 	type.Name("ShaderStop").Note("As in [0.5, [1, 0, 0, 1]]").Row();
-	type.Field("At", &ShaderStop::At, {.Note = "Where along the ramp", .Min = 0, .Max = 1, .IsRequired = true});
+	type.Field("At", &ShaderStop::At, {.Note = "The position on the ramp", .Min = 0, .Max = 1, .IsRequired = true});
 	type.Field("Color", &ShaderStop::Color, {.Note = "Linear, with the opacity last", .Min = 0, .IsColor = true});
 }
 
 void Describe(StructBuilder<ShaderNode>& type)
 {
 	type.Name("ShaderNode");
-	type.Field("Id", &ShaderNode::Id, {.Note = "By which wires name it. Once in a graph, and never 0"});
+	type.Field("Id", &ShaderNode::Id, {.Note = "Used by the wires. Unique in the graph, and never 0"});
 	type.Field("Kind", &ShaderNode::Kind, {.IsRequired = true});
-	type.Field("Label", &ShaderNode::Label, {.Note = "Another title for it. Empty: that of its kind"});
-	type.Field("Position", &ShaderNode::Position, {.Note = "Of its upper left corner on the canvas, Y down"});
+	type.Field("Label", &ShaderNode::Label, {.Note = "A custom title. Empty: the name of its type"});
+	type.Field("Position", &ShaderNode::Position, {.Note = "The top left corner on the canvas, Y down"});
 	type.Field("Values", &ShaderNode::Values,
-		{.Note = "An object: what its inputs are where no wire comes in, what is chosen and which switches are on, as "
-				 "in {\"Factor\": 0.3, \"Blend\": \"Multiply\", \"Clamp\": true}"});
-	type.Field("Image", &ShaderNode::Image, {.Note = "Of ImageTexture and NormalMap", .AssetKind = "Texture"});
-	type.Field("Stops", &ShaderNode::Stops, {.Note = "Of ColorRamp: its colours and where they are"});
-	type.Field("Code", &ShaderNode::Code, {.Note = "Of Expression: HLSL"});
-	type.Field("OpenGroups", &ShaderNode::OpenGroups, {.Note = "Which parts of it are folded out on the canvas"});
+		{.Note = "An object: the values of inputs that are not connected, its choices and its switches, as in "
+				 "{\"Factor\": 0.3, \"Blend\": \"Multiply\", \"Clamp\": true}"});
+	type.Field("Image", &ShaderNode::Image, {.Note = "For ImageTexture and NormalMap", .AssetKind = "Texture"});
+	type.Field("Stops", &ShaderNode::Stops, {.Note = "For ColorRamp: its colors and their positions"});
+	type.Field("Code", &ShaderNode::Code, {.Note = "For Expression: HLSL"});
+	type.Field("OpenGroups", &ShaderNode::OpenGroups, {.Note = "The groups that are expanded on the canvas"});
 	type.Field("IsFolded", &ShaderNode::IsFolded, {.Note = "Only its title is shown on the canvas"});
-	type.Field("IsMuted", &ShaderNode::IsMuted, {.Note = "It does nothing: what comes in goes out again"});
-	type.Field("HasPicture", &ShaderNode::HasPicture, {.Note = "The canvas shows under it what comes out of it"});
+	type.Field(
+		"IsMuted", &ShaderNode::IsMuted, {.Note = "The node has no effect: its input is passed through unchanged"});
+	type.Field("HasPicture", &ShaderNode::HasPicture, {.Note = "The canvas shows a preview of its output below it"});
 }
 
 void Describe(StructBuilder<ShaderWire>& type)
@@ -74,7 +75,8 @@ void Describe(StructBuilder<ShaderWire>& type)
 void Describe(StructBuilder<ShaderGraph>& type)
 {
 	type.Name("ShaderGraph");
-	type.Field("Nodes", &ShaderGraph::Nodes, {.Note = "Exactly one of them is the Output. The last one lies on top"});
+	type.Field(
+		"Nodes", &ShaderGraph::Nodes, {.Note = "Exactly one of them is the Output. The last one is drawn on top"});
 	type.Field("Wires", &ShaderGraph::Wires);
 	type.Check(CheckShaderGraph);
 }
@@ -177,8 +179,8 @@ Result<void> CheckEnds(const ShaderGraph& graph, const ShaderWire& wire)
 	{
 		const std::vector<std::string> known = listed(source.Outputs, false);
 		if (known.empty())
-			return Error{std::format("nothing comes out of node {}, a {}", wire.From, NameOf(from->Kind))};
-		return Error{std::format("node {}, a {}, has no output '{}'.{} It has {}", wire.From, NameOf(from->Kind),
+			return Error{std::format("node {} ({}) has no output", wire.From, NameOf(from->Kind))};
+		return Error{std::format("node {} ({}) has no output '{}'.{} It has {}", wire.From, NameOf(from->Kind),
 			wire.Output, Suggest(wire.Output, known), JoinWords(known))};
 	}
 	const std::optional<size_t> input = target.FindInput(wire.Input);
@@ -186,8 +188,8 @@ Result<void> CheckEnds(const ShaderGraph& graph, const ShaderWire& wire)
 	{
 		const std::vector<std::string> known = listed(target.Inputs, true);
 		if (known.empty())
-			return Error{std::format("no wire can go into node {}, a {}", wire.To, NameOf(to->Kind))};
-		return Error{std::format("node {}, a {}, has no input '{}' for a wire.{} It has {}", wire.To, NameOf(to->Kind),
+			return Error{std::format("node {} ({}) has no inputs", wire.To, NameOf(to->Kind))};
+		return Error{std::format("node {} ({}) has no input '{}' for a wire.{} It has {}", wire.To, NameOf(to->Kind),
 			wire.Input, Suggest(wire.Input, known), JoinWords(known))};
 	}
 	return {};
@@ -195,7 +197,7 @@ Result<void> CheckEnds(const ShaderGraph& graph, const ShaderWire& wire)
 
 Error Circle(const ShaderWire& wire)
 {
-	return Error{std::format("a wire from node {} to node {} would close a circle: {} already leads to {}", wire.From,
+	return Error{std::format("a wire from node {} to node {} would form a loop: {} already leads to {}", wire.From,
 		wire.To, wire.To, wire.From)};
 }
 
@@ -264,28 +266,28 @@ Result<void> CheckShaderGraph(const ShaderGraph& graph)
 		const auto about = [&](const std::string& message)
 		{ return Error{std::format("node {}: {}", node.Id, message)}; };
 		if (node.Id == 0)
-			return Error{std::format("a {} has no Id: it has to be a number from 1 on", NameOf(node.Kind))};
+			return Error{std::format("{} has no Id: it has to be a number of at least 1", NameOf(node.Kind))};
 		if (!ids.insert(node.Id).second)
 			return Error{std::format("there are two nodes with the Id {}", node.Id)};
 		outputs += node.Kind == ShaderNodeKind::Output;
 		if (!std::isfinite(node.Position.x) || !std::isfinite(node.Position.y))
-			return about("its Position is no place");
+			return about("its Position is not valid");
 		if (!node.Values.IsObject())
 			return about("Values has to be an object, as in {\"Factor\": 0.3}");
 		for (const Json::Member& value : node.Values.AsObject())
 			if (const Result<void> good = CheckShaderValue(node, value.Name, value.Value); !good)
 				return about(good.GetError().Message);
 		if (node.Image && !info.HasImage)
-			return about(std::format("a {} takes no Image", NameOf(node.Kind)));
+			return about(std::format("{} has no Image", NameOf(node.Kind)));
 		if (!node.Code.empty() && !info.HasCode)
-			return about(std::format("a {} takes no Code", NameOf(node.Kind)));
+			return about(std::format("{} has no Code", NameOf(node.Kind)));
 		if (!node.Stops.empty() && !info.HasStops)
-			return about(std::format("a {} takes no Stops", NameOf(node.Kind)));
+			return about(std::format("{} has no Stops", NameOf(node.Kind)));
 		if (info.HasStops && (node.Stops.empty() || node.Stops.size() > ShaderGraph::s_MostStops))
-			return about(std::format("it has to have from 1 to {} Stops", ShaderGraph::s_MostStops));
+			return about(std::format("it needs 1 to {} Stops", ShaderGraph::s_MostStops));
 		for (const std::string& group : node.OpenGroups)
 			if (std::ranges::find(info.Groups, group) == info.Groups.end())
-				return about(std::format("a {} has no group '{}'", NameOf(node.Kind), group));
+				return about(std::format("{} has no group '{}'", NameOf(node.Kind), group));
 	}
 	if (outputs != 1)
 		return Error{std::format("there has to be exactly one Output, not {}", outputs)};
@@ -298,7 +300,7 @@ Result<void> CheckShaderGraph(const ShaderGraph& graph)
 		if (const Result<void> good = CheckEnds(graph, wire); !good)
 			return good;
 		if (!taken.insert({wire.To, wire.Input}).second)
-			return Error{std::format("two wires go into {} of node {}", wire.Input, wire.To)};
+			return Error{std::format("two wires lead to {} of node {}", wire.Input, wire.To)};
 		if (tried.Leads(wire.To, wire.From))
 			return Circle(wire);
 		tried.Wires.push_back(wire);
@@ -330,7 +332,7 @@ ShaderGraph ShaderGraphOf(const Material& material)
 	const vec3 base(material.Color);
 	set(output, "BaseColor", color(base));
 	set(output, "Alpha", std::clamp(material.Color.a, 0.0f, 1.0f));
-	set(output, "Metallic", material.Metalness);
+	set(output, "Metallic", material.Metallic);
 	set(output, "Roughness", material.Roughness);
 	float y = -140;
 	const auto image = [&](AssetId id, const char* meaning)
@@ -374,7 +376,7 @@ ShaderGraph ShaderGraphOf(const Material& material)
 	{
 		const uint32_t parts = add(ShaderNodeKind::SeparateColor, vec2(left + 210, y));
 		wire(image(material.MetalRoughTexture, "Data"), "Color", parts, "Color");
-		times(parts, "Blue", material.Metalness, "Metallic", y - 260);
+		times(parts, "Blue", material.Metallic, "Metallic", y - 260);
 		times(parts, "Green", material.Roughness, "Roughness", y - 110);
 	}
 	if (material.NormalTexture)

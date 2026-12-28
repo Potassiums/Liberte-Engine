@@ -126,8 +126,10 @@ CurvesXyz Anew(const CurvesXyz& curves, Convert&& convert)
 			continue;
 		const vec3 values = convert(time->first);
 		for (int axis = 0; axis < 3; axis++)
-			out[axis].push_back(
-				{.Seconds = time->first, .Value = values[axis], .Way = time->second.Way, .Ease = time->second.Ease});
+			out[axis].push_back({.Seconds = time->first,
+				.Value = values[axis],
+				.Interpolation = time->second.Interpolation,
+				.Ease = time->second.Ease});
 	}
 	return out;
 }

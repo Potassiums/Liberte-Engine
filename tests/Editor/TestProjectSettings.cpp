@@ -263,7 +263,7 @@ TEST_CASE_FIXTURE(SettingsWindow, "Where a key of a vector points, and how much 
 	CHECK_EQ(Action(1).Bindings[0].Scale, -1);
 	Write("##action 1 binding 0 scale", "0.5"); // It stays to the left.
 	CHECK_EQ(Action(1).Bindings[0].Scale, -0.5f);
-	Choose("##action 1 binding 1 way", "Sideways");
+	Choose("##action 1 binding 1 way", "Horizontal");
 	CHECK(Action(1).Bindings[1].Part == ActionPart::X);
 	Write("##action 1 binding 1 scale", "0.5");
 	CHECK_EQ(Action(1).Bindings[1].Scale, 0.5f);
@@ -358,15 +358,15 @@ TEST_CASE_FIXTURE(SettingsWindow, "Collision layers say what passes through what
 TEST_CASE_FIXTURE(SettingsWindow, "How loud the game is, and nothing while it is played")
 {
 	Turn("Audio");
-	WriteRow("MostSounds", "32");
-	CHECK_EQ(Now().Audio.MostSounds, 32);
+	WriteRow("MaxSounds", "32");
+	CHECK_EQ(Now().Audio.MaxSounds, 32);
 	Run("Play.Start");
 	Rest();
-	CHECK_FALSE(Item(In("MostSounds")).IsEnabled);
+	CHECK_FALSE(Item(In("MaxSounds")).IsEnabled);
 	CHECK_FALSE(Item(In("Save Settings")).IsEnabled);
 	Run("Play.Stop");
 	Rest();
-	CHECK(Item(In("MostSounds")).IsEnabled);
+	CHECK(Item(In("MaxSounds")).IsEnabled);
 }
 
 TEST_CASE_FIXTURE(SettingsWindow, "What is traced is switched here, and by scripts while the game is played")
@@ -392,20 +392,20 @@ TEST_CASE_FIXTURE(SettingsWindow, "Who can play together, and how bad the networ
 	Turn("Network");
 	WriteRow("Game", "test.duel");
 	WriteRow("Version", "3");
-	WriteRow("MostMembers", "2");
+	WriteRow("MaxMembers", "2");
 	CHECK_EQ(Now().Network.Game, "test.duel");
 	CHECK_EQ(Now().Network.Version, 3);
-	CHECK_EQ(Now().Network.MostMembers, 2);
+	CHECK_EQ(Now().Network.MaxMembers, 2);
 
 	// The menu beside Play. It belongs to the user, and also counts for the game that runs.
 	Run("Play.Start", R"({"Paused": true})");
 	Click("##play modes");
 	Rest();
-	WriteAt(PlaceOf("##network Delay"), "150");
-	WriteAt(PlaceOf("##network Loss"), "20");
+	WriteAt(PlaceOf("##network Latency"), "150");
+	WriteAt(PlaceOf("##network Packet Loss"), "20");
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Delay, 150);
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.2));
-	WriteAt(PlaceOf("##network Loss"), "500");
+	WriteAt(PlaceOf("##network Packet Loss"), "500");
 	CHECK_EQ(Editor->UserPreferences().BadNetwork.Loss, doctest::Approx(0.9)); // No more than that.
 }
 

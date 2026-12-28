@@ -219,8 +219,8 @@ private:
 	std::unique_ptr<AssetPictures> m_Pictures;
 };
 
-// "CastsShadows" as people read it: "Casts Shadows". What only says that it is a switch is left out, it is written as
-// in Britain, and "example.terrain/Brush" is a Brush.
+// "CastsShadows" as people read it: "Cast Shadows". What only says that it is a switch is left out, and
+// "example.terrain/Brush" is a Brush.
 std::string WordsOf(std::string_view name);
 // The same for one of several to choose from: with its plugin, if another one would read the same.
 std::string WordsAmong(std::string_view name, const std::vector<std::string_view>& all);

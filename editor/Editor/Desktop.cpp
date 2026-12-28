@@ -77,16 +77,16 @@ Result<std::filesystem::path> FindTextEditor(TextEditor which, const std::string
 		found = FindKnownEditor(which);
 		break;
 	case TextEditor::Other:
-		name = "the program for scripts";
+		name = "the script editor";
 		std::error_code code;
 		if (std::filesystem::is_regular_file(PathFromUtf8(program), code))
 			found = PathFromUtf8(program);
 		break;
 	}
 	if (found.empty())
-		return Error{
-			std::format(
-				"{} was not found on this computer. Edit > Project Settings > Script Editor chooses another one", name),
+		return Error{std::format("{} was not found on this computer. Edit > Project Settings > Script Editor lets you "
+								 "choose another one",
+						 name),
 			which == TextEditor::Other ? program : std::string()};
 	return found;
 }
@@ -246,7 +246,7 @@ Result<void> TryToTrash(const std::filesystem::path& path, bool& isInUse)
 	if (SUCCEEDED(result))
 		result = operation->PerformOperations();
 	if (guard.WasRefused)
-		return Error{"cannot go to the Recycle Bin from there, so it was left alone", PathToUtf8(path)};
+		return Error{"cannot be moved to the Recycle Bin from there, so it was not deleted", PathToUtf8(path)};
 	BOOL wasStopped = FALSE;
 	if (SUCCEEDED(result))
 		operation->GetAnyOperationsAborted(&wasStopped);
@@ -254,9 +254,9 @@ Result<void> TryToTrash(const std::filesystem::path& path, bool& isInUse)
 	isInUse =
 		wasStopped || result == COPYENGINE_E_SHARING_VIOLATION_SRC || result == COPYENGINE_E_SHARING_VIOLATION_DEST;
 	if (FAILED(result) && !isInUse)
-		return Error{"cannot go to the Recycle Bin: " + DescribeResult(result), PathToUtf8(path)};
+		return Error{"cannot be moved to the Recycle Bin: " + DescribeResult(result), PathToUtf8(path)};
 	if (isInUse)
-		return Error{"cannot go to the Recycle Bin. Another program may be using it", PathToUtf8(path)};
+		return Error{"cannot be moved to the Recycle Bin. Another program may be using it", PathToUtf8(path)};
 	return {};
 }
 
@@ -438,7 +438,7 @@ Result<void> MoveToTrash(const std::filesystem::path& path)
 		to = files / std::format("{} {}{}", path.stem().string(), i, path.extension().string());
 	std::filesystem::rename(path, to, code);
 	if (code)
-		return Error{"cannot go to the trash: " + code.message(), PathToUtf8(path)};
+		return Error{"cannot be moved to the trash: " + code.message(), PathToUtf8(path)};
 #ifndef __APPLE__
 	const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
 	static_cast<void>(WriteTextFile(trash / "info" / (to.filename().string() + ".trashinfo"),
@@ -474,7 +474,7 @@ std::vector<std::filesystem::path> AskForFiles(void*, const std::string&)
 
 Result<void> RevealFile(const std::filesystem::path& path)
 {
-	return Error{"cannot be shown: this is only done on Windows yet", PathToUtf8(path)};
+	return Error{"cannot be shown: this only works on Windows so far", PathToUtf8(path)};
 }
 
 namespace
@@ -495,12 +495,12 @@ std::filesystem::path FindTextEditor()
 Result<void> OpenInTextEditor(
 	const std::filesystem::path&, const std::filesystem::path& file, int, const std::filesystem::path&)
 {
-	return Error{"cannot be opened from here: this is only done on Windows yet", PathToUtf8(file)};
+	return Error{"cannot be opened from here: this only works on Windows so far", PathToUtf8(file)};
 }
 
 Result<void> AskToOpen(const std::filesystem::path& file)
 {
-	return Error{"cannot be opened from here: this is only done on Windows yet", PathToUtf8(file)};
+	return Error{"cannot be opened from here: this only works on Windows so far", PathToUtf8(file)};
 }
 
 #endif

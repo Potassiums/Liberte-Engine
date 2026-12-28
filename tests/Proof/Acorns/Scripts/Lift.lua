@@ -18,7 +18,7 @@ function Lift:FixedUpdate(seconds)
 	local share = math.clamp((at % half) / self.Seconds, 0, 1)
 	if at >= half then share = 1 - share end
 	local to = self.Start + self.Way * (share * share * (3 - 2 * share))
-	self.Entity.Body.Velocity = (to - self.Entity.WorldPosition) / seconds
+	self.Entity.RigidBody.Velocity = (to - self.Entity.WorldPosition) / seconds
 end
 
 return Lift

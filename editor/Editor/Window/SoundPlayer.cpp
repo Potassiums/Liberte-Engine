@@ -64,8 +64,8 @@ void SoundPlayer::Draw(Workspace& workspace, AssetId id)
 	const ImVec2 at(ImGui::GetCursorScreenPos().x + Pixels(10), ImGui::GetCursorScreenPos().y + Pixels(4));
 	const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - Pixels(10);
 	ImGui::SetCursorScreenPos(at);
-	if (Button(isPlayed ? "Stop###switch" : "Listen###switch", isPlayed ? Icon::Stop : Icon::Play,
-			{.IsFlat = false, .Width = Pixels(82)}, isPlayed ? "" : "Plays it as its file is"))
+	if (Button(isPlayed ? "Stop###switch" : "Play###switch", isPlayed ? Icon::Stop : Icon::Play,
+			{.IsFlat = false, .Width = Pixels(82)}, isPlayed ? "" : "Plays the original file"))
 		SwitchListening(workspace, id);
 
 	const double length = m_Shown->Seconds();
@@ -77,7 +77,7 @@ void SoundPlayer::Draw(Workspace& workspace, AssetId id)
 	ImGui::SetCursorScreenPos({left, at.y});
 	if (ImGui::InvisibleButton("line", {end - left, FieldHeight()}))
 		Listen(workspace, id, length * std::clamp((ImGui::GetIO().MousePos.x - left) / (end - left), 0.0f, 0.999f));
-	Hint("Click to listen from there");
+	Hint("Click to play from there");
 	const float share = isPlayed ? std::clamp(now->Seconds / now->Length, 0.0f, 1.0f) : 0;
 	const float half = ImGui::IsItemHovered() ? Pixels(3) : Pixels(2);
 	list->AddRectFilled({left, middle - half}, {end, middle + half}, s_Colors.Button, half);

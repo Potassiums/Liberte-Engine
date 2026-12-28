@@ -149,7 +149,7 @@ public:
 	{
 		const Sheet* on = DrawsOn();
 		if (on && on->IsEdgeOn(work))
-			DrawRemark(work, list, "The plane it is drawn on is seen from its edge here. Turn the view to go on");
+			DrawRemark(work, list, "The drawing plane is seen edge-on from here. Rotate the view to continue");
 		else if (!m_Remark.empty())
 			DrawRemark(work, list, m_Remark);
 	}
@@ -162,7 +162,7 @@ protected:
 
 	Modelling::MakeOptions Making() const
 	{
-		return {.Faces = this->m_Now.Look.Faces, .UvMetres = this->m_Now.Look.UvMetres};
+		return {.Faces = this->m_Now.Look.Faces, .UvMeters = this->m_Now.Look.UvMeters};
 	}
 	// What would be accepted, or why there is none.
 	void SetMesh(Result<Modelling::Made> made, const Sheet& on, const char* name, std::optional<dvec3> middle = {})

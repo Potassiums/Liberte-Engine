@@ -9,7 +9,9 @@ namespace Engine
 
 const Field* Type::FindField(std::string_view name) const
 {
-	const auto found = std::ranges::find(Fields, name, &Field::Name);
+	auto found = std::ranges::find(Fields, name, &Field::Name);
+	if (found == Fields.end() && !name.empty())
+		found = std::ranges::find(Fields, name, &Field::FormerName);
 	return found == Fields.end() ? nullptr : &*found;
 }
 
@@ -66,7 +68,7 @@ static Result<void> CheckConditions(const Type& type, const Field& field)
 		// What comes first cannot depend on what comes later, so no two can wait for each other.
 		if (!other || other >= &field)
 			return Error{std::format(
-				"{}.{} goes with '{}', which is no field above it", type.Name, field.Name, condition.Field)};
+				"{}.{} depends on '{}', which is not a field above it", type.Name, field.Name, condition.Field)};
 		const Type& kind = *other->ValueType;
 		const auto canBe = [&](const std::string& value)
 		{
@@ -77,7 +79,7 @@ static Result<void> CheckConditions(const Type& type, const Field& field)
 		};
 		if (condition.Values.empty() || !std::ranges::all_of(condition.Values, canBe))
 			return Error{
-				std::format("{}.{} goes with a value that {} cannot have", type.Name, field.Name, condition.Field)};
+				std::format("{}.{} depends on a value that {} cannot have", type.Name, field.Name, condition.Field)};
 	}
 	return {};
 }
@@ -90,43 +92,50 @@ Result<void> CheckType(const Type& type)
 	{
 		// Nobody looks for them in there.
 		if (Names(*type.Element))
-			return Error{std::format("{} is shared, so it may name neither entities nor assets", type.Name)};
+			return Error{std::format("{} is shared, so it cannot refer to entities or assets", type.Name)};
 		return CheckType(*type.Element);
 	}
 	if (type.Kind != TypeKind::Struct && type.Kind != TypeKind::Enum)
 		return {};
 	if (!IsGoodName(type.Name))
-		return Error{std::format("'{}' is no name for a type: it takes letters and digits, a letter first", type.Name)};
+		return Error{std::format(
+			"'{}' is not a valid name for a type: use letters and digits, starting with a letter", type.Name)};
 
 	std::set<std::string> names;
 	const auto checkName = [&](const std::string& name) -> Result<void>
 	{
 		if (!IsGoodName(name))
-			return Error{
-				std::format("'{}' in {} is no name: it takes letters and digits, a letter first", name, type.Name)};
+			return Error{std::format(
+				"'{}' in {} is not a valid name: use letters and digits, starting with a letter", name, type.Name)};
 		if (!names.insert(name).second)
 			return Error{std::format("{} has '{}' twice", type.Name, name)};
 		return {};
 	};
+	const auto checkNames = [&](const auto& part) -> Result<void>
+	{
+		if (const Result<void> good = checkName(part.Name); !good || part.FormerName.empty())
+			return good;
+		return checkName(part.FormerName);
+	};
 	if (type.Kind == TypeKind::Enum && type.Values.empty())
 		return Error{std::format("{} has no values", type.Name)};
 	for (const EnumValue& value : type.Values)
-		if (const Result<void> good = checkName(value.Name); !good)
+		if (const Result<void> good = checkNames(value); !good)
 			return good;
 	for (const Field& field : type.Fields)
 	{
-		if (const Result<void> good = checkName(field.Name); !good)
+		if (const Result<void> good = checkNames(field); !good)
 			return good;
 		if (field.Min > field.Max)
-			return Error{std::format("{}.{} has a smallest value above its largest", type.Name, field.Name)};
+			return Error{std::format("{}.{} has a minimum above its maximum", type.Name, field.Name)};
 		if (const Result<void> good = CheckType(*field.ValueType); !good)
 			return good;
 		const Type& single = field.ValueType->Kind == TypeKind::List ? *field.ValueType->Element : *field.ValueType;
 		if ((single.Kind == TypeKind::Asset) == field.AssetKind.empty())
 			return Error{std::format(
-				"{}.{} has to name a kind of asset, and only a field for assets may", type.Name, field.Name)};
+				"{}.{} needs an asset type, and only a field for assets can have one", type.Name, field.Name)};
 		if (!field.Having.empty() && single.Kind != TypeKind::Entity)
-			return Error{std::format("{}.{} is no entity, so it cannot have a component", type.Name, field.Name)};
+			return Error{std::format("{}.{} is not an entity, so it cannot have a component", type.Name, field.Name)};
 		if (const Result<void> good = CheckConditions(type, field); !good)
 			return good;
 	}
@@ -137,7 +146,7 @@ Result<void> CheckType(const Type& type)
 			break;
 		const TypeKind kind = field.ValueType->Kind;
 		if (kind == TypeKind::Struct || kind == TypeKind::List || kind == TypeKind::Any || kind == TypeKind::Shared)
-			return Error{std::format("{} is a row, so {} may not be a list or an object", type.Name, field.Name)};
+			return Error{std::format("{} is a row, so {} cannot be a list or an object", type.Name, field.Name)};
 		if (field.IsRequired && mayBeLeftOut)
 			return Error{std::format("{} is a row, so what is required has to come first", type.Name)};
 		mayBeLeftOut = !field.IsRequired;

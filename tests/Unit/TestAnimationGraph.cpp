@@ -124,14 +124,14 @@ TEST_CASE("Wires fit what they lead to, and never close a circle")
 	make.Wire(blend, speed, "Pose");
 	make.Wire(speed, 1, "Pose");
 	make.Wire(value, blend, "Position");
-	CHECK(Has(mistake(speed, blend, "2"), "would close a circle"));
-	CHECK(Has(mistake(clip, clip, "Speed"), "takes a number"));
-	CHECK(Has(mistake(value, blend, "2"), "takes a pose"));
+	CHECK(Has(mistake(speed, blend, "2"), "would form a loop"));
+	CHECK(Has(mistake(clip, clip, "Speed"), "needs a number"));
+	CHECK(Has(mistake(value, blend, "2"), "needs a pose"));
 	CHECK(Has(mistake(clip, blend, "3"), "has no input '3' for a wire. It has 1, 2 and Position"));
 	CHECK(Has(mistake(clip, 1, "Poes"), "Did you mean 'Pose'?"));
-	CHECK(Has(mistake(1, blend, "2"), "nothing comes out of node 1"));
+	CHECK(Has(mistake(1, blend, "2"), "node 1 (Output) has no output"));
 	CHECK(Has(mistake(clip, 99, "Pose"), "there is no node 99"));
-	CHECK(Has(mistake(clip, value, "Pose"), "no wire can go into"));
+	CHECK(Has(mistake(clip, value, "Pose"), "has no inputs"));
 	CHECK(Has(mistake(value, clip, "Offset"), "has no input 'Offset' for a wire"));
 
 	make.Wire(clip, 1, "Pose"); // In place of what was there.
@@ -140,7 +140,7 @@ TEST_CASE("Wires fit what they lead to, and never close a circle")
 	const uint32_t machine = make.Add(GraphNodeKind::StateMachine), state = graph.AddState(machine, "Walk", {});
 	CHECK(Has(mistake(clip, graph.OutputOf(state)->Id, "Pose"), "a wire cannot lead into a state or out of it"));
 	graph.Wires.push_back({clip, blend, "1"});
-	CHECK(Has(MistakeOf(graph), "two wires go into 1 of node"));
+	CHECK(Has(MistakeOf(graph), "two wires lead to 1 of node"));
 }
 
 TEST_CASE("Only a masked blend has a mask, and it names each joint once")
@@ -151,7 +151,7 @@ TEST_CASE("Only a masked blend has a mask, and it names each joint once")
 	make.Wire(clip, blend, "Pose");
 	make.Wire(clip, blend, "Over");
 	make.Wire(blend, 1, "Pose");
-	CHECK(Has(ProblemOf(graph, blend), "names no joint yet"));
+	CHECK(Has(ProblemOf(graph, blend), "its mask is empty"));
 	graph.Find(blend)->Mask = {{"Spine"}, {"Head", 0}};
 	CHECK_EQ(ProblemOf(graph, blend), "");
 	CHECK_EQ(MistakeOf(graph), "");
@@ -160,12 +160,12 @@ TEST_CASE("Only a masked blend has a mask, and it names each joint once")
 	CHECK(*read == graph);
 
 	graph.Find(blend)->Mask = {{"Spine"}, {"Spine", 0}};
-	CHECK(Has(MistakeOf(graph), "names 'Spine' twice"));
+	CHECK(Has(MistakeOf(graph), "contains 'Spine' twice"));
 	graph.Find(blend)->Mask = {{"Spine", 2}};
 	CHECK(Has(MistakeOf(graph), "from 0 to 1"));
 	graph.Find(blend)->Mask = {};
 	graph.Find(clip)->Mask = {{"Spine"}};
-	CHECK(Has(MistakeOf(graph), "takes no Mask"));
+	CHECK(Has(MistakeOf(graph), "has no Mask"));
 }
 
 TEST_CASE("A Quat goes where one belongs, and nowhere else")
@@ -181,9 +181,9 @@ TEST_CASE("A Quat goes where one belongs, and nowhere else")
 		const Result<void> good = graph.Connect({from, reach, input});
 		return good ? std::string() : good.GetError().Message;
 	};
-	CHECK(Has(mistake(turn, "TargetPosition"), "takes a Vec3"));
-	CHECK(Has(mistake(turn, "RotationWeight"), "comes a Quat"));
-	CHECK(Has(mistake(step, "TargetRotation"), "takes a Quat"));
+	CHECK(Has(mistake(turn, "TargetPosition"), "needs a Vec3"));
+	CHECK(Has(mistake(turn, "RotationWeight"), "is a Quat"));
+	CHECK(Has(mistake(step, "TargetRotation"), "needs a Quat"));
 	CHECK_EQ(mistake(turn, "TargetRotation"), "");
 	CHECK_EQ(mistake(step, "PoleTarget"), "");
 	CHECK_EQ(MistakeOf(graph), "");
@@ -197,7 +197,7 @@ TEST_CASE("A Quat goes where one belongs, and nowhere else")
 	CHECK(*read == graph);
 
 	graph.Parameters[0].Start = 1;
-	CHECK(Has(MistakeOf(graph), "begins with StartQuat"));
+	CHECK(Has(MistakeOf(graph), "use StartQuat instead"));
 	graph = whole;
 	graph.Find(reach)->Values.Set("TargetRotation", Json::MakeArray({0, 90, 0})); // Degrees are as good.
 	CHECK_EQ(MistakeOf(graph), "");
@@ -229,9 +229,9 @@ TEST_CASE("A Vec3 goes where one belongs, and nowhere else")
 		const Result<void> good = graph.Connect({from, look, input});
 		return good ? std::string() : good.GetError().Message;
 	};
-	CHECK(Has(mistake(target, "Weight"), "takes a number"));
-	CHECK(Has(mistake(target, "Pose"), "comes a Vec3"));
-	CHECK(Has(mistake(speed, "LookAtTarget"), "takes a Vec3"));
+	CHECK(Has(mistake(target, "Weight"), "needs a number"));
+	CHECK(Has(mistake(target, "Pose"), "is a Vec3"));
+	CHECK(Has(mistake(speed, "LookAtTarget"), "needs a Vec3"));
 	CHECK_EQ(mistake(target, "LookAtTarget"), "");
 	CHECK_EQ(mistake(speed, "Weight"), "");
 	CHECK_EQ(MistakeOf(graph), "");
@@ -247,13 +247,13 @@ TEST_CASE("A Vec3 goes where one belongs, and nowhere else")
 	CHECK(*read == graph);
 
 	graph.Parameters[0].Start = 1;
-	CHECK(Has(MistakeOf(graph), "begins with StartVec3"));
+	CHECK(Has(MistakeOf(graph), "use StartVec3 instead"));
 	graph = whole;
 	graph.Find(look)->Values.Set("LookAtTarget", 3);
 	CHECK(Has(MistakeOf(graph), "has to be three numbers"));
 	graph = whole;
 	graph.Find(target)->Joint = "Head";
-	CHECK(Has(MistakeOf(graph), "takes no Joint"));
+	CHECK(Has(MistakeOf(graph), "has no Joint"));
 	graph = whole;
 
 	make.Wire(look, 1, "Pose");
@@ -262,7 +262,7 @@ TEST_CASE("A Vec3 goes where one belongs, and nowhere else")
 	graph.Find(look)->Joint = "Head";
 	CHECK_EQ(ProblemOf(graph, look), "");
 	graph.Find(look)->Values.Set("UpAxis", "-Z");
-	CHECK(Has(ProblemOf(graph, look), "along the same line"));
+	CHECK(Has(ProblemOf(graph, look), "on the same line"));
 
 	const uint32_t sum = make.Add(GraphNodeKind::Expression, {}, "lookattarget * 2");
 	make.Wire(sum, look, "Weight");
@@ -288,8 +288,8 @@ TEST_CASE("What makes no sense is told")
 		return MistakeOf(graph);
 	};
 	using G = AnimationGraph;
-	CHECK(Has(with([](G& g) { g.Nodes[1].Id = 1; }), "is there twice"));
-	CHECK(Has(with([&](G& g) { g.FindTransition(change)->Id = machine; }), "is there twice"));
+	CHECK(Has(with([](G& g) { g.Nodes[1].Id = 1; }), "is used twice"));
+	CHECK(Has(with([&](G& g) { g.FindTransition(change)->Id = machine; }), "is used twice"));
 	CHECK(Has(with([](G& g) { g.Nodes[0].Id = 0; }), "has no Id"));
 	CHECK(Has(with([](G& g) { g.Nodes.erase(g.Nodes.begin()); }), "exactly one Output, not 0"));
 	CHECK(Has(with([&](G& g) { std::erase_if(g.Nodes, [&](const GraphNode& n) { return n.State == run; }); }),
@@ -297,20 +297,20 @@ TEST_CASE("What makes no sense is told")
 	CHECK(Has(with([&](G& g) { g.Find(clip)->Values.Set("Speed", "fast"); }), "Speed of Clip has to be a number"));
 	CHECK(Has(with([&](G& g) { g.Find(clip)->Values.Set("Spee", 1); }), "Did you mean 'Speed'?"));
 	CHECK(Has(with([&](G& g) { g.Find(clip)->Values.Set("Play", "Twice"); }), "one of Loop or Once"));
-	CHECK(Has(with([&](G& g) { g.Find(clip)->Code = "1"; }), "takes no Code"));
-	CHECK(Has(with([&](G& g) { g.Find(clip)->Points = {{0, 0}}; }), "takes no Points"));
-	CHECK(Has(with([&](G& g) { g.Find(clip)->State = 77; }), "the state 77, which there is not"));
-	CHECK(Has(with([&](G& g) { g.Find(machine)->First = clip; }), "First is to be one of its states"));
-	CHECK(Has(with([&](G& g) { g.FindState(run)->Name = "walk"; }), "another state of that name"));
+	CHECK(Has(with([&](G& g) { g.Find(clip)->Code = "1"; }), "has no Code"));
+	CHECK(Has(with([&](G& g) { g.Find(clip)->Points = {{0, 0}}; }), "has no Points"));
+	CHECK(Has(with([&](G& g) { g.Find(clip)->State = 77; }), "its state 77 does not exist"));
+	CHECK(Has(with([&](G& g) { g.Find(machine)->First = clip; }), "First has to be one of its states"));
+	CHECK(Has(with([&](G& g) { g.FindState(run)->Name = "walk"; }), "another state with that name"));
 	CHECK(Has(with([&](G& g) { g.FindState(run)->Name = ""; }), "needs a name"));
 	CHECK(Has(with([&](G& g) { g.FindState(run)->Machine = clip; }), "has to be the Id of a StateMachine"));
 	CHECK(Has(with([&](G& g) { g.Find(machine)->State = walk; }), "never in themselves"));
 	CHECK(Has(with([&](G& g) { g.FindTransition(change)->To = 99; }), "To has to be a state"));
-	CHECK(Has(with([&](G& g) { g.FindTransition(change)->From = 99; }), "or 0 for whichever it is in"));
-	CHECK(Has(with([&](G& g) { g.FindTransition(change)->From = run; }), "from a state to itself"));
-	CHECK(Has(with([](G& g) { g.Parameters.push_back({"SPEED"}); }), "another one of that name"));
-	CHECK(Has(with([](G& g) { g.Parameters[0].Name = "My Speed"; }), "cannot be a name"));
-	CHECK(Has(with([](G& g) { g.Parameters[0].Name = "Time"; }), "cannot be called that"));
+	CHECK(Has(with([&](G& g) { g.FindTransition(change)->From = 99; }), "or 0 for any state"));
+	CHECK(Has(with([&](G& g) { g.FindTransition(change)->From = run; }), "from a state to the same state"));
+	CHECK(Has(with([](G& g) { g.Parameters.push_back({"SPEED"}); }), "another parameter with that name"));
+	CHECK(Has(with([](G& g) { g.Parameters[0].Name = "My Speed"; }), "is not a valid name"));
+	CHECK(Has(with([](G& g) { g.Parameters[0].Name = "Time"; }), "this name is not allowed"));
 	CHECK(Has(with([](G& g) { g.Parameters[0].Min = 5; }), "is above Max"));
 	CHECK(Has(with([](G& g) { g.Parameters[0] = {"Jump", ParameterKind::Trigger, 3}; }), "0 or 1"));
 }
@@ -319,7 +319,7 @@ TEST_CASE("What does not work yet is told, each with its place")
 {
 	Tests::GraphMaker make;
 	AnimationGraph& graph = make.Graph;
-	CHECK(Has(ProblemOf(graph, 1), "nothing goes into the Output yet"));
+	CHECK(Has(ProblemOf(graph, 1), "nothing is connected to the Output yet"));
 	const uint32_t blend = make.Add(GraphNodeKind::Blend1D), clip = make.Add(GraphNodeKind::Clip),
 				   machine = make.Add(GraphNodeKind::StateMachine), value = make.Add(GraphNodeKind::Parameter),
 				   sum = make.Add(GraphNodeKind::Expression, {}, "Speed +");
@@ -327,9 +327,9 @@ TEST_CASE("What does not work yet is told, each with its place")
 	make.Wire(clip, blend, "1");
 	make.Wire(value, blend, "Position");
 	make.Wire(sum, clip, "Speed");
-	CHECK_EQ(ProblemOf(graph, blend), "nothing goes into 2");
+	CHECK_EQ(ProblemOf(graph, blend), "2 is not connected");
 	CHECK_EQ(ProblemOf(graph, clip), "it has no clip yet");
-	CHECK_EQ(ProblemOf(graph, value), "it names no parameter yet");
+	CHECK_EQ(ProblemOf(graph, value), "it has no parameter yet");
 	CHECK(Has(ProblemOf(graph, sum), "there is no parameter 'Speed'"));
 	CHECK_EQ(ProblemOf(graph, machine), ""); // It leads nowhere.
 	make.Wire(machine, blend, "2");

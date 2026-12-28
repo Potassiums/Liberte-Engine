@@ -21,12 +21,12 @@ std::string NameFor(std::string_view owner, std::string_view type)
 Result<const ComponentType*> ComponentRegistry::Add(const Type& type, std::string_view owner)
 {
 	if (type.Kind != TypeKind::Struct)
-		return Error{std::format("{} is no struct, so it cannot be a component", type.Name)};
+		return Error{std::format("{} is not a struct, so it cannot be a component", type.Name)};
 	if (const Result<void> good = CheckType(type); !good)
 		return good.GetError();
 	const std::string name = NameFor(owner, type.Name);
 	if (const ComponentType* other = Find(name); other && other->Name == name)
-		return Error{std::format("there already is a component '{}'", name)};
+		return Error{std::format("there is already a component '{}'", name)};
 	if (const ComponentType* same = FindKey(type.Key))
 		return Error{std::format("'{}' and '{}' are the same C++ type", name, same->Name)};
 
@@ -88,7 +88,7 @@ std::string ComponentRegistry::DescribeUnknown(std::string_view name) const
 	for (const ComponentType* type : All())
 		names.push_back(type->Name);
 	return std::format("unknown component '{}'.{} {}", name, Suggest(name, names),
-		names.empty() ? "There are none" : "There are " + JoinWords(names));
+		names.empty() ? "There are none" : "The components are " + JoinWords(names));
 }
 
 } // namespace Engine

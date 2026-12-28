@@ -13,7 +13,7 @@ namespace Engine
 Entity WorldPort::Checked(Entity entity) const
 {
 	if (!m_World.IsAlive(entity))
-		throw std::logic_error("it used an entity that does not exist (any more)");
+		throw std::logic_error("it used an entity that does not exist, or no longer exists");
 	return entity;
 }
 
@@ -25,7 +25,7 @@ mat4 WorldPort::PlaceOf(Entity entity) const
 Result<Entity> WorldPort::Spawn(AssetId prefab, const Transform& place, Entity parent)
 {
 	if (!m_Prefabs)
-		return Error{"prefabs can only be put into a game that runs"};
+		return Error{"prefabs can only be added to a running game"};
 	const Result<std::shared_ptr<const PrefabContent>> content = m_Prefabs->Get(prefab);
 	if (!content)
 		return content.GetError();

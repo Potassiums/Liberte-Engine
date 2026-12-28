@@ -45,7 +45,8 @@ void WriteToFile(LogState& state, const std::string& line)
 		return;
 	state.FileBytes += line.size();
 	const bool isFull = state.FileBytes > Log::MostBytesInFile;
-	state.File << (isFull ? "There is no more in this file, because it has grown too large.\n" : line) << std::flush;
+	state.File << (isFull ? "This file has reached its maximum size, so nothing more is written.\n" : line)
+			   << std::flush;
 	if (isFull)
 		state.File.close();
 }
@@ -137,7 +138,7 @@ Result<void> WriteTo(const std::filesystem::path& path)
 		const std::string name = PathToUtf8(path.stem()) + " before" + PathToUtf8(path.extension());
 		std::filesystem::rename(path, path.parent_path() / PathFromUtf8(name), code);
 		if (code)
-			return Engine::Error{"cannot be begun anew: " + code.message(), PathToUtf8(path)};
+			return Engine::Error{"cannot be created: " + code.message(), PathToUtf8(path)};
 	}
 	state.File.open(path, std::ios::binary);
 	if (!state.File)

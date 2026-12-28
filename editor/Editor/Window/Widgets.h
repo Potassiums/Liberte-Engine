@@ -129,6 +129,9 @@ bool BeginPicker(const char* id, bool isPressed, std::string& words, float width
 // Between the names and the values of a panel's rows, to be dragged. `share`: what the names take of its width. `top`:
 // where on the screen the rows begin, if something else is above them.
 void DragNamesWidth(float& share, float top = -std::numeric_limits<float>::infinity());
+// The right edge of a list that has something else beside it, to be dragged. `width`: that of the list, in points.
+// Comes after both of them, because it lies over their edges: the line between them alone could hardly be hit.
+void DragListWidth(const char* id, float& width, ImVec2 low, ImVec2 high, float least, float most);
 
 // The strip over a component or a group, which folds what is below it. Returns whether that is shown.
 bool Section(

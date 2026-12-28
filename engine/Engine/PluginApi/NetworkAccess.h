@@ -20,16 +20,18 @@ namespace Engine
 struct SessionOptions
 {
 	std::string Name;
-	uint32_t Most = 0;
+	uint32_t Max = 0;
 };
 inline void Describe(StructBuilder<SessionOptions>& type)
 {
-	type.Name("SessionOptions").Note("How a game goes into a session");
-	type.Field("Name", &SessionOptions::Name, {.Note = "What the others see. At most 64 bytes of it"});
-	type.Field("Most", &SessionOptions::Most,
-		{.Note = "Of a host: how many may be in it, with the host. 0: as many as the project's Network says",
+	type.Name("SessionOptions").Note("How a game joins a session");
+	type.Field("Name", &SessionOptions::Name, {.Note = "The name that the others see. At most 64 bytes of it"});
+	type.Field("Max", &SessionOptions::Max,
+		{.Note = "For a host: the maximum number of players, including the host. 0: as set in the project's Network "
+				 "settings",
 			.Min = 0,
-			.Max = 1000});
+			.Max = 1000,
+			.FormerName = "Most"});
 }
 
 class NetworkAccess
@@ -82,7 +84,7 @@ public:
 	static Result<T> ReadValue(const SessionEvent& event)
 	{
 		if (!Holds<T>(event))
-			return Error{std::format("this is no message with a {}", TypeOf<T>().Name)};
+			return Error{std::format("this message contains no {}", TypeOf<T>().Name)};
 		PacketReader packet(event.Bytes);
 		packet.Bits(32);
 		T value = packet.Value<T>();

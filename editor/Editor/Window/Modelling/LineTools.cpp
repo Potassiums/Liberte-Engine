@@ -54,26 +54,25 @@ public:
 		if (!rows.Section("Extract Spline"))
 			return;
 		LineOptions& how = m_Now.Options.How;
-		rows.Reading("Faces", m_Now.Faces.empty() ? "All" : std::format("{} chosen", m_Now.Faces.size()),
-			{.Note = "Click faces in the viewport to take only their edges"});
-		rows.Switch("Between Faces", how.Between, {.Note = "Edges with another face beyond them", .Standard = 1});
-		rows.Switch("Open Edges", how.Open, {.Note = "Edges with nothing beyond them", .Standard = 1});
+		rows.Reading("Faces", m_Now.Faces.empty() ? "All" : std::format("{} selected", m_Now.Faces.size()),
+			{.Note = "Click faces in the viewport to use only their edges"});
+		rows.Switch("Between Faces", how.Between, {.Note = "Edges between two faces", .Standard = 1});
+		rows.Switch("Open Edges", how.Open, {.Note = "Edges that belong to only one face", .Standard = 1});
 		rows.Switch("Smooth", how.IsRound,
-			{.Note = "Lines that run roundly through the points, not straight from one to the next", .Standard = 0});
+			{.Note = "Curves through the points instead of straight lines between them", .Standard = 0});
 		rows.Number("Sharp Angle", how.Kink,
 			{.Low = 0,
 				.High = 180,
 				.Step = 1,
 				.Unit = "°",
-				.Note = "Corners that bend more than this stay sharp",
+				.Note = "Corners with a larger angle than this stay sharp",
 				.Standard = 30,
 				.IsEnabled = how.IsRound});
-		rows.Switch("One by One", m_Now.Options.AreApart,
+		rows.Switch("Separate Items", m_Now.Options.AreApart,
 			{.Note = "Each line becomes an item of its own in the scene", .Standard = 0});
 		if (!m_Thing)
-			rows.Note(
-				"There is no such edge. An edge is where two faces meet: a mesh whose faces are one (Faces: One) has "
-				"none.");
+			rows.Note("There are no such edges. An edge is where two faces meet, so a mesh with only one face (Faces: "
+					  "One) has none.");
 	}
 	uint8_t Parts() const override { return 0; }
 	bool Escape(ModelWork&) override
@@ -85,8 +84,7 @@ public:
 	}
 	const char* Help() const override
 	{
-		return "Click a face: only its edges, and those of others that are clicked. Click beside it: all again. Enter: "
-			   "accept, Esc: end";
+		return "Click faces: use only their edges. Click beside the mesh: use all again. Enter: accept. Esc: exit";
 	}
 
 protected:
@@ -187,8 +185,8 @@ private:
 
 // --- Mesh Splines ---
 
-constexpr RowChoice s_Fills[] = {{"Flat", "The inside of closed lines. One within another is a hole"},
-	{"Tube", "Round each line"}, {"Ribbon", "A band along each line"}};
+constexpr RowChoice s_Fills[] = {{"Flat", "Fills closed lines. A line inside another one makes a hole"},
+	{"Tube", "A tube around each line"}, {"Ribbon", "A flat band along each line"}};
 
 struct FillingOptions // Stay from one to the next.
 {
@@ -235,11 +233,11 @@ public:
 		rows.Choice("Fill", how.Kind, s_Fills);
 		if (how.Kind == FillKind::Flat)
 			rows.Number("Thickness", how.Thickness,
-				{.Low = 0, .High = 1000, .Unit = "m", .Note = "0: only the surface", .Standard = 0});
+				{.Low = 0, .High = 1000, .Unit = "m", .Note = "0: only a flat surface", .Standard = 0});
 		if (how.Kind == FillKind::Tube)
 		{
 			rows.Number("Radius", how.Radius, {.Low = 0.005, .High = 100, .Step = 0.01, .Unit = "m", .Standard = 0.1});
-			rows.Whole("Sides", how.Sides, {.Low = 3, .High = 64, .Note = "4: a square beam", .Standard = 16});
+			rows.Whole("Sides", how.Sides, {.Low = 3, .High = 64, .Note = "4 makes a square beam", .Standard = 16});
 		}
 		if (double width = how.Radius * 2;
 			how.Kind == FillKind::Ribbon &&
@@ -250,16 +248,13 @@ public:
 				.High = 1,
 				.Step = 0.001,
 				.Unit = "m",
-				.Note = "How far its pieces may lie from the line. Less makes more of them",
+				.Note = "How far the mesh may differ from the line. A smaller value makes more segments",
 				.Standard = 0.01});
-		rows.Switch("Keep Lines", m_Now.Options.KeepsLines,
-			{.Note = "Off: the lines go when it is accepted", .Standard = 1, .IsEnabled = !m_Gone.empty()});
+		rows.Switch("Keep Splines", m_Now.Options.KeepsLines,
+			{.Note = "Off: the splines are deleted when you accept", .Standard = 1, .IsEnabled = !m_Gone.empty()});
 	}
 	uint8_t Parts() const override { return Painted | Pivoted | Faced; }
-	const char* Help() const override
-	{
-		return "Choose in the panel how the lines are filled. Enter: accept, Esc: end";
-	}
+	const char* Help() const override { return "Choose the fill in the panel. Enter: accept. Esc: exit"; }
 
 protected:
 	bool Work(ModelWork& work) override

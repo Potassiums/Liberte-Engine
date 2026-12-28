@@ -1,6 +1,7 @@
 // What scripts can do: every group of functions, and what is said about mistakes.
 #include "Engine/Animation/Animator.h"
 #include "Engine/Animation/SpriteAnimator.h"
+#include "Engine/Render/Components.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/ScriptApi.h"
 #include "Unit/ScriptFixture.h"
@@ -77,7 +78,7 @@ TEST_CASE("Vectors and rotations are calculated with like numbers")
 	CHECK_TRUE("math.round(2.5) == 3 and math.round(-2.2) == -2 and math.type(math.round(2.2)) == 'integer'");
 	CHECK_TRUE("math.towards(0, 10, 4) == 4 and math.towards(0, -3, 4) == -3");
 
-	CHECK_CONTAINS(stage.Deny("Vec3(1, 2)"), "Vec3: wants 3 numbers, or one for all of them");
+	CHECK_CONTAINS(stage.Deny("Vec3(1, 2)"), "Vec3: needs 3 numbers, or one for all of them");
 	CHECK_CONTAINS(stage.Deny("Vec3('1', 2, 3)"), "Vec3: x has to be a number, not the text \"1\"");
 	CHECK_CONTAINS(stage.Deny("Vec3(1, 2, 3).w"), "has no 'w'");
 	CHECK_CONTAINS(stage.Deny("Vec3(1, 2, 3) + 1"), "the number 1 cannot be added to a Vec3");
@@ -92,54 +93,65 @@ TEST_CASE("Vectors and rotations are calculated with like numbers")
 TEST_CASE("Components are read and changed by the names of their fields")
 {
 	Asked stage;
-	stage.Scene.Add(stage.Thing, Body{.Mass = 2, .GravityScale = 0});
-	stage.Scene.Add(stage.Thing, Joint{.Kind = JointKind::Distance, .HasLimits = true, .Least = 1, .Most = 2});
+	stage.Scene.Add(stage.Thing, RigidBody{.Mass = 2, .GravityScale = 0});
+	stage.Scene.Add(stage.Thing, Joint{.Kind = JointKind::Distance, .HasLimits = true, .Min = 1, .Max = 2});
+	stage.Scene.Add(stage.Thing, PointLight{.Range = 0.01f});
 	stage.Begin();
-	CHECK_EQ(stage.Ask("entity.Body.Mass"), Json(2));
-	stage.Ask("entity.Body.Mass = 5 entity.Transform.Position = Vec3(1, 2, 3)");
-	CHECK_EQ(stage.Its<Body>().Mass, 5);
+	CHECK_EQ(stage.Ask("entity.RigidBody.Mass"), Json(2));
+	stage.Ask("entity.RigidBody.Mass = 5 entity.Transform.Position = Vec3(1, 2, 3)");
+	CHECK_EQ(stage.Its<RigidBody>().Mass, 5);
 	CHECK_EQ(stage.Its<Transform>().Position, vec3(1, 2, 3));
-	CHECK_TRUE("entity.Camera == nil and entity.Body ~= nil");
-	CHECK_EQ(stage.Ask("entity.Body:ToTable().Mass"), Json(5));
+	CHECK_TRUE("entity.Camera == nil and entity.RigidBody ~= nil");
+	CHECK_EQ(stage.Ask("entity.RigidBody:ToTable().Mass"), Json(5));
 	CHECK_TRUE("local n = 0 for name, value in pairs(entity.Transform) do n = n + 1 end return n == 3");
-	CHECK_CONTAINS(stage.Ask("tostring(entity.Body)").AsString(), "\"Mass\":5");
+	CHECK_CONTAINS(stage.Ask("tostring(entity.RigidBody)").AsString(), "\"Mass\":5");
 
-	CHECK_CONTAINS(stage.Deny("entity.Body.Mass = -5"), "Body.Mass");
-	CHECK_CONTAINS(stage.Deny("entity.Body.Mass = 'much'"),
-		"Body.Mass has to be a number from 0.001 to 1e+06 (kg), not the text \"much\"");
-	CHECK_CONTAINS(stage.Deny("entity.Body.Mas = 5"), "Body has no 'Mas'. Did you mean 'Mass'?");
-	CHECK_CONTAINS(stage.Deny("entity.Bodi"), "Did you mean 'Body'?");
-	CHECK_CONTAINS(stage.Deny("entity.Body = 5"), "entity:Add(\"Body\")");
-	CHECK_CONTAINS(stage.Deny("entity.Speed = 5"), "belongs into self");
+	// The least there is, which is a little less as a float than as a double.
+	CHECK_EQ(stage.Its<PointLight>().Range, 0.01f);
+	stage.Ask("entity.PointLight.Range = entity.PointLight.Range");
+	stage.Ask("entity.PointLight.Range = 5 entity.PointLight.Range = 0.01");
+	CHECK_EQ(stage.Its<PointLight>().Range, 0.01f);
+	CHECK_CONTAINS(stage.Deny("entity.PointLight.Range = 0.0099"), "PointLight.Range");
+
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Mass = -5"), "RigidBody.Mass");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Mass = 'much'"),
+		"RigidBody.Mass has to be a number from 0.001 to 1e+06 (kg), not the text \"much\"");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Mas = 5"), "RigidBody has no 'Mas'. Did you mean 'Mass'?");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBodi"), "Did you mean 'RigidBody'?");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody = 5"), "entity:Add(\"RigidBody\")");
+	CHECK_CONTAINS(stage.Deny("entity.Speed = 5"), "Store the script's own data in self");
 	CHECK_CONTAINS(stage.Deny("entity.transform"), "Did you mean 'Transform'?");
-	CHECK_CONTAINS(stage.Deny("entity.Body:Push(5)"), "Body.Push: impulse has to be a Vec3, not the number 5");
-	CHECK_CONTAINS(stage.Deny("entity.Body.Push(Vec3(1))"), "colon");
-	CHECK_CONTAINS(stage.Deny("entity.Body.IsAsleep = true"), "cannot be set");
-	CHECK_EQ(stage.Its<Body>().Mass, 5);
+	CHECK_CONTAINS(
+		stage.Deny("entity.RigidBody:Push(5)"), "RigidBody.Push: impulse has to be a Vec3, not the number 5");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Push(Vec3(1))"), "colon");
+	CHECK_CONTAINS(stage.Deny("entity.RigidBody.IsAsleep = true"), "cannot be set");
+	CHECK_EQ(stage.Its<RigidBody>().Mass, 5);
 
 	// Two that have to fit are set together.
-	CHECK_CONTAINS(stage.Deny("entity.Joint.Least = 20"), "Change{");
-	CHECK_EQ(stage.Its<Joint>().Least, 1);
-	stage.Ask("entity.Joint:Change{ Least = 20, Most = 30, ['Position.x'] = 4 }");
-	CHECK_EQ(stage.Its<Joint>().Least, 20);
+	CHECK_CONTAINS(stage.Deny("entity.Joint.Min = 20"), "Change{");
+	CHECK_EQ(stage.Its<Joint>().Min, 1);
+	stage.Ask("entity.Joint:Change{ Min = 20, Max = 30, ['Position.x'] = 4 }");
+	CHECK_EQ(stage.Its<Joint>().Min, 20);
 	CHECK_EQ(stage.Its<Joint>().Position.x, 4);
-	CHECK_CONTAINS(stage.Deny("entity.Joint:Change{ Least = 40 }"), "Joint: the Least distance is above the Most");
-	CHECK_EQ(stage.Its<Joint>().Least, 20);
+	CHECK_CONTAINS(stage.Deny("entity.Joint:Change{ Min = 40 }"), "Joint: the Min distance is larger than the Max");
+	CHECK_EQ(stage.Its<Joint>().Min, 20);
 }
 
 TEST_CASE("Components come and go")
 {
 	Asked stage;
 	stage.Begin();
-	CHECK_TRUE("not entity:Has('Body') and entity:Add('Body', { Mass = 3 }).Mass == 3 and entity:Has('Body')");
-	CHECK_EQ(stage.Its<Body>().Mass, 3);
-	CHECK_CONTAINS(stage.Deny("entity:Add('Body')"), "has a Body already: entity.Body");
+	CHECK_TRUE(
+		"not entity:Has('RigidBody') and entity:Add('RigidBody', { Mass = 3 }).Mass == 3 and entity:Has('RigidBody')");
+	CHECK_EQ(stage.Its<RigidBody>().Mass, 3);
+	CHECK_CONTAINS(stage.Deny("entity:Add('RigidBody')"), "already has the component RigidBody: entity.RigidBody");
 	CHECK_CONTAINS(stage.Deny("entity:Add('Colider')"), "Did you mean 'Collider'?");
 	CHECK_CONTAINS(stage.Deny("entity:Add('Collider', { Radios = 3 })"), "Radios");
 	CHECK_TRUE("entity.Collider == nil");
-	CHECK_TRUE("local body = entity.Body return entity:Remove('Body') and not entity:Remove('Body')");
+	CHECK_TRUE("local body = entity.RigidBody return entity:Remove('RigidBody') and not entity:Remove('RigidBody')");
 	CHECK_CONTAINS(
-		stage.Deny("entity:Add('Body') local body = entity.Body entity:Remove('Body') return body.Mass"), "Body");
+		stage.Deny("entity:Add('RigidBody') local body = entity.RigidBody entity:Remove('RigidBody') return body.Mass"),
+		"RigidBody");
 }
 
 TEST_CASE("Lists in components")
@@ -179,7 +191,7 @@ TEST_CASE("Lists in components")
 	CHECK_CONTAINS(stage.Deny("entity.Animator.Motions:Remove()"), "empty");
 
 	stage.Ask("local kept = entity.Animator.Motions kept:Add{ Name = 'Late' } Shared.Kept = kept[1] kept:Clear()");
-	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "number 1 is gone");
+	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "number 1 no longer exists");
 	stage.Ask("entity:Remove('Animator')");
 	CHECK_CONTAINS(stage.Deny("Shared.Kept.Name"), "Animator");
 }
@@ -211,12 +223,12 @@ TEST_CASE("Entities know where they are and what they belong to")
 		"local c = entity:Find('Child') c:LookAt(Vec3(0, 5, 7)) return c.Forward:Distance(Vec3(0, 0, 1)) < 1e-5");
 	CHECK_TRUE("local t = entity:Find('Tip') t.Parent = nil return t.Parent == nil and #World.Roots() == 3");
 	CHECK_TRUE("#World.With('Transform') == 4 and #World.FindAll('*') == 4 and #World.FindAll('T*') == 2");
-	CHECK_CONTAINS(stage.Deny("entity.Parent = entity:Find('Child')"), "below itself");
+	CHECK_CONTAINS(stage.Deny("entity.Parent = entity:Find('Child')"), "its own child");
 	CHECK_CONTAINS(stage.Deny("World.With('Transfrom')"), "Did you mean 'Transform'?");
-	CHECK_CONTAINS(stage.Deny("World.Create('Broken', { Body = { Mass = -1 } })"), "Mass");
+	CHECK_CONTAINS(stage.Deny("World.Create('Broken', { RigidBody = { Mass = -1 } })"), "Mass");
 	CHECK_TRUE("World.Find('Broken') == nil");
-	CHECK_CONTAINS(stage.Deny("World.Create('Broken', { 'Body' })"), "by name");
-	CHECK_CONTAINS(stage.Deny("entity.GetComponent('Body')"), "entity.Body");
+	CHECK_CONTAINS(stage.Deny("World.Create('Broken', { 'RigidBody' })"), "by name");
+	CHECK_CONTAINS(stage.Deny("entity.GetComponent('RigidBody')"), "entity.RigidBody");
 }
 
 TEST_CASE("Copies of prefabs come into the game where they are wanted")
@@ -236,7 +248,7 @@ return Shot
 	content.Add(shot, Scripts{{{.Script = script, .Values = {{"Damage", 5}}}}});
 	const Entity tail = content.Create("Tail", shot);
 	content.Add(tail, Transform{.Position = {0, 0, 1}});
-	content.Add(shot, Joint{.Other = content.IdOf(tail)});
+	content.Add(shot, Joint{.ConnectedBody = content.IdOf(tail)});
 	stage.WritePrefab("Shot", content);
 	const Entity bare = content.Create("Rest");
 	content.Destroy(shot);
@@ -246,10 +258,10 @@ return Shot
 	CHECK_TRUE("Shared.Shot = World.Spawn('Prefabs/Shot.prefab', Vec3(1, 2, 3)) return Shared.Shot.Name == 'Shot'");
 	CHECK_TRUE("Shared.Shot.WorldPosition == Vec3(1, 2, 3) and Shared.Shot.Transform.Scale == Vec3(2)");
 	CHECK_TRUE("Shared.Shot:Script('Shot').Damage == 5 and Shared.Shot:Script('Shot').Began == Vec3(1, 2, 3)");
-	CHECK_TRUE("Shared.Shot.Joint.Other == Shared.Shot:Find('Tail') and Shared.Shot.Parent == nil");
+	CHECK_TRUE("Shared.Shot.Joint.ConnectedBody == Shared.Shot:Find('Tail') and Shared.Shot.Parent == nil");
 	// Each has parts of its own.
 	CHECK_TRUE("local other = World.Spawn('Prefabs/Shot.prefab') return other.Transform.Position == Vec3(0) "
-			   "and other.Joint.Other ~= Shared.Shot.Joint.Other and #World.FindAll('Tail') == 2");
+			   "and other.Joint.ConnectedBody ~= Shared.Shot.Joint.ConnectedBody and #World.FindAll('Tail') == 2");
 	CHECK_TRUE("local held = World.Spawn('Prefabs/Shot.prefab', nil, nil, entity) return held.Parent == entity "
 			   "and held.WorldPosition:Distance(Vec3(10, 0, 0)) < 1e-5 and held.Transform.Position == Vec3(0)");
 	CHECK_TRUE("local held = World.Spawn('Prefabs/Shot.prefab', Vec3(10, 0, 2), Rotation.Degrees(0, 0, 0), entity) "
@@ -262,7 +274,7 @@ return Shot
 	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Shot.prefab', 5)"), "position has to be a Vec3, not the number 5");
 	REQUIRE(WriteTextFile(stage.Folder / "Prefabs/Bad.prefab", "{\"format\": 1, \"kind\": \"Scene\"}"));
 	stage.Assets.Refresh();
-	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Bad.prefab')"), "this is no prefab");
+	CHECK_CONTAINS(stage.Deny("World.Spawn('Prefabs/Bad.prefab')"), "this is not a prefab");
 	stage.ExpectNoProblems();
 }
 
@@ -272,7 +284,7 @@ TEST_CASE("Bodies are pushed, and the physics are asked what is where")
 	stage.Settings.CollisionLayers = {{.Name = "Default"}, {.Name = "Ghosts"}};
 	stage.Scene.Add(stage.Scene.Create("Rules"), PhysicsRules{.Gravity = {0, 0, 0}});
 	stage.Scene.Add(stage.Thing, Collider{.Shape = ColliderShape::Sphere, .Radius = 0.5f});
-	stage.Scene.Add(stage.Thing, Body{.Mass = 2});
+	stage.Scene.Add(stage.Thing, RigidBody{.Mass = 2});
 	const Entity wall = stage.Put("Wall", {});
 	stage.Scene.TryGet<Transform>(wall)->Position = {0, 0, -10};
 	stage.Scene.Add(wall, Collider{.Size = {4, 4, 1}});
@@ -295,16 +307,16 @@ TEST_CASE("Bodies are pushed, and the physics are asked what is where")
 	CHECK_CONTAINS(stage.Deny("Physics.CastRay(Vec3(0), Vec3(1), 5, { Layer = 'Ghosts' })"), "Layer");
 	CHECK_CONTAINS(stage.Deny("Physics.Raycast(Vec3(0), Vec3(1), 5)"), "CastRay");
 
-	stage.Ask("entity.Body:Push(Vec3(4, 0, 0))");
+	stage.Ask("entity.RigidBody:Push(Vec3(4, 0, 0))");
 	stage.Step();
-	CHECK_TRUE("math.abs(entity.Body.Velocity.x - 2) < 0.05");
-	stage.Ask("entity.Body:Turn(Vec3(0, 1, 0)) entity.Body:Force(Vec3(0, 120, 0))");
+	CHECK_TRUE("math.abs(entity.RigidBody.Velocity.x - 2) < 0.05");
+	stage.Ask("entity.RigidBody:Turn(Vec3(0, 1, 0)) entity.RigidBody:Force(Vec3(0, 120, 0))");
 	stage.Step();
-	CHECK_TRUE("entity.Body.AngularVelocity.y > 0.5 and math.abs(entity.Body.Velocity.y - 1) < 0.05");
-	stage.Ask("entity.Body:PushAt(Vec3(0, 0, 1), entity.WorldPosition + Vec3(0, 0.5, 0)) "
-			  "entity.Body:ForceAt(Vec3(0, 0, 1), entity.WorldPosition)");
+	CHECK_TRUE("entity.RigidBody.AngularVelocity.y > 0.5 and math.abs(entity.RigidBody.Velocity.y - 1) < 0.05");
+	stage.Ask("entity.RigidBody:PushAt(Vec3(0, 0, 1), entity.WorldPosition + Vec3(0, 0.5, 0)) "
+			  "entity.RigidBody:ForceAt(Vec3(0, 0, 1), entity.WorldPosition)");
 	stage.Step();
-	CHECK_TRUE("entity.Body.AngularVelocity.x > 0.5 and not entity.Body.IsAsleep");
+	CHECK_TRUE("entity.RigidBody.AngularVelocity.x > 0.5 and not entity.RigidBody.IsAsleep");
 	stage.ExpectNoProblems();
 }
 
@@ -320,7 +332,7 @@ TEST_CASE("Characters and joints tell how they stand")
 	const Entity door = stage.Put("Door", {});
 	stage.Scene.TryGet<Transform>(door)->Position = {5, 5, 0};
 	stage.Scene.Add(door, Collider{});
-	stage.Scene.Add(door, Body{});
+	stage.Scene.Add(door, RigidBody{});
 	stage.Scene.Add(door, Joint{});
 	stage.Begin();
 	stage.Step(60);
@@ -350,7 +362,7 @@ TEST_CASE("Tile maps are read and changed, and know their cells")
 	CHECK_TRUE("local x, y = entity.TileMap:CellAt(Vec3(13.5, -3.5, 0)) return x == 3 and y == -4");
 	stage.Ask("entity.TileMap:Put(3, -4)");
 	CHECK_TRUE("entity.TileMap:Get(3, -4) == nil");
-	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3, 4, -7)"), "counted from 0");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3, 4, -7)"), "frame numbers start at 0");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3000000, 4, 1)"), "too far away");
 	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(3.5, 4, 1)"), "x has to be an integer");
 }
@@ -463,12 +475,12 @@ TEST_CASE("What a game saves is there the next time")
 
 	// Nothing outside the folder, and no name that some system does not know.
 	for (const char* const name : {"", "../Settings", "a/b", "a\\\\b", "C:x", "NUL", "Settings "})
-		CHECK_CONTAINS(stage.Deny(std::format("Game.Load('{}')", name)), "cannot be the name");
-	CHECK_CONTAINS(stage.Deny("Game.Save('../Settings', {})"), "cannot be the name");
+		CHECK_CONTAINS(stage.Deny(std::format("Game.Load('{}')", name)), "cannot be used as the name");
+	CHECK_CONTAINS(stage.Deny("Game.Save('../Settings', {})"), "cannot be used as the name");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Run = print })"), "values.Run is a function");
 	CHECK_CONTAINS(
 		stage.Deny("Game.Save('Settings', { Best = { 1, { Who = World.Create('Ann') } } })"), "values.Best[2].Who is");
-	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Speed = 1 / 0 })"), "values.Speed has to be a number");
+	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Speed = 1 / 0 })"), "values.Speed has to be a finite number");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { Game = Game })"), "values.Game belongs to the engine");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { 1, 2, Name = 'Ann' })"), "values is a list with gaps");
 	CHECK_CONTAINS(stage.Deny("Game.Save('Settings', { [3.5] = 1 })"), "values is a list with gaps");
@@ -565,9 +577,9 @@ return Thing)");
 	CHECK_CONTAINS(refuse("Blow{ Strength = 60 }"),
 		"Plugins[\"example.wind\"].Blow: Blow.Strength has to be a number from 0 to 50 (m/s)");
 	CHECK_CONTAINS(refuse("Blow{ Strength = 45 }"), "Plugins[\"example.wind\"].Blow: nothing would be left standing");
-	CHECK_CONTAINS(refuse("Blow(3)"), "takes one table with names, Blow{ Strength = … }, not the number 3");
+	CHECK_CONTAINS(refuse("Blow(3)"), "takes one table with named arguments, Blow{ Strength = … }, not the number 3");
 	CHECK_CONTAINS(refuse("Blow({}, 1)"), "not 2 values");
-	CHECK_CONTAINS(refuse("Clear{}"), "takes nothing");
+	CHECK_CONTAINS(refuse("Clear{}"), "takes no arguments");
 	CHECK_CONTAINS(refuse("Blov()"), "example.wind has no 'Blov'. Did you mean 'Blow'?");
 	CHECK_CONTAINS(refuse("Blow = 3"), "cannot be changed");
 	CHECK_CONTAINS(stage.Refuse("Plugins['example.wnd'].Blow()"), "Did you mean 'example.wind'?");
@@ -581,8 +593,8 @@ return Thing)");
 
 	stage.Play();
 	stage.Step();
-	CHECK_CONTAINS(stage.Game->Scripts().Problems().at(0).What.Describe(),
-		"Plugins has no 'example.wind'. There is nothing in it");
+	CHECK_CONTAINS(
+		stage.Game->Scripts().Problems().at(0).What.Describe(), "Plugins has no 'example.wind'. It is empty");
 }
 
 TEST_CASE("Everything that scripts can do is described")

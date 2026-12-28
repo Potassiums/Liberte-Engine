@@ -94,20 +94,20 @@ TEST_CASE_FIXTURE(ShaderFixture, "What cannot be done with nodes is said, and ch
 {
 	Do("Shader.Add",
 		R"("Nodes": [{"Id": 2, "Kind": "Math"}, {"Id": 3, "Kind": "Math"}], "Wires": [[2, "Value", 3, "A"]])");
-	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Kind": "Output"}])"), "there is an Output already"));
+	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Kind": "Output"}])"), "there is already an Output"));
 	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Kind": "Maths"}])"), "Did you mean 'Math'?"));
-	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Kind": "Math", "Values": {"D": 1}}])"), "Math has no 'D' to set"));
+	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Kind": "Math", "Values": {"D": 1}}])"), "Math has no setting 'D'"));
 	CHECK(Has(Fails("Shader.Add", R"("Nodes": [{"Id": 4, "Kind": "Math"}, {"Id": 4, "Kind": "Mix"}])"), "Id 4"));
-	CHECK(Has(Fails("Shader.Connect", R"("Wires": [[3, "Value", 2, "A"]])"), "would close a circle"));
-	CHECK(Has(Fails("Shader.Connect", R"("Wires": [[3, "Value", 1, "Shine"]])"), "Wires[0]: node 1, a Output"));
-	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 9}])"), "there is no node 9. There are 1, 2 and 3"));
+	CHECK(Has(Fails("Shader.Connect", R"("Wires": [[3, "Value", 2, "A"]])"), "would form a loop"));
+	CHECK(Has(Fails("Shader.Connect", R"("Wires": [[3, "Value", 1, "Shine"]])"), "Wires[0]: node 1 (Output)"));
+	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 9}])"), "there is no node 9. The nodes are 1, 2 and 3"));
 	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Values": {}}])"), "its Id is missing"));
 	CHECK(Has(Fails("Shader.Set", R"("Nodes": {"Id": 2})"), "has to be a list"));
-	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 2, "Kind": "Mix"}])"), "is a Math and stays one"));
+	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 2, "Kind": "Mix"}])"), "is Math and cannot be changed"));
 	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 2, "Mute": true}])"), "Mute"));
 	CHECK(Has(Fails("Shader.Set", R"("Nodes": [{"Id": 2, "Values": {"Operation": "Plus"}}])"), "Operation"));
-	CHECK(Has(Fails("Shader.Remove", R"("Nodes": [1])"), "is the Output, which has to stay"));
-	CHECK(Has(Fails("Shader.Disconnect", R"("Inputs": [[2, "A"]])"), "no wire goes into 'A' of node 2"));
+	CHECK(Has(Fails("Shader.Remove", R"("Nodes": [1])"), "is the Output, which cannot be removed"));
+	CHECK(Has(Fails("Shader.Disconnect", R"("Inputs": [[2, "A"]])"), "input 'A' of node 2 is not connected"));
 	CHECK(Has(FailureOf("Shader.Create", R"({"Path": "Rust.material"})"), "has to end in .shader"));
 	CHECK(Has(FailureOf("Shader.Create", R"({"Path": "Rust.shader"})"), "Rust.shader"));
 }

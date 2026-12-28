@@ -23,7 +23,7 @@ struct NetworkSettings // Of a project.
 {
 	std::string Game;
 	uint32_t Version = 1;
-	uint32_t MostMembers = 8;
+	uint32_t MaxMembers = 8;
 	uint16_t Port = UdpTransport::DefaultPort;
 };
 void Describe(StructBuilder<NetworkSettings>& type);

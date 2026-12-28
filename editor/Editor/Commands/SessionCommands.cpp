@@ -16,17 +16,18 @@ struct GroupArguments
 void Describe(StructBuilder<GroupArguments>& type)
 {
 	type.Name("GroupArguments")
-		.Field("Label", &GroupArguments::Label, {.Note = "What the history calls it", .IsRequired = true});
+		.Field(
+			"Label", &GroupArguments::Label, {.Note = "The name of the step in the undo history", .IsRequired = true});
 }
 
 struct HistoryArguments
 {
-	int Most = 50;
+	int Max = 50;
 };
 void Describe(StructBuilder<HistoryArguments>& type)
 {
 	type.Name("HistoryArguments")
-		.Field("Most", &HistoryArguments::Most, {.Note = "How many steps before and after now", .Min = 1});
+		.Field("Max", &HistoryArguments::Max, {.Note = "The maximum number of steps in each direction", .Min = 1});
 }
 
 Result<Json> Labelled(const Result<std::string>& label)
@@ -38,7 +39,7 @@ Result<Json> Labelled(const Result<std::string>& label)
 
 Result<Json> ReadHistory(const History& history, const HistoryArguments& arguments)
 {
-	const size_t most = static_cast<size_t>(arguments.Most), now = history.Position();
+	const size_t most = static_cast<size_t>(arguments.Max), now = history.Position();
 	Json done = Json::MakeArray(), undone = Json::MakeArray();
 	for (size_t i = now; i > 0 && now - i < most; i--)
 		done.Append(history.Steps()[i - 1].Label);
@@ -51,13 +52,13 @@ Result<Json> ReadHistory(const History& history, const HistoryArguments& argumen
 
 void AddSessionCommands(CommandRegistry& commands, Session& session)
 {
-	commands.AddAction<NoArguments>({"Edit.Undo", "Undo", "Takes back the last step and returns its Label."},
+	commands.AddAction<NoArguments>({"Edit.Undo", "Undo", "Undoes the last step and returns its Label."},
 		[&](const NoArguments&) { return Labelled(session.Undo()); });
 	commands.AddAction<NoArguments>(
-		{"Edit.Redo", "Redo", "Does the step again that was undone last and returns its Label."},
+		{"Edit.Redo", "Redo", "Redoes the step that was undone last and returns its Label."},
 		[&](const NoArguments&) { return Labelled(session.Redo()); });
 	commands.AddAction<GroupArguments>(
-		{"Edit.BeginGroup", "Begin group", "All edits until Edit.EndGroup become one step of the history."},
+		{"Edit.BeginGroup", "Begin group", "All edits until Edit.EndGroup become one step of the undo history."},
 		[&](const GroupArguments& arguments) -> Result<Json>
 		{
 			session.BeginGroup(arguments.Label);
@@ -66,12 +67,11 @@ void AddSessionCommands(CommandRegistry& commands, Session& session)
 	commands.AddAction<NoArguments>({"Edit.EndGroup", "End group", "Closes the group that was opened last."},
 		[&](const NoArguments&) { return EmptyOr(session.EndGroup()); });
 	commands.AddAction<NoArguments>(
-		{"Edit.CancelGroup", "Cancel group", "Takes back everything since the group was begun, and closes it."},
+		{"Edit.CancelGroup", "Cancel group", "Undoes everything since the group was started, and closes it."},
 		[&](const NoArguments&) { return EmptyOr(session.CancelGroup()); });
-	commands.AddQuery<HistoryArguments>(
-		{"Edit.History", "History",
-			"The labels of the steps: Done, the latest first, which Edit.Undo takes back, and Undone, the next first, "
-			"which Edit.Redo does again."},
+	commands.AddQuery<HistoryArguments>({"Edit.History", "History",
+											"Returns the labels of the steps: Done, the latest first, which Edit.Undo "
+											"undoes, and Undone, the next first, which Edit.Redo redoes."},
 		[&](const HistoryArguments& arguments) { return ReadHistory(session.GetHistory(), arguments); });
 }
 

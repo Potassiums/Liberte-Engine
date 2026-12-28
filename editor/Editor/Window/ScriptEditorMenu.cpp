@@ -51,7 +51,7 @@ bool ScriptEditorItems(Workspace& workspace)
 	};
 	if (MenuItem("Automatic", Icon::None, nullptr, settings.ScriptEditor == TextEditor::Automatic))
 		choose(TextEditor::Automatic);
-	Hint("What this computer has for .lua files, else a known editor");
+	Hint("The program that this computer opens .lua files with, otherwise a known editor");
 	for (size_t i = 0; i < std::size(s_Choices); i++)
 		if (MenuItem(s_Choices[i].Name, Icon::None, s_IsThere[i] ? nullptr : "not found",
 				settings.ScriptEditor == s_Choices[i].Which, s_IsThere[i]))
@@ -86,7 +86,7 @@ void OpenWithItems(Workspace& workspace, AssetId script)
 	if (!workspace.Dialogs.OpenWith || !entry)
 		return;
 	ImGui::Separator();
-	if (MenuItem("Ask Windows, Only This Once..."))
+	if (MenuItem("Choose a Program Just This Once..."))
 		workspace.Dialogs.OpenWith(workspace.Edited.ProjectFolder() / PathFromUtf8(entry->Path));
 }
 

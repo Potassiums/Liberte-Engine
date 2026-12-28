@@ -183,11 +183,11 @@ TEST_CASE("A texture is made as small as its picture, and a sprite of it stays a
 {
 	const auto wall = std::make_shared<Texture>();
 	wall->Picture = Plain({1024, 512}, {200, 100, 50, 255});
-	wall->Settings.Sheet.PixelsPerMetre = 100;
+	wall->Settings.Sheet.PixelsPerMeter = 100;
 	wall->Settings.Sheet.Border = vec4(40);
 	const std::shared_ptr<const Texture> small = Ui::Shrunk(wall, 256);
 	CHECK_EQ(small->Size(), uvec2(256, 128));
-	CHECK_EQ(small->Settings.Sheet.PixelsPerMetre, 25);
+	CHECK_EQ(small->Settings.Sheet.PixelsPerMeter, 25);
 	CHECK_EQ(small->Settings.Sheet.Border, vec4(10));
 	CHECK_EQ(int(PixelOf(small->Picture, 100, 50)[0]), doctest::Approx(200).epsilon(0.01));
 
@@ -197,13 +197,13 @@ TEST_CASE("A texture is made as small as its picture, and a sprite of it stays a
 	SpriteSheet& sheet = wall->Settings.Sheet;
 	sheet.CellSize = vec2(64);
 	CHECK_EQ(Ui::Shrunk(wall, 256), wall);
-	sheet = {.PixelsPerMetre = 100, .CellSize = {500, 250}, .Margin = vec2(8), .Spacing = vec2(8, 0)};
+	sheet = {.PixelsPerMeter = 100, .CellSize = {500, 250}, .Margin = vec2(8), .Spacing = vec2(8, 0)};
 	const std::shared_ptr<const Texture> sheetAfter = Ui::Shrunk(wall, 100);
 	CHECK_EQ(sheetAfter->Size(), uvec2(512, 256));
 	CHECK_EQ(sheetAfter->Settings.Sheet.CellSize, vec2(250, 125));
 	CHECK_EQ(sheetAfter->Settings.Sheet.Margin, vec2(4));
 	CHECK_EQ(sheetAfter->Settings.Sheet.Spacing, vec2(4, 0));
-	CHECK_EQ(sheetAfter->Settings.Sheet.PixelsPerMetre, 50);
+	CHECK_EQ(sheetAfter->Settings.Sheet.PixelsPerMeter, 50);
 	CHECK_EQ(sheetAfter->Settings.Sheet.Cells(sheetAfter->Size()), sheet.Cells(wall->Size()));
 	sheet = {.Frames = {{.At = {0, 0}, .Size = {512, 256}, .Border = vec4(16)}, {.At = {512, 2}, .Size = {500, 500}}}};
 	const std::shared_ptr<const Texture> framesAfter = Ui::Shrunk(wall, 100);
@@ -215,10 +215,10 @@ TEST_CASE("A texture is made as small as its picture, and a sprite of it stays a
 	// Of a thin one the short side is rounded, which must not say how large a sprite is.
 	const auto rope = std::make_shared<Texture>();
 	rope->Picture = Plain({4, 2048}, {200, 100, 50, 255});
-	rope->Settings.Sheet.PixelsPerMetre = 64;
+	rope->Settings.Sheet.PixelsPerMeter = 64;
 	const std::shared_ptr<const Texture> piece = Ui::Shrunk(rope, 256);
 	CHECK_EQ(piece->Size(), uvec2(1, 256));
-	CHECK_EQ(float(piece->Size().y) / piece->Settings.Sheet.PixelsPerMetre, 32);
+	CHECK_EQ(float(piece->Size().y) / piece->Settings.Sheet.PixelsPerMeter, 32);
 
 	// Light becomes a picture, however bright it is.
 	const auto sky = std::make_shared<Texture>();

@@ -100,19 +100,19 @@ TEST_CASE("A glTF material is read with its textures")
 	REQUIRE(file.Problems.empty());
 	const auto material = file.Load<Material>("Tree");
 	CHECK_EQ(material->Mode, MaterialMode::Cutout);
-	CHECK_EQ(material->CutoutLevel, 0.25f);
+	CHECK_EQ(material->AlphaCutoff, 0.25f);
 	CHECK(material->IsTwoSided);
 	CHECK_EQ(material->Color, vec4(1, 0.5f, 0.25f, 1));
-	CHECK_EQ(material->Metalness, 0);
+	CHECK_EQ(material->Metallic, 0);
 	CHECK_EQ(material->Roughness, 0.75f);
 	CHECK_EQ(material->EmissionStrength, 5);
 	CHECK_EQ(material->Tiling, vec2(2, 3));
-	CHECK_EQ(material->Turn, doctest::Approx(90));
+	CHECK_EQ(material->Rotation, doctest::Approx(90));
 	CHECK(material->OcclusionOnSecondUv);
 	CHECK_EQ(material->ColorTexture, file.Find("Texture", "Bark"));
 	CHECK_EQ(material->OcclusionTexture, file.Find("Texture", "Bark 2"));
 	CHECK(file.Load<Material>("Tree 2")->IsUnlit);
-	CHECK_EQ(file.Load<Material>("Tree 2")->Metalness, 1); // What glTF says when a file says nothing.
+	CHECK_EQ(file.Load<Material>("Tree 2")->Metallic, 1); // What glTF says when a file says nothing.
 
 	const auto texture = file.Load<Texture>("Bark");
 	CHECK_EQ(texture->Picture.Pixels, image.Pixels);
@@ -172,7 +172,7 @@ TEST_CASE("Files beside a .gltf file are found, and said when they are missing")
 	Opened file(WriteJson(document));
 	CHECK(file.Problems.empty());
 	CHECK_EQ(
-		file.Failure<Mesh>("Triangle"), "buffers[0] needs the file 'The data.bin' beside it, which cannot be opened");
+		file.Failure<Mesh>("Triangle"), "buffers[0] needs the file 'The data.bin' next to it, which cannot be opened");
 	REQUIRE(WriteFile(file.Folder.Path() / "The data.bin", maker.Buffer()).IsOk());
 	file.Assets.CloseFiles();
 	CHECK_EQ(file.Load<Mesh>("Triangle")->Indices.size(), 3);
@@ -197,8 +197,8 @@ TEST_CASE("Mistakes in a glTF file are named with their place")
 				   ? std::string("none")
 				   : std::format("{}:{}: {}", file.Problems[0].Line, file.Problems[0].Column, file.Problems[0].Message);
 	};
-	CHECK_EQ(problem("[]"), "1:1: this is no glTF: it has to be an object");
-	CHECK_EQ(problem("{}"), "1:1: this is no glTF: \"asset\" with a \"version\" is missing");
+	CHECK_EQ(problem("[]"), "1:1: this is not glTF: it has to be an object");
+	CHECK_EQ(problem("{}"), "1:1: this is not glTF: \"asset\" with a \"version\" is missing");
 	CHECK_EQ(problem(R"({"asset": {"version": "1.0"}})"), "1:1: is glTF of version 1.0; only version 2 is supported");
 	CHECK_EQ(problem("{\"asset\": {\"version\": \"2.0\"},\n\"extensionsRequired\": [\"KHR_draco_mesh_compression\"]}"),
 		"2:24: needs the extension KHR_draco_mesh_compression, which is not supported. Export it without compressing "
@@ -229,7 +229,7 @@ TEST_CASE("Mistakes in a glTF file are named with their place")
 	GltfMaker loop;
 	loop.Set("nodes", R"([{"children": [1]}, {"children": [0]}])");
 	loop.Set("scenes", R"([{"nodes": [0]}])");
-	CHECK_EQ(Opened(loop.AsBinary()).Failure<Model>("Thing"), "nodes[0] is in the tree twice");
+	CHECK_EQ(Opened(loop.AsBinary()).Failure<Model>("Thing"), "nodes[0] occurs twice in the hierarchy");
 }
 
 TEST_CASE("No damaged glTF file makes the reader crash")

@@ -19,14 +19,14 @@ struct Material
 	static constexpr const char* s_AssetKind = "Material";
 
 	MaterialMode Mode = MaterialMode::Opaque;
-	float CutoutLevel = 0.5f;
+	float AlphaCutoff = 0.5f;
 	bool IsTwoSided = false;
 	bool IsUnlit = false;
 	AssetId Shader;
 
 	vec4 Color{1.0f};
 	AssetId ColorTexture;
-	float Metalness = 0;
+	float Metallic = 0;
 	float Roughness = 0.5f;
 	AssetId MetalRoughTexture;
 	AssetId NormalTexture;
@@ -40,7 +40,7 @@ struct Material
 
 	vec2 Tiling{1.0f};
 	vec2 Offset{0.0f};
-	float Turn = 0;
+	float Rotation = 0;
 };
 void Describe(StructBuilder<Material>& type);
 

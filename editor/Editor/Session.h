@@ -285,6 +285,8 @@ private:
 	bool m_IsPaused = false;
 	bool m_WantsToQuit = false;
 
+	void FollowProjects();
+
 	Preferences m_Preferences;
 	std::filesystem::path m_PreferencesFile;
 	Json m_SavedPreferences;

@@ -70,7 +70,7 @@ TEST_CASE("Mistakes are described with their place")
 	CHECK_EQ(FailureOf(""), "A.json:1:1: expected a value, found the end of the text");
 	CHECK_EQ(FailureOf("{\n  \"a\" 1}"), "A.json:2:7: expected ':' after \"a\", found '1'");
 	CHECK_EQ(FailureOf("{\"a\": 1\n\"b\": 2}"), "A.json:2:1: expected ',' or '}', found '\"'");
-	CHECK_EQ(FailureOf("{\"a\": 1, \"a\": 2}"), "A.json:1:10: \"a\" is in here twice");
+	CHECK_EQ(FailureOf("{\"a\": 1, \"a\": 2}"), "A.json:1:10: \"a\" occurs twice here");
 	CHECK_EQ(FailureOf("{a: 1}"), "A.json:1:2: expected a name in quotation marks, found 'a'");
 	CHECK_EQ(FailureOf("{\"a\": 1,}"), "A.json:1:9: a ',' before the closing '}'");
 	CHECK_EQ(FailureOf("[1, 2,]"), "A.json:1:7: a ',' before the closing ']'");
@@ -80,7 +80,7 @@ TEST_CASE("Mistakes are described with their place")
 	CHECK_EQ(FailureOf("yes"),
 		"A.json:1:1: 'yes' is not a value. Text needs quotation marks; the words are true, false and null");
 	CHECK_EQ(FailureOf("\"abc"), "A.json:1:5: the text ends without its closing quotation mark");
-	CHECK_EQ(FailureOf("\"a\\q\""), "A.json:1:4: \\ before 'q' means nothing. A backslash itself is written \\\\");
+	CHECK_EQ(FailureOf("\"a\\q\""), "A.json:1:4: \\ before 'q' has no meaning. A backslash itself is written \\\\");
 	CHECK_EQ(FailureOf("\"a\nb\""),
 		"A.json:1:3: a line break or control character inside a text. It is written \\n, \\t or \\u00..");
 	CHECK_EQ(FailureOf("\"\\ud800x\""), "A.json:1:8: the second half of a \\u pair is missing");

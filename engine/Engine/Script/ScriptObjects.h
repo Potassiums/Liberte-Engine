@@ -1,5 +1,5 @@
 #pragma once
-// How scripts reach what is in the things they hold: position.x, entity.Body, body.Velocity = ...
+// How scripts reach what is in the things they hold: position.x, entity.RigidBody, body.Velocity = ...
 #include "Engine/Script/ScriptConvert.h"
 
 #include <string>

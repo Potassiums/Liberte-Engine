@@ -177,7 +177,7 @@ void GraphPanel::Fold()
 	for (const uint32_t id : View().Picked)
 		if (GraphNode* node = m_Desk.Graph.Find(id))
 			node->IsFolded = isFolded;
-	m_Desk.Commit(isFolded ? "Fold nodes" : "Unfold nodes");
+	m_Desk.Commit(isFolded ? "Collapse nodes" : "Expand nodes");
 }
 
 bool GraphPanel::OpenNode(uint32_t id)
@@ -209,14 +209,14 @@ void GraphPanel::CommitFields()
 	if (const auto input = std::exchange(m_InputToRemove, {}))
 	{
 		m_Desk.Graph.RemoveInput(input->first, input->second);
-		m_Changed = "Remove an input";
+		m_Changed = "Remove input";
 		m_IsChangeDone = true;
 	}
 	if (const auto joint = std::exchange(m_MaskToRemove, {}))
 		if (GraphNode* node = m_Desk.Graph.Find(joint->first); node && joint->second < node->Mask.size())
 		{
 			node->Mask.erase(node->Mask.begin() + static_cast<std::ptrdiff_t>(joint->second));
-			m_Changed = "Remove a joint from the mask";
+			m_Changed = "Remove joint from mask";
 			m_IsChangeDone = true;
 		}
 	if (m_Changed || m_IsChangeDone)
@@ -285,7 +285,7 @@ void GraphPanel::AcceptDrop() // A clip out of the Content Browser or the Timeli
 		if (!entry || entry->Kind != Animation::s_AssetKind)
 		{
 			if (ImGui::AcceptDragDropPayload(s_AssetPayload))
-				m_Workspace.Say("Only animations can be put here", LogLevel::Warning);
+				m_Workspace.Say("Only animations can be dropped here", LogLevel::Warning);
 			return;
 		}
 	}

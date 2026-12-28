@@ -372,7 +372,8 @@ void EditorWindow::SavePreferences()
 		m_Session.UserPreferences().Window = PlaceOf(Native());
 	const Result<void> saved = m_Session.SavePreferences();
 	if (!saved && m_CanSave) // Once, not every few seconds.
-		Log::Warning("Editor", "The window will not be as it is now the next time. {}", saved.GetError().Describe());
+		Log::Warning(
+			"Editor", "The editor's preferences and window layout could not be saved. {}", saved.GetError().Describe());
 	m_CanSave = saved.IsOk();
 }
 

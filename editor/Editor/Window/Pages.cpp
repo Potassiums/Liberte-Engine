@@ -27,10 +27,10 @@ struct OwnPage
 };
 constexpr OwnPage s_Pages[] = {
 	{WindowPage::General, "General", Icon::Browser, "The project's files, the log and the history"},
-	{WindowPage::Shader, "Shader Editor", Icon::Nodes, "Materials made of nodes"},
-	{WindowPage::Animation, "Animation", Icon::Animation, "How characters move: their clips, and what they do when"},
-	{WindowPage::Interface, "Interface", Icon::Screen, "What a game shows on the screen: menus, bars and texts"},
-	{WindowPage::Effects, "VFX", Icon::Effect, "Fire, smoke, sparks: effects made of particles"},
+	{WindowPage::Shader, "Shader Editor", Icon::Nodes, "Create materials with nodes"},
+	{WindowPage::Animation, "Animation", Icon::Animation, "Edit animation clips and the graphs that play them"},
+	{WindowPage::Interface, "Interface", Icon::Screen, "Design menus, bars and text for the game's screen"},
+	{WindowPage::Effects, "VFX", Icon::Effect, "Create particle effects: fire, smoke, sparks"},
 };
 
 std::optional<WindowPage> PageOf(PanelId panel)
