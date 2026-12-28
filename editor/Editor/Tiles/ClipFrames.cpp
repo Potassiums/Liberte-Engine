@@ -13,7 +13,8 @@ std::vector<int> FramesTouched(const SpriteSheet& sheet, uvec2 picture, vec2 fro
 	const auto add = [&](int number)
 	{
 		const std::optional<SpriteFrame> frame = sheet.FrameAt(number, picture);
-		if (frame && glm::all(glm::lessThanEqual(low, frame->At + frame->Size)) &&
+		// Its far edges belong to the next one.
+		if (frame && glm::all(glm::lessThan(low, frame->At + frame->Size)) &&
 			glm::all(glm::greaterThanEqual(high, frame->At)))
 			frames.push_back(number);
 	};
@@ -105,6 +106,25 @@ void RemoveFrames(SpriteClip& clip, std::span<const int> places)
 	std::vector<int> order = CountUp(0, clip.Frames.size());
 	std::erase_if(order, [&](int place) { return std::ranges::binary_search(removed, place); });
 	Arrange(clip, order);
+}
+
+void RenameEvents(SpriteClip& clip, std::span<const int> places, const std::string& was, const std::string& name)
+{
+	for (const int place : places)
+	{
+		const bool hasIt = std::ranges::find(clip.Events, SpriteClipEvent{place, name}) != clip.Events.end();
+		auto event = std::ranges::find(clip.Events, SpriteClipEvent{place, was});
+		if (event == clip.Events.end() && !hasIt)
+			event = std::ranges::find(clip.Events, place, &SpriteClipEvent::At);
+		if (event != clip.Events.end() && (!hasIt || was == name))
+			event->Name = name;
+		else if (event != clip.Events.end()) // Scripts would be told twice.
+			clip.Events.erase(event);
+		else if (!hasIt)
+			clip.Events.push_back({place, name});
+	}
+	std::erase_if(clip.Events, [](const SpriteClipEvent& event) { return event.Name.empty(); });
+	std::ranges::stable_sort(clip.Events, {}, &SpriteClipEvent::At);
 }
 
 } // namespace Engine::Editor

@@ -151,9 +151,10 @@ void TilesPanel::ChooseTiles(Workspace& workspace)
 	if (m_Sheet.IsUnderMouse())
 		if (const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse)))
 		{
-			const SpriteFrame look = *shape.Sheet.FrameAt(*frame, shape.Picture);
-			ImGui::GetWindowDrawList()->AddRect(m_Sheet.ToScreen(look.At), m_Sheet.ToScreen(look.At + look.Size),
-				Fade(s_Colors.Bright, 0.8f), 0, Pixels(1));
+			// None if it reaches beyond the picture, which may have been replaced by a smaller one.
+			if (const std::optional<SpriteFrame> look = shape.Sheet.FrameAt(*frame, shape.Picture))
+				ImGui::GetWindowDrawList()->AddRect(m_Sheet.ToScreen(look->At), m_Sheet.ToScreen(look->At + look->Size),
+					Fade(s_Colors.Bright, 0.8f), 0, Pixels(1));
 		}
 	DrawChosen(workspace);
 }
@@ -213,7 +214,7 @@ void TilesPanel::Draw(Workspace& workspace)
 	DrawTurning(workspace, sheet);
 	m_AutoTiles.DrawStrip(workspace, sheet);
 	if (tools.EditsAutoTile() && workspace.IsEditing())
-		m_AutoTiles.DrawRows(workspace, sheet);
+		m_AutoTiles.DrawRows(workspace);
 	DrawSheet(workspace, sheet);
 	ImGui::PopStyleVar();
 }

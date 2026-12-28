@@ -100,30 +100,59 @@ void ClipMaker::ChangeOpen(Workspace& workspace, AssetId texture, const char* la
 void ClipMaker::Take(std::string name)
 {
 	if (m_Open != name)
-	{
-		m_Chosen.clear();
-		m_LastPlace.reset();
-		m_Rate.reset();
-		m_Seconds = 0;
-		m_IsPaused = false;
-	}
+		Forget();
 	m_Open = std::move(name);
+}
+
+void ClipMaker::Forget()
+{
+	EndDrag();
+	m_Chosen.clear();
+	m_LastPlace.reset();
+	m_LastFrame.reset();
+	m_Start.reset();
+	m_Seconds = 0;
+	m_IsPaused = false;
+}
+
+void ClipMaker::EndDrag()
+{
+	m_Drag = Drag::None;
+	m_Going.clear();
+	m_Target.reset();
+	m_Rate.reset();
 }
 
 void ClipMaker::Follow(Workspace& workspace, AssetId texture)
 {
 	const std::vector<SpriteClip> clips = ClipsOf(workspace, texture);
+	if (std::exchange(m_LastDrawn, ImGui::GetFrameCount()) < ImGui::GetFrameCount() - 1)
+		EndDrag(); // Details has shown something else, and nobody saw the mouse being released.
 	if (std::exchange(m_Texture, texture) != texture)
 	{
-		m_Drag = Drag::None;
-		m_LastFrame.reset();
+		Forget(); // Also if a clip here has the same name.
 		Take(clips.empty() ? "" : clips.front().Name);
 	}
-	const SpriteClip* open = FindClip(clips, m_Open);
-	if (!open)
-		Take(clips.empty() ? "" : clips.back().Name);
+	if (const SpriteClip* open = FindClip(clips, m_Open))
+	{
+		const auto isGone = [&](int place) { return static_cast<size_t>(place) >= open->Frames.size(); };
+		std::erase_if(m_Chosen, isGone);
+		if (m_LastPlace && isGone(*m_LastPlace))
+		{
+			EndDrag();
+			m_LastPlace.reset();
+		}
+	}
 	else
-		std::erase_if(m_Chosen, [&](int place) { return static_cast<size_t>(place) >= open->Frames.size(); });
+	{
+		const std::optional<int> start = m_Start;
+		Take(clips.empty() ? "" : clips.back().Name);
+		if (start)
+			m_LastFrame = start;
+	}
+	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(texture);
+	if (m_LastFrame && !shape.Sheet.FrameAt(*m_LastFrame, shape.Picture)) // It was cut anew.
+		m_LastFrame.reset();
 }
 
 void ClipMaker::Make(Workspace& workspace, AssetId texture, std::vector<int> frames)
@@ -142,6 +171,8 @@ void ClipMaker::Double(Workspace& workspace, AssetId texture)
 {
 	ChangeOpen(workspace, texture, "Duplicate frames of a clip",
 		[&](SpriteClip& clip) { m_Chosen = DoubleFrames(clip, m_Chosen); });
+	if (!m_Chosen.empty())
+		m_LastPlace = m_Chosen.front();
 }
 
 void ClipMaker::RemoveChosen(Workspace& workspace, AssetId texture)
@@ -151,6 +182,7 @@ void ClipMaker::RemoveChosen(Workspace& workspace, AssetId texture)
 	if (open == clips.end() || m_Chosen.empty())
 		return;
 	RemoveFrames(*open, std::exchange(m_Chosen, {}));
+	m_LastPlace.reset();
 	if (open->Frames.empty()) // Then it is none.
 		RemoveClip(clips, m_Open);
 	Write(workspace, texture, clips, "Remove frames of a clip");
@@ -162,18 +194,14 @@ void ClipMaker::DrawEventBox(Workspace& workspace, AssetId texture, ImVec2 at)
 		return;
 	if (std::exchange(m_AsksForEvent, false))
 		ImGui::SetKeyboardFocusHere();
-	const bool isDone = TextField("##event name", m_EventName, Pixels(180)).IsDone;
+	// Also if it was not changed: what is shown is what all of them get.
+	const bool isDone = TextField("##event name", m_EventName, Pixels(180)).IsDone ||
+						(ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+														   ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)));
 	Hint("Sent to scripts as OnEvent when the frame is shown\nEmpty: no event");
 	if (isDone)
 		ChangeOpen(workspace, texture, "Event of a clip",
-			[&](SpriteClip& clip)
-			{
-				std::erase_if(clip.Events, [&](const SpriteClipEvent& event) { return IsIn(m_Chosen, event.At); });
-				if (!m_EventName.empty())
-					for (const int place : m_Chosen)
-						clip.Events.push_back({place, m_EventName});
-				std::ranges::sort(clip.Events, {}, &SpriteClipEvent::At);
-			});
+			[&](SpriteClip& clip) { RenameEvents(clip, m_Chosen, m_EventWas, m_EventName); });
 	if (isDone || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 		ImGui::CloseCurrentPopup();
 	EndPopupMenu();
@@ -186,19 +214,30 @@ void ClipMaker::ClickOn(Workspace& workspace, AssetId texture, int frame)
 	const ImGuiIO& io = ImGui::GetIO();
 	const std::vector<SpriteClip> clips = ClipsOf(workspace, texture);
 	const SpriteClip* open = FindClip(clips, m_Open);
-	if (io.KeyShift && m_LastFrame)
+	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(texture);
+	std::optional<int> from = m_LastFrame;
+	if (!from && open && shape.Sheet.FrameAt(open->Frames.back(), shape.Picture)) // It may be older than how it is cut.
+		from = open->Frames.back();
+	// Only what is clicked on its own is where Shift goes on from. What was added is the end of the open clip, for as
+	// long as nobody takes it back.
+	m_LastFrame.reset();
+	if (io.KeyShift && from)
 	{
-		// From the one that was clicked before to this one, backwards as well.
+		// From there to this one, backwards as well.
+		const bool goesOn = open && open->Frames.back() == *from;
+		const int step = frame < *from ? -1 : 1;
 		std::vector<int> frames;
-		const int step = frame < *m_LastFrame ? -1 : 1;
-		for (int i = *m_LastFrame; i != frame + step; i += step)
-			frames.push_back(i);
-		const bool goesOn = open && open->Frames.back() == frames.front();
+		for (int i = goesOn ? *from + step : *from; i != frame + step; i += step)
+			if (shape.Sheet.FrameAt(i, shape.Picture)) // One cut by hand may lie beyond the picture.
+				frames.push_back(i);
 		if (!goesOn)
+		{
 			Make(workspace, texture, std::move(frames));
+			m_Start = from;
+		}
 		else
 			ChangeOpen(workspace, texture, "Add frames to a clip",
-				[&](SpriteClip& clip) { clip.Frames.insert(clip.Frames.end(), frames.begin() + 1, frames.end()); });
+				[&](SpriteClip& clip) { clip.Frames.insert(clip.Frames.end(), frames.begin(), frames.end()); });
 	}
 	else if (io.KeyCtrl)
 	{
@@ -224,8 +263,8 @@ void ClipMaker::ClickOn(Workspace& workspace, AssetId texture, int frame)
 			for (size_t i = 0; i < open->Frames.size(); i++)
 				if (open->Frames[i] == frame)
 					m_Chosen.push_back(static_cast<int>(i));
+		m_LastFrame = frame;
 	}
-	m_LastFrame = frame;
 }
 
 void ClipMaker::ChooseOver(Workspace& workspace, AssetId texture, const SheetView& view)
@@ -242,10 +281,7 @@ void ClipMaker::ChooseOver(Workspace& workspace, AssetId texture, const SheetVie
 	{
 		workspace.StayAwake();
 		if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-		{
-			m_Drag = Drag::None;
-			m_Going.clear();
-		}
+			EndDrag();
 		else
 		{
 			if (!m_Going.empty() || ImGui::IsMouseDragging(ImGuiMouseButton_Left, Pixels(4)))
@@ -261,7 +297,7 @@ void ClipMaker::ChooseOver(Workspace& workspace, AssetId texture, const SheetVie
 				}
 				else
 				{
-					m_LastFrame = frames.back();
+					m_LastFrame.reset();
 					if (drag == Drag::New)
 						Make(workspace, texture, std::move(frames));
 					else
@@ -462,7 +498,7 @@ void ClipMaker::DrawSettings(Workspace& workspace, AssetId texture, const Sprite
 			{.IsOn = event != clip.Events.end(), .IsEnabled = isChosen, .Width = square},
 			"Event\nSent to scripts as OnEvent when the frame is shown"))
 	{
-		m_EventName = event != clip.Events.end() ? event->Name : "";
+		m_EventName = m_EventWas = event != clip.Events.end() ? event->Name : "";
 		m_AsksForEvent = true;
 		ImGui::OpenPopup("frame event");
 	}
@@ -501,13 +537,14 @@ void ClipMaker::DrawRow(Workspace& workspace, AssetId texture, const SpriteClip&
 	if (m_Drag == Drag::Move)
 	{
 		workspace.StayAwake();
-		if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, Pixels(4)) || m_Target)
-			m_Target = std::clamp(static_cast<int>(std::floor((io.MousePos.x - corner.x) / size)), 0, count - 1);
+		const int under = std::clamp(static_cast<int>(std::floor((io.MousePos.x - corner.x) / size)), 0, count - 1);
+		// The one that is held stays under the mouse: the others that are moved lie on both sides of it.
+		if (m_Target || (ImGui::IsMouseDragging(ImGuiMouseButton_Left, Pixels(4)) && under != *m_LastPlace))
+			m_Target = std::max(under - static_cast<int>(std::ranges::count_if(
+											m_Chosen, [&](int place) { return place < *m_LastPlace; })),
+				0);
 		if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-		{
-			m_Drag = Drag::None;
-			m_Target.reset();
-		}
+			EndDrag();
 		if (m_Target)
 			chosen = MoveFrames(shown, m_Chosen, *m_Target);
 	}
@@ -558,11 +595,15 @@ void ClipMaker::DrawRow(Workspace& workspace, AssetId texture, const SpriteClip&
 					std::round(low.y + (size - frame->Size.y * scale) / 2)},
 				scale);
 		}
-		if (const auto event = std::ranges::find(shown.Events, i, &SpriteClipEvent::At); event != shown.Events.end())
+		std::string events;
+		for (const SpriteClipEvent& event : shown.Events)
+			if (event.At == i)
+				events += (events.empty() ? "" : ", ") + event.Name;
+		if (!events.empty())
 		{
 			DrawIcon(list, Icon::Event, {high.x - Pixels(16), low.y + Pixels(2)}, Pixels(14), s_Colors.Warning);
 			if (ImGui::IsItemHovered())
-				Hint(event->Name);
+				Hint(events);
 		}
 		if (i == now)
 			list->AddRectFilled({low.x, high.y - Pixels(3)}, {high.x - 1, high.y}, s_Colors.AccentHot);
@@ -577,6 +618,9 @@ void ClipMaker::DrawRow(Workspace& workspace, AssetId texture, const SpriteClip&
 		m_Chosen = {*m_LastPlace};
 	if (std::exchange(m_Target, {}) && chosen != m_Chosen)
 	{
+		// The held one is as far from the first of them as it was.
+		m_LastPlace = chosen.front() + static_cast<int>(std::ranges::count_if(
+										   m_Chosen, [&](int place) { return place < *m_LastPlace; }));
 		m_Chosen = chosen;
 		ChangeOpen(workspace, texture, "Move frames of a clip", [&](SpriteClip& one) { one = shown; });
 	}

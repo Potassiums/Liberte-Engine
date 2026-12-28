@@ -76,6 +76,7 @@ AutoTileRules::AutoTileRules(const SpriteSheet& sheet)
 		const AutoTile& tile = sheet.AutoTiles[i];
 		Set& set = m_Sets.emplace_back();
 		set.Name = tile.Name;
+		set.IsChosen = std::ranges::any_of(tile.Frames, [](const AutoTileFrame& frame) { return frame.Weight > 0; });
 		joins[i][i] = true;
 		for (const std::string& other : tile.JoinsWith)
 			if (const int place = placeOf(other); place != None)
@@ -83,7 +84,7 @@ AutoTileRules::AutoTileRules(const SpriteSheet& sheet)
 		for (const AutoTileFrame& frame : tile.Frames)
 		{
 			const int place = frame.Against.empty() ? None : placeOf(frame.Against);
-			if (place != None)
+			if (place != None && (frame.Weight > 0 || !set.IsChosen)) // The other one cannot rely on it otherwise.
 				against[i][static_cast<size_t>(place)] = true;
 			m_Owners.try_emplace(frame.Frame, static_cast<int>(i), static_cast<int>(set.Rules.size()));
 			set.Rules.push_back(
@@ -138,6 +139,8 @@ std::vector<int> AutoTileRules::Fitting(const Set& set, const Place& place) cons
 	for (size_t i = 0; i < set.Rules.size(); i++)
 	{
 		const Rule& rule = set.Rules[i];
+		if (set.IsChosen && rule.Weight <= 0)
+			continue;
 		const int cost = CostOf(rule, place);
 		if (cost < best)
 			fitting.clear();
@@ -195,11 +198,15 @@ std::vector<CellTile> AutoTileRules::Choose(const TileMap& map, std::span<const 
 		if (isNew)
 			found->second = Fitting(set, place);
 		const std::vector<int>& fitting = found->second;
-		// One that is right already stays, as it is turned and whichever variant it is.
-		if (Of(now) == which &&
-			std::ranges::find(fitting, m_Owners.at(Tile::Unpack(now).Frame).second) != fitting.end())
-			return now;
 		const auto ruleAt = [&](int number) -> const Rule& { return set.Rules[static_cast<size_t>(number)]; };
+		// One that is right already stays, as it is turned and whichever variant it is.
+		if (Of(now) == which)
+		{
+			const int its = m_Owners.at(Tile::Unpack(now).Frame).second;
+			if (std::ranges::find(fitting, its) != fitting.end() ||
+				(ruleAt(its).Weight <= 0 && CostOf(ruleAt(its), place) <= CostOf(ruleAt(fitting[0]), place)))
+				return now;
+		}
 		double all = 0;
 		for (const int number : fitting)
 			all += double(ruleAt(number).Weight);

@@ -247,18 +247,20 @@ FoundAutoTile FindAutoTile(const Image& picture, const SpriteSheet& sheet, std::
 	}
 	const std::optional<std::vector<uint8_t>> byBorders = FindByBorders(tiles);
 	const std::vector<uint8_t> sides = byBorders ? *byBorders : FindByPlace(tiles, insides, places);
+	found.IsCompared = byBorders.has_value();
 	found.IsSure = byBorders || tiles.size() <= LeastToCompare;
 	for (size_t i = 0; i < sides.size(); i++)
 		found.Frames[i].Around = WriteSides(sides[i]);
 	return found;
 }
 
-std::string FindAgainst(const Image& picture, const SpriteSheet& sheet, const AutoTile& tile)
+std::optional<std::string> FindAgainst(
+	const Image& picture, const SpriteSheet& sheet, const AutoTile& tile, std::span<const AutoTileFrame> frames)
 {
 	const uvec2 size(picture.Width, picture.Height);
 	// What is seen in a corner that joins on neither side is farthest from the tile itself.
 	vec4 beyond(0);
-	float count = 0;
+	float count = 0, opacity = 0, open = 0;
 	constexpr std::array<std::array<int, 3>, 4> Corners = {{{TileSide::UpLeft, TileSide::Up, TileSide::Left},
 		{TileSide::UpRight, TileSide::Up, TileSide::Right}, {TileSide::DownLeft, TileSide::Down, TileSide::Left},
 		{TileSide::DownRight, TileSide::Down, TileSide::Right}}};
@@ -275,26 +277,37 @@ std::string FindAgainst(const Image& picture, const SpriteSheet& sheet, const Au
 			}
 		return {};
 	};
-	for (const AutoTileFrame& frame : tile.Frames)
+	for (const AutoTileFrame& frame : frames)
 	{
 		const std::optional<SpriteFrame> look = sheet.FrameAt(frame.Frame, size);
 		const uint8_t sides = ReadSides(frame.Around).value_or(TileSide::All);
 		if (!look)
 			continue;
+		const Borders borders = BordersOf(picture, *look);
 		for (const auto& [corner, a, b] : Corners)
 			if (!Joins(sides, a) && !Joins(sides, b))
 			{
-				beyond += BordersOf(picture, *look)[static_cast<size_t>(corner)];
+				beyond += borders[static_cast<size_t>(corner)];
 				count++;
 			}
+		for (int side = 0; side < 8; side++)
+			if (!Joins(sides, side))
+			{
+				opacity += borders[static_cast<size_t>(side)].a;
+				open++;
+			}
 	}
+	if (count > 0)
+		beyond /= count;
+	// Without a corner the edges tell at least whether there is anything.
+	if (count > 0 ? beyond.a < 0.5f : open > 0 && opacity / open < 0.5f)
+		return "";
+	if (count == 0)
+		return {};
 	const std::optional<vec4> own = centerOf(tile);
-	if (count == 0 || !own)
+	if (!own)
 		return {};
-	beyond /= count;
-	if (beyond.a < 0.5f)
-		return {};
-	std::string best;
+	std::optional<std::string> best;
 	float least = std::min(MostOfSame, glm::distance(beyond, *own));
 	for (const AutoTile& other : sheet.AutoTiles)
 		if (other.Name != tile.Name)

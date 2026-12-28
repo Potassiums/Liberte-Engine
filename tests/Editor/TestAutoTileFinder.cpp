@@ -144,9 +144,18 @@ TEST_CASE("What a tile shows beyond its edges is the auto tile that looks like i
 		std::iota(frames.begin(), frames.end(), first);
 		sheet.AutoTiles.push_back({.Name = name, .Frames = FindAutoTile(picture, sheet, frames).Frames});
 	}
-	CHECK_EQ(FindAgainst(picture, sheet, sheet.AutoTiles[0]), "Sand");
-	CHECK_EQ(FindAgainst(picture, sheet, sheet.AutoTiles[1]), "");
-	CHECK_EQ(FindAgainst(picture, sheet, sheet.AutoTiles[2]), "");
+	const auto against = [&](size_t which)
+	{ return FindAgainst(picture, sheet, sheet.AutoTiles[which], sheet.AutoTiles[which].Frames).value_or("?"); };
+	CHECK_EQ(against(0), "Sand");
+	CHECK_EQ(against(1), "");
+	CHECK_EQ(against(2), "");
+	// One corner is enough if the center is known. An edge does not tell, and neither does a corner by itself.
+	const AutoTile& grass = sheet.AutoTiles[0];
+	const std::span<const AutoTileFrame> frames(grass.Frames);
+	CHECK_EQ(FindAgainst(picture, sheet, grass, frames.first(1)).value_or("?"), "Sand");
+	CHECK_FALSE(FindAgainst(picture, sheet, grass, frames.subspan(1, 1)));
+	const AutoTile corner{.Name = "Grass", .Frames = {grass.Frames[0]}};
+	CHECK_FALSE(FindAgainst(picture, sheet, corner, corner.Frames));
 }
 
 TEST_SUITE_END();

@@ -218,6 +218,26 @@ TEST_CASE("Of several tiles for one place one is chosen by its weight, and it st
 	CHECK_EQ(other.At({59, 26}), before.At({59, 26}));
 }
 
+TEST_CASE("A tile that is only put by hand is not chosen, even where it alone would fit, and stays where it was put")
+{
+	AutoTile grass = Made("Grass", BlockLooks());
+	grass.Frames.push_back({.Frame = 9, .Around = WriteSides(0), .Weight = 0});
+	const AutoTileRules rules(SpriteSheet{.AutoTiles = {grass}});
+	const std::vector<CellTile> one{{{0, 0}, AutoTileRules::Choice(0)}};
+	TileMap map;
+	Lay(map, rules, one);
+	CHECK_EQ(map.At({0, 0}), 0); // The closest of the others.
+	Lay(map, rules, std::vector<CellTile>{{{0, 0}, 9}});
+	Lay(map, rules, one);
+	CHECK_EQ(map.At({0, 0}), 9);
+	// An auto tile that has no others is painted with these.
+	for (AutoTileFrame& frame : grass.Frames)
+		frame.Weight = 0;
+	TileMap other;
+	Lay(other, AutoTileRules(SpriteSheet{.AutoTiles = {grass}}), one);
+	CHECK_EQ(other.At({0, 0}), 9);
+}
+
 TEST_CASE("Two auto tiles meet: with an edge each, joined, or with tiles that show the other")
 {
 	const std::vector<uint8_t> block = BlockLooks();
@@ -232,6 +252,10 @@ TEST_CASE("Two auto tiles meet: with an edge each, joined, or with tiles that sh
 	};
 	SpriteSheet sheet{.AutoTiles = {Made("Grass", block), Made("Sand", block, 10)}};
 	CHECK_EQ(laid(sheet), "0 1 2 10 11 12/3 4 5 13 14 15/6 7 8 16 17 18");
+	// One that shows the other and is only put by hand is not there on its own, so both need their edge.
+	sheet.AutoTiles[0].Frames.push_back({.Frame = 9, .Around = WriteSides(block[5]), .Weight = 0, .Against = "Sand"});
+	CHECK_EQ(laid(sheet), "0 1 2 10 11 12/3 4 5 13 14 15/6 7 8 16 17 18");
+	sheet.AutoTiles[0].Frames.pop_back();
 	sheet.AutoTiles[1].JoinsWith = {"Grass"}; // Said once it goes for both.
 	CHECK_EQ(laid(sheet), "0 1 1 11 11 12/3 4 4 14 14 15/6 7 7 17 17 18");
 	// Sand has tiles with grass beyond their edges, and others for where nothing is. Grass has no edge there then.

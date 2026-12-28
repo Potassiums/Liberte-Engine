@@ -425,6 +425,8 @@ void AddComponentApi(ApiBuilder& api)
 				const int found = rules.Find(name);
 				if (found == AutoTileRules::None)
 					FailScript(std::format("the Sheet of its texture has no auto tile named \"{}\"", name));
+				if (!rules.HasTiles(found))
+					FailScript(std::format("the auto tile \"{}\" has no Frames", name));
 				number = AutoTileRules::Choice(found);
 			}
 			else if (tile)

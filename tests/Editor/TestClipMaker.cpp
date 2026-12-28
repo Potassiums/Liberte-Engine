@@ -93,6 +93,16 @@ TEST_CASE("The frames under a drag, evenly cut or by hand")
 	CHECK(FramesTouched(sheet, picture, {20, 20}, {21, 21}) == std::vector<int>{5});
 	CHECK(FramesTouched(sheet, picture, {50, 40}, {500, 400}) == std::vector<int>{11});
 	CHECK(FramesTouched(sheet, picture, {100, 100}, {200, 200}).empty());
+	// A corner of the drag that is just between two frames, in a grid and with the same frames cut by hand.
+	SpriteSheet byHand;
+	for (int i = 0; i < 12; i++)
+		byHand.Frames.push_back(*sheet.FrameAt(i, picture));
+	for (const SpriteSheet& one : {sheet, byHand})
+	{
+		CHECK(FramesTouched(one, picture, {16, 20}, {40, 24}) == std::vector<int>{5, 6});
+		CHECK(FramesTouched(one, picture, {8, 16}, {40, 24}) == std::vector<int>{4, 5, 6});
+		CHECK(FramesTouched(one, picture, {16, 16}, {16, 16}) == std::vector<int>{5});
+	}
 	sheet.Frames = {
 		{.At = {0, 0}, .Size = {10, 10}}, {.At = {30, 0}, .Size = {10, 20}}, {.At = {0, 30}, .Size = {5, 5}}};
 	CHECK(FramesTouched(sheet, picture, {5, 5}, {35, 6}) == std::vector<int>{0, 1});
@@ -187,6 +197,67 @@ TEST_CASE_FIXTURE(ClipFixture, "Shift goes on to a frame, Ctrl adds what is clic
 	CHECK_EQ(Clips().size(), 1);
 }
 
+TEST_CASE_FIXTURE(ClipFixture, "Shift goes on from the end of the clip that is open, whatever was undone or opened")
+{
+	const auto extend = [&](int frame)
+	{
+		HoldChord(ImGuiMod_Shift, true);
+		ClickAt(OnSheet(frame));
+		HoldChord(ImGuiMod_Shift, false);
+		Rest();
+	};
+	DragOver(0, 3);
+	extend(6); // One too far.
+	CHECK_EQ(Frames(), "0 1 2 3 4 5 6");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	extend(5);
+	REQUIRE_EQ(Clips().size(), 1);
+	CHECK_EQ(Frames(), "0 1 2 3 4 5");
+	DragOver(8, 10);
+	Click("Details/Clip");
+	Rest();
+	extend(7);
+	REQUIRE_EQ(Clips().size(), 2);
+	CHECK_EQ(Frames(), "0 1 2 3 4 5 6 7");
+	CHECK_EQ(Frames(1), "8 9 10");
+	// Also one that began where a frame was clicked by itself, although taking it back opens another clip.
+	ClickAt(OnSheet(12));
+	extend(15);
+	CHECK_EQ(Frames(2), "12 13 14 15");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	extend(14);
+	REQUIRE_EQ(Clips().size(), 3);
+	CHECK_EQ(Frames(0), "0 1 2 3 4 5 6 7");
+	CHECK_EQ(Frames(1), "8 9 10");
+	CHECK_EQ(Frames(2), "12 13 14");
+	// What was clicked by itself is where it begins, but only if it is still there.
+	ClickAt(OnSheet(15));
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [32, 32]}})", {Id.ToText()}));
+	Rest();
+	extend(0);
+	for (size_t i = 3; i < Clips().size(); i++)
+		for (const int frame : Clips()[i].Frames)
+			CHECK_LT(frame, 4);
+}
+
+TEST_CASE_FIXTURE(ClipFixture, "Shift does not count from a frame that the sheet does not have")
+{
+	Run("Asset.Set",
+		With(R"({"Asset": $1, "Values": {"Sheet.Clips": [{"Name": "Old", "Frames": [2000000000]}]}})", {Id.ToText()}));
+	Rest();
+	HoldChord(ImGuiMod_Shift, true);
+	ClickAt(OnSheet(2)); // As if it were clicked by itself.
+	CHECK_EQ(Clips().size(), 1);
+	ClickAt(OnSheet(5));
+	HoldChord(ImGuiMod_Shift, false);
+	Rest();
+	REQUIRE_EQ(Clips().size(), 2);
+	CHECK_EQ(Frames(0), "2000000000");
+	CHECK_EQ(Frames(1), "2 3 4 5");
+}
+
 TEST_CASE_FIXTURE(ClipFixture, "The frames of a clip are moved, doubled and removed in their row")
 {
 	DragOver(0, 4);
@@ -237,6 +308,133 @@ TEST_CASE_FIXTURE(ClipFixture, "The frames of a clip are moved, doubled and remo
 	CHECK(Clips().empty());
 }
 
+TEST_CASE_FIXTURE(ClipFixture, "Several frames are moved by any of them, and only when the mouse has left it")
+{
+	DragOver(0, 4);
+	const auto choose = [&](int from, int to)
+	{
+		ClickAt(InRow(from));
+		HoldChord(ImGuiMod_Shift, true);
+		ClickAt(InRow(to));
+		HoldChord(ImGuiMod_Shift, false);
+	};
+	const size_t steps = StepsDone();
+	choose(0, 2);
+	const ImVec2 at = InRow(2);
+	Drag(at, {at.x + 6, at.y}); // The hand was not quite still.
+	Rest();
+	CHECK_EQ(Frames(), "0 1 2 3 4");
+	CHECK_EQ(StepsDone(), steps);
+	choose(0, 2);
+	Drag(InRow(2), InRow(3));
+	Rest();
+	CHECK_EQ(Frames(), "3 0 1 2 4");
+	Drag(InRow(1), InRow(0)); // They are still chosen.
+	Rest();
+	CHECK_EQ(Frames(), "0 1 2 3 4");
+	// Shift goes on from where the held one lies now, and from what was duplicated.
+	const auto extend = [&](int to)
+	{
+		HoldChord(ImGuiMod_Shift, true);
+		ClickAt(InRow(to));
+		HoldChord(ImGuiMod_Shift, false);
+	};
+	ClickAt(InRow(4));
+	Drag(InRow(0), InRow(3));
+	Rest();
+	CHECK_EQ(Frames(), "1 2 3 0 4");
+	extend(4);
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(Frames(), "1 2 3");
+	ClickAt(InRow(0));
+	Press(ImGuiMod_Ctrl | ImGuiKey_D);
+	Rest();
+	CHECK_EQ(Frames(), "1 1 2 3");
+	extend(2);
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(Frames(), "1 3");
+	extend(1); // Nothing is there to go on from: it is a click.
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(Frames(), "1");
+}
+
+TEST_CASE_FIXTURE(ClipFixture, "What was chosen or begun in one clip does not go on in another")
+{
+	// A drag during which Details shows something else, and nobody sees the button being released.
+	MoveTo(OnSheet(0));
+	Button(true);
+	MoveTo(OnSheet(2));
+	MoveTo(OnSheet(3));
+	Shared().IsAssetInDetails = false;
+	Rest();
+	Button(false);
+	Rest();
+	Shared().IsAssetInDetails = true;
+	Rest();
+	CHECK(Clips().empty());
+
+	// The speed does the same: what was not finished does not count, and is not shown as if it did.
+	DragOver(0, 3);
+	const float usual = Clips()[0].Rate;
+	const auto pull = [&]
+	{
+		const ImVec2 at = Item("Details/##clip rate").Place.GetCenter();
+		MoveTo(at);
+		Button(true);
+		MoveTo({at.x + 20, at.y});
+		MoveTo({at.x + 40, at.y});
+	};
+	pull();
+	Button(false);
+	Rest();
+	const float pulled = Clips()[0].Rate;
+	REQUIRE_NE(pulled, usual);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	REQUIRE_EQ(Clips()[0].Rate, usual);
+	pull();
+	Shared().IsAssetInDetails = false;
+	Rest();
+	Button(false);
+	Rest();
+	Shared().IsAssetInDetails = true;
+	Rest();
+	CHECK_EQ(Clips()[0].Rate, usual);
+	TypeInto("Details/##clip rate", std::to_string(pulled).c_str());
+	Rest();
+	CHECK_EQ(Clips()[0].Rate, doctest::Approx(pulled));
+
+	// A clip that somebody else removes while a frame of it is held.
+	const Json first = ToJson(Clips());
+	DragOver(8, 11);
+	MoveTo(InRow(1));
+	Button(true);
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.Clips": )" + WriteJson(first) + "}}", {Id.ToText()}));
+	Rest();
+	Button(false);
+	Rest();
+	REQUIRE_EQ(Clips().size(), 1);
+	CHECK_EQ(Frames(), "0 1 2 3");
+
+	// Another picture with a clip of the same name.
+	std::filesystem::copy_file(Folder / "Courtyard/Hero.png", Folder / "Courtyard/Other.png");
+	Run("Asset.Refresh");
+	const AssetId other = Editor->Assets().FindFile("Other.png")->Id;
+	Run("Asset.Set",
+		With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.Clips": )" + WriteJson(first) + "}}",
+			{other.ToText()}));
+	ClickAt(InRow(1));
+	Id = other;
+	Shared().SelectedAssets = {other};
+	Rest();
+	Click("Details/##remove frames");
+	Rest();
+	CHECK_EQ(Frames(), "0 1 2 3");
+}
+
 TEST_CASE_FIXTURE(ClipFixture, "A frame gets an event, which goes along with it")
 {
 	DragOver(0, 3);
@@ -261,6 +459,66 @@ TEST_CASE_FIXTURE(ClipFixture, "A frame gets an event, which goes along with it"
 	Rest();
 	CHECK(Clips()[0].Events.empty());
 	CHECK_EQ(Frames(), "2 0 1 3"); // Del was the field's.
+}
+
+TEST_CASE_FIXTURE(
+	ClipFixture, "Of two events of a frame only the one that is shown changes, and several frames get the same")
+{
+	Run("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": [0, 1, 2],
+		"Events": [[1, "Left"], [1, "Dust"]]}})",
+							 {Id.ToText()}));
+	Rest();
+	const auto confirm = [&]
+	{
+		Press(ImGuiKey_Enter);
+		Rest();
+	};
+	const auto type = [&](const char* text)
+	{
+		Click("Details/##frame event");
+		Rest();
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Press(ImGuiKey_Delete);
+		Type(text);
+		confirm();
+	};
+	using Events = std::vector<SpriteClipEvent>;
+	ClickAt(InRow(1));
+	type("Step");
+	CHECK(Clips()[0].Events == Events{{1, "Step"}, {1, "Dust"}});
+	// Of these only one has it.
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickAt(InRow(2));
+	HoldChord(ImGuiMod_Ctrl, false);
+	type("Step");
+	CHECK(Clips()[0].Events == Events{{1, "Step"}, {1, "Dust"}, {2, "Step"}});
+	type("Foot");
+	CHECK(Clips()[0].Events == Events{{1, "Foot"}, {1, "Dust"}, {2, "Foot"}});
+	// A frame does not get the same one twice, which scripts would be told twice.
+	type("Dust");
+	CHECK(Clips()[0].Events == Events{{1, "Dust"}, {2, "Dust"}});
+	// What is shown is what they all get, also if it is not changed.
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickAt(InRow(0));
+	HoldChord(ImGuiMod_Ctrl, false);
+	Click("Details/##frame event");
+	Rest();
+	confirm();
+	CHECK(Clips()[0].Events == Events{{0, "Dust"}, {1, "Dust"}, {2, "Dust"}});
+	const size_t steps = StepsDone();
+	Click("Details/##frame event");
+	Rest();
+	confirm();
+	CHECK_EQ(StepsDone(), steps);
+	// And it is taken from all of them, also from some of which only one has it.
+	ClickAt(InRow(0));
+	type("");
+	CHECK(Clips()[0].Events == Events{{1, "Dust"}, {2, "Dust"}});
+	HoldChord(ImGuiMod_Shift, true);
+	ClickAt(InRow(2));
+	HoldChord(ImGuiMod_Shift, false);
+	type("");
+	CHECK(Clips()[0].Events.empty());
 }
 
 TEST_CASE_FIXTURE(ClipFixture, "Name, speed and what comes after a clip")

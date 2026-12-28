@@ -73,12 +73,13 @@ struct CoverPlace
 	bool SortsByHeight = false;
 	uint32_t Rank = 0; // In the outliner.
 };
+inline constexpr int s_LowestLayer = -32768, s_HighestLayer = 32767; // What is beyond them is drawn as they are.
 inline CoverKey KeyOf(const CoverPlace& place)
 {
 	// In millimetres, rounded: what should be equally far away differs by a little when places are multiplied.
 	constexpr double Most = double(1ull << 45), Middle = double(1ull << 46);
 	const auto nearness = static_cast<uint64_t>(Middle - std::clamp(double(place.Depth) * 1000, -Most, Most) + 0.5);
-	const auto layer = static_cast<uint64_t>(std::clamp(place.Layer, -32768, 32767) + 32768);
+	const auto layer = static_cast<uint64_t>(std::clamp(place.Layer, s_LowestLayer, s_HighestLayer) - s_LowestLayer);
 	CoverKey key{layer << 48 | nearness << 1, place.Rank};
 	if (place.SortsByHeight)
 	{

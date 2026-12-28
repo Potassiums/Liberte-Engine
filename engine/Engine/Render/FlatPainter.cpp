@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cassert>
 #include <cmath>
 #include <limits>
 
@@ -284,6 +285,8 @@ void FlatPainter::MakeKeys(const RenderCamera& eye, std::span<const Other> other
 				m_Keys[key] = keyOf(place, key);
 				key++;
 			}
+			// Else the flats are not in the order of the outliner.
+			assert(key == (b + 1 < m_Batches.size() ? m_Batches[b + 1].FirstKey : keys));
 		});
 	for (size_t other = behind; other < others.size(); other++)
 		addOther(other, keys + other - behind);

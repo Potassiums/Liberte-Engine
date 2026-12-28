@@ -38,6 +38,8 @@ private:
 	void ChangeOpen(Workspace& workspace, AssetId texture, const char* label, Change&& change);
 	void Follow(Workspace& workspace, AssetId texture); // To another picture, and to what was undone.
 	void Take(std::string name);
+	void Forget(); // What was chosen and begun in the clip that was open.
+	void EndDrag();
 	void Make(Workspace& workspace, AssetId texture, std::vector<int> frames);
 	void ClickOn(Workspace& workspace, AssetId texture, int frame);
 	void MarkFrames(const SheetView& view) const;
@@ -57,7 +59,9 @@ private:
 	std::string m_Open;             // The clip's name. Empty: none is.
 	std::vector<int> m_Chosen;      // Places in the open clip.
 	std::optional<int> m_LastPlace; // That was clicked, from where Shift goes on.
-	std::optional<int> m_LastFrame; // The same in the picture.
+	std::optional<int> m_LastFrame; // The same in the picture. Nothing: it goes on from the end of the clip.
+	std::optional<int> m_Start;     // The same when it made the clip that is open, if that is taken back.
+	int m_LastDrawn = 0;            // The number of the window's picture in which it was.
 	Drag m_Drag = Drag::None;
 	vec2 m_From{0};               // In the picture's pixels.
 	std::vector<int> m_Going;     // Frames under the drag.
@@ -66,6 +70,7 @@ private:
 	double m_Seconds = 0;         // Of the preview.
 	bool m_IsPaused = false;
 	std::string m_EventName; // While it is typed.
+	std::string m_EventWas;  // Before.
 	bool m_AsksForEvent = false;
 };
 

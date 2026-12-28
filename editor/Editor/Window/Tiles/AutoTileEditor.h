@@ -14,7 +14,7 @@ class AutoTileEditor
 public:
 	void DrawButtons(Workspace& workspace, AssetId sheet); // Beside those that flip and turn.
 	void DrawStrip(Workspace& workspace, AssetId sheet);   // All there are. Takes no room without any.
-	void DrawRows(Workspace& workspace, AssetId sheet);    // Of the one that is edited.
+	void DrawRows(Workspace& workspace);                   // Of the one that is edited.
 	// Between the view's Begin and its End, while the tools say that an auto tile is edited.
 	void EditOver(Workspace& workspace, AssetId sheet, const SheetView& view);
 
@@ -39,6 +39,7 @@ private:
 	void Add(Workspace& workspace, AssetId sheet, const std::string& name, const std::vector<int>& frames);
 	void Remove(Workspace& workspace, AssetId sheet, const std::string& name);
 	void DrawMenu(Workspace& workspace, AssetId sheet);
+	void DrawRowsOf(Workspace& workspace, AssetId sheet, const std::string& before);
 	void DrawIsland(Workspace& workspace, AssetId sheet, int autoTile, ImVec2 at, float size) const;
 
 	static std::optional<Spot> SpotAt(const SheetView& view, vec2 pixel);
@@ -49,6 +50,8 @@ private:
 	void DrawMarks(const SheetView& view, const AutoTile& tile) const;
 
 	SettingRows m_Rows;
+	std::pair<AssetId, std::string> m_RowsOf; // The sheet and the auto tile.
+	int m_LastDrawn = 0;                      // The number of the window's picture in which there were rows.
 	Act m_Act = Act::None;
 	bool m_Joins = false;           // What the marks are set to that the pointer goes over.
 	vec2 m_Last{0};                 // Where it was, in pixels of the picture.

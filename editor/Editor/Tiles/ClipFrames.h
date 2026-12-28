@@ -18,5 +18,8 @@ std::vector<int> MoveFrames(SpriteClip& clip, std::span<const int> places, int t
 // the new ones are.
 std::vector<int> DoubleFrames(SpriteClip& clip, std::span<const int> places);
 void RemoveFrames(SpriteClip& clip, std::span<const int> places); // Also all of them.
+// Gives each of `places` the event `name` for the one that was called `was`, or for its first one. Its others stay.
+// Empty: there was none, or there is to be none.
+void RenameEvents(SpriteClip& clip, std::span<const int> places, const std::string& was, const std::string& name);
 
 } // namespace Engine::Editor

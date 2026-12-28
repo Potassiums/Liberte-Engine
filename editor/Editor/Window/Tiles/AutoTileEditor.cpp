@@ -240,11 +240,27 @@ void AutoTileEditor::DrawMenu(Workspace& workspace, AssetId sheet)
 
 // --- the rows of the one that is edited ---
 
-void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
+void AutoTileEditor::DrawRows(Workspace& workspace)
+{
+	const TileTools& tools = workspace.TilePainter();
+	const auto now = [&] { return std::pair(tools.Sheet(), tools.AutoTile()); };
+	// A click on another auto tile or another layer ends what is being typed here, and only then does it count. So the
+	// rows change one picture later, or it would go to that other one.
+	const bool isNew = std::exchange(m_LastDrawn, ImGui::GetFrameCount()) < ImGui::GetFrameCount() - 1;
+	if (isNew)
+		m_Weight.reset(); // It was being dragged, and nobody saw the mouse being released.
+	if (isNew || !FindAutoTile(workspace.Edited.Shapes().SheetOf(m_RowsOf.first).Sheet.AutoTiles, m_RowsOf.second))
+		m_RowsOf = now();
+	DrawRowsOf(workspace, m_RowsOf.first, m_RowsOf.second);
+	if (now() != m_RowsOf)
+		workspace.StayAwake();
+	m_RowsOf = now();
+}
+
+void AutoTileEditor::DrawRowsOf(Workspace& workspace, AssetId sheet, const std::string& before)
 {
 	TileTools& tools = workspace.TilePainter();
 	std::vector<AutoTile> tiles = workspace.Edited.Shapes().SheetOf(sheet).Sheet.AutoTiles;
-	const std::string before = tools.AutoTile();
 	const auto found = std::ranges::find(tiles, before, &AutoTile::Name);
 	if (found == tiles.end())
 		return;
@@ -272,7 +288,8 @@ void AutoTileEditor::DrawRows(Workspace& workspace, AssetId sheet)
 						frame.Against = name;
 			}
 			Write(workspace, sheet, tiles, "Rename an auto tile");
-			tools.TakeAutoTile(name);
+			if (tools.AutoTile() == before)
+				tools.TakeAutoTile(name);
 		}
 	}
 

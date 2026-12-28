@@ -11,6 +11,7 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <iterator>
 #include <map>
 
 namespace Engine::Editor
@@ -584,6 +585,8 @@ Result<Json> Cut(EditContext& edit, const CutArguments& arguments)
 
 Result<Json> SetClip(EditContext& edit, const ClipArguments& arguments)
 {
+	if (arguments.Clip.Name.empty())
+		return Error{"a clip needs a Name, by which a SpriteAnimator plays it"};
 	const Result<std::shared_ptr<const Texture>> texture = edit.Assets().Load<Texture>(arguments.Texture);
 	if (!texture)
 		return texture.GetError();
@@ -611,8 +614,27 @@ Result<Json> SetClip(EditContext& edit, const ClipArguments& arguments)
 	return Json::MakeObject({{"Seconds", arguments.Clip.Seconds()}});
 }
 
+// What is beyond the edges of `frame` if its picture does not tell: the same as with another one for that place, else
+// as with all others that have edges.
+std::string AgainstOfLike(const std::vector<AutoTileFrame>& others, const AutoTileFrame& frame)
+{
+	const auto like = std::ranges::find(
+		others, ReadSides(frame.Around), [](const AutoTileFrame& other) { return ReadSides(other.Around); });
+	if (like != others.end())
+		return like->Against;
+	std::optional<std::string> all;
+	for (const AutoTileFrame& other : others)
+		if (ReadSides(other.Around) != TileSide::All && all.value_or(other.Against) == other.Against)
+			all = other.Against;
+		else if (ReadSides(other.Around) != TileSide::All)
+			return "";
+	return all.value_or("");
+}
+
 Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
 {
+	if (arguments.Name.empty())
+		return Error{"an auto tile needs a Name"};
 	const Result<std::shared_ptr<const Texture>> texture = edit.Assets().Load<Texture>(arguments.Texture);
 	if (!texture)
 		return texture.GetError();
@@ -634,15 +656,20 @@ Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
 			"{} frames are more than the {} that can be added at once", frames.size(), s_MostAutoTileFrames)};
 	const auto same = std::ranges::find(sheet.AutoTiles, arguments.Name, &AutoTile::Name);
 	FoundAutoTile found = FindAutoTile(picture, sheet, frames);
+	std::vector<AutoTileFrame> before; // That it has and keeps.
 	if (same != sheet.AutoTiles.end())
 	{
-		// Together with those that it has more can be told.
+		std::ranges::copy_if(same->Frames, std::back_inserter(before),
+			[&](const AutoTileFrame& frame) { return !isGiven(frame.Frame); });
+		// Together with these more can be told, or it turns out that nothing can be told for sure.
 		std::vector<int> all;
-		for (const AutoTileFrame& frame : same->Frames)
-			if (!isGiven(frame.Frame))
-				all.push_back(frame.Frame);
+		for (const AutoTileFrame& frame : before)
+			all.push_back(frame.Frame);
 		all.insert(all.end(), frames.begin(), frames.end());
-		if (FoundAutoTile whole = FindAutoTile(picture, sheet, all); whole.IsSure)
+		FoundAutoTile whole = FindAutoTile(picture, sheet, all);
+		if (!found.IsCompared)
+			found.IsSure = whole.IsSure;
+		if (whole.IsSure)
 		{
 			std::erase_if(whole.Frames, [&](const AutoTileFrame& frame) { return !isGiven(frame.Frame); });
 			found = std::move(whole);
@@ -652,12 +679,27 @@ Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
 		return Error{"all of the Frames are empty"};
 
 	AutoTile added{.Name = arguments.Name, .Frames = found.Frames, .JoinsWith = {}};
-	const std::string against = FindAgainst(picture, sheet, added);
+	AutoTile whole = added;
+	whole.Frames.insert(whole.Frames.end(), before.begin(), before.end());
+	const auto isCenter = [](const AutoTileFrame& frame) { return ReadSides(frame.Around) == TileSide::All; };
+	// Those that show something beyond their edges. An auto tile can also have some for where nothing is.
+	const auto edgesOf = [&](const AutoTile& tile, const std::vector<AutoTileFrame>& frames)
+	{
+		std::vector<AutoTileFrame> edges;
+		for (const AutoTileFrame& frame : frames)
+			if (!isCenter(frame) && FindAgainst(picture, sheet, tile, std::span(&frame, 1)) != "")
+				edges.push_back(frame);
+		return edges;
+	};
+	const auto isIn = [](const std::vector<AutoTileFrame>& frames, const AutoTileFrame& frame)
+	{ return std::ranges::find(frames, frame) != frames.end(); };
+	const std::vector<AutoTileFrame> edges = edgesOf(whole, added.Frames);
+	const std::optional<std::string> against = FindAgainst(picture, sheet, whole, edges);
 	Json rows = Json::MakeArray();
 	for (AutoTileFrame& frame : added.Frames)
 	{
-		if (ReadSides(frame.Around) != TileSide::All)
-			frame.Against = against;
+		if (isIn(edges, frame))
+			frame.Against = against ? *against : AgainstOfLike(before, frame);
 		rows.Append(ToJson(frame));
 	}
 	// A frame belongs to one auto tile only: to the last one it was given to.
@@ -667,14 +709,22 @@ Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
 		sheet.AutoTiles.push_back(added);
 	else
 		same->Frames.insert(same->Frames.end(), added.Frames.begin(), added.Frames.end());
-	// Those that were there first could not know that this is what they show beyond their edges.
+	// Those that were there first could not know that this is what they show beyond their edges, and neither could this
+	// one's own without a center.
+	const bool wasWithoutCenter = std::ranges::none_of(before, isCenter);
 	for (AutoTile& tile : sheet.AutoTiles)
-		if (tile.Name != added.Name &&
-			std::ranges::all_of(tile.Frames, [](const AutoTileFrame& frame) { return frame.Against.empty(); }) &&
-			FindAgainst(picture, sheet, tile) == added.Name)
+	{
+		const bool isItself = tile.Name == added.Name;
+		if ((isItself && !wasWithoutCenter) ||
+			!std::ranges::all_of(tile.Frames, [](const AutoTileFrame& frame) { return frame.Against.empty(); }))
+			continue;
+		const std::vector<AutoTileFrame> its = edgesOf(tile, tile.Frames);
+		const std::string shown = FindAgainst(picture, sheet, tile, its).value_or("");
+		if (isItself || shown == added.Name)
 			for (AutoTileFrame& frame : tile.Frames)
-				if (ReadSides(frame.Around) != TileSide::All)
-					frame.Against = added.Name;
+				if (isIn(its, frame))
+					frame.Against = shown;
+	}
 
 	const Result<void> good = edit.ChangeAsset(arguments.Texture, Texture::s_AssetKind,
 		[&](const Type& type, void* content) -> Result<void>

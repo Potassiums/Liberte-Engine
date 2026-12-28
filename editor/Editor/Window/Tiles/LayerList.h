@@ -20,6 +20,7 @@ private:
 	void DrawMenu(Workspace& workspace);
 	void Follow(Workspace& workspace, const std::vector<TileLayer>& layers, ImVec2 corner, float width); // The drag.
 	static void Add(Workspace& workspace);
+	static void Move(Workspace& workspace, const std::vector<TileLayer>& layers, size_t from, size_t to);
 	static void Rename(Workspace& workspace, EntityId map);
 
 	EntityId m_Held; // That is dragged.

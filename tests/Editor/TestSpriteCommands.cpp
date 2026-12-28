@@ -217,6 +217,11 @@ TEST_CASE_FIXTURE(
 		"an AutoTile chooses its frames itself and cannot be flipped or rotated");
 	CHECK_EQ(FailureOf("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [8, 9]})", {ground})),
 		"the texture 'Ground' has no frame 9. Its Sheet has 9, numbered from 0");
+	// It could be written without a name, but never be read again.
+	CHECK_EQ(FailureOf("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "", "Frames": [0]})", {ground})),
+		"an auto tile needs a Name");
+	Run("Asset.Refresh");
+	REQUIRE(Editor->Assets().FindFile("Ground.png"));
 	// Cut into other cells, the frames that the auto tile names are gone.
 	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [48, 48]}})", {ground}));
 	CHECK_NE(refuse(R"(, "AutoTile": "Grass")").find("the auto tile \"Grass\" cannot be used"), std::string::npos);
@@ -230,6 +235,48 @@ TEST_CASE_FIXTURE(
 	REQUIRE_EQ(tiles.size(), 2);
 	CHECK_EQ(tiles[0].Find("Frames")->AsArray().size(), 6);
 	CHECK_EQ(tiles[1].Find("Frames")->AsArray().size(), 3);
+
+	// Of twelve that look alike nothing can be told, and that is said of the last one as well when it is added alone.
+	const std::string plain = add("Plain.png", {}, std::vector<uint8_t>(12, TileSide::All));
+	const auto isSure = [&](const char* list)
+	{
+		return Run("Sheet.AddAutoTile",
+			With(R"({"Texture": $1, "Name": "Stone", "Frames": )" + std::string(list) + "}", {plain}))
+			.Find("IsSure")
+			->AsBool();
+	};
+	CHECK_FALSE(isSure("[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"));
+	CHECK_FALSE(isSure("[11]"));
+
+	// Sixteen whose edges are plain to see are sure, whatever strange ones are there already: two with a path across.
+	constexpr std::array<uint8_t, 4> Sand = {200, 180, 120, 255};
+	Image picture(64, 80);
+	for (uint32_t i = 0; i < 16; i++)
+	{
+		uint8_t sides = TileSide::All;
+		for (int k = 0; k < 4; k++)
+			if (i >> k & 1)
+				sides &= static_cast<uint8_t>(
+					~(1 << std::array{TileSide::Up, TileSide::Left, TileSide::Right, TileSide::Down}[size_t(k)]));
+		Tests::DrawAutoTile(picture, uvec2(i % 4, i / 4) * 16u, 16, DropLooseCorners(sides), {.Beyond = Sand});
+	}
+	for (uint32_t i = 0; i < 2; i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i, 4) * 16u, 16, TileSide::All);
+		for (uint32_t y = 0; y < 16; y++)
+			for (uint32_t x = 4; x < 12; x++)
+				std::ranges::copy(Sand, picture.At(i * 16 + x, 64 + y));
+	}
+	REQUIRE(SavePng(Folder / "Game/Paths.png", picture).IsOk());
+	Run("Asset.Refresh");
+	const std::string paths = Editor->Assets().FindFile("Paths.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {paths}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [16, 17]})", {paths}));
+	const Json sure = Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]})",
+			{paths}));
+	CHECK(sure.Find("IsSure")->AsBool());
+	CHECK_EQ(sure.Find("Frames")->AsArray()[1].AsArray()[1].AsString(), "... ### ###");
 }
 
 TEST_CASE_FIXTURE(
@@ -237,12 +284,16 @@ TEST_CASE_FIXTURE(
 {
 	constexpr std::array<uint8_t, 4> Sand = {200, 180, 120, 255};
 	std::vector<uint8_t> looks = Tests::BlockLooks();
-	Image picture(48, 96);
+	Image picture(48, 128);
 	for (uint32_t i = 0; i < 9; i++)
 	{
 		Tests::DrawAutoTile(picture, uvec2(i % 3, i / 3) * 16u, 16, looks[i], {.Beyond = Sand});
 		Tests::DrawAutoTile(picture, uvec2(i % 3, 3 + i / 3) * 16u, 16, looks[i], {.Fill = Sand, .Uneven = 6});
 	}
+	Tests::DrawAutoTile(picture, uvec2(0, 6) * 16u, 16, looks[1], {.Beyond = Sand});
+	Tests::DrawAutoTile(picture, uvec2(1, 6) * 16u, 16, looks[1]);
+	Tests::DrawAutoTile(picture, uvec2(2, 6) * 16u, 16, looks[0], {.Beyond = {120, 90, 40, 255}});
+	Tests::DrawAutoTile(picture, uvec2(0, 7) * 16u, 16, looks[0]);
 	REQUIRE(SavePng(Folder / "Game/Beach.png", picture).IsOk());
 	Run("Asset.Refresh");
 	const std::string id = Editor->Assets().FindFile("Beach.png")->Id.ToText();
@@ -269,6 +320,44 @@ TEST_CASE_FIXTURE(
 	CHECK_EQ(tiles.At({0, 4}), 9);
 	CHECK_EQ(tiles.At({0, 2}), 12); // The sand has edges where nothing is, and none to the grass that lies in it.
 	CHECK_EQ(tiles.At({1, 0}), 16);
+
+	// Another upper edge shows the sand as well, though a single edge does not tell: it is a variant of the first one.
+	const Json added = Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [18]})", {id}));
+	CHECK_EQ(WriteJson(*added.Find("Frames"), JsonStyle::Compact), R"([[18,"... ### ###",1,"Sand"]])");
+	// One with nothing there does not, and neither does such a corner. One with something that is like none of the
+	// others is taken for what its neighbors show.
+	const auto against = [&](const std::string& texture, const char* autoTile, int frame)
+	{
+		const auto loaded = *Editor->Assets().Load<Texture>(*AssetId::Parse(texture));
+		const std::vector<AutoTile>& all = loaded->Settings.Sheet.AutoTiles;
+		const AutoTile& tile = *std::ranges::find(all, autoTile, &AutoTile::Name);
+		return std::ranges::find(tile.Frames, frame, &AutoTileFrame::Frame)->Against;
+	};
+	for (const int frame : {19, 20, 21})
+		Run("Sheet.AddAutoTile",
+			With(std::format(R"({{"Texture": $1, "Name": "Grass", "Frames": [{}]}})", frame), {id}));
+	CHECK_EQ(against(id, "Grass", 19), "");
+	CHECK_EQ(against(id, "Grass", 20), "Sand");
+	CHECK_EQ(against(id, "Grass", 21), "");
+
+	// Both kinds at once, and a center that comes last.
+	std::filesystem::copy_file(Folder / "Game/Beach.png", Folder / "Game/Coast.png");
+	Run("Asset.Refresh");
+	const std::string coast = Editor->Assets().FindFile("Coast.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {coast}));
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Sand", "Frames": [9, 10, 11, 12, 13, 14, 15, 16, 17]})", {coast}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 5, 6, 7, 8]})", {coast}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [4]})", {coast}));
+	CHECK_EQ(against(coast, "Grass", 0), "Sand");
+	CHECK_EQ(against(coast, "Grass", 1), "Sand");
+	CHECK_EQ(against(coast, "Grass", 4), "");
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 19, 21]})", {coast}));
+	CHECK_EQ(against(coast, "Grass", 0), "Sand");
+	CHECK_EQ(against(coast, "Grass", 5), "Sand");
+	CHECK_EQ(against(coast, "Grass", 19), "");
+	CHECK_EQ(against(coast, "Grass", 21), "");
 }
 
 TEST_CASE_FIXTURE(SpriteFixture, "A map in which every tile is another one can be read and written")
@@ -442,6 +531,8 @@ TEST_CASE_FIXTURE(SpriteFixture, "A clip is put together from frames by its numb
 	CHECK_NE(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": []}})", {sheet}))
 				 .find("has no Frames"),
 		std::string::npos);
+	CHECK_EQ(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "", "Frames": [0]}})", {sheet})),
+		"a clip needs a Name, by which a SpriteAnimator plays it");
 	CHECK_EQ(clips(), two);
 }
 

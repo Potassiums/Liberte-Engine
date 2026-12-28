@@ -29,6 +29,7 @@ public:
 	bool IsEmpty() const { return m_Sets.empty(); }
 	int Find(std::string_view name) const; // Its place in the sheet, or None.
 	const std::string& NameOf(int autoTile) const { return m_Sets[static_cast<size_t>(autoTile)].Name; }
+	bool HasTiles(int autoTile) const { return !m_Sets[static_cast<size_t>(autoTile)].Rules.empty(); }
 	int Of(int tile) const; // The one that a tile of a map belongs to, or None.
 	// In place of a tile's number, for Choose: whichever tile of it fits there. No map ever holds one.
 	static constexpr int Choice(int autoTile) { return Tile::Nothing - 1 - autoTile; }
@@ -50,6 +51,7 @@ private:
 	{
 		std::string Name;
 		std::vector<Rule> Rules;
+		bool IsChosen = false;   // Any of them has a Weight. Without one there would be nothing to choose from.
 		std::vector<bool> Joins; // By the others' places, itself among them.
 	};
 	static constexpr int Unseen = -2;
@@ -60,7 +62,8 @@ private:
 	};
 
 	static int CostOf(const Rule& rule, const Place& place);
-	std::vector<int> Fitting(const Set& set, const Place& place) const; // Of its rules. More than one: variants.
+	// Of its rules. More than one: variants. None that are only put by hand, unless it has no others.
+	std::vector<int> Fitting(const Set& set, const Place& place) const;
 
 	std::vector<Set> m_Sets;
 	std::unordered_map<int, std::pair<int, int>> m_Owners; // By the frame: the set, and which of its rules.

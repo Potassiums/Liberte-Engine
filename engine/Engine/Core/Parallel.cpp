@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <exception>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -68,8 +69,15 @@ public:
 		// Not all there are: a game or the window goes on beside it.
 		const size_t cores = std::max(std::thread::hardware_concurrency(), 2u);
 		const size_t threads = std::clamp<size_t>(cores / 2, 1, MostThreads);
-		for (size_t i = 1; i < threads; i++)
-			m_Threads.emplace_back([this, i] { Help(i); });
+		try
+		{
+			for (size_t i = 1; i < threads; i++)
+				m_Threads.emplace_back([this, i] { Help(i); });
+		}
+		catch (const std::exception&)
+		{
+			// The system has no more of them. It works with any number, also with none.
+		}
 	}
 	~Helpers()
 	{

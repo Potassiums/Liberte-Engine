@@ -379,7 +379,7 @@ TEST_CASE("A game that digs changes the edges of auto tiles")
 	AnyValue settings = stage.Assets.ReadValues(ground).Take();
 	SpriteSheet& sheet = static_cast<TextureSettings*>(settings.Data())->Sheet;
 	sheet.CellSize = {8, 8};
-	sheet.AutoTiles = {{.Name = "Grass"}};
+	sheet.AutoTiles = {{.Name = "Grass"}, {.Name = "Stone"}};
 	for (const uint8_t sides : Tests::BlockLooks())
 		sheet.AutoTiles[0].Frames.push_back(
 			{.Frame = static_cast<int>(sheet.AutoTiles[0].Frames.size()), .Around = WriteSides(sides)});
@@ -399,6 +399,8 @@ TEST_CASE("A game that digs changes the edges of auto tiles")
 		return out;
 	};
 	CHECK_EQ(rows(), "011234456778");
+	CHECK_CONTAINS(stage.Deny("entity.TileMap:Put(1, 1, 'Stone')"), "the auto tile \"Stone\" has no Frames");
+	CHECK_EQ(rows(), "011234456778"); // Nor has it given those beside it an edge.
 	stage.Ask("entity.TileMap:Put(3, 0) entity.TileMap:Put(3, 1) entity.TileMap:Put(3, 2)");
 	CHECK_EQ(rows(), "012.345.678.");
 	CHECK_TRUE("entity.TileMap:GetAutoTile(1, 1) == 'Grass' and entity.TileMap:GetAutoTile(3, 1) == nil");

@@ -5,6 +5,7 @@
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Render/SpriteShape.h"
 #include "Engine/World/Transform.h"
 
 #include <imgui_internal.h>
@@ -53,16 +54,39 @@ void LayerList::Add(Workspace& workspace)
 		const TileMap& like = *world.TryGet<TileMap>(entity);
 		map.Set("CellSize", ToJson(like.CellSize));
 		map.Set("IsLit", like.IsLit);
-		map.Set("Layer", layers.front().Layer + 1);
-		const Entity parent = world.ParentOf(entity);
-		at.Parent = parent == Entity::None ? EntityId() : world.IdOf(parent);
-		at.At = world.TryGet<Transform>(entity) ? *world.TryGet<Transform>(entity) : Transform();
+		map.Set("Layer", std::min(layers.front().Layer + 1, s_HighestLayer));
+		if (at.Parent == now) // The top of a prefab, beside which there can be nothing.
+			at.At = Transform();
+		else
+		{
+			const Entity parent = world.ParentOf(entity);
+			at.Parent = parent == Entity::None ? EntityId() : world.IdOf(parent);
+			at.At = world.TryGet<Transform>(entity) ? *world.TryGet<Transform>(entity) : Transform();
+		}
 	}
 	arguments.Set("Parent", ToJson(at.Parent));
 	arguments.Set("Components", Json::MakeObject({{"Transform", ToJson(at.At)}, {"TileMap", std::move(map)}}));
-	if (const std::optional<Json> made = workspace.Run("Entity.Create", arguments, {.Label = "Add a layer"}))
-		if (const std::optional<EntityId> id = EntityId::Parse(made->Find("Entity")->AsString()))
-			tools.Use(*id);
+	const std::optional<Json> made =
+		workspace.Run("Entity.Create", arguments, {.MergeKey = workspace.DragKey(), .Label = "Add a layer"});
+	if (const std::optional<EntityId> id = made ? EntityId::Parse(made->Find("Entity")->AsString()) : std::nullopt)
+	{
+		// Above the highest Layer there is none, and in the same one an earlier place in the outliner is below.
+		const std::vector<TileLayer> all = LayersOf(workspace.Edited.Scene());
+		Move(workspace, all, static_cast<size_t>(std::ranges::find(all, *id, &TileLayer::Map) - all.begin()), 0);
+		tools.Use(*id);
+	}
+	workspace.EndDrag();
+}
+
+void LayerList::Move(Workspace& workspace, const std::vector<TileLayer>& layers, size_t from, size_t to)
+{
+	if (from == to)
+		return;
+	for (const TileLayer& layer : MoveLayer(layers, from, to))
+		workspace.Run("Component.Set",
+			Json::MakeObject({{"Entities", EntitiesOf(layer.Map)}, {"Component", "TileMap"},
+				{"Values", Json::MakeObject({{"Layer", layer.Layer}})}}),
+			{.MergeKey = workspace.DragKey(), .Label = "Order of the layers"});
 }
 
 void LayerList::DrawHead(Workspace& workspace)
@@ -137,10 +161,12 @@ void LayerList::DrawMenu(Workspace& workspace)
 	const EntityId map = workspace.TilePainter().Map();
 	if (MenuItem("Rename", Icon::Rename))
 		Rename(workspace, map);
-	if (MenuItem("Duplicate", Icon::Duplicate))
+	// Beside the top of a prefab there can be nothing, and without it nothing is left.
+	const bool isTop = workspace.PlaceOfNew({}).Parent == map;
+	if (MenuItem("Duplicate", Icon::Duplicate, nullptr, false, !isTop))
 		if (const auto made = workspace.Run("Entity.Duplicate", Json::MakeObject({{"Entities", EntitiesOf(map)}})))
 			workspace.Run("Selection.Set", Json::MakeObject({{"Entities", *made->Find("Entities")}}));
-	if (MenuItem("Remove", Icon::Trash))
+	if (MenuItem("Remove", Icon::Trash, nullptr, false, !isTop))
 		workspace.Run("Entity.Delete", Json::MakeObject({{"Entities", EntitiesOf(map)}}), {.Label = "Remove a layer"});
 	EndPopupMenu();
 }
@@ -168,13 +194,9 @@ void LayerList::Follow(Workspace& workspace, const std::vector<TileLayer>& layer
 	}
 	if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
 		return;
-	if (m_IsMoved && to != from)
+	if (m_IsMoved)
 	{
-		for (const TileLayer& layer : MoveLayer(layers, from, to))
-			workspace.Run("Component.Set",
-				Json::MakeObject({{"Entities", EntitiesOf(layer.Map)}, {"Component", "TileMap"},
-					{"Values", Json::MakeObject({{"Layer", layer.Layer}})}}),
-				{.MergeKey = workspace.DragKey(), .Label = "Order of the layers"});
+		Move(workspace, layers, from, to);
 		workspace.EndDrag();
 	}
 	m_Held = {};
