@@ -18,8 +18,9 @@ enum class ShaderStage : uint8_t
 	Surface,
 	Prepass, // The other ones are for materials that are cut out.
 	Shadow,
-	Mask, // Of what is outlined in the editor.
-	Look, // What it looks like on a square, for rays.
+	Mask,  // Of what is outlined in the editor.
+	Look,  // What it looks like on a square, for rays.
+	Decal, // Laid on what is there already.
 	Count
 };
 const char* EntryOf(ShaderStage stage);

@@ -355,6 +355,18 @@ TEST_CASE("One output alone can be written, to be looked at")
 	CHECK(Has(color, ", 3);"));
 }
 
+TEST_CASE("The code says whether the nodes make bumps, for decals")
+{
+	Drawing flat;
+	CHECK(Has(flat.Code(), "static const bool SetsNormal = false;"));
+	const uint32_t normal = flat.Add(ShaderNodeKind::NormalMap);
+	CHECK(Has(flat.Code(), "static const bool SetsNormal = false;")); // It leads nowhere.
+	const uint64_t before = flat.Key();
+	flat.Wire(normal, "Normal", 1, "Normal");
+	CHECK(Has(flat.Code(), "static const bool SetsNormal = true;"));
+	CHECK_NE(flat.Key(), before);
+}
+
 TEST_CASE("The nodes of a material say what it said")
 {
 	Material material;

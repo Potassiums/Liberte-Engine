@@ -126,6 +126,20 @@ TEST_CASE("A box of light goes along with the walls of the lift that it is in")
 	CHECK_EQ(scene.Bounces[0].WorldFromLocal, stage.PlaceOf(lift));
 }
 
+TEST_CASE("A decal goes along with what it is hung on, on its way too")
+{
+	Stage stage;
+	const Entity cart = stage.Add("Cart", Stage::At({0, 0, 0}));
+	stage.Content.Add<Decal>(cart, {.SortOrder = 3});
+	stage.See(1, 0.5);
+	stage.Put(cart, Stage::At({0.4f, 0, 0}));
+	const RenderScene& scene = stage.See(2, 0.25);
+	REQUIRE_EQ(scene.Decals.size(), 1);
+	CHECK_EQ(scene.Decals[0].WorldFromLocal, stage.PlaceOf(cart));
+	CHECK_EQ(scene.Decals[0].WorldFromLocal[3].x, doctest::Approx(0.1f));
+	CHECK_EQ(scene.Decals[0].Component->SortOrder, 3);
+}
+
 TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")
 {
 	Stage stage;

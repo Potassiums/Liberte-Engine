@@ -48,6 +48,13 @@ struct RenderTerrain
 	const Terrain* Component = nullptr; // In the world, as above.
 };
 
+struct RenderDecal
+{
+	Entity Source = Entity::None;
+	mat4 WorldFromLocal{1.0f};
+	const Decal* Component = nullptr; // In the world, as above.
+};
+
 struct RenderParticles
 {
 	Entity Source = Entity::None;
@@ -107,6 +114,7 @@ struct RenderScene
 	std::vector<RenderFlat> Flats;          // In their order in the outliner, as the things.
 	std::vector<RenderParticles> Particles; // The same.
 	std::vector<RenderTerrain> Terrains;
+	std::vector<RenderDecal> Decals; // In their order in the outliner.
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	std::vector<RenderBounces> Bounces;

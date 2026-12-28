@@ -7,7 +7,7 @@ StructuredBuffer<uint> g_Tiles : register(t23, space2);
 Wire MeshVertex([[vk::location(0)]] float3 position : POSITION, uint index : SV_InstanceID)
 {
 	const Instance instance = g_Instances[g_Drawn[index]];
-	return WireAt(ToWorld(instance, position), instance.Outline, asfloat(instance.Tint));
+	return WireAt(ToWorld(instance, position), instance.Flags & InstanceOutline, asfloat(instance.Tint));
 }
 
 // Eight corners go once around a square, two for each side. A square of a map has them for each of its cells.

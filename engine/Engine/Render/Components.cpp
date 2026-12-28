@@ -17,6 +17,32 @@ void Describe(StructBuilder<MeshRenderer>& type)
 		{.Note = "For the parts of the mesh in their order. Where one is null or missing, the mesh brings its own",
 			.AssetKind = "Material"});
 	type.Field("CastsShadows", &MeshRenderer::CastsShadows);
+	type.Field("ReceivesDecals", &MeshRenderer::ReceivesDecals,
+		{.Note = "Decals lie on it where it is in their box. Off for what moves through them, such as a character"});
+}
+
+void Describe(StructBuilder<Decal>& type)
+{
+	type.Name("Decal").Note(
+		"Lays a material onto the solid surfaces in a box around the entity, along its -Z: dirt, cracks, blood, signs. "
+		"Meshes and terrain take it, not what is transparent, sprites or particles");
+	type.Field("Material", &Decal::Material,
+		{.Note = "Its color texture's alpha says where it is, whatever its Mode. Only one with a normal texture covers "
+				 "the bumps of what is below",
+			.AssetKind = "Material"});
+	type.Field("Size", &Decal::Size,
+		{.Note = "Of the box: the picture's width and height, and how deep it reaches, half of it to each side",
+			.Unit = "m",
+			.Min = 0.001});
+	type.Field("Opacity", &Decal::Opacity, {.Min = 0, .Max = 1});
+	type.Field("MaxAngle", &Decal::MaxAngle,
+		{.Note = "It fades on surfaces that lean away from it by more than this. 180: it lies on all of them",
+			.Unit = "degrees",
+			.Min = 0,
+			.Max = 180});
+	type.Field("SortOrder", &Decal::SortOrder,
+		{.Note = "Where several lie on each other, those with a higher one cover the others; with the same, those "
+				 "farther down in the outliner do"});
 }
 
 void Describe(EnumBuilder<Projection>& type)
@@ -176,6 +202,7 @@ static void Add(ComponentRegistry& components)
 void AddRenderComponents(ComponentRegistry& components)
 {
 	Add<MeshRenderer>(components);
+	Add<Decal>(components);
 	Add<Camera>(components);
 	Add<DirectionalLight>(components);
 	Add<PointLight>(components);

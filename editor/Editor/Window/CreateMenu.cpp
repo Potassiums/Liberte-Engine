@@ -99,6 +99,8 @@ const Creation s_Creations[] = {
 		[] { return Json::MakeObject({{"SoundSource", MusicOf({})}}); }},
 	{"Listener", Icon::Sound, "Sounds", "The game is heard from here, and not from its camera", "audio ears", 1.6f,
 		true, [] { return Only("SoundListener"); }},
+	{"Decal", Icon::Decal, "Other", "Lays a material onto what is below it: dirt, cracks, blood, signs",
+		"sticker splat stain projector", 0, true, [] { return Only("Decal"); }, vec3(-90, 0, 0)},
 	{"Particles", Icon::Effect, "Other", "Fire, smoke, sparks: plays an effect made of particles",
 		"effect emitter vfx fire smoke sparks", 0.5f, true, [] { return Only("ParticleSource"); }},
 	{"Canvas", Icon::Screen, "Interface", "A menu, or what is seen while one plays: everything else lies on one",

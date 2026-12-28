@@ -28,6 +28,7 @@ float4 SurfacePixel(GraphDrawn input, bool isFront : SV_IsFrontFace) : SV_Target
 	const ShaderPoint at = SeenPoint(input, isFront);
 	Surface surface = PlainSurface(at);
 	FillSurface(at, surface);
+	LayDecals(surface, at.Material, g_Instances[input.Instance].Flags, input.Position.xy);
 	surface.Roughness = RoughnessAcrossPixel(surface);
 	return ShowSurface(surface, at.Material, input.World, input.Position.xy);
 }
@@ -51,5 +52,5 @@ float2 MaskPixel(GraphDrawn input, bool isFront : SV_IsFrontFace) : SV_Target //
 {
 	CutOutBy(SeenPoint(input, isFront));
 	const bool isSeen = input.Position.z >= g_SceneDepth.Load(int3(input.Position.xy, 0)) * 0.999;
-	return float2(g_Instances[input.Instance].Outline * 0.5, isSeen ? 1 : 0);
+	return float2(OutlineOf(g_Instances[input.Instance]), isSeen ? 1 : 0);
 }

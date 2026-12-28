@@ -27,7 +27,7 @@ public:
 
 	Result<void> Create(nvrhi::IDevice* device);
 
-	// `outlined` has what Shaders::Instance.Outline should be for some entities. `height`: of the picture, in pixels.
+	// `outlined` has what Shaders::InstanceOutline should be for some entities. `height`: of the picture, in pixels.
 	void Gather(const RenderScene& scene, const std::unordered_map<Entity, uint8_t>& outlined, RenderAssets& assets,
 		const RenderCamera& eye, float height);
 	float Farthest() const { return m_Farthest; } // How far away the farthest corner is, also of what is not seen.

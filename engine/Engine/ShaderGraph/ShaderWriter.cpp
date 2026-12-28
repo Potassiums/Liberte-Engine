@@ -72,6 +72,8 @@ public:
 		for (const auto& [node, text] : m_Body)
 			put(text, node);
 		put("}\n", 0);
+		const ShaderNode& output = m_Graph.Output(); // A decal without it leaves the bumps of what is below.
+		put(std::format("static const bool SetsNormal = {};\n", !only && HasWire(output, 4)), 0);
 		m_Out.Key = HashText(m_Out.Code);
 		return std::move(m_Out);
 	}

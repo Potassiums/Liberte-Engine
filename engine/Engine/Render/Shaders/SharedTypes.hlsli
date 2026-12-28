@@ -55,7 +55,10 @@ static const uint SpriteIsTiled = 2;
 static const uint SpriteIsSliced = 4;
 static const uint SpriteIsLit = 8;
 static const uint SpriteAddsLight = 16;
-static const uint SpriteOutlineShift = 8; // Above that: as in Instance.Outline.
+static const uint SpriteOutlineShift = 8; // Above that: as InstanceOutline.
+
+static const uint InstanceOutline = 3; // Of its flags. 0: none. 1: selected. 2: the main one of what is selected.
+static const uint InstanceTakesNoDecals = 4;
 
 static const uint ShowOcclusion = 1;
 static const uint ShowNormals = 2;
@@ -91,9 +94,9 @@ struct FrameConstants
 	float Clock;	   // Seconds of the game. Shaders made of nodes move by it.
 	uint ProbeVolumes; // Boxes in which light bounces.
 	uint TracesMirrors; // What smooth surfaces mirror is found by rays, so they leave it out and say how much it is.
+	uint HasDecals;		// Some lie on what is solid in this picture.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
 
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.
@@ -165,7 +168,7 @@ struct Instance
 	float4 WorldRow1;
 	float4 WorldRow2;
 	uint Material;
-	uint Outline;	 // 0: none. 1: selected. 2: the main one of what is selected.
+	uint Flags;
 	uint FirstValue; // Of its shader made of nodes, in the buffer of their values.
 	uint Tint;		 // Its colour is multiplied with it. 0: none. TintOf in Scene.hlsli reads it.
 					 // Lines have no colours: there it is how far apart they are, in metres, as the bits of a float.
@@ -188,6 +191,19 @@ struct MaterialData
 	uint NormalTexture;
 	uint OcclusionTexture;
 	uint EmissionTexture;
+};
+
+struct DecalData
+{
+	float4 BoxRow0; // From the world into its box, which reaches from -0.5 to 0.5.
+	float4 BoxRow1;
+	float4 BoxRow2;
+	float3 Size; // Of the box, in metres before its thing was placed.
+	float Opacity;
+	float FacingScale; // How much of it is seen where a surface leans away from it by an angle: its cosine times this,
+	float FacingOffset; // and this added.
+	uint Instance;		// Where it is, and its material.
+	uint Unused;
 };
 
 struct FrameData // A part of a picture. In pixels, two numbers of 16 bits in each: X or left, and above it Y or top.

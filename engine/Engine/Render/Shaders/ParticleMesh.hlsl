@@ -36,6 +36,7 @@ uint PackTint(uint2 packed)
 	Instance instance = (Instance)0; // Of one that is gone: all its corners are in the same place.
 	instance.Material = g_Push.Material;
 	instance.FirstValue = g_Push.FirstValue;
+	instance.Flags = InstanceTakesNoDecals; // It would slide along under them.
 	if (particle.Life > 0)
 	{
 		const float4 local = float4(particle.Position + particle.Velocity * emitter.Rest, 1);

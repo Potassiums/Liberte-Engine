@@ -20,8 +20,19 @@ struct MeshRenderer
 	AssetId Mesh;
 	std::vector<AssetId> Materials; // For each part of the mesh; one that is missing or null: the mesh's own.
 	bool CastsShadows = true;
+	bool ReceivesDecals = true;
 };
 void Describe(StructBuilder<MeshRenderer>& type);
+
+struct Decal // Lies on what is solid in its box, as if thrown there along -Z.
+{
+	AssetId Material;
+	vec3 Size{1.0f};
+	float Opacity = 1;
+	float MaxAngle = 80; // Degrees.
+	int SortOrder = 0;
+};
+void Describe(StructBuilder<Decal>& type);
 
 enum class Projection : uint8_t
 {

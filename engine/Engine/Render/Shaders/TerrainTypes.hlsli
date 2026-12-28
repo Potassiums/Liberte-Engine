@@ -44,7 +44,7 @@ struct TerrainData
 	float2 Stretch; // How long a cell is along x and z, as a share of the longer one.
 	int2 Cells;
 	uint LastLevel;   // There is none after it to go over to.
-	uint Outline;     // As in Instance.
+	uint Outline;     // As InstanceOutline.
 	float CellSize;   // In the world, along the longer side.
 	float HeightSize; // In the world, of a metre up.
 	int2 Origin;      // The corner at which the pictures of the layers begin.

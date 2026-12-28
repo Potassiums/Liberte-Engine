@@ -6,6 +6,7 @@
 #include "Engine/Render/AtmosphereMaps.h"
 #include "Engine/Render/BouncedLight.h"
 #include "Engine/Render/Cascades.h"
+#include "Engine/Render/DecalPainter.h"
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
 #include "Engine/Render/LightGrid.h"
@@ -112,6 +113,7 @@ public:
 	bool IsNew = true;  // Nothing was drawn yet, so there is nothing to adapt from.
 	double Seconds = 0; // Since the first picture.
 	AirVolume Haze;
+	DecalPainter::Pictures Decals;
 	std::unique_ptr<ViewRays> Rays; // Null: it sends none.
 	// With these settings the card had no room for them at this size.
 	std::optional<GraphicsSettings> TooMuchForRays;
@@ -151,6 +153,7 @@ public:
 		Size = size;
 		TooMuchForRays.reset();
 		Mask = nullptr;
+		Decals = {};
 		const auto make = [&](const char* name, Format format, bool isTarget, uvec2 extent, uint32_t mips = 1)
 		{
 			nvrhi::TextureDesc desc;
@@ -245,7 +248,7 @@ struct DrawItem // A part of a mesh somewhere in the scene.
 	bool CastsShadows = false;
 	uint32_t Rank = 0;   // In the outliner, as RenderThing.Order.
 	int Skin = -1;       // Its vertices are moved by joints: which of the skins.
-	uint8_t Outline = 0; // As in Shaders::Instance.
+	uint8_t Outline = 0; // As Shaders::InstanceOutline.
 	uint64_t Order = 0;  // The same for all that can be drawn at once.
 	Bounds Box;
 	uint32_t Particles = 0;  // It is drawn for so many. Their numbers are in the list of drawn instances already,
@@ -275,6 +278,7 @@ enum class DrawPass : uint8_t
 	SunShadow,
 	LampShadow,
 	Prepass,
+	Decal,
 	Surface,
 	TransparentBack, // The far sides of two-sided things, before their near ones.
 	Transparent,
@@ -327,6 +331,17 @@ nvrhi::GraphicsPipelineDesc DescribePipeline(const PipelineKey& key)
 	case DrawPass::Prepass:
 	case DrawPass::TerrainPrepass:
 		depth.setDepthWriteEnable(true);
+		break;
+	case DrawPass::Decal: // The far sides of its box, where something solid is before them.
+		raster.setCullMode(nvrhi::RasterCullMode::Front).setDepthClipEnable(false);
+		depth.setDepthFunc(nvrhi::ComparisonFunc::LessOrEqual);
+		// Of what was there, as much is left as it does not cover: that much stands in the last number.
+		for (uint32_t i = 0; i < 4; i++)
+			desc.renderState.blendState.targets[i]
+				.enableBlend()
+				.setDestBlend(nvrhi::BlendFactor::InvSrcAlpha)
+				.setSrcBlendAlpha(nvrhi::BlendFactor::Zero)
+				.setDestBlendAlpha(nvrhi::BlendFactor::InvSrcAlpha);
 		break;
 	case DrawPass::Surface:
 	case DrawPass::Terrain:
@@ -435,6 +450,7 @@ struct SceneRenderer::Parts
 	FlatPainter Flats;
 	TerrainPainter Terrains;
 	ParticlePainter Particles;
+	DecalPainter Decals;
 	NodePictures Nodes;
 	InterfacePainter Interface;
 	std::shared_ptr<RayShapes> Shapes;
@@ -489,7 +505,7 @@ struct SceneRenderer::Parts
 	nvrhi::IGraphicsPipeline* Pipeline(
 		const PipelineKey& key, nvrhi::IFramebuffer* target, const GraphOnCard* shader = nullptr);
 	void UseGraph(nvrhi::GraphicsPipelineDesc& desc, DrawPass pass, const GraphOnCard& shader) const;
-	// Fills Items, Places and Skins.
+	// Fills Items, Places and Skins, and what the painters draw.
 	void Gather(const RenderScene& scene, const RenderOverlay& overlay, const RenderCamera& eye, vec2 size,
 		bool haveChanged, bool isWireframe);
 	// Which joints of the skeleton those of the mesh are; -1: it has none of that name.
@@ -556,6 +572,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Flats.Create(Device),
 			 Terrains.Create(Device),
 			 Particles.Create(Device),
+			 Decals.Create(Device),
 			 Nodes.Create(Device),
 			 Interface.Create(Device),
 			 Pictures.Create(Device),
@@ -627,7 +644,8 @@ Result<void> SceneRenderer::Parts::Create()
 			Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12), Item::StructuredBuffer_SRV(13),
 			Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16), Item::StructuredBuffer_SRV(17),
 			Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34), Item::Texture_SRV(35),
-			Item::Texture_SRV(36), Item::Texture_UAV(0), Item::Texture_UAV(1), Item::Sampler(18), Item::Sampler(19)});
+			Item::Texture_SRV(36), Item::Texture_SRV(37), Item::Texture_SRV(38), Item::Texture_SRV(39),
+			Item::Texture_SRV(40), Item::Texture_UAV(0), Item::Texture_UAV(1), Item::Sampler(18), Item::Sampler(19)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)
 		return Error{"the renderer's resources could not be laid out"};
@@ -678,6 +696,11 @@ nvrhi::BindingSetDesc SceneRenderer::Parts::SceneResources(bool isShadow) const
 // In place of the engine's own shaders. What they are given stays the same.
 void SceneRenderer::Parts::UseGraph(nvrhi::GraphicsPipelineDesc& desc, DrawPass pass, const GraphOnCard& shader) const
 {
+	if (pass == DrawPass::Decal)
+	{
+		desc.setPixelShader(shader.Stages[static_cast<size_t>(ShaderStage::Decal)]);
+		return;
+	}
 	const bool isShadow = pass == DrawPass::SunShadow || pass == DrawPass::LampShadow;
 	const ShaderStage stage = isShadow                    ? ShaderStage::Shadow
 							  : pass == DrawPass::Prepass ? ShaderStage::Prepass
@@ -708,6 +731,10 @@ nvrhi::IGraphicsPipeline* SceneRenderer::Parts::Pipeline(
 		desc.setVertexShader(PrepassVertex).setInputLayout(DepthInput);
 		desc.setPixelShader(key.IsCutout ? PrepassCutoutPixel : PrepassPixel);
 		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout());
+		break;
+	case DrawPass::Decal:
+		desc.setVertexShader(Decals.VertexShader()).setPixelShader(Decals.PixelShader());
+		desc.addBindingLayout(SceneLayout).addBindingLayout(Assets.TextureLayout()).addBindingLayout(Decals.Layout());
 		break;
 	case DrawPass::Mask:
 		desc.setVertexShader(MaskVertex).setPixelShader(MaskPixel).setInputLayout(CutoutInput);
@@ -843,9 +870,10 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 			item.Box = isSkin ? moved : Transformed(mesh.Parts[part].Box, world);
 			Order.push_back({item.Order, item.Instance});
 			Unsorted.push_back(item);
-			Places.push_back(
-				{rows[0], rows[1], rows[2], material.Index, item.Outline, item.Shader ? item.Shader->FirstValue : 0,
-					isWireframe ? std::bit_cast<uint32_t>(mesh.EdgeGaps[part] * scale) : 0});
+			Places.push_back({rows[0], rows[1], rows[2], material.Index,
+				item.Outline | (thing.Renderer->ReceivesDecals ? 0 : Shaders::InstanceTakesNoDecals),
+				item.Shader ? item.Shader->FirstValue : 0,
+				isWireframe ? std::bit_cast<uint32_t>(mesh.EdgeGaps[part] * scale) : 0});
 		}
 	}
 	// Those that are left out catch up when they are shown again, as any do that were not seen for a while.
@@ -873,6 +901,7 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		Items.push_back(Unsorted[index]);
 	Flats.Gather(scene, outlined, Assets, eye, aspect);
 	Terrains.Gather(scene, outlined, Assets, eye, size.y);
+	Decals.Gather(scene, Assets, Places);
 }
 
 const std::vector<int>& SceneRenderer::Parts::JointsOf(
@@ -1317,6 +1346,15 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	}
 	const std::vector<Batch> solid = collect(solidItems, seen);
 	const std::vector<TerrainPainter::Run> ground = parts.Terrains.Choose(seen);
+	parts.Decals.Choose(seen);
+	bool hasDecals = parts.Decals.Count() > 0 && (isPicture || view.Show == RenderShow::Normals);
+	if (scene.Decals.empty())
+		buffers.Decals = {};
+	else if (hasDecals && !buffers.Decals.Make(device, buffers.Depth))
+	{
+		Log::Error("Render", "The graphics card has no memory left for decals in a picture of {} x {}", size.x, size.y);
+		hasDecals = false;
+	}
 	std::vector<const DrawItem*> outlinedItems;
 	for (const DrawItem& item : items)
 		if (item.Outline > 0)
@@ -1355,6 +1393,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	m_Statistics.ParticleEmitters = parts.Particles.Emitters();
 	for (const Batch& batch : solid)
 		m_Statistics.Parts += batch.Count;
+	m_Statistics.Decals = hasDecals ? parts.Decals.Count() : 0;
 	m_Statistics.Sprites = parts.Flats.Sprites();
 	m_Statistics.TileSquares = parts.Flats.TileSquares();
 	for (const TerrainPainter::Run& run : ground)
@@ -1388,6 +1427,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	m_Statistics.LampShadowMaps = static_cast<uint32_t>(maps.size() - s_CascadeCount);
 	m_Statistics.HasMotion = !isWireframe && std::ranges::any_of(items, [](const DrawItem& item)
 												 { return item.Shader && item.Shader->HasMotion; });
+	m_Statistics.HasMotion |= hasDecals && std::ranges::any_of(parts.Decals.Runs(), [](const DecalPainter::Run& run)
+											   { return run.Shader && run.Shader->HasMotion; });
 
 	// --- to the card ---
 
@@ -1421,6 +1462,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.Show = static_cast<uint32_t>(view.Show);
 	const bool hasMirrors = rays && view.Graphics.RayTracedReflections;
 	frame.TracesMirrors = hasMirrors ? 1 : 0;
+	frame.HasDecals = hasDecals ? 1 : 0;
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
@@ -1459,6 +1501,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	writeForLight(parts.ClusterLights, clusterLights);
 	writeForLight(parts.ShadowViews, shadowViews);
 	parts.Flats.Write(device, commands);
+	parts.Decals.Write(device, commands);
 	buffers.Timer.Begin(commands, "TerrainBlocks");
 	parts.Terrains.Write(device, commands, parts.Assets.IsQuiet);
 	m_Statistics.TerrainBlocks = parts.Terrains.BlocksWritten();
@@ -1713,7 +1756,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			groupsX, groupsY);
 		buffers.Timer.End(commands);
 	}
-	else if (parts.Particles.IsSoft() || rays)
+	else if (parts.Particles.IsSoft() || rays || hasDecals)
 		makeDistances();
 
 	// --- rays ---
@@ -1789,6 +1832,29 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		parts.Air.FillVolume(commands, parts.Frame, buffers.Haze);
 		buffers.Timer.End(commands);
 	}
+	if (hasDecals)
+	{
+		buffers.Timer.Begin(commands, "Decals");
+		buffers.Decals.Clear(commands);
+		for (const DecalPainter::Run& run : parts.Decals.Runs())
+		{
+			nvrhi::GraphicsState state;
+			const PipelineKey key{DrawPass::Decal, false, false, false, run.Shader ? run.Shader->Number : 0};
+			state.setPipeline(parts.Pipeline(key, buffers.Decals.Target, run.Shader));
+			state.setFramebuffer(buffers.Decals.Target).addBindingSet(sceneSet).addBindingSet(parts.Assets.Textures());
+			state.addBindingSet(
+				parts.Decals.Resources(device, buffers.Decals, buffers.Normals, buffers.Distances, buffers.Exposure));
+			state.viewport.addViewportAndScissorRect(buffers.Decals.Target->getFramebufferInfo().getViewport());
+			commands->setGraphicsState(state);
+			commands->draw(nvrhi::DrawArguments()
+					.setVertexCount(DecalPainter::CornerCount)
+					.setInstanceCount(run.Count)
+					.setStartInstanceLocation(run.First));
+			m_Statistics.DrawCalls++;
+			m_Statistics.Triangles += uint64_t(DecalPainter::CornerCount) / 3 * run.Count;
+		}
+		buffers.Timer.End(commands);
+	}
 	const AirVolume& haze = day && buffers.Haze.Left ? buffers.Haze : parts.Air.NoHaze(commands);
 	nvrhi::BindingSetDesc lighting;
 	lighting.addItem(BindingSetItem::StructuredBuffer_SRV(3, parts.Lights.Get()))
@@ -1810,6 +1876,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		.addItem(BindingSetItem::Sampler(19, parts.Smooth));
 	parts.Bounces.AddResources(lighting);
 	parts.Rays.AddResources(commands, lighting, rays);
+	parts.Decals.AddResources(lighting, hasDecals ? &buffers.Decals : nullptr);
 	lightingSet = buffers.Lighting.Get(device, parts.LightingLayout, lighting);
 	if (hasMirrors)
 		parts.Rays.BeginMirrors(commands, *rays);

@@ -29,7 +29,7 @@ public:
 
 	Result<void> Create(nvrhi::IDevice* device);
 
-	// Finds what is seen of it. `outlined` has what Shaders::Instance.Outline should be for some entities.
+	// Finds what is seen of it. `outlined` has what Shaders::InstanceOutline should be for some entities.
 	void Gather(const RenderScene& scene, const std::unordered_map<Entity, uint8_t>& outlined, RenderAssets& assets,
 		const RenderCamera& eye, float aspect);
 	float Farthest() const { return m_Farthest; } // How far away the farthest corner is, also of what is not seen.

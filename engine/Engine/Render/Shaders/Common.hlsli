@@ -30,6 +30,12 @@ float3 ToSrgb(float3 color)
 	return select(color <= 0.0031308, color * 12.92, 1.055 * pow(max(color, 0), 1 / 2.4) - 0.055);
 }
 
+float3 NormalOr(float3 direction, float3 otherwise)
+{
+	const float squared = dot(direction, direction);
+	return squared > 1e-12 ? direction / sqrt(squared) : otherwise;
+}
+
 // A direction as two numbers: the sphere folded open into a square.
 float2 PackNormal(float3 normal)
 {

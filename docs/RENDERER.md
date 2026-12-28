@@ -20,6 +20,7 @@ one for each viewport.
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
 | 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that traces rays: what stands where this time, with characters and bodies among the particles as they are now (`RAYTRACING.md`) |
 | 6b | Shadows by rays | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights that have their shadows from there get no map in step 4, unless something is drawn that needs one |
+| 6c | Decals | `DecalPainter`, `Decal.hlsl` | Only with a `Decal` in the picture: what they do to the color, bumps, roughness and glow of what is solid, into four pictures that step 7 mixes in (see below) |
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel asks only the lamps of its own. Then the haze of an atmosphere before it, which `AtmosphereMaps` has worked out for the camera just before |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Mirror images by rays | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: what step 7 left out of the light of smooth surfaces |
@@ -82,6 +83,26 @@ cell, with mips). One square of 32 x 32 cells is all the geometry there is, a li
   card had no room. What no terrain of the scene has any more is let go of then; one that is only out of sight keeps its room.
 - **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
+## Decals
+
+A `Decal` lays a material onto whatever is solid in its box: posters, dirt, blood, puddles, road markings. It throws along its
+own -Z, so one that was just made with Create points down, and one that is dragged onto a wall has to be turned to it.
+
+- **Before the light.** Step 6c draws the boxes from the inside, once the depth is known. Every pixel finds the place in the box
+  where its surface is and reads the material there. What comes out are color, normal, metalness with roughness and occlusion,
+  and light of its own, 20 bytes for each pixel, 41 MB at 1920 x 1080 and only while a scene has decals. Step 7 mixes them into the
+  surface and then lights it as always. So a decal has shadows, bounced light, lamps and mirror images by rays as what it lies on.
+- **The material.** All of it counts, a shader made of nodes too. The color's alpha says where the decal is, whatever the `Mode`;
+  Cutout cuts at its level, `Opacity` weakens everything. Bumps replace those below only if the material has some, so paint keeps the
+  bumps of the wall. Without a material it is a grey square, to be seen while one is chosen.
+- **Which one is on top**: the higher `SortOrder`, then the one further down in the outliner.
+- **Corners.** What turns away from the decal by more than `MaxAngle` stays free, with a soft edge over the last 15 degrees. At 180
+  it goes all around.
+- **Who has some.** Meshes, characters, bodies and terrain. `ReceivesDecals` of a `MeshRenderer` keeps one free: a character that
+  walks through a puddle of paint would otherwise wear it. A decal below a moving thing in the outliner moves along with it.
+- **Who has none.** Glass and all that is transparent, sprites, tile maps, and particles. Rays do not see decals: they are missing in what is
+  seen in a mirror, and no light bounces off their color.
+
 ## Light
 
 As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
@@ -111,7 +132,7 @@ these by hand and compares.
 | Shadows | are drawn anew for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: decals, depth of field, motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
+Not there: depth of field, motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
 rays are traced, and there these limits of shadow maps do not count (`RAYTRACING.md`).
 
 ## Tests
@@ -123,6 +144,9 @@ rays are traced, and there these limits of shadow maps do not count (`RAYTRACING
   numbers that are none do no harm.
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
+
+Suite `Decals` compares a decal on a wall with a wall that has the decal's material itself, for each kind of texture and
+for nodes; then where its edges are, what covers what, and who stays free of it.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
@@ -157,6 +181,19 @@ Terrain with a sun, its shadows and four layers with textures and bumps, on 26 D
 | 4096 x 4096 | 141, 0.8 million | 2.0 ms | 3.2 ms | 0.3 ms | 1.9 ms | 281 ms |
 
 The first picture takes the whole ground to the card. A stroke of 200 m makes one picture 1 to 4 ms longer.
+
+Decals of 0.6 m with a texture and bumps, in a circle around the showcase, on 27 December 2026 (`--test-case="How long decals take*"`; the processor was busy with other
+work, so only what the card took is given):
+
+| Decals | Step 6c | Step 7 longer by | Together |
+|---|---|---|---|
+| none | | | 1.25 ms |
+| 1 | 0.01 ms | 0.01 ms | 1.27 ms |
+| 100 | 0.07 ms | 0.02 ms | 1.33 ms |
+| 1,000 | 0.28 ms | 0.03 ms | 1.57 ms |
+| 1,000, and one over the whole picture | 0.33 ms | 0.04 ms | 1.62 ms |
+
+A scene without decals takes as long as before there were any.
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 

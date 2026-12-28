@@ -1,4 +1,5 @@
 // Draws things with their materials and all light.
+#include "MaterialSurface.hlsli"
 #include "ShownSurface.hlsli"
 #include "UvTurn.hlsli"
 
@@ -12,6 +13,7 @@ struct Drawn
 	float2 SecondUv : TEXCOORD1;
 	float4 Color : COLOR;
 	nointerpolation uint Material : MATERIAL;
+	nointerpolation uint Flags : FLAGS;
 };
 
 Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
@@ -31,58 +33,19 @@ Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
 	output.SecondUv = PlaceUv(material, input.SecondUv);
 	output.Color = input.Color * material.Color * TintOf(instance);
 	output.Material = instance.Material;
+	output.Flags = instance.Flags;
 	return output;
-}
-
-Surface GetSurface(MaterialData material, Drawn input, bool isFront)
-{
-	Surface surface;
-	float4 color = input.Color;
-	if (material.ColorTexture != NoTexture)
-		color *= SampleTexture(material.ColorTexture, input.Uv);
-	surface.Color = color.rgb;
-	surface.Opacity = color.a;
-
-	surface.FlatNormal = normalize(isFront ? input.Normal : -input.Normal);
-	surface.Normal = surface.FlatNormal;
-	if (material.NormalTexture != NoTexture)
-	{
-		float3 bent;
-		bent.xy = (SampleTexture(material.NormalTexture, input.Uv).xy * 2 - 1) * material.NormalStrength;
-		bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));
-		const float side = isFront ? 1 : -1;
-		const float3 tangent = input.Tangent.xyz * side, normal = surface.FlatNormal;
-		const float3 bitangent = cross(input.Normal, input.Tangent.xyz) * input.Tangent.w * side;
-		surface.Normal = normalize(tangent * bent.x + bitangent * bent.y + normal * max(bent.z, 0.05));
-	}
-
-	surface.Metalness = material.Metalness;
-	surface.Roughness = material.Roughness;
-	if (material.MetalRoughTexture != NoTexture)
-	{
-		const float2 values = SampleTexture(material.MetalRoughTexture, input.Uv).bg;
-		surface.Metalness *= values.x;
-		surface.Roughness *= values.y;
-	}
-	surface.Roughness = RoughnessAcrossPixel(surface);
-
-	surface.Occlusion = 1;
-	if (material.OcclusionTexture != NoTexture)
-	{
-		const float2 uv = material.Flags & MaterialUsesSecondUv ? input.SecondUv : input.Uv;
-		surface.Occlusion = 1 + material.OcclusionStrength * (SampleTexture(material.OcclusionTexture, uv).r - 1);
-	}
-	surface.Emission = material.Emission;
-	if (material.EmissionTexture != NoTexture)
-		surface.Emission *= SampleTexture(material.EmissionTexture, input.Uv).rgb;
-	return surface;
 }
 
 [earlydepthstencil] // What is hidden writes nothing, also not beside the picture (Lighting.hlsli).
 float4 SurfacePixel(Drawn input, bool isFront : SV_IsFrontFace) : SV_Target
 {
 	const MaterialData material = g_Materials[input.Material];
-	return ShowSurface(GetSurface(material, input, isFront), material, input.World, input.Position.xy);
+	Surface surface =
+		SurfaceOf(material, input.Color, input.Normal, input.Tangent, input.Uv, input.SecondUv, isFront);
+	LayDecals(surface, material, input.Flags, input.Position.xy);
+	surface.Roughness = RoughnessAcrossPixel(surface);
+	return ShowSurface(surface, material, input.World, input.Position.xy);
 }
 
 // --- the sky behind everything ---

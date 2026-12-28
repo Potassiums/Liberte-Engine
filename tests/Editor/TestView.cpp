@@ -260,6 +260,21 @@ TEST_CASE_FIXTURE(ViewFixture, "Lines show how much a camera sees and how far a 
 		CheckNear({glm::distance(line.From, vec3(5, 0, 0)), 0, 0}, {3, 0, 0}, 1e-3f);
 	for (const RenderLine& line : linesOf(R"({"Transform": {"Rotation": [-90, 0, 0]}, "SpotLight": {"Range": 4}})"))
 		CHECK_LT(line.To.y, 1e-3f); // Downwards.
+
+	// The box of a decal, stretched as its thing is, and an arrow along which it is thrown.
+	const std::vector<RenderLine> decal = linesOf(
+		R"({"Transform": {"Position": [1, 2, 3], "Rotation": [-90, 0, 0], "Scale": [2, 1, 1]}, "Decal": {"Size": [1, 3, 4]}})");
+	REQUIRE_FALSE(decal.empty());
+	Bounds box;
+	for (const RenderLine& line : decal)
+	{
+		box.Add(line.From);
+		box.Add(line.To);
+	}
+	CheckNear(box.Min, {0, 0, 1.5f});
+	CheckNear(box.Max, {2, 4, 4.5f});
+	CHECK(std::ranges::any_of(decal, [](const RenderLine& line)
+		{ return glm::distance(line.From, vec3(1, 4, 3)) < 1e-4f && glm::distance(line.To, vec3(1, 0, 3)) < 1e-4f; }));
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "The view is set, read and brought before entities")
@@ -390,6 +405,31 @@ TEST_CASE_FIXTURE(ViewFixture, "Light that bounces is left out of the view where
 	Run("View.Hide", With(R"({"Entities": [$1]})", {box}));
 	Editor->GatherShown(scene);
 	CHECK(scene.Bounces.empty());
+}
+
+TEST_CASE_FIXTURE(ViewFixture, "A decal is framed by its box, picked through, and can be hidden")
+{
+	const std::string cube = Place("Cube", R"({"Position": [0, 0, 0]})");
+	const std::string decal = Run("Entity.Create",
+		R"({"Name": "Dirt", "Components": {"Transform": {"Position": [9, 0, 0]}, "Decal": {"Size": [2, 2, 2]}}})")
+								  .Find("Entity")
+								  ->AsString();
+	const Json framed = Run("View.Frame", With(R"({"Entities": [$1]})", {decal}));
+	CheckNear(*FromJson<vec3>(*framed.Find("At"), "At"), {9, 0, 0});
+	const float near = Editor->View().Distance;
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "Decal", "Values": {"Size": [8, 8, 8]}})", {decal}));
+	Run("View.Frame", With(R"({"Entities": [$1]})", {decal}));
+	CHECK_GT(Editor->View().Distance, near * 2);
+	Run("Entity.Place", With(R"({"Entities": [{"Entity": $1, "Position": [0, 0, 0]}]})", {decal}));
+	Run("View.Set", R"({"From": [0, 0, 10], "At": [0, 0, 0]})");
+	CHECK_EQ(Run("View.Pick", R"({"At": [640, 360]})").Find("Entity")->AsString(), cube);
+
+	RenderScene scene;
+	Editor->GatherShown(scene);
+	CHECK_EQ(scene.Decals.size(), 1);
+	Run("View.Hide", With(R"({"Entities": [$1]})", {decal}));
+	Editor->GatherShown(scene);
+	CHECK(scene.Decals.empty());
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is turned, stretched and mirrored")

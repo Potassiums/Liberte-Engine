@@ -92,6 +92,7 @@ struct RenderStatistics
 	uint32_t TileSquares = 0; // Of 16 x 16 tiles.
 	uint32_t Particles = 0;
 	uint32_t ParticleEmitters = 0;
+	uint32_t Decals = 0;
 	uint32_t TerrainPatches = 0;  // Squares of 32 x 32 cells, whatever their size.
 	uint32_t TerrainBlocks = 0;   // Of 128 x 128 cells, that were taken to the card for this picture.
 	uint32_t TerrainsLeftOut = 0; // The card had no room for them.

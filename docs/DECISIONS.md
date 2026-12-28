@@ -1458,3 +1458,16 @@ rays far away from the surface, which lets light creep under everything that sta
 
 **336. Surfaces up to a roughness of 0.4 mirror by rays, from 0.6 on none do.** What is rougher blurs its surroundings so much that the sky and the probes
 say as much, and rays would only bring unrest. In a mirror image a mirror shows the sky and the probes and no further image.
+
+**340. Decals are mixed into the surface before light falls on it.** They could be drawn over the finished picture as if they were
+transparent, which costs less memory; then each would need all lights once more, and shadows by rays, bounced light and
+mirror images would not know of them. Mixed in before, a poster is lit exactly as the wall is, and only the pixels under decals cost
+anything. The four pictures are there only while a scene has a decal in it.
+
+**341. A decal is a box that throws along its own -Z, and uses a material like any other.** So there is no second kind of material to
+learn, and one made of nodes works as well. The alpha of the color counts even if the material is opaque, because a decal without a
+shape is hardly ever wanted. Bumps are replaced only by a material that has some.
+
+**342. Meshes say whether they take decals, not decals whose they are.** One switch on a character is enough for all decals there will ever
+be. Lists of layers are what other engines have for it; nobody asked for them yet, and a switch can become one later. Particles take none:
+they would flicker through what lies on the ground.

@@ -61,6 +61,18 @@ float4 SampleTexture(uint texture, float2 uv)
 	return g_Textures[place].Sample(g_Samplers[sampler], uv);
 }
 
+// The same where the pixels beside this one may show something else: how far it is to them in the texture is known.
+float4 SampleTextureAcross(uint texture, float2 uv, float2 acrossX, float2 acrossY)
+{
+	const uint place = NonUniformResourceIndex(texture & 0xffffff), sampler = NonUniformResourceIndex(texture >> 24);
+	return g_Textures[place].SampleGrad(g_Samplers[sampler], uv, acrossX, acrossY);
+}
+
+float OutlineOf(Instance instance) // As the masks of what is outlined take it.
+{
+	return (instance.Flags & InstanceOutline) * 0.5;
+}
+
 // Leaves would get thinner with distance, since the smaller pictures of a texture are averages: the edge is moved to make up
 // for it.
 void CutOut(MaterialData material, float2 uv, float opacity)

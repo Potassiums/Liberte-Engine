@@ -767,6 +767,18 @@ Makes the entity solid. It is a part of the Body on it or above it; without one 
 | `IsOneWay` | boolean | It carries what comes from above, the way of its Y, and lets everything else through: for platforms that one can jump up to from below |
 | `Layer` | string | One of the project's CollisionLayers, which say what passes through what. Empty: it meets everything |
 
+### Decal
+
+Lays a material onto the solid surfaces in a box around the entity, along its -Z: dirt, cracks, blood, signs. Meshes and terrain take it, not what is transparent, sprites or particles.
+
+| Field | Type | |
+|---|---|---|
+| `Material` | Material | Its color texture's alpha says where it is, whatever its Mode. Only one with a normal texture covers the bumps of what is below |
+| `Size` | Vec3, at least 0.001 m | Of the box: the picture's width and height, and how deep it reaches, half of it to each side |
+| `Opacity` | number, 0 to 1 |  |
+| `MaxAngle` | number, 0 to 180 degrees | It fades on surfaces that lean away from it by more than this. 180: it lies on all of them |
+| `SortOrder` | integer | Where several lie on each other, those with a higher one cover the others; with the same, those farther down in the outliner do |
+
 ### DirectionalLight
 
 A sun: shines along -Z, everywhere alike.
@@ -874,6 +886,7 @@ Draws a mesh where the entity is.
 | `Mesh` | Mesh | Without one it draws the EditableMesh on the same entity, if there is one |
 | `Materials` | list of Material | For the parts of the mesh in their order. Where one is null or missing, the mesh brings its own |
 | `CastsShadows` | boolean |  |
+| `ReceivesDecals` | boolean | Decals lie on it where it is in their box. Off for what moves through them, such as a character |
 
 ### ParticleSource
 

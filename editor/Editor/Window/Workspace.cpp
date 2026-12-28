@@ -345,6 +345,7 @@ constexpr Telling s_Tellings[] = {
 	{"SpriteAnimator", Icon::Film, "Animated Sprite"},
 	{"SpriteRenderer", Icon::Picture, "Sprite"},
 	{"MeshRenderer", Icon::Mesh, "Mesh"},
+	{"Decal", Icon::Decal, "Decal"},
 	{"Canvas", Icon::Screen, "Canvas"},
 	{"CanvasFolder", Icon::Folder, "Folder"},
 	{"Button", Icon::PushButton, "Button"},

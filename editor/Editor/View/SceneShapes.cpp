@@ -150,6 +150,12 @@ Bounds SceneShapes::BoundsOf(const RenderTerrain& terrain, const mat4& toSpace)
 	return placed ? placed->Box() : Bounds();
 }
 
+Bounds SceneShapes::BoundsOf(const RenderDecal& decal)
+{
+	const vec3 half = decal.Component->Size * 0.5f;
+	return Transformed(Bounds{-half, half}, decal.WorldFromLocal);
+}
+
 Bounds SceneShapes::BoundsOf(const RenderScene& scene)
 {
 	Bounds all;

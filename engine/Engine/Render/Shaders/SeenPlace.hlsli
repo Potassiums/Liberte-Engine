@@ -28,8 +28,12 @@ float PixelsPerMetre(float distance)
 	return g_Frame.ScreenSize.y / HeightOfView(distance);
 }
 
-float3 FromView(float3 place) // To the world.
+float3 TurnFromView(float3 way) // To the world.
 {
-	const float3 view = float3(place.x, -place.y, -place.z);
-	return g_Frame.CameraPosition + mul(view, (float3x3)g_Frame.ViewFromWorld); // Its rows stand upright on each other.
+	return mul(float3(way.x, -way.y, -way.z), (float3x3)g_Frame.ViewFromWorld); // Its rows stand upright on each other.
+}
+
+float3 FromView(float3 place)
+{
+	return g_Frame.CameraPosition + TurnFromView(place);
 }

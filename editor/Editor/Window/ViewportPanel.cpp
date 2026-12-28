@@ -230,6 +230,9 @@ Bounds ViewportPanel::BoundsOfAll(Workspace& workspace, std::span<const Entity> 
 	for (const RenderTerrain& terrain : scene.Terrains)
 		if (wanted.contains(terrain.Source))
 			bounds.Add(workspace.Edited.Shapes().BoundsOf(terrain));
+	for (const RenderDecal& decal : scene.Decals)
+		if (wanted.contains(decal.Source))
+			bounds.Add(SceneShapes::BoundsOf(decal));
 	return bounds;
 }
 
@@ -252,7 +255,8 @@ void ViewportPanel::FindMarkers(Workspace& workspace)
 		const bool isSky = world.Has<Atmosphere>(entity), isLamp = isSky || sun || point || spot,
 				   isCamera = world.Has<Camera>(entity);
 		const bool isSound = world.Has<SoundSource>(entity) || world.Has<SoundListener>(entity);
-		const bool isEffect = world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity);
+		const bool isEffect =
+			world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity) || world.Has<Decal>(entity);
 		// Also what is nothing but a place: there is no other way to see it.
 		const bool isPlace = !isLamp && !isCamera && !isSound && !isEffect && world.ComponentsOf(entity).size() == 1 &&
 							 world.ChildrenOf(entity).empty();

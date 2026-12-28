@@ -321,6 +321,33 @@ TEST_CASE("How long pictures of 1920 x 1080 take" * doctest::skip())
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("How long decals take at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	const uvec2 size(1920, 1080);
+	Measure(stage, "Showcase without", size);
+	const AssetId sign = stage.Add("Sign",
+		{.ColorTexture = stage.Id("Showcase/TileColor.png"), .NormalTexture = stage.Id("Showcase/TileNormal.png")});
+	int there = 0;
+	for (const int count : {1, 100, 1000})
+	{
+		for (; there < count; there++)
+		{
+			const auto turn = static_cast<float>(there);
+			const Entity decal =
+				stage.Put("Decal", vec3(std::sin(turn * 2.4f), 0, std::cos(turn * 2.4f)) * std::sqrt(turn) * 0.2f,
+					vec3(-90, turn * 40, 0));
+			stage.Scene->Add<Decal>(decal, {.Material = sign, .Size = vec3(0.6f, 0.6f, 1), .Opacity = 0.7f});
+		}
+		Measure(stage, count == 1 ? "One decal" : std::format("{} decals", count).c_str(), size);
+	}
+	const Entity wide = stage.Put("Wide", vec3(0), vec3(-90, 0, 0));
+	stage.Scene->Add<Decal>(wide, {.Material = sign, .Size = vec3(40, 40, 4), .MaxAngle = 180});
+	Measure(stage, "And one over everything", size);
+}
+
 TEST_CASE("How long nodes take" * doctest::skip())
 {
 	Stage stage({}, false);

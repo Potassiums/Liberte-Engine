@@ -55,7 +55,7 @@ private:
 		uint64_t World = 0;
 		uint64_t Step = 0;
 		bool IsValid = false;
-		Places Things, Flats, Terrains, Bounces, Particles, Lights, Characters;
+		Places Things, Flats, Terrains, Decals, Bounces, Particles, Lights, Characters;
 		std::vector<Pose> Poses; // Of the Characters.
 		std::vector<Time> Times; // Of the Particles.
 		Entity Eye = Entity::None;

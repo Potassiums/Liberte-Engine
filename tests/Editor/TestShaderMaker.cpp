@@ -111,9 +111,13 @@ TEST_CASE("Every node compiles with everything that can be chosen in it")
 		CAPTURE(isMuted);
 		CAPTURE(isOther);
 		const ShaderGraph graph = Everything(isMuted, isOther);
-		const ShaderOutcome outcome = CompileGraph("Graph.hlsl", "PrepassPixel", WriteShader(graph));
-		CHECK(FirstProblem(graph, outcome) == "none");
-		CHECK(outcome.Code.size() > 1000);
+		for (const auto& [file, entry] : {std::pair("Graph.hlsl", "PrepassPixel"), {"GraphDecal.hlsl", "DecalPixel"}})
+		{
+			CAPTURE(entry);
+			const ShaderOutcome outcome = CompileGraph(file, entry, WriteShader(graph));
+			CHECK(FirstProblem(graph, outcome) == "none");
+			CHECK(outcome.Code.size() > 1000);
+		}
 	}
 }
 

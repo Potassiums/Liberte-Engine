@@ -4,6 +4,11 @@
 #include "Scene.hlsli"
 #include "Surface.hlsli"
 
+// How textures are read. Who lays them on something else than their own mesh has said another way before.
+#ifndef SampleOnSurface
+#define SampleOnSurface(texture, uv) SampleTexture(texture, uv)
+#endif
+
 StructuredBuffer<uint4> g_ShaderValues : register(t24, space0);
 
 struct ShaderPoint
@@ -39,12 +44,6 @@ struct GraphDrawn
 	float4 Color : COLOR;
 	nointerpolation uint Instance : INSTANCE;
 };
-
-float3 NormalOr(float3 direction, float3 otherwise)
-{
-	const float squared = dot(direction, direction);
-	return squared > 1e-12 ? direction / sqrt(squared) : otherwise;
-}
 
 // Which way the axes of a thing go in the world, as rows: at right angles and one metre long, also where parents that are
 // scaled unevenly have skewed it, and where it is flat because one of its scales is 0.
@@ -408,7 +407,7 @@ float4 SampleImage(ShaderPoint at, uint texture, float2 uv)
 {
 	if (texture == NoTexture)
 		return 1;
-	float4 color = SampleTexture(texture, uv);
+	float4 color = SampleOnSurface(texture, uv);
 	if (at.Material.Flags & MaterialIsCutout) // As CutOut in Scene.hlsli, or leaves would get thinner with distance.
 	{
 		const uint place = NonUniformResourceIndex(texture & 0xffffff), sampler = NonUniformResourceIndex(texture >> 24);
@@ -481,7 +480,7 @@ float3 NormalMap(ShaderPoint at, uint texture, float2 uv, float strength, bool i
 	if (texture == NoTexture)
 		return at.Normal;
 	float3 bent;
-	bent.xy = (SampleTexture(texture, uv).xy * 2 - 1) * strength;
+	bent.xy = (SampleOnSurface(texture, uv).xy * 2 - 1) * strength;
 	if (isGreenFlipped)
 		bent.y = -bent.y;
 	bent.z = sqrt(saturate(1 - dot(bent.xy, bent.xy)));

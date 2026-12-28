@@ -13,6 +13,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 using namespace Engine;
@@ -152,6 +153,85 @@ TEST_CASE("The nodes of a material look like the material")
 	// All of it: colours, normal maps, holes with their shadows, glass, glow, both sides, and mirrored things.
 	CHECK_EQ(CheckAgainstReference("Showcase", after, stage.WithTextures()), "");
 	CHECK_LE(LargestDifference(before, after), 12);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Decals made of nodes look like the material that they were made of")
+{
+	GraphStage stage({"Showcase"});
+	const auto file = [&](const char* name) { return stage.Id(std::string("Showcase/") + name); };
+	const auto put = [&](const char* name, vec3 place, vec3 degrees, vec3 size)
+	{
+		const Entity entity = stage.Put(name, place, degrees);
+		return &stage.Scene->Add<Decal>(entity, {.Size = size, .MaxAngle = 89});
+	};
+	stage.Put("Floor", "Plane", {.Color = vec4(0.6f, 0.6f, 0.6f, 1)}, vec3(0), vec3(0), vec3(12));
+	stage.Put("Box", "Cube", {.Color = vec4(0.7f, 0.5f, 0.3f, 1)}, vec3(0.9f, 0.4f, -0.3f), vec3(0, 25, 0), vec3(0.8f));
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-40, 40, 0)));
+	stage.SetSky({.Color = {0.3f, 0.35f, 0.45f}});
+	stage.Look(vec3(0, 1.8f, 3), vec3(0, 0.2f, 0));
+	const std::pair<Decal*, Material> all[] = {
+		{put("Tiles", {-1, 0, 0.4f}, {-90, 15, 0}, {1.6f, 1.6f, 0.5f}), {.ColorTexture = file("TileColor.png"),
+																			.MetalRoughTexture = file("TileOrm.png"),
+																			.NormalTexture = file("TileNormal.png"),
+																			.Tiling = vec2(2)}},
+		{put("Leaf", {0.9f, 0.7f, -0.2f}, {-60, 25, 0}, {0.9f, 0.9f, 1.5f}),
+			{.Mode = MaterialMode::Cutout, .ColorTexture = file("Leaf.png")}},
+		{put("Unlit", {0.2f, 0, 1.1f}, {-90, 0, 0}, {0.5f, 0.5f, 0.5f}),
+			{.IsUnlit = true, .Color = vec4(0.2f, 0.9f, 0.4f, 0.6f)}},
+	};
+	std::vector<Material> materials;
+	int number = 0;
+	for (const auto& [decal, material] : all)
+		decal->Material = stage.Add("Plain" + std::to_string(number++), material);
+	const Image before = stage.Picture();
+	number = 0;
+	for (const auto& [decal, material] : all)
+	{
+		const std::string name = "Nodes" + std::to_string(number++);
+		Material made = material;
+		made.Shader = stage.AddShader(name, ShaderGraphOf(material));
+		decal->Material = stage.Add(name, made);
+	}
+	const Image after = stage.Drawn();
+	CHECK_EQ(stage.Renderer->Statistics().Decals, 3);
+	size_t off = 0;
+	for (size_t i = 0; i < after.Pixels.size(); i += 4)
+		off += std::abs(int(after.Pixels[i]) - int(before.Pixels[i])) > 6 ||
+					   std::abs(int(after.Pixels[i + 1]) - int(before.Pixels[i + 1])) > 6
+				   ? 1u
+				   : 0u;
+	CHECK_LT(off, before.Pixels.size() / 4 / 500);
+	CHECK_EQ(CheckAgainstReference("DecalNodes", after, stage.WithTextures()), "");
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Nodes of a decal know where in its box they are")
+{
+	GraphStage stage;
+	ShaderGraph graph; // Red to its right and green to its upper edge, from its middle on.
+	const uint32_t place = Add(graph, ShaderNodeKind::TextureCoordinate);
+	Wire(graph, place, "Object", 1, "BaseColor");
+	Material material{.IsUnlit = true};
+	material.Shader = stage.AddShader("Place", graph);
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0)});
+	stage.Put("Wall", "Cube", {.IsUnlit = true}, vec3(3, 2, -0.5f), vec3(0), vec3(8, 8, 1));
+	stage.Scene->Add<Decal>(
+		stage.Put("Decal", vec3(3, 2, 0)), {.Material = stage.Add("Place", material), .Size = vec3(2)});
+	stage.Look(vec3(3, 2, 5), vec3(3, 2, 0));
+	stage.Eye.Lens.Kind = Projection::Orthographic;
+	stage.Eye.Lens.Height = 2;
+	const Image image = stage.Drawn({100, 100});
+	const auto linear = [&](uint32_t x, uint32_t y, int channel)
+	{
+		const float value = static_cast<float>(image.At(x, y)[channel]) / 255;
+		return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+	};
+	CHECK_EQ(linear(74, 49, 0), doctest::Approx(0.49).epsilon(0.03));
+	CHECK_EQ(linear(49, 24, 1), doctest::Approx(0.51).epsilon(0.03));
+	CHECK_LT(linear(24, 74, 0), 0.01);
+	CHECK_LT(linear(24, 74, 1), 0.01);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

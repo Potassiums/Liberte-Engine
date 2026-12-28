@@ -12,6 +12,7 @@
 		"CanvasFolder": 1,
 		"Character": 1,
 		"Collider": 1,
+		"Decal": 1,
 		"EditableMesh": 1,
 		"GlobalIllumination": 1,
 		"Joint": 1,
@@ -1039,6 +1040,24 @@
 				"Transform": {
 					"Position": [0, 3.6, 1],
 					"Rotation": [-0.70710677, 0, 0, 0.70710677],
+					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "5c1e8d2f6ab39074",
+			"name": "Paint",
+			"components": {
+				"Decal": {
+					"Material": "6bde06d81e5155a9",
+					"Size": [1.2, 0.8, 0.5],
+					"Opacity": 0.7,
+					"MaxAngle": 80,
+					"SortOrder": 0
+				},
+				"Transform": {
+					"Position": [-1.6, 0, 2.6],
+					"Rotation": [-0.6830127, 0.1830127, 0.1830127, 0.6830127],
 					"Scale": [1, 1, 1]
 				}
 			}
