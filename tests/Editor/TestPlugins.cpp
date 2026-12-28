@@ -257,7 +257,20 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	REQUIRE_EQ(spray.Parameters.size(), 1);
 	CHECK_EQ(spray.Parameters[0].X, doctest::Approx(std::sqrt(0.5)));
 	CHECK_EQ(Editor->Shown().TryGet<GlobalIllumination>(flat)->Intensity, doctest::Approx(std::sqrt(0.5)));
+	// Its mesh is lower and wider for the moment, in the game only.
+	const MeshRenderer& squeezedCone = *Editor->Shown().TryGet<MeshRenderer>(flat);
+	const std::shared_ptr<const Mesh> plain = *Editor->Assets().Load<Mesh>(squeezedCone.Mesh);
+	REQUIRE_EQ(squeezedCone.Shape.Positions.size(), plain->Positions.size());
+	CHECK_EQ(squeezedCone.Shape.Normals.size(), plain->Positions.size());
+	const float squeezed = 0.3f * std::sqrt(0.5f);
+	const RenderScene seen = GatherScene(Editor->Shown(), Editor->Animations());
+	const auto drawn = std::ranges::find(seen.Things, flat, &RenderThing::Source);
+	REQUIRE_NE(drawn, seen.Things.end());
+	CHECK(HasShape(*drawn, plain->Positions.size()));
+	CHECK_EQ(drawn->ShapeBox.Max.y, doctest::Approx(plain->Box.Max.y * (1 - squeezed)));
+	CHECK_EQ(drawn->ShapeBox.Max.x, doctest::Approx(plain->Box.Max.x * (1 + squeezed)));
 	Run("Play.Stop");
+	CHECK(Editor->Shown().TryGet<MeshRenderer>(Editor->Shown().Find(*EntityId::Parse(first)))->Shape.Positions.empty());
 	CHECK_EQ(Get<Transform>(first).Position.y, 0);
 
 	// It asks what touches its buoys, and pushes that.

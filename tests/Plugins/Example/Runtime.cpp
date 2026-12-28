@@ -8,6 +8,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/World/PrefabAsset.h"
@@ -294,6 +295,21 @@ private:
 					ahead = tide->Seconds - own;
 		return ahead;
 	}
+	// By setting where all of its vertices are, as cloth, hair or whatever else a plugin works out itself does.
+	static void Squeeze(MeshRenderer& renderer, float much, AssetView& assets)
+	{
+		const Result<std::shared_ptr<const Mesh>> mesh = assets.Load<Mesh>(renderer.Mesh);
+		if (!mesh)
+			return;
+		const vec3 scale(1 + much, 1 - much, 1 + much);
+		MeshShape& shape = renderer.Shape; // As large as in the step before, so it need not be made anew.
+		shape.Positions = (*mesh)->Positions;
+		shape.Normals = (*mesh)->Normals;
+		for (vec3& position : shape.Positions)
+			position *= scale;
+		for (vec3& normal : shape.Normals)
+			normal /= scale;
+	}
 	void Float(PluginStep& step, float& ahead)
 	{
 		if (const auto* second = step.Input.ForPlayer(2); second && second->ValueOf(InputControl::GamepadStart) > 0)
@@ -338,6 +354,9 @@ private:
 		// One with an effect sprays the more, the faster the water carries it.
 		step.World.Each<Buoy, ParticleSource>([&](Entity, const Buoy&, ParticleSource& spray)
 			{ spray.Set("Speed", std::abs(std::cos(s_Circle * time / usual))); });
+		// One with a mesh is squeezed by the waves, whatever that mesh is, and gets the wider for it.
+		step.World.Each<Buoy, MeshRenderer>([&](Entity, const Buoy&, MeshRenderer& renderer)
+			{ Squeeze(renderer, 0.3f * std::sin(s_Circle * time / usual), step.Assets); });
 		// One with a box in which light bounces throws back as much of it as the waves let it.
 		step.World.Each<Buoy, GlobalIllumination>([&](Entity, const Buoy&, GlobalIllumination& light)
 			{ light.Intensity = std::abs(std::cos(s_Circle * time / usual)); });

@@ -12,7 +12,7 @@ one for each viewport.
 | 1 | Assets | `RenderAssets` | Takes meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded is checkered in magenta and said once in the log |
 | 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky is another one: a cube, six blurred ones for rough reflections, one for matt surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
 | 2a | Light that bounces | `BouncedLight`, `Probe….hlsl` | Only with a `GlobalIllumination`: builds the scene for rays and measures the light around each probe (`GLOBAL_ILLUMINATION.md`). Step 7 looks it up |
-| 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
+| 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from. Meshes whose vertices somebody sets go the same way (below) |
 | 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and takes the blocks of the ground that are new to the card (see below). Its squares are then part of steps 4, 5, 7 and 13 |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
 | 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colours each pixel once |
@@ -193,7 +193,7 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
 A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures just then: on one with
 144 a second most things would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers where
 everything was after the last two steps that were drawn, and moves things, sprites, terrain, lights and the boxes they bounce
-in, particle sources, joints and the camera to where they are on the way. That makes a picture up to a step late, and smooth
+in, particle sources, joints, vertices that somebody sets and the camera to where they are on the way. That makes a picture up to a step late, and smooth
 on every screen. The simulation knows nothing of it.
 
 - What is put elsewhere at once is not seen on the way. That is what goes more than a quarter of a metre in a step and more
@@ -208,6 +208,37 @@ on every screen. The simulation knows nothing of it.
   show the last step as it is.
 - The game's interface is not smoothed: bars and numbers change with the steps.
 - Where something is drawn between two steps, the editor's markers and the mouse still see it where the last step left it.
+
+## Vertices that somebody sets
+
+Cloth, hair, a flag in the wind: what is worked out for each vertex cannot be said by joints. A system, also one of a plugin, fills
+`MeshRenderer::Shape` in a step, and the mesh is drawn like that until somebody changes it again.
+
+```cpp
+const std::shared_ptr<const Mesh> mesh = *step.Assets.Load<Mesh>(renderer.Mesh);
+renderer.Shape.Positions = mesh->Positions; // As many, and in the same order.
+for (vec3& position : renderer.Shape.Positions)
+	position.z += 0.1f * std::sin(position.x * 9 + time);
+```
+
+- `Positions` are in the space of the mesh's own entity, also where the mesh is bound to joints and there is an Animator: the Shape
+  counts more than the joints. An empty Shape gives the mesh back to them.
+- There have to be as many as the mesh has vertices once it is loaded. That can be more than were given to it: `Mesh::Complete` parts
+  vertices for hard edges. For a modelled mesh it is what `ToMesh` makes.
+- Without `Normals` or `Tangents` the mesh keeps its own. They may have any length. Tangents are brought to a right angle with the
+  normals. Uvs, colours, triangles and materials stay those of the mesh.
+- Lists of another length, and positions that are no numbers, leave the mesh as it is. The log says so once for each entity and mesh.
+- Shadows, outlines, rays and the mouse in the editor meet the vertices where they are. Physics does not know them. Like characters,
+  such a mesh receives the light that bounces and gives none back (`GLOBAL_ILLUMINATION.md`).
+- Between two steps each vertex goes straight from where it was, if there were as many of the same mesh. If their middle goes elsewhere
+  at once, they do so too.
+- The Shape is not saved, not shown in Details, and gone when the game stops.
+
+`RenderThing::Shape` hands it on, `HasShape` decides whether it fits, and `ShapeMain` in `Skin.hlsl` writes the vertices to where those of
+characters are, so that every later step finds both in the same way.
+
+How long it takes has not been measured yet. `TestStarter RenderTests --test-case="*vertices somebody sets*" --no-skip` in Release says
+so, for one and for four meshes of 16,384 vertices that are all set anew for every picture.
 
 ## How to add
 

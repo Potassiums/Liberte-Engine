@@ -1377,6 +1377,14 @@ ten levels would load all ten of them for their thumbnails.
 own for the user yet, and "Open Scripts In" is in the same window. The headings "Project" and "User" appear only if a plugin has
 both.
 
+**327. Whoever moves single vertices sets them in the MeshRenderer, as plain lists.** Joints cannot say where cloth or hair is. The
+lists are run-time fields like `Animator::Held`: not described, so neither saved nor shown. They hold vectors and no shared pointer,
+because that would leave something behind that only the plugin's code can free. A Shape counts more than joints, since whoever sets it has
+seen the joints already. The card gets the vertices once for each picture and writes them to where those of characters are, so shadows,
+rays and materials did not have to learn anything. One that does not fit is refused as a whole and said once: half a cloth would look
+like a mistake of the renderer. Rejected: a component of its own, which could be there without a mesh; a mesh asset that is written anew in
+every step, which would be sent to the card with all its triangles, and leave `BetweenSteps` nothing to compare; a joint for each vertex.
+
 ## Ragdolls
 
 How they work is in `RAGDOLLS.md`.

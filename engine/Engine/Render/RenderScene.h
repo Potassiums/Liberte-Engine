@@ -29,7 +29,12 @@ struct RenderThing
 	const EditableMesh* Edited = nullptr;   // The same. If there is one, it is drawn in place of the renderer's Mesh.
 	int Character = -1;                     // The one it belongs to: it follows its joints if it is bound to any.
 	uint32_t Order = 0;                     // In the outliner, counted together with what is flat.
+	// The renderer's, if it has one, or one between those of two steps. Whether it is drawn: HasShape.
+	const MeshShape* Shape = nullptr;
+	Bounds ShapeBox = {}; // Around its vertices. Empty: among them are numbers that nothing can be drawn with.
 };
+// Whether it is drawn with the vertices of its Shape. For that they have to be as many as those of its mesh.
+bool HasShape(const RenderThing& thing, size_t vertexCount);
 
 struct RenderFlat // One of the two.
 {

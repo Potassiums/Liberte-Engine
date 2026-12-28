@@ -32,7 +32,7 @@ SceneShapes::Shape& SceneShapes::ShapeOf(const RenderThing& thing)
 		if (edited.Source.lock() != source) // Another one may have come to lie where an old one was.
 		{
 			auto mesh = std::make_shared<const Mesh>(ToMesh(*thing.Edited->Content));
-			edited = {source, {mesh->Box, {}, mesh, {}}};
+			edited = {source, {mesh->Box, {}, mesh, {}, mesh->Positions.size()}};
 		}
 		return edited.Look;
 	}
@@ -40,7 +40,7 @@ SceneShapes::Shape& SceneShapes::ShapeOf(const RenderThing& thing)
 	const auto [found, isNew] = m_Shapes.try_emplace(mesh);
 	if (isNew)
 		if (const Result<std::shared_ptr<const Mesh>> loaded = m_Assets.Load<Mesh>(mesh))
-			found->second = {(*loaded)->Box, (*loaded)->SkinJoints, nullptr, {}};
+			found->second = {(*loaded)->Box, (*loaded)->SkinJoints, nullptr, {}, (*loaded)->Positions.size()};
 	return found->second;
 }
 
@@ -106,6 +106,8 @@ Bounds SceneShapes::BoundsOf(const RenderScene& scene, const RenderThing& thing,
 	const Shape& shape = ShapeOf(thing);
 	if (shape.Box.IsEmpty())
 		return {};
+	if (HasShape(thing, shape.VertexCount))
+		return Transformed(thing.ShapeBox, toSpace * thing.WorldFromLocal);
 	if (shape.SkinJoints.empty() || thing.Character < 0)
 		return Transformed(shape.Box, toSpace * thing.WorldFromLocal);
 	const RenderCharacter& character = scene.Characters[static_cast<size_t>(thing.Character)];
@@ -199,13 +201,14 @@ std::optional<SurfaceHit> SceneShapes::Hit(
 			for (const MeshPart& part : mesh.Parts)
 				shape.Parts.emplace_back(
 					mesh.Positions, std::span(mesh.Indices).subspan(part.FirstIndex, part.IndexCount));
-		const RenderCharacter* character = mesh.Skin.empty() || thing.Character < 0
+		const bool hasShape = HasShape(thing, mesh.Positions.size());
+		const RenderCharacter* character = mesh.Skin.empty() || thing.Character < 0 || hasShape
 											   ? nullptr
 											   : &scene.Characters[static_cast<size_t>(thing.Character)];
 		std::vector<vec3> placed;
 		if (character)
 			placed = PlacedCorners(mesh, BindSkin(mesh.SkinJoints, *character->Joints), character->Places);
-		const std::vector<vec3>& positions = character ? placed : mesh.Positions;
+		const std::vector<vec3>& positions = character ? placed : hasShape ? thing.Shape->Positions : mesh.Positions;
 		const mat4& toWorld = character ? character->WorldFromModel : thing.WorldFromLocal;
 		if (glm::determinant(mat3(toWorld)) == 0)
 			continue; // Scaled to nothing.
@@ -220,7 +223,7 @@ std::optional<SurfaceHit> SceneShapes::Hit(
 									   : HitSides::Front;
 			const std::span<const uint32_t> indices = std::span(mesh.Indices).subspan(part.FirstIndex, part.IndexCount);
 			std::optional<RayHit> hit;
-			if (!character)
+			if (!character && !hasShape)
 				hit = shape.Parts[i].Hit(positions, indices, inside, sides, farthest);
 			else // A tree would hold only for this very moment, and takes longer to make than to try them all.
 				for (uint32_t t = 0; t < indices.size() / 3; t++)

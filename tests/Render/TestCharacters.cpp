@@ -1,3 +1,5 @@
+#include "Engine/Assets/BuiltIn.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Game/Simulation.h"
 #include "Engine/Physics/PhysicsWorld.h"
 #include "Render/ReferenceImage.h"
@@ -6,6 +8,10 @@
 #include "Unit/GltfMaker.h"
 
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <format>
+#include <limits>
 
 using namespace Engine;
 using Tests::CheckAgainstReference;
@@ -201,6 +207,177 @@ TEST_CASE("Motions are blended by a speed and faded into each other")
 	stage.Scene = game.Content().Copy();
 	stage.Look(vec3(0.1f, 1.4f, 4.4f), vec3(0.1f, 0.9f, 0));
 	CHECK_EQ(CheckAgainstReference("Motions", stage.Picture()), "");
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Vertices that somebody sets look like what an entity moves")
+{
+	Stage stage({"Showcase"});
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-20, 30, 0)));
+	stage.Put("Wall", "Cube", {.Roughness = 1}, vec3(0, 0, -3), vec3(0), vec3(12, 12, 0.1f));
+	stage.Look(vec3(0.5f, 0.5f, 5), vec3(0));
+	const Entity thing = stage.Put("Thing", vec3(0));
+	const auto different = [](const Image& one, const Image& other)
+	{
+		int count = 0;
+		for (size_t i = 0; i < one.Pixels.size(); i++)
+			count += std::abs(int(one.Pixels[i]) - int(other.Pixels[i])) > 3;
+		return count;
+	};
+	const Placement placement{vec3(0.4f, 0.1f, -0.5f), FromEulerDegrees({-30, 50, 10}), vec3(1, 1.4f, 0.6f)};
+	const mat4 moves = ToMatrix({placement.Position, placement.Rotation, placement.Scale});
+	const mat3 turns = glm::transpose(glm::inverse(mat3(moves)));
+	for (const char* name : {"Cube", "Sphere"})
+		for (const MaterialMode mode : {MaterialMode::Opaque, MaterialMode::Cutout, MaterialMode::Transparent})
+		{
+			CAPTURE(name);
+			CAPTURE(static_cast<int>(mode));
+			Material material{.Color = vec4(1, 1, 1, 0.8f), .Roughness = 0.4f};
+			material.Mode = mode;
+			material.NormalTexture = stage.Id("Showcase/TileNormal.png"); // Which asks for the tangents.
+			stage.Scene->Add<MeshRenderer>(thing, {BuiltInMesh(name), {stage.Add("Thing", material)}, true});
+			*stage.Scene->TryGet<Transform>(thing) = {placement.Position, placement.Rotation, placement.Scale};
+			const Image expected = stage.Picture();
+			CHECK_EQ(stage.Renderer->Statistics().Skinned, 0);
+
+			*stage.Scene->TryGet<Transform>(thing) = {};
+			const std::shared_ptr<const Mesh> mesh = *stage.Assets.Load<Mesh>(BuiltInMesh(name));
+			MeshShape& shape = stage.Scene->TryGet<MeshRenderer>(thing)->Shape;
+			for (size_t i = 0; i < mesh->Positions.size(); i++)
+			{
+				shape.Positions.emplace_back(moves * vec4(mesh->Positions[i], 1));
+				shape.Normals.push_back(turns * mesh->Normals[i]); // Of any length.
+				shape.Tangents.emplace_back(mat3(moves) * vec3(mesh->Tangents[i]), mesh->Tangents[i].w);
+			}
+			CHECK_LT(different(stage.Picture(), expected), 100); // Of 920,000.
+			CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+
+			// The entity's own place counts as well.
+			*stage.Scene->TryGet<Transform>(thing) = {.Position = vec3(0.3f, -0.4f, 0.2f)};
+			for (vec3& position : shape.Positions)
+				position -= vec3(0.3f, -0.4f, 0.2f);
+			CHECK_LT(different(stage.Picture(), expected), 100);
+
+			// The mesh's own normals and tangents fit as long as it is not turned.
+			*stage.Scene->TryGet<Transform>(thing) = {.Position = placement.Position};
+			shape = {};
+			const Image straight = stage.Picture();
+			*stage.Scene->TryGet<Transform>(thing) = {};
+			for (const vec3 position : mesh->Positions)
+				shape.Positions.push_back(position + placement.Position);
+			CHECK_LT(different(stage.Picture(), straight), 100);
+			stage.Scene->Remove<MeshRenderer>(thing);
+		}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Vertices that somebody sets count more than the joints of a character, and are drawn wherever they are")
+{
+	Stage stage({"Mannequin"});
+	SetGround(stage);
+	stage.Look(vec3(0, 1.4f, 4), vec3(0, 0.9f, 0));
+	PutFigure(stage, vec3(0), "Run", 0.3f);
+	const Image running = stage.Picture();
+	Entity body = Entity::None;
+	stage.Scene->Each<MeshRenderer>(
+		[&](Entity entity, const MeshRenderer& renderer)
+		{
+			if (renderer.Mesh != BuiltInMesh("Plane"))
+				body = entity;
+		});
+	REQUIRE_NE(body, Entity::None);
+	MeshRenderer& renderer = *stage.Scene->TryGet<MeshRenderer>(body);
+	const std::shared_ptr<const Mesh> mesh = *stage.Assets.Load<Mesh>(renderer.Mesh);
+	REQUIRE_FALSE(mesh->Skin.empty());
+
+	// As it was made, without the joints.
+	const Entity figure = stage.Scene->ParentOf(body);
+	const Animator animator = *stage.Scene->TryGet<Animator>(figure);
+	stage.Scene->Remove<Animator>(figure);
+	const Image still = stage.Picture();
+	stage.Scene->Add<Animator>(figure, animator);
+	CHECK_GT(Compare(running, still, 30).Share, 0.01);
+	renderer.Shape.Positions = mesh->Positions;
+	CHECK_LT(Compare(stage.Picture(), still, 8).Share, 0.0005);
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+	renderer.Shape = {};
+	CHECK_EQ(Compare(stage.Picture(), running, 0).Share, 0);
+
+	// Where the mesh itself is does not matter, neither for whether it is seen nor for its shadow.
+	stage.Look(vec3(40, 1.4f, 4), vec3(40, 0.9f, 0));
+	stage.Scene->TryGet<Transform>(stage.Find("Floor"))->Position = vec3(40, 0, 0);
+	const Image empty = stage.Picture();
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 0);
+	renderer.Shape.Positions = mesh->Positions;
+	for (vec3& position : renderer.Shape.Positions)
+		position.x += 40;
+	CHECK_LT(Compare(stage.Picture(), still, 8).Share, 0.001);
+	renderer.CastsShadows = false;
+	CHECK_GT(Compare(stage.Picture(), still, 8).Share, 0.005);
+	CHECK_GT(Compare(empty, still, 8).Share, 0.01);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Vertices that do not fit their mesh leave it as it is, and the log says so once")
+{
+	Stage stage({"Mannequin"});
+	SetGround(stage);
+	stage.Look(vec3(0, 1.4f, 4), vec3(0, 0.9f, 0));
+	PutFigure(stage, vec3(0), "Run", 0.3f);
+	const Entity ball = stage.Put("Ball", "Sphere", {.Roughness = 0.5f}, vec3(1.2f, 0.5f, 0));
+	const Image good = stage.Picture();
+	const uint64_t before = Log::LastNumber();
+	const auto complaints = [&]
+	{
+		std::vector<std::string> all;
+		for (const LogEntry& entry : Log::ReadAfter(before))
+			if (entry.Message.find("Shape") != std::string::npos)
+				all.push_back(entry.Message);
+		return all;
+	};
+	std::vector<Entity> all;
+	stage.Scene->Each<MeshRenderer>([&](Entity entity, const MeshRenderer&) { all.push_back(entity); });
+	for (const Entity entity : all)
+		stage.Scene->TryGet<MeshRenderer>(entity)->Shape.Positions = std::vector(5, vec3(1));
+	for (int i = 0; i < 3; i++)
+		CHECK_EQ(Compare(stage.Picture(), good, 0).Share, 0);
+	REQUIRE_EQ(complaints().size(), all.size());
+	const std::vector<std::string> texts = complaints();
+	const size_t count = (*stage.Assets.Load<Mesh>(BuiltInMesh("Sphere")))->Positions.size();
+	CHECK(std::ranges::find(texts,
+			  std::format("The mesh 'Sphere' is drawn without its Shape: it has {} vertices, and that has 5 Positions, "
+						  "0 Normals and 0 Tangents",
+				  count)) != texts.end());
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
+
+	for (const Entity entity : all)
+		stage.Scene->TryGet<MeshRenderer>(entity)->Shape = {};
+	const Entity other = stage.Put("Other", "Cube", {.Roughness = 0.5f}, vec3(-1.2f, 0.5f, 0));
+	const Image both = stage.Picture();
+	const std::shared_ptr<const Mesh> cube = *stage.Assets.Load<Mesh>(BuiltInMesh("Cube"));
+	MeshShape& shape = stage.Scene->TryGet<MeshRenderer>(other)->Shape;
+	for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1e30f})
+	{
+		shape.Positions = cube->Positions;
+		shape.Positions[3].z = bad;
+		CHECK_EQ(Compare(stage.Picture(), both, 0).Share, 0);
+	}
+	REQUIRE_EQ(complaints().size(), all.size() + 1);
+	CHECK_EQ(complaints().back(),
+		"The mesh 'Cube' is drawn without its Shape: some of the Positions in that are no numbers, or far too large");
+	// Directions that are none: those of the mesh.
+	shape.Positions = cube->Positions;
+	shape.Normals.assign(cube->Positions.size(), vec3(std::numeric_limits<float>::quiet_NaN()));
+	shape.Tangents.assign(cube->Positions.size(), vec4(std::numeric_limits<float>::infinity()));
+	shape.Normals[0] = vec3(0);
+	CHECK_LT(Compare(stage.Picture(), both, 3).Share, 0.0002);
+	CHECK_EQ(stage.Renderer->Statistics().Skinned, 2);
+
+	// One that cannot be read has said so already.
+	stage.Scene->TryGet<MeshRenderer>(ball)->Mesh = AssetId{12345};
+	stage.Scene->TryGet<MeshRenderer>(ball)->Shape.Positions = std::vector(5, vec3(1));
+	stage.Picture();
+	CHECK_EQ(complaints().size(), all.size() + 1);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

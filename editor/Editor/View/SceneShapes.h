@@ -62,6 +62,7 @@ private:
 		std::vector<SkinJoint> SkinJoints;
 		std::shared_ptr<const Mesh> Whole;
 		std::vector<TriangleTree> Parts;
+		size_t VertexCount = 0;
 	};
 	struct Look
 	{

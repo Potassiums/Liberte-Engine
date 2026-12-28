@@ -262,7 +262,8 @@ run, and `GraphCopy` takes parts out of a graph and puts them into another; neit
 | Skeletons | A clip plays on any whose joints have the same names. Different proportions are not evened out |
 | Movement | Clips move the joints, not the entity. A clip that walks away does so inside its entity |
 
-Not there: clips that are added on top, inverse kinematics of more than two bones (a tail, a spine), cloth, morph targets. Characters
+Not there: clips that are added on top, inverse kinematics of more than two bones (a tail, a spine), cloth, morph targets. Whoever works out
+cloth or hair can set the vertices of a mesh in every step (`RENDERER.md`, "Vertices that somebody sets"). Characters
 stand where the last step left them, as everything does (`STATUS.md`).
 
 ## Speed

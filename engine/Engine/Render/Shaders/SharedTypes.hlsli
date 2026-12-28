@@ -155,8 +155,16 @@ struct SkinPush
 {
 	uint VertexCount;
 	uint JointCount;
-	uint FirstJoint;  // Of the first character. Those of the next follow.
+	uint FirstJoint;  // Of the first character. Those of the next follow. Without joints: the first of the ShapeVertices.
 	uint FirstVertex; // Where to write them.
+};
+
+struct ShapeVertex // Of a mesh whose vertices somebody has set.
+{
+	float3 Position;
+	float Unused;
+	float4 Normal;  // All 0: that of the mesh.
+	float4 Tangent; // The same.
 };
 
 struct Instance

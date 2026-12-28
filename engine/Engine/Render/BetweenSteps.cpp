@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ranges>
 #include <utility>
 
 namespace Engine
@@ -79,6 +80,16 @@ mat4 Between(const mat4& from, const mat4& to, float share)
 	return place;
 }
 
+// Lists of the same length. Another one: `to`, because nobody knows which belongs to which.
+template <class T>
+void MixInto(std::vector<T>& out, const std::vector<T>& from, const std::vector<T>& to, float share)
+{
+	out = to;
+	if (from.size() == to.size())
+		for (size_t i = 0; i < out.size(); i++)
+			out[i] = glm::mix(from[i], to[i], share);
+}
+
 } // namespace
 
 void BetweenSteps::Places::Clear()
@@ -114,7 +125,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	std::swap(m_Before, m_Now);
 	m_Before.IsValid = m_Before.IsValid && m_Before.World == moment.World && m_Before.Step < moment.Step;
 	const float steps = m_Before.IsValid ? static_cast<float>(moment.Step - m_Before.Step) : 1;
-	const auto fill = [&](Places& now, const Places& before, const auto& all, const auto& placeOf)
+	const auto fill = [&](Places& now, const Places& before, auto&& all, const auto& placeOf)
 	{
 		now.Clear();
 		for (const auto& one : all)
@@ -139,6 +150,28 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 		m_Now.Poses[i].Joints = scene.Characters[i].Joints.get();
 		m_Now.Poses[i].Places = scene.Characters[i].Places;
 	}
+	auto shaped = std::views::filter(
+		scene.Things, [](const RenderThing& thing) { return thing.Shape && !thing.ShapeBox.IsEmpty(); });
+	size_t forms = 0;
+	for (const RenderThing& thing : shaped)
+	{
+		if (forms == m_Now.Forms.size())
+			m_Now.Forms.emplace_back();
+		Form& form = m_Now.Forms[forms++];
+		form.Mesh = thing.Renderer->Mesh;
+		form.Shape = *thing.Shape; // Into the memory that it has already.
+		form.Box = thing.ShapeBox;
+	}
+	fill(m_Now.Middles, m_Before.Middles, shaped,
+		[](const RenderThing& thing)
+		{
+			vec3 middle(0.0f);
+			for (const vec3 place : thing.Shape->Positions)
+				middle += place / static_cast<float>(thing.Shape->Positions.size());
+			mat4 place(1.0f);
+			place[3] = thing.WorldFromLocal * vec4(middle, 1);
+			return place;
+		});
 	m_Now.Times.clear();
 	for (const RenderParticles& source : scene.Particles)
 		m_Now.Times.push_back({source.Seconds, source.Component->Round});
@@ -151,6 +184,41 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	m_Now.World = moment.World;
 	m_Now.Step = moment.Step;
 	m_Now.IsValid = true;
+}
+
+// What somebody works out moves in each step, as joints do.
+void BetweenSteps::PlaceShapes(RenderScene& scene, float share, float steps)
+{
+	m_Shapes.resize(std::max(m_Shapes.size(), m_Before.Middles.All.size())); // Before anything points into it.
+	const auto hasJumped = [&](const Places& before, const Places& now, Entity entity)
+	{
+		const Seen *const was = before.Find(entity), *const is = now.Find(entity);
+		return !was || !is || HasJumped(was->Way, WayBetween(was->Place[3], is->Place[3], steps));
+	};
+	for (RenderThing& thing : scene.Things)
+	{
+		const Seen* const seen = thing.Shape ? m_Before.Middles.Find(thing.Source) : nullptr;
+		// The thing may be elsewhere at once, or stay where it is and only its vertices are.
+		if (!seen || hasJumped(m_Before.Things, m_Now.Things, thing.Source) ||
+			hasJumped(m_Before.Middles, m_Now.Middles, thing.Source))
+			continue;
+		const size_t number = static_cast<size_t>(seen - m_Before.Middles.All.data());
+		const Form& before = m_Before.Forms[number];
+		const MeshShape& now = *thing.Shape;
+		if (before.Mesh != thing.Renderer->Mesh || before.Shape.Positions.size() != now.Positions.size() ||
+			thing.ShapeBox.IsEmpty() ||
+			(before.Shape.Positions == now.Positions && before.Shape.Normals == now.Normals &&
+				before.Shape.Tangents == now.Tangents)) // At rest it stays exactly as it is.
+			continue;
+		MeshShape& shown = m_Shapes[number];
+		MixInto(shown.Positions, before.Shape.Positions, now.Positions, share);
+		MixInto(shown.Normals, before.Shape.Normals, now.Normals, share);
+		MixInto(shown.Tangents, before.Shape.Tangents, now.Tangents, share);
+		for (size_t i = 0; i < shown.Tangents.size(); i++)
+			shown.Tangents[i].w = now.Tangents[i].w; // Which way round, not how far.
+		thing.Shape = &shown;
+		thing.ShapeBox.Add(before.Box); // On the way between the two it leaves neither.
+	}
 }
 
 void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& moment)
@@ -175,6 +243,7 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	};
 	for (RenderThing& thing : scene.Things)
 		move(m_Before.Things, thing.Source, thing.WorldFromLocal);
+	PlaceShapes(scene, share, static_cast<float>(steps));
 	for (RenderTerrain& terrain : scene.Terrains)
 		move(m_Before.Terrains, terrain.Source, terrain.WorldFromLocal);
 	for (RenderBounces& box : scene.Bounces)

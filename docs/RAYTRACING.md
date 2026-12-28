@@ -58,6 +58,7 @@ That lasts until the game ends; the project is not changed. `ShadowSoftness` and
 **Characters.** The vertices are moved on the card already, for drawing (`Skin.hlsl`). With rays that is done for all characters that
 may matter and not only for those that are seen: whoever is near the picture, or between it and a light. Then the structure of each
 is adapted to where its triangles have gone, which costs a tenth of building it. One that stands still costs nothing.
+Meshes whose vertices somebody sets (`RENDERER.md`) are treated as characters are.
 
 **Terrain.** `GroundCut` makes triangles around the eye as it does around the boxes of the probes, but finer: a cell wide as far as 64 cells
 away, and then as wide as a 64th of the way. For most lenses that is as fine as the ground is drawn, or half as fine. Without a perspective nothing is

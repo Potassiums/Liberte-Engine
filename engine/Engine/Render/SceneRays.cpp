@@ -54,7 +54,7 @@ void AddThings(const RenderScene& scene, RenderAssets& assets, MaterialPictures&
 			thing.Edited ? assets.GetMesh(thing.Edited->Content) : assets.GetMesh(thing.Renderer->Mesh);
 		if (!mesh.Indices)
 			continue;
-		if (mesh.Weights && thing.Character >= 0)
+		if ((mesh.Weights && thing.Character >= 0) || HasShape(thing, mesh.VertexCount))
 		{
 			if (skins)
 				skins->push_back({i, &mesh, SurfacesOf(thing, mesh, assets, pictures)});

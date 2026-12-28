@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace Engine
 {
@@ -16,6 +17,26 @@ static vec3 Ahead(const mat4& matrix)
 	const vec3 direction = -vec3(matrix[2]);
 	const float length = glm::length(direction);
 	return length > 0 ? direction / length : vec3(0, 0, -1);
+}
+
+// Empty if one of them is nowhere, or so far away that nobody can reckon with it.
+static Bounds BoxAround(std::span<const vec3> places)
+{
+	Bounds box;
+	bool isGood = true;
+	for (const vec3 place : places)
+	{
+		box.Add(place);
+		isGood &= std::abs(place.x) < 1e9f && std::abs(place.y) < 1e9f && std::abs(place.z) < 1e9f;
+	}
+	return isGood ? box : Bounds();
+}
+
+bool HasShape(const RenderThing& thing, size_t vertexCount)
+{
+	const auto fits = [&](const auto& list) { return list.empty() || list.size() == vertexCount; };
+	return thing.Shape && thing.Shape->Positions.size() == vertexCount && fits(thing.Shape->Normals) &&
+		   fits(thing.Shape->Tangents) && !thing.ShapeBox.IsEmpty();
 }
 
 RenderScene GatherScene(const World& world, AnimationPlayer& player)
@@ -101,7 +122,14 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			const RenderLight lamp{.Source = entity, .Position = vec3(place[3]), .Direction = Ahead(place)};
 			const EditableMesh* edited = renderer && !renderer->Mesh ? editedMeshes.TryGet(entity) : nullptr;
 			if (renderer && (renderer->Mesh || (edited && !edited->Content->IsEmpty())))
+			{
 				scene.Things.push_back({entity, place, renderer, edited, here.Character, order++});
+				if (!renderer->Shape.Positions.empty())
+				{
+					scene.Things.back().Shape = &renderer->Shape;
+					scene.Things.back().ShapeBox = BoxAround(renderer->Shape.Positions);
+				}
+			}
 			if (sun)
 			{
 				RenderLight light = lamp;

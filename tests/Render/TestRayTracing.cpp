@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <limits>
 
 using namespace Engine;
 using namespace Tests;
@@ -589,6 +590,63 @@ TEST_CASE("A flat mirror shows what an eye behind it would see")
 		CHECK_LE(mirror.Compare("RayMirrorCharacters"), 6);
 		CHECK_EQ(stage.Renderer->Statistics().RayCharacters, 2);
 	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("Rays meet the vertices that somebody sets where they are now")
+{
+	Stage stage;
+	if (!CanTrace(stage))
+		return;
+	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.SetSky({.Color = vec3(0.1f)});
+	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Metalness = 0.5f, .Roughness = 0.1f}, vec3(0),
+		vec3(0), vec3(30));
+	// From the side, so that the shadow falls where it is seen.
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-35, 150, 0)), {.Intensity = 3});
+	const Entity thing = stage.Put("Thing", "Cube", {.Color = vec4(0.8f, 0.3f, 0.1f, 1), .Roughness = 0.8f}, vec3(0));
+	stage.Look(vec3(3, 2.2f, 3), vec3(0, 0.6f, 0));
+	stage.Graphics = s_Both;
+	const std::shared_ptr<const Mesh> mesh = *stage.Assets.Load<Mesh>(BuiltInMesh("Cube"));
+	MeshShape& shape = stage.Scene->TryGet<MeshRenderer>(thing)->Shape;
+	const auto placeAt = [](float at)
+	{
+		return Transform{.Position = {at - 0.5f, 0.9f, 0.5f * at},
+			.Rotation = FromEulerDegrees({40 * at, 60 * at, 0}),
+			.Scale = vec3(1 + 0.4f * at)};
+	};
+	const std::shared_ptr<ViewBuffers> buffers = stage.Renderer->MakeBuffers();
+	for (int i = 0; i <= 10; i++)
+	{
+		const mat4 moves = ToMatrix(
+			{placeAt(0.1f * float(i)).Position, placeAt(0.1f * float(i)).Rotation, placeAt(0.1f * float(i)).Scale});
+		shape = {};
+		for (size_t vertex = 0; vertex < mesh->Positions.size(); vertex++)
+		{
+			shape.Positions.emplace_back(moves * vec4(mesh->Positions[vertex], 1));
+			shape.Normals.push_back(mat3(moves) * mesh->Normals[vertex]);
+		}
+		Draw(stage, *buffers);
+		CHECK_EQ(stage.Renderer->Statistics().RayCharacters, 1);
+		CHECK_EQ(stage.Renderer->Statistics().RayShapesMoved, 1);
+	}
+	const Image moved = Draw(stage, *buffers);
+	CHECK_EQ(stage.Renderer->Statistics().RayShapesMoved, 0); // It is at rest.
+	SaveOutput("RaySetVertices", moved);
+	stage.Scene->TryGet<MeshRenderer>(thing)->CastsShadows = false;
+	CHECK_GT(Compare(Draw(stage, *buffers), moved, 30).Share, 0.01);
+	stage.Scene->TryGet<MeshRenderer>(thing)->CastsShadows = true;
+	shape = {};
+	*stage.Scene->TryGet<Transform>(thing) = placeAt(1);
+	const Image expected = Draw(stage, *buffers);
+	CHECK_EQ(stage.Renderer->Statistics().RayCharacters, 0);
+	CHECK_LT(Compare(moved, expected, 16).Share, 0.0002);
+
+	// What is nowhere is not among them.
+	shape.Positions = mesh->Positions;
+	shape.Positions[0].x = std::numeric_limits<float>::quiet_NaN();
+	CHECK_EQ(Compare(Draw(stage, *buffers), expected, 3).Share, 0);
+	CHECK_EQ(stage.Renderer->Statistics().RayCharacters, 0);
 	CHECK_EQ(stage.Errors(), 0);
 }
 

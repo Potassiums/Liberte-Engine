@@ -25,6 +25,8 @@
 #include <format>
 #include <map>
 #include <numbers>
+#include <set>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -58,6 +60,7 @@
 #include "Shaders/OverlayMaskPixel.h"
 #include "Shaders/OverlayMaskVertex.h"
 #include "Shaders/OverlayOverlayPixel.h"
+#include "Shaders/SkinShapeMain.h"
 #include "Shaders/SkinSkinMain.h"
 #include "Shaders/SurfaceSkyPixel.h"
 #include "Shaders/SurfaceSkyVertex.h"
@@ -244,7 +247,7 @@ struct DrawItem // A part of a mesh somewhere in the scene.
 	bool IsMirrored = false;
 	bool CastsShadows = false;
 	uint32_t Rank = 0;   // In the outliner, as RenderThing.Order.
-	int Skin = -1;       // Its vertices are moved by joints: which of the skins.
+	int Skin = -1;       // Its vertices are moved: which of the skins.
 	uint8_t Outline = 0; // As in Shaders::Instance.
 	uint64_t Order = 0;  // The same for all that can be drawn at once.
 	Bounds Box;
@@ -252,11 +255,13 @@ struct DrawItem // A part of a mesh somewhere in the scene.
 	uint32_t FirstDrawn = 0; // from here on.
 };
 
-struct Skin // A mesh that follows the joints of a character.
+struct Skin // A mesh that follows the joints of a character, or whose vertices somebody has set.
 {
 	const MeshOnCard* Mesh = nullptr;
-	const RenderCharacter* Character = nullptr;
-	size_t Thing = 0; // In the scene.
+	const RenderCharacter* Character = nullptr; // One of the two is there.
+	const MeshShape* Shape = nullptr;
+	const mat4* World = nullptr; // In the scene, from where its moved vertices are.
+	size_t Thing = 0;            // In the scene.
 	Bounds Box;
 	bool IsSeen = false;      // By the camera or a light, or rays may meet it.
 	uint32_t FirstVertex = 0; // Where its moved vertices are.
@@ -449,8 +454,8 @@ struct SceneRenderer::Parts
 	nvrhi::BindingLayoutHandle SceneLayout, ShadowLayout, LightingLayout, MaskLayout;
 	std::map<PipelineKey, nvrhi::GraphicsPipelineHandle> Pipelines;
 
-	ComputePass MoveSkins, MakeDistances, ShrinkDistances, ComputeOcclusion, BlurOcclusion, BloomDown, BloomUp,
-		BeginExposure, CountLight, ChooseExposure;
+	ComputePass MoveSkins, SetShapes, MakeDistances, ShrinkDistances, ComputeOcclusion, BlurOcclusion, BloomDown,
+		BloomUp, BeginExposure, CountLight, ChooseExposure;
 	ScreenPass Tone, SmoothEdges, Copy, Overlay, Faces, Lines;
 
 	nvrhi::SamplerHandle Smooth, Compare;
@@ -458,9 +463,10 @@ struct SceneRenderer::Parts
 	GrowingBuffer Instances{"Instances", sizeof(Shaders::Instance), true};
 	GrowingBuffer Drawn{"DrawnInstances", sizeof(uint32_t)};
 	GrowingBuffer Joints{"Joints", sizeof(Shaders::JointMatrix)};
+	GrowingBuffer ShapesOnCard{"ShapeVertices", sizeof(Shaders::ShapeVertex)};
 	nvrhi::BufferHandle MovedPositions, MovedAttributes; // The vertices of all skins that are seen.
 	uint32_t MovedCapacity = 0;
-	std::unordered_map<uint32_t, CachedBindings> SkinSets; // By the number of the mesh.
+	std::unordered_map<uint32_t, CachedBindings> SkinSets, ShapeSets; // By the number of the mesh.
 	GrowingBuffer Lights{"Lights", sizeof(Shaders::LightData)};
 	GrowingBuffer Clusters{"Clusters", sizeof(Shaders::ClusterRange)};
 	GrowingBuffer ClusterLights{"ClusterLights", sizeof(uint32_t)};
@@ -495,6 +501,9 @@ struct SceneRenderer::Parts
 	// Which joints of the skeleton those of the mesh are; -1: it has none of that name.
 	const std::vector<int>& JointsOf(const MeshOnCard& mesh, const std::shared_ptr<const Skeleton>& skeleton);
 	void MoveSeenSkins(nvrhi::ICommandList* commands);
+	void FillShape(Skin& skin);
+	// Says so, once for each thing and mesh, if it has a Shape that cannot be used.
+	bool IsShaped(const RenderThing& thing, const MeshOnCard& mesh);
 
 	// Kept from picture to picture for their memory alone: asking the system for megabytes takes longer than filling
 	// them.
@@ -503,12 +512,14 @@ struct SceneRenderer::Parts
 	std::vector<Shaders::Instance> Places;
 	std::vector<Skin> Skins;
 	std::vector<Shaders::JointMatrix> JointMatrices;
+	std::vector<Shaders::ShapeVertex> ShapeVertices;
 	struct Binding
 	{
 		std::weak_ptr<const Skeleton> Joints;
 		std::vector<int> Numbers;
 	};
 	std::map<std::pair<uint32_t, const Skeleton*>, Binding> Bindings; // By the number of the mesh.
+	std::set<std::pair<Entity, uint32_t>> BadShapes;                  // The same. Of these the log has spoken.
 	std::vector<uint32_t> DrawnPlaces;
 	std::vector<Shaders::OverlayFace> FaceData;
 	std::vector<Shaders::OverlayLine> LineData;
@@ -562,6 +573,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Bounces.Create(Device, Assets.TextureLayout()),
 			 Rays.Create(Device, Assets.TextureLayout()),
 			 MoveSkins.Create(Device, {"SkinMain", s_SkinSkinMain}),
+			 SetShapes.Create(Device, {"ShapeMain", s_SkinShapeMain}),
 			 MakeDistances.Create(Device, {"DistanceMain", s_OcclusionDistanceMain}),
 			 ShrinkDistances.Create(Device, {"ShrinkMain", s_OcclusionShrinkMain}),
 			 ComputeOcclusion.Create(Device, {"OcclusionMain", s_OcclusionOcclusionMain}),
@@ -798,10 +810,12 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		const RenderThing& thing = scene.Things[number];
 		const MeshOnCard& mesh =
 			thing.Edited ? Assets.GetMesh(thing.Edited->Content) : Assets.GetMesh(thing.Renderer->Mesh);
-		const bool isSkin = mesh.Weights && thing.Character >= 0;
-		const RenderCharacter* character = isSkin ? &scene.Characters[static_cast<size_t>(thing.Character)] : nullptr;
+		const bool isShaped = thing.Shape && IsShaped(thing, mesh), hasJoints = mesh.Weights && thing.Character >= 0;
+		const bool isSkin = isShaped || hasJoints;
+		const RenderCharacter* character =
+			hasJoints && !isShaped ? &scene.Characters[static_cast<size_t>(thing.Character)] : nullptr;
 		// Where its own entity is does not matter for a mesh that follows joints: they say where it is in the model.
-		const mat4& world = isSkin ? character->WorldFromModel : thing.WorldFromLocal;
+		const mat4& world = character ? character->WorldFromModel : thing.WorldFromLocal;
 		const mat4 rows = glm::transpose(world);
 		const float turned = glm::determinant(mat3(world));
 		if (!std::isfinite(turned)) // Nothing sensible can be drawn, and one such number would reach every pixel.
@@ -810,8 +824,10 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		if (isSkin)
 		{
 			moved = Transformed(
-				BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box), world);
-			Skins.push_back({&mesh, character, number, moved});
+				character ? BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box)
+						  : thing.ShapeBox,
+				world);
+			Skins.push_back({&mesh, character, isShaped ? thing.Shape : nullptr, &world, number, moved});
 		}
 		float scale = 1; // In a view of lines: how much larger it is in the world than as a mesh.
 		if (isWireframe)
@@ -892,14 +908,50 @@ const std::vector<int>& SceneRenderer::Parts::JointsOf(
 	return binding.Numbers;
 }
 
+bool SceneRenderer::Parts::IsShaped(const RenderThing& thing, const MeshOnCard& mesh)
+{
+	if (HasShape(thing, mesh.VertexCount))
+		return true;
+	if (mesh.VertexCount == 0 || Assets.IsQuiet || !BadShapes.emplace(thing.Source, mesh.Number).second)
+		return false;
+	const AssetEntry* entry = thing.Edited ? nullptr : Assets.Source().Find(thing.Renderer->Mesh);
+	if (!thing.Edited && !Assets.Source().Load<Mesh>(thing.Renderer->Mesh))
+		return false; // What is drawn only stands in for it, and that has been said.
+	const std::string name = entry ? std::format("The mesh '{}'", entry->Name) : "A modelled mesh";
+	const MeshShape& shape = *thing.Shape;
+	if (thing.ShapeBox.IsEmpty())
+		Log::Warning("Render",
+			"{} is drawn without its Shape: some of the Positions in that are no numbers, or far too large", name);
+	else
+		Log::Warning("Render",
+			"{} is drawn without its Shape: it has {} vertices, and that has {} Positions, {} Normals and {} Tangents",
+			name, mesh.VertexCount, shape.Positions.size(), shape.Normals.size(), shape.Tangents.size());
+	return false;
+}
+
+void SceneRenderer::Parts::FillShape(Skin& skin)
+{
+	const MeshShape& shape = *skin.Shape;
+	const size_t first = ShapeVertices.size(), count = shape.Positions.size();
+	ShapeVertices.resize(first + count); // All 0.
+	const std::span<Shaders::ShapeVertex> out = std::span(ShapeVertices).subspan(first);
+	for (size_t i = 0; i < count; i++)
+		out[i].Position = shape.Positions[i];
+	for (size_t i = 0; i < shape.Normals.size(); i++)
+		out[i].Normal = vec4(shape.Normals[i], 0);
+	for (size_t i = 0; i < shape.Tangents.size(); i++)
+		out[i].Tangent = shape.Tangents[i];
+	skin.Form = HashBytes(std::as_bytes(out));
+}
+
 void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 {
 	// Mesh by mesh, so that all characters with the same one are moved at once.
-	std::vector<Skin*> seen;
+	std::vector<Skin*> seen, shaped;
 	uint32_t vertices = 0;
 	for (Skin& skin : Skins)
 		if (skin.IsSeen)
-			seen.push_back(&skin);
+			(skin.Shape ? shaped : seen).push_back(&skin);
 	std::ranges::stable_sort(seen, {}, [](const Skin* skin) { return skin->Mesh->Number; });
 	JointMatrices.clear();
 	for (Skin* skin : seen)
@@ -914,7 +966,14 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 		}
 		skin->Form = HashBytes(std::as_bytes(std::span(JointMatrices).last(joints.size())));
 	}
-	if (seen.empty())
+	ShapeVertices.clear();
+	for (Skin* skin : shaped)
+	{
+		skin->FirstVertex = vertices;
+		vertices += skin->Mesh->VertexCount;
+		FillShape(*skin);
+	}
+	if (vertices == 0)
 		return;
 	if (vertices > MovedCapacity)
 	{
@@ -933,7 +992,10 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 		MovedPositions = make("MovedPositions", sizeof(vec3));
 		MovedAttributes = make("MovedAttributes", s_VertexAttributesSize);
 	}
-	Joints.Write(Device, commands, JointMatrices.data(), JointMatrices.size());
+	if (!seen.empty())
+		Joints.Write(Device, commands, JointMatrices.data(), JointMatrices.size());
+	if (!shaped.empty())
+		ShapesOnCard.Write(Device, commands, ShapeVertices.data(), ShapeVertices.size());
 	// None writes where another does, so they need not wait for each other.
 	commands->setEnableUavBarriersForBuffer(MovedPositions, false);
 	commands->setEnableUavBarriersForBuffer(MovedAttributes, false);
@@ -958,6 +1020,22 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands)
 			push, (mesh.VertexCount + 63) / 64, count);
 		firstJoint += joints * count;
 		i = end;
+	}
+	uint32_t firstShape = 0;
+	for (const Skin* skin : shaped)
+	{
+		const MeshOnCard& mesh = *skin->Mesh;
+		const Shaders::SkinPush push{mesh.VertexCount, 0, firstShape, skin->FirstVertex};
+		SetShapes.Run(commands,
+			ShapeSets[mesh.Number].Get(
+				SetShapes, nvrhi::BindingSetDesc()
+							   .addItem(BindingSetItem::PushConstants(0, sizeof(push)))
+							   .addItem(BindingSetItem::RawBuffer_SRV(1, mesh.Attributes))
+							   .addItem(BindingSetItem::StructuredBuffer_SRV(4, ShapesOnCard.Get()))
+							   .addItem(BindingSetItem::RawBuffer_UAV(0, MovedPositions))
+							   .addItem(BindingSetItem::RawBuffer_UAV(1, MovedAttributes))),
+			push, (mesh.VertexCount + 63) / 64, 1);
+		firstShape += mesh.VertexCount;
 	}
 	commands->setEnableUavBarriersForBuffer(MovedPositions, true);
 	commands->setEnableUavBarriersForBuffer(MovedAttributes, true);
@@ -1020,6 +1098,7 @@ void SceneRenderer::Parts::BeginAssets(nvrhi::ICommandList* commands)
 	std::erase_if(Pipelines,
 		[&](const auto& pipeline) { return std::ranges::find(dropped, pipeline.first.Shader) != dropped.end(); });
 	SkinSets.clear();
+	ShapeSets.clear();
 	Bindings.clear();
 }
 
@@ -1726,7 +1805,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			const Skin& skin = parts.Skins[number];
 			const RaySkin& mesh = rays->Skins[own];
 			const RenderThing& thing = scene.Things[skin.Thing];
-			if (!HasPlaceForRays(skin.Character->WorldFromModel))
+			if (!HasPlaceForRays(*skin.World))
 				continue;
 			const uint64_t who = HashOf(uvec2(skin.Mesh->Number, skin.Mesh->Version), HashOf(thing.Source, 0));
 			const RayShape shape{.Positions = parts.MovedPositions,
@@ -1735,8 +1814,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 				.VertexCount = skin.Mesh->VertexCount,
 				.FirstVertex = skin.FirstVertex,
 				.Parts = skin.Mesh->Parts};
-			rays->Scene.AddMoving(who, skin.Form, shape, skin.Character->WorldFromModel, mesh.Surfaces,
-				thing.Renderer->CastsShadows, skin.Box);
+			rays->Scene.AddMoving(
+				who, skin.Form, shape, *skin.World, mesh.Surfaces, thing.Renderer->CastsShadows, skin.Box);
 		}
 		parts.Rays.Finish(commands, *rays, parts.Particles.Emitters() > 0 ? parts.Instances.Get() : nullptr,
 			static_cast<uint32_t>(parts.Places.size()));

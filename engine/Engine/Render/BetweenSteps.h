@@ -21,7 +21,8 @@ public:
 		double Share = 1;          // How much of the time until the next step is over. 1: everything is where it is.
 		Entity Eye = Entity::None; // Whose the view's is. None: nobody's, so it stays where it is.
 	};
-	// Moves what is in the scene and the view's Eye and Clock. It is called for each picture, before that is drawn.
+	// Moves what is in the scene and the view's Eye and Clock. It is called for each picture, before that is drawn. The
+	// scene holds on to what is in here, so it is only good until the next call.
 	void Place(RenderScene& scene, RenderView& view, const Moment& moment);
 
 private:
@@ -50,6 +51,12 @@ private:
 		const Skeleton* Joints = nullptr;
 		std::vector<mat4> Places;
 	};
+	struct Form // Of a thing whose vertices somebody sets.
+	{
+		AssetId Mesh;
+		MeshShape Shape;
+		Bounds Box;
+	};
 	struct State // After one step.
 	{
 		uint64_t World = 0;
@@ -57,6 +64,8 @@ private:
 		bool IsValid = false;
 		Places Things, Flats, Terrains, Bounces, Particles, Lights, Characters;
 		std::vector<Pose> Poses; // Of the Characters.
+		Places Middles;          // Of the things with a Shape: where that is as a whole.
+		std::vector<Form> Forms; // Of the Middles.
 		std::vector<Time> Times; // Of the Particles.
 		Entity Eye = Entity::None;
 		RenderCamera Camera;
@@ -66,7 +75,10 @@ private:
 
 	void Remember(const RenderScene& scene, const RenderView& view, const Moment& moment);
 
+	void PlaceShapes(RenderScene& scene, float share, float steps);
+
 	State m_Before, m_Now;
+	std::vector<MeshShape> m_Shapes; // That the picture shows, for each of m_Before.Forms.
 };
 
 } // namespace Engine

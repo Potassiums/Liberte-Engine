@@ -96,7 +96,7 @@ struct RenderStatistics
 	uint32_t TerrainBlocks = 0;   // Of 128 x 128 cells, that were taken to the card for this picture.
 	uint32_t TerrainsLeftOut = 0; // The card had no room for them.
 	uint64_t Triangles = 0;
-	uint32_t Skinned = 0;        // Meshes that were moved with the joints of a character.
+	uint32_t Skinned = 0;        // Meshes that were moved with the joints of a character, or by somebody's MeshShape.
 	uint32_t InterfaceItems = 0; // Areas, shadows and letters.
 	uint32_t Lamps = 0;
 	uint32_t LampShadowMaps = 0;

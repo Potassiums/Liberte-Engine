@@ -103,7 +103,7 @@ would change whenever somebody looks around. So for rays it has triangles of its
 - **Materials made of nodes** are drawn once, on a square of a metre at the time 0, into pictures of 64 x 64 for their colour,
   metalness and roughness, and glow. Rays read those. So what depends on the place in the world is right on average, and what moves
   with the clock bounces as at its beginning.
-- **Characters, sprites and particles** receive this light and give none back. Glass lets rays through.
+- **Characters, meshes whose vertices somebody sets, sprites and particles** receive this light and give none back. Glass lets rays through.
 - **Unlit materials** do not glow for rays, because how bright they are depends on the exposure. They throw light back as if they
   were painted in their colour. What is to light a room has an `Emission`.
 - **What has two sides**, and ground, stops the light of lamps from both, as in shadow maps; everything else only where its

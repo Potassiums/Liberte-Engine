@@ -221,12 +221,13 @@ MeshOnCard RenderAssets::Upload(const Mesh& mesh)
 			m_Commands->setPermanentBufferState(
 				buffer, state | nvrhi::ResourceStates::ShaderResource | nvrhi::ResourceStates::AccelStructBuildInput);
 	};
-	nvrhi::BufferDesc vertices = nvrhi::BufferDesc().setIsVertexBuffer(true).setDebugName("Vertices");
+	// Skin.hlsl reads them too, if the mesh is bound to joints or somebody sets its vertices.
+	nvrhi::BufferDesc vertices =
+		nvrhi::BufferDesc().setIsVertexBuffer(true).setCanHaveRawViews(true).setDebugName("Vertices");
 	out.VertexCount = static_cast<uint32_t>(mesh.Positions.size());
 	if (!mesh.Skin.empty())
 	{
 		static_assert(sizeof(VertexSkin) == 16); // Skin.hlsl reads them.
-		vertices.setCanHaveRawViews(true);
 		out.SkinJoints = mesh.SkinJoints;
 		fill(out.Weights, mesh.Skin, nvrhi::BufferDesc().setCanHaveRawViews(true).setDebugName("Weights"),
 			nvrhi::ResourceStates::ShaderResource);
