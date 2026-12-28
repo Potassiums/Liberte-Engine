@@ -505,6 +505,7 @@ How a sound is played, with the same settings as a SoundSource.
 |---|---|---|
 | `RayTracedShadows` | boolean | Shadows are sharp where objects touch and get softer with distance. On graphics cards without ray tracing they stay as they are |
 | `RayTracedReflections` | boolean | Smooth surfaces reflect what is around them, even what is outside the frame. On graphics cards without ray tracing they stay as they are |
+| `CloudQuality` | "High" or "Low" | How finely thick clouds are drawn. Low takes about a third of the time, and their edges are softer |
 
 ### SessionOptions
 

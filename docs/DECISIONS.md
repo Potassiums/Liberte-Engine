@@ -1520,7 +1520,7 @@ clouds. The map has evenly spread numbers, so that the cover is what the setting
 
 **350. One ray for four pixels, and no memory of earlier pictures.** Many engines spread the work over several frames and add them up.
 Decision 345 rules that out: a single screenshot has to be right. Instead, the light in the clouds is kept in a table, which
-makes the rays cheap enough: 1 to 2 ms.
+makes the rays cheap enough: about 1 ms.
 
 **351. Two layers of thick clouds, low and middle.** Meteorology divides the sky into three levels, and the third one, ice clouds, is `HighClouds`.
 Many skies are two layers at once, and one layer cannot be both. A list of any number of layers would cost more for every pixel and would
@@ -1547,6 +1547,12 @@ one lamp would darken a whole street. The dust is the same for the sun and for l
 **358. Between clouds, shafts are made by taking light away.** The haze already has the light of the sun everywhere, as if there were no
 clouds. Adding beams would brighten a sky that is too bright already; what is wrong is the light in the shadows of the clouds. It never
 takes more than 85 % of the haze, however high the number.
+
+**359. The quality of clouds is a setting of the project, and all else that makes them cheaper is always on.** Where a cloud is far away or
+hides behind itself, longer steps and fewer looks toward the light are enough: a sixth to a third less time, on a fast card and on a slow one,
+and nobody can tell the pictures apart. What does change the picture, one ray for 4 x 4 pixels, is a choice, and it belongs to the computer and not to the
+sky, so it is not in the `Atmosphere`. Tried and rejected: longer steps through empty air and a rougher shape until a cloud is found. Both
+lose parts of clouds and gain little. Still rejected: spreading the work over several frames (345, 350).
 
 ## 2D extras
 

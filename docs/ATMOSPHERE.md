@@ -87,6 +87,9 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
 - **Drawing.** For every group of 2 x 2 pixels one ray goes through both layers, in long steps to the first cloud and in short ones inside
   it. The result is laid over the picture by depth, so mountains and towers stand in front of clouds or inside them. A camera may
   be below, inside or above. The air in front of them dims them like everything else that is far away.
+- **For slower graphics cards** the project setting `Graphics.CloudQuality` can be `Low`: one ray for every 4 x 4 pixels, which takes about a
+  third of the time. The clouds are the same ones with softer edges. A game can offer it to its players:
+  `Graphics.Set{ CloudQuality = "Low" }`.
 - **What they do to everything else.** They cast shadows on the scene, which also dim the light in reflections and the light that
   bounces. They are part of the light from the sky, so it gets darker and grayer under them, and they are visible in
   reflections, ray-traced or not. Close to the horizon the sun shines through them as if it stood 8 degrees high, or every evening
@@ -137,20 +140,21 @@ With a clock that runs, so that the whole sky is recomputed for each picture, in
 It adds about 0.1 ms to the processor's work. When the clock stands, only the last two are left. A change of the air itself
 costs four milliseconds of processor time, once.
 
-Thick clouds over an empty plain at 1920 x 1080, on 28 December 2026 (`--test-case="How long thick clouds take*"`):
+Thick clouds over an empty plain at 1920 x 1080, on 28 December 2026 (`--test-case="How long thick clouds*"`; other programs were at
+work too):
 
-| | GeForce RTX 5070 | The processor's Radeon |
-|---|---|---|
-| Fair | 1.5 ms | about 55 ms |
-| Broken | 2.1 ms | 76 ms |
-| Storm, and from inside it | 1.5 ms, 1.6 ms | 63 ms, 59 ms |
-| Seen from above | 1.1 ms | 39 ms |
-| Middle clouds alone, Cells | 1.4 ms | 57 ms |
-| Fair and Cells at once | 2.2 ms | 78 ms |
-| Not in view | 0.04 ms | 1.4 ms |
-| Making the tables again, for one picture | up to 1.0 ms, with both layers 2.0 ms | up to 27 ms |
+| | GeForce RTX 5070, High | Low | The processor's Radeon, High | Low |
+|---|---|---|---|---|
+| Fair | 1.1 ms | 0.4 ms | 39 ms | 11 ms |
+| Broken | 1.4 ms | 0.4 ms | 55 ms | 14 ms |
+| Storm, and from inside it | 1.2 ms, 1.4 ms | 0.4 ms, 0.4 ms | 50 ms, 49 ms | 11 ms, 12 ms |
+| Seen from above | 0.9 ms | 0.3 ms | 32 ms | 9 ms |
+| Middle clouds alone, Cells | 1.1 ms | 0.4 ms | 43 ms | 13 ms |
+| Fair and Cells at once | 1.6 ms | 0.5 ms | 59 ms | 16 ms |
+| Not in view | 0.05 ms | 0.04 ms | 1.8 ms | 1.6 ms |
+| Making the tables again, for one picture | up to 1.0 ms, with both layers 2.0 ms | the same | up to 27 ms | the same |
 
-On a graphics card like that Radeon they are far too slow for a game.
+On a graphics card like that Radeon, High is far too slow for a game, and Low is only for one that draws little else.
 
 ## Tests
 
@@ -161,5 +165,5 @@ On a graphics card like that Radeon they are far too slow for a game.
   its limits; and seven references, from noon to stars.
 - `RenderTests.Clouds`: the share of the sky that is covered, in every pattern and both layers; rows and waves by the wind; anvils; clouds
   that lean; the middle layer above the low one; wind and shadows; the light below a closed layer; what stands in front of
-  them and behind; mirrors with rays and without; every setting at its limits; and ten references.
+  them and behind; mirrors with rays and without; every setting at its limits; the low quality against the high one; and eleven references.
 - `UnitTests.AtmosphereCommands`: the commands, saving, and the clock in a game.

@@ -1214,7 +1214,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	parts.Pictures.Begin(parts.Assets);
 	if (isPicture)
 		parts.Bounces.Gather(scene, parts.Assets, &buffers, view.BounceSeconds.value_or(view.Seconds), view.Bake);
-	if (!isPicture || view.Bake || !parts.Rays.IsPossible() || view.Graphics == GraphicsSettings{} ||
+	if (!isPicture || view.Bake || !parts.Rays.IsPossible() || !view.Graphics.WantRays() ||
 		buffers.TooMuchForRays == view.Graphics)
 		buffers.Rays = nullptr;
 	else
@@ -1611,8 +1611,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const bool hasMirrors = rays && view.Graphics.RayTracedReflections;
 	frame.TracesMirrors = hasMirrors ? 1 : 0;
 	frame.HasDecals = hasDecals ? 1 : 0;
-	const bool hasClouds =
-		day && isPicture && !isOrthographic && parts.Clouds.HasAny() && buffers.Clouds.Make(device, size);
+	const bool hasClouds = day && isPicture && !isOrthographic && parts.Clouds.HasAny() &&
+						   buffers.Clouds.Make(device, size, view.Graphics.CloudQuality == CloudQuality::Low ? 4 : 2);
 	const bool hasShafts = parts.Shafts.HasAny() && buffers.Shafts.Make(device, size);
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);

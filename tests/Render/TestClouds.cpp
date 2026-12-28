@@ -442,6 +442,36 @@ TEST_CASE("Clouds can be drawn at the limits of every setting, from below, insid
 	CHECK_EQ(outside.On.Errors(), 0);
 }
 
+TEST_CASE("Clouds of low quality are the same ones, and what stands before them stays as it is")
+{
+	Outside outside;
+	const Material red{.Color = vec4(0.8f, 0.02f, 0.02f, 1), .Roughness = 1, .Emission = vec3(4, 0, 0)};
+	outside.On.Put("Mast", "Cube", red, vec3(-60, 60, -200), vec3(0, 0, 20), vec3(2, 160, 2));   // About a pixel wide.
+	outside.On.Put("Tower", "Cube", red, vec3(900, 1400, -3000), vec3(0), vec3(200, 2800, 200)); // Up into the clouds.
+	outside.Look(vec3(0, 2, 0), 16);
+	const Atmosphere clear{.Time = 14}, cloudy{.Time = 14, .CloudCover = 0.6f};
+	const auto isRed = [](const Image& image, uint32_t x, uint32_t y)
+	{ return image.At(x, y)[0] > 200 && image.At(x, y)[1] < 60; };
+	const Image without = outside.Draw(clear), high = outside.Draw(cloudy);
+	outside.On.Graphics.CloudQuality = CloudQuality::Low;
+	CHECK_EQ(Apart(outside.Draw(clear), without), 0);
+	const Image low = outside.Draw(cloudy);
+	CHECK_GT(Apart(low, high), 0);
+	CHECK_LT(Apart(low, high), 0.15 * Apart(high, without));
+	int masts = 0, others = 0;
+	for (uint32_t y = 0; y < low.Height; y++)
+		for (uint32_t x = 0; x < low.Width; x++)
+		{
+			masts += isRed(high, x, y);
+			others += isRed(high, x, y) != isRed(low, x, y);
+		}
+	CHECK_GT(masts, 100);
+	CHECK_LT(others, 0.03 * masts);
+	for (const uvec2 size : {uvec2(1), uvec2(5, 3), uvec2(67, 41)}) // Not to be divided by four.
+		outside.Draw(cloudy, size);
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
 TEST_CASE("The kinds of clouds look as they were accepted")
 {
 	Outside outside;
@@ -507,6 +537,13 @@ TEST_CASE("The kinds of clouds look as they were accepted")
 	atmosphere.MidCloudDetail = 0;
 	withSunAt(12);
 	check("CloudsLenses");
+
+	outside.On.Graphics.CloudQuality = CloudQuality::Low;
+	outside.Look(vec3(0, 1.7f, 0), 14, 60);
+	atmosphere = clear;
+	atmosphere.CloudCover = 0.45f;
+	withSunAt(40);
+	check("CloudsLowQuality");
 	CHECK_EQ(outside.On.Errors(), 0);
 }
 

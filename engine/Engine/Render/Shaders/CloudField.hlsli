@@ -111,17 +111,13 @@ float InsideHeap(float4 map, float height, float towering, float most, out float
 	return inside;
 }
 
-// `mip`: of the noise. `isFine`: with the smallest shapes as well. `soft`: over how many metres an edge fades out.
-// `open`: from 0 deep between two bumps to 1 on top of one.
-float CloudDensity(float3 place, float mip, bool isFine, float soft, out float open)
+// With what InsideHeap says of the place. `mip`: of the noise. `isFine`: with the smallest shapes as well. `soft`: over how
+// many metres an edge fades out. `open`: from 0 deep between two bumps to 1 on top of one.
+float DensityWithin(float outline, float sheet, float towering, float most, float3 place, float mip, bool isFine, float soft,
+	out float open)
 {
 	open = 1;
-	if (place.y <= 0 || place.y >= g_Clouds.Thickness)
-		return 0;
-	const float towering = Towering();
-	const float4 map = CloudMapAt(place);
-	float sheet;
-	const float most = MostAdded(towering), outline = InsideHeap(map, place.y, towering, most, sheet);
+	// Whoever calls this looked at the height. Asked here once more, the driver of a Radeon let CloudDensity return 0 everywhere.
 	if (outline < -most)
 		return 0;
 	const float3 at = place - float3(0, g_Clouds.Risen, 0);
@@ -151,4 +147,15 @@ float CloudDensity(float3 place, float mip, bool isFine, float soft, out float o
 	// All clouds of a day begin at about the same height, where the air gets cold enough.
 	const float base = min(600, 0.6 * g_Clouds.Thickness);
 	return smoothstep(0, soft, inside) * smoothstep(0, 70, above) * lerp(0.5, 1, smoothstep(0, base, above));
+}
+
+float CloudDensity(float3 place, float mip, bool isFine, float soft, out float open)
+{
+	open = 1;
+	if (place.y <= 0 || place.y >= g_Clouds.Thickness)
+		return 0;
+	const float towering = Towering(), most = MostAdded(towering);
+	float sheet;
+	const float outline = InsideHeap(CloudMapAt(place), place.y, towering, most, sheet);
+	return DensityWithin(outline, sheet, towering, most, place, mip, isFine, soft, open);
 }

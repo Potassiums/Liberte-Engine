@@ -99,6 +99,11 @@ struct FrameConstants
 	uint Unused1;
 };
 
+struct CloudViewPush
+{
+	uint PixelsWide; // How many of the picture one ray stands for, in both directions.
+};
+
 struct ShaftLight // That is seen in the air.
 {
 	uint Light;	 // Which one of all.
@@ -112,7 +117,7 @@ struct ShaftPush
 	uint LightCount;
 	float CloudShare; // How clearly the shadows of thick clouds are seen in the haze. 0: there are none.
 	uint IsMoon;	  // It is the moon that shines through them.
-	uint Unused;
+	uint CloudPixels; // CloudViewPush::PixelsWide.
 };
 
 struct FocusPush

@@ -98,11 +98,15 @@ CloudsSeen CloudsAlong(float3 from, float3 direction, float farthest, float chan
 	const float skipped = 0.7 / (1 + g_Clouds.Shear); // Of a distance that is only about right.
 	float way = part.x, weights = 0;
 	way += chance * min(max(closest, way * widening), farthestApart) * longer;
-	uint empty = 0;
+	uint empty = 0, inside = 0; // Steps: how many in a row without cloud, and how many with it.
 	bool isClose = false;
+	float depth = 0;   // Of cloud toward the light.
+	float2 around = 0; // The same toward the sky and the ground.
+	float3 light = 0;
 	for (uint i = 0; i < steps && way < end && seen.Left > 0.01; i++)
 	{
-		const float fine = min(max(closest, way * widening), farthestApart), length = isClose ? fine : fine * longer;
+		const float fine = min(max(closest, way * widening), farthestApart);
+		const float length = fine * (isClose ? 2 - saturate(2 * seen.Left) : longer); // Longer where little is seen of it.
 		const float3 place = CloudPlace(from, direction, way);
 		const float4 map = CloudMapAt(place);
 		float sheet;
@@ -116,7 +120,7 @@ CloudsSeen CloudsAlong(float3 from, float3 direction, float farthest, float chan
 		const float mip = log2(max(way * finest, fine * 0.4) / (CloudShapePeriod() / 128));
 		const float soft = max(35, fine * 2.5);
 		float open;
-		const float density = CloudDensity(place, mip, fine < 150, soft, open);
+		const float density = DensityWithin(outline, sheet, towering, most, place, mip, fine < 150, soft, open);
 		if (density > 0.002 && !isClose)
 		{
 			isClose = true;
@@ -133,30 +137,37 @@ CloudsSeen CloudsAlong(float3 from, float3 direction, float farthest, float chan
 		}
 		empty = 0;
 
-		// Close by toward the light everything counts, and beyond that what the table of all clouds says.
-		float toward = 0, last = 0, none;
-		for (uint j = 1; j <= 4; j++)
+		// Close by toward the light everything counts, and beyond that what the table of all clouds says. What is far away or
+		// hidden by most of the cloud already is looked at half as often, and all but the edge at every other step.
+		if (inside < 2 || inside % 2 == 0)
 		{
-			const float next = reach * Square(j / 4.0), middle = (last + next) * 0.5;
-			toward += CloudDensity(place + upright * middle, mip + j * 0.4, fine < 60 && j < 4, soft, none) * (next - last);
-			last = next;
-		}
-		const float4 around = g_CloudLight.SampleLevel(g_WrapAcross, InTables(place), 0);
-		const float3 beyond = place + upright * reach;
-		if (beyond.y > 0 && beyond.y < g_Clouds.Thickness)
-			toward += g_CloudLight.SampleLevel(g_WrapAcross, InTables(beyond), 0).r;
-		const float depth = toward * extinction;
+			const uint looks = fine < 60 && seen.Left > 0.35 ? 4 : 2;
+			float toward = 0, last = 0, none;
+			for (uint j = 1; j <= looks; j++)
+			{
+				const float next = reach * Square(float(j) / looks), middle = (last + next) * 0.5;
+				toward += CloudDensity(place + upright * middle, mip + j * (1.6 / looks), looks == 4 && j < 4, soft, none) *
+						  (next - last);
+				last = next;
+			}
+			around = g_CloudLight.SampleLevel(g_WrapAcross, InTables(place), 0).gb;
+			const float3 beyond = place + upright * reach;
+			if (beyond.y > 0 && beyond.y < g_Clouds.Thickness)
+				toward += g_CloudLight.SampleLevel(g_WrapAcross, InTables(beyond), 0).r;
+			depth = toward * extinction;
 
-		const float height = (place.y + g_Clouds.Bottom) * 0.001;
-		const float lightUp = toLight.y + dot(direction.xz * way, toLight.xz) / EarthRadius;
-		float3 light = g_CloudSky.Light * LightThrough(g_Through, g_Clamp, height, lightUp);
-		if (isBelowOthers)
-			light *= LeftByLayer(g_CloudSky.Layers[s_Layer + 1], s_Layer + 1, g_CloudShadows, g_Wrap,
-				from + direction * way, toLight);
+			const float height = (place.y + g_Clouds.Bottom) * 0.001;
+			const float lightUp = toLight.y + dot(direction.xz * way, toLight.xz) / EarthRadius;
+			light = g_CloudSky.Light * LightThrough(g_Through, g_Clamp, height, lightUp);
+			if (isBelowOthers)
+				light *= LeftByLayer(g_CloudSky.Layers[s_Layer + 1], s_Layer + 1, g_CloudShadows, g_Wrap,
+					from + direction * way, toLight);
+		}
+		inside++;
 		const float3 fromLight =
 			light * (once * exp(-depth) + few * 0.9 * exp(-depth * 0.28) + 2.3 / (4 * Pi) * Deep(depth) * lerp(0.6, 1, open));
-		const float3 fromAround = (g_CloudSky.FromSky * (0.8 * Deep(around.g * extinction)) +
-									  g_CloudSky.FromGround * (0.35 * Deep(around.b * extinction))) * lerp(0.35, 1, open);
+		const float3 fromAround = (g_CloudSky.FromSky * (0.8 * Deep(around.x * extinction)) +
+									  g_CloudSky.FromGround * (0.35 * Deep(around.y * extinction))) * lerp(0.35, 1, open);
 		const float kept = exp(-density * extinction * length), here = seen.Left * (1 - kept);
 		seen.Light += here * (fromLight + fromAround);
 		seen.Distance += here * way;

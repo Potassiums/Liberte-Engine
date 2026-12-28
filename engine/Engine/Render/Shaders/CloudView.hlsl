@@ -1,4 +1,4 @@
-// Thick clouds in a picture: followed along a ray for each group of 2 x 2 pixels, and laid over what is there.
+// Thick clouds in a picture: followed along a ray for each group of 2 x 2 or 4 x 4 pixels, and laid over what is there.
 #include "SharedTypes.hlsli"
 
 ConstantBuffer<FrameConstants> g_Frame : register(b0, space0);
@@ -22,6 +22,7 @@ Texture2DArray<float> g_CloudShadows : register(t9, space0);
 // How far each ray may go along the view, and how far away on it the clouds are.
 [[vk::image_format("rg32f")]] RWTexture2D<float2> g_ReachOut : register(u1, space0);
 [[vk::image_format("rgba16f")]] RWTexture2DArray<float4> g_Sides : register(u2, space0); // Of a cube.
+[[vk::push_constant]] ConstantBuffer<CloudViewPush> g_Push;
 #include "CloudMarch.hlsli"
 #include "CubeSides.hlsli"
 
@@ -37,15 +38,15 @@ float Chance(uint2 at)
 	g_Out.GetDimensions(size.x, size.y);
 	if (any(at.xy >= size))
 		return;
-	const float3 direction = DirectionThrough(g_Frame, (at.xy + 0.5) / size);
-	const uint2 first = at.xy * 2;
+	const uint wide = g_Push.PixelsWide;
+	const float3 direction = DirectionThrough(g_Frame, (at.xy + 0.5) * wide * g_Frame.PixelSize);
 	float farthest = 0;
-	for (uint i = 0; i < 4; i++)
-		farthest = max(farthest, g_Distances.Load(int3(first + uint2(i & 1, i >> 1), 0)));
+	for (uint i = 0; i < wide * wide; i++)
+		farthest = max(farthest, g_Distances.Load(int3(at.xy * wide + uint2(i % wide, i / wide), 0)));
 	float distance;
 	const float4 seen = AllCloudsAlong(g_Frame.CameraPosition, direction,
 		farthest / max(dot(direction, g_Frame.CameraForward), 1e-3), Chance(at.xy),
-		4 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220, distance);
+		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220, distance);
 	g_ReachOut[at.xy] = float2(farthest, distance);
 	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
 	g_Out[at.xy] = float4(light * g_Frame.SkyLight, seen.a);
@@ -66,7 +67,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 		return float4(0, 0, 0, 1);
 	uint2 size;
 	g_Seen.GetDimensions(size.x, size.y);
-	const float2 at = input.Position.xy * 0.5;
+	const float2 at = input.Position.xy / g_Push.PixelsWide;
 	const int2 middle = int2(floor(at));
 	const float2 off = at - middle - 0.5;
 	const float2 shares[3] = {0.5 * (0.5 - off) * (0.5 - off), 0.75 - off * off, 0.5 * (0.5 + off) * (0.5 + off)};

@@ -447,9 +447,10 @@ TEST_CASE("How long light shafts take at 1920 x 1080" * doctest::skip())
 	}
 }
 
-TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
+static void MeasureClouds(CloudQuality quality)
 {
 	Stage stage;
+	stage.Graphics.CloudQuality = quality;
 	MESSAGE(stage.Card->Adapter().Name);
 	stage.Put("Ground", "Plane", {.Color = vec4(0.16f, 0.18f, 0.10f, 1)}, vec3(0), vec3(0), vec3(60000));
 	Atmosphere& air = stage.Scene->Add<Atmosphere>(stage.Scene->Create("Atmosphere"), {.Time = 15});
@@ -483,6 +484,16 @@ TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
 	measure("Above them", fair, vec3(0, 3500, 0), -8);
 	measure("Middle cells", cells);
 	measure("Fair and middle cells", both);
+}
+
+TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
+{
+	MeasureClouds(CloudQuality::High);
+}
+
+TEST_CASE("How long thick clouds of low quality take at 1920 x 1080" * doctest::skip())
+{
+	MeasureClouds(CloudQuality::Low);
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())

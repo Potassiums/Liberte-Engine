@@ -174,7 +174,8 @@ float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint
 	const float toTop = direction.y > 0.001 ? (top - from.y) / direction.y : 1e9;
 	const float airPerMetre = g_Frame.AirPerMetre * AirVolumeReach; // Kilometres of it.
 	end = min(min(end, toTop), 100000);
-	const float cloudsAt = g_CloudsAt.Load(int3(at, 0)).y, behindClouds = g_Clouds.Load(int3(at, 0)).a;
+	const int3 cloud = int3(at * 2 / g_Push.CloudPixels, 0);
+	const float cloudsAt = g_CloudsAt.Load(cloud).y, behindClouds = g_Clouds.Load(cloud).a;
 	AirRay ray = BeginRay(EyeHeight + clamp(from.y * 0.001, 0.0, 20.0), AsHazeIsSeen(direction));
 	const uint steps = 32;
 	float3 missing = 0, all = 0;

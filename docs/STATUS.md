@@ -120,8 +120,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
 - Thick clouds in two layers, with eleven types after the cloud atlas of the WMO, one choice for each layer in the Lighting panel. The sun and
   the moon light them, they cast shadows, drift with the wind, and are visible in reflections; the camera can be below, inside or above
-  them. They take 1 to 2.2 ms on the RTX 5070 at 1920 x 1080, but are much too slow for the processor's own graphics. Ten reference
-  pictures were looked at. **Nobody has seen them in a real game yet.**
+  them. They take 0.9 to 1.6 ms on the RTX 5070 at 1920 x 1080, and 0.3 to 0.5 ms with the project's setting `CloudQuality` at `Low`. The
+  processor's own graphics take 32 to 59 ms and 9 to 16 ms. Eleven reference pictures were looked at. **Nobody has seen them in a real game
+  yet.**
 
 **Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
 - Light bounces off walls and floors in a box that one click puts around the scene. It follows a moving lamp, an opening door

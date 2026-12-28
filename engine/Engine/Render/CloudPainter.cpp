@@ -33,18 +33,19 @@ static uint32_t GroupsOf4(uint32_t texels)
 	return (texels + 3) / 4;
 }
 
-bool CloudPainter::Pictures::Make(nvrhi::IDevice* device, uvec2 size)
+bool CloudPainter::Pictures::Make(nvrhi::IDevice* device, uvec2 size, uint32_t pixelsWide)
 {
-	const uvec2 half = glm::max((size + 1u) / 2u, uvec2(1));
-	if (Seen && Seen->getDesc().width == half.x && Seen->getDesc().height == half.y)
+	const uvec2 rays = glm::max((size + pixelsWide - 1u) / pixelsWide, uvec2(1));
+	if (Seen && PixelsWide == pixelsWide && Seen->getDesc().width == rays.x && Seen->getDesc().height == rays.y)
 		return true;
 	*this = {};
+	PixelsWide = pixelsWide;
 	const auto make = [&](const char* name, Format format)
 	{
 		return device->createTexture(nvrhi::TextureDesc()
 				.setDebugName(name)
-				.setWidth(half.x)
-				.setHeight(half.y)
+				.setWidth(rays.x)
+				.setHeight(rays.y)
 				.setFormat(format)
 				.setIsUAV(true)
 				.enableAutomaticStateTracking(ResourceStates::ShaderResource));
@@ -342,23 +343,26 @@ void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const
 {
 	if (!m_HasAny || !pictures.Seen || !pictures.Reaches)
 		return;
+	const Shaders::CloudViewPush push{pictures.PixelsWide};
 	nvrhi::BindingSetDesc seeing = Look(m_Sky);
 	seeing.addItem(BindingSetItem::ConstantBuffer(0, frame))
+		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
 		.addItem(BindingSetItem::Texture_SRV(5, distances))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Seen))
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
 	air.AddForClouds(seeing);
-	const nvrhi::TextureDesc& half = pictures.Seen->getDesc();
-	m_See.Run(commands, pictures.SeeSet.Get(m_See, seeing), GroupsOf8(half.width), GroupsOf8(half.height));
+	const nvrhi::TextureDesc& rays = pictures.Seen->getDesc();
+	m_See.Run(commands, pictures.SeeSet.Get(m_See, seeing), push, GroupsOf8(rays.width), GroupsOf8(rays.height));
 	m_Lay.Run(commands,
 		pictures.LaySet.Get(m_Lay, nvrhi::BindingSetDesc()
 									   .addItem(BindingSetItem::ConstantBuffer(0, frame))
 									   .addItem(BindingSetItem::ConstantBuffer(2, m_Sky))
+									   .addItem(BindingSetItem::PushConstants(3, sizeof(push)))
 									   .addItem(BindingSetItem::Texture_SRV(5, distances))
 									   .addItem(BindingSetItem::StructuredBuffer_SRV(6, exposure))
 									   .addItem(BindingSetItem::Texture_SRV(7, pictures.Seen))
 									   .addItem(BindingSetItem::Texture_SRV(8, pictures.Reaches))),
-		light);
+		light, push);
 }
 
 } // namespace Engine

@@ -46,9 +46,10 @@ end
 
 function Screens:Draw() -- Another way, as a player may choose in a menu, and then as before.
 	local before = Graphics.Get()
-	Graphics.Set({ RayTracedShadows = not before.RayTracedShadows })
+	Graphics.Set({ RayTracedShadows = not before.RayTracedShadows, CloudQuality = "Low" })
 	local now = Graphics.Get()
 	That(now.RayTracedShadows ~= before.RayTracedShadows, "Set")
+	That(now.CloudQuality == "Low" and before.CloudQuality == "High", "Set of a choice")
 	That(now.RayTracedReflections == before.RayTracedReflections, "what Set was not told of")
 	Graphics.Set(before)
 end

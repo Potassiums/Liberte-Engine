@@ -203,6 +203,19 @@ TEST_CASE("Thick clouds cast shadows through the haze, and never more of them th
 			brighter += with.At(x, y)[1] > without.At(x, y)[1] + 2;
 	CHECK_LT(brighter, 0.01 * with.Width * with.Height);
 
+	stage.Graphics.CloudQuality = CloudQuality::Low; // Its clouds are as far away, so they hide the same shadows.
+	const Image lowWithout = draw(0), lowWith = draw(1);
+	stage.Graphics.CloudQuality = CloudQuality::High;
+	double taken = 0, apart = 0;
+	for (uint32_t y = 0; y < with.Height; y++)
+		for (uint32_t x = 0; x < with.Width; x++)
+		{
+			const double high = LightAt(without, x, y) - LightAt(with, x, y);
+			taken += high;
+			apart += std::abs(LightAt(lowWithout, x, y) - LightAt(lowWith, x, y) - high);
+		}
+	CHECK_LT(apart, 0.1 * taken);
+
 	air.CloudCover = 0; // Without clouds there is nothing in shadow.
 	const double clear = Average(draw(0)), dusty = Average(draw(1));
 	CHECK_GE(dusty, clear);
