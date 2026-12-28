@@ -356,6 +356,74 @@ TEST_CASE("Cameras, lights and sprites are on their way too, but not from one ca
 	CHECK_EQ(stage.View.Eye.Position, vec3(0, 9, 5));
 }
 
+TEST_CASE("A camera that blurs what moves is told where everything was a step before the picture")
+{
+	Stage stage;
+	const Entity eye = stage.Content.Create("Eye");
+	stage.Content.Add<Transform>(eye, Stage::At({0, 1, 0}));
+	stage.Content.Add<Camera>(eye, {.FieldOfView = 60, .MotionBlur = 0.5f});
+	const Entity cart = stage.Add("Cart", Stage::At({0, 0, 0})), rock = stage.Add("Rock", Stage::At({7, 0, 0}));
+	const Entity wheel = stage.Add("Wheel", Stage::At({0, 0, 0})), wizard = stage.Add("Wizard", Stage::At({0, 0, 0}));
+	const Entity flipped = stage.Add("Flipped", Stage::At({0, 0, 0}));
+	const Entity island = stage.Content.Create("Island");
+	stage.Content.Add<Transform>(island);
+	stage.Content.Add<Terrain>(island).Dug = std::make_shared<const Ground>(ivec2(1));
+	CHECK_FALSE(stage.See(1, 0.5, eye).Motion); // Nothing is known of what was.
+
+	stage.Put(cart, Stage::At({0.2f, 0, 0}));
+	CHECK(stage.See(2, 0.5, eye).Motion);
+	stage.Put(cart, Stage::At({0.6f, 0, 0}));
+	stage.Put(wheel, Stage::At({0, 0, 0}, {0, 50, 0})); // As that of a car does.
+	stage.Put(wizard, Stage::At({-30, 0, 0}));
+	stage.Put(flipped, Stage::At({0, 0.2f, 0}, {0, 170, 0}));
+	stage.Put(island, Stage::At({0, 0.2f, 0}));
+	stage.Put(eye, Stage::At({0, 1.2f, 0}, {0, 10, 0}));
+	stage.Content.TryGet<Camera>(eye)->FieldOfView = 50;
+	const Entity late = stage.Add("Late", Stage::At({9, 0, 0}));
+	const RenderScene& scene = stage.See(3, 0.25, eye);
+	REQUIRE(scene.Motion);
+	const RenderMotion& motion = *scene.Motion;
+	CHECK_EQ(motion.Seconds, doctest::Approx(1.0 / 60));
+	REQUIRE_EQ(motion.Things.size(), scene.Things.size());
+	const auto before = [&](Entity entity)
+	{
+		for (size_t i = 0; i < scene.Things.size(); i++)
+			if (scene.Things[i].Source == entity)
+				return motion.Things[i];
+		FAIL("it is not in the scene");
+		return mat4(1);
+	};
+	CHECK_EQ(stage.X(cart), doctest::Approx(0.3f));
+	CHECK_EQ(before(cart)[3].x, doctest::Approx(-0.1f)); // It goes on as it went.
+	for (const Entity entity : {rock, wizard, late})     // Still, put elsewhere, and new.
+		CHECK_EQ(before(entity), stage.PlaceOf(entity));
+	// Round the circle, and as large as it is.
+	for (int axis = 0; axis < 3; axis++)
+		CHECK_LT(
+			glm::distance(vec3(before(wheel)[axis]), FromEulerDegrees({0, -50, 0}) * vec3(stage.PlaceOf(wheel)[axis])),
+			1e-5f);
+	// Turned round at once: it has moved, and not turned.
+	CHECK_EQ(before(flipped)[3].y, doctest::Approx(stage.PlaceOf(flipped)[3].y - 0.2f));
+	CHECK_EQ(mat3(before(flipped)), mat3(stage.PlaceOf(flipped)));
+	REQUIRE_EQ(motion.Terrains.size(), 1);
+	CHECK_EQ(motion.Terrains[0][3].y, doctest::Approx(0.05f - 0.2f));
+	CHECK_EQ(motion.Eye.Position.y, doctest::Approx(1.05f - 0.2f));
+	CHECK_LT(
+		glm::distance(motion.Eye.Rotation * vec3(0, 0, -1), FromEulerDegrees({0, -7.5f, 0}) * vec3(0, 0, -1)), 1e-5f);
+	CHECK_EQ(motion.Eye.Lens.FieldOfView, doctest::Approx(57.5f + 10));
+
+	// Several steps between two pictures: the time is that of all of them.
+	const RenderScene& later = stage.See(6, 0.5, eye);
+	REQUIRE(later.Motion);
+	CHECK_EQ(later.Motion->Seconds, doctest::Approx(3.0 / 60));
+	CHECK_FALSE(stage.See(6, 1, eye).Motion); // A step itself is a picture of its own.
+	stage.Content.TryGet<Camera>(eye)->MotionBlur = 0;
+	CHECK_FALSE(stage.See(6, 0.5, eye).Motion);
+	stage.Content.TryGet<Camera>(eye)->MotionBlur = 0.5f;
+	stage.Put(eye, Stage::At({0, 1.2f, 0}, {0, 150, 0}));
+	CHECK_FALSE(stage.See(7, 0.5, eye).Motion); // Another view at once.
+}
+
 TEST_CASE("Another world has nothing to do with the one before, and neither has a game that begins again")
 {
 	Stage stage, next;

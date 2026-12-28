@@ -107,6 +107,23 @@ struct RenderBounces // A box in which light bounces.
 	const GlobalIllumination* Component = nullptr; // In the world, as above.
 };
 
+struct RenderCamera
+{
+	vec3 Position{0.0f};
+	quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+	Camera Lens;
+};
+
+// Where everything was a moment before the picture, for a camera that blurs what moves. In the order of the scene's
+// lists.
+struct RenderMotion
+{
+	double Seconds = 0; // So long before.
+	RenderCamera Eye;
+	std::vector<mat4> Things, Terrains, Characters;
+	std::vector<std::vector<mat4>> Poses; // The joints of the characters.
+};
+
 struct RenderScene
 {
 	uint64_t World = 0; // Its number: what light has done there is kept from picture to picture.
@@ -123,7 +140,10 @@ struct RenderScene
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
 	PostEffects Effects;
+	std::optional<RenderMotion> Motion; // None: nothing moves, or nobody wants to know.
 };
+// Null also if it is not of this scene, because something was taken out of that since.
+const RenderMotion* MotionOf(const RenderScene& scene);
 
 // The world must not change while the scene is used.
 RenderScene GatherScene(const World& world, AnimationPlayer& player);
@@ -131,12 +151,6 @@ RenderScene GatherScene(const World& world, AnimationPlayer& player);
 // them.
 void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene);
 
-struct RenderCamera
-{
-	vec3 Position{0.0f};
-	quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-	Camera Lens;
-};
 RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player); // It has to have a Camera.
 // If it has a PixelsPerMetre: moved and widened by as little as it takes for that. `size` is that of the picture.
 RenderCamera AlignToPixels(const RenderCamera& camera, uvec2 size);

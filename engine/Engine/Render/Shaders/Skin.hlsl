@@ -30,14 +30,19 @@ float3 Direct(float3 v, float3 otherwise)
 	return squared > 1e-20 ? v / sqrt(squared) : otherwise;
 }
 
-[numthreads(64, 1, 1)] void SkinMain(uint3 id : SV_DispatchThreadID)
+struct Moved // From where a vertex is in its mesh to where it is in the model.
 {
-	const uint vertex = id.x, character = id.y;
-	if (vertex >= g_Push.VertexCount)
-		return;
+	float4 Rows[3];
+	float3 Place;
+	uint To; // Its number among all that are moved.
+};
+
+Moved Move(uint vertex, uint character)
+{
 	const uint4 weights = g_Weights.Load4(vertex * 16);
 	const uint firstJoint = g_Push.FirstJoint + character * g_Push.JointCount;
-	float4 rows[3] = {float4(0, 0, 0, 0), float4(0, 0, 0, 0), float4(0, 0, 0, 0)};
+	Moved moved;
+	moved.Rows[0] = moved.Rows[1] = moved.Rows[2] = float4(0, 0, 0, 0);
 	for (uint i = 0; i < 4; i++)
 	{
 		const uint shift = (i & 1) * 16;
@@ -45,11 +50,23 @@ float3 Direct(float3 v, float3 otherwise)
 		if (weight == 0)
 			continue;
 		const JointMatrix joint = g_Joints[firstJoint + ((weights[i / 2] >> shift) & 0xffff)];
-		rows[0] += joint.Row0 * weight;
-		rows[1] += joint.Row1 * weight;
-		rows[2] += joint.Row2 * weight;
+		moved.Rows[0] += joint.Row0 * weight;
+		moved.Rows[1] += joint.Row1 * weight;
+		moved.Rows[2] += joint.Row2 * weight;
 	}
 	const float4 position = float4(asfloat(g_Positions.Load3(vertex * 12)), 1);
+	moved.Place = float3(dot(moved.Rows[0], position), dot(moved.Rows[1], position), dot(moved.Rows[2], position));
+	moved.To = g_Push.FirstVertex + character * g_Push.VertexCount + vertex;
+	return moved;
+}
+
+[numthreads(64, 1, 1)] void SkinMain(uint3 id : SV_DispatchThreadID)
+{
+	const uint vertex = id.x;
+	if (vertex >= g_Push.VertexCount)
+		return;
+	const Moved moved = Move(vertex, id.y);
+	const float4 rows[3] = moved.Rows;
 	const uint from = vertex * AttributesSize;
 	const uint4 directions = g_Attributes.Load4(from);
 	const float3 normal = UnpackUnit(directions.xy), tangent = UnpackUnit(directions.zw);
@@ -59,11 +76,19 @@ float3 Direct(float3 v, float3 otherwise)
 	const float3 movedTangent =
 		float3(dot(rows[0].xyz, tangent), dot(rows[1].xyz, tangent), dot(rows[2].xyz, tangent));
 
-	const uint to = g_Push.FirstVertex + character * g_Push.VertexCount + vertex;
-	g_MovedPositions.Store3(
-		to * 12, asuint(float3(dot(rows[0], position), dot(rows[1], position), dot(rows[2], position))));
+	const uint to = moved.To;
+	g_MovedPositions.Store3(to * 12, asuint(moved.Place));
 	g_MovedAttributes.Store4(to * AttributesSize,
 		uint4(PackUnit(Direct(movedNormal, normal), directions.y), PackUnit(Direct(movedTangent, tangent), directions.w)));
 	g_MovedAttributes.Store4(to * AttributesSize + 16, g_Attributes.Load4(from + 16));
 	g_MovedAttributes.Store(to * AttributesSize + 32, g_Attributes.Load(from + 32));
+}
+
+// Only where they are, for whoever wants to know where they were.
+[numthreads(64, 1, 1)] void PlaceMain(uint3 id : SV_DispatchThreadID)
+{
+	if (id.x >= g_Push.VertexCount)
+		return;
+	const Moved moved = Move(id.x, id.y);
+	g_MovedPositions.Store3(moved.To * 12, asuint(moved.Place));
 }

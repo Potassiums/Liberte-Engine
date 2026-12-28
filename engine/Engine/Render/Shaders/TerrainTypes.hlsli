@@ -39,6 +39,9 @@ struct TerrainData
 	float4 WorldRow0; // From places on it, x and z in cells and y in metres, to the world.
 	float4 WorldRow1;
 	float4 WorldRow2;
+	float4 BeforeRow0; // The same some time before, if it moves: see RenderMotion.
+	float4 BeforeRow1;
+	float4 BeforeRow2;
 	float3 Eye;     // x and z in cells. y is how far above all of the terrain it is, in cells as well.
 	float Reach;    // As in TerrainMorph. 0: all is of the same level.
 	float2 Stretch; // How long a cell is along x and z, as a share of the longer one.

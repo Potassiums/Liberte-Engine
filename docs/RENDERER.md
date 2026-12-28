@@ -25,6 +25,7 @@ one for each viewport.
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Mirror images by rays | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: what step 7 left out of the light of smooth surfaces |
 | 8b | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther away than its `FocusDistance` (see below) |
+| 8c | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0, between two steps of a game: draws how far what moves by itself has got, and blurs along the way (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
@@ -118,6 +119,24 @@ editor's own camera always. A selected camera shows its sharp plane as a frame.
 - **What has no depth** is blurred as what lies behind it: glass, sprites, particles that are pictures. A game's interface is never blurred.
 - It takes the depth between two steps along with the camera, so a focus that a script pulls moves smoothly.
 
+## Motion blur
+
+`Camera.MotionBlur` says for how long light is gathered, in shares of 1/30 s: films have about 0.6. It does not depend on how many
+pictures are drawn, so a game looks the same on every computer, and a faster one gets no weaker blur.
+
+- **Where things were** says `RenderMotion`, which `BetweenSteps` fills in: the place of everything one step before the picture, going on
+  as it went in the last step. The renderer remembers nothing itself. So a single picture, a paused game and a step in the editor
+  are sharp, and what is put elsewhere at once leaves no streak across the picture.
+- **Motion of each pixel.** What does not move by itself moves only because the camera does, and the depth is enough to say how
+  far. Only things, characters, bodies among the particles and terrain that do move are drawn once more, into a picture of 16-bit
+  pairs, at the depth that is there already. Skins are moved once more for it, to where their joints were.
+- **The blur.** Each pixel looks along the longest way near it and along its own, to both sides, at up to 32 places. One that is still
+  looks across the longest instead, or something would leave no streak next to something faster that goes another way. What came
+  past in front of it counts, and what is behind it only as far as its own streak lets one see it, so something sharp behind
+  something fast stays sharp. A streak is at most 4 % of the picture's height long to each side.
+- **What has no depth** goes with what lies behind it: glass, sprites, particles that are pictures.
+- It comes after depth of field and before exposure and bloom.
+
 ## Light
 
 As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
@@ -147,7 +166,7 @@ these by hand and compares.
 | Shadows | are drawn anew for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
+Haze comes only with an atmosphere. What is in the scene is mirrored only where
 rays are traced, and there these limits of shadow maps do not count (`RAYTRACING.md`).
 
 ## Tests
@@ -165,6 +184,8 @@ for nodes; then where its edges are, what covers what, and who stays free of it.
 
 Suite `DepthOfField` measures how large the disks of small lights are, near and far, that no light is lost, and that what is sharp is the
 same picture as without.
+
+Suite `MotionBlur` plays games of two steps: how long a streak is, that it is as bright in all as the thing was, and for what there is none.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
@@ -214,7 +235,8 @@ work, so only what the card took is given):
 A scene without decals takes as long as before there were any.
 
 Depth of field takes 0.18 ms at 1920 x 1080, however strong it is and wherever the camera is focused (27 December 2026,
-`--test-case="How long depth of field*"`).
+`--test-case="How long depth of field*"`). Motion blur takes 0.37 ms, however long the streaks are, when everything in the picture
+moves (`--test-case="How long motion blur*"`).
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 

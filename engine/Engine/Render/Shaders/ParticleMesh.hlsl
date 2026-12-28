@@ -6,6 +6,7 @@ StructuredBuffer<ParticleEmitterData> g_Emitters : register(t0, space0);
 [[vk::push_constant]] ConstantBuffer<ParticleMeshPush> g_Push;
 StructuredBuffer<Particle> g_Particles : register(t1, space0);
 RWStructuredBuffer<Instance> g_Instances : register(u0, space0);
+RWStructuredBuffer<JointMatrix> g_Before : register(u1, space0);
 
 float3x3 TurnAround(float3 axis, float angle)
 {
@@ -37,6 +38,7 @@ uint PackTint(uint2 packed)
 	instance.Material = g_Push.Material;
 	instance.FirstValue = g_Push.FirstValue;
 	instance.Flags = InstanceTakesNoDecals; // It would slide along under them.
+	float3 way = 0;
 	if (particle.Life > 0)
 	{
 		const float4 local = float4(particle.Position + particle.Velocity * emitter.Rest, 1);
@@ -64,6 +66,15 @@ uint PackTint(uint2 packed)
 		instance.WorldRow1 = float4(turned[1], place.y);
 		instance.WorldRow2 = float4(turned[2], place.z);
 		instance.Tint = PackTint(particle.Color);
+		way = velocity * g_Push.Before;
 	}
 	g_Instances[g_Push.FirstInstance + id.x] = instance;
+	if (g_Push.Before > 0)
+	{
+		JointMatrix before;
+		before.Row0 = instance.WorldRow0 - float4(0, 0, 0, way.x);
+		before.Row1 = instance.WorldRow1 - float4(0, 0, 0, way.y);
+		before.Row2 = instance.WorldRow2 - float4(0, 0, 0, way.z);
+		g_Before[g_Push.FirstInstance + id.x] = before;
+	}
 }

@@ -1475,3 +1475,10 @@ they would flicker through what lies on the ground.
 **343. Depth of field is a strength and a distance, not an aperture.** A real lens at the wide angles of games, 60 degrees, blurs the
 background by about a pixel even at f/2.8, so everybody who wants to see something would type numbers no lens has. 0 is off, 1 is
 strong, and what is between them looks the same at any angle and size of the picture.
+
+**344. Motion blur goes by time and not by pictures.** Most engines blur over a share of the time between two pictures, so the same game
+is smeared at 30 a second and sharp at 144. Here a number stands for a time, and everybody sees what the maker of the game saw.
+
+**345. The renderer keeps no motion from picture to picture.** `BetweenSteps` knows already where everything was a step ago and what has been
+put elsewhere. A second memory in the renderer would have to find out both again, and would blur screenshots, which have to be
+the same each time. If something else wants motion later (temporal anti-aliasing), it finds it in the same place.

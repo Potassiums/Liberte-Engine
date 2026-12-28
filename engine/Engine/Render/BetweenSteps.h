@@ -18,10 +18,12 @@ public:
 	{
 		uint64_t World = 0; // World::Number: another one has nothing to do with what was seen before.
 		uint64_t Step = 0;
+		double StepSeconds = 1.0 / 60;
 		double Share = 1;          // How much of the time until the next step is over. 1: everything is where it is.
 		Entity Eye = Entity::None; // Whose the view's is. None: nobody's, so it stays where it is.
 	};
-	// Moves what is in the scene and the view's Eye and Clock. It is called for each picture, before that is drawn.
+	// Moves what is in the scene and the view's Eye and Clock. It is called for each picture, before that is drawn. For
+	// a camera with MotionBlur it also says where everything was one step before that.
 	void Place(RenderScene& scene, RenderView& view, const Moment& moment);
 
 private:
@@ -64,7 +66,10 @@ private:
 		double Clock = 0;
 	};
 
+	// To this place, in so many steps. Not if it was put there.
+	static bool HasMoved(const Seen& seen, const mat4& place, float steps);
 	void Remember(const RenderScene& scene, const RenderView& view, const Moment& moment);
+	void LookBack(RenderScene& scene, const RenderView& view, double seconds) const;
 
 	State m_Before, m_Now;
 };

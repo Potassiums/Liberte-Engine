@@ -18,6 +18,16 @@ static vec3 Ahead(const mat4& matrix)
 	return length > 0 ? direction / length : vec3(0, 0, -1);
 }
 
+const RenderMotion* MotionOf(const RenderScene& scene)
+{
+	if (!scene.Motion || !(scene.Motion->Seconds > 0) || scene.Motion->Things.size() != scene.Things.size() ||
+		scene.Motion->Terrains.size() != scene.Terrains.size() ||
+		scene.Motion->Characters.size() != scene.Characters.size() ||
+		scene.Motion->Poses.size() != scene.Characters.size())
+		return nullptr;
+	return &*scene.Motion;
+}
+
 RenderScene GatherScene(const World& world, AnimationPlayer& player)
 {
 	RenderScene scene;
@@ -31,6 +41,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Flats.clear();
 	scene.Particles.clear();
 	scene.Terrains.clear();
+	scene.Motion.reset();
 	scene.Decals.clear();
 	scene.Characters.clear();
 	scene.Lights.clear();

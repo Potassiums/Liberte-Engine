@@ -130,9 +130,9 @@ struct ParticleMeshPush
 	uint FirstInstance;
 	uint Material;
 	uint FirstValue;
+	float Before; // Where they were so many seconds ago is wanted as well. 0: it is not.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
 
 struct ParticleSortPush

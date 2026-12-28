@@ -81,6 +81,12 @@ void Describe(StructBuilder<Camera>& type)
 			.Unit = "m",
 			.Min = 0,
 			.GoesWith = "Projection: Perspective"});
+	type.Field("MotionBlur", &Camera::MotionBlur,
+		{.Note =
+				"How long things leave streaks that move while a game is played, in shares of 1/30 s. Films have about "
+				"0.6. 0: off",
+			.Min = 0,
+			.Max = 1});
 	type.Field("Priority", &Camera::Priority);
 }
 

@@ -63,6 +63,7 @@ public:
 	void Advance(double seconds);
 	// How long it is until the next step is due, for whoever has nothing else to do until then.
 	double SecondsToNextStep() const { return m_StepSeconds - m_Left; }
+	double StepSeconds() const { return m_StepSeconds; }
 	double ShareOfStep() const { return m_Left / m_StepSeconds; } // How much of that time is over: BetweenSteps.
 
 	const World& Content() const { return *m_Content; }

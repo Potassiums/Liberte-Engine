@@ -591,7 +591,8 @@ void ParticlePainter::Sort(nvrhi::ICommandList* commands, nvrhi::IBuffer* frame)
 	}
 }
 
-void ParticlePainter::PlaceBodies(nvrhi::ICommandList* commands, nvrhi::IBuffer* instances, uint32_t first)
+void ParticlePainter::PlaceBodies(
+	nvrhi::ICommandList* commands, nvrhi::IBuffer* instances, uint32_t first, nvrhi::IBuffer* before, float seconds)
 {
 	if (m_Bodies.empty() || m_Data.empty())
 		return;
@@ -600,15 +601,18 @@ void ParticlePainter::PlaceBodies(nvrhi::ICommandList* commands, nvrhi::IBuffer*
 								  .addItem(BindingSetItem::PushConstants(0, sizeof(Shaders::ParticleMeshPush)))
 								  .addItem(BindingSetItem::StructuredBuffer_SRV(0, m_EmitterBuffer.Get()))
 								  .addItem(BindingSetItem::StructuredBuffer_SRV(1, m_Pool))
-								  .addItem(BindingSetItem::StructuredBuffer_UAV(0, instances)));
+								  .addItem(BindingSetItem::StructuredBuffer_UAV(0, instances))
+								  .addItem(BindingSetItem::StructuredBuffer_UAV(1, before)));
 	commands->setEnableUavBarriersForBuffer(instances, false);
+	commands->setEnableUavBarriersForBuffer(before, false);
 	for (const Body& body : m_Bodies)
 	{
 		const Shaders::ParticleMeshPush push{body.Emitter, body.Count, first + body.First, body.Material.Index,
-			body.Material.Shader ? body.Material.Shader->FirstValue : 0, 0, 0, 0};
+			body.Material.Shader ? body.Material.Shader->FirstValue : 0, seconds, 0, 0};
 		m_Mesh.Run(commands, set, push, GroupsOf(body.Count, Shaders::ParticleGroup));
 	}
 	commands->setEnableUavBarriersForBuffer(instances, true);
+	commands->setEnableUavBarriersForBuffer(before, true);
 }
 
 nvrhi::IBindingSet* ParticlePainter::Resources(const RenderAssets& assets, nvrhi::ITexture* distances)

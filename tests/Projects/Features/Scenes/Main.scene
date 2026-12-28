@@ -158,6 +158,7 @@
 					"DepthOfField": 0.3,
 					"FocusDistance": 10,
 					"FocusRange": 3,
+					"MotionBlur": 0.5,
 					"Priority": 0
 				},
 				"SoundListener": {},

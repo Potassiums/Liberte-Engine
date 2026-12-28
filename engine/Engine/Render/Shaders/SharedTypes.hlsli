@@ -113,6 +113,20 @@ struct FocusPush
 static const uint FocusMips = 3;
 static const int FocusReach = 3; // So many groups of pixels the largest circle goes beyond its own.
 
+struct MotionConstants
+{
+	float4x4 ClipBefore;		 // From the world to the picture, some time before this one.
+	float4x4 ClipBeforeFromClip; // Of what has not moved since.
+	float2 Size;
+	float Share; // Of the way since then: half of what is seen of it.
+	float Most;	 // So many pixels of it at most.
+	uint2 PixelCount;
+	uint TileSize;
+	uint Unused;
+};
+static const float NotMoved = 32768;	 // In place of a way: it is where it was.
+static const uint MostMotionPairs = 8; // Of places that a pixel looks at, along each of two ways.
+
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.
 static const float AirVolumeReach = 100; // Kilometres of air.
 

@@ -699,6 +699,7 @@ The game is seen through the camera with the highest Priority. It looks along -Z
 | `DepthOfField` | number, 0 to 1 | How strongly what is nearer or farther away than FocusDistance is blurred. 0: not at all. At 1 a point far away becomes a disk with a radius of 4 % of the picture's height |
 | `FocusDistance` | number, at least 0.01 m | How far ahead the picture is sharp |
 | `FocusRange` | number, at least 0 m | How deep the sharp part is, half of it before FocusDistance and half behind it |
+| `MotionBlur` | number, 0 to 1 | How long things leave streaks that move while a game is played, in shares of 1/30 s. Films have about 0.6. 0: off |
 | `Priority` | integer |  |
 
 ### Canvas

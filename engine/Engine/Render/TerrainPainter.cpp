@@ -18,6 +18,8 @@
 #include "Shaders/TerrainGroundMaskPixel.h"
 #include "Shaders/TerrainGroundPixel.h"
 #include "Shaders/TerrainGroundVertex.h"
+#include "Shaders/TerrainMotionMotionPixel.h"
+#include "Shaders/TerrainMotionMotionVertex.h"
 
 namespace Engine
 {
@@ -28,7 +30,7 @@ using nvrhi::Format;
 using nvrhi::ResourceStates;
 
 static_assert(sizeof(Shaders::TerrainPatch) == 16 && sizeof(Shaders::TerrainLayerData) == 32 &&
-			  sizeof(Shaders::TerrainData) == 240);
+			  sizeof(Shaders::TerrainData) == 288);
 static_assert(Shaders::TerrainLayers == Ground::Layers);
 
 namespace
@@ -204,6 +206,8 @@ Result<void> TerrainPainter::Create(nvrhi::IDevice* device)
 	SurfaceVertex = MakeShader(device, vertex, {"GroundVertex", s_TerrainGroundVertex});
 	SurfacePixel = MakeShader(device, pixel, {"GroundPixel", s_TerrainGroundPixel});
 	MaskPixel = MakeShader(device, pixel, {"GroundMaskPixel", s_TerrainGroundMaskPixel});
+	MotionVertex = MakeShader(device, vertex, {"MotionVertex", s_TerrainMotionMotionVertex});
+	MotionPixel = MakeShader(device, pixel, {"MotionPixel", s_TerrainMotionMotionPixel});
 	m_Layout = device->createBindingLayout(nvrhi::BindingLayoutDesc()
 			.setVisibility(nvrhi::ShaderType::AllGraphics)
 			.addItem(BindingLayoutItem::StructuredBuffer_SRV(29))
@@ -217,7 +221,7 @@ Result<void> TerrainPainter::Create(nvrhi::IDevice* device)
 			.setIsIndexBuffer(true)
 			.enableAutomaticStateTracking(ResourceStates::IndexBuffer));
 	if (!ShadowVertex || !PrepassVertex || !PrepassPixel || !WireVertex || !SurfaceVertex || !SurfacePixel ||
-		!MaskPixel || !m_Layout || !m_Corners)
+		!MaskPixel || !MotionVertex || !MotionPixel || !m_Layout || !m_Corners)
 		return Error{"the shaders for terrain were refused"};
 	return {};
 }
@@ -230,6 +234,7 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 	m_Squares.clear();
 	m_Farthest = 0;
 	const vec3 forward = eye.Rotation * vec3(0, 0, -1);
+	const RenderMotion* const motion = MotionOf(scene);
 	for (const RenderTerrain& one : scene.Terrains)
 	{
 		const Terrain& terrain = *one.Component;
@@ -247,7 +252,17 @@ void TerrainPainter::Gather(const RenderScene& scene, const std::unordered_map<E
 		shown.IsMirrored = glm::determinant(mat3(rows)) < 0;
 		shown.IsOutlined = outline != outlined.end();
 
-		Shaders::TerrainData data{rows[0], rows[1], rows[2]};
+		mat4 before = rows;
+		if (motion)
+			if (const mat4& place = motion->Terrains[static_cast<size_t>(&one - scene.Terrains.data())];
+				place != one.WorldFromLocal)
+				if (const std::optional<PlacedGround> was = PlaceGround(terrain, assets.Source(), place))
+				{
+					before = glm::transpose(was->WorldFromCells);
+					shown.IsMoving = true;
+				}
+
+		Shaders::TerrainData data{rows[0], rows[1], rows[2], before[0], before[1], before[2]};
 		data.Eye = shown.Levels.Eye();
 		data.Reach = shown.Levels.Reach();
 		data.Stretch = shown.Levels.Stretch();

@@ -51,6 +51,7 @@ struct Camera // Looks along -Z.
 	float DepthOfField = 0;
 	float FocusDistance = 5;
 	float FocusRange = 0;
+	float MotionBlur = 0;
 	int Priority = 0;
 };
 void Describe(StructBuilder<Camera>& type);

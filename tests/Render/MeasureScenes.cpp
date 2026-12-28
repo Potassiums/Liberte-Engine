@@ -34,6 +34,29 @@ static float Percentile(std::vector<float> values, float share)
 	return values[static_cast<size_t>(share * static_cast<float>(values.size() - 1))];
 }
 
+// Everything has come from the side, and the camera has turned.
+static void Rush(RenderScene& scene, const RenderCamera& eye)
+{
+	RenderMotion& motion = scene.Motion.emplace();
+	motion.Seconds = 1.0 / 60;
+	motion.Eye = eye;
+	motion.Eye.Rotation = FromEulerDegrees({0, 2, 0}) * eye.Rotation;
+	const auto before = [](mat4 place)
+	{
+		place[3].x -= 0.05f;
+		return place;
+	};
+	for (const RenderThing& thing : scene.Things)
+		motion.Things.push_back(before(thing.WorldFromLocal));
+	for (const RenderTerrain& terrain : scene.Terrains)
+		motion.Terrains.push_back(before(terrain.WorldFromLocal));
+	for (const RenderCharacter& character : scene.Characters)
+	{
+		motion.Characters.push_back(before(character.WorldFromModel));
+		motion.Poses.push_back(character.Places);
+	}
+}
+
 // Pictures as a game draws them: a new one each time, no more than two of them waiting for the card. `change`: what
 // happens in the scene before each.
 static void Measure(Stage& stage, const char* name, uvec2 size, const std::function<void(int)>& change = {})
@@ -71,6 +94,8 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 		MoveClocks(*stage.Scene, 1.0 / 60);
 		StepParticles(*stage.Scene, stage.Assets, 1.0 / 60);
 		GatherScene(*stage.Scene, stage.Renderer->Animations(), scene);
+		if (stage.Eye.Lens.MotionBlur > 0)
+			Rush(scene, stage.Eye);
 		const Clock::time_point gathered = Clock::now();
 		commands->open();
 		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Graphics = stage.Graphics};
@@ -360,6 +385,18 @@ TEST_CASE("How long depth of field takes at 1920 x 1080" * doctest::skip())
 			stage.Eye.Lens.FocusDistance = distance;
 			Measure(stage, std::format("Strength {}, focused on {} m", strength, distance).c_str(), {1920, 1080});
 		}
+}
+
+TEST_CASE("How long motion blur takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	for (const float amount : {0.0f, 0.5f, 1.0f})
+	{
+		stage.Eye.Lens.MotionBlur = amount;
+		Measure(stage, std::format("Showcase, motion blur {}", amount).c_str(), {1920, 1080});
+	}
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())
