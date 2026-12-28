@@ -102,6 +102,22 @@ Result<void> CheckShaderValue(const ShaderNode& node, const std::string& name, c
 
 // Whether an input counts, by what is chosen in the node: the square root needs no second number.
 bool UsesInput(const ShaderNode& node, size_t input);
+bool UsesChoice(const ShaderNode& node, size_t choice); // The same for one of its choices.
+
+// Those that a material has in itself. A node can show one of them, so that one shader does for many materials.
+enum class MaterialTexture : uint8_t
+{
+	Color,
+	MetalRough,
+	Normal,
+	Occlusion,
+	Emission,
+	Detail,
+	DetailMask,
+	Count
+};
+// Which one a node with a picture shows. None: it shows a picture of its own.
+std::optional<MaterialTexture> MaterialTextureOf(const ShaderNode& node);
 // The socket that fits what comes along the wire best. None: there is none with a pin.
 std::optional<size_t> FittingSocket(std::span<const ShaderSocket> sockets, ShaderSort sort);
 // Which input goes out again there when the node does nothing. None: nothing does.

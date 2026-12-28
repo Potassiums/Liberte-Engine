@@ -1572,3 +1572,8 @@ a shader of its own for each such wall is a lot of pipelines for one line of ari
 
 **374. What the vertices say about the layer is their opacity, and only on request.** It is what is painted most, and a mesh that uses
 it for its layer is almost never transparent by it as well. A mask as a texture is there for all others.
+
+**375. A node shows a texture of the material by a choice in the node, not by a node of its own.** An image that is loaded and one that is
+lent are used in the same way, with the same wires, so switching between them costs one click and no wires. Rejected: exposed
+parameters with names, as Unreal has them. They are more powerful, but the material already has a place for each texture, and
+whatever does not know the shader (rays, a terrain, a Lua script) finds them there.

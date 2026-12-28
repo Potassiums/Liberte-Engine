@@ -608,6 +608,30 @@ TEST_CASE("Whoever exports a game learns which of its assets may not be given aw
 		"Walls/Rust, Walls/Sand and 2 more");
 }
 
+TEST_CASE("The shaders that a plugin provides go along compiled")
+{
+	struct Shaders : AssetProvider
+	{
+		std::string Name() const override { return "Shaders"; }
+		Result<std::vector<ProvidedAsset>> List() override
+		{
+			return std::vector<ProvidedAsset>{{"Plain", ShaderGraph::s_AssetKind, "Plain"}};
+		}
+		Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
+		{
+			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>());
+		}
+	};
+	ExportFixture stage("Lanterns");
+	stage.Editor->Assets().AddProvider(std::make_shared<Shaders>(), "Tests");
+	REQUIRE(stage.Editor->Assets().Refresh().empty());
+	CHECK_EQ(ProblemsOf(stage.Export()), std::vector<std::string>());
+	const Result<std::shared_ptr<const Pack>> pack = Pack::Open(stage.Target() / s_GamePackName);
+	REQUIRE(pack.IsOk());
+	const AssetId id = ProvidedId("Tests", "Shaders", ShaderGraph::s_AssetKind, "Plain");
+	CHECK((*pack)->Has(PathToUtf8(CompiledShaderPath({}, id))));
+}
+
 TEST_CASE("Whoever exports a game learns which of its assets cannot be read")
 {
 	ExportFixture stage("Lanterns");

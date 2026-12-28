@@ -135,6 +135,19 @@ private:
 		return std::format("ImageAt(at, {})", Place({ShaderFill::What::Image, node.Id, 0, use}));
 	}
 
+	// The place of what a node shows, whether it is its own or the material's.
+	std::string PictureOf(const ShaderNode& node, TextureUse use)
+	{
+		const std::optional<MaterialTexture> lent = MaterialTextureOf(node);
+		if (!lent)
+			return ImageOf(node, use);
+		constexpr const char* names[] = {"ColorTexture", "MetalRoughTexture", "NormalTexture", "OcclusionTexture",
+			"EmissionTexture", "DetailTexture", "DetailMask"};
+		static_assert(std::size(names) == static_cast<size_t>(MaterialTexture::Count));
+		m_Out.MaterialTextures |= 1u << static_cast<uint32_t>(*lent);
+		return std::format("at.Material.{}", names[static_cast<size_t>(*lent)]);
+	}
+
 	void Visit(const ShaderNode& node)
 	{
 		if (!m_Done.insert(node.Id).second)
@@ -267,15 +280,16 @@ void Writer::Emit(const ShaderNode& node)
 	}
 	case K::ImageTexture:
 	{
-		if (!node.Image)
+		if (!node.Image && !MaterialTextureOf(node))
 		{
 			say(std::format("const float3 {} = float3(1, 0, 1); // No picture is chosen.", out(0)));
 			say(std::format("const float {} = 1;", out(1)));
 			break;
 		}
 		const std::string along = in(0);
-		const TextureUse use = ChosenOf(node, 0) == "Data" ? TextureUse::Data : TextureUse::Color;
-		say(std::format("const float4 {}_All = SampleImage(at, {}, {}.xy);", NameIn(node), ImageOf(node, use), along));
+		const TextureUse use = ChosenOf(node, 1) == "Data" ? TextureUse::Data : TextureUse::Color;
+		say(std::format(
+			"const float4 {}_All = SampleImage(at, {}, {}.xy);", NameIn(node), PictureOf(node, use), along));
 		say(std::format("const float3 {} = {}_All.rgb;", out(0), NameIn(node)));
 		say(std::format("const float {} = {}_All.a;", out(1), NameIn(node)));
 		break;
@@ -372,14 +386,16 @@ void Writer::Emit(const ShaderNode& node)
 	}
 	case K::NormalMap:
 	{
-		if (!node.Image)
+		if (!node.Image && !MaterialTextureOf(node))
 		{
 			say(std::format("const float3 {} = at.Normal; // No picture is chosen.", out(0)));
 			break;
 		}
-		const std::string strength = in(0), along = in(1);
+		// The material says how strong its own is.
+		const std::string strength = in(0) + (MaterialTextureOf(node) ? " * at.Material.NormalStrength" : "");
+		const std::string along = in(1);
 		say(std::format("const float3 {} = NormalMap(at, {}, {}.xy, {}, {});", out(0),
-			ImageOf(node, TextureUse::Normal), along, strength, yes(IsSwitchedOn(node, 0))));
+			PictureOf(node, TextureUse::Normal), along, strength, yes(IsSwitchedOn(node, 0))));
 		break;
 	}
 	case K::Bump:

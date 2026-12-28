@@ -189,6 +189,9 @@ private:
 		shaders.Finish();
 		for (const AssetEntry* const entry : assets.All())
 		{
+			// A plugin brings along what it provides, but nobody could compile its shaders there.
+			if (!entry->Provider.empty() && entry->Kind == ShaderGraph::s_AssetKind)
+				TakeShader(*entry, shaders.Of(entry->Id));
 			if (entry->Whole || entry->Path.empty() || !entry->Provider.empty())
 				continue;
 			if (!entry->Problem.empty())

@@ -217,6 +217,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   there.
 - Changed numbers, colors and textures show at once. An error is shown at its node; until it is fixed, the last shader that
   worked stays.
+- One shader can serve many materials: its nodes can show the textures of the material that uses it.
 - The nodes of a material are shown as soon as anything that has one is clicked; the first change writes them into its file.
 - The page: canvas with search, wires, copy and paste, muting, collapsing, cutting, minimap; previews of nodes; the material on
   a ball, a cube, a plane or its own mesh, imported or modeled; the parameters as a list; the HLSL. All of it can be

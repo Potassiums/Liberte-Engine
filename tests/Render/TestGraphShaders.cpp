@@ -72,6 +72,11 @@ void Wire(ShaderGraph& graph, uint32_t from, const char* output, uint32_t to, co
 	REQUIRE_MESSAGE(good.IsOk(), good.GetError().Describe());
 }
 
+float ToScreen(float light)
+{
+	return light <= 0.0031308f ? light * 12.92f : 1.055f * std::pow(light, 1 / 2.4f) - 0.055f;
+}
+
 int LargestDifference(const Image& a, const Image& b)
 {
 	int largest = 0;
@@ -521,6 +526,100 @@ TEST_CASE("One shader for several materials, and one that moves")
 	stage.Picture({64, 64}, RenderShow::Wireframe); // In which nothing of it is seen, so nobody has to draw it again.
 	CHECK_FALSE(stage.Renderer->Statistics().HasMotion);
 	CHECK(at(2) == 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("One shader shows the textures of each material that uses it")
+{
+	GraphStage stage;
+	const auto paint = [&](const std::string& name, std::array<uint8_t, 4> color)
+	{
+		Image image(4, 4);
+		for (uint32_t i = 0; i < 16; i++)
+			std::ranges::copy(color, image.Pixels.begin() + i * 4);
+		REQUIRE(SavePng(stage.Folder / (name + ".png"), image).IsOk());
+		stage.Assets.Refresh();
+		return stage.Id(name + ".png");
+	};
+	const AssetId red = paint("Red", {200, 10, 20, 255}), blue = paint("Blue", {20, 10, 200, 255}),
+				  numbers = paint("Numbers", {10, 100, 60, 255});
+	SetCube(stage, {});
+	const auto show = [&](const std::string& name, const Material& material)
+	{
+		stage.Scene->TryGet<MeshRenderer>(stage.Find("Cube"))->Materials = {stage.Add(name, material)};
+		return MiddleOf(stage.Drawn({64, 64}));
+	};
+	ShaderGraph graph;
+	const uint32_t picture = Add(graph, ShaderNodeKind::ImageTexture, {{"Source", "ColorTexture"}});
+	Wire(graph, picture, "Color", 1, "BaseColor");
+	const AssetId shader = stage.AddShader("Shared", graph);
+	CHECK(show("First", {.IsUnlit = true, .Shader = shader, .ColorTexture = red}) == std::array{200, 10, 20});
+	CHECK(show("Second", {.IsUnlit = true, .Shader = shader, .ColorTexture = blue}) == std::array{20, 10, 200});
+	CHECK(show("Without", {.IsUnlit = true, .Shader = shader}) == std::array{255, 255, 255});
+	CHECK_FALSE(stage.Maker.IsBusy());
+
+	// Each of the others, with what its numbers mean.
+	const auto from = [&](const char* source)
+	{
+		graph.Find(picture)->Values.Set("Source", source);
+		return stage.AddShader("Shared", graph);
+	};
+	Material material{.IsUnlit = true, .Shader = from("DetailTexture"), .DetailTexture = red};
+	CHECK(show("Detail", material) == std::array{200, 10, 20});
+	material = {.IsUnlit = true, .Shader = from("EmissionTexture"), .EmissionTexture = blue};
+	CHECK(show("Emission", material) == std::array{20, 10, 200});
+	const auto light = [](int value) { return static_cast<int>(std::lround(255 * ToScreen(float(value) / 255))); };
+	const std::array<int, 3> asLight{light(10), light(100), light(60)};
+	material = {.IsUnlit = true, .Shader = from("MetalRoughTexture"), .MetalRoughTexture = numbers};
+	CHECK(show("MetalRough", material) == asLight);
+	material = {.IsUnlit = true, .Shader = from("OcclusionTexture"), .OcclusionTexture = numbers};
+	CHECK(show("Occlusion", material) == asLight);
+	material = {.IsUnlit = true, .Shader = from("DetailMask"), .DetailMask = numbers};
+	CHECK(show("Mask", material) == asLight);
+
+	// Bumps are as strong as the material says, times what the node says.
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0)), {.Intensity = 3});
+	material = {.Roughness = 1, .NormalTexture = paint("Bumps", {180, 128, 230, 255}), .NormalStrength = 2};
+	const std::array<int, 3> own = show("Bumpy", material);
+	graph = {};
+	const uint32_t bumps = Add(graph, ShaderNodeKind::NormalMap, {{"Source", "NormalTexture"}, {"Strength", 0.5f}});
+	Wire(graph, bumps, "Normal", 1, "Normal");
+	graph.Find(1)->Values.Set("BaseColor", Json::MakeArray({1, 1, 1}));
+	graph.Find(1)->Values.Set("Roughness", 1);
+	material.Shader = stage.AddShader("Bumps", graph);
+	material.NormalStrength = 4;
+	CHECK(std::abs(show("BumpyNodes", material)[1] - own[1]) <= 1);
+	material.NormalStrength = 0;
+	CHECK(show("Flat", material)[1] > own[1] + 10);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+// One that a plugin brings along.
+struct ProvidedShader : AssetProvider
+{
+	static AssetId Id() { return ProvidedId("Tests", "Shaders", ShaderGraph::s_AssetKind, "Green"); }
+
+	std::string Name() const override { return "Shaders"; }
+	Result<std::vector<ProvidedAsset>> List() override
+	{
+		return std::vector<ProvidedAsset>{{"Green", ShaderGraph::s_AssetKind, "Green"}};
+	}
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
+	{
+		const auto graph = std::make_shared<ShaderGraph>();
+		graph->Find(1)->Values.Set("BaseColor", Json::MakeArray({0, 1, 0}));
+		return std::shared_ptr<const void>(graph);
+	}
+};
+
+TEST_CASE("A shader that a plugin provides is compiled like one of the project")
+{
+	GraphStage stage;
+	stage.Assets.AddProvider(std::make_shared<ProvidedShader>(), "Tests");
+	stage.Assets.Refresh();
+	SetCube(stage, {.IsUnlit = true, .Shader = ProvidedShader::Id()});
+	CHECK(MiddleOf(stage.Drawn({64, 64})) == std::array{0, 255, 0});
+	CHECK(std::filesystem::exists(CompiledShaderPath(stage.Folder.Path(), ProvidedShader::Id())));
 	CHECK_EQ(stage.Errors(), 0);
 }
 

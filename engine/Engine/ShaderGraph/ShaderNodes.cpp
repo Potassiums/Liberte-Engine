@@ -224,7 +224,9 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Width = 196,
 		.Inputs = {alongUv},
 		.Outputs = {Gives("Color", color), Gives("Alpha", value)},
-		.Choices = {Choice("Meaning", {"Color", "Data"})},
+		.Choices = {Choice("Source", {"Image", "Color Texture", "Metal Rough Texture", "Normal Texture",
+										 "Occlusion Texture", "Emission Texture", "Detail Texture", "Detail Mask"}),
+			Choice("Meaning", {"Color", "Data"})},
 		.HasImage = true});
 	add({.Kind = K::NoiseTexture,
 		.Title = "Noise Texture",
@@ -282,8 +284,9 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Family = F::Color,
 		.Inputs = {Share("Factor", 0.5f), Color("A", s_Half), Color("B", s_Half)},
 		.Outputs = {Gives("Color", color)},
-		.Choices = {Choice("Blend", {"Mix", "Multiply", "Add", "Subtract", "Soft Light", "Screen", "Overlay", "Darken",
-										"Lighten", "Color Dodge", "Color Burn", "Difference", "Divide", "Multiply 2x"})},
+		.Choices = {Choice(
+			"Blend", {"Mix", "Multiply", "Add", "Subtract", "Soft Light", "Screen", "Overlay", "Darken", "Lighten",
+						 "Color Dodge", "Color Burn", "Difference", "Divide", "Multiply 2x"})},
 		.Switches = {Switch("Clamp"), Switch("As on Screen")}});
 	add({.Kind = K::HueSaturation,
 		.Title = "Hue and Saturation",
@@ -344,6 +347,7 @@ std::vector<ShaderNodeInfo> MakeInfos()
 		.Width = 196,
 		.Inputs = {Number("Strength", 1, 0, 10), alongUv},
 		.Outputs = {Gives("Normal", vector)},
+		.Choices = {Choice("Source", {"Image", "Normal Texture"})},
 		.Switches = {Switch("Flip Green")},
 		.HasImage = true});
 	add({.Kind = K::Bump,
@@ -578,6 +582,25 @@ bool UsesInput(const ShaderNode& node, size_t input)
 			return isOneOf({"Scale"});
 	}
 	return true;
+}
+
+bool UsesChoice(const ShaderNode& node, size_t choice)
+{
+	// What the numbers of a material's texture mean is known.
+	return InfoOf(node.Kind).Choices[choice].Name != "Meaning" || !MaterialTextureOf(node);
+}
+
+std::optional<MaterialTexture> MaterialTextureOf(const ShaderNode& node)
+{
+	const ShaderNodeInfo& info = InfoOf(node.Kind);
+	if (!info.HasImage)
+		return {};
+	// In the order of the enum, but for the first.
+	static const std::vector<std::string>& all = InfoOf(ShaderNodeKind::ImageTexture).Choices[0].Names;
+	const auto found = std::ranges::find(all, ChosenOf(node, 0));
+	if (found == all.begin() || found == all.end())
+		return {};
+	return static_cast<MaterialTexture>(found - all.begin() - 1);
 }
 
 std::optional<size_t> FittingSocket(std::span<const ShaderSocket> sockets, ShaderSort sort)

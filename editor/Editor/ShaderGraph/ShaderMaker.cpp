@@ -126,7 +126,7 @@ void ShaderMaker::Poll()
 	std::erase_if(m_Entries, [&](const auto& entry) { return !m_Assets.Find(entry.first); });
 	std::vector<std::pair<AssetId, uint32_t>> changed;
 	for (const AssetEntry* asset : m_Assets.All())
-		if (asset->Kind == ShaderGraph::s_AssetKind && asset->Provider.empty())
+		if (asset->Kind == ShaderGraph::s_AssetKind)
 			if (const auto known = m_Entries.find(asset->Id);
 				known == m_Entries.end() || known->second.Version != asset->Version)
 				changed.push_back({asset->Id, asset->Version});

@@ -4,6 +4,7 @@
 #include "Engine/Assets/Model.h"
 #include "Engine/Core/Hash.h"
 #include "Engine/Core/Log.h"
+#include "Engine/ShaderGraph/ShaderNodes.h"
 
 #include <glm/gtc/packing.hpp>
 
@@ -389,9 +390,10 @@ uint32_t RenderAssets::AddMaterial(const Material& material)
 	data.OcclusionTexture = GetTexture(material.OcclusionTexture, TextureUse::Data, hasFailed);
 	data.EmissionTexture = GetTexture(material.EmissionTexture, TextureUse::Color, hasFailed);
 	data.DetailTexture = data.DetailMask = Shaders::NoTexture;
-	if (material.Detail != MaterialDetail::None && material.DetailTexture)
+	if (const bool isLayer = material.Detail != MaterialDetail::None && material.DetailTexture;
+		isLayer || material.Shader) // Its nodes may read them.
 	{
-		data.Detail = static_cast<uint32_t>(material.Detail);
+		data.Detail = isLayer ? static_cast<uint32_t>(material.Detail) : Shaders::DetailIsNone;
 		data.DetailTexture = GetTexture(material.DetailTexture, TextureUse::Color, hasFailed);
 		data.DetailMask = GetTexture(material.DetailMask, TextureUse::Data, hasFailed);
 		data.DetailStrength = material.DetailStrength;
@@ -416,8 +418,14 @@ MaterialOnCard RenderAssets::AddWithShader(const Material& material)
 	Material used = material;
 	if (shader.Shader) // What it says in place of these would load them for nothing.
 	{
-		used.ColorTexture = used.MetalRoughTexture = used.NormalTexture = used.OcclusionTexture = used.EmissionTexture =
-			AssetId();
+		const std::pair<MaterialTexture, AssetId*> textures[] = {{MaterialTexture::Color, &used.ColorTexture},
+			{MaterialTexture::MetalRough, &used.MetalRoughTexture}, {MaterialTexture::Normal, &used.NormalTexture},
+			{MaterialTexture::Occlusion, &used.OcclusionTexture}, {MaterialTexture::Emission, &used.EmissionTexture},
+			{MaterialTexture::Detail, &used.DetailTexture}, {MaterialTexture::DetailMask, &used.DetailMask}};
+		static_assert(std::size(textures) == static_cast<size_t>(MaterialTexture::Count));
+		for (const auto& [which, texture] : textures)
+			if (!(shader.Shader->MaterialTextures >> static_cast<uint32_t>(which) & 1))
+				*texture = AssetId();
 		used.Detail = MaterialDetail::None;
 	}
 	const MaterialOnCard out{AddMaterial(used), material.Mode, material.IsTwoSided, shader.Shader};
