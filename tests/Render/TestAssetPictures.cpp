@@ -251,6 +251,31 @@ TEST_CASE("Every asset that can be seen has a picture of its own")
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("Behind glass and a sprite in one prefab is the same dark wall as behind all others")
+{
+	PictureStage stage;
+	stage.Paint("Sign.png", {32, 32}, {250, 200, 40});
+	const std::string glass =
+		stage
+			.Make("Asset.Create",
+				R"({"Path": "Glass.material", "Values": {"Color": [0.3, 0.6, 1, 0.3], "Mode": "Transparent"}})")
+			.ToText();
+	const std::string mesh = std::format(R"("Transform": {{}}, "MeshRenderer": {{"Mesh": "{}", "Materials": ["{}"]}})",
+		BuiltInMesh("Cube").ToText(), glass);
+	const std::string sign =
+		std::format(R"(, "SpriteRenderer": {{"Texture": "{}", "Size": [0.4, 0.4]}})", stage.IdOf("Sign.png").ToText());
+	const Image alone = stage.PictureOf(stage.MakePrefab("Glass.prefab", "{" + mesh + "}")),
+				both = stage.PictureOf(stage.MakePrefab("Sign.prefab", "{" + mesh + sign + "}"));
+	REQUIRE_FALSE(alone.Pixels.empty());
+	REQUIRE_FALSE(both.Pixels.empty());
+	const vec3 wall = ColorAt(alone, 0.01f, 0.01f);
+	CHECK(std::max({wall.x, wall.y, wall.z}) > 8);
+	CHECK(glm::distance(ColorAt(both, 0.01f, 0.01f), wall) < 3);
+	// The glass is there once, not twice: beside the sign it looks the same in both.
+	CHECK(glm::distance(ColorAt(both, 0.5f, 0.25f), ColorAt(alone, 0.5f, 0.25f)) < 6);
+	CHECK(Differences(alone, both) > 300); // The sign.
+}
+
 TEST_CASE("A mesh with very many corners has the picture of one with fewer")
 {
 	PictureStage stage;

@@ -7,6 +7,7 @@
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Render/SpriteStretches.h"
 #include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Entity.h"
 
@@ -141,6 +142,7 @@ struct RenderScene
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
 	PostProcessing Effects;
 	std::optional<RenderMotion> Motion; // None: nothing moves, or nobody wants to know.
+	SpriteStretches Stretches;          // Of the world it was read from, for the next time.
 };
 // Null also if it is not of this scene, because something was taken out of that since.
 const RenderMotion* MotionOf(const RenderScene& scene);

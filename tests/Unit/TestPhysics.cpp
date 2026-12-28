@@ -634,6 +634,24 @@ TEST_CASE_FIXTURE(Physical, "Over tiles everything goes as over one floor")
 	CHECK_LT(At(figure).y, -3);
 }
 
+TEST_CASE_FIXTURE(Physical, "Tiles that are hidden are as solid as those that are seen")
+{
+	MakeFlat();
+	const Entity tiles = MakeTiles({"0000000000"});
+	Content.TryGet<TileMap>(tiles)->IsVisible = false;
+	const Entity figure = MakeFigure({2, 2, 0}, {}, {.Size = {0.8f, 1, 1}});
+	Step(90);
+	CHECK(Of(figure).IsOnGround);
+	CHECK_EQ(At(figure).y, doctest::Approx(1.5).epsilon(0.02));
+	// Nor does anybody fall when a layer appears or vanishes in the game.
+	for (const bool isVisible : {true, false})
+	{
+		Content.TryGet<TileMap>(tiles)->IsVisible = isVisible;
+		Step(30);
+		CHECK(Of(figure).IsOnGround);
+	}
+}
+
 TEST_CASE_FIXTURE(Physical, "Nobody stands on the side of a ledge")
 {
 	MakeFlat();

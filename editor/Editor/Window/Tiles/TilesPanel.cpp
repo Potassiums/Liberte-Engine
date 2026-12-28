@@ -20,23 +20,6 @@ constexpr float RowPoints = 28; // Of SettingRows.
 
 } // namespace
 
-void TilesPanel::DrawMaps(Workspace& workspace)
-{
-	TileTools& tools = workspace.TilePainter();
-	const World& world = workspace.Edited.Shown();
-	const std::vector<EntityId> maps = tools.Maps();
-	std::vector<std::string> names;
-	for (const EntityId map : maps)
-		names.push_back(world.NameOf(world.Find(map)));
-	std::vector<RowChoice> choices;
-	for (const std::string& name : names)
-		choices.push_back({name.c_str(), ""});
-	choices.push_back({"New Map", "Created when you paint the first tile"});
-	size_t index = static_cast<size_t>(std::ranges::find(maps, tools.Map()) - maps.begin());
-	if (m_Rows.Choice("Map", index, choices))
-		tools.Use(index < maps.size() ? maps[index] : EntityId());
-}
-
 void TilesPanel::DrawCutting(Workspace& workspace, AssetId sheet)
 {
 	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(sheet);
@@ -71,19 +54,22 @@ void TilesPanel::DrawCutting(Workspace& workspace, AssetId sheet)
 	m_Cell.reset();
 }
 
-void TilesPanel::DrawTurning(Workspace& workspace)
+void TilesPanel::DrawTurning(Workspace& workspace, AssetId sheet)
 {
 	TileTools& tools = workspace.TilePainter();
 	const float left = ImGui::GetCurrentWindow()->InnerRect.Min.x + Pixels(8), top = ImGui::GetCursorScreenPos().y;
+	const ButtonLook look{.IsEnabled = tools.AutoTile().empty()}; // Which chooses how its tiles lie.
 	ImGui::SetCursorScreenPos({left, top + Pixels(4)});
-	if (Button("##flip x", Icon::Mirror, {}, "Flip horizontally", "X"))
+	if (Button("##flip x", Icon::Mirror, look, "Flip horizontally", "X"))
 		tools.FlipX();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##flip y", Icon::MirrorY, {}, "Flip vertically", "Y"))
+	if (Button("##flip y", Icon::MirrorY, look, "Flip vertically", "Y"))
 		tools.FlipY();
 	ImGui::SameLine(0, Pixels(2));
-	if (Button("##turn", Icon::Undo, {}, "Rotate left\nShift+Z: rotate right", "Z"))
+	if (Button("##turn", Icon::Undo, look, "Rotate left\nShift+Z: rotate right", "Z"))
 		tools.Turn();
+	ImGui::SameLine(0, Pixels(10));
+	m_AutoTiles.DrawButtons(workspace, sheet);
 	ImGui::SetCursorScreenPos({left, top + FieldHeight() + Pixels(8)});
 	ImGui::Dummy({1, 0});
 }
@@ -94,9 +80,14 @@ void TilesPanel::DrawChosen(const Workspace& workspace) const
 	const SheetShape& shape = m_Sheet.Shape();
 	ImDrawList* list = ImGui::GetWindowDrawList();
 	std::unordered_set<int> seen;
-	for (const int tile : workspace.TilePainter().Brush().Tiles)
-		if (tile != Tile::Nothing)
-			seen.insert(Tile::Unpack(tile).Frame);
+	const TileTools& tools = workspace.TilePainter();
+	if (const int autoTile = shape.AutoTiles.Find(tools.AutoTile()); autoTile != AutoTileRules::None)
+		for (const AutoTileFrame& frame : shape.Sheet.AutoTiles[static_cast<size_t>(autoTile)].Frames)
+			seen.insert(frame.Frame);
+	else
+		for (const int tile : tools.Brush().Tiles)
+			if (tile != Tile::Nothing)
+				seen.insert(Tile::Unpack(tile).Frame);
 	vec2 low(std::numeric_limits<float>::max()), high(0);
 	float covered = 0;
 	std::vector<SpriteFrame> frames;
@@ -123,6 +114,51 @@ void TilesPanel::DrawChosen(const Workspace& workspace) const
 			mark(frame.At, frame.At + frame.Size);
 }
 
+void TilesPanel::ChooseTiles(Workspace& workspace)
+{
+	TileTools& tools = workspace.TilePainter();
+	const SheetShape& shape = m_Sheet.Shape();
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	const uvec2 cells = shape.Sheet.Cells(shape.Picture);
+	const bool isGrid = shape.Sheet.Frames.empty();
+	const auto cellAt = [&]() -> std::optional<ivec2>
+	{
+		const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse));
+		return frame && isGrid ? std::optional(ivec2(*frame % int(cells.x), *frame / int(cells.x))) : std::nullopt;
+	};
+	if (m_Sheet.IsPressed())
+	{
+		m_FirstCell = cellAt();
+		if (const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse)))
+			tools.Take({.Size = ivec2(1), .Tiles = {*frame}});
+	}
+	if (m_FirstCell && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+	{
+		// As far as the pointer is, also past the edge.
+		const vec2 step = shape.Sheet.CellSize + shape.Sheet.Spacing;
+		const ivec2 at = glm::clamp(
+			ivec2(glm::floor((m_Sheet.ToPixels(mouse) - shape.Sheet.Margin) / step)), ivec2(0), ivec2(cells) - 1);
+		const ivec2 low = glm::min(at, *m_FirstCell), size = glm::max(at, *m_FirstCell) - low + 1;
+		TileBrush brush{.Size = size, .Tiles = {}};
+		for (int y = size.y - 1; y >= 0; y--) // Its lowest row is the first.
+			for (int x = 0; x < size.x; x++)
+				brush.Tiles.push_back((low.y + y) * int(cells.x) + low.x + x);
+		if (size != ivec2(1) || tools.Brush().Size != size)
+			tools.Take(std::move(brush));
+	}
+	else
+		m_FirstCell.reset();
+	if (m_Sheet.IsUnderMouse())
+		if (const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse)))
+		{
+			// None if it reaches beyond the picture, which may have been replaced by a smaller one.
+			if (const std::optional<SpriteFrame> look = shape.Sheet.FrameAt(*frame, shape.Picture))
+				ImGui::GetWindowDrawList()->AddRect(m_Sheet.ToScreen(look->At), m_Sheet.ToScreen(look->At + look->Size),
+					Fade(s_Colors.Bright, 0.8f), 0, Pixels(1));
+		}
+	DrawChosen(workspace);
+}
+
 void TilesPanel::DrawSheet(Workspace& workspace, AssetId sheet)
 {
 	TileTools& tools = workspace.TilePainter();
@@ -136,44 +172,10 @@ void TilesPanel::DrawSheet(Workspace& workspace, AssetId sheet)
 		EmptyNote(Icon::Tiles, "No tiles yet", "Drop an image with tiles here");
 	else if (workspace.IsEditing())
 	{
-		const ImVec2 mouse = ImGui::GetIO().MousePos;
-		const uvec2 cells = shape.Sheet.Cells(shape.Picture);
-		const bool isGrid = shape.Sheet.Frames.empty();
-		const auto cellAt = [&]() -> std::optional<ivec2>
-		{
-			const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse));
-			return frame && isGrid ? std::optional(ivec2(*frame % int(cells.x), *frame / int(cells.x))) : std::nullopt;
-		};
-		if (m_Sheet.IsPressed())
-		{
-			m_FirstCell = cellAt();
-			if (const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse)))
-				tools.Take({.Size = ivec2(1), .Tiles = {*frame}});
-		}
-		if (m_FirstCell && ImGui::IsMouseDown(ImGuiMouseButton_Left))
-		{
-			// As far as the pointer is, also past the edge.
-			const vec2 step = shape.Sheet.CellSize + shape.Sheet.Spacing;
-			const ivec2 at = glm::clamp(
-				ivec2(glm::floor((m_Sheet.ToPixels(mouse) - shape.Sheet.Margin) / step)), ivec2(0), ivec2(cells) - 1);
-			const ivec2 low = glm::min(at, *m_FirstCell), size = glm::max(at, *m_FirstCell) - low + 1;
-			TileBrush brush{.Size = size, .Tiles = {}};
-			for (int y = size.y - 1; y >= 0; y--) // Its lowest row is the first.
-				for (int x = 0; x < size.x; x++)
-					brush.Tiles.push_back((low.y + y) * int(cells.x) + low.x + x);
-			if (size != ivec2(1) || tools.Brush().Size != size)
-				tools.Take(std::move(brush));
-		}
+		if (tools.EditsAutoTile() && !m_Cell)
+			m_AutoTiles.EditOver(workspace, sheet, m_Sheet);
 		else
-			m_FirstCell.reset();
-		if (m_Sheet.IsUnderMouse())
-			if (const std::optional<int> frame = m_Sheet.FrameAt(m_Sheet.ToPixels(mouse)))
-			{
-				const SpriteFrame look = *shape.Sheet.FrameAt(*frame, shape.Picture);
-				ImGui::GetWindowDrawList()->AddRect(m_Sheet.ToScreen(look.At), m_Sheet.ToScreen(look.At + look.Size),
-					Fade(s_Colors.Bright, 0.8f), 0, Pixels(1));
-			}
-		DrawChosen(workspace);
+			ChooseTiles(workspace);
 	}
 	m_Sheet.End();
 	if (!ImGui::BeginDragDropTarget())
@@ -194,10 +196,10 @@ void TilesPanel::Draw(Workspace& workspace)
 	AssetId sheet = tools.Sheet();
 	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(sheet);
 	const bool isCuttable = !shape.IsPlain() && shape.Sheet.Frames.empty();
-	ImGui::BeginChild("rows", {0, Pixels(RowPoints) * (isCuttable ? 4.0f : 2.0f)}, 0, ImGuiWindowFlags_NoNavInputs);
+	m_Layers.Draw(workspace);
+	ImGui::BeginChild("rows", {0, Pixels(RowPoints) * (isCuttable ? 3.0f : 1.0f)}, 0, ImGuiWindowFlags_NoNavInputs);
 	ImGui::BeginDisabled(!workspace.IsEditing());
 	m_Rows.Begin(workspace);
-	DrawMaps(workspace);
 	if (m_Rows.Asset("Sheet", sheet, Texture::s_AssetKind, "None"))
 	{
 		m_Cell.reset();
@@ -208,8 +210,12 @@ void TilesPanel::Draw(Workspace& workspace)
 	m_Rows.End();
 	ImGui::EndDisabled();
 	ImGui::EndChild();
-	DrawTurning(workspace);
-	DrawSheet(workspace, tools.Sheet());
+	sheet = tools.Sheet();
+	DrawTurning(workspace, sheet);
+	m_AutoTiles.DrawStrip(workspace, sheet);
+	if (tools.EditsAutoTile() && workspace.IsEditing())
+		m_AutoTiles.DrawRows(workspace);
+	DrawSheet(workspace, sheet);
 	ImGui::PopStyleVar();
 }
 

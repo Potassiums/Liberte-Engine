@@ -21,7 +21,7 @@ What a script receives as self. The script file returns a table whose functions 
 | `self:OnTouch(touch: Touch)` | Called when its entity, or the body it belongs to, starts to touch something. |
 | `self:OnTouchEnd(touch: Touch)` | Called when it no longer touches it. |
 | `self:OnJointBreak(how: JointBreak)` | Called when the Joint of its entity breaks because the force was too great. |
-| `self:OnEvent(event: AnimationEvent)` | Called by an event in an animation clip, for example when a foot touches the ground. The event comes from the Animator of its entity, or from one below it. |
+| `self:OnEvent(event: AnimationEvent)` | Called by an event in an animation clip, for example when a foot touches the ground. The event comes from the Animator or SpriteAnimator of its entity, or from one below it. |
 | `self:OnClick(button: Entity)` | Called when a Button is clicked, on its entity or anywhere below it: a script on the top entity of a menu receives the clicks of all its buttons, and button.Name is the name of the button. |
 | `self:OnSessionStart()` | Called when this player has joined a session, as host or as client. OnPeerJoined follows for the players who were already there. |
 | `self:OnSessionEnd(reason: string, text: string)` | Called when the session has ended, or could not be joined. reason: "Left" (by this player), "HostLeft", "Removed", "Full", "OtherGame", "OtherVersion", "OtherContent", "Unreachable", "Lost" or "Broken". text is a longer explanation for the player, or empty. |
@@ -1173,6 +1173,7 @@ Draws frames of a texture in a grid of cells: the ground and the walls of a leve
 | `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostProcessing.Bloom |
 | `Layer` | integer | Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0 |
 | `IsLit` | boolean | Whether lights affect it. If not, it shows its colors unchanged |
+| `IsVisible` | boolean | When hidden, a TileMap with a Collider is still solid |
 | `Chunks` | list of TileChunk | Squares of cells, only those that are not empty, in the order of their Y and then X |
 
 While the game is running:
@@ -1180,7 +1181,8 @@ While the game is running:
 | | |
 |---|---|
 | `tileMap:Get(x: integer, y: integer): integer?` | The frame number in a cell, from 0, or nil for an empty cell. Cell 0, 0 is directly above and to the right of the entity. |
-| `tileMap:Put(x: integer, y: integer, tile?: integer)` | Sets the frame number of a cell, from 0. nil empties it. |
+| `tileMap:Put(x: integer, y: integer, tile?: any)` | Sets the tile of a cell: a frame number from 0, or the name of an auto tile of the texture's Sheet. nil empties it. The edges of neighboring auto tiles are updated, except when a number is set. |
+| `tileMap:GetAutoTile(x: integer, y: integer): string?` | Returns the name of the auto tile that a cell belongs to, or nil. |
 | `tileMap:CellAt(place: Vec3): integer, integer` | Returns the two numbers of the cell at a position in the world. |
 
 ### Transform

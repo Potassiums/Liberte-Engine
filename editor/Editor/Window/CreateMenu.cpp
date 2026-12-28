@@ -445,9 +445,13 @@ void PlaceAsset(Workspace& workspace, AssetId asset, const ScenePlace& place, En
 			Json::MakeObject({{"MeshRenderer", Json::MakeObject({{"Mesh", asset.ToText()}})}}),
 			Transform{.Position = place.Position});
 	else if (entry.Kind == "Texture")
-		MakeEntity(workspace, entry.Name,
-			Json::MakeObject({{"SpriteRenderer", Json::MakeObject({{"Texture", asset.ToText()}})}}),
-			Transform{.Position = place.Position});
+	{
+		Json components = Json::MakeObject({{"SpriteRenderer", Json::MakeObject({{"Texture", asset.ToText()}})}});
+		// A figure that has something to do begins with the first of it.
+		if (const std::vector<SpriteClip>& clips = workspace.Edited.Shapes().SheetOf(asset).Sheet.Clips; !clips.empty())
+			components.Set("SpriteAnimator", Json::MakeObject({{"Playing", clips.front().Name}}));
+		MakeEntity(workspace, entry.Name, std::move(components), Transform{.Position = place.Position});
+	}
 	else if (entry.Kind == "Sound")
 	{
 		// What is streamed is long, and mostly music. Anything else is heard from where it was put.

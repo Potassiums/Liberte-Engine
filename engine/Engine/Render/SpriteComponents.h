@@ -81,6 +81,7 @@ struct TileMap
 	vec4 Color{1.0f};
 	int Layer = 0;
 	bool IsLit = false;
+	bool IsVisible = true;
 	std::vector<TileChunk> Chunks; // In the order of their Y and then their X.
 
 	float Seconds = 0; // How long its moving tiles have moved, while a game is played. Not saved.

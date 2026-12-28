@@ -41,7 +41,7 @@ out because it has no graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` to use one that is
   running (`README.md` says how).
-- 194 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+- 196 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
   terrains, particles, colliders, ragdolls, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere,
   global illumination, history, playing, physics, sounds, network, screenshots, log. Each describes its arguments as a JSON
   Schema. The parity test looks up every one of them through the automation interface.
@@ -242,18 +242,24 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 **2D** (`2D.md` says how it works, what its limits are and how fast it is)
 - Sprites from pictures and sheets, with pivots, flips, sliced borders that keep their size, light on them or from them.
   Sheets are cut evenly, by hand, or by the gaps between the figures.
-- Clips of a sheet are played in a game, loop and follow each other. Water and torches in a map are animated by themselves.
+- Clips of a sheet are played in a game, loop and follow each other. Water and torches in a map are animated by themselves. A
+  drag over the frames of a picture, in its Details, is a clip that plays at once; its frames are moved, duplicated and removed in
+  a row below, and any of them can send an event to scripts, such as a step or a blow.
 - Tile maps without edges, written and read by an agent as rows of letters, painted, filled and flooded. A stroke is one step of
   the history.
-- The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the picture,
-  flipped and rotated. The first stroke makes the map. Pictures are cut into frames by hand in Details, on the picture itself.
+- Auto tiles choose the edges and corners automatically, for what is painted and for its neighbors: the sheet says once what
+  belongs beside which tile. The usual layouts are recognized from the pixels, several can share a sheet and meet, and a center
+  can have variants. Brush, rectangle, fill, eraser, commands and scripts all use them.
+- The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the
+  picture, flipped and rotated. The first stroke makes the map. Several maps are layers in a list, with an order and an eye each.
+  Pictures are cut into frames by hand in Details, on the picture itself.
 - One rule decides what covers what, for sprites, tiles and transparent meshes. A click selects what is seen there.
 - Pixel art stays sharp, without seams or colors bleeding in from neighbors; a camera can snap to whole pixels.
 - A new project or scene can start in 2D. Tried through MCP with the real editor: a board of blocks, from the picture file to the
   saved scene.
 - One new reference picture was looked at before it was accepted.
-- A map of 1000 x 1000 tiles costs 0.1 ms. **100,000 single sprites take 0.9 ms on the card, but 5.5 ms on the processor; the
-  aim was 2 ms.**
+- A map of 1000 x 1000 tiles costs 0.1 ms. 100,000 single sprites take 0.9 ms on the card and 1.5 ms on the processor, which shares them
+  among its threads (2.1 ms sorted by height); the aim was 2 ms for each.
 
 **Physics** (`PHYSICS.md` says how it works, what its limits are and how fast it is)
 - Boxes, balls, capsules, polygons and tile maps are solid. Bodies fall, bounce, slide, roll and come to rest; elevators carry what
@@ -464,8 +470,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   them as limits.
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
-- **Of 2D**: brushes that choose the tiles at edges and corners automatically, clips that are put together on the picture.
-  Normal maps on sprites and shadows from them are limits, not plans.
+- **Of 2D**: normal maps on sprites and shadows from them are limits, not plans, as are isometric and hexagonal grids.
 - **Of a game's interface**: scrolling lists, text fields, ready-made sliders, words in another color within a text,
   right-to-left writing (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lights, emitters that follow others, the user's own modules (`PARTICLES.md`).
@@ -517,7 +522,6 @@ their artwork and the logo may be in the public repository.
 - On the processor's Radeon, light that bounces leaves dark halos around some things in the feature project, so `RenderTests.Projects` fails
   there with 3.4 % of the pixels. Without the `GlobalIllumination` both cards draw the same, and `RenderTests.GlobalIllumination` passes on
   both. The cause is not known.
-- 100,000 sprites take the processor 5.5 ms where 2 were the aim (`2D.md`).
 - With more than some 20,000 objects in view the processor takes longer than the graphics card (`RENDERER.md`).
 - macOS: DXC has no official build there and is not in Homebrew, so shaders need the one from the Vulkan SDK (`ENGINE_DXC`).
   Without it nothing can be configured, so CI leaves macOS out unless it is started by hand. Whether NVRHI runs on

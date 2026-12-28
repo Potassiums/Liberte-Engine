@@ -13,8 +13,17 @@ function Flame:Try()
 	Check.That(animator.Seconds > 0.1 and not animator.HasEnded, "Seconds")
 	WaitUntil(function() return animator.HasEnded end)
 	Check.That(self.Entity.SpriteRenderer.Frame == 3, "the last frame stays")
+	self.Flickers = 0
 	animator:Play("Burn")
+	WaitUntil(function() return self.Flickers == 2 end)
 	Check.Done("Flame")
+end
+
+-- The frame 2 of the clip tells it.
+function Flame:OnEvent(event)
+	if event.Name == "Flicker" and event.Motion == "Burn" then
+		self.Flickers = (self.Flickers or 0) + 1
+	end
 end
 
 return Flame

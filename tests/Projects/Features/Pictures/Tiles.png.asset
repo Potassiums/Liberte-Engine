@@ -2,8 +2,8 @@
 	"format": 1,
 	"kind": "Asset",
 	"id": "66c864a64f1c84a6",
-	"size": 490,
-	"hash": "06dbe447a65c56e0",
+	"size": 753,
+	"hash": "5825608e17f7cda4",
 	"version": 1,
 	"settings": {
 		"Filter": "Pixelated",
@@ -18,7 +18,24 @@
 			"Border": [0, 0, 0, 0],
 			"Frames": [],
 			"Clips": [],
-			"TileShapes": []
+			"TileShapes": [],
+			"AutoTiles": [
+				{
+					"Name": "Rock",
+					"Frames": [
+						[4, "... .## .##"],
+						[5, "... ### ###"],
+						[6, "... ##. ##."],
+						[8, ".## .## .##"],
+						[9],
+						[10, "##. ##. ##."],
+						[12, ".## .## ..."],
+						[13, "### ### ..."],
+						[14, "##. ##. ..."]
+					],
+					"JoinsWith": []
+				}
+			]
 		}
 	}
 }

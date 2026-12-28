@@ -305,8 +305,7 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	if (entry.Kind == Texture::s_AssetKind && SheetCutter::Fits(workspace, entry.Id))
 	{
 		const float height = std::floor(std::clamp((window->InnerRect.Max.y - at.y) * 0.45f, Pixels(110), Pixels(300)));
-		m_Cutter.Draw(workspace, entry.Id, height);
-		at.y += height + Pixels(6);
+		at.y += m_Cutter.Draw(workspace, entry.Id, height) + Pixels(6);
 		ImGui::SetCursorScreenPos(at);
 	}
 	DrawFilter(0);

@@ -96,6 +96,7 @@ void Describe(StructBuilder<TileMap>& type)
 	type.Field("Color", &TileMap::Color, s_Tint);
 	type.Field("Layer", &TileMap::Layer, {.Note = s_LayerNote});
 	type.Field("IsLit", &TileMap::IsLit, {.Note = s_LitNote});
+	type.Field("IsVisible", &TileMap::IsVisible, {.Note = "When hidden, a TileMap with a Collider is still solid"});
 	type.Field("Chunks", &TileMap::Chunks,
 		{.Note = "Squares of cells, only those that are not empty, in the order of their Y and then X",
 			.IsWhole = true});

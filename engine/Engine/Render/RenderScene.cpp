@@ -1,5 +1,6 @@
 #include "Engine/Render/RenderScene.h"
 
+#include "Engine/Core/Parallel.h"
 #include "Engine/Modelling/ModellingComponents.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
@@ -7,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace Engine
 {
@@ -28,6 +30,88 @@ const RenderMotion* MotionOf(const RenderScene& scene)
 	return &*scene.Motion;
 }
 
+namespace
+{
+
+// Where the entities above the present one are, so that each has only its own place to add. The first is the world.
+struct Above
+{
+	mat4 Place{1.0f};
+	int Character = -1;
+};
+
+// Of an entity that hangs on nothing but its parent.
+mat4 PlaceBelow(const mat4& parent, const Transform* transform, uint32_t depth)
+{
+	return !transform ? parent : depth == 0 ? LocalMatrix(*transform) : MultiplyPlaces(parent, LocalMatrix(*transform));
+}
+
+// All that a scene is made of besides places and sprites. What is looked up in here is also found among many sprites.
+using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>, World::Lookup<MeshRenderer>,
+	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
+	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<Decal>,
+	World::Lookup<GlobalIllumination>, World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
+
+template <class... Lookups>
+std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
+{
+	return {Lookups(world)...};
+}
+
+bool HasAny(const Parts& parts, Entity entity)
+{
+	return std::apply([&](const auto&... lookups) { return ((lookups.TryGet(entity) != nullptr) || ...); }, parts);
+}
+
+// Brings `path` to what is above this entity. Up to the depth `known` it is right already, and what is deeper hangs on
+// nothing but its parent.
+void PlaceAbove(const World& world, const World::Lookup<Transform>& transforms, const World::OutlineEntry& entry,
+	uint32_t known, std::vector<Above>& path)
+{
+	std::vector<Entity> chain;
+	Entity at = entry.At;
+	for (uint32_t depth = entry.Depth; depth > known; depth--)
+		chain.push_back(at = world.ParentOf(at));
+	path.resize(entry.Depth + 1);
+	for (uint32_t depth = known; depth < entry.Depth; depth++)
+	{
+		const Entity above = chain[entry.Depth - 1 - depth];
+		path[depth + 1] = {PlaceBelow(path[depth].Place, transforms.TryGet(above), depth), path[depth].Character};
+	}
+}
+
+// Many sprites at once, to `flats`, by several threads. `path` leads to the first entity.
+void GatherStretch(const World& world, const World::Lookup<Transform>& transforms, const SpriteStretches& stretches,
+	const SpriteStretches::Stretch& stretch, const std::vector<Above>& path, uint32_t order, RenderFlat* flats)
+{
+	const std::vector<World::OutlineEntry>& outline = world.Outline();
+	const auto gather = [&](size_t number)
+	{
+		const SpriteStretches::Batch& batch = stretches.Batches()[stretch.FirstBatch + number];
+		const uint32_t known = std::min(batch.Lowest, outline[batch.First].Depth);
+		std::vector<Above> here(path.begin(), path.begin() + known + 1);
+		PlaceAbove(world, transforms, outline[batch.First], known, here);
+		uint32_t sprite = batch.SpritesBefore;
+		for (uint32_t i = batch.First; i < batch.End; i++)
+		{
+			const auto& [entity, depth] = outline[i];
+			const SpriteStretches::Entry& entry = stretches.At(i);
+			here.resize(depth + 2);
+			here[depth + 1].Place = PlaceBelow(here[depth].Place, entry.Place, depth);
+			if (!entry.Sprite)
+				continue;
+			flats[sprite] = {.Source = entity,
+				.WorldFromLocal = here[depth + 1].Place,
+				.Sprite = entry.Sprite,
+				.Order = order + sprite};
+			sprite++;
+		}
+	};
+	ForEachInParallel(stretch.EndBatch - stretch.FirstBatch, gather);
+}
+
+} // namespace
+
 RenderScene GatherScene(const World& world, AnimationPlayer& player)
 {
 	RenderScene scene;
@@ -38,7 +122,6 @@ RenderScene GatherScene(const World& world, AnimationPlayer& player)
 void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene)
 {
 	scene.Things.clear();
-	scene.Flats.clear();
 	scene.Particles.clear();
 	scene.Terrains.clear();
 	scene.Motion.reset();
@@ -50,35 +133,42 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Background = {};
 	scene.Air.reset();
 	scene.Effects = {};
-	// Where the entities above the present one are, so that each has only its own place to add. The first is the world.
-	struct Above
-	{
-		mat4 Place{1.0f};
-		int Character = -1;
-	};
 	std::vector<Above> path(1);
 	const World::Lookup<Transform> transforms(world);
-	const World::Lookup<Animator> animators(world);
-	const World::Lookup<JointAttachment> attachments(world);
-	const World::Lookup<MeshRenderer> renderers(world);
-	const World::Lookup<EditableMesh> editedMeshes(world);
-	const World::Lookup<DirectionalLight> suns(world);
-	const World::Lookup<PointLight> points(world);
-	const World::Lookup<SpotLight> spots(world);
-	const World::Lookup<TileMap> maps(world);
 	const World::Lookup<SpriteRenderer> sprites(world);
-	const World::Lookup<ParticleSource> particles(world);
-	const World::Lookup<Terrain> terrains(world);
-	const World::Lookup<Decal> decals(world);
-	const World::Lookup<GlobalIllumination> bounces(world);
-	const World::Lookup<Sky> skies(world);
-	const World::Lookup<Atmosphere> atmospheres(world);
-	const World::Lookup<PostProcessing> allEffects(world);
+	const Parts parts = LookInto(world, static_cast<const Parts*>(nullptr));
+	const auto& [animators, attachments, renderers, editedMeshes, suns, points, spots, maps, particles, terrains,
+		decals, bounces, skies, atmospheres, allEffects] = parts;
+	const std::vector<World::OutlineEntry>& outline = world.Outline();
+	scene.Stretches.Follow(world, [&](uint32_t entry) { return !HasAny(parts, outline[entry].At); });
+	auto stretch = scene.Stretches.All().begin();
+	// Written over those of the last time: making room for so many anew takes longer than filling it.
+	size_t flats = 0;
+	const auto addFlat = [&](const RenderFlat& flat)
+	{
+		if (flats == scene.Flats.size())
+			scene.Flats.emplace_back();
+		scene.Flats[flats++] = flat;
+	};
 	// By the order of the outliner, so that the same scene gives the same picture whatever was done to get there.
 	bool hasSky = false, hasEffects = false;
 	uint32_t order = 0;
-	for (const auto& [entity, depth] : world.Outline())
+	for (size_t i = 0; i < outline.size(); i++)
 	{
+		if (stretch != scene.Stretches.All().end() && stretch->First == i)
+		{
+			if (scene.Flats.size() < flats + stretch->Sprites)
+				scene.Flats.resize(flats + stretch->Sprites);
+			GatherStretch(world, transforms, scene.Stretches, *stretch, path, order, scene.Flats.data() + flats);
+			flats += stretch->Sprites;
+			order += stretch->Sprites;
+			i = stretch->End;
+			if (i == outline.size())
+				break;
+			PlaceAbove(world, transforms, outline[i], std::min(stretch->Lowest, outline[i].Depth), path);
+			++stretch;
+		}
+		const auto& [entity, depth] = outline[i];
 		path.resize(depth + 2);
 		Above& here = path[depth + 1];
 		here = path[depth];
@@ -91,8 +181,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			here.Place = WorldMatrix(world, entity, player);
 		else if (joint >= 0)
 			here.Place = MultiplyPlaces(above->WorldFromModel, above->Places[static_cast<size_t>(joint)]);
-		else if (const Transform* transform = transforms.TryGet(entity))
-			here.Place = depth == 0 ? LocalMatrix(*transform) : MultiplyPlaces(here.Place, LocalMatrix(*transform));
+		else
+			here.Place = PlaceBelow(here.Place, transforms.TryGet(entity), depth);
 		if (const Animator* animator = animators.TryGet(entity))
 		{
 			RenderCharacter character{.Source = entity, .WorldFromModel = here.Place};
@@ -150,10 +240,10 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				scene.Lights.push_back(light);
 			}
 		}
-		if (const auto* map = maps.TryGet(entity); map && !map->Chunks.empty())
-			scene.Flats.push_back({.Source = entity, .WorldFromLocal = here.Place, .Map = map, .Order = order++});
+		if (const auto* map = maps.TryGet(entity); map && map->IsVisible && !map->Chunks.empty())
+			addFlat({.Source = entity, .WorldFromLocal = here.Place, .Map = map, .Order = order++});
 		if (const auto* sprite = sprites.TryGet(entity))
-			scene.Flats.push_back({.Source = entity, .WorldFromLocal = here.Place, .Sprite = sprite, .Order = order++});
+			addFlat({.Source = entity, .WorldFromLocal = here.Place, .Sprite = sprite, .Order = order++});
 		if (const auto* source = particles.TryGet(entity); source && source->Effect)
 			scene.Particles.push_back({.Source = entity,
 				.Id = world.IdOf(entity),
@@ -183,6 +273,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			hasEffects = true;
 		}
 	}
+	scene.Flats.resize(flats);
 	std::erase_if(scene.Lights, [](const RenderLight& light) { return light.Color == vec3(0); });
 }
 

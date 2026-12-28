@@ -353,7 +353,7 @@ asked for, then the outliner. Each step breaks the ties of the one before, so th
 The same code sorts for drawing and for a click, and a test compares the two. Everything is drawn in one list from the back to
 the front, whatever its texture, so many sheets need no more draw calls than one. The aim of 2 ms for 100,000 sprites is met
 by the card (0.9 ms) and missed by the processor (5.5 ms), which does it on one thread. More threads come when the engine
-gets them, at the latest with the finish (12).
+gets them, at the latest with the finish (12). They came with 367.
 
 **64. The history keeps only the changed cells of a tile map, not the whole map.** A component is otherwise kept as a whole, before
 and after. For a map of a million tiles each touch of the brush would then cost megabytes and be slow. A stroke is one step.
@@ -1534,3 +1534,56 @@ there is nothing in a scene that could contradict its own numbers, and scripts c
 
 **354. How clouds stand beside each other is a choice of five patterns, not a picture that is painted.** Every pattern follows the wind and any
 cover, which a picture would not. Painting where clouds are belongs to clouds that are placed by hand (346).
+
+## 2D extras
+
+**360. Tiles that find their edges are called auto tiles, and their rules lie with the sheet.** Unity says Rule Tile and Godot Terrain; Terrain
+is the ground of three dimensions here, and the tiles themselves are called auto tiles nearly everywhere. A map holds plain numbers of tiles
+as before. Rejected: the auto tile's name in each cell of the map. It would make two truths about one cell, every reader of maps would have
+to know the rules, and a map painted by hand could never join in. The price: a frame can be in one auto tile only.
+
+**361. One description for all layouts, and the closest tile where none fits.** Godot asks for a mode (sides, corners, or both) and Unity for a
+rule for each neighbor with three states. Here each tile says which of the eight cells around it are its own, and what is missing is
+filled in by likeness. A block of 3 x 3, 13, 16 and 47 tiles all work without being named, and a set can grow tile by tile. Rejected:
+finding tiles that fit by turning others, which looks wrong with light from one side; it can be added as a switch.
+
+**362. Which tile is which is read off the pixels.** Marking 47 tiles by hand is what people like least about the others. The marks can be
+corrected over the sheet, but mostly nobody has to. Rejected: templates to choose from, because sheets put their tiles in dozens of orders.
+
+**363. A tile that is put by its number changes nothing beside it.** Whoever takes a single tile wants just that one, and an agent that writes
+a level by numbers must get what it wrote. Erasing does change what is beside it, because a hole without edges is never what is wanted;
+it does so only beside auto tiles.
+
+**364. Clips of a sheet are made in Details of the picture, not on the page Animation.** They are part of the sheet, and that is cut over
+the same picture in the same place; whoever has just cut it continues with a drag. The page Animation is about bones, curves and files of
+their own, of which a list of frames has nothing. Rejected: a panel for clips alone, because it would show the same picture a second time.
+
+**365. A drag is a clip, without a question before it.** Its name, speed and loop are right for most as they are, and are changed while it
+runs. A drag that was a mistake is one step to undo.
+
+**366. Clips of sheets tell events, and scripts hear them as those of other clips.** A step that sounds or a blow that hits is as common in
+flat games as in others. `OnEvent` was there already, so only the list of frames was missing.
+
+**367. Work is shared among threads that are kept, behind the function that was there.** `ForEachInParallel` started threads for
+each call, which costs more than the sprites do. Now they sleep in between and whoever calls works along, so that a call within
+a call cannot wait for itself. A thread begins with the same share each time and then helps the others, because what it had
+before is still in its cache; that saves up to a tenth. Rejected: a system of jobs that depend on each other; nothing here needs
+one, and it can be put behind the same function.
+
+**368. Nothing depends on which thread does what.** Every batch has a fixed size and a fixed place for what it makes, whatever
+the number of threads. A test with thousands of sprites, maps and glass among each other looks at every pixel, and a game runs
+the same everywhere.
+
+**369. What is kept between two pictures is where the sprites are in the world, not what they look like.** Scripts change values
+without telling anybody, so values are read again each time. An entity that comes or goes raises the world's `Revision`, and
+only then is it looked through again.
+
+**370. A layer is a tile map of its own, and the panel shows them as a list.** Scenes, colliders, scripts and undo already work
+with entities, so a layer can be solid, move on its own or be found by a script without anything new. Unity and Godot do the
+same today; Godot gave up its layers inside one map for it. What was missing is seeing and ordering them together, which the
+list `Layers` does, in place of a menu of maps. Rejected: layers inside the component `TileMap`, because each of its commands
+and Lua functions would need one more argument.
+
+**371. A hidden layer is still solid.** `TileMap.IsVisible` is about the picture alone, as that of a `MeshRenderer`. So a layer
+that only says where the walls are, which many games have, needs no transparent tiles. The brushes refuse to paint on a hidden
+layer and say so.
