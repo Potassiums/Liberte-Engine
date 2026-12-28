@@ -64,6 +64,23 @@ void Describe(StructBuilder<Camera>& type)
 				 "rounded so that each of their pixels covers whole pixels of the screen. 0: off",
 			.Min = 0});
 	type.Field("Near", &Camera::Near, {.Note = "Nothing closer than this is seen", .Unit = "m", .Min = 0.001});
+	type.Field("DepthOfField", &Camera::DepthOfField,
+		{.Note = "How strongly what is nearer or farther away than FocusDistance is blurred. 0: not at all. At 1 a "
+				 "point far "
+				 "away becomes a disk with a radius of 4 % of the picture's height",
+			.Min = 0,
+			.Max = 1,
+			.GoesWith = "Projection: Perspective"});
+	type.Field("FocusDistance", &Camera::FocusDistance,
+		{.Note = "How far ahead the picture is sharp",
+			.Unit = "m",
+			.Min = 0.01,
+			.GoesWith = "Projection: Perspective"});
+	type.Field("FocusRange", &Camera::FocusRange,
+		{.Note = "How deep the sharp part is, half of it before FocusDistance and half behind it",
+			.Unit = "m",
+			.Min = 0,
+			.GoesWith = "Projection: Perspective"});
 	type.Field("Priority", &Camera::Priority);
 }
 

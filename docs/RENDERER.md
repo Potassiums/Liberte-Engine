@@ -24,6 +24,7 @@ one for each viewport.
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel asks only the lamps of its own. Then the haze of an atmosphere before it, which `AtmosphereMaps` has worked out for the camera just before |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Mirror images by rays | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: what step 7 left out of the light of smooth surfaces |
+| 8b | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther away than its `FocusDistance` (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
@@ -103,6 +104,20 @@ own -Z, so one that was just made with Create points down, and one that is dragg
 - **Who has none.** Glass and all that is transparent, sprites, tile maps, and particles. Rays do not see decals: they are missing in what is
   seen in a mirror, and no light bounces off their color.
 
+## Depth of field
+
+A `Camera` in perspective is sharp at its `FocusDistance`, over a depth of `FocusRange`, and `DepthOfField` says how much the rest is
+blurred: at 1 a point that is very far away becomes a disk of 8 % of the picture's height. Off by default, and in the
+editor's own camera always. A selected camera shows its sharp plane as a frame.
+
+- **How.** After everything that is lit, and before exposure and bloom, so that a small bright lamp becomes a bright disk. In half
+  the size of the picture, 49 places in a circle around each pixel: once behind what is sharp, where nothing sharp may leak in,
+  and once in front of it, where the blur reaches over the edges of the thing itself. The result is laid over the picture, whose
+  sharp pixels stay as they were, bit for bit.
+- **The disk of something nearer** grows as fast as in a lens, up to the largest there is.
+- **What has no depth** is blurred as what lies behind it: glass, sprites, particles that are pictures. A game's interface is never blurred.
+- It takes the depth between two steps along with the camera, so a focus that a script pulls moves smoothly.
+
 ## Light
 
 As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
@@ -132,7 +147,7 @@ these by hand and compares.
 | Shadows | are drawn anew for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: depth of field, motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
+Not there: motion blur. Haze comes only with an atmosphere. What is in the scene is mirrored only where
 rays are traced, and there these limits of shadow maps do not count (`RAYTRACING.md`).
 
 ## Tests
@@ -147,6 +162,9 @@ rays are traced, and there these limits of shadow maps do not count (`RAYTRACING
 
 Suite `Decals` compares a decal on a wall with a wall that has the decal's material itself, for each kind of texture and
 for nodes; then where its edges are, what covers what, and who stays free of it.
+
+Suite `DepthOfField` measures how large the disks of small lights are, near and far, that no light is lost, and that what is sharp is the
+same picture as without.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
@@ -194,6 +212,9 @@ work, so only what the card took is given):
 | 1,000, and one over the whole picture | 0.33 ms | 0.04 ms | 1.62 ms |
 
 A scene without decals takes as long as before there were any.
+
+Depth of field takes 0.18 ms at 1920 x 1080, however strong it is and wherever the camera is focused (27 December 2026,
+`--test-case="How long depth of field*"`).
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 

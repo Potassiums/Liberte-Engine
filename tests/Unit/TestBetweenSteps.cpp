@@ -339,10 +339,14 @@ TEST_CASE("Cameras, lights and sprites are on their way too, but not from one ca
 	stage.See(1, 0, eye);
 	stage.Put(eye, Stage::At({0, 1, 5}, {0, 60, 0}));
 	stage.Content.TryGet<Camera>(eye)->FieldOfView = 40;
+	stage.Content.TryGet<Camera>(eye)->FocusDistance = 9;
+	stage.Content.TryGet<Camera>(eye)->FocusRange = 2;
 	const RenderScene& scene = stage.See(2, 0.5, eye);
 	CHECK_LT(glm::distance(stage.View.Eye.Position, vec3(0, 0.5f, 5)), 1e-6f);
 	CHECK_LT(glm::distance(stage.View.Eye.Rotation * vec3(0, 0, -1), vec3(-0.5f, 0, -0.8660254f)), 1e-6f);
 	CHECK_EQ(stage.View.Eye.Lens.FieldOfView, doctest::Approx(50));
+	CHECK_EQ(stage.View.Eye.Lens.FocusDistance, doctest::Approx(7));
+	CHECK_EQ(stage.View.Eye.Lens.FocusRange, doctest::Approx(1));
 	REQUIRE_EQ(scene.Lights.size(), 1);
 	CHECK_LT(glm::distance(scene.Lights[0].Position, vec3(0, 0.5f, 5)), 1e-6f);
 	CHECK_LT(glm::distance(scene.Lights[0].Direction, vec3(-0.5f, 0, -0.8660254f)), 1e-5f);

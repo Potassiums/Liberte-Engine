@@ -75,6 +75,7 @@ enum class ScreenMix : uint8_t // What becomes of what is there already.
 	Replaced,
 	Covered, // By the opacity of what goes over it.
 	Added,
+	Layered, // Its opacity says how much is left of what is there, and what goes over it is added as it is.
 };
 
 // Draws a triangle over a whole picture, or as many corners as its vertex shader makes something else of.

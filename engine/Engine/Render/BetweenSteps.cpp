@@ -231,6 +231,8 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	view.Eye.Rotation = glm::slerp(eye.Rotation, view.Eye.Rotation, share);
 	view.Eye.Lens.FieldOfView = glm::mix(eye.Lens.FieldOfView, view.Eye.Lens.FieldOfView, share);
 	view.Eye.Lens.Height = glm::mix(eye.Lens.Height, view.Eye.Lens.Height, share);
+	view.Eye.Lens.FocusDistance = glm::mix(eye.Lens.FocusDistance, view.Eye.Lens.FocusDistance, share);
+	view.Eye.Lens.FocusRange = glm::mix(eye.Lens.FocusRange, view.Eye.Lens.FocusRange, share);
 }
 
 } // namespace Engine

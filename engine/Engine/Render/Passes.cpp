@@ -101,8 +101,10 @@ void ScreenPass::Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resource
 		if (m_Mix != ScreenMix::Replaced)
 			desc.renderState.blendState.targets[0]
 				.enableBlend()
-				.setSrcBlend(m_Mix == ScreenMix::Added ? nvrhi::BlendFactor::One : nvrhi::BlendFactor::SrcAlpha)
-				.setDestBlend(m_Mix == ScreenMix::Added ? nvrhi::BlendFactor::One : nvrhi::BlendFactor::InvSrcAlpha)
+				.setSrcBlend(m_Mix == ScreenMix::Covered ? nvrhi::BlendFactor::SrcAlpha : nvrhi::BlendFactor::One)
+				.setDestBlend(m_Mix == ScreenMix::Added     ? nvrhi::BlendFactor::One
+							  : m_Mix == ScreenMix::Layered ? nvrhi::BlendFactor::SrcAlpha
+															: nvrhi::BlendFactor::InvSrcAlpha)
 				.setSrcBlendAlpha(nvrhi::BlendFactor::Zero)
 				.setDestBlendAlpha(nvrhi::BlendFactor::One);
 		return m_Device->createGraphicsPipeline(desc, info);

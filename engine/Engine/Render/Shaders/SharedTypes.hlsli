@@ -99,6 +99,20 @@ struct FrameConstants
 	uint Unused1;
 };
 
+struct FocusPush
+{
+	uint2 WholeSize; // Of the picture.
+	uint2 Size;		 // Of half of it, in which circles are gathered.
+	float SharpFrom; // Metres along the view.
+	float SharpTo;
+	float FarRadius;  // Of the circle that something endlessly far away becomes, in pixels of the whole picture.
+	float MostRadius; // No circle is larger, in front either.
+	uint TileSize;
+	uint Mip;
+};
+static const uint FocusMips = 3;
+static const int FocusReach = 3; // So many groups of pixels the largest circle goes beyond its own.
+
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.
 static const float AirVolumeReach = 100; // Kilometres of air.
 

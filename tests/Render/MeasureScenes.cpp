@@ -348,6 +348,20 @@ TEST_CASE("How long decals take at 1920 x 1080" * doctest::skip())
 	Measure(stage, "And one over everything", size);
 }
 
+TEST_CASE("How long depth of field takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	for (const float strength : {0.0f, 0.3f, 1.0f})
+		for (const float distance : {1.5f, 20.0f}) // Most of it behind what is sharp, and most of it in front.
+		{
+			stage.Eye.Lens.DepthOfField = strength;
+			stage.Eye.Lens.FocusDistance = distance;
+			Measure(stage, std::format("Strength {}, focused on {} m", strength, distance).c_str(), {1920, 1080});
+		}
+}
+
 TEST_CASE("How long nodes take" * doctest::skip())
 {
 	Stage stage({}, false);

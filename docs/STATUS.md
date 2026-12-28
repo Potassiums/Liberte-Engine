@@ -63,6 +63,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Ambient occlusion, bloom, exposure by hand or automatic, two tone curves, smooth edges.
 - Decals: dirt, blood, posters and road markings of any material on walls, ground and whatever moves, lit as what they lie on. They are
   made with Create, framed and hidden like everything else, and a character can be kept free of them.
+- Depth of field: a camera is sharp at a distance, over a depth, and blurs the rest as strongly as its maker likes. What is near blurs
+  over what is behind it, and what is sharp stays exactly as it was.
 - A test scene with each of these is drawn and compared, on the GeForce RTX 5070 and on the processor's Radeon. All ten new
   reference pictures were looked at before they were accepted; what can be computed is checked without a picture.
 - A picture of 1920 x 1080 with 1,100 parts, 3.6 million triangles and 314 lamps takes 1.6 ms, one with 11,400 parts 7.7 ms.

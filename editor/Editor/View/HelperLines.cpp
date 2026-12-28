@@ -65,6 +65,12 @@ void AddFrustum(const Pen& pen, const Camera& lens, float aspect)
 		pen.Add(last[i], last[(i + 1) % 4]);
 		pen.Add(first[i], last[i]);
 	}
+	if (!isFlat && lens.DepthOfField > 0) // Where the picture is sharp.
+	{
+		const std::array<vec3, 4> sharp = corners(lens.FocusDistance);
+		for (size_t i = 0; i < 4; i++)
+			pen.Add(sharp[i], sharp[(i + 1) % 4]);
+	}
 	// Which side is up.
 	const float width = last[2].x * 0.35f, top = last[2].y * 1.08f;
 	const std::array tip{vec3(-width, top, -to), vec3(width, top, -to), vec3(0, top + width, -to)};

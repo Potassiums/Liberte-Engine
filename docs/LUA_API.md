@@ -696,6 +696,9 @@ The game is seen through the camera with the highest Priority. It looks along -Z
 | `Height` | number, at least 0.001 m | How much an orthographic camera sees from top to bottom |
 | `PixelsPerMetre` | number, at least 0 | For pixel art, with an orthographic camera: that of the pictures' Sheet. Height and place are then rounded so that each of their pixels covers whole pixels of the screen. 0: off |
 | `Near` | number, at least 0.001 m | Nothing closer than this is seen |
+| `DepthOfField` | number, 0 to 1 | How strongly what is nearer or farther away than FocusDistance is blurred. 0: not at all. At 1 a point far away becomes a disk with a radius of 4 % of the picture's height |
+| `FocusDistance` | number, at least 0.01 m | How far ahead the picture is sharp |
+| `FocusRange` | number, at least 0 m | How deep the sharp part is, half of it before FocusDistance and half behind it |
 | `Priority` | integer |  |
 
 ### Canvas

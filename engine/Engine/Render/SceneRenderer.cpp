@@ -7,6 +7,7 @@
 #include "Engine/Render/BouncedLight.h"
 #include "Engine/Render/Cascades.h"
 #include "Engine/Render/DecalPainter.h"
+#include "Engine/Render/DepthOfField.h"
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
 #include "Engine/Render/LightGrid.h"
@@ -107,13 +108,14 @@ public:
 	nvrhi::TextureHandle Depth, Normals, Distances, NoisyOcclusion, Occlusion, Light, Toned, BloomDown, BloomUp;
 	nvrhi::TextureHandle Mask;  // Of what is outlined. Null until something is.
 	nvrhi::TextureHandle Wires; // Of a view of lines, and only as long as that is shown.
-	nvrhi::FramebufferHandle PrepassTarget, SurfaceTarget, TonedTarget, MaskTarget, WireTarget;
+	nvrhi::FramebufferHandle PrepassTarget, SurfaceTarget, LightTarget, TonedTarget, MaskTarget, WireTarget;
 	uint32_t BloomMips = 0;
 	nvrhi::BufferHandle Exposure, Counts;
 	bool IsNew = true;  // Nothing was drawn yet, so there is nothing to adapt from.
 	double Seconds = 0; // Since the first picture.
 	AirVolume Haze;
 	DecalPainter::Pictures Decals;
+	DepthOfField::Pictures Focus;
 	std::unique_ptr<ViewRays> Rays; // Null: it sends none.
 	// With these settings the card had no room for them at this size.
 	std::optional<GraphicsSettings> TooMuchForRays;
@@ -188,6 +190,7 @@ public:
 			device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Normals).setDepthAttachment(Depth));
 		SurfaceTarget =
 			device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Light).setDepthAttachment(Depth));
+		LightTarget = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Light));
 		TonedTarget = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(Toned));
 		return true;
 	}
@@ -451,6 +454,7 @@ struct SceneRenderer::Parts
 	TerrainPainter Terrains;
 	ParticlePainter Particles;
 	DecalPainter Decals;
+	DepthOfField Focus;
 	NodePictures Nodes;
 	InterfacePainter Interface;
 	std::shared_ptr<RayShapes> Shapes;
@@ -573,6 +577,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Terrains.Create(Device),
 			 Particles.Create(Device),
 			 Decals.Create(Device),
+			 Focus.Create(Device),
 			 Nodes.Create(Device),
 			 Interface.Create(Device),
 			 Pictures.Create(Device),
@@ -1355,6 +1360,15 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		Log::Error("Render", "The graphics card has no memory left for decals in a picture of {} x {}", size.x, size.y);
 		hasDecals = false;
 	}
+	bool hasFocus = isPicture && DepthOfField::IsOn(lens);
+	if (!hasFocus)
+		buffers.Focus = {};
+	else if (!buffers.Focus.Make(device, size))
+	{
+		Log::Error("Render", "The graphics card has no memory left for depth of field in a picture of {} x {}", size.x,
+			size.y);
+		hasFocus = false;
+	}
 	std::vector<const DrawItem*> outlinedItems;
 	for (const DrawItem& item : items)
 		if (item.Outline > 0)
@@ -1756,7 +1770,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			groupsX, groupsY);
 		buffers.Timer.End(commands);
 	}
-	else if (parts.Particles.IsSoft() || rays || hasDecals)
+	else if (parts.Particles.IsSoft() || rays || hasDecals || hasFocus)
 		makeDistances();
 
 	// --- rays ---
@@ -1939,6 +1953,12 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	// --- from light to a picture ---
 
+	if (hasFocus)
+	{
+		buffers.Timer.Begin(commands, "DepthOfField");
+		parts.Focus.Run(commands, lens, buffers.Focus, buffers.Light, buffers.Distances, buffers.LightTarget);
+		buffers.Timer.End(commands);
+	}
 	if (isAutomatic)
 	{
 		buffers.Timer.Begin(commands, "Exposure");

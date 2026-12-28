@@ -155,6 +155,9 @@
 					"Height": 10,
 					"PixelsPerMetre": 0,
 					"Near": 0.1,
+					"DepthOfField": 0.3,
+					"FocusDistance": 10,
+					"FocusRange": 3,
 					"Priority": 0
 				},
 				"SoundListener": {},

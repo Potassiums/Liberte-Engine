@@ -252,7 +252,15 @@ TEST_CASE_FIXTURE(ViewFixture, "Lines show how much a camera sees and how far a 
 		return lines;
 	};
 	CHECK(linesOf(R"({"Transform": {}})").empty());
-	CHECK_FALSE(linesOf(R"({"Transform": {}, "Camera": {}})").empty());
+	const size_t sharp = linesOf(R"({"Transform": {}, "Camera": {}})").size();
+	CHECK_GT(sharp, 0);
+	// A camera that blurs shows the plane in which it does not.
+	const std::vector<RenderLine> focused =
+		linesOf(R"({"Transform": {}, "Camera": {"DepthOfField": 0.5, "FocusDistance": 7}})");
+	CHECK_GT(focused.size(), sharp);
+	CHECK_EQ(std::ranges::count_if(focused, [](const RenderLine& line)
+				 { return std::abs(line.From.z + 7) < 1e-4f && std::abs(line.To.z + 7) < 1e-4f; }),
+		4);
 	const std::vector<RenderLine> lamp =
 		linesOf(R"({"Transform": {"Position": [5, 0, 0]}, "PointLight": {"Range": 3}})");
 	REQUIRE_FALSE(lamp.empty());
