@@ -147,8 +147,8 @@ TEST_CASE("What a tile shows beyond its edges is the auto tile that looks like i
 	const auto against = [&](size_t which)
 	{ return FindAgainst(picture, sheet, sheet.AutoTiles[which], sheet.AutoTiles[which].Frames).value_or("?"); };
 	CHECK_EQ(against(0), "Sand");
-	CHECK_EQ(against(1), "");
-	CHECK_EQ(against(2), "");
+	CHECK_EQ(against(1), "");  // There is nothing.
+	CHECK_EQ(against(2), "?"); // There is something, and it looks like none of the others.
 	// One corner is enough if the center is known. An edge does not tell, and neither does a corner by itself.
 	const AutoTile& grass = sheet.AutoTiles[0];
 	const std::span<const AutoTileFrame> frames(grass.Frames);
