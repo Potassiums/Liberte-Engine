@@ -19,8 +19,8 @@ namespace
 {
 
 constexpr double s_Turn = 2 * std::numbers::pi;
-constexpr const char* s_Phases[] = {"New Moon", "Crescent", "Half Moon", "Nearly Full", "Full Moon", "Nearly Full",
-	"Half Moon", "Crescent", "New Moon"};
+constexpr const char* s_Phases[] = {
+	"New Moon", "Crescent", "Half Moon", "Gibbous", "Full Moon", "Gibbous", "Half Moon", "Crescent", "New Moon"};
 constexpr int s_LastPhase = int(std::size(s_Phases)) - 1;
 
 // As it is seen from north of the equator: first the right side is lit, then the left one.
@@ -205,7 +205,7 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 					.High = 10,
 					.Step = 0.01,
 					.Unit = "\u00b0",
-					.Note = "How wide it is in the sky, and so how soft its shadows grow",
+					.Note = "Its width in the sky. The larger it is, the softer its shadows",
 					.Standard = 0.53});
 		else
 			Number("Size", "ShadowSoftness", light.ShadowSoftness,
@@ -213,7 +213,7 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 					.High = 1,
 					.Step = 0.005,
 					.Unit = "m",
-					.Note = "How soft the edges of its shadows are",
+					.Note = "The blur of the edges of its shadows",
 					.Standard = 0.03});
 		Color("Color", "Color", light.Color);
 	}
@@ -242,18 +242,19 @@ void SimpleLighting::DrawBounces()
 	ImGui::PushID("Global Illumination");
 	if (m_Rows.Section("Global Illumination"))
 	{
-		constexpr RowChoice modes[] = {{"Live", "Follows whatever happens, on graphics cards that can trace rays"},
-			{"Baked", "Stays as it was baked"}};
+		constexpr RowChoice modes[] = {
+			{"Real-Time", "Follows every change in the scene. Needs a graphics card with ray tracing"},
+			{"Baked", "Uses the light from the last bake"}};
 		LightBounce mode = box->Mode;
 		if (m_Rows.Choice("Light", mode, modes, {.Standard = 0.0}))
 			Change({.IsChanged = true, .IsDone = true},
-				Json::MakeObject({{"Mode", mode == LightBounce::Live ? "Live" : "Baked"}}));
+				Json::MakeObject({{"Mode", mode == LightBounce::RealTime ? "RealTime" : "Baked"}}));
 		Number("Brightness", "Intensity", box->Intensity, {.Low = 0, .High = 4, .Standard = 1.0});
 		Number("Spacing", "Spacing", box->Spacing,
 			{.Low = 0.25,
 				.High = 4,
 				.Unit = "m",
-				.Note = "Between two places where light is measured. Closer ones show finer shadows",
+				.Note = "The distance between two light probes. Smaller values show finer shadows",
 				.Standard = 1.0});
 		DrawBounceButtons(*m_Workspace, m_Of, [&](std::function<void()> run) { m_Later.push_back(std::move(run)); });
 	}
@@ -262,14 +263,14 @@ void SimpleLighting::DrawBounces()
 
 void SimpleLighting::DrawPicture()
 {
-	const PostEffects* effects = Find<PostEffects>("PostEffects");
+	const PostProcessing* effects = Find<PostProcessing>("PostProcessing");
 	if (!effects)
 		return;
-	ImGui::PushID("Picture");
-	if (m_Rows.Section("Picture"))
+	ImGui::PushID("Image");
+	if (m_Rows.Section("Image"))
 	{
 		Number("Exposure", "Exposure", effects->Exposure, {.Low = -5, .High = 5, .Standard = 0.0});
-		Number("Glow", "Bloom", effects->Bloom, {.Low = 0, .High = 0.5, .Step = 0.005, .Standard = 0.04});
+		Number("Bloom", "Bloom", effects->Bloom, {.Low = 0, .High = 0.5, .Step = 0.005, .Standard = 0.04});
 	}
 	ImGui::PopID();
 }

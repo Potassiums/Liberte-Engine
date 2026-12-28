@@ -152,15 +152,15 @@ void ProjectSettingsWindow::DrawFoot(Workspace& workspace)
 	const bool isModified = workspace.Edited.IsProjectModified();
 	window->DrawList->AddRectFilled({left, top}, {right, top + 1}, s_Colors.Line);
 	TextIn(window->DrawList, {left + Pixels(12), y}, {right - width - Pixels(20), y + FieldHeight()},
-		m_Page == Page::ScriptEditor ? "Kept at once, on this computer"
-		: !workspace.IsEditing()     ? "They cannot be changed while a game is played"
-		: isModified                 ? "Changed, and not in Project.json yet"
-									 : "A game that is started has them as they are here",
+		m_Page == Page::ScriptEditor ? "Saved automatically on this computer"
+		: !workspace.IsEditing()     ? "These settings cannot be changed while the game is running"
+		: isModified                 ? "Changed, but not saved to Project.json yet"
+									 : "The game uses these settings from its next start",
 		s_Colors.Dim);
 	ImGui::SetCursorScreenPos({right - width - Pixels(10), y});
 	if (Button("Save Settings", Icon::Save,
 			{.IsEnabled = isModified && workspace.IsEditing(), .IsFlat = false, .Width = width},
-			"Writes Project.json. The scene is not saved with it"))
+			"Writes Project.json. This does not save the scene"))
 		workspace.Run("Project.Save");
 }
 
@@ -175,7 +175,7 @@ void ProjectSettingsWindow::DrawGame(Workspace& workspace)
 		std::string name = settings.Name;
 		if (TextField("##project name", name, row.Rest()))
 			changes.emplace_back("Name", name);
-		Hint("What the game is called");
+		Hint("The name of the game");
 	}
 	{
 		ListRow row(4);
@@ -188,11 +188,11 @@ void ProjectSettingsWindow::DrawGame(Workspace& workspace)
 			const auto found = std::ranges::find(m_Scenes, settings.StartScene);
 			index = static_cast<int>(found - m_Scenes.begin()) + 1;
 			if (found == m_Scenes.end())
-				choices.push_back(settings.StartScene + " (there is no such file)");
+				choices.push_back(settings.StartScene + " (file not found)");
 		}
 		if (ChoiceField("##start scene", index, choices, row.Rest()))
 			changes.emplace_back("StartScene", index == 0 ? std::string() : m_Scenes[static_cast<size_t>(index) - 1]);
-		Hint("The scene that an exported game begins with");
+		Hint("The scene that an exported game starts with");
 	}
 	bool isDone = !changes.empty(); // Each of these two is finished at once, and a step of its own.
 	{
@@ -201,7 +201,7 @@ void ProjectSettingsWindow::DrawGame(Workspace& workspace)
 		double steps = settings.StepsPerSecond;
 		const Edit edit = NumberField("##steps per second", steps,
 			{.Low = 1, .High = 1000, .Step = 1, .HasBar = false, .IsWhole = true}, row.Left(110));
-		Hint("How often the simulation takes a step, whatever the frame rate is");
+		Hint("How many simulation steps run per second, independent of the frame rate");
 		if (edit.IsChanged || edit.IsTakenBack)
 			changes.emplace_back("StepsPerSecond", static_cast<int>(steps));
 		isDone |= edit.IsDone || edit.IsTakenBack;
@@ -214,7 +214,8 @@ void ProjectSettingsWindow::DrawGame(Workspace& workspace)
 
 void ProjectSettingsWindow::DrawNetwork(Workspace& workspace)
 {
-	WrappedText("Only games with the same Game and Version get together. Without a Game the project's name counts.",
+	WrappedText("Only games with the same Game and Version can connect to each other. If Game is empty, the project's "
+				"name is used.",
 		s_Colors.Dim);
 	DrawPart(workspace, workspace.Edited.Project()->Network, "Network.");
 }
@@ -245,13 +246,14 @@ void ProjectSettingsWindow::DrawPart(Workspace& workspace, const T& part, const 
 
 void ProjectSettingsWindow::DrawPlugins(Workspace& workspace)
 {
-	WrappedText("A plugin is a program that runs with all your rights. Use only those you trust.", s_Colors.Dim);
+	WrappedText(
+		"A plugin is a program that runs with all your permissions. Use only plugins that you trust.", s_Colors.Dim);
 	const std::vector<PluginStatus> all = workspace.Edited.Plugins().List();
 	for (const PluginStatus& plugin : all)
 		DrawPlugin(workspace, plugin);
 	if (!all.empty())
 		return;
-	std::string text = "No plugins were found. They are looked for in";
+	std::string text = "No plugins were found. The editor looks for them in";
 	for (const std::filesystem::path& place : workspace.Edited.Plugins().Places(workspace.Edited.ProjectFolder()))
 		text += "\n" + PathToUtf8(place);
 	WrappedText(text.c_str(), s_Colors.Text);
@@ -279,7 +281,7 @@ void ProjectSettingsWindow::DrawPlugin(Workspace& workspace, const PluginStatus&
 			// Later, because it may take away what is drawn here.
 			m_Rows.Later([&workspace, id = plugin.Id, isUsed]
 				{ workspace.Run("Plugin.Use", Json::MakeObject({{"Plugin", id}, {"IsUsed", isUsed}})); });
-		Hint(isUsed ? "The project uses it" : "The project does without it");
+		Hint(isUsed ? "Enabled for this project" : "Disabled for this project");
 		row.Words(manifest.Name.empty() ? plugin.Id : manifest.Name, s_Colors.Text, 170);
 		row.Words(manifest.Version, s_Colors.Dim, 50);
 		row.Words(manifest.Note, s_Colors.Dim);
@@ -294,7 +296,8 @@ void ProjectSettingsWindow::DrawPlugin(Workspace& workspace, const PluginStatus&
 
 void ProjectSettingsWindow::DrawScriptEditor(Workspace& workspace)
 {
-	WrappedText("Your own choice, for all projects. Others who work on this one have theirs.", s_Colors.Dim);
+	WrappedText("This is your own setting for all projects. Other people who work on this project have their own.",
+		s_Colors.Dim);
 	const Preferences& settings = workspace.Settings();
 	ListRow row(4);
 	row.Words("Open Scripts In", s_Colors.Text, s_NameWidth);
@@ -302,7 +305,7 @@ void ProjectSettingsWindow::DrawScriptEditor(Workspace& workspace)
 		settings.ScriptEditor == TextEditor::Automatic ? "Automatic" : NameOfScriptEditor(settings);
 	if (Button(std::format("{}###script editor", name).c_str(), Icon::None,
 			{.IsFlat = false, .Opens = true, .Width = row.Left(220)},
-			"A double click on a script opens it there, and so does a mistake in the Output Log"))
+			"Used when you double-click a script or an error in the Output Log"))
 		ImGui::OpenPopup("script editors");
 	if (BeginPopupMenu("script editors", {ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + Pixels(2)}))
 	{
@@ -316,7 +319,8 @@ void ProjectSettingsWindow::DrawPluginSettings(Workspace& workspace, const Loade
 	const PluginSettings& settings = plugin.Settings.at(SettingsScope::Project);
 	if (!settings.Problem.empty())
 	{
-		WrappedText(std::format("What the project has set for it cannot be read: {}", settings.Problem).c_str(),
+		WrappedText(
+			std::format("The project's settings for this plugin could not be read: {}", settings.Problem).c_str(),
 			s_Colors.Bad, 44);
 		return; // To change one of them would lose the others.
 	}

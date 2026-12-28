@@ -91,32 +91,32 @@ do('Prefab_Create', Entity='$Ghost', Path='Prefabs/Ghost.prefab')
 do('Entity_Delete', Entities=['$Ghost'])
 
 do('Entity_Create', 'Board', Name='Board')
-do('Mesh_MakeForm', 'Floor', Form='Box', Name='Floor', Parent='$Board', Measures={'Width': 11, 'Height': 0.5, 'Depth': 1.2}, Position=[0, -0.5, 0], Material='$Frame Material')
+do('Mesh_CreateShape', 'Floor', Form='Box', Name='Floor', Parent='$Board', Measures={'Width': 11, 'Height': 0.5, 'Depth': 1.2}, Position=[0, -0.5, 0], Material='$Frame Material')
 for name, x in (('Left Wall', -5.25), ('Right Wall', 5.25)):
-    do('Mesh_MakeForm', name, Form='Box', Name=name, Parent='$Board', Measures={'Width': 0.5, 'Height': 20.3, 'Depth': 1.2}, Position=[x, 0, 0], Material='$Frame Material')
-do('Mesh_MakeForm', 'Back', Form='Rectangle', Name='Back', Parent='$Board', Measures={'Width': 10, 'Depth': 20}, Pivot='Middle', Position=[0, 10, -0.55], Rotation=[90, 0, 0], Material='$Back Material')
+    do('Mesh_CreateShape', name, Form='Box', Name=name, Parent='$Board', Measures={'Width': 0.5, 'Height': 20.3, 'Depth': 1.2}, Position=[x, 0, 0], Material='$Frame Material')
+do('Mesh_CreateShape', 'Back', Form='Rectangle', Name='Back', Parent='$Board', Measures={'Width': 10, 'Depth': 20}, Pivot='Middle', Position=[0, 10, -0.55], Rotation=[90, 0, 0], Material='$Back Material')
 do('Component_Set', Entities=['$Floor', '$Left Wall', '$Right Wall', '$Back'], Component='MeshRenderer', Values={'CastsShadows': False}) # On what is far behind.
-do('Mesh_MakeForm', Form='Rectangle', Name='Backdrop', Measures={'Width': 110, 'Depth': 70}, Pivot='Middle', Position=[0, 10, -9], Rotation=[90, 0, 0], Material='$Backdrop Material')
+do('Mesh_CreateShape', Form='Rectangle', Name='Backdrop', Measures={'Width': 110, 'Depth': 70}, Pivot='Middle', Position=[0, 10, -9], Rotation=[90, 0, 0], Material='$Backdrop Material')
 do('Entity_Create', Name='Next Place', Components={'Transform': {'Position': [10.65, 15.0, 0]}})
 do('Entity_Create', Name='Camera', Components={'Transform': {'Position': [0, 10.4, 31]}, 'Camera': {'FieldOfView': 40}})
 do('Entity_Create', Name='Lamp', Components={'Transform': {'Rotation': [-38, 28, 0]}, 'DirectionalLight': {'Color': [1, 0.95, 0.88], 'Intensity': 3.2, 'ShadowSoftness': 0.12}})
 do('Entity_Create', Name='Glow Left', Components={'Transform': {'Position': [-15, 2, -2]}, 'PointLight': {'Color': [0.45, 0.25, 1], 'Intensity': 130, 'Range': 40, 'CastsShadows': False}})
 do('Entity_Create', Name='Glow Right', Components={'Transform': {'Position': [15, 19, -2]}, 'PointLight': {'Color': [0.1, 0.6, 1], 'Intensity': 130, 'Range': 40, 'CastsShadows': False}})
-do('Entity_Create', Name='Look', Components={'Sky': {'Color': linear('#141a3a')}, 'PostEffects': {'Tonemapper': 'Neutral', 'Bloom': 0.18, 'Occlusion': 0.6}})
+do('Entity_Create', Name='Look', Components={'Sky': {'Color': linear('#141a3a')}, 'PostProcessing': {'Tonemapper': 'Neutral', 'Bloom': 0.18, 'Occlusion': 0.6}})
 do('Entity_Create', Name='Music', Components={'SoundSource': {'Sound': '$Tune', 'IsPlaying': True, 'Loops': True, 'IsInSpace': False, 'Group': 'Music', 'Priority': 10}})
 
 # --- what is written beside it ---
 white, grey = [1, 1, 1, 1], linear('#98a2cf') + [1]
 panel = linear('#1b2145') + [0.85]
 def text(name, parent, words, low, size, color=white, keep=None, align='Left', strong=False, box=None):
-    do('Interface_Create', keep or name, Kind='Text', Parent=parent, Name=name, Text=words, Low=low, Size=box or [260, round(size * 1.4)], Anchor='Top' if box else 'TopLeft')
-    do('Component_Set', Entities=['$' + (keep or name)], Component='Label', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True})
+    do('Interface_Create', keep or name, Kind='Text', Parent=parent, Name=name, Text=words, TopLeft=low, Size=box or [260, round(size * 1.4)], Anchor='Top' if box else 'TopLeft')
+    do('Component_Set', Entities=['$' + (keep or name)], Component='Text', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True})
 do('Interface_Create', 'Numbers', Kind='Canvas', Name='Numbers')
-do('Interface_Use', Canvases=['$Numbers'], For='HeadsUpDisplay')
-do('Interface_Create', 'Left Panel', Kind='Panel', Parent='$Numbers', Name='Left Panel', Low=[300, 150], Size=[320, 540], Anchor='Middle')
-do('Interface_Create', 'Right Panel', Kind='Panel', Parent='$Numbers', Name='Right Panel', Low=[1300, 150], Size=[320, 300], Anchor='Middle')
+do('Interface_SetPurpose', Canvases=['$Numbers'], For='HeadsUpDisplay')
+do('Interface_Create', 'Left Panel', Kind='Panel', Parent='$Numbers', Name='Left Panel', TopLeft=[300, 150], Size=[320, 540], Anchor='Middle')
+do('Interface_Create', 'Right Panel', Kind='Panel', Parent='$Numbers', Name='Right Panel', TopLeft=[1300, 150], Size=[320, 300], Anchor='Middle')
 for side in ('Left Panel', 'Right Panel'):
-    do('Component_Set', Entities=['$' + side], Component='Picture', Values={'IsFilled': side == 'Left Panel', 'Color': panel, 'Radius': 18, 'Border': 2, 'BorderColor': linear('#4a558f') + [1]})
+    do('Component_Set', Entities=['$' + side], Component='Image', Values={'IsFilled': side == 'Left Panel', 'Color': panel, 'Radius': 18, 'Border': 2, 'BorderColor': linear('#4a558f') + [1]})
 for i, (title, name) in enumerate((('SCORE', 'Score'), ('ROWS', 'Rows'), ('LEVEL', 'Level'), ('BEST', 'Best'))):
     text(name + ' Title', '$Left Panel', title, [30, 24 + i * 128], 24, grey)
     text(name, '$Left Panel', '0', [30, 54 + i * 128], 52)
@@ -124,7 +124,7 @@ text('Next Title', '$Right Panel', 'NEXT', [30, 24], 24, grey)
 
 def menu(name, purpose, title, lines, buttons):
     do('Interface_Create', name, Kind='Canvas', Name=name)
-    do('Interface_Use', Canvases=['$' + name], For=purpose)
+    do('Interface_SetPurpose', Canvases=['$' + name], For=purpose)
     do('Component_Set', Entities=['$' + name], Component='Canvas', Values={'Color': linear('#0a0d22') + [0.72]})
     do('Script_Attach', Entities=['$' + name], Script='Scripts/Menu.lua')
     text(name + ' Title', '$' + name, title, [460, 270], 120, white, align='Middle', box=[1000, 160])
@@ -134,8 +134,8 @@ def menu(name, purpose, title, lines, buttons):
         y += round(size * 1.4) + 6
     y = max(y + 30, 520)
     for i, words in enumerate(buttons):
-        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, Low=[790, y + i * 96], Size=[340, 78])
-        do('Component_Set', Entities=['$' + name + words], Component='Picture', Values={'Color': linear('#4a5bff' if i == 0 else '#2a3060') + [1], 'Gradient': 'Plain', 'Radius': 16})
+        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, TopLeft=[790, y + i * 96], Size=[340, 78])
+        do('Component_Set', Entities=['$' + name + words], Component='Image', Values={'Color': linear('#4a5bff' if i == 0 else '#2a3060') + [1], 'Gradient': 'Plain', 'Radius': 16})
 do('Script_Create', Path='Scripts/Board.lua', Text='@Scripts/Board.lua')
 do('Script_Create', Path='Scripts/Menu.lua', Text='@Scripts/Menu.lua')
 do('Script_Attach', Entities=['$Board'], Script='Scripts/Board.lua')

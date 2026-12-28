@@ -61,7 +61,7 @@ void SheetCutter::Choose(Workspace& workspace, Way way)
 		else if (shape.Sheet.CellSize.x <= 0 || shape.Sheet.CellSize.y <= 0)
 			values.Set("Sheet.CellSize", ToJson(GuessCell(shape.Picture)));
 		workspace.Run("Asset.Set", Json::MakeObject({{"Asset", m_Texture.ToText()}, {"Values", std::move(values)}}),
-			{.Label = "Cut the picture"});
+			{.Label = "Slice the image"});
 		return;
 	}
 	const bool isWhole = WayOf(shape.Sheet) == Way::Whole;
@@ -75,19 +75,19 @@ void SheetCutter::Choose(Workspace& workspace, Way way)
 	if (count > MostFrames)
 	{
 		workspace.Say(
-			std::format("{} cells are more than can be changed one by one: {}", count, MostFrames), LogLevel::Warning);
+			std::format("{} cells are too many to edit one by one: {}", count, MostFrames), LogLevel::Warning);
 		return;
 	}
 	std::vector<SpriteFrame> frames;
 	for (int i = 0; i < count; i++)
 		frames.push_back(*shape.Sheet.FrameAt(i, shape.Picture));
-	Write(workspace, frames, "Cut the picture");
+	Write(workspace, frames, "Slice the image");
 }
 
 void SheetCutter::CutByGaps(Workspace& workspace)
 {
 	m_Chosen.reset();
-	workspace.Run("Sheet.Cut",
+	workspace.Run("Sheet.Slice",
 		Json::MakeObject({{"Texture", m_Texture.ToText()}, {"Pivot", ToJson(m_View.Shape().Sheet.Pivot)}}));
 }
 
@@ -271,9 +271,9 @@ void SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	const SpriteSheet now = workspace.Edited.Shapes().SheetOf(texture).Sheet; // The buttons change it.
 	Way way = WayOf(now);
 	ImGui::BeginDisabled(!workspace.IsEditing());
-	constexpr RowChoice ways[] = {{"Whole", "All of the picture is one frame"},
-		{"Even", "Cells of one size, as large as the Sheet's Cell Size"},
-		{"Free", "Each frame by itself: drag over the picture for a new one, and drag one or its edges to change it"}};
+	constexpr RowChoice ways[] = {{"Single", "The whole image is one frame"},
+		{"Grid", "Equal cells of the Sheet's Cell Size"},
+		{"Free", "Separate frames: drag on the image to add one, or drag a frame or its edges to change it"}};
 	const float beside = way == Way::Free ? 2 * (Pixels(30) + gap) : 0;
 	int index = static_cast<int>(way);
 	if (WordChoice(index, ways, width - beside))
@@ -282,7 +282,7 @@ void SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	{
 		ImGui::SetCursorScreenPos({at.x + width - beside + gap, at.y});
 		if (Button("##by gaps", Icon::Tiles, {.IsFlat = false, .Width = Pixels(30)},
-				"By Gaps\nFinds the frames by what is empty between them"))
+				"Slice by Gaps\nFinds the frames by the empty space between them"))
 			CutByGaps(workspace);
 		ImGui::SetCursorScreenPos({at.x + width - Pixels(30), at.y});
 		if (Button("##remove frame", Icon::Trash,

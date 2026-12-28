@@ -192,13 +192,13 @@ TEST_CASE_FIXTURE(TerrainFixture, "The mode is ready to work at once: the first 
 	CHECK(Shared().Selected() == All());
 	CHECK(Item("Terrain/Resize...").IsEnabled);
 
-	const AssetId file = Only().Ground;
+	const AssetId file = Only().TerrainData;
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	CHECK_EQ(Tree(), "");
 	CHECK_EQ(StepsDone(), before);
 	// Whoever tries it out again and again gets no heap of files.
 	Stay({-10, 0, 0}, 10);
-	CHECK(Only().Ground == file);
+	CHECK(Only().TerrainData == file);
 	CHECK_EQ(CountGrounds(), 1);
 	CHECK_GT(HeightAt(-10, 0), 0.1f);
 	CHECK_EQ(HeightAt(10, 5), 0);
@@ -207,20 +207,20 @@ TEST_CASE_FIXTURE(TerrainFixture, "The mode is ready to work at once: the first 
 TEST_CASE_FIXTURE(TerrainFixture, "A file that a stroke made is only used again if nobody has it and nothing is in it")
 {
 	Stay({0, 0, 0}, 5);
-	const AssetId first = Only().Ground;
+	const AssetId first = Only().TerrainData;
 	Run("Entity.Delete", With(R"({"Entities": [$1]})", {All()[0].ToText()}));
 	Stay({0, 0, 0}, 5); // There is a hill in the old one, which can still be undone.
-	CHECK(Only().Ground != first);
+	CHECK(Only().TerrainData != first);
 
-	const AssetId second = Only().Ground;
+	const AssetId second = Only().TerrainData;
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	REQUIRE_EQ(Tree(), "");
 	const EntityId one = Tools().Make("One", vec3(0));
 	Shared().EndDrag();
-	CHECK(Of(one).Ground == second);
+	CHECK(Of(one).TerrainData == second);
 	const EntityId other = Tools().Make("Other", vec3(0));
 	Shared().EndDrag();
-	CHECK(Of(other).Ground != second);
+	CHECK(Of(other).TerrainData != second);
 	CHECK_EQ(CountGrounds(), 3);
 
 	Editor->Hide(one, true);
@@ -236,13 +236,13 @@ TEST_CASE_FIXTURE(TerrainFixture, "A file that a stroke made is only used again 
 TEST_CASE_FIXTURE(TerrainFixture, "The file that a stroke made is not used again once a scene is saved with it")
 {
 	Stay({0, 0, 0}, 5);
-	const AssetId first = Only().Ground;
+	const AssetId first = Only().TerrainData;
 	Run("Scene.Save", R"({"Path": "Main.scene"})");
 	Rest();
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	REQUIRE_EQ(Tree(), "");
 	Stay({0, 0, 0}, 5);
-	CHECK(Only().Ground != first);
+	CHECK(Only().TerrainData != first);
 }
 
 TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing else from being saved")
@@ -254,7 +254,7 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing e
 	Run("Project.Set", R"({"Values": {"Name": "Island"}})");
 	REQUIRE(Editor->IsProjectModified());
 	Stay({0, 0, 0}, 5);
-	const std::filesystem::path file = *Editor->Assets().FileToChange(Only().Ground);
+	const std::filesystem::path file = *Editor->Assets().FileToChange(Only().TerrainData);
 	const auto protect = [&](const std::filesystem::path& path, bool isProtected)
 	{
 		std::filesystem::permissions(path, perms::owner_write | perms::group_write | perms::others_write,
@@ -287,10 +287,10 @@ TEST_CASE_FIXTURE(LandFixture, "A terrain that cannot be written keeps nothing e
 		protect(Editor->ScenePath(), false);
 
 		// A scene that has no name yet is asked for one, and has it then.
-		const std::string ground = Only().Ground.ToText();
+		const std::string ground = Only().TerrainData.ToText();
 		Run("Scene.New", R"({"DiscardChanges": true})");
 		Rest();
-		Run("Terrain.Create", With(R"({"Ground": $1})", {ground}));
+		Run("Terrain.Create", With(R"({"TerrainData": $1})", {ground}));
 		Press(ImGuiMod_Ctrl | ImGuiKey_S);
 		Rest();
 		REQUIRE(Has("save as/Save"));
@@ -473,7 +473,7 @@ TEST_CASE_FIXTURE(
 	Stay({0, 0, 0}, 3);
 	CHECK_EQ(All().size(), 1);
 	CHECK_EQ(CountGrounds(), 0);
-	CHECK(Shared().LastRemark.Text.find("Nothing can be done to \"Lost\": ") != std::string::npos);
+	CHECK(Shared().LastRemark.Text.find("\"Lost\" cannot be edited: ") != std::string::npos);
 	// While there is another one, that is worked on.
 	Run("Terrain.Create");
 	Shared().Select({});
@@ -537,7 +537,7 @@ TEST_CASE_FIXTURE(LandFixture, "Each tool has its key and does what it is called
 		for (int z = 11; z <= 19; z++)
 			span.Add(HeightAt(float(x), float(z)));
 	CHECK_GT(span.Highest - span.Lowest, 0.2f);
-	CHECK_EQ(LastStep(), "Roughen terrain");
+	CHECK_EQ(LastStep(), "Add noise to terrain");
 	Press(ImGuiKey_T);
 	CHECK(Tools().Tool() == Ui::TerrainToolId::Flatten);
 	Press(ImGuiKey_P);
@@ -608,7 +608,7 @@ TEST_CASE_FIXTURE(LandFixture, "A ramp is dragged from one end to the other and 
 	CHECK_GT(Tools().Lines(Seen()).size(), ring); // From where to where is seen before.
 	Button(false);
 	CHECK_EQ(StepsDone(), before + 1);
-	CHECK_EQ(LastStep(), "Ramp on terrain");
+	CHECK_EQ(LastStep(), "Add ramp to terrain");
 	CHECK_EQ(HeightAt(0, 0), doctest::Approx(4).epsilon(0.1));
 	CHECK_EQ(HeightAt(-10, 0), doctest::Approx(2).epsilon(0.1));
 
@@ -906,38 +906,39 @@ TEST_CASE_FIXTURE(LandFixture, "A material that is dropped onto the ground becom
 
 TEST_CASE_FIXTURE(LandFixture, "A ground from the Content Browser makes another terrain, which can get its own")
 {
-	const AssetId ground = Only().Ground;
+	const AssetId ground = Only().TerrainData;
 	CHECK(Ui::CanPlaceAsset(Shared(), ground));
 	Click("Outliner/Terrain", 1);
 	Rest();
-	CHECK_FALSE(Has("Make Its Own Ground")); // It has.
+	CHECK_FALSE(Has("Make Terrain Data Unique")); // It has.
 	Press(ImGuiKey_Escape);
 	Rest();
 
 	Ui::PlaceAsset(Shared(), ground, {.Position = {300, 0, 0}});
 	Rest();
 	REQUIRE_EQ(All().size(), 2);
-	CHECK(Of(All()[1]).Ground == ground);
+	CHECK(Of(All()[1]).TerrainData == ground);
 	CHECK(PositionOf(All()[1]) == vec3(512, 0, 0)); // Beside the first one, and not halfway in it.
 	CHECK_EQ(CountGrounds(), 1);
 	const std::string name = Editor->Scene().NameOf(Editor->Scene().Find(All()[1]));
 	Click("Outliner/" + name, 1);
 	Rest();
-	Click("Make Its Own Ground");
+	Click("Make Terrain Data Unique");
 	Rest();
-	CHECK_FALSE(Of(All()[1]).Ground == ground);
-	CHECK(Of(All()[0]).Ground == ground);
+	CHECK_FALSE(Of(All()[1]).TerrainData == ground);
+	CHECK(Of(All()[0]).TerrainData == ground);
 	CHECK_EQ(CountGrounds(), 2);
 }
 
 TEST_CASE_FIXTURE(TerrainFixture, "A ground lands where it is dropped, and beside the land that is there")
 {
 	Run("Terrain.Create", R"({"Name": "Small", "Width": 128, "Depth": 256})");
-	const AssetId ground = Only().Ground;
+	const AssetId ground = Only().TerrainData;
 	Run("Entity.Delete", With(R"({"Entities": [$1]})", {All()[0].ToText()}));
 	Ui::PlaceAsset(Shared(), ground, {.Position = {121, 3, -80}});
 	Rest();
-	CHECK(PositionOf(Of(All()[0]).Ground == ground ? All()[0] : EntityId()) == vec3(120, 3, -80)); // On a grid of 8 m.
+	CHECK(PositionOf(Of(All()[0]).TerrainData == ground ? All()[0] : EntityId()) ==
+		  vec3(120, 3, -80));                                       // On a grid of 8 m.
 	Ui::PlaceAsset(Shared(), ground, {.Position = {190, 40, -80}}); // On top of the first one, near its edge.
 	Rest();
 	REQUIRE_EQ(All().size(), 2);

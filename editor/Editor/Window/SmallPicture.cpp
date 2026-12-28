@@ -50,7 +50,7 @@ bool Halve(SpriteSheet& sheet, uvec2& picture, float least)
 		if (!canHalve(frame.At) || !canHalve(frame.Size) || !canHalve(frame.Border) || !isLong(frame.Size))
 			return false;
 	picture /= 2u;
-	sheet.PixelsPerMetre /= 2;
+	sheet.PixelsPerMeter /= 2;
 	sheet.CellSize /= 2.0f;
 	sheet.Margin /= 2.0f;
 	sheet.Spacing /= 2.0f;
@@ -112,7 +112,7 @@ std::shared_ptr<const Texture> Shrunk(std::shared_ptr<const Texture> texture, ui
 		size = Fitted(before, most);
 		// The longer side, because that of a thin one is rounded.
 		const float share = float(std::max(size.x, size.y)) / float(std::max(before.x, before.y));
-		cut.PixelsPerMetre *= share;
+		cut.PixelsPerMeter *= share;
 		cut.Border *= share;
 	}
 	if (size == before && !texture->IsHdr())

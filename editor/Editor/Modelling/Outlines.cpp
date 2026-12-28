@@ -414,9 +414,9 @@ std::string WhatIsWrong(const Outline& outline)
 		{
 			const dvec2 &p = (*r)[i], &q = (*r)[(i + 1) % r->size()];
 			if (!std::isfinite(p.x) || !std::isfinite(p.y))
-				return "A point is nowhere";
+				return "A point has a coordinate that is not a number";
 			if (glm::length(p - q) < Near)
-				return "Two points lie on one another";
+				return "Two points are in the same place";
 		}
 	}
 	for (size_t a = 0; a < rings.size(); a++)
@@ -430,7 +430,7 @@ std::string WhatIsWrong(const Outline& outline)
 					{ // Neighbours: only not back on themselves.
 						const bool back = k == i + 1 ? Bend(q - p, v - u) > 179.999 : Bend(v - u, q - p) > 179.999;
 						if (back)
-							return "The line goes back on itself";
+							return "The line doubles back on itself";
 					}
 					else if (Touching(p, q, u, v, Near))
 						return a == b ? "The line crosses itself"
@@ -438,14 +438,14 @@ std::string WhatIsWrong(const Outline& outline)
 									  : "A hole crosses the outline";
 				}
 	if (std::abs(AreaOf(outline.Points)) < Near * Near)
-		return "All of its points lie on one line";
+		return "All of its points are on one line";
 	for (size_t h = 0; h < outline.Holes.size(); h++)
 	{
 		if (!Inside(outline.Points, outline.Holes[h][0]))
-			return "A hole lies outside";
+			return "A hole is outside the outline";
 		for (size_t o = 0; o < outline.Holes.size(); o++)
 			if (o != h && Inside(outline.Holes[o], outline.Holes[h][0]))
-				return "A hole lies in another";
+				return "A hole is inside another hole";
 	}
 	return {};
 }
@@ -529,11 +529,11 @@ Result<Made> Extrude(const Outline& outline, double height, const MakeOptions& h
 	if (std::string wrong = WhatIsWrong(outline); !wrong.empty())
 		return Error{std::move(wrong)};
 	if (!std::isfinite(height))
-		return Error{"the height is no number"};
+		return Error{"the height is not a number"};
 	Maker maker(how, Space::Plan);
 	uint32_t sides = 0;
 	if (!Prism(maker, outline, std::abs(height) < Near ? 0 : height, outline.Round, sides))
-		return Error{"this outline is too narrow in one place to be filled"};
+		return Error{"the outline is too narrow in one place to be filled"};
 	EditMesh out = maker.Finish();
 	Stand(out, how, height);
 	return Made{std::move(out), {}};
@@ -660,7 +660,8 @@ Result<Made> Ramp(const std::vector<dvec2>& path, const PathOptions& look, doubl
 				most = std::max(most, height(k, p) - height(i, p));
 			}
 			if (least < look.Height && most > -look.Height)
-				return Error{"the path runs into itself where it crosses: let it rise more, or make it lower"};
+				return Error{
+					"the path runs into itself where it crosses. Increase its height change, or make the wall lower"};
 		}
 
 	Maker m(how, Space::Plan);
@@ -715,7 +716,7 @@ Result<Made> ExtrudePath(std::span<const dvec2> path, const PathOptions& look, c
 	for (const dvec2& p : path)
 	{
 		if (!std::isfinite(p.x) || !std::isfinite(p.y))
-			return Error{"a point is nowhere"};
+			return Error{"a point has a coordinate that is not a number"};
 		if (line.empty() || glm::length(p - line.back()) > Near)
 			line.push_back(p);
 	}
@@ -728,7 +729,7 @@ Result<Made> ExtrudePath(std::span<const dvec2> path, const PathOptions& look, c
 	if (!(look.Width > Near) || !std::isfinite(look.Width))
 		return Error{"the path has no width"};
 	if (!(look.Height >= 0) || !std::isfinite(look.Height) || !std::isfinite(look.Rise) || !std::isfinite(look.Radius))
-		return Error{"the height is no number of metres"};
+		return Error{"the height is not a number"};
 	const double lo = look.Side == PathSide::Left    ? 0
 					  : look.Side == PathSide::Right ? -look.Width
 													 : -look.Width / 2,
@@ -762,10 +763,10 @@ Result<Made> ExtrudePath(std::span<const dvec2> path, const PathOptions& look, c
 	uint32_t sides = 0;
 	for (const Outline& o : Unite(pieces))
 		if (!Prism(maker, o, look.Height, look.Corners == PathCorners::Round ? 16 : 0, sides))
-			return Error{"this path is too narrow in one place to be filled"};
+			return Error{"the path is too narrow in one place to be filled"};
 	EditMesh out = maker.Finish();
 	if (out.IsEmpty())
-		return Error{"nothing comes of this path"};
+		return Error{"this path does not make a mesh"};
 	Stand(out, how, look.Height);
 	return Made{std::move(out), {}};
 }

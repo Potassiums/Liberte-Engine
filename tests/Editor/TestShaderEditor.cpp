@@ -308,7 +308,7 @@ TEST_CASE_FIXTURE(NodesFixture, "Nodes are added from the keyboard and from the 
 
 	Click("Add");
 	Rest();
-	Click("Maths");
+	Click("Math");
 	Rest();
 	Click("Clamp");
 	Rest();
@@ -361,7 +361,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A node put onto a wire goes in between")
 	Press(ImGuiKey_Home);
 	Rest();
 	const ImVec2 start = PlaceOf("out Noise Texture.Factor"), end = PlaceOf("in Material Output.Roughness"),
-				 title = PlaceOf("node Maths");
+				 title = PlaceOf("node Math");
 	Drag(title, {(start.x + end.x) / 2, (start.y + end.y) / 2 - 30});
 	CHECK(IsJoined(2, "Factor", 9, "A"));
 	CHECK(IsJoined(9, "Value", 1, "Roughness"));
@@ -447,12 +447,12 @@ TEST_CASE_FIXTURE(NodesFixture, "Choices, switches, groups, colours of a ramp an
 	OnCanvas();
 	Press(ImGuiKey_Home);
 	Rest();
-	Click("Maths.Operation");
+	Click("Math.Operation");
 	Rest();
 	Click("Subtract");
 	Rest();
 	CHECK(ChosenOf(Node(5), 0) == "Subtract");
-	Click("##Maths.Clamp");
+	Click("##Math.Clamp");
 	Rest();
 	CHECK(IsSwitchedOn(Node(5), 0));
 
@@ -504,7 +504,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What a material brings along itself is set besi
 	Do("Shader.Add", R"("Nodes": [{"Id": 4, "Kind": "MaterialValues", "Position": [-900, 0]}],
 		"Wires": [[4, "Roughness", 1, "Roughness"], [4, "Color", 1, "BaseColor"]])");
 	Rest();
-	CHECK(Has("parameter Colour"));
+	CHECK(Has("parameter Color"));
 	CHECK(Has("parameter Roughness"));
 	CHECK_FALSE(Has("parameter Metallic"));
 	const ShaderGraph before = Graph();
@@ -526,7 +526,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What a material brings along itself is set besi
 
 	// Esc closes the colours, and with that the drag is over: what comes next is a step of its own.
 	const size_t earlier = Editor->GetHistory().Position();
-	Click("##parameter Colour");
+	Click("##parameter Color");
 	Rest();
 	const ImVec2 wheel = PlaceOf("hsv");
 	MoveTo(wheel);
@@ -753,7 +753,7 @@ TEST_CASE_FIXTURE(NodesFixture, "Nodes that belong to nothing any more are not c
 		MoveTo({at.x + float(i) * 5, at.y});
 	Button(false);
 	Rest();
-	CHECK(Shared().LastRemark.Text.find("cannot be changed") != std::string::npos);
+	CHECK(Shared().LastRemark.Text.find("cannot be edited") != std::string::npos);
 	CHECK(Log::LastNumber() == said + 1);
 	CHECK(Editor->GetHistory().Position() == steps);
 	CHECK_FALSE(std::filesystem::exists(Folder / "Courtyard/Materials"));
@@ -943,7 +943,7 @@ TEST_CASE_FIXTURE(NodesFixture, "What is shown is not read again for every pictu
 
 TEST_CASE_FIXTURE(NodesFixture, "What was made in the Modelling Mode has materials as well")
 {
-	const std::string box = Run("Mesh.MakeForm", R"({"Form": "Box"})").Find("Entity")->AsString();
+	const std::string box = Run("Mesh.CreateShape", R"({"Form": "Box"})").Find("Entity")->AsString();
 	Select(box);
 	CHECK_FALSE(Has("slot")); // One material.
 	AddValue();
@@ -960,7 +960,7 @@ TEST_CASE_FIXTURE(NodesFixture, "A shape in the making waits while somebody work
 {
 	Press(ImGuiMod_Shift | ImGuiKey_5);
 	Rest();
-	Click("Modelling/Box");
+	Click("Modeling/Box");
 	Click("Viewport/picture");
 	Ui::Modeller& tools = Shared().ModelTools();
 	REQUIRE(tools.IsReady());

@@ -43,7 +43,7 @@
 			{
 				"Id": 5,
 				"Kind": "Color",
-				"Label": "Line Colour",
+				"Label": "Line Color",
 				"Position": [-738, 271],
 				"Values": {
 					"Color": [0, 0, 0]

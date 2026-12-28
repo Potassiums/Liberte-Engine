@@ -38,16 +38,16 @@ bool IsJpeg(std::span<const std::byte> bytes)
 Result<Image> DecodeJpeg(std::span<const std::byte> bytes)
 {
 	if (!IsJpeg(bytes))
-		return Error{"this is not a JPEG picture"};
+		return Error{"this is not a JPEG image"};
 	if (bytes.size() > size_t(INT_MAX))
-		return Error{"the picture is too large: at most 2 GB"};
+		return Error{"the image is too large: at most 2 GB"};
 	int width = 0, height = 0, channels = 0;
 	const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
 		stbi_load_from_memory(
 			reinterpret_cast<const stbi_uc*>(bytes.data()), int(bytes.size()), &width, &height, &channels, 4),
 		stbi_image_free);
 	if (!pixels)
-		return Error{std::string("the JPEG picture cannot be read: ") + stbi_failure_reason()};
+		return Error{std::string("the JPEG image cannot be read: ") + stbi_failure_reason()};
 	Image image{uint32_t(width), uint32_t(height)};
 	std::memcpy(image.Pixels.data(), pixels.get(), image.Pixels.size());
 	return image;

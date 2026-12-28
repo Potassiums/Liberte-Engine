@@ -175,7 +175,7 @@ TEST_CASE("Between arms whose axes are mirrored too only signs change")
 	const ClipDoc doc = Dance(figure);
 	const CurveKey key{.Seconds = 0.4f,
 		.Value = 30,
-		.Way = KeyWay::Curve,
+		.Interpolation = KeyWay::Curve,
 		.In = HandleKind::Free,
 		.Out = HandleKind::Aligned,
 		.InSeconds = -0.1f,
@@ -245,8 +245,9 @@ TEST_CASE("Whichever way the axes lie, a figure is mirrored at the times of the 
 	CHECK_LT(WorstOf(figure, flipped, FlippedDoc(flipped), s_KeyTimes), 1e-3f);
 
 	// Of one curve alone all three come out of it, with what the clip says of the others.
-	const CurveKey key{
-		.Seconds = 0.3f, .Value = doc.ValuesOf(LeftArm, JointPart::Rotation, 0.3f).x, .Way = KeyWay::Constant};
+	const CurveKey key{.Seconds = 0.3f,
+		.Value = doc.ValuesOf(LeftArm, JointPart::Rotation, 0.3f).x,
+		.Interpolation = KeyWay::Constant};
 	const std::vector<CopiedKey> one = Flipped(doc, {{"LeftArm", RotationX, key}, {"LeftArm", ScaleX, key}});
 	REQUIRE_EQ(one.size(), 4);
 	vec3 degrees(0);
@@ -256,7 +257,7 @@ TEST_CASE("Whichever way the axes lie, a figure is mirrored at the times of the 
 		CHECK_EQ(copied.Joint, "RightArm");
 		CHECK_EQ(copied.Channel, RotationX + axis);
 		CHECK_EQ(copied.Key.Seconds, 0.3f);
-		CHECK_EQ(copied.Key.Way, KeyWay::Constant);
+		CHECK_EQ(copied.Key.Interpolation, KeyWay::Constant);
 		degrees[axis] = copied.Key.Value;
 	}
 	const quat whole = FromEulerDegrees(flipped.ValuesOf(RightArm, JointPart::Rotation, 0.3f));
@@ -295,7 +296,8 @@ TEST_CASE("Axes that lie along other ones than on the other side change places")
 	axes[RightArm] = FromEulerDegrees(vec3(0, 0, 90));
 	const Skeleton figure = FigureWith(axes);
 	const ClipDoc doc = Dance(figure);
-	const CurveKey key{.Seconds = 0.5f, .Value = 0.5f, .Way = KeyWay::Curve, .Out = HandleKind::Free, .OutValue = 2};
+	const CurveKey key{
+		.Seconds = 0.5f, .Value = 0.5f, .Interpolation = KeyWay::Curve, .Out = HandleKind::Free, .OutValue = 2};
 	const std::vector<CopiedKey> flipped = Flipped(doc, {{"LeftArm", ScaleX, key}, {"LeftHand", PositionX, key}});
 	REQUIRE_EQ(flipped.size(), 2);
 	CHECK_EQ(flipped[0].Joint, "RightArm");

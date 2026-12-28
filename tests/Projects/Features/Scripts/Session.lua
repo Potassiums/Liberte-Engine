@@ -23,7 +23,7 @@ function Session:OnMessage(peer, name, values) self.Heard[name] = values end
 function Session:Invite()
 	That(Network.State() == "Idle" and Network.Me() == 0, "State without a session")
 	That(Network.Host("nowhere") ~= "", "an address that begins with nothing known")
-	That(Network.Host(Address, { Name = "Ann", Most = 2 }) == "", "Host")
+	That(Network.Host(Address, { Name = "Ann", Max = 2 }) == "", "Host")
 	That(Network.IsHost() and Network.Address() == Address, "IsHost and Address")
 	local code = Lobbies.MakeCode()
 	That(#code == 6 and code ~= Lobbies.MakeCode(), "MakeCode")
@@ -56,7 +56,7 @@ function Session:Visit()
 		WaitUntil(function() return self.Found end)
 	until #self.Found > 0
 	local lobby = self.Found[1]
-	That(self.Problem == "" and lobby.Name == "Ann" and lobby.Members == 1 and lobby.Most == 2, "OnLobbies")
+	That(self.Problem == "" and lobby.Name == "Ann" and lobby.Members == 1 and lobby.Max == 2, "OnLobbies")
 	That(#lobby.Data.code == 6 and lobby.Data.rounds == "3", "the texts of a lobby")
 	WaitUntil(function() return self.Invited end)
 	That(self.Invited.Address == Address and self.Invited.Data.map == "Features", "OnInvited")

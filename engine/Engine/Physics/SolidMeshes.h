@@ -64,7 +64,7 @@ private:
 	World::Lookup<MeshRenderer> m_Renderers;
 	World::Lookup<EditableMesh> m_Edited;
 	World::Lookup<Collider> m_Colliders;
-	World::Lookup<Body> m_Bodies;
+	World::Lookup<RigidBody> m_Bodies;
 	World::Lookup<Character> m_Characters;
 };
 

@@ -46,8 +46,9 @@ struct PageFixture : WindowFixture
 	ImVec2 OnPaper() const { return PlaceOf("Interface/canvas"); }
 	std::string Put(const char* kind, const char* name, vec2 low, vec2 size, const std::string& parent = {})
 	{
-		return Make(std::format(R"({{"Kind": "{}", "Name": "{}", "Parent": "{}", "Low": [{}, {}], "Size": [{}, {}]}})",
-			kind, name, parent.empty() ? Top : parent, low.x, low.y, size.x, size.y));
+		return Make(
+			std::format(R"({{"Kind": "{}", "Name": "{}", "Parent": "{}", "TopLeft": [{}, {}], "Size": [{}, {}]}})",
+				kind, name, parent.empty() ? Top : parent, low.x, low.y, size.x, size.y));
 	}
 	ImVec2 At(float x, float y, const char* sheet = "Interface/sheet Canvas") // This unit of the Canvas in the window.
 	{

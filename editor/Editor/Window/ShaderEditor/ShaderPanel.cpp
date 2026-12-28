@@ -107,8 +107,8 @@ void ShaderPanel::DrawUnreadable(ImVec2 size)
 	ImGui::PushStyleColor(ImGuiCol_ChildBg, s_CanvasGround);
 	ImGui::BeginChild("nodes", size);
 	ImGui::PopStyleColor();
-	EmptyNote(Icon::Error, std::format("{} cannot be read", m_Desk.NameOf(m_Desk.Shader())).c_str(),
-		"The log says what is wrong with the file");
+	EmptyNote(Icon::Error, std::format("{} could not be read", m_Desk.NameOf(m_Desk.Shader())).c_str(),
+		"See the Output Log for details");
 	ImGui::EndChild();
 }
 
@@ -166,14 +166,14 @@ float ShaderPanel::DrawTools(float right, float y, float width)
 		return Button(id, icon, {.IsOn = isOn, .IsQuiet = isQuiet, .Width = each - Pixels(2)}, hint);
 	};
 	ImGui::BeginDisabled(!m_Workspace.IsEditing());
-	if (button("##arrange nodes", Icon::Arrange, false, false, "Arrange all nodes by their wires"))
+	if (button("##arrange nodes", Icon::Arrange, false, false, "Arrange all nodes automatically"))
 	{
 		ArrangeNodes(m_Desk.Graph);
 		m_Desk.Commit("Arrange nodes");
 		Frame(true);
 	}
 	ImGui::EndDisabled();
-	if (button("##shader code", Icon::Code, settings.Code, false, "Show the HLSL that is made of the nodes"))
+	if (button("##shader code", Icon::Code, settings.Code, false, "Show the HLSL code generated from the nodes"))
 		settings.Code = !settings.Code;
 	if (button("##node side", Icon::Drawer, settings.Side, true, "Show the preview and the parameters"))
 		settings.Side = !settings.Side;
@@ -200,7 +200,7 @@ void ShaderPanel::DrawSubject(float left, float right, float y)
 		const size_t slot = static_cast<size_t>(std::ranges::find(materials, m_Desk.Material()) - materials.begin());
 		ImGui::SetCursorScreenPos({x, y});
 		if (Button(std::format("Slot {}###slot", slot + 1).c_str(), Icon::None,
-				{.IsFlat = false, .Opens = true, .Width = Pixels(84)}, "The entity's materials"))
+				{.IsFlat = false, .Opens = true, .Width = Pixels(84)}, "The item's materials"))
 			ImGui::OpenPopup("slots");
 		if (BeginPopupMenu("slots", {x, y + FieldHeight() + Pixels(2)}))
 		{
@@ -227,12 +227,12 @@ void ShaderPanel::DrawSubject(float left, float right, float y)
 	ImGui::SetCursorScreenPos({x, y});
 	if (Button(std::format("{}###shown", shown ? m_Desk.NameOf(shown) : "New Material").c_str(),
 			m_Desk.Material() || !shown ? Icon::Sphere : Icon::Nodes, {.IsFlat = false, .Width = name},
-			shown ? "Show it in the Content Browser" : "With the first node it becomes a file, in Materials") &&
+			shown ? "Show in Content Browser" : "The file is created in Materials when you add the first node") &&
 		shown)
 		m_Workspace.ShowAsset(shown);
 	ImGui::SetCursorScreenPos({x + name + Pixels(4), y});
 	if (Button("##pin shader", Icon::Pin, {.IsOn = m_Desk.IsPinned, .Width = each - Pixels(2)},
-			m_Desk.IsPinned ? "Follow what is selected again" : "Keep this one here, whatever is selected"))
+			m_Desk.IsPinned ? "Show the selection again" : "Keep showing this material when the selection changes"))
 		m_Desk.IsPinned = !m_Desk.IsPinned;
 }
 
@@ -289,7 +289,7 @@ void ShaderPanel::DrawAddMenu(bool hasSearch)
 				HasWords(std::format("{} {} {}", info.Title, TitleOf(info.Family), NameOf(info.Kind)), m_Words))
 				draw(info, std::exchange(isFirst, false));
 		if (isFirst)
-			ImGui::TextDisabled("No node is called that");
+			ImGui::TextDisabled("No matching nodes");
 		return;
 	}
 	for (size_t i = 1; i < static_cast<size_t>(ShaderFamily::Count); i++)
@@ -330,8 +330,8 @@ void ShaderPanel::DrawNodeMenu()
 			m_Desk.Turn(verb, flag);
 	};
 	turn("Mute", "Mute", Icon::Ban, "M", &ShaderNode::IsMuted, canChange);
-	turn("Fold", "Fold", Icon::Right, "H", &ShaderNode::IsFolded, isAny);
-	turn("Picture", "Show the picture of", Icon::Eye, nullptr, &ShaderNode::HasPicture, canChange);
+	turn("Fold", "Collapse", Icon::Right, "H", &ShaderNode::IsFolded, isAny);
+	turn("Picture", "Show Preview", Icon::Eye, nullptr, &ShaderNode::HasPicture, canChange);
 	if (MenuItem("Arrange", Icon::Arrange, nullptr, false, isAny && m_Desk.Now().Picked.size() > 1))
 	{
 		ArrangeNodes(m_Desk.Graph, m_Desk.Now().Picked);
@@ -340,7 +340,7 @@ void ShaderPanel::DrawNodeMenu()
 	ImGui::Separator();
 	if (MenuItem("Delete", Icon::Trash, "Del", false, canChange))
 		m_Desk.RemovePicked(false);
-	if (MenuItem("Delete and Join Wires", Icon::None, "Ctrl+X", false, canChange))
+	if (MenuItem("Delete and Reconnect", Icon::None, "Ctrl+X", false, canChange))
 		m_Desk.RemovePicked(true);
 }
 
@@ -383,8 +383,7 @@ void ShaderPanel::DrawImageMenu()
 		{
 			const AssetEntry& entry = *found[static_cast<size_t>(i)];
 			if (ChoiceRow(std::format("{}###{}", entry.Name, entry.Id.ToText()).c_str(), Icon::Texture, entry.Id == now,
-					entry.Path.empty() ? "The engine brings it" : entry.Path, 0, nullptr,
-					m_Workspace.Pictures().Find(entry.Id)))
+					entry.Path.empty() ? "Built-in" : entry.Path, 0, nullptr, m_Workspace.Pictures().Find(entry.Id)))
 				chosen = entry.Id;
 		}
 	ImGui::PopStyleVar();
@@ -396,7 +395,7 @@ void ShaderPanel::DrawImageMenu()
 void ShaderPanel::DrawCodeMenu()
 {
 	m_IsCodeOpen = true;
-	MenuHeading("HLSL that makes a float3 of a, b and c");
+	MenuHeading("HLSL code that calculates a float3 from a, b and c");
 	if (ImGui::IsWindowAppearing())
 		ImGui::SetKeyboardFocusHere();
 	ImGui::InputTextMultiline("##node code", &m_NewCode, {Pixels(440), Pixels(170)}, ImGuiInputTextFlags_AllowTabInput);

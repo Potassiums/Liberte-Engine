@@ -77,7 +77,7 @@ TEST_CASE("A joint without curves stands as it rests, and its first key moves no
 	for (const int channel : {RotationX, RotationY, RotationZ})
 	{
 		REQUIRE_EQ(doc.CurveOf({Foot, channel}).size(), 1);
-		CHECK_EQ(doc.CurveOf({Foot, channel})[0].Way, KeyWay::Curve);
+		CHECK_EQ(doc.CurveOf({Foot, channel})[0].Interpolation, KeyWay::Curve);
 	}
 	// What is not in the curves yet can be shown in place of what they say.
 	const Placement loose = doc.PlaceOf(Foot, rest, 0.5f, {vec3(1, 2, 3), {}, {}});
@@ -115,10 +115,10 @@ TEST_CASE("Keys move together, and those they land on give way")
 
 TEST_CASE("Keys are scaled with their handles, and mirrored")
 {
-	ClipDoc doc = Bend({{.Seconds = 0.4f, .Value = 0, .Way = KeyWay::Curve},
+	ClipDoc doc = Bend({{.Seconds = 0.4f, .Value = 0, .Interpolation = KeyWay::Curve},
 		{.Seconds = 0.5f,
 			.Value = 10,
-			.Way = KeyWay::Curve,
+			.Interpolation = KeyWay::Curve,
 			.In = HandleKind::Free,
 			.Out = HandleKind::Flat,
 			.InSeconds = -0.02f,
@@ -167,9 +167,10 @@ TEST_CASE("Keys after the end of a clip that was made shorter stay where they ar
 
 TEST_CASE("Turned round in time, keys go the same way back")
 {
-	ClipDoc doc = Bend({{.Seconds = 0.1f, .Value = 0, .Way = KeyWay::Cubic, .Ease = KeyEase::Out},
-		{.Seconds = 0.4f, .Value = 10, .Way = KeyWay::Bounce}, {.Seconds = 0.5f, .Value = 20, .Way = KeyWay::Linear},
-		{.Seconds = 0.8f, .Value = 5, .Way = KeyWay::Constant}});
+	ClipDoc doc = Bend({{.Seconds = 0.1f, .Value = 0, .Interpolation = KeyWay::Cubic, .Ease = KeyEase::Out},
+		{.Seconds = 0.4f, .Value = 10, .Interpolation = KeyWay::Bounce},
+		{.Seconds = 0.5f, .Value = 20, .Interpolation = KeyWay::Linear},
+		{.Seconds = 0.8f, .Value = 5, .Interpolation = KeyWay::Constant}});
 	const ClipDoc before = doc;
 	const KeySet all = Chosen(doc, KneeX, {0, 1, 2, 3});
 	const auto turned = doc.Mirror(all, 0.45f, {});
@@ -183,7 +184,7 @@ TEST_CASE("Turned round in time, keys go the same way back")
 	const auto low = doc.Mirror(*turned, {}, 0.0f);
 	REQUIRE(low);
 	CHECK_EQ(doc.CurveOf(KneeX)[0].Value, -5);
-	CHECK_EQ(doc.CurveOf(KneeX)[0].Way, KeyWay::Linear);
+	CHECK_EQ(doc.CurveOf(KneeX)[0].Interpolation, KeyWay::Linear);
 	const Curve kept = doc.CurveOf(KneeX);
 	CHECK_FALSE(doc.Mirror(*low, 0.2f, {}));
 	CHECK_FALSE(doc.Mirror(*low, 0.9f, {}));
@@ -192,7 +193,7 @@ TEST_CASE("Turned round in time, keys go the same way back")
 
 TEST_CASE("Easing is set for the chosen keys alone")
 {
-	ClipDoc doc = Bend({{.Seconds = 0, .Value = 0, .Way = KeyWay::Quartic}, {.Seconds = 0.5f, .Value = 10}});
+	ClipDoc doc = Bend({{.Seconds = 0, .Value = 0, .Interpolation = KeyWay::Quartic}, {.Seconds = 0.5f, .Value = 10}});
 	doc.SetEase(Chosen(doc, KneeX, {0}), KeyEase::Out);
 	CHECK_EQ(doc.CurveOf(KneeX)[0].Ease, KeyEase::Out);
 	CHECK_EQ(doc.CurveOf(KneeX)[1].Ease, KeyEase::Automatic);
@@ -201,19 +202,19 @@ TEST_CASE("Easing is set for the chosen keys alone")
 
 TEST_CASE("Handles of a key do not change the eased way of the one before it")
 {
-	ClipDoc doc = Bend({{.Seconds = 0, .Value = 0, .Way = KeyWay::Bounce}, {.Seconds = 0.5f, .Value = 10},
+	ClipDoc doc = Bend({{.Seconds = 0, .Value = 0, .Interpolation = KeyWay::Bounce}, {.Seconds = 0.5f, .Value = 10},
 		{.Seconds = 1, .Value = 0}});
 	doc.SetHandles(Chosen(doc, KneeX, {1}), HandleKind::Vector);
-	CHECK_EQ(doc.CurveOf(KneeX)[0].Way, KeyWay::Bounce);
-	CHECK_EQ(doc.CurveOf(KneeX)[1].Way, KeyWay::Curve);
+	CHECK_EQ(doc.CurveOf(KneeX)[0].Interpolation, KeyWay::Bounce);
+	CHECK_EQ(doc.CurveOf(KneeX)[1].Interpolation, KeyWay::Curve);
 	doc.SetHandles(Chosen(doc, KneeX, {0}), HandleKind::Vector); // Its own, whoever asks for that.
-	CHECK_EQ(doc.CurveOf(KneeX)[0].Way, KeyWay::Curve);
+	CHECK_EQ(doc.CurveOf(KneeX)[0].Interpolation, KeyWay::Curve);
 }
 
 TEST_CASE("A straight way has handles as well, and becomes a curve when one is pulled")
 {
-	const Curve keys = {{.Seconds = 0, .Value = 0}, {.Seconds = 0.3f, .Value = 30, .Way = KeyWay::Constant},
-		{.Seconds = 0.6f, .Value = 0, .Way = KeyWay::Elastic}, {.Seconds = 0.9f, .Value = 0}};
+	const Curve keys = {{.Seconds = 0, .Value = 0}, {.Seconds = 0.3f, .Value = 30, .Interpolation = KeyWay::Constant},
+		{.Seconds = 0.6f, .Value = 0, .Interpolation = KeyWay::Elastic}, {.Seconds = 0.9f, .Value = 0}};
 	CHECK_FALSE(HandleOf(keys, 0, false));
 	CHECK_FALSE(HandleOf(keys, 3, true));
 	for (const size_t key : {1, 2}) // From one that stays, and from one that goes its own way.
@@ -231,11 +232,11 @@ TEST_CASE("A straight way has handles as well, and becomes a curve when one is p
 	ClipDoc doc = Bend(keys);
 	doc.MoveHandle({Knee, RotationX, 0.3f}, false, vec2(-0.1f, 5), 1);
 	const Curve& curve = doc.CurveOf(KneeX);
-	CHECK_EQ(curve[0].Way, KeyWay::Curve);
+	CHECK_EQ(curve[0].Interpolation, KeyWay::Curve);
 	CHECK_EQ(curve[0].Out, HandleKind::Vector);
 	CHECK_EQ(curve[1].In, HandleKind::Free);
 	CHECK_EQ(curve[1].InValue, 5);
-	CHECK_EQ(curve[1].Way, KeyWay::Constant);
+	CHECK_EQ(curve[1].Interpolation, KeyWay::Constant);
 	CHECK_FALSE(HandleOf(curve, 1, false)->IsStraight);
 }
 
@@ -297,8 +298,8 @@ TEST_CASE("A key is never pulled onto one of its own curve, whatever else stands
 
 TEST_CASE("A handle takes the other one along, unless each is for itself")
 {
-	const Curve keys = {{.Seconds = 0, .Value = 0, .Way = KeyWay::Curve},
-		{.Seconds = 0.5f, .Value = 10, .Way = KeyWay::Curve}, {.Seconds = 1, .Value = 0}};
+	const Curve keys = {{.Seconds = 0, .Value = 0, .Interpolation = KeyWay::Curve},
+		{.Seconds = 0.5f, .Value = 10, .Interpolation = KeyWay::Curve}, {.Seconds = 1, .Value = 0}};
 	ClipDoc doc = Bend(keys);
 	const KeyRef middle{Knee, RotationX, 0.5f};
 	doc.MoveHandle(middle, true, vec2(0.1f, 4), 1);
@@ -326,11 +327,11 @@ TEST_CASE("Bending a key leaves the straight ways beyond its neighbours straight
 		{.Seconds = 0.9f, .Value = 10}});
 	doc.SetHandles(Chosen(doc, KneeX, {1}), HandleKind::AutoClamped);
 	const Curve& curve = doc.CurveOf(KneeX);
-	CHECK_EQ(curve[0].Way, KeyWay::Curve);
+	CHECK_EQ(curve[0].Interpolation, KeyWay::Curve);
 	CHECK_EQ(curve[0].Out, HandleKind::Vector);
-	CHECK_EQ(curve[1].Way, KeyWay::Curve);
+	CHECK_EQ(curve[1].Interpolation, KeyWay::Curve);
 	CHECK_EQ(curve[2].In, HandleKind::Vector);
-	CHECK_EQ(curve[2].Way, KeyWay::Linear);
+	CHECK_EQ(curve[2].Interpolation, KeyWay::Linear);
 
 	doc.SetWay(Chosen(doc, KneeX, {0, 1}), KeyWay::Constant);
 	CHECK_EQ(doc.ValuesOf(Knee, JointPart::Rotation, 0.29f).x, 0);
@@ -354,14 +355,15 @@ TEST_CASE("Bending a key leaves the straight ways beyond its neighbours straight
 
 TEST_CASE("Copied keys are pasted from a time on, also onto another joint")
 {
-	ClipDoc doc = Bend({{.Seconds = 0.1f, .Value = 5, .Way = KeyWay::Constant}, {.Seconds = 0.3f, .Value = 15}});
+	ClipDoc doc =
+		Bend({{.Seconds = 0.1f, .Value = 5, .Interpolation = KeyWay::Constant}, {.Seconds = 0.3f, .Value = 15}});
 	std::vector<CopiedKey> copied = doc.Copy(Chosen(doc, KneeX, {0, 1}));
 	REQUIRE_EQ(copied.size(), 2);
 	KeySet now = doc.Paste(copied, 0.5f);
 	CHECK_EQ(now.Count(), 2);
 	CHECK_EQ(doc.CurveOf(KneeX).size(), 4);
 	CHECK_EQ(doc.CurveOf(KneeX)[2].Seconds, 0.5f);
-	CHECK_EQ(doc.CurveOf(KneeX)[2].Way, KeyWay::Constant);
+	CHECK_EQ(doc.CurveOf(KneeX)[2].Interpolation, KeyWay::Constant);
 	now = doc.Paste(copied, 0.9f); // The second would come after the end.
 	CHECK_EQ(now.Count(), 1);
 	for (CopiedKey& key : copied)

@@ -45,14 +45,14 @@ void Write(PacketWriter& packet, Shape shape)
 void WriteAt(lua_State* L, int index, PacketWriter& packet, const std::string& where, int depth)
 {
 	if (depth > s_Deepest || !lua_checkstack(L, 4))
-		FailScript(where + " goes too deep, or contains itself");
+		FailScript(where + " is nested too deeply, or contains itself");
 	if (packet.Written().size() > GameNetwork::MostBytes)
-		FailScript(std::format("the message is too large: more than {} KB", GameNetwork::MostBytes / 1024));
+		FailScript(std::format("the message is larger than {} KB", GameNetwork::MostBytes / 1024));
 	index = lua_absindex(L, index);
 	const auto expectFinite = [&](double number)
 	{
 		if (!std::isfinite(number))
-			FailScript(std::format("{} has to be a number that others can use, not {}", where, number));
+			FailScript(std::format("{} has to be a finite number, not {}", where, number));
 	};
 	switch (lua_type(L, index))
 	{
@@ -106,16 +106,16 @@ void WriteAt(lua_State* L, int index, PacketWriter& packet, const std::string& w
 			return;
 		}
 		if (ObjectAt<LuaAsset>(L, index, ObjectKind::Asset))
-			FailScript(where + " is an Asset. Send its Path, and let the others call Assets.Get");
+			FailScript(where + " is an Asset. Send its Path, and let the other players call Assets.Get");
 		break;
 	case LUA_TLIGHTUSERDATA:
-		FailScript(where + " is an Entity, which is another one for each player. Send something that all of them know, "
-						   "as its Name");
+		FailScript(where + " is an Entity, which is different for each player. Send something that all of them know, "
+						   "such as its Name");
 	case LUA_TTABLE:
 	{
 		// World, or the self of a script. Those look empty, or are full of what is of no use elsewhere.
 		if (luaL_getmetafield(L, index, "__metatable") != LUA_TNIL)
-			FailScript(where + " belongs to the engine, or is a script. What can be sent are tables of your own");
+			FailScript(where + " belongs to the engine, or is a script. Only your own tables can be sent");
 		const auto count = static_cast<lua_Integer>(lua_rawlen(L, index));
 		std::vector<std::string> names;
 		lua_Integer numbers = 0;
@@ -133,13 +133,13 @@ void WriteAt(lua_State* L, int index, PacketWriter& packet, const std::string& w
 			else if (lua_isinteger(L, -1) && lua_tointeger(L, -1) >= 1 && lua_tointeger(L, -1) <= count)
 				numbers++;
 			else
-				FailScript(std::format("{} has {} for a name. A table that is sent is a list, or all in it have texts "
-									   "for names",
-					where, DescribeAt(L, -1)));
+				FailScript(
+					std::format("{} has {} as a key. A table in a message has to be a list or have only texts as keys",
+						where, DescribeAt(L, -1)));
 		}
 		if (numbers != count || (count > 0 && !names.empty()))
-			FailScript(where + " is a list with gaps or with names in it. A table that is sent is either a list or has "
-							   "names");
+			FailScript(where + " is a list with gaps or with named entries. A table in a message has to be either a "
+							   "list or have names");
 		if (count > 0)
 		{
 			Write(packet, Shape::List);
@@ -168,9 +168,9 @@ void WriteAt(lua_State* L, int index, PacketWriter& packet, const std::string& w
 	default:
 		break;
 	}
-	FailScript(std::format("{} is {}. What can be sent are numbers, texts, true and false, vectors, rotations, and "
-						   "tables of these",
-		where, DescribeAt(L, index)));
+	FailScript(std::format(
+		"{} is {}. Only numbers, texts, true and false, vectors, rotations, and tables of these can be sent", where,
+		DescribeAt(L, index)));
 }
 
 // Without a state it only looks whether all is right.
@@ -178,13 +178,13 @@ void ReadAt(PacketReader& packet, lua_State* L, int depth)
 {
 	const uint64_t bits = packet.Bits(s_ShapeBits);
 	if (bits > static_cast<uint64_t>(Shape::Last))
-		packet.Fail("it has a value of no known kind");
+		packet.Fail("it contains a value of an unknown type");
 	if (depth > s_Deepest)
-		packet.Fail("it goes too deep");
+		packet.Fail("it is nested too deeply");
 	if (!packet.IsGood())
 		return;
 	if (L)
-		luaL_checkstack(L, 4, "too much in one message");
+		luaL_checkstack(L, 4, "too much data in one message");
 	const auto shape = static_cast<Shape>(bits);
 	switch (shape)
 	{
@@ -272,8 +272,8 @@ std::vector<std::byte> WriteScriptMessage(lua_State* L, const std::string& name,
 	if (values != 0)
 		WriteAt(L, values, packet, "values", 0);
 	if (packet.Written().size() > GameNetwork::MostBytes)
-		FailScript(std::format("the message is too large: it has {} bytes, and {} are allowed", packet.Written().size(),
-			GameNetwork::MostBytes));
+		FailScript(std::format("the message is too large: it has {} bytes, but at most {} are allowed",
+			packet.Written().size(), GameNetwork::MostBytes));
 	return packet.Take();
 }
 
@@ -285,7 +285,7 @@ Result<ScriptMessage> ReadScriptMessage(std::span<const std::byte> bytes)
 	if (message.Name.empty())
 		packet.Fail("it has no name");
 	if (number > UINT32_MAX)
-		packet.Fail("it has a number that nobody can have reached");
+		packet.Fail("its number is invalid");
 	if (packet.Bool())
 		ReadAt(packet, nullptr, 0);
 	if (const Result<void> good = packet.Finish(); !good)

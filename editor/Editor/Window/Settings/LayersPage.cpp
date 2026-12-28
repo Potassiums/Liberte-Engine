@@ -40,7 +40,8 @@ void SetIgnored(CollisionLayer& one, CollisionLayer& other, bool isIgnored)
 
 void LayersPage::Draw()
 {
-	WrappedText("Colliders name the layer they are on. Everything meets everything, but for what is unticked here.",
+	WrappedText("Each collider is on one of these layers. Everything collides with everything, except where it is "
+				"unchecked here.",
 		s_Colors.Dim);
 	for (size_t i = 0; i < Layers->size(); i++)
 		DrawLayer(i);
@@ -48,7 +49,7 @@ void LayersPage::Draw()
 	ImGui::SetCursorPosX(Pixels(10));
 	const bool isRoom = Layers->size() < CollisionLayer::Most;
 	if (Button("Add Layer", Icon::Plus, {.IsEnabled = isRoom, .IsFlat = false},
-			isRoom ? "" : "There can be no more of them"))
+			isRoom ? "" : "The maximum number of layers is reached"))
 		m_Changes.push_back(
 			[this](std::vector<CollisionLayer>& all)
 			{
@@ -85,10 +86,10 @@ void LayersPage::DrawLayer(size_t index)
 					for (CollisionLayer& each : all)
 						std::ranges::replace(each.Ignores, before, name);
 				});
-		Hint("Colliders that have the old name keep it when this is changed, and meet everything then");
+		Hint("Colliders that use the old name keep it when you rename the layer, and then collide with everything");
 		row.Right(24);
 		if (Button(std::format("##{} remove", id).c_str(), Icon::Trash, {.Width = Pixels(24), .IconSize = 14},
-				"Take the layer out. Colliders that name it meet everything then"))
+				"Remove the layer. Colliders that use it then collide with everything"))
 			m_Changes.push_back(
 				[index](std::vector<CollisionLayer>& all)
 				{
@@ -102,7 +103,7 @@ void LayersPage::DrawLayer(size_t index)
 			for (const CollisionLayer& other : *Layers)
 				if (IsIgnored(layer, other))
 					ignored += (ignored.empty() ? "passes through " : ", ") + other.Name;
-			row.Words(ignored.empty() ? "meets everything" : ignored, s_Colors.Dim);
+			row.Words(ignored.empty() ? "collides with everything" : ignored, s_Colors.Dim);
 		}
 	}
 	if (!isOpen)
@@ -115,8 +116,8 @@ void LayersPage::DrawLayer(size_t index)
 		if (CheckBox(std::format("##{} meets {}", id, other).c_str(), isMet))
 			m_Changes.push_back([index, other, isMet](std::vector<CollisionLayer>& all)
 				{ SetIgnored(all[index], all[other], !isMet); });
-		row.Words(
-			other == index ? "Meets others of its own" : std::format("Meets {}", (*Layers)[other].Name), s_Colors.Text);
+		row.Words(other == index ? "Collides with itself" : std::format("Collides with {}", (*Layers)[other].Name),
+			s_Colors.Text);
 	}
 }
 

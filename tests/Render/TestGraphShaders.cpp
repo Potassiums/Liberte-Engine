@@ -80,9 +80,9 @@ int LargestDifference(const Image& a, const Image& b)
 	return largest;
 }
 
-PostEffects Plain()
+PostProcessing Plain()
 {
-	PostEffects effects;
+	PostProcessing effects;
 	effects.Tone = Tonemapper::None;
 	effects.Bloom = 0;
 	effects.Occlusion = 0;
@@ -93,7 +93,7 @@ PostEffects Plain()
 // A cube before the eye that shows its colour as it is.
 void SetCube(Stage& stage, const Material& material)
 {
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	stage.Look(vec3(0, 0, 3), vec3(0));
 	stage.Put("Cube", "Cube", material, vec3(0));
@@ -163,7 +163,7 @@ TEST_CASE("Light bounces off nodes as it does off the material that they were ma
 		MESSAGE("not tried: this card traces no rays");
 		return;
 	}
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0)});
 	stage.Look(vec3(0, 1.4f, 4), vec3(0, 1.4f, 0), 60);
 	const Entity light = stage.Put("Light", vec3(0, 1.4f, 0));
@@ -175,7 +175,7 @@ TEST_CASE("Light bounces off nodes as it does off the material that they were ma
 	std::map<std::string, Material> materials;
 	materials["Glow"] = {.Color = vec4(0, 0, 0, 1), .Emission = vec3(0.1f, 0.4f, 1), .EmissionStrength = 3};
 	materials["Colour"] = {.Color = vec4(0.9f, 0.3f, 0.05f, 1), .Roughness = 0.7f, .Tiling = vec2(3)};
-	materials["Metal"] = {.Color = vec4(0.2f, 0.9f, 0.3f, 1), .Metalness = 1, .Roughness = 0.4f};
+	materials["Metal"] = {.Color = vec4(0.2f, 0.9f, 0.3f, 1), .Metallic = 1, .Roughness = 0.4f};
 	std::map<std::string, Entity> things;
 	things["Glow"] = stage.Put("Glow", "Cube", materials["Glow"], vec3(-2.4f, 1.4f, 0), vec3(0), vec3(0.2f, 2, 1));
 	things["Colour"] = stage.Put("Colour", "Cube", materials["Colour"], vec3(2.4f, 1.4f, 0), vec3(0), vec3(0.2f, 3, 3));

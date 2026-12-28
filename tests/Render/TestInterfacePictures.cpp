@@ -28,7 +28,7 @@ struct Sheet : Stage
 	explicit Sheet(vec2 size = vec2(64, 48), vec3 behind = vec3(0))
 	{
 		SetSky({.Color = behind});
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Put("Effects", {0, 0, 0}), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 		Top = Scene->Create("Canvas");
 		Scene->Add(Top, Canvas{.Size = size});
@@ -226,7 +226,7 @@ TEST_CASE("A part of it, from every side")
 	const auto share = [](PicturePart from, float part)
 	{
 		Sheet sheet({40, 40});
-		sheet.Draw({.Size = {40, 40}}, sheet.Top, Picture{.Part = part, .PartFrom = from});
+		sheet.Draw({.Size = {40, 40}}, sheet.Top, Picture{.FillAmount = part, .FillOrigin = from});
 		const Image image = sheet.Seen({40, 40});
 		float sum = 0;
 		for (uint32_t y = 0; y < 40; y++)
@@ -314,7 +314,7 @@ TEST_CASE("What is outside of a box that clips is not drawn, also when it is tur
 	CHECK_EQ(Red(image, 60, 35), 0);
 	CHECK_EQ(Red(image, 75, 75), 255);
 	CHECK_EQ(Red(image, 61, 61), 0);
-	sheet.Scene->TryGet<Box>(window)->Turn = 45;
+	sheet.Scene->TryGet<Box>(window)->Rotation = 45;
 	image = sheet.Seen({100, 100});
 	CHECK_EQ(Red(image, 21, 21), 0); // Where its corner was before.
 	CHECK_EQ(Red(image, 44, 37), 255);
@@ -396,11 +396,11 @@ TEST_CASE("Panels, bars and texts look right")
 			.Color = rgb(0xb9c6d2),
 			.Wraps = true,
 			.LineHeight = 1.45f});
-	const Entity row = sheet.Draw({.Anchor = BoxAnchor::Bottom, .Position = {0, -30}, .Fits = BoxFit::Both}, window,
-		Stack{.Direction = StackDirection::Row, .Gap = 16});
+	const Entity row = sheet.Draw({.Anchor = BoxAnchor::Bottom, .Position = {0, -30}, .SizeToContent = BoxFit::Both},
+		window, Stack{.Direction = StackDirection::Row, .Gap = 16});
 	for (const bool isChosen : {true, false})
 	{
-		const Entity button = sheet.Draw({.Size = {170, 52}, .Fits = BoxFit::Nothing}, row,
+		const Entity button = sheet.Draw({.Size = {170, 52}, .SizeToContent = BoxFit::Nothing}, row,
 			Picture{.Color = isChosen ? rgb(0xc88b2e) : rgb(0x2c3a48),
 				.Gradient = PictureGradient::Down,
 				.SecondColor = isChosen ? rgb(0x9a641b) : rgb(0x222e3a),
@@ -417,9 +417,9 @@ TEST_CASE("Panels, bars and texts look right")
 				.Place = TextPlace::Middle});
 	}
 	// Bars.
-	const Entity column =
-		sheet.Draw({.Anchor = BoxAnchor::TopRight, .Position = {-40, 80}, .Size = {380, 0}, .Fits = BoxFit::Height},
-			sheet.Top, Stack{.Gap = 18, .Align = StackAlign::Stretched});
+	const Entity column = sheet.Draw(
+		{.Anchor = BoxAnchor::TopRight, .Position = {-40, 80}, .Size = {380, 0}, .SizeToContent = BoxFit::Height},
+		sheet.Top, Stack{.Gap = 18, .Align = StackAlign::Stretched});
 	for (const auto& [part, color] :
 		{std::pair(0.72f, 0xc0392b), std::pair(0.4f, 0x2e86c1), std::pair(0.03f, 0x27ae60)})
 	{
@@ -429,7 +429,7 @@ TEST_CASE("Panels, bars and texts look right")
 				.Gradient = PictureGradient::Right,
 				.SecondColor = rgb(0xffffff, 0.9f),
 				.Radius = 10,
-				.Part = part});
+				.FillAmount = part});
 	}
 	// Numbers over whatever is there, a coin that recharges, and something turned.
 	sheet.Draw({.Anchor = BoxAnchor::Right, .Position = {-40, 10}, .Size = {380, 70}}, sheet.Top,
@@ -451,9 +451,9 @@ TEST_CASE("Panels, bars and texts look right")
 				.Border = 4,
 				.BorderColor = rgb(0x7a4e0a)});
 	sheet.Draw({.Anchor = BoxAnchor::Everything}, coin,
-		Picture{.Color = {0, 0, 0, 0.6f}, .Radius = 100, .Part = 0.35f, .PartFrom = PicturePart::Around});
+		Picture{.Color = {0, 0, 0, 0.6f}, .Radius = 100, .FillAmount = 0.35f, .FillOrigin = PicturePart::Around});
 	const Entity sign = sheet.Draw(
-		{.Anchor = BoxAnchor::BottomRight, .Position = {-70, -70}, .Size = {190, 60}, .Turn = -12}, sheet.Top,
+		{.Anchor = BoxAnchor::BottomRight, .Position = {-70, -70}, .Size = {190, 60}, .Rotation = -12}, sheet.Top,
 		Picture{.Color = rgb(0xe8dcc0),
 			.Radius = 6,
 			.Border = 2,

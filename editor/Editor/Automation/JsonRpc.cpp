@@ -95,7 +95,7 @@ Result<Json> RpcClient::Call(std::string_view method, const Json& arguments)
 		return std::move(*result);
 	const Json* error = answer->Find("error");
 	const Json* text = error ? error->Find("message") : nullptr;
-	return Error{text && text->IsString() ? text->AsString() : "the editor's answer makes no sense: " + response->Body};
+	return Error{text && text->IsString() ? text->AsString() : "the editor's answer is not valid: " + response->Body};
 }
 
 } // namespace Engine::Editor

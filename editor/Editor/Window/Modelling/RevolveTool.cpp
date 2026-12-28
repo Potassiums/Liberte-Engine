@@ -70,12 +70,12 @@ public:
 		if (!m_Now.Axis || !rows.Section("Axis"))
 			return;
 		static constexpr RowChoice s_Ways[] = {
-			{"X", "Along the world's X"}, {"Y", "Upright"}, {"Z", "Along the world's Z"}};
+			{"X", "Along the world's X"}, {"Y", "Vertical"}, {"Z", "Along the world's Z"}};
 		int way = -1;
 		for (int i = 0; i < 3; i++)
 			if (std::abs(m_Now.Axis->Along[i]) > 0.99999)
 				way = i;
-		if (rows.Choice("Direction", way, s_Ways, {.Note = "Or turn it with the gizmo"}))
+		if (rows.Choice("Direction", way, s_Ways, {.Note = "You can also rotate it with the gizmo"}))
 		{
 			m_Now.Axis->Along = dvec3(0.0);
 			m_Now.Axis->Along[way] = 1;
@@ -126,16 +126,15 @@ public:
 	const char* Help() const override
 	{
 		if (m_IsOfLines)
-			return "Move and turn the axis with the gizmo. Enter: accept, Esc: end";
+			return "Move and rotate the axis with the gizmo. Enter: accept. Esc: exit";
 		if (!m_Now.Axis)
-			return "Click: where the axis stands. Then the outline is drawn beside it. Esc: end";
+			return "Click: place the axis. Then draw the outline beside it. Esc: exit";
 		if (m_Now.Drawn.HasEnded)
-			return "Drag a point to move it, the gizmo to move the axis. Enter: accept, Esc: throw it away";
+			return "Drag a point to move it, or the gizmo to move the axis. Enter: accept. Esc: discard";
 		return m_Now.Drawn.Points.empty()
-				   ? "Click: where the outline begins, on the axis or beside it. Backspace: put the axis elsewhere"
-				   : "Click: the next point. Double click or Enter: end it. On the first point: close it. Backspace: "
-					 "one "
-					 "back. Ctrl: without the grid. Esc: give it up";
+				   ? "Click: set the outline's first point, on the axis or beside it. Backspace: move the axis"
+				   : "Click: add a point. Double-click or Enter: finish. Click the first point: close the outline. "
+					 "Backspace: remove the last point. Ctrl: ignore the grid. Esc: cancel";
 	}
 	void DrawOver(ModelWork& work, ImDrawList* list) override
 	{
@@ -219,42 +218,41 @@ private:
 				.High = most,
 				.Step = 1,
 				.Unit = "°",
-				.Note = "How far it is turned. With a rise it may be more than once round",
+				.Note = "The angle to revolve. With a Rise it can be more than a full circle",
 				.Standard = 360});
-		rows.Whole("Steps", options.Steps, {.Low = 3, .High = 1024, .Note = "For the whole angle", .Standard = 24});
-		rows.Number("Start", options.Start,
+		rows.Whole("Steps", options.Steps,
+			{.Low = 3, .High = 1024, .Note = "Number of steps over the whole angle", .Standard = 24});
+		rows.Number("Start Angle", options.Start,
 			{.Low = -360,
 				.High = 360,
 				.Step = 1,
 				.Unit = "°",
-				.Note = "Where it begins, counted from the outline",
+				.Note = "Where the revolution starts, relative to the outline",
 				.Standard = 0});
 		if (rows.Number("Rise", options.Rise,
 					{.Low = -1000,
 						.High = 1000,
 						.Unit = "m",
-						.Note = "How far it goes along the axis in each turn: a screw",
+						.Note = "How far it moves along the axis per full circle, for a screw or a spiral",
 						.Standard = 0})
 				.IsDone &&
 			options.Rise == 0)
 			options.Degrees = std::clamp(options.Degrees, -360.0, 360.0);
-		rows.Switch("Smooth", options.Smooth, {.Note = "Round between the steps, not faceted", .Standard = 1});
+		rows.Switch("Smooth", options.Smooth, {.Note = "Smooth shading between the steps", .Standard = 1});
 		rows.Number("Sharp Angle", options.Sharp,
 			{.Low = 0,
 				.High = 180,
 				.Step = 1,
 				.Unit = "°",
-				.Note = "Corners of the outline that bend more than this stay sharp",
+				.Note = "Corners of the outline with a larger angle than this stay sharp",
 				.Standard = 30,
 				.IsEnabled = options.Smooth});
 		bool isShut = !options.IsOpen;
 		if (rows.Switch("Close to Axis", isShut,
-				{.Note = "The ends of an outline that does not reach the axis are joined to it\nOff: it stays an open "
-						 "surface",
-					.Standard = 1}))
+				{.Note = "Connects the ends of the outline to the axis\nOff: it stays an open surface", .Standard = 1}))
 			options.IsOpen = !isShut;
 		rows.Switch("Caps", options.Caps,
-			{.Note = "Closes both ends where it does not go all the way round",
+			{.Note = "Closes both ends if it is not a full circle",
 				.Standard = 1,
 				.IsEnabled = options.Rise != 0 || std::abs(options.Degrees) < 360});
 	}

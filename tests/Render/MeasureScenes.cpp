@@ -401,7 +401,7 @@ TEST_CASE("How long an interface takes" * doctest::skip())
 									.Border = 1,
 									.BorderColor = vec4(1),
 									.Shadow = 8});
-		stage.Scene->Add(add({.Position = {12, 12}, .Fits = BoxFit::Both}, panel),
+		stage.Scene->Add(add({.Position = {12, 12}, .SizeToContent = BoxFit::Both}, panel),
 			Label{.Text = std::format("{} {}", text, number)});
 	};
 	// What is usual while one plays, and then more than any game has at once.
@@ -422,7 +422,7 @@ TEST_CASE("How long 100,000 sprites take" * doctest::skip())
 	Stage stage;
 	MESSAGE(stage.Card->Adapter().Name);
 	stage.SetSky({.Color = vec3(0.1f)});
-	stage.Scene->Add<PostEffects>(
+	stage.Scene->Add<PostProcessing>(
 		stage.Put("Effects", vec3(0)), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 	stage.Eye.Position = {0, 0, 10};
 	stage.Eye.Lens.Kind = Projection::Orthographic;
@@ -448,7 +448,7 @@ TEST_CASE("How long 100,000 sprites take" * doctest::skip())
 		AnyValue values = stage.Assets.ReadValues(sheets.back()).Take();
 		TextureSettings& settings = *static_cast<TextureSettings*>(values.Data());
 		settings.Filter = TextureFilter::Pixelated;
-		settings.Sheet = {.PixelsPerMetre = 16, .CellSize = {16, 16}};
+		settings.Sheet = {.PixelsPerMeter = 16, .CellSize = {16, 16}};
 		REQUIRE(stage.Assets.WriteValues(sheets.back(), values).IsOk());
 	}
 	const Entity ground = stage.Put("Ground", vec3(-500, -500, 0));

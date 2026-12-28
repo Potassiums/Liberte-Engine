@@ -38,7 +38,7 @@ TEST_CASE_FIXTURE(PageFixture, "A scene without a Canvas is empty paper, and a r
 
 	ClickAt(at, 1);
 	Rest();
-	Click("Canvas of Another Size");
+	Click("New Canvas with Size");
 	Rest();
 	Click("1280 x 720");
 	Rest();
@@ -184,7 +184,7 @@ TEST_CASE_FIXTURE(PageFixture, "The menu beside the magnet says at what one stop
 
 	DragBy("Interface/box Moved", 100, 0); // Its right edge comes to 477.
 	CHECK_EQ(PlaceNow(moved), "400 163 80 40");
-	choose("Canvas Edges and Middle");
+	choose("Canvas Edges and Center");
 	DragBy("Interface/box Moved", -20, 0);
 	DragBy("Interface/box Moved", 17, 0);
 	CHECK_EQ(PlaceNow(moved), "397 163 80 40");
@@ -235,8 +235,8 @@ TEST_CASE_FIXTURE(PageFixture, "A text that is made narrower is broken into line
 {
 	MakeCanvas();
 	const std::string text =
-		Make(R"({"Kind": "Text", "Name": "Words", "Low": [40, 40], "Text": "Nothing to see here", "Parent": ")" + Top +
-			 "\"}");
+		Make(R"({"Kind": "Text", "Name": "Words", "TopLeft": [40, 40], "Text": "Nothing to see here", "Parent": ")" +
+			 Top + "\"}");
 	CHECK_FALSE(Get<Label>(text).Wraps);
 	ClickAt(PlaceOf("Interface/box Words"));
 	const float right = PlaceOf("Interface/hold 1 1").x, high = PlaceOf("Interface/hold 1 1").y;
@@ -259,7 +259,7 @@ TEST_CASE_FIXTURE(PageFixture, "Beside a corner it is turned")
 	Drag({corner.x + 10, corner.y + 10},
 		{middle.x - 60, middle.y + 60}); // From below at the right to the left: a quarter.
 	Rest();
-	CHECK_EQ(Get<Box>(panel).Turn, doctest::Approx(90));
+	CHECK_EQ(Get<Box>(panel).Rotation, doctest::Approx(90));
 	CHECK_EQ(Get<Box>(panel).Size, vec2(100));
 }
 
@@ -433,7 +433,7 @@ TEST_CASE_FIXTURE(PageFixture, "The menu selects what something lies in")
 	Rest();
 	ClickAt(PlaceOf("Interface/box Item"), 1);
 	Rest();
-	Click("Select What It Lies In");
+	Click("Select Parent");
 	Rest();
 	CHECK_EQ(Selected(), "Frame");
 }
@@ -453,7 +453,7 @@ TEST_CASE_FIXTURE(PageFixture, "What lies in an entity without a Box stays in th
 TEST_CASE_FIXTURE(PageFixture, "A Box that lies at the top, as in a prefab, is worked on like any other")
 {
 	const std::string bar = Run("Entity.Create", R"({"Name": "Bar", "Components": {"Box": {"Size": [300, 100]},
-		"Picture": {}, "Stack": {}}})")
+		"Image": {}, "Stack": {}}})")
 								.Find("Entity")
 								->AsString();
 	const std::string item = Put("Panel", "Item", {0, 0}, {60, 40}, bar);
@@ -476,7 +476,7 @@ TEST_CASE_FIXTURE(PageFixture, "A Box that lies at the top, as in a prefab, is w
 	Press(ImGuiMod_Ctrl | ImGuiKey_G); // Into what?
 	Rest();
 	CHECK_EQ(Tree(), "Bar(Item)");
-	CHECK_NE(Shared().LastRemark.Text.find("nothing to put"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find("cannot be wrapped"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(PageFixture, "With Esc a number is what it was, and the rest of the Box as well")
@@ -485,9 +485,10 @@ TEST_CASE_FIXTURE(PageFixture, "With Esc a number is what it was, and the rest o
 	Put("Text", "Words", {20, 30}, {200, 40});
 	const std::string words = Named("Words");
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Box", "Values": {"Fits": "Both"}})", {words}));
+		SessionFixture::With(
+			R"({"Entities": [$1], "Component": "Box", "Values": {"SizeToContent": "Both"}})", {words}));
 	Run("Component.Set",
-		SessionFixture::With(R"({"Entities": [$1], "Component": "Label", "Values": {"Wraps": false}})", {words}));
+		SessionFixture::With(R"({"Entities": [$1], "Component": "Text", "Values": {"Wraps": false}})", {words}));
 	Run("Selection.Set", SessionFixture::With(R"({"Entities": [$1]})", {words}));
 	Rest();
 	const std::string before = Text();
@@ -536,8 +537,8 @@ TEST_CASE_FIXTURE(PageFixture, "What is drawn in a row stands where one began")
 TEST_CASE_FIXTURE(PageFixture, "At any size of the paper things begin at whole units")
 {
 	MakeCanvas();
-	Zoom("Smaller");
-	Zoom("Smaller");
+	Zoom("Zoom Out");
+	Zoom("Zoom Out");
 	const ImVec2 title = PlaceOf("Interface/sheet Canvas");
 	Press(ImGuiKey_T);
 	ClickAt({title.x + 77, title.y + 77});
@@ -560,7 +561,7 @@ TEST_CASE_FIXTURE(PageFixture, "Beside a corner a click takes what lies there, a
 	CHECK_EQ(Selected(), "B");
 	ClickAt(At(120, 154), 1); // Its own corner.
 	Rest();
-	CHECK(Has("Put Into"));
+	CHECK(Has("Wrap In"));
 	Press(ImGuiKey_Escape);
 }
 
@@ -674,9 +675,9 @@ TEST_CASE_FIXTURE(PageFixture, "What is dropped while there is no Canvas gets on
 		LetGo(OnPaper());
 	};
 	drop("Heart");
-	CHECK_EQ(Tree(), "Canvas(Picture)");
+	CHECK_EQ(Tree(), "Canvas(Image)");
 	CHECK_EQ(Steps(), 1);
-	CHECK_EQ(Get<Box>(Named("Picture")).Size, vec2(20, 10));
+	CHECK_EQ(Get<Box>(Named("Image")).Size, vec2(20, 10));
 	drop("Life");
 	CHECK_EQ(Tree(), "Canvas(Life)");
 	CHECK_EQ(Steps(), 1);
@@ -844,7 +845,8 @@ TEST_CASE_FIXTURE(PageFixture, "The order, a Box around several, and copies in a
 TEST_CASE_FIXTURE(PageFixture, "A double click on a text or a button edits its words")
 {
 	MakeCanvas();
-	const std::string button = Make(R"({"Kind": "Button", "Low": [60, 60], "Text": "Play", "Parent": ")" + Top + "\"}");
+	const std::string button =
+		Make(R"({"Kind": "Button", "TopLeft": [60, 60], "Text": "Play", "Parent": ")" + Top + "\"}");
 	const size_t steps = Steps();
 	const ImVec2 at = PlaceOf("Interface/box Button");
 	ClickAt(at);
@@ -1017,8 +1019,8 @@ TEST_CASE_FIXTURE(PageFixture, "Textures, fonts and prefabs are dropped onto a C
 	CHECK_EQ(Steps(), steps);
 
 	drop("Heart", {300, 200});
-	CHECK_EQ(Tree(), "Canvas(Life Picture)");
-	CHECK_EQ(PlaceNow(Named("Picture")), "290 195 20 10");
+	CHECK_EQ(Tree(), "Canvas(Life Image)");
+	CHECK_EQ(PlaceNow(Named("Image")), "290 195 20 10");
 	CHECK_EQ(Steps(), steps + 1);
 
 	const std::string words = Put("Text", "Words", {200, 20}, {100, 40});
@@ -1028,7 +1030,7 @@ TEST_CASE_FIXTURE(PageFixture, "Textures, fonts and prefabs are dropped onto a C
 
 	Run("Prefab.Create", SessionFixture::With(R"({"Entity": $1, "Path": "Life.prefab"})", {life}));
 	drop("Life", {300, 100});
-	CHECK_EQ(Tree(), "Canvas(Life Picture Words Life)");
+	CHECK_EQ(Tree(), "Canvas(Life Image Words Life)");
 	CHECK_EQ(PlaceNow(Named("Life")), "250 70 100 60");
 }
 

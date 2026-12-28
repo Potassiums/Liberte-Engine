@@ -22,15 +22,15 @@ struct FindArguments
 	std::string Name = "*";
 	std::vector<std::string> Components;
 	EntityId Below;
-	int Most = 500;
+	int Max = 500;
 };
 void Describe(StructBuilder<FindArguments>& type)
 {
 	type.Name("FindArguments");
 	type.Field("Name", &FindArguments::Name, {.Note = "* stands for any text: Tree*"});
-	type.Field("Components", &FindArguments::Components, {.Note = "Only entities that have all of these"});
-	type.Field("Below", &FindArguments::Below, {.Note = "Only what is inside this one, however deep. Null: all"});
-	type.Field("Most", &FindArguments::Most, {.Note = "At most so many are returned", .Min = 1});
+	type.Field("Components", &FindArguments::Components, {.Note = "Only entities that have all of these components"});
+	type.Field("Below", &FindArguments::Below, {.Note = "Only entities inside this one, at any depth. Null: all"});
+	type.Field("Max", &FindArguments::Max, {.Note = "The maximum number of entities to return", .Min = 1});
 }
 
 struct ReadArguments
@@ -42,7 +42,7 @@ void Describe(StructBuilder<ReadArguments>& type)
 {
 	type.Name("ReadArguments");
 	type.Field("Entities", &ReadArguments::Entities, {.IsRequired = true});
-	type.Field("Components", &ReadArguments::Components, {.Note = "Only these. Empty: all it has"});
+	type.Field("Components", &ReadArguments::Components, {.Note = "Only these components. Empty: all that it has"});
 }
 
 struct TypesArguments
@@ -53,8 +53,8 @@ struct TypesArguments
 void Describe(StructBuilder<TypesArguments>& type)
 {
 	type.Name("TypesArguments");
-	type.Field("Names", &TypesArguments::Names, {.Note = "Only these. Empty: all there are"});
-	type.Field("Schemas", &TypesArguments::Schemas, {.Note = "False: only names and notes, which is shorter"});
+	type.Field("Names", &TypesArguments::Names, {.Note = "Only these components. Empty: all"});
+	type.Field("Schemas", &TypesArguments::Schemas, {.Note = "False: only names and notes, for a shorter answer"});
 }
 
 bool Contains(const std::vector<std::string>& texts, const std::string& text)
@@ -117,7 +117,7 @@ Result<Json> FindEntities(const World& world, const FindArguments& arguments)
 		if (!std::ranges::all_of(
 				arguments.Components, [&](const std::string& name) { return Contains(components, name); }))
 			continue;
-		if (++count > arguments.Most)
+		if (++count > arguments.Max)
 			continue;
 		Json out = Json::MakeObject({{"Entity", world.IdOf(entity).ToText()}, {"Name", world.NameOf(entity)},
 			{"Parent", IdOrNull(world, world.ParentOf(entity))}, {"Components", ToList(components)}});
@@ -194,20 +194,20 @@ void AddEntityQueries(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<FindArguments>(
 		{"Entity.Find", "Find entities",
-			"Entities in the order of the outliner, each with its id, name, parent and the names of its components, "
-			"and with the Prefab if a copy of one begins there. "
-			"Without arguments: the whole scene. Count says how many there are, also beyond Most. While a game is "
-			"played it is the game's world that is searched."},
+			"Returns entities in the order of the Outliner, each with its id, name, parent and the names of its "
+			"components, and with its Prefab if it is the root of an instance. Without arguments: the whole scene. "
+			"Count is the total number, even beyond Max. While the game is running, its world is searched."},
 		[&](const FindArguments& arguments) { return FindEntities(session.Shown(), arguments); });
 	commands.AddQuery<ReadArguments>(
 		{"Entity.Read", "Read entities",
-			"Everything about entities: the fields of their components, their children, and InWorld, where they are "
-			"with all their parents counted in. Unreadable says why a component could not be understood. Copy says to "
-			"which copy of which prefab it belongs. While a game is played these are the values of that moment."},
+			"Returns everything about entities: the fields of their components, their children, and InWorld, their "
+			"place in the world including all parents. Unreadable is the reason why a component could not be read. "
+			"Copy names the prefab instance that the entity belongs to. While the game is running, these are the "
+			"current values of the game."},
 		[&](const ReadArguments& arguments) { return ReadEntities(session.Shown(), session.Assets(), arguments); });
 	commands.AddQuery<TypesArguments>(
 		{"Component.Types", "Component types",
-			"The components there are, with their fields, types, valid ranges and defaults as a JSON Schema."},
+			"Returns the component types with their fields, types, valid ranges and defaults as a JSON Schema."},
 		[&](const TypesArguments& arguments) { return ListTypes(session.Scene().Registry(), arguments); });
 }
 

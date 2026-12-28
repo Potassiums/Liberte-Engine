@@ -8,7 +8,7 @@ end
 function Returns:FixedUpdate()
 	if self.Entity.WorldPosition.y < -12 then
 		self.Entity.WorldPosition, self.Entity.WorldRotation = self.Place + Vec3(0, 1, 0), self.Turn
-		self.Entity.Body.Velocity, self.Entity.Body.AngularVelocity = Vec3(), Vec3()
+		self.Entity.RigidBody.Velocity, self.Entity.RigidBody.AngularVelocity = Vec3(), Vec3()
 	end
 end
 

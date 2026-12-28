@@ -23,9 +23,9 @@ enum class SendWay : uint8_t
 inline void Describe(EnumBuilder<SendWay>& type)
 {
 	type.Name("SendWay");
-	type.Value("Reliable", SendWay::Reliable, "Arrives once, and in the order in which it was sent");
-	type.Value("Unreliable", SendWay::Unreliable, "At once or never, and in any order");
-	type.Value("Newest", SendWay::Newest, "The same, but one that is older than what has come already is left out");
+	type.Value("Reliable", SendWay::Reliable, "Always arrives once, in the order in which it was sent");
+	type.Value("Unreliable", SendWay::Unreliable, "Arrives at once or never, in any order");
+	type.Value("Newest", SendWay::Newest, "The same, but dropped if a newer one has already arrived");
 }
 
 enum class EndCause : uint8_t

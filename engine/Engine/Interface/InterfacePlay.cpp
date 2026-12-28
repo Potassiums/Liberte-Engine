@@ -79,7 +79,8 @@ const BoxPlace* InterfacePlay::First(uint32_t canvas) const
 {
 	const BoxPlace* first = nullptr;
 	for (const BoxPlace& box : Layout().Boxes)
-		if (box.Canvas == canvas && CanPress(box) && (!first || (box.Pressable->IsFirst && !first->Pressable->IsFirst)))
+		if (box.Canvas == canvas && CanPress(box) &&
+			(!first || (box.Pressable->SelectedFirst && !first->Pressable->SelectedFirst)))
 			first = &box;
 	return first;
 }
@@ -102,15 +103,15 @@ Result<void> InterfacePlay::Click(Entity button)
 {
 	const auto name = [&] { return std::format("'{}'", m_World.NameOf(button)); };
 	if (!m_World.IsAlive(button))
-		return Error{"there is no such entity any more"};
+		return Error{"the entity no longer exists"};
 	if (!m_World.Has<Button>(button))
 		return Error{name() + " has no Button"};
 	m_IsOld = true; // Something may have been changed since the last step.
 	const BoxPlace* box = Layout().Find(button);
 	if (!box)
-		return Error{name() + " cannot be seen: it has no Box, or its Canvas is not shown"};
+		return Error{name() + " is not visible: it has no Box, or its Canvas is not shown"};
 	if (!box->IsShown)
-		return Error{name() + " cannot be seen: its Box, or one around it, is not shown"};
+		return Error{name() + " is not visible: its Box, or one of its parents, is not shown"};
 	if (!box->Pressable->IsEnabled)
 		return Error{name() + " is not enabled"};
 	if (const int menu = MenuNow(); static_cast<int>(box->Canvas) < menu)
@@ -155,7 +156,7 @@ void InterfacePlay::FollowLink(Entity button)
 	Canvas* const next = CanvasOf(to);
 	if (!next || to == from)
 		return;
-	const bool isInItsPlace = link->Opens == CanvasOpening::InItsPlace;
+	const bool isInItsPlace = link->Opens == CanvasOpening::Replace;
 	const auto goBack = [&]
 	{
 		const Opened last = m_Opened.back();

@@ -78,7 +78,7 @@ struct AudioSettings
 {
 	float Volume = 1; // Of everything.
 	std::vector<SoundGroup> Groups{{"Music"}, {"Effects"}, {"Voices"}};
-	int MostSounds = 64;
+	int MaxSounds = 64;
 };
 void Describe(StructBuilder<AudioSettings>& type);
 

@@ -40,13 +40,13 @@ constexpr float s_LeastTurning = 0.2f;
 // What decides how two bodies stand to each other: with another one of these it is another joint.
 bool IsSameJoint(const Joint& a, const Joint& b)
 {
-	return a.Kind == b.Kind && a.Other == b.Other && a.Position == b.Position && a.Axis == b.Axis &&
-		   a.OtherPosition == b.OtherPosition;
+	return a.Kind == b.Kind && a.ConnectedBody == b.ConnectedBody && a.Position == b.Position && a.Axis == b.Axis &&
+		   a.ConnectedAnchor == b.ConnectedAnchor;
 }
 bool HasSameLimits(const Joint& a, const Joint& b)
 {
-	return a.HasLimits == b.HasLimits && a.Least == b.Least && a.Most == b.Most && a.Frequency == b.Frequency &&
-		   a.Damping == b.Damping && a.Collides == b.Collides;
+	return a.HasLimits == b.HasLimits && a.Min == b.Min && a.Max == b.Max && a.Frequency == b.Frequency &&
+		   a.Damping == b.Damping && a.EnableCollision == b.EnableCollision;
 }
 bool HasSameMotor(const Joint& a, const Joint& b)
 {
@@ -224,8 +224,8 @@ void PhysicsJoints::Update(JPH::PhysicsSystem& system, bool isFlat, float second
 		Joint& joint = const_cast<Joint&>(*joints.TryGet(link.At));
 		if (const Result<void> good = CheckJoint(joint); !good)
 		{
-			m_Host.Say(link.At,
-				"its Joint was set to something that it cannot be, and has been put back: " + good.GetError().Message);
+			m_Host.Say(
+				link.At, "its Joint was set to an invalid value, and has been reset: " + good.GetError().Message);
 			const bool isBroken = joint.IsBroken || link.IsNew; // There is nothing to put back yet.
 			joint = link.Made;
 			joint.IsBroken = isBroken;
@@ -253,7 +253,7 @@ void PhysicsJoints::Update(JPH::PhysicsSystem& system, bool isFlat, float second
 			if (!ends)
 			{
 				// What it held is gone, as somebody shot away what a lamp hung from. That is no mistake.
-				if (link.HasFrames && joint.Other && m_World.Find(joint.Other) == Entity::None)
+				if (link.HasFrames && joint.ConnectedBody && m_World.Find(joint.ConnectedBody) == Entity::None)
 					joint.IsBroken = link.IsBroken = true;
 				else
 					m_Host.Say(link.At, ends.GetError().Message);
@@ -545,7 +545,7 @@ void PhysicsJoints::Hold(Link& link, const Joint& joint, uint32_t order)
 	for (JPH::Body* solid : link.Solids)
 		if (solid != &JPH::Body::sFixedToWorld) // It never goes, and may hold everything.
 			m_ByBody.emplace(solid, &link);
-	if (!joint.Collides && link.Ends.Other != Entity::None)
+	if (!joint.EnableCollision && link.Ends.Other != Entity::None)
 	{
 		link.Pair = Pairs::KeyOf(other, own);
 		m_Pairs->Counts[link.Pair]++;

@@ -23,7 +23,7 @@ void Describe(StructBuilder<RagdollArguments>& type)
 {
 	type.Name("RagdollArguments");
 	type.Field("Entity", &RagdollArguments::Entity,
-		{.Note = "The one with the Animator. It needs no Ragdoll yet: this tells what one would make of it",
+		{.Note = "The entity with the Animator. It does not need a Ragdoll yet: the result shows what one would find",
 			.IsRequired = true});
 }
 
@@ -37,14 +37,15 @@ struct SetPartArguments
 void Describe(StructBuilder<SetPartArguments>& type)
 {
 	type.Name("SetPartArguments");
-	type.Field("Entity", &SetPartArguments::Entity, {.Note = "The one with the Ragdoll", .IsRequired = true});
-	type.Field("Joint", &SetPartArguments::Joint, {.Note = "Of its skeleton: which part", .IsRequired = true});
+	type.Field("Entity", &SetPartArguments::Entity, {.Note = "The entity with the Ragdoll", .IsRequired = true});
+	type.Field("Joint", &SetPartArguments::Joint,
+		{.Note = "The joint of its skeleton that belongs to the part", .IsRequired = true});
 	type.Field("Values", &SetPartArguments::Values,
-		{.Note = "What is to be other than it is, by the names that Ragdoll.Read has for it: {\"Radius\": 0.06, "
-				 "\"Position.y\": 0.1}. {\"IsPart\": false} lets it go along with the part above it",
+		{.Note = "The new values, by their names in Ragdoll.Read: {\"Radius\": 0.06, \"Position.y\": 0.1}. "
+				 "{\"IsPart\": false} makes it move with its parent part",
 			.IsRequired = true});
 	type.Field("BothSides", &SetPartArguments::BothSides,
-		{.Note = "The part across from it gets the same, mirrored: LeftArm and RightArm"});
+		{.Note = "Also changes the part on the other side of the body, mirrored: LeftArm and RightArm"});
 }
 
 struct ResetPartArguments
@@ -57,11 +58,12 @@ struct ResetPartArguments
 void Describe(StructBuilder<ResetPartArguments>& type)
 {
 	type.Name("ResetPartArguments");
-	type.Field("Entity", &ResetPartArguments::Entity, {.Note = "The one with the Ragdoll", .IsRequired = true});
-	type.Field("Joint", &ResetPartArguments::Joint, {.Note = "Which part. Empty: all of them"});
+	type.Field("Entity", &ResetPartArguments::Entity, {.Note = "The entity with the Ragdoll", .IsRequired = true});
+	type.Field("Joint", &ResetPartArguments::Joint, {.Note = "Which part. Empty: all parts"});
 	type.Field("Values", &ResetPartArguments::Values,
-		{.Note = "Which of its values: [\"Radius\"]. None: all that was changed"});
-	type.Field("BothSides", &ResetPartArguments::BothSides, {.Note = "Also those of the part across from it"});
+		{.Note = "Which of its values: [\"Radius\"]. Empty: all that were changed"});
+	type.Field(
+		"BothSides", &ResetPartArguments::BothSides, {.Note = "Also resets the part on the other side of the body"});
 }
 
 Error CannotFall(const World& world, Entity entity, const Error& why)
@@ -132,8 +134,8 @@ Result<Json> ReadRagdoll(Session& session, const RagdollArguments& arguments)
 	Json out = Json::MakeObject({{"HasRagdoll", own != nullptr}, {"IsOn", ragdoll.IsOn}, {"IsAsleep", ragdoll.IsAsleep},
 		{"Scale", figure->Stands[0].Scale.x}});
 	Entity still = entity;
-	while (
-		still != Entity::None && !world.Has<Character>(still) && !world.Has<Body>(still) && !world.Has<Collider>(still))
+	while (still != Entity::None && !world.Has<Character>(still) && !world.Has<RigidBody>(still) &&
+		   !world.Has<Collider>(still))
 		still = world.ParentOf(still);
 	out.Set("StandsStill", still == Entity::None ? Json()
 												 : Json::MakeObject({{"Entity", world.IdOf(still).ToText()},
@@ -210,22 +212,22 @@ void AddRagdollCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<RagdollArguments>(
 		{"Ragdoll.Read", "Read ragdoll",
-			"What a character with an Animator is made of when it falls: its Parts, each with the Joint that it "
-			"moves, the Parent it hangs on, which Place in a body it was taken for by its name, its shape, its Share "
-			"of the Mass, how far it bends in degrees, and JointAt, where its joint is in the world now. Lengths are "
-			"without the Scale of the character, as Ragdoll.SetPart takes them. A part that was changed says what was "
-			"Found in place of that; LeftOut are those that were told to go along with the part above. StandsStill is "
-			"who does not move and is not solid meanwhile. If a part is not what it should be, change it with "
-			"Ragdoll.SetPart; if many are not, the joints have names that say nothing or the meshes do not follow "
-			"them. Render.Screenshot with Colliders shows the parts in green and how far they bend in blue. To see it "
-			"fall, set IsOn before Play.Start, or with Script.Run while a game is played."},
+			"Returns what a character with an Animator consists of when it falls: its Parts, each with the Joint that "
+			"it moves, its Parent, the Place in the body that its name stands for, its shape, its Share of the Mass, "
+			"how far it bends in degrees, and JointAt, the present position of its joint in the world. Lengths are "
+			"without the Scale of the character, as Ragdoll.SetPart takes them. For a part that was changed, Found "
+			"has the values that were found. LeftOut lists the joints that were set to move with their parent part. "
+			"StandsStill is the entity that does not move and is not solid meanwhile. If a part is not as it should "
+			"be, change it with Ragdoll.SetPart. If many are not, the names of the joints do not say what they are, "
+			"or the meshes do not follow them. Render.Screenshot with Colliders shows the parts in green and how far "
+			"they bend in blue. To see it fall, set IsOn before Play.Start, or with Script.Run while the game is "
+			"running."},
 		[&](const RagdollArguments& arguments) { return ReadRagdoll(session, arguments); });
 	commands.AddEdit<SetPartArguments>(
 		{"Ragdoll.SetPart", "Change ragdoll part",
-			"Changes a part of a Ragdoll that was not found as it should be. Only what is other than found is kept, "
-			"and the rest is found anew whenever the model changes. Set the Place first: how it bends follows from "
-			"that. "
-			"Returns the parts that are different now."},
+			"Changes a part of a Ragdoll that was not found as it should be. Only the differences are saved. The rest "
+			"is found again whenever the model changes. Set the Place first, because it determines how the part "
+			"bends. Returns the parts that have changed."},
 		[&](EditContext& edit, const SetPartArguments& arguments)
 		{
 			return EditParts(session, edit, arguments.Entity,
@@ -233,9 +235,8 @@ void AddRagdollCommands(CommandRegistry& commands, Session& session)
 		});
 	commands.AddEdit<ResetPartArguments>(
 		{"Ragdoll.ResetPart", "Reset ragdoll part",
-			"Makes a part of a Ragdoll again what was found, or only some of its Values. Without a Joint: all parts. "
-			"It also takes away what is said of a joint that the skeleton does not have. Returns the parts that are "
-			"different now."},
+			"Resets a part of a Ragdoll, or only some of its Values, to what was found. Without a Joint: all parts. "
+			"Also removes changes to joints that the skeleton does not have. Returns the parts that have changed."},
 		[&](EditContext& edit, const ResetPartArguments& arguments)
 		{
 			return EditParts(session, edit, arguments.Entity,

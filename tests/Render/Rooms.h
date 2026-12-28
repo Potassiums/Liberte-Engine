@@ -7,7 +7,7 @@
 namespace Tests
 {
 
-PostEffects Plain(); // Only what a surface sends back.
+PostProcessing Plain(); // Only what a surface sends back.
 // Of a picture that shows only that, what it says about light.
 vec3 LightAt(const Image& image, uint32_t x, uint32_t y);
 int LargestDifference(const Image& a, const Image& b); // Of any channel of any pixel.

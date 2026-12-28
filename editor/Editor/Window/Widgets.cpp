@@ -680,7 +680,7 @@ Edit NumberField(const char* id, double& value, const NumberLook& look, float wi
 				right = box.Max.x - Pixels(4), opacity = isDisabled ? 0.45f : 1.0f;
 	if (look.IsMixed)
 	{
-		TextIn(list, {x, box.Min.y}, {right, box.Max.y}, "several", s_Colors.Dim);
+		TextIn(list, {x, box.Min.y}, {right, box.Max.y}, "Mixed", s_Colors.Dim);
 		return edit;
 	}
 	const std::string text = NumberText(value, look);
@@ -761,7 +761,7 @@ bool ListField(const char* id, std::string_view text, const ListLook& look, floa
 bool ChoiceField(const char* id, int& index, std::span<const std::string> choices, float width, bool isMixed)
 {
 	const bool isKnown = index >= 0 && static_cast<size_t>(index) < choices.size();
-	const std::string shown = isMixed ? "several" : isKnown ? choices[static_cast<size_t>(index)] : "";
+	const std::string shown = isMixed ? "Mixed" : isKnown ? choices[static_cast<size_t>(index)] : "";
 	const ImVec2 at = ImGui::GetCursorScreenPos(), end{at.x + width, at.y + FieldHeight()};
 	const bool isHovered = ImGui::IsMouseHoveringRect(at, end) && ImGui::IsWindowHovered();
 	ImDrawList* list = ImGui::GetWindowDrawList();
@@ -827,7 +827,7 @@ Edit ColorField(const char* id, vec4& color, bool hasOpacity, float width, bool 
 	}
 	list->AddRect(at, end, isHovered ? s_Colors.EdgeHot : s_Colors.Edge, Pixels(3));
 	if (isMixed)
-		TextIn(list, {at.x + Pixels(8), at.y}, end, "several", s_Colors.Dim);
+		TextIn(list, {at.x + Pixels(8), at.y}, end, "Mixed", s_Colors.Dim);
 	ImGui::PushID(id);
 	if (isPressed)
 		ImGui::OpenPopup("pick");
@@ -887,7 +887,7 @@ Edit TextField(const char* id, std::string& text, float width, bool isMixed)
 	ImGui::PushStyleColor(ImGuiCol_Border, isTyping ? s_Colors.Accent : s_Colors.Edge);
 	ImGui::PushItemFlag(ImGuiItemFlags_LiveEditOnInputText, false); // It counts when it is finished.
 	ImGui::SetNextItemWidth(width);
-	const bool isEdited = ImGui::InputTextWithHint(id, isMixed ? "several" : "", &typed) && (isMixed || typed != text);
+	const bool isEdited = ImGui::InputTextWithHint(id, isMixed ? "Mixed" : "", &typed) && (isMixed || typed != text);
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor(4);
 	if (!isEdited)

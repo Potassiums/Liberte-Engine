@@ -135,13 +135,13 @@ TEST_CASE_FIXTURE(ScriptWindow, "Scripts are added, switched off, reordered and 
 	CHECK_FALSE(Of(tree)[1].IsOn);
 	Click("Details/script Jumper", 1);
 	Rest();
-	Click("Call It Earlier");
+	Click("Run Earlier");
 	Rest();
 	CHECK_EQ(Editor->Assets().Find(Of(tree)[0].Script)->Name, "Jumper");
 	CHECK_FALSE(Of(tree)[0].IsOn);
 	Click("Details/script Jumper", 1);
 	Rest();
-	CHECK_FALSE(Item("Call It Earlier").IsEnabled);
+	CHECK_FALSE(Item("Run Earlier").IsEnabled);
 	Click("Remove");
 	Rest();
 	REQUIRE_EQ(Of(tree).size(), 1);
@@ -255,7 +255,7 @@ TEST_CASE_FIXTURE(ScriptWindow, "A new script in the Content Browser is made onc
 	Press(ImGuiKey_Enter);
 	Rest();
 	CHECK_EQ(count(), 3);
-	CHECK(Shared().LastRemark.Text.find("A name cannot have") != std::string::npos);
+	CHECK(Shared().LastRemark.Text.find("A name cannot contain") != std::string::npos);
 	Type("Third");
 	Press(ImGuiKey_Enter);
 	Rest();
@@ -301,7 +301,7 @@ TEST_CASE_FIXTURE(ScriptWindow, "Scripts open in the user's text editor, with hi
 
 	Click("Content Browser/Jumper", 1);
 	Rest();
-	Click("Give to What Is Selected");
+	Click("Assign to Selection");
 	Rest();
 	CHECK_EQ(Of(tree).size(), 2);
 }
@@ -410,7 +410,7 @@ TEST_CASE_FIXTURE(ScriptWindow, "The user chooses the program that scripts are o
 
 	Click("Details/Open With");
 	Rest();
-	Click("Ask Windows, Only This Once...");
+	Click("Choose a Program Just This Once...");
 	Rest();
 	CHECK_EQ(asked, std::vector<std::string>{"Jumper.lua"});
 	CHECK(settings.ScriptEditor == TextEditor::Rider);

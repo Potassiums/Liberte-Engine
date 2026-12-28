@@ -35,7 +35,7 @@ struct ParticleSource
 	float Start = 0;
 	int Seed = 0;
 	int Layer = 0;
-	bool RemovesEntity = false;
+	bool DestroyWhenFinished = false;
 	std::vector<ParticleParameterValue> Parameters;
 
 	// --- while a game is played; not saved ---

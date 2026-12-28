@@ -137,7 +137,7 @@ Result<std::unique_ptr<SoundDecoder>> SoundDecoder::Open(const FilePart& place, 
 	std::unique_ptr<SoundDecoder> decoder(new SoundDecoder);
 	decoder->m_Parts = std::make_unique<Parts>(place);
 	Parts& parts = *decoder->m_Parts;
-	const Error notUnderstood{"is no sound that can be read: it has to be a WAV, FLAC or MP3 file", path};
+	const Error notUnderstood{"is not a supported sound file: it has to be a WAV, FLAC or MP3 file", path};
 	if (!parts.Open(0, findsPlaces))
 		return notUnderstood;
 
@@ -146,7 +146,7 @@ Result<std::unique_ptr<SoundDecoder>> SoundDecoder::Open(const FilePart& place, 
 		channels == 0)
 		return notUnderstood;
 	if (rate < LowestRate || rate > HighestRate)
-		return Error{std::format("has {} samples in a second, which cannot be played: it has to be {} to {}", rate,
+		return Error{std::format("has a sample rate of {} Hz, which is not supported: it has to be {} to {}", rate,
 						 LowestRate, HighestRate),
 			path};
 	if (channels > 2 && !parts.Open(2, findsPlaces))

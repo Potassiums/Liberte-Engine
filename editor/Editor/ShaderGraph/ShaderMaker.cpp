@@ -97,7 +97,7 @@ void ShaderMaker::Collect()
 			{
 				entry.Shader = std::make_shared<const CompiledShader>(std::move(job->Made));
 				if (const Result<void> good = SaveCompiledShader(job->Path, *entry.Shader); !good)
-					Log::Warning("Shader", "A compiled shader cannot be kept: {}", good.GetError().Describe());
+					Log::Warning("Shader", "A compiled shader could not be cached: {}", good.GetError().Describe());
 			}
 		}
 		job = m_Jobs.erase(job);
@@ -204,7 +204,7 @@ std::vector<Error> CompileShadersIn(const std::filesystem::path& folder)
 		if (const Result<CompiledShader> kept = LoadCompiledShader(path); !kept)
 			wrong.push_back(kept.GetError());
 		else if (kept->Key != KeyOf(WriteShader(**graph)))
-			wrong.push_back({"is an old one that could not be replaced", PathToUtf8(path)});
+			wrong.push_back({"it is out of date and could not be replaced", PathToUtf8(path)});
 	}
 	return wrong;
 }

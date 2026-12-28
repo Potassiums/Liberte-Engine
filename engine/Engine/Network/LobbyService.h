@@ -40,7 +40,7 @@ public:
 	// Asks a friend into the lobby that is open. They may be in no game yet.
 	virtual Result<void> Invite(const std::string&)
 	{
-		return Error{"this service knows no friends, so it can ask nobody in"};
+		return Error{"this service has no friends list, so it cannot send invitations"};
 	}
 	// The lobby of a friend that the user has said yes to outside of the game, once.
 	virtual std::optional<Lobby> TakeInvitation(const LobbyGame&) { return {}; }

@@ -9,14 +9,14 @@ namespace Engine
 
 enum class LightBounce : uint8_t
 {
-	Live,  // It follows whatever happens, on cards that can trace rays.
-	Baked, // It stays as it was when it was baked.
+	RealTime, // It follows whatever happens, on cards that can trace rays.
+	Baked,    // It stays as it was when it was baked.
 };
 void Describe(EnumBuilder<LightBounce>& type);
 
 struct GlobalIllumination
 {
-	LightBounce Mode = LightBounce::Live;
+	LightBounce Mode = LightBounce::RealTime;
 	vec3 Size{10.0f, 4.0f, 10.0f};
 	float Spacing = 1;
 	float Intensity = 1;

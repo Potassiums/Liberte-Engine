@@ -14,15 +14,13 @@ Result<std::unique_ptr<LightBaker>> LightBaker::Begin(
 	GraphicsDevice& device, SceneRenderer& renderer, const World& world, EntityId volume)
 {
 	if (!renderer.CanTraceRays())
-		return Error{
-			std::format("light can only be baked with a graphics card that traces rays, and {} does not. Bake it "
-						"on another computer: what is baked is shown on every card",
-				device.Adapter().Name)};
+		return Error{std::format("light can only be baked with a graphics card with ray tracing, and {} does not have "
+								 "it. Bake it on another computer: baked light works on every card",
+			device.Adapter().Name)};
 	if (const Entity box = world.Find(volume); !std::isfinite(glm::determinant(WorldMatrix(world, box))))
-		return Error{
-			std::format("\"{}\" is too far away or too large to be computed: look at its Transform and at those "
-						"above it",
-				world.NameOf(box))};
+		return Error{std::format(
+			"\"{}\" is too far away or too large to be calculated: check its Transform and those of its parents",
+			world.NameOf(box))};
 	return std::unique_ptr<LightBaker>(new LightBaker(device, renderer, world, volume));
 }
 
@@ -79,10 +77,9 @@ Result<bool> LightBaker::Step()
 	commands->close();
 	card->executeCommandList(commands);
 	if (m_Bake.HasNoRoom)
-		return Error{
-			std::format("the scene has too many boxes with light that bounces, or too large ones: there may be "
-						"{} of them with {} probes together",
-				uint32_t(Shaders::MostProbeVolumes), s_MostProbes)};
+		return Error{std::format("the scene has too many or too large GlobalIllumination boxes: at most {} with {} "
+								 "probes together are possible",
+			uint32_t(Shaders::MostProbeVolumes), s_MostProbes)};
 	card->setEventQuery(m_Done, nvrhi::CommandQueue::Graphics);
 	m_IsWaiting = true;
 	return false;

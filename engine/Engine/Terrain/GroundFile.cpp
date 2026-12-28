@@ -18,7 +18,7 @@ namespace Engine
 namespace
 {
 
-static_assert(std::endian::native == std::endian::little, "the file has its numbers with the lowest byte first");
+static_assert(std::endian::native == std::endian::little, "the file has to be little-endian");
 
 constexpr uint32_t s_Mark = 0x4e525254; // "TRRN"
 constexpr uint32_t s_Format = 2;        // The first one did not say where the origin is: it was in the middle.
@@ -239,17 +239,18 @@ std::vector<std::byte> GroundPacker::Pack(const Ground& ground)
 
 Result<Ground> UnpackGround(std::span<const std::byte> bytes)
 {
-	const Error broken{"is a terrain that is not whole"};
+	const Error broken{"is an incomplete terrain file"};
 	Reader reader(bytes);
 	Header header;
 	if (!reader.Has(sizeof(header)))
-		return Error{"is no terrain"};
+		return Error{"is not a terrain file"};
 	std::memcpy(&header, reader.Take(sizeof(header)).data(), sizeof(header));
 	if (header.Mark != s_Mark)
-		return Error{"is no terrain"};
+		return Error{"is not a terrain file"};
 	if (header.Format < 1 || header.Format > s_Format)
-		return Error{std::format("is a terrain of format {}, and this version of the engine knows only those up to {}",
-			header.Format, s_Format)};
+		return Error{
+			std::format("is a terrain file of format {}, but this version of the engine only supports up to {}",
+				header.Format, s_Format)};
 	if (header.Hash != HashBytes(bytes.subspan(sizeof(header))))
 		return broken;
 	constexpr uint32_t Most = Ground::MostBlocks;
@@ -314,7 +315,7 @@ Result<Ground> UnpackGround(std::span<const std::byte> bytes)
 			std::memcpy(block.Shares.data(), numbers->data(), LayerBlock::Count * sizeof(LayerShares));
 			if (!std::ranges::all_of(block.Shares,
 					[](LayerShares shares) { return shares[0] + shares[1] + shares[2] + shares[3] == 255; }))
-				problems[i] = "has a cell whose layers do not make up a whole";
+				problems[i] = "has a cell whose layers do not add up to 100 %";
 			else
 				layers[i - heights.size()] = std::make_shared<const LayerBlock>(std::move(block));
 		});
@@ -331,7 +332,7 @@ Result<Ground> UnpackGround(std::span<const std::byte> bytes)
 	Ground ground(
 		{static_cast<int>(header.Width), static_cast<int>(header.Depth)}, std::move(allHeights), std::move(allLayers));
 	if (const std::optional<ivec2> seam = ground.FindSeam())
-		return Error{std::format("has two heights at the corner {}, {}", seam->x, seam->y)};
+		return Error{std::format("has two different heights at the corner {}, {}", seam->x, seam->y)};
 	return origin ? ground.WithOrigin(*origin) : ground;
 }
 

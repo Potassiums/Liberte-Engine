@@ -63,7 +63,7 @@ void PluginTasks::StopAll()
 		while (!task.IsOver && std::chrono::steady_clock::now() < patience)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		if (!task.IsOver)
-			Log::Warning("Plugin", "Waiting for {} of the plugin {} to end", task.Name, m_Id);
+			Log::Warning("Plugin", "Waiting for {} of the plugin {} to finish", task.Name, m_Id);
 		task.Thread.join();
 	}
 	m_Tasks.clear();

@@ -176,7 +176,7 @@ void NavigationGizmo::Draw(Workspace& workspace, const quat& eye, ImVec2 middle)
 		workspace.StayAwake();
 	}
 	if (isNear && hot < 0 && !m_IsHeld)
-		Hint("Drag to turn the view\nClick a side to look from there");
+		Hint("Drag to rotate the view\nClick a side to look from there");
 
 	if (!GImGui->TestEngineHookItems)
 		return;

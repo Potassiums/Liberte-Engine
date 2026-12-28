@@ -483,20 +483,20 @@ void Canvas::DrawCanvasTools(float& x, float y, bool hasSizes, bool hasStep)
 	if (hasSizes)
 	{
 		const float zoom = View().Zoom;
-		if (button("##smaller nodes", Icon::Minus, false, false, "Smaller", each))
+		if (button("##smaller nodes", Icon::Minus, false, false, "Zoom Out", each))
 			ZoomTo(ZoomStep(zoom, -1), Middle());
 		if (button(std::format("{:.0f} %###plain nodes", zoom * 100).c_str(), Icon::None, false, false,
-				"How large the nodes are. A click: 100 %", Pixels(54)))
+				"Zoom. Click to reset it to 100 %", Pixels(54)))
 			ZoomTo(1, Middle());
-		if (button("##larger nodes", Icon::Plus, false, false, "Larger", each))
+		if (button("##larger nodes", Icon::Plus, false, false, "Zoom In", each))
 			ZoomTo(ZoomStep(zoom, 1), Middle());
 		x += Pixels(10);
 	}
 	if (button("##node grid", Icon::Grid, settings.Grid, true, "Show the grid", each))
 		settings.Grid = !settings.Grid;
 	if (button("##node snap", Icon::Magnet, settings.Snap, false,
-			settings.Snap ? "Nodes stop on the grid\nHold Ctrl while dragging to move them freely"
-						  : "Nodes move freely\nHold Ctrl while dragging to stop on the grid",
+			settings.Snap ? "Nodes snap to the grid\nHold Ctrl while dragging to move them freely"
+						  : "Nodes move freely\nHold Ctrl while dragging to snap to the grid",
 			each))
 		settings.Snap = !settings.Snap;
 	if (hasStep)
@@ -506,7 +506,7 @@ void Canvas::DrawCanvasTools(float& x, float y, bool hasSizes, bool hasStep)
 		if (NumberField("##node step", value, {.Low = 5, .High = 100, .Step = 0.5, .HasBar = false, .IsWhole = true},
 				Pixels(58) - Pixels(6)))
 			settings.Step = float(value);
-		Hint("How far the lines of the grid are apart");
+		Hint("Grid spacing");
 		x += Pixels(58);
 	}
 	x += Pixels(10);

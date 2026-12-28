@@ -28,7 +28,7 @@ struct ParticleStage : Stage
 	ParticleStage()
 	{
 		SetSky({.Color = vec3(0.02f), .Intensity = 1});
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Put("Effects", {0, 0, 0}), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 	}
 	AssetId AddEffect(const std::string& name, const ParticleEffect& effect)
@@ -102,7 +102,7 @@ TEST_CASE("each emitter to begin with looks like its name")
 {
 	ParticleStage stage;
 	stage.SetSky({.Color = vec3(0.05f, 0.06f, 0.09f)});
-	stage.Scene->Each<PostEffects>([](Entity, PostEffects& effects) { effects = {}; });
+	stage.Scene->Each<PostProcessing>([](Entity, PostProcessing& effects) { effects = {}; });
 	stage.Put("Floor", "Plane", {.Color = {0.25f, 0.25f, 0.27f, 1}, .Roughness = 0.9f}, {0, 0, 0}, vec3(0), vec3(60));
 	const Entity sun = stage.Put("Sun", {0, 5, 0}, {-50, 30, 0});
 	stage.Scene->Add<DirectionalLight>(sun, {.Intensity = 0.6f});
@@ -135,11 +135,11 @@ TEST_CASE("who begins to look later sees the same particles")
 	// All that chance and time decide, but no Collision with the scene: that depends on what was seen on the way.
 	ParticleEmitter emitter = MakeEmitter(EmitterStart::Fire);
 	emitter.Update.push_back(MakeParticleModule(K::Vortex));
-	emitter.Update.push_back(MakeParticleModule(K::Collide, CollideModule{.With = ParticleObstacle::Ground}));
+	emitter.Update.push_back(MakeParticleModule(K::Collide, CollideModule{.CollideWith = ParticleObstacle::Ground}));
 	emitter.Bursts = {{.At = 0.3f, .Count = 30, .Times = 2}};
 	emitter.Look.Blend = ParticleBlend::Mixed;
 	ParticleEmitter shards = MakeEmitter(EmitterStart::Shards);
-	shards.Update.back() = MakeParticleModule(K::Collide, CollideModule{.With = ParticleObstacle::Ground});
+	shards.Update.back() = MakeParticleModule(K::Collide, CollideModule{.CollideWith = ParticleObstacle::Ground});
 	stage.PutEffect("Fire", {.Emitters = {emitter, shards}}, {0, 0.1f, 0});
 	stage.Look({0, 1.5f, 5}, {0, 1, 0});
 	Image watched;
@@ -235,8 +235,8 @@ TEST_CASE("particles stop at what the camera sees")
 	rain.Loops = false;
 	rain.Bursts = {{.Count = 50}};
 	rain.Start.push_back(MakeParticleModule(K::Shape, ShapeModule{.Shape = ParticleShape::Box, .Size = {2, 0.1f, 2}}));
-	rain.Update = {
-		MakeParticleModule(K::Force), MakeParticleModule(K::Collide, CollideModule{.Then = ParticleImpact::Stay})};
+	rain.Update = {MakeParticleModule(K::Force),
+		MakeParticleModule(K::Collide, CollideModule{.OnCollision = ParticleImpact::Stay})};
 	stage.Look({0, 3, 4}, {0, 0, 0});
 	const Entity entity = stage.PutEffect("Rain", {.Emitters = {rain}, .ShownAt = 3}, {0, 1.5f, 0});
 	const double resting = Brightness(stage.Draw());
@@ -244,7 +244,7 @@ TEST_CASE("particles stop at what the camera sees")
 
 	const auto withImpact = [&](ParticleImpact then, bool isOn = true)
 	{
-		rain.Update[1] = MakeParticleModule(K::Collide, CollideModule{.Then = then});
+		rain.Update[1] = MakeParticleModule(K::Collide, CollideModule{.OnCollision = then});
 		rain.Update[1].IsOn = isOn;
 		stage.Scene->TryGet<ParticleSource>(entity)->Effect = stage.AddEffect(
 			std::format("Rain {} {}", static_cast<int>(then), isOn), {.Emitters = {rain}, .ShownAt = 3});
@@ -314,7 +314,7 @@ TEST_CASE("the oldest particles make room when there can be no more")
 	ParticleStage stage;
 	ParticleEmitter emitter = Still(5, 0.1f, {1, 1, 1, 1});
 	emitter.Rate = N::Always(500);
-	emitter.MostParticles = 100;
+	emitter.MaxParticles = 100;
 	stage.PutEffect("Few", {.Emitters = {emitter}, .ShownAt = 3}, {0, 0, 0});
 	stage.Look({0, 0, 4}, {0, 0, 0});
 	stage.Draw();
@@ -327,10 +327,10 @@ TEST_CASE("particles stay behind a source that moves, or go along with it")
 	stage.SetSky({.Color = vec3(0)});
 	ParticleEmitter emitter = Still(10, 0.2f, {1, 1, 1, 1});
 	emitter.Rate = N::Always(0);
-	emitter.RatePerMetre = 10;
+	emitter.RatePerMeter = 10;
 	const auto drive = [&](const char* name, bool movesAlong)
 	{
-		emitter.MovesAlong = movesAlong;
+		emitter.LocalSpace = movesAlong;
 		const Entity entity = stage.PutEffect(name, {.Emitters = {emitter}}, {-1, 0, 0});
 		for (int i = 0; i < 40; i++)
 		{
@@ -360,7 +360,7 @@ TEST_CASE("particles fly the same way however many pictures are drawn of them")
 {
 	ParticleEmitter emitter = Still(10, 0.1f, {1, 1, 1, 1});
 	emitter.Rate = N::Always(12);
-	emitter.RatePerMetre = 4;
+	emitter.RatePerMeter = 4;
 	emitter.Start.push_back(MakeParticleModule(K::Inherit, InheritModule{N::Always(0.5f)}));
 	const auto fly = [&](double pictures, bool isPaused)
 	{

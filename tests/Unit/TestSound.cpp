@@ -134,20 +134,20 @@ TEST_CASE("A long sound is streamed and a short one held, unless its settings sa
 	CHECK_EQ(streamed->Frames, 80001);
 	CHECK_EQ(streamed->Seconds(), doctest::Approx(10.000125));
 	CHECK(files.Get("Brief.wav", brief, SoundReading::Streamed)->IsStreamed());
-	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::Held)->IsStreamed());
-	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::Held),
-		"is longer than 300 s, too long to be held in memory: set Reading to Streamed");
+	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::InMemory)->IsStreamed());
+	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::InMemory),
+		"is longer than 300 s, which is too long to be loaded into memory: set LoadType to Streamed");
 }
 
 TEST_CASE("Files that are no sounds, or not whole, are told apart")
 {
 	Files files;
-	const std::string notUnderstood = "is no sound that can be read: it has to be a WAV, FLAC or MP3 file";
+	const std::string notUnderstood = "is not a supported sound file: it has to be a WAV, FLAC or MP3 file";
 	CHECK_EQ(files.Failure("Empty.wav", {}), notUnderstood);
 	CHECK_EQ(files.Failure("Text.mp3", Tests::FromHex("48656c6c6f")), notUnderstood);
-	CHECK_EQ(files.Failure("Silent.wav", Tests::MakeWav({})), "has no sound in it");
+	CHECK_EQ(files.Failure("Silent.wav", Tests::MakeWav({})), "contains no sound");
 	CHECK_EQ(files.Failure("Slow.wav", Tests::MakeWav(Tests::Steady(10), 1, 10)),
-		"has 10 samples in a second, which cannot be played: it has to be 1000 to 384000");
+		"has a sample rate of 10 Hz, which is not supported: it has to be 1000 to 384000");
 	// One that was cut off is as long as what is left of it.
 	CHECK_EQ(files.Get("Cut.wav", Tests::MakeWav(Tests::Steady(100), 1, 8000, 4000))->Frames, 100);
 	// What is no number at all is silence.
@@ -185,7 +185,7 @@ TEST_CASE("Damaged files do no harm")
 			bytes[pick(random() % 2 ? 64 : bytes.size())] = std::byte(random());
 		if (round % 3 == 0)
 			bytes.resize(pick(bytes.size()));
-		const auto sound = files.Read(name, bytes, round % 2 ? SoundReading::Held : SoundReading::Streamed);
+		const auto sound = files.Read(name, bytes, round % 2 ? SoundReading::InMemory : SoundReading::Streamed);
 		if (!sound)
 			continue;
 		++read;
@@ -276,7 +276,7 @@ TEST_CASE("How it is cut into pieces makes no difference, and neither does wheth
 {
 	Files files;
 	std::vector<float> samples = Tests::Tone(200, 24000);
-	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::Held);
+	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::InMemory);
 	const auto streamed = files.Get("B.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::Streamed);
 	const auto play = [&](const std::shared_ptr<const Sound>& sound, uint32_t piece)
 	{

@@ -241,7 +241,7 @@ bool GraphDesk::CanBeGiven() const
 
 void GraphDesk::GiveToCharacter()
 {
-	const std::string label = std::format("Have {} play {}", m_Characters.NameOfCharacter(), Name());
+	const std::string label = std::format("Make {} play {}", m_Characters.NameOfCharacter(), Name());
 	Session& session = m_Workspace.Edited;
 	session.BeginGroup(label);
 	const bool isGood =
@@ -406,7 +406,7 @@ std::string GraphDesk::NameOfPart(uint32_t id) const
 			"{} > {}", NameOfPart(transition->From ? transition->From : s_AnyId), NameOfPart(transition->To));
 	if (const GraphNode* node = Graph.Find(id))
 		return TitleOf(*node);
-	return id == s_EntryId ? "Entry" : id == s_AnyId ? "Any state" : "";
+	return id == s_EntryId ? "Entry" : id == s_AnyId ? "Any State" : "";
 }
 
 // --- what is done to it ---
@@ -489,8 +489,8 @@ bool GraphDesk::CommitDraft(const std::string& label)
 	static_cast<void>(session.EndGroup());
 	if (const auto now = session.Assets().Load<AnimationGraph>(made))
 		Take(*now);
-	m_Workspace.Say(std::format("{} is a file of the project now{}", session.Assets().Find(made)->Path,
-		isGiven ? std::format(", and {} plays it", m_Characters.NameOfCharacter()) : ""));
+	m_Workspace.Say(std::format("{} has been saved to the project{}", session.Assets().Find(made)->Path,
+		isGiven ? std::format(" and assigned to {}", m_Characters.NameOfCharacter()) : ""));
 	return true;
 }
 
@@ -541,8 +541,9 @@ std::vector<uint32_t> GraphDesk::Paste(vec2 at, bool isOfStates)
 	const Result<AnimationGraph> parts = ReadParts(text ? text : "");
 	const char* wrong = !parts                             ? parts.GetError().Message.c_str()
 						: isOfStates && !HasStates(*parts) ? "There are no states in the clipboard"
-						: !isOfStates && (HasStates(*parts) || !HasNodes(*parts)) ? "States go into a State Machine"
-																				  : nullptr;
+						: !isOfStates && (HasStates(*parts) || !HasNodes(*parts))
+							? "States can only be pasted into a State Machine"
+							: nullptr;
 	if (wrong)
 	{
 		m_Workspace.Say(wrong, LogLevel::Warning);
@@ -598,16 +599,16 @@ bool GraphDesk::Connect(
 	if (Graph.Leads(input.Node, from))
 	{
 		TakeBack();
-		m_Workspace.Say("That wire would go round in a circle", LogLevel::Warning);
+		m_Workspace.Say("That wire would create a loop", LogLevel::Warning);
 		return false;
 	}
 	if (!Graph.Connect({from, input.Node, goal.Name}))
 	{
 		TakeBack();
-		m_Workspace.Say(goal.Sort == GraphSort::Pose   ? "A pose has to go in there"
-						: goal.Sort == GraphSort::Vec3 ? "A Vec3 has to go in there"
-						: goal.Sort == GraphSort::Quat ? "A Quat has to go in there"
-													   : "A number has to go in there",
+		m_Workspace.Say(goal.Sort == GraphSort::Pose   ? "This input takes a pose"
+						: goal.Sort == GraphSort::Vec3 ? "This input takes a Vec3"
+						: goal.Sort == GraphSort::Quat ? "This input takes a Quat"
+													   : "This input takes a number",
 			LogLevel::Warning);
 		return false;
 	}
@@ -801,7 +802,7 @@ Result<float> GraphDesk::Work(const std::string& formula, std::optional<float> s
 	if (!read)
 		return read.GetError();
 	if (seconds && read->Gives() != FormulaSort::Switch)
-		return Error{"A condition is on or off, and this is a number. Compare it, as in Speed > 1"};
+		return Error{"A condition is on or off, but this is a number. Compare it, as in Speed > 1"};
 	std::vector<float> values;
 	for (const GraphParameter& parameter : Graph.Parameters)
 		values.push_back(ValueOf(parameter));

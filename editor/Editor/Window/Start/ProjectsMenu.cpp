@@ -239,7 +239,7 @@ void ProjectsMenu::DrawCard(size_t index, float x)
 	Write(left, s_CardTop + 141, width, project.Name, {.Lettering = Face::Strong});
 	const Style small{.Size = 14, .Line = 20, .Color = s_Second};
 	if (!facts.IsThere)
-		Write(left, below, width, "Not there any more", {.Size = 14, .Line = 20, .Color = s_Colors.Warning});
+		Write(left, below, width, "Not found", {.Size = 14, .Line = 20, .Color = s_Colors.Warning});
 	else
 	{
 		Write(left, below, width, facts.EngineVersion, small);
@@ -273,8 +273,7 @@ void ProjectsMenu::DrawRecent()
 	if (count == 0)
 	{
 		Write(s_Left, s_CardTop + 14, s_Right - s_Left,
-			"None was opened here yet. Begin with one of those below, or open "
-			"a folder that has a project in it.",
+			"No recent projects. Start with one of the templates below, or open a folder that contains a project.",
 			{.Color = s_Second});
 		return;
 	}
@@ -387,7 +386,7 @@ void ProjectsMenu::DrawBarOfRecent()
 	{
 		if (Press("Remove from list", Icon::None, 1078, 602, 170, 44, ButtonKind::Other))
 			m_ToForget = m_Picked;
-		Write(s_Left, 676, s_Right - s_Left, "This folder is not there any more.", {.Color = s_Colors.Warning});
+		Write(s_Left, 676, s_Right - s_Left, "This folder no longer exists.", {.Color = s_Colors.Warning});
 		return;
 	}
 	if (m_Around.Dialogs.Reveal && Press("Show in folder", Icon::None, 947, 602, 149, 44, ButtonKind::Other))
@@ -439,12 +438,12 @@ std::string ProjectsMenu::WhatIsMissing() const
 	if (m_Name.find_first_not_of(" .") == std::string::npos)
 		return "Give the project a name.";
 	if (m_Name.find_first_of("/\\:*?\"<>|") != std::string::npos)
-		return "The name is a folder's as well, so it cannot have / \\ : * ? \" < > or | in it.";
+		return "The name is also used for the folder, so it cannot contain / \\ : * ? \" < > or |.";
 	if (!PathFromUtf8(m_Location).is_absolute()) // One from wherever the program was started would surprise everybody.
 		return "Choose a folder for the project.";
 	std::error_code code;
 	if (std::filesystem::exists(NewFolder() / s_ProjectFileName, code))
-		return std::format("There is a project in {} already.", PathToUtf8(NewFolder()));
+		return std::format("There is already a project in {}.", PathToUtf8(NewFolder()));
 	return {};
 }
 
@@ -459,7 +458,7 @@ void ProjectsMenu::DrawBarOfStarter()
 	const bool canAsk = static_cast<bool>(m_Around.Dialogs.AskForFolder);
 	isEntered |= Type("Location", m_Location, 556, 627, canAsk ? 371.0f : 530.0f);
 	if (canAsk && Press("Choose folder", Icon::None, 939, 627, 147, 44, ButtonKind::Other))
-		if (const auto folder = m_Around.Dialogs.AskForFolder("Where the project is to be made"))
+		if (const auto folder = m_Around.Dialogs.AskForFolder("Where to create the project"))
 		{
 			m_Location = PathToUtf8(*folder);
 			m_Problem.clear();
@@ -473,7 +472,7 @@ void ProjectsMenu::DrawBarOfStarter()
 		Write(s_Left, 685, s_Right - s_Left, m_Problem, {.Color = s_Colors.Bad});
 	else
 		Write(s_Left, 685, s_Right - s_Left,
-			missing.empty() ? std::format("The project goes into {}", PathToUtf8(NewFolder())) : missing,
+			missing.empty() ? std::format("The project will be created in {}", PathToUtf8(NewFolder())) : missing,
 			{.Color = s_Second});
 }
 
@@ -496,7 +495,7 @@ void ProjectsMenu::DrawBarOfOpening()
 	const bool isNew = wish.What == ProjectWish::Kind::Create;
 	const std::string name = !wish.Name.empty() ? wish.Name : PathToUtf8(wish.Folder.filename());
 	Write(s_Left, 600, s_Right - s_Left,
-		name.empty() ? "Opening a project" : std::format("{} {}", isNew ? "Making" : "Opening", name),
+		name.empty() ? "Opening a project" : std::format("{} {}", isNew ? "Creating" : "Opening", name),
 		{.Size = 20, .Line = 26, .Lettering = Face::Strong});
 	Write(s_Left, 626, s_Right - s_Left, PathToUtf8(wish.Folder), {.Color = s_Second});
 	// The first steps are those of the program's start, which is over.

@@ -37,15 +37,15 @@ constexpr DeedText s_Deeds[] = {
 };
 
 // What a folder can be given.
-constexpr std::pair<Icon, const char*> s_Marks[] = {{Icon::None, "As It Comes"}, {Icon::Cube, "Cube"},
-	{Icon::Map, "Map"}, {Icon::World, "Mountains"}, {Icon::Person, "Person"}, {Icon::Target, "Target"},
-	{Icon::Car, "Car"}, {Icon::Effect, "Sparkle"}, {Icon::Drop, "Drop"}, {Icon::Texture, "Squares"},
-	{Icon::Picture, "Picture"}, {Icon::Animation, "Runner"}, {Icon::Sound, "Loudspeaker"}, {Icon::Film, "Film"},
-	{Icon::Camera, "Camera"}, {Icon::Light, "Light Bulb"}, {Icon::Script, "Brackets"}, {Icon::Table, "Table"},
-	{Icon::Text, "Text"}, {Icon::Nodes, "Nodes"}, {Icon::Layers, "Layers"}, {Icon::Gear, "Gear"}, {Icon::Star, "Star"},
-	{Icon::Lock, "Lock"}, {Icon::Pin, "Pin"}, {Icon::Sun, "Sun"}, {Icon::Moon, "Moon"}, {Icon::Cloud, "Cloud"}};
+constexpr std::pair<Icon, const char*> s_Marks[] = {{Icon::None, "Default"}, {Icon::Cube, "Cube"}, {Icon::Map, "Map"},
+	{Icon::World, "Mountains"}, {Icon::Person, "Person"}, {Icon::Target, "Target"}, {Icon::Car, "Car"},
+	{Icon::Effect, "Sparkle"}, {Icon::Drop, "Drop"}, {Icon::Texture, "Squares"}, {Icon::Picture, "Image"},
+	{Icon::Animation, "Runner"}, {Icon::Sound, "Speaker"}, {Icon::Film, "Film"}, {Icon::Camera, "Camera"},
+	{Icon::Light, "Light Bulb"}, {Icon::Script, "Brackets"}, {Icon::Table, "Table"}, {Icon::Text, "Text"},
+	{Icon::Nodes, "Nodes"}, {Icon::Layers, "Layers"}, {Icon::Gear, "Gear"}, {Icon::Star, "Star"}, {Icon::Lock, "Lock"},
+	{Icon::Pin, "Pin"}, {Icon::Sun, "Sun"}, {Icon::Moon, "Moon"}, {Icon::Cloud, "Cloud"}};
 // Of one lightness with the grey, so that none shouts and the icon can be read on each.
-constexpr std::pair<const char*, const char*> s_FolderColors[] = {{"", "Grey"}, {"#c25f5c", "Red"},
+constexpr std::pair<const char*, const char*> s_FolderColors[] = {{"", "Gray"}, {"#c25f5c", "Red"},
 	{"#c98a4b", "Orange"}, {"#c9b055", "Yellow"}, {"#93ae58", "Lime"}, {"#62a86f", "Green"}, {"#4fa79c", "Teal"},
 	{"#58a2c6", "Sky Blue"}, {"#5285d0", "Blue"}, {"#8c79ce", "Violet"}, {"#c274a4", "Pink"}, {"#a17f63", "Brown"}};
 
@@ -152,7 +152,7 @@ std::string BrowserPanel::WhyNot(Deed deed, const std::vector<std::string>& keys
 			into && (into.IsFolder ? m_Folders[static_cast<size_t>(into.Index)].IsProject : here.IsProject);
 		if (!isProject)
 			return "This folder does not belong to the project";
-		return deed == Deed::Paste && m_Cut.empty() ? "Nothing was cut or copied" : "";
+		return deed == Deed::Paste && m_Cut.empty() ? "No files were cut or copied" : "";
 	}
 	if (keys.empty())
 		return "Nothing is selected";
@@ -225,7 +225,7 @@ void BrowserPanel::Do(Workspace& workspace, Deed deed, const std::vector<std::st
 	case Deed::Copy:
 		m_Cut = keys;
 		m_IsCut = deed == Deed::Cut;
-		workspace.Say(m_IsCut ? "Cut. Ctrl+V puts it into the folder that is shown" : "Copied");
+		workspace.Say(m_IsCut ? "Cut. Press Ctrl+V to move it to the current folder" : "Copied");
 		break;
 	case Deed::Paste:
 		PutInto(workspace, m_Cut, m_Folders[static_cast<size_t>(into)].Path, m_IsCut);
@@ -344,7 +344,8 @@ void BrowserPanel::Import(Workspace& workspace, const std::vector<std::filesyste
 			problem.IsString() ? problem.AsString() : WriteJson(problem, JsonStyle::Compact), LogLevel::Warning);
 	if (keys.empty())
 		return;
-	workspace.Say(std::format("{} {} into the project", keys.size(), keys.size() == 1 ? "file came" : "files came"));
+	workspace.Say(
+		std::format("{} {} into the project", keys.size(), keys.size() == 1 ? "file imported" : "files imported"));
 	SelectKeys(workspace, std::move(keys));
 	m_WantsToReveal = true;
 	workspace.Show(PanelId::Browser);
@@ -454,7 +455,7 @@ void BrowserPanel::DrawMarkMenus(Workspace& workspace, const Folder& folder)
 		}
 		EndMenu();
 	}
-	if (BeginMenu("Colour", Icon::Drop))
+	if (BeginMenu("Color", Icon::Drop))
 	{
 		for (const auto& [color, name] : s_FolderColors)
 		{
@@ -496,12 +497,12 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 	if (isOne && file && file->Asset)
 	{
 		if (const bool isPlayed = IsListeningTo(workspace, file->Asset);
-			file->Kind == "Sound" && MenuItem(isPlayed ? "Stop" : "Listen", isPlayed ? Icon::Stop : Icon::Play))
+			file->Kind == "Sound" && MenuItem(isPlayed ? "Stop" : "Play", isPlayed ? Icon::Stop : Icon::Play))
 			m_Later.push_back([&workspace, sound = file->Asset] { SwitchListening(workspace, sound); });
 		if (file->Kind == "Script")
 		{
 			const bool canGive = workspace.IsEditing() && !workspace.Selected().empty();
-			if (MenuItem("Give to What Is Selected", Icon::Plus, nullptr, false, canGive))
+			if (MenuItem("Assign to Selection", Icon::Plus, nullptr, false, canGive))
 				m_Later.push_back(
 					[&workspace, script = file->Asset] { GiveScript(workspace, workspace.Selected(), script); });
 			if (workspace.CanOpenScript(file->Asset) && BeginMenu("Open With"))
@@ -510,13 +511,13 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 				EndMenu();
 			}
 		}
-		else if (MenuItem("Put into the Scene", Icon::CreateNew, nullptr, false,
+		else if (MenuItem("Add to Scene", Icon::CreateNew, nullptr, false,
 					 file->Kind != "Material" && CanPlaceAsset(workspace, file->Asset)))
 			workspace.AssetToPlace = file->Asset;
 		if (KnownProject* known = workspace.Known())
 		{
 			const bool isFavorite = std::ranges::find(known->Favorites, file->Asset) != known->Favorites.end();
-			if (MenuItem(isFavorite ? "Remove from Favourites" : "Add to Favourites", Icon::Star))
+			if (MenuItem(isFavorite ? "Remove from Favorites" : "Add to Favorites", Icon::Star))
 			{
 				if (isFavorite)
 					std::erase(known->Favorites, file->Asset);
@@ -524,7 +525,7 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 					known->Favorites.push_back(file->Asset);
 			}
 		}
-		if (file->In != m_Here && MenuItem("Show in Its Folder", Icon::Folder))
+		if (file->In != m_Here && MenuItem("Show in Folder", Icon::Folder))
 			m_Later.push_back([this, key = file->Key] { ShowEntry(key); });
 	}
 	const bool isOwn = !PathOf(entry).empty() || (folder && folder->IsProject);
@@ -549,7 +550,7 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 			ImGui::SetClipboardText(NameOfEntry(entry).c_str());
 		if (!PathOf(entry).empty() && MenuItem("Copy Path"))
 			ImGui::SetClipboardText(PathOf(entry).c_str());
-		if (file && file->Asset && MenuItem("Copy Id"))
+		if (file && file->Asset && MenuItem("Copy ID"))
 			ImGui::SetClipboardText(file->Asset.ToText().c_str());
 		if (isOwn && workspace.Dialogs.Reveal && MenuItem("Show in Explorer"))
 			workspace.Dialogs.Reveal(workspace.Edited.ProjectFolder() / PathFromUtf8(PathOf(entry)));
@@ -581,11 +582,11 @@ void BrowserPanel::DrawEmptyMenu(Workspace& workspace)
 		}
 		if (workspace.Dialogs.AskForFiles && MenuItem("Import Files...", Icon::Download))
 			m_Later.push_back([this, &workspace]
-				{ Import(workspace, workspace.Dialogs.AskForFiles("Bring files into the project")); });
+				{ Import(workspace, workspace.Dialogs.AskForFiles("Import files into the project")); });
 		DeedItem(workspace, Deed::Paste, {});
 		ImGui::Separator();
 	}
-	if (MenuItem("Look for Changed Files", Icon::Refresh, nullptr, false, workspace.Edited.Project() != nullptr))
+	if (MenuItem("Refresh", Icon::Refresh, nullptr, false, workspace.Edited.Project() != nullptr))
 		m_Later.push_back(
 			[this, &workspace]
 			{
@@ -606,7 +607,7 @@ bool DrawDeleteFiles(
 	ImGui::TextUnformatted(std::format("{} {} to the Recycle Bin.", what, paths.size() == 1 ? "goes" : "go").c_str());
 	if (!remark.empty())
 		ImGui::TextDisabled("%s", remark.c_str());
-	ImGui::TextDisabled("What uses it will not find it any more.");
+	ImGui::TextDisabled("Anything that uses it will no longer find it.");
 	constexpr const char* answers[] = {"Delete", "Cancel"};
 	const int answer = Answers(answers);
 	if (answer >= 0)
@@ -636,7 +637,7 @@ void BrowserPanel::DrawDeleteQuestion(Workspace& workspace)
 			paths.push_back(PathOf(entry));
 			files += entry.IsFolder ? m_Folders[static_cast<size_t>(entry.Index)].Total : 1;
 		}
-	if (!DrawDeleteFiles(workspace, "delete files", paths, files > 1 ? std::format("{} files in all.", files) : ""))
+	if (!DrawDeleteFiles(workspace, "delete files", paths, files > 1 ? std::format("{} files in total.", files) : ""))
 		return;
 	m_ToDelete.clear();
 	Gather(workspace);

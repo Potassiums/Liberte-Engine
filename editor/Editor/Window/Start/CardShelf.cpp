@@ -45,7 +45,7 @@ void CardShelf::Upload(nvrhi::ICommandList* commands)
 		const Result<Image> image = entry.Reading.get();
 		if (!image)
 		{
-			Log::Warning("Editor", "A picture is left out. {}", image.GetError().Describe());
+			Log::Warning("Editor", "A project thumbnail could not be shown. {}", image.GetError().Describe());
 			continue;
 		}
 		nvrhi::TextureDesc desc;

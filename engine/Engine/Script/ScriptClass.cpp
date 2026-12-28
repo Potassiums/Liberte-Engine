@@ -76,10 +76,10 @@ struct RowReader
 			const std::string name = key.as<std::string>();
 			if (std::ranges::find(s_Known, name) == s_Known.end())
 				Fail(std::format(
-					"there is no '{}' here.{} There are {}", name, Suggest(name, s_Known), JoinWords(s_Known)));
+					"there is no option '{}'.{} The options are {}", name, Suggest(name, s_Known), JoinWords(s_Known)));
 		}
 		if (row.size() > 2)
-			Fail("has more than a name and a start value. What else there is to say has a name: Min = 0");
+			Fail("has more than a name and a default value. All other options need a name: Min = 0");
 	}
 
 	void CheckKind(const std::string& kind) const
@@ -96,7 +96,8 @@ struct RowReader
 			add(entry->Kind);
 		std::ranges::sort(known);
 		if (std::ranges::find(known, kind) == known.end())
-			Fail(std::format("there is no Kind \"{}\".{} There are {}", kind, Suggest(kind, known), JoinWords(known)));
+			Fail(std::format(
+				"there is no Kind \"{}\".{} The types are {}", kind, Suggest(kind, known), JoinWords(known)));
 	}
 
 	void ReadStart(const sol::table& row, ScriptValueInfo& info) const
@@ -110,7 +111,7 @@ struct RowReader
 			if (info.Kind == ScriptValueKind::Asset)
 				info.AssetKind = kind;
 			else if (start != sol::lua_nil)
-				Fail("no entity is there yet when a script begins: only a scene can name one");
+				Fail("a script cannot refer to an entity when it is loaded: set the entity in a scene");
 		}
 		start.push(L);
 		const int at = lua_gettop(L);
@@ -138,9 +139,9 @@ struct RowReader
 			info.AssetKind = entry ? entry->Kind : std::string(AnyAssetKind);
 		}
 		else if (start == sol::lua_nil)
-			Fail("needs a start value, or a Kind: \"Entity\", \"Sound\" or another kind of asset");
+			Fail("needs a default value, or a Kind: \"Entity\", \"Sound\" or another asset type");
 		else
-			Fail(DescribeAt(L, at) + " cannot be a start value");
+			Fail(DescribeAt(L, at) + " cannot be a default value");
 
 		const Field field = MakeField(info);
 		info.Start = ToJson(L, at, field.ValueType, &field, {info.Name});
@@ -151,10 +152,10 @@ struct RowReader
 	{
 		ScriptValueInfo info;
 		if (row[1].get_type() != sol::type::string)
-			Fail("has to begin with a name: {\"Speed\", 4}");
+			Fail("has to start with a name: {\"Speed\", 4}");
 		info.Name = row[1].get<std::string>();
 		if (!IsGoodName(info.Name))
-			Fail(std::format("'{}' cannot be a name: letters and digits, a letter first", info.Name));
+			Fail(std::format("'{}' is not a valid name: use letters and digits, starting with a letter", info.Name));
 		CheckKeys(row);
 		info.Min = Number(row, "Min", info.Min);
 		info.Max = Number(row, "Max", info.Max);
@@ -199,15 +200,14 @@ void ReadValues(ScriptState& state, const sol::table& script, ScriptOutline& out
 		RowReader reader{state, L, std::format("Values, number {}: ", i)};
 		const sol::object row = list[i];
 		if (row.get_type() != sol::type::table)
-			reader.Fail("has to be a list of its own: {\"Speed\", 4}");
+			reader.Fail("has to be a separate list: {\"Speed\", 4}");
 		ScriptValueInfo info = reader.Read(row.as<sol::table>());
 		if (std::ranges::find(out.Values, info.Name, &ScriptValueInfo::Name) != out.Values.end())
-			reader.Fail(std::format("there is a '{}' already", info.Name));
+			reader.Fail(std::format("'{}' already exists", info.Name));
 		if (std::ranges::find(s_Taken, info.Name) != s_Taken.end())
-			reader.Fail(
-				std::format("every script has something called '{}' already, so it needs another name", info.Name));
+			reader.Fail(std::format("every script already has '{}', so this needs another name", info.Name));
 		if (script[info.Name] != sol::lua_nil)
-			reader.Fail(std::format("the script has something else called '{}'", info.Name));
+			reader.Fail(std::format("the script already uses the name '{}' for something else", info.Name));
 		out.Values.push_back(std::move(info));
 	}
 }
@@ -220,7 +220,7 @@ static ScriptOutline ReadScript(ScriptState& state, lua_State* L) // It lies at 
 	ScriptOutline out;
 	if (lua_type(L, index) != LUA_TTABLE)
 		FailScript(lua_isnoneornil(L, index)
-					   ? "has to end by returning its table: 'return Player', if it is called that"
+					   ? "has to return its table at the end: 'return Player', if that is its name"
 					   : std::format("has to return a table, not {}", DescribeAt(L, index)));
 	const sol::table script(L, index);
 	std::vector<std::string> known;
@@ -241,7 +241,7 @@ static ScriptOutline ReadScript(ScriptState& state, lua_State* L) // It lies at 
 	for (const std::string& name : names)
 		if (std::ranges::find(known, name) == known.end() && std::ranges::find(s_Taken, name) == s_Taken.end())
 			if (const std::string hint = Suggest(name, known); !hint.empty())
-				out.Hints.push_back(std::format("the engine never calls '{}'.{}", name, hint));
+				out.Hints.push_back(std::format("the engine does not call a function named '{}'.{}", name, hint));
 	return out;
 }
 

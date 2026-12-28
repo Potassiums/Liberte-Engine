@@ -44,8 +44,8 @@ struct Wanted
 Result<Wanted> ReadAddress(const std::string& address, bool isToListen, uint16_t port)
 {
 	const std::string like =
-		isToListen ? "It has to be like 'udp:' or 'udp:7777'" : "It has to be like 'udp:192.168.0.5:7777'";
-	const Error wrong{std::format("'{}' is no address of a computer. {}", address, like)};
+		isToListen ? "It has to look like 'udp:' or 'udp:7777'" : "It has to look like 'udp:192.168.0.5:7777'";
+	const Error wrong{std::format("'{}' is not the address of a computer. {}", address, like)};
 	if (!address.starts_with(s_Start))
 		return wrong;
 	std::string rest = address.substr(std::string_view(s_Start).size());
@@ -58,7 +58,7 @@ Result<Wanted> ReadAddress(const std::string& address, bool isToListen, uint16_t
 		const std::string_view digits = std::string_view(rest).substr(isPortAlone ? 0 : colon + 1);
 		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), out.Port);
 		if (error != std::errc() || end != digits.data() + digits.size())
-			return Error{std::format("'{}' names no port. They are 1 to 65535", address)};
+			return Error{std::format("'{}' has no valid port. Ports are 1 to 65535", address)};
 		if (!isPortAlone && colon == 0)
 			return wrong;
 		rest.resize(isPortAlone ? 0 : colon);
@@ -67,7 +67,7 @@ Result<Wanted> ReadAddress(const std::string& address, bool isToListen, uint16_t
 	if (!isToListen && out.Host.empty())
 		return wrong;
 	if (!isToListen && out.Port == 0)
-		return Error{std::format("'{}' names no port. They are 1 to 65535", address)};
+		return Error{std::format("'{}' has no valid port. Ports are 1 to 65535", address)};
 	return out;
 }
 
@@ -172,13 +172,13 @@ Result<void> UdpNetwork::Listen(UdpTransport& transport, const UdpAddress& at)
 		if (at.Port != 0 && one->At == at)
 			socket = one.get();
 	if (socket && socket->Listener)
-		return Error{std::format("another one listens at udp:{} already", at.ToText())};
+		return Error{std::format("another one is already listening at udp:{}", at.ToText())};
 	if (!socket)
 	{
 		ENetHost* host = MakeHost(at, s_MostPeers);
 		if (!host)
-			return Error{std::format("it cannot listen at the port {}. Another program does, or {} is no address of "
-									 "this computer. With the port 0 it takes one that is free",
+			return Error{std::format("it cannot listen on port {}. Another program uses it, or {} is not an address of "
+									 "this computer. Port 0 uses any free port",
 				at.Port, at.HostText())};
 		socket = m_Sockets.emplace_back(std::make_unique<Socket>()).get();
 		socket->Host = host;
@@ -219,7 +219,7 @@ Result<ConnectionId> UdpNetwork::Connect(UdpTransport& transport, const UdpAddre
 	{
 		if (host)
 			enet_host_destroy(host);
-		return Error{"the system gives no way into the network"};
+		return Error{"the system does not provide a network socket"};
 	}
 	Socket& socket = *m_Sockets.emplace_back(std::make_unique<Socket>());
 	socket.Host = host;
@@ -286,7 +286,7 @@ void UdpNetwork::Handle(Socket& socket, ENetEvent& event)
 		{
 			if (link)
 				Tell(*link,
-					{.What = TransportEvent::Kind::Closed, .Reason = "something else answers at " + link->Address});
+					{.What = TransportEvent::Kind::Closed, .Reason = "another program answers at " + link->Address});
 			enet_peer_disconnect_now(event.peer, 0);
 			Drop(socket, link);
 			return;
@@ -311,7 +311,7 @@ void UdpNetwork::Handle(Socket& socket, ENetEvent& event)
 		if (!link)
 			return;
 		Tell(*link, {.What = TransportEvent::Kind::Closed,
-						.Reason = !link->IsConnected        ? "nobody answers at " + link->Address
+						.Reason = !link->IsConnected        ? "there is no answer from " + link->Address
 								  : event.data == s_Goodbye ? "the other side closed the connection"
 															: "the connection was lost"});
 		Drop(socket, link);
@@ -359,7 +359,7 @@ void UdpNetwork::Update(const UdpTransport& transport, double seconds)
 		}
 		for (Link* link : silent)
 		{
-			Tell(*link, {.What = TransportEvent::Kind::Closed, .Reason = "nobody answers at " + link->Address});
+			Tell(*link, {.What = TransportEvent::Kind::Closed, .Reason = "there is no answer from " + link->Address});
 			enet_peer_reset(link->Peer);
 			Drop(*socket, link);
 		}
@@ -416,7 +416,7 @@ Result<std::shared_ptr<UdpNetwork>> OpenUdp()
 {
 	auto network = std::make_shared<UdpNetwork>();
 	if (!network->IsGood())
-		return Error{"the system gives no way into the network"};
+		return Error{"the system does not provide a network socket"};
 	return network;
 }
 
@@ -445,13 +445,13 @@ Result<void> UdpTransport::Listen(const std::string& address)
 	if (!wanted)
 		return wanted.GetError();
 	if (!m_Address.empty())
-		return Error{std::format("it listens at {} already", m_Address)};
+		return Error{std::format("it is already listening at {}", m_Address)};
 	UdpAddress at{ENET_HOST_ANY, wanted->Port};
 	if (!wanted->Host.empty())
 	{
 		const std::optional<UdpAddress> found = UdpAddress::Find(wanted->Host, wanted->Port);
 		if (!found)
-			return Error{std::format("no computer is called '{}'", wanted->Host)};
+			return Error{std::format("there is no computer with the name '{}'", wanted->Host)};
 		at = *found;
 	}
 	if (IsOnlyThisComputer())
@@ -476,7 +476,7 @@ Result<ConnectionId> UdpTransport::Connect(const std::string& address)
 		return wanted.GetError();
 	const std::optional<UdpAddress> to = UdpAddress::Find(wanted->Host, wanted->Port);
 	if (!to)
-		return Error{std::format("no computer is called '{}'", wanted->Host)};
+		return Error{std::format("there is no computer with the name '{}'", wanted->Host)};
 	if (IsOnlyThisComputer() && !to->IsThisComputer())
 		return OnlyHere(address);
 	return m_Network->Connect(*this, *to, address);
@@ -498,21 +498,21 @@ Result<void> UdpTransport::Send(
 	if (!link || !link->IsConnected || link->Peer->state != ENET_PEER_STATE_CONNECTED)
 		return {};
 	if (link->BytesWaiting + bytes.size() > s_MostWaiting)
-		return Error{std::format("{} bytes wait to be sent already", link->BytesWaiting)};
+		return Error{std::format("{} bytes are already waiting to be sent", link->BytesWaiting)};
 	// One that is in no order does not wait for those that are lost.
 	const uint32_t flags = way == Delivery::Reliable
 							   ? ENET_PACKET_FLAG_RELIABLE
 							   : ENET_PACKET_FLAG_UNSEQUENCED | ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT;
 	ENetPacket* packet = enet_packet_create(bytes.data(), bytes.size(), flags);
 	if (!packet)
-		return Error{"there is no memory left for it"};
+		return Error{"there is not enough memory for it"};
 	link->BytesWaiting += bytes.size();
 	packet->userData = &link->BytesWaiting;
 	packet->freeCallback = [](ENetPacket* freed) { *static_cast<size_t*>(freed->userData) -= freed->dataLength; };
 	if (enet_peer_send(link->Peer, channel, packet) != 0)
 	{
 		enet_packet_destroy(packet);
-		return Error{"ENet does not take it"};
+		return Error{"ENet did not accept it"};
 	}
 	return {};
 }

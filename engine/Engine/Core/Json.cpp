@@ -380,7 +380,7 @@ private:
 		}
 		const std::string_view text = m_Text.substr(start, end - start);
 		if (!good)
-			return Failed(std::format("'{}' is not a number as JSON writes them, such as 12, -0.5 or 1e3", text));
+			return Failed(std::format("'{}' is not a valid JSON number, such as 12, -0.5 or 1e3", text));
 		if (text == "-0") // As a whole number it would lose its sign.
 			out = -0.0;
 		else if (!isReal)
@@ -436,7 +436,7 @@ private:
 		}
 		if (c != 'u')
 			return Failed(
-				std::format("\\ before {} means nothing. A backslash itself is written \\\\", DescribeNext()));
+				std::format("\\ before {} has no meaning. A backslash itself is written \\\\", DescribeNext()));
 		Advance();
 		uint32_t point = 0;
 		if (!ReadHexDigits(point))
@@ -546,7 +546,7 @@ private:
 				{
 					m_Line = line;
 					m_Column = column;
-					return Failed(std::format("\"{}\" is in here twice", member.Name));
+					return Failed(std::format("\"{}\" occurs twice here", member.Name));
 				}
 				SkipSpace();
 				if (Peek() != ':')

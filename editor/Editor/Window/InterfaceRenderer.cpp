@@ -64,7 +64,7 @@ Result<void> InterfaceRenderer::Make()
 	m_Smooth = m_Device->createSampler(clamped);
 	m_Sharp = m_Device->createSampler(nvrhi::SamplerDesc(clamped).setMagFilter(false));
 	if (!m_VertexShader || !m_PixelShader || !m_Input || !m_Layout || !m_Smooth || !m_Sharp)
-		return Error{"the graphics card refused what the interface is drawn with"};
+		return Error{"the graphics card could not create what is needed to draw the interface"};
 	return {};
 }
 

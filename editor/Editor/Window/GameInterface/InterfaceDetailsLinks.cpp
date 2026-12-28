@@ -11,8 +11,9 @@ namespace Engine::Editor::Ui
 namespace
 {
 
-const std::string s_Ways[] = {"In its place", "On top of it"}; // As CanvasOpening.
-constexpr const char* s_WayHint = "Whether this Canvas is hidden meanwhile, or can still be seen behind the other one";
+const std::string s_Ways[] = {"Replace", "Overlay"}; // As CanvasOpening.
+constexpr const char* s_WayHint =
+	"Whether this Canvas is hidden while the other one is open, or stays visible behind it";
 
 int IndexOf(std::span<const Entity> entities, Entity entity)
 {
@@ -48,7 +49,8 @@ void InterfaceDetails::DrawLinks(Rows& rows)
 	if (others.empty())
 		return;
 	const std::vector<CanvasLink> links = world.TryGet<Engine::Canvas>(entity)->Links; // A command may move it.
-	const bool wantsMenu = rows.Heading("Links", "##add link", Icon::Plus, "To a Canvas that this one opens");
+	const bool wantsMenu =
+		rows.Heading("Links", "##add link", Icon::Plus, "Add a link to a Canvas that this one opens");
 	const ImVec2 below(ImGui::GetItemRectMin().x - Pixels(150), ImGui::GetItemRectMax().y + Pixels(2));
 	if (wantsMenu)
 		ImGui::OpenPopup("links");
@@ -118,10 +120,10 @@ void InterfaceDetails::DrawOpens(Rows& rows)
 	const EntityId from = world.IdOf(canvas);
 	const std::optional<size_t> index = LinkBy(world, canvas, item);
 	const CanvasLink link = index ? world.TryGet<Engine::Canvas>(canvas)->Links[*index] : CanvasLink();
-	std::vector<std::string> names{"Nothing"};
+	std::vector<std::string> names{"None"};
 	for (const Entity target : targets)
 		names.push_back(world.NameOf(target));
-	rows.Heading("A Click Opens");
+	rows.Heading("On Click, Open");
 	int chosen = index ? IndexOf(targets, world.Find(link.To)) + 1 : 0;
 	float width = rows.Cell(0, index ? 2 : 1);
 	if (ChoiceField("##opens", chosen, names, width))
@@ -134,7 +136,7 @@ void InterfaceDetails::DrawOpens(Rows& rows)
 			arguments.Set("Index", static_cast<int64_t>(*index));
 		Hold(s_Click, [&] { Do("Interface.Link", std::move(arguments)); });
 	}
-	Hint("The Canvas that comes when a player clicks on this");
+	Hint("The Canvas that opens when a player clicks this");
 	if (index)
 	{
 		int way = int(link.Opens);

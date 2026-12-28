@@ -202,7 +202,7 @@ bool IsFileName(Workspace& workspace, const std::string& name)
 {
 	if (name.find_first_of("/\\:*?\"<>|") == std::string::npos)
 		return true;
-	workspace.Say("A name cannot have any of these in it: / \\ : * ? \" < > |", LogLevel::Warning);
+	workspace.Say("A name cannot contain any of these characters: / \\ : * ? \" < > |", LogLevel::Warning);
 	return false;
 }
 
@@ -210,7 +210,7 @@ bool CanBegin(Workspace& workspace, const Type& type, const void* content, const
 	const Result<void>& good, const void* before)
 {
 	const Result<void> can = !workspace.IsEditing()
-								 ? Error{"The game is being played, and nothing is changed meanwhile. Stop it first"}
+								 ? Error{"The game is running, so nothing can be changed. Stop it first"}
 							 : !good ? good
 									 : workspace.Edited.Assets().ExpectAllIn(type, content, kind, before);
 	if (!can)
@@ -218,8 +218,45 @@ bool CanBegin(Workspace& workspace, const Type& type, const void* content, const
 	return can.IsOk();
 }
 
+namespace
+{
+
+// What other programs call it, where the name that files and scripts have would have to be explained.
+constexpr std::pair<std::string_view, std::string_view> s_Shown[] = {
+	{"AlignToVelocity", "Align to Velocity"},
+	{"Aside", "Side Swing"},
+	{"BlendsFrames", "Blend Frames"},
+	{"BottomEdge", "Stretch Bottom"},
+	{"BrightestExposure", "Max Exposure"},
+	{"CastsShadows", "Cast Shadows"},
+	{"DarkestExposure", "Min Exposure"},
+	{"Everything", "Stretch All"},
+	{"FadeSeconds", "Fade Time"},
+	{"IsInSpace", "Spatial"},
+	{"Kind", "Type"},
+	{"LeftEdge", "Stretch Left"},
+	{"MaxMembers", "Max Players"},
+	{"MiddleColumn", "Stretch Center"},
+	{"MiddleRow", "Stretch Middle"},
+	{"MoonBehind", "Moon Angle"},
+	{"MovesTiles", "Animate Tiles"},
+	{"OcclusionOnSecondUv", "Occlusion Uses UV2"},
+	{"RealTime", "Real-Time"},
+	{"RightEdge", "Stretch Right"},
+	{"ShownAt", "Preview Time"},
+	{"SizeToContent", "Size to Content"},
+	{"SortsByHeight", "Sort by Height"},
+	{"TopEdge", "Stretch Top"},
+	{"Towards", "Limit Center"},
+};
+
+} // namespace
+
 std::string WordsOf(std::string_view name)
 {
+	const auto shown = std::ranges::find(s_Shown, name, &std::pair<std::string_view, std::string_view>::first);
+	if (shown != std::end(s_Shown))
+		return std::string(shown->second);
 	// Without one that is 0. What stands in brackets is a name that somebody gave.
 	name.remove_prefix(name.substr(0, name.find('[')).rfind('/') + 1);
 	// "IsOrthographic", but not "Island".
@@ -240,10 +277,6 @@ std::string WordsOf(std::string_view name)
 			words += ' ';
 		words += name[i];
 	}
-	for (const auto& [plain, british] :
-		{std::pair("Color", "Colour"), {"Center", "Centre"}, {"Gray", "Grey"}, {"Meter", "Metre"}})
-		for (size_t at = words.find(plain); at != std::string::npos; at = words.find(plain, at + 1))
-			words.replace(at, std::string_view(plain).size(), british);
 	return words;
 }
 
@@ -337,8 +370,8 @@ constexpr Telling s_Tellings[] = {
 	{"Atmosphere", Icon::Cloud, "Atmosphere"},
 	{"Sky", Icon::Sky, "Sky"},
 	{"GlobalIllumination", Icon::Bounce, "Global Illumination"},
-	{"PostEffects", Icon::Contrast, "Post Effects"},
-	{"Animator", Icon::Animation, "Animated"},
+	{"PostProcessing", Icon::Contrast, "Post Processing"},
+	{"Animator", Icon::Animation, "Animated Mesh"},
 	{"Character", Icon::Person, "Character"},
 	{"TileMap", Icon::Grid, "Tile Map"},
 	{"Terrain", Icon::Terrain, "Terrain"},
@@ -348,20 +381,20 @@ constexpr Telling s_Tellings[] = {
 	{"Canvas", Icon::Screen, "Canvas"},
 	{"CanvasFolder", Icon::Folder, "Folder"},
 	{"Button", Icon::PushButton, "Button"},
-	{"Label", Icon::Letters, "Text"},
+	{"Text", Icon::Letters, "Text"},
 	{"Stack", Icon::Column, "Stack"},
-	{"Picture", Icon::Picture, "Picture"},
+	{"Image", Icon::Picture, "Image"},
 	{"ParticleSource", Icon::Effect, "Particles"},
 	{"SoundSource", Icon::Sound, "Sound"},
 	{"SoundListener", Icon::Sound, "Listener"},
 	{"Splines", Icon::DrawSpline, "Spline"},
-	{"Body", Icon::Target, "Body"},
+	{"RigidBody", Icon::Target, "Rigid Body"},
 	{"Collider", Icon::Region, "Collider"},
 	{"Joint", Icon::Pin, "Joint"},
 	{"PhysicsRules", Icon::Gear, "Physics Rules"},
 	{"Box", Icon::Frame, "Box"},
 	{"Scripts", Icon::Script, "Script"},
-	{"Transform", Icon::Axes, "Place"},
+	{"Transform", Icon::Axes, "Empty"},
 };
 
 const Telling* TellingOf(const World& world, Entity entity)

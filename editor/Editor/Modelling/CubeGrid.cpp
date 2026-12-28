@@ -485,7 +485,7 @@ EditMesh Cubes(const Grid& grid, const Patch& p, const PushOptions& how)
 		Flip(m);
 	Tidier(m, 1e-5).Finish(); // a corner of the half that stays flat is not needed.
 	for (EditTriangle& t : m.Triangles)
-		Paint(m, t, grid, how.UvMetres);
+		Paint(m, t, grid, how.UvMeters);
 	return m;
 }
 
@@ -551,7 +551,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	const auto high = Heights(how);
 	const auto [low, top] = std::minmax_element(high.begin(), high.end());
 	if (*low < 0 && *top > 0)
-		return Error{"the corners have to go all out or all in"};
+		return Error{"the corners all have to move out or all in"};
 	if ((*low == 0 && *top == 0) || (*low < 0 && mesh.IsEmpty()))
 		return false;
 	if (const Result<void> good = CheckBody(mesh); !good)
@@ -567,21 +567,20 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	}
 	EditMesh out = mesh;
 	PutOnPlanes(out, grid);
-	const Grid picture = Painted(out, grid, how.UvMetres);
+	const Grid picture = Painted(out, grid, how.UvMeters);
 	Changed changed;
 	changed.Group = out.FreeGroup();
 	for (const Block& b : BlocksOf(grid, p, how))
 		if (!Carve(out, b, *top > 0 ? Joining::Unite : Joining::Subtract, changed.Group, changed) || !IsClosed(out))
-			return Error{
-				"this push could not be worked out, so nothing was changed. Try it a cell longer or shorter, or with "
-				"another size of cell"};
+			return Error{"this shape could not be calculated, so nothing was changed. Try one cell more or less, or "
+						 "another cell size"};
 	if (!changed.Any)
 		return false;
 	for (size_t i = changed.From; i < out.Triangles.size(); i++)
 	{ // Cut again and again, the picture would drift by its last digits.
 		EditTriangle& t = out.Triangles[i];
 		EditTriangle exact = t;
-		Paint(out, exact, picture, how.UvMetres);
+		Paint(out, exact, picture, how.UvMeters);
 		bool same = true;
 		for (size_t k = 0; k < 3; k++)
 			same = same && std::abs(exact.Uv[k].x - t.Uv[k].x) < 1e-3f && std::abs(exact.Uv[k].y - t.Uv[k].y) < 1e-3f;
@@ -590,7 +589,7 @@ Result<bool> Push(EditMesh& mesh, const Grid& given, const Patch& p, const PushO
 	}
 	Tidier tidier(out, 1e-5);
 	if (how.KeepSides)
-		GoOn(out, tidier, changed, picture, how.UvMetres);
+		GoOn(out, tidier, changed, picture, how.UvMeters);
 	tidier.Clean(changed.Points);
 	tidier.Cover(changed.Points, changed.From);
 	tidier.Finish();

@@ -232,7 +232,7 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	CHECK(refused([](PacketWriter& to) { to.Bits(3, 2); }, [](PacketReader& from) { from.Value<Stance>(); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Bits(3, 2); }, [](PacketReader& from) { from.Ranged(0, 2); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Value(Span{2, 1}); }, [](PacketReader& from) { from.Value<Span>(); }) ==
-		  "the packet is wrong: a value of Span is wrong: From has to be at most To");
+		  "the packet is not valid: a value of Span is not valid: From has to be at most To");
 	CHECK(refused([](PacketWriter& to) { to.Value(quat(0, 0, 0, 0)); },
 			  [](PacketReader& from) { from.Value<quat>(); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Text("\xFF"); }, [](PacketReader& from) { from.Text(); }) != "");
@@ -241,7 +241,7 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	const auto whole = [](PacketReader& from) { from.Unsigned(); };
 	CHECK(refused([](PacketWriter& to) { to.Bits(UINT64_MAX, 64), to.Bits(0x7F'FF, 16); }, whole) != "");
 	CHECK(refused([](PacketWriter& to) { to.Unsigned(1), to.Unsigned(1); }, whole) ==
-		  "the packet is wrong: there is more in it than was read");
+		  "the packet is not valid: it contains more data than expected");
 }
 
 TEST_CASE("A large number in a small packet makes nothing large")

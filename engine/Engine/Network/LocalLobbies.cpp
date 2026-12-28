@@ -60,7 +60,7 @@ LobbyData ReadData(PacketReader& packet)
 	LobbyData data;
 	const uint64_t count = packet.Unsigned();
 	if (count > LobbyService::MostTexts)
-		packet.Fail("it has too many texts");
+		packet.Fail("it contains too many texts");
 	for (uint64_t i = 0; i < count && packet.IsGood(); i++)
 	{
 		const std::string key = packet.Text(LobbyService::LongestKey);
@@ -80,7 +80,7 @@ Result<void> LocalLobbies::Open(const LobbyGame& game, const Lobby& lobby)
 	if (const Result<void> good = CheckLobbyData(lobby.Data); !good)
 		return good;
 	if (lobby.Address.empty() || lobby.Address.size() > s_LongestAddress)
-		return Error{std::format("'{}' is no address that a lobby can tell", lobby.Address)};
+		return Error{std::format("'{}' is not an address that a lobby can use", lobby.Address)};
 	// Others could do nothing with it, so they are not even heard.
 	const bool isForThisComputer =
 		IsOnlyThisComputer() || lobby.Address.starts_with("memory:") || lobby.Address.starts_with("udp:127.");
@@ -95,8 +95,9 @@ Result<void> LocalLobbies::Open(const LobbyGame& game, const Lobby& lobby)
 				m_Door = open.Take();
 		}
 		if (!m_Door)
-			return Error{std::format("the ports {} to {} are all taken on this computer, so nobody could ask for it",
-				FirstPort, FirstPort + PortCount - 1)};
+			return Error{
+				std::format("the ports {} to {} are all in use on this computer, so the lobby could not be found",
+					FirstPort, FirstPort + PortCount - 1)};
 		m_IsForThisComputer = isForThisComputer;
 		m_Id = RandomBits();
 	}
@@ -138,7 +139,7 @@ void LocalLobbies::AnswerQuestions(double seconds)
 		answer.Text(m_Lobby.Address);
 		answer.Text(m_Lobby.Name);
 		answer.Unsigned(m_Lobby.Members);
-		answer.Unsigned(m_Lobby.Most);
+		answer.Unsigned(m_Lobby.Max);
 		Write(answer, m_Lobby.Data);
 		m_Door->Send(from, answer.Written());
 	}
@@ -202,7 +203,7 @@ void LocalLobbies::TakeAnswer(std::span<const std::byte> bytes, const UdpAddress
 		std::ranges::find(m_Search->Known, id) != m_Search->Known.end() || m_Search->Known.size() >= s_MostFound)
 		return;
 	lobby.Members = static_cast<uint32_t>(members);
-	lobby.Most = static_cast<uint32_t>(most);
+	lobby.Max = static_cast<uint32_t>(most);
 	// A computer in several networks cannot know by which of its addresses it is reached from here. The answer has come
 	// from the right one.
 	constexpr std::string_view udp = "udp:";

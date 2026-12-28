@@ -115,7 +115,7 @@ void FlatFill(
 		double off = 0;
 		r.Plane = PlaneOf(r.Line.At, off);
 		if (off > 1e-3)
-			remark = "A line is not flat: the plane nearest to it is filled";
+			remark = "A line is not flat, so it is filled on the nearest plane";
 		rings.push_back(std::move(r));
 	}
 	// Those on one plane are seen on the same one; a line in another is a hole, and one in that an island again.
@@ -324,7 +324,7 @@ Result<Made> Fill(std::span<const Spline> lines, const FillOptions& how, const M
 	if (lines.empty())
 		remark = "There is no line";
 	else if (how.Kind != FillKind::Flat && !(how.Radius > 1e-4 && how.Radius < 1e6))
-		remark = "It has no width";
+		remark = "The width is 0";
 	else if (how.Kind == FillKind::Flat)
 		FlatFill(all, how, making, out, remark);
 	else
@@ -334,7 +334,7 @@ Result<Made> Fill(std::span<const Spline> lines, const FillOptions& how, const M
 	{
 		if (!remark.empty())
 			remark[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(remark[0])));
-		return Error{remark.empty() ? "nothing comes of these lines" : remark};
+		return Error{remark.empty() ? "these lines do not make a mesh" : remark};
 	}
 	return Made{std::move(out), std::move(remark)};
 }

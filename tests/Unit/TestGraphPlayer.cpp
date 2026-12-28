@@ -394,7 +394,7 @@ TEST_CASE_FIXTURE(Stage, "A state begins anew or goes on where it was")
 		return After(1);
 	};
 	CHECK_EQ(returned(), Near(1));
-	Make.Graph.FindState(lift)->StartsAgain = false;
+	Make.Graph.FindState(lift)->RestartOnEnter = false;
 	Use();
 	CHECK_EQ(returned(), Near(4));
 }
@@ -420,7 +420,7 @@ TEST_CASE_FIXTURE(Stage, "Machines lie in states of machines")
 	Character.Set("Moves", false);
 	Character.Set("Falls", false);
 	CHECK_EQ(After(0.1f), Near(0)); // On the ground again it begins as the inner machine begins.
-	Make.Graph.FindState(ground)->StartsAgain = false;
+	Make.Graph.FindState(ground)->RestartOnEnter = false;
 	Use();
 	Character.Set("Moves", true);
 	After(0.1f);
@@ -1154,7 +1154,8 @@ TEST_CASE_FIXTURE(LegStage, "A foot goes to a place in the world, and turns as i
 
 	const uint64_t said = Log::LastNumber();
 	const auto lastWord = [&] { return Log::ReadAfter(said).back().Message; };
-	for (const auto& [joint, message] : {std::pair("Tail", "the joint 'Tail'"), {"Foot", "no two joints below it"}})
+	for (const auto& [joint, message] :
+		{std::pair("Tail", "the joint 'Tail'"), {"Foot", "does not have two joints below it"}})
 	{
 		Make.Graph.Find(reach)->Joint = joint;
 		Use();
@@ -1296,7 +1297,7 @@ TEST_CASE_FIXTURE(LegStage, "A masked blend shows another pose on a part of the 
 	Use();
 	After(0.1f);
 	CHECK_LT(DegreesBetween(turnOf("Foot"), hip * aside * up), 0.1f);
-	CHECK_NE(Log::ReadAfter(said).back().Message.find("names the joint 'Tail'"), std::string::npos);
+	CHECK_NE(Log::ReadAfter(said).back().Message.find("contains the joint 'Tail'"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(Stage, "Both poses of a masked blend go on, and it is as long as the first")
@@ -1375,7 +1376,7 @@ TEST_CASE_FIXTURE(LegStage, "A rotation in an Animator that is none is told")
 	const uint64_t said = Log::LastNumber();
 	Character.Set("Slope", vec4(0, 90, 0, 1)); // Degrees, where a file has x, y, z and w.
 	After(0);
-	CHECK_NE(Log::ReadAfter(said).back().Message.find("which is no rotation"), std::string::npos);
+	CHECK_NE(Log::ReadAfter(said).back().Message.find("which is not a rotation"), std::string::npos);
 	Character.Set("Slope", vec4(0));
 	After(0);
 	CHECK_LT(DegreesBetween(FromMatrix(PlaceOf("Foot")).Rotation, quat(1, 0, 0, 0)), 0.1f);
@@ -1388,7 +1389,7 @@ TEST_CASE_FIXTURE(Stage, "What is missing leaves the character as it rests")
 	CHECK_EQ(Height(), 0);
 	CHECK_EQ(Log::LastNumber(), said); // As long as nobody plays it, it is only not finished yet.
 	CHECK_EQ(After(0.1f), Near(0));
-	CHECK_NE(Log::ReadAfter(said).back().Message.find("nothing goes into the Output yet"), std::string::npos);
+	CHECK_NE(Log::ReadAfter(said).back().Message.find("nothing is connected to the Output yet"), std::string::npos);
 
 	const uint32_t blend = Make.Add(GraphNodeKind::Blend1D, {{"Position", 0.25}}), high = Clip("High", 1, 4, 4);
 	Into(high, blend, "1"); // And nothing into the other.

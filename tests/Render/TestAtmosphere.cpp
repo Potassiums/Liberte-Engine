@@ -33,7 +33,7 @@ void SetLandscape(Stage& stage)
 	stage.Put("Ground", "Plane", ground, vec3(0), vec3(0), vec3(20000));
 	stage.Put("White", "Sphere", {.Color = vec4(0.9f, 0.9f, 0.9f, 1), .Roughness = 0.9f}, vec3(-1.6f, 0.6f, -5),
 		vec3(0), vec3(1.2f));
-	stage.Put("Mirror", "Sphere", {.Color = vec4(0.95f, 0.95f, 0.95f, 1), .Metalness = 1, .Roughness = 0.05f},
+	stage.Put("Mirror", "Sphere", {.Color = vec4(0.95f, 0.95f, 0.95f, 1), .Metallic = 1, .Roughness = 0.05f},
 		vec3(0, 0.6f, -5), vec3(0), vec3(1.2f));
 	stage.Put("Red", "Cube", {.Color = vec4(0.7f, 0.08f, 0.05f, 1), .Roughness = 0.5f}, vec3(1.7f, 0.6f, -5.4f),
 		vec3(0, 30, 0), vec3(1.2f));
@@ -69,7 +69,7 @@ vec3 LightAt(const Image& image, uint32_t x, uint32_t y)
 // What the renderer has worked out itself, without what makes a picture of it.
 void ShowLightAsItIs(Stage& stage)
 {
-	stage.Scene->Add<PostEffects>(
+	stage.Scene->Add<PostProcessing>(
 		stage.Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 }
 

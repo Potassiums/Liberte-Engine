@@ -72,7 +72,7 @@ struct GridStage : Stage
 		  Maker(Assets)
 	{
 		Renderer->TakeShadersFrom(Maker);
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 		SetSky({.Color = vec3(0)});
 	}

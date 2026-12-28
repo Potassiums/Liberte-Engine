@@ -132,12 +132,12 @@ Result<UdpSocket> UdpSocket::Open(const UdpAddress& at)
 {
 	const ENetSocket socket = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
 	if (socket == ENET_SOCKET_NULL)
-		return Error{"the system gives no way into the network"};
+		return Error{"the system does not provide a network socket"};
 	UdpSocket made;
 	made.m_Socket = static_cast<uint64_t>(socket);
 	const ENetAddress address{at.Host, at.Port};
 	if (enet_socket_bind(socket, &address) != 0)
-		return Error{std::format("{} is taken by another program, or is no address of this computer", at.ToText())};
+		return Error{std::format("{} is used by another program, or is not an address of this computer", at.ToText())};
 	enet_socket_set_option(socket, ENET_SOCKOPT_NONBLOCK, 1);
 	enet_socket_set_option(socket, ENET_SOCKOPT_BROADCAST, 1);
 	IgnoreUnreachable(*made.m_Socket);

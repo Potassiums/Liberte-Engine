@@ -68,7 +68,7 @@ struct GraphProgram
 	{
 		uint32_t Id = 0;
 		std::string Name;
-		bool StartsAgain = true;
+		bool RestartOnEnter = true;
 		std::vector<Change> Changes; // In the order in which they are looked at.
 	};
 	struct Machine

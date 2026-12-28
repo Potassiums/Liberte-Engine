@@ -262,12 +262,13 @@ TEST_CASE_FIXTURE(TimelineFixture, "The menu of a key says how it goes on, and t
 	Press(ImGuiKey_Escape);
 
 	open("Interpolation Mode");
-	for (const char* const way : {"Constant", "Linear", "Bézier", "Turn", "Sinusoidal", "Quintic", "Elastic"})
+	for (const char* const way :
+		{"Constant", "Linear", "Bézier", "Shortest Rotation", "Sinusoidal", "Quintic", "Elastic"})
 		CHECK_MESSAGE(Has(way), way);
 	Click("Bounce");
 	Rest();
-	CHECK_EQ(CurveOf("Head")[1].Way, KeyWay::Bounce);
-	CHECK_EQ(CurveOf("Head")[0].Way, KeyWay::Linear);
+	CHECK_EQ(CurveOf("Head")[1].Interpolation, KeyWay::Bounce);
+	CHECK_EQ(CurveOf("Head")[0].Interpolation, KeyWay::Linear);
 	CHECK_EQ(LastStep(), "Bounce: Head, Rotation X (Nod)");
 	CHECK_FALSE(Has("Insert Keyframes")); // The menu is closed.
 	open("Easing Type");
@@ -283,7 +284,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "The menu of a key says how it goes on, and t
 	open("Handle Type");
 	Click("Auto Clamped");
 	Rest();
-	CHECK_EQ(CurveOf("Head")[1].Way, KeyWay::Curve);
+	CHECK_EQ(CurveOf("Head")[1].Interpolation, KeyWay::Curve);
 	CHECK_EQ(CurveOf("Head")[1].Out, HandleKind::AutoClamped);
 
 	open("Snap");
@@ -297,7 +298,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "The menu of a key says how it goes on, and t
 	Click("By Times over Current Frame"); // The clip begins there.
 	Rest();
 	CHECK_EQ(Steps(), before);
-	CHECK_EQ(Shared().LastRemark.Text, "On the other side of frame 0 the clip has no room for them");
+	CHECK_EQ(Shared().LastRemark.Text, "The clip has no space for them on the other side of frame 0");
 	Press(ImGuiMod_Ctrl | ImGuiKey_M);
 	Rest();
 	Click("By Values over Zero Value");
@@ -329,11 +330,11 @@ TEST_CASE_FIXTURE(TimelineFixture, "A chosen key has handles, also where the way
 	Rest();
 	CHECK_EQ(Steps(), before + 1);
 	const Curve curve = CurveOf("Head");
-	CHECK_EQ(curve[1].Way, KeyWay::Curve);
+	CHECK_EQ(curve[1].Interpolation, KeyWay::Curve);
 	CHECK_EQ(curve[1].Out, HandleKind::Free);
 	CHECK_GT(curve[1].OutValue, 0);
 	CHECK_EQ(curve[2].In, HandleKind::Vector);
-	CHECK_EQ(curve[0].Way, KeyWay::Linear); // The other side stays.
+	CHECK_EQ(curve[0].Interpolation, KeyWay::Linear); // The other side stays.
 	CHECK_EQ(curve[1].Value, 30);
 	CHECK_EQ(FramesOf("Head"), std::vector{0, 15, 30});
 }
@@ -480,7 +481,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "The first change of a model's clip makes its
 	CHECK_NE(Played(), Walk);
 	CHECK_EQ(PathOf(Played()), made);
 	CHECK(ShowsOwn());
-	CHECK_EQ(Shared().LastRemark.Text, std::string(made) + " is a file of the project now, and Mannequin plays it");
+	CHECK_EQ(Shared().LastRemark.Text, std::string(made) + " has been saved to the project and assigned to Mannequin");
 	CHECK(Has("clip Walk (Mannequin)")); // The other one of that name.
 
 	// What comes then goes into the same file, at the same frame.
@@ -559,7 +560,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "What is done again is done as a whole, or no
 	Rest();
 	Run("File.Delete", R"({"Paths": ["Animations/Walk.animation"]})");
 	Rest();
-	CHECK_NE(FailureOf("Edit.Redo").find("deleted since"), std::string::npos);
+	CHECK_NE(FailureOf("Edit.Redo").find("has been deleted"), std::string::npos);
 	Rest();
 	CHECK_EQ(Played(), Walk);
 	CHECK(Has("joint Hips"));
@@ -668,9 +669,9 @@ TEST_CASE_FIXTURE(TimelineFixture, "Every change of a model's clip makes its own
 	Click("Whole Clip");
 	Click("Reduce");
 	Rest();
-	CHECK_EQ(LastStep(), "Fewer keys: the whole clip (Walk)");
+	CHECK_EQ(LastStep(), "Reduce keys: the whole clip (Walk)");
 	CHECK_NE(Shared().LastRemark.Text.find(" now instead of "), std::string::npos);
-	CHECK_NE(Shared().LastRemark.Text.find(" is a file of the project now"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find(" has been saved to the project"), std::string::npos);
 	takeBack();
 
 	Click("##edit clip");
@@ -867,7 +868,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "Clips are copied, renamed and deleted, from 
 	Type("Yes/No");
 	Press(ImGuiKey_Enter);
 	Rest();
-	CHECK_NE(Shared().LastRemark.Text.find("A name cannot have"), std::string::npos);
+	CHECK_NE(Shared().LastRemark.Text.find("A name cannot contain"), std::string::npos);
 	REQUIRE(Has("##name of clip")); // For another one.
 	Press(ImGuiMod_Ctrl | ImGuiKey_A);
 	Type("Yes");
@@ -909,7 +910,7 @@ TEST_CASE_FIXTURE(TimelineFixture, "Clips are copied, renamed and deleted, from 
 	Rest();
 	CHECK(Has("Lock"));
 	CHECK(Has("Duplicate"));
-	CHECK(Has("Add to the Character"));
+	CHECK(Has("Add to Character"));
 	CHECK(Has("Show in Content Browser"));
 	CHECK_FALSE(Item("Delete").IsEnabled);
 	Click("Rename");

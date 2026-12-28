@@ -82,9 +82,9 @@ TEST_CASE_FIXTURE(ToolFixture, "The corner across from a handle stays where it i
 	for (const float turn : {0.0f, 30.0f, -100.0f})
 		for (const vec2 pivot : {vec2(0.5f), vec2(0, 1)})
 		{
-			const Entity frame = Make(Top, "Frame", Box{.Position = {50, 40}, .Size = {200, 200}, .Turn = 15});
+			const Entity frame = Make(Top, "Frame", Box{.Position = {50, 40}, .Size = {200, 200}, .Rotation = 15});
 			const Entity box =
-				Make(frame, "Box", Box{.Position = {40, 60}, .Size = {80, 50}, .Turn = turn, .Pivot = pivot});
+				Make(frame, "Box", Box{.Position = {40, 60}, .Size = {80, 50}, .Rotation = turn, .Pivot = pivot});
 			const InterfaceMap before = Map();
 			const FlatPlace place = before.Find(box)->Place;
 			const vec2 still = place(vec2(0, 50)), handle = place(vec2(80, 0)); // Pulled at the upper right corner.

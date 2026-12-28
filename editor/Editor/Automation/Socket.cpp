@@ -136,7 +136,7 @@ Result<Socket> Socket::Listen(uint16_t port)
 	const sockaddr_in address = AddressOf(port);
 	if (bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
 		listen(handle, SOMAXCONN) != 0 || !Prepare(handle))
-		return NetworkError(std::format("port {} cannot be listened on", port));
+		return NetworkError(std::format("could not listen on port {}", port));
 	return made;
 }
 
@@ -150,7 +150,7 @@ Result<Socket> Socket::Connect(uint16_t port)
 	const int yes = 1;
 	AskOnlyOnce(handle);
 	if (connect(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 || !Prepare(handle))
-		return NetworkError(std::format("nobody answers on port {}", port));
+		return NetworkError(std::format("there is no answer on port {}", port));
 	setsockopt(handle, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&yes), sizeof(yes));
 	return made;
 }

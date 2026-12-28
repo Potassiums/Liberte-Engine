@@ -19,13 +19,13 @@ function Slime:FixedUpdate()
 		self.Way = -self.Way
 	end
 	self.Entity.SpriteRenderer.IsFlippedX = self.Way < 0
-	self.Entity.Body.Velocity = Vec3(self.Way * self.Speed, 0, 0)
+	self.Entity.RigidBody.Velocity = Vec3(self.Way * self.Speed, 0, 0)
 end
 
 function Slime:Squash()
 	self.IsFlat = true
 	print("Squashed")
-	self.Entity.Body.Velocity = Vec3()
+	self.Entity.RigidBody.Velocity = Vec3()
 	self.Entity.SpriteAnimator.Playing = "Flat"
 	Sound.Play("Sounds/Squash.wav", { Group = "Effects" })
 	self:After(0.45, function()

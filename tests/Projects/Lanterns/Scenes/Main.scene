@@ -7,7 +7,7 @@
 		"Collider": 1,
 		"DirectionalLight": 1,
 		"MeshRenderer": 1,
-		"PostEffects": 1,
+		"PostProcessing": 1,
 		"Scripts": 1,
 		"Sky": 1,
 		"Transform": 1
@@ -312,7 +312,7 @@
 					"Projection": "Perspective",
 					"FieldOfView": 50,
 					"Height": 10,
-					"PixelsPerMetre": 0,
+					"PixelsPerMeter": 0,
 					"Near": 0.1,
 					"Priority": 0
 				},
@@ -361,7 +361,7 @@
 			"id": "0dee737f4191d962",
 			"name": "Night",
 			"components": {
-				"PostEffects": {
+				"PostProcessing": {
 					"Exposure": 0,
 					"AutoExposure": false,
 					"DarkestExposure": -4,
@@ -377,7 +377,7 @@
 					"Texture": null,
 					"Color": [0.015, 0.022, 0.045],
 					"Intensity": 1,
-					"Turn": 0,
+					"Rotation": 0,
 					"IsVisible": true
 				},
 				"Transform": {

@@ -876,7 +876,7 @@ private:
 	Extent m_Where; // Where both are.
 };
 
-constexpr const char* NotWorkedOut = "the two bodies meet in a way that cannot be worked out";
+constexpr const char* NotWorkedOut = "the two meshes intersect in a way that cannot be calculated";
 
 } // namespace
 
@@ -890,12 +890,12 @@ Result<void> CheckBody(const EditMesh& m)
 	for (const EditTriangle& t : m.Triangles)
 		for (const uint32_t p : t.At)
 			if (p >= m.Points.size())
-				return Error{"a triangle has a point that is not there"};
+				return Error{"a triangle uses a point that does not exist"};
 	for (const dvec3& p : m.Points)
 		if (!std::isfinite(glm::dot(p, p)))
-			return Error{"a point is not a number"};
+			return Error{"a point has a coordinate that is not a number"};
 	if (!IsClosed(m))
-		return Error{"only closed bodies can be combined, and one of them is open"};
+		return Error{"only closed meshes can be combined, and one of them is open"};
 	return {};
 }
 

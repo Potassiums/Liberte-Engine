@@ -52,7 +52,8 @@ TEST_CASE_FIXTURE(ProjectFixture, "A project is made, saved and opened again wit
 	// The file itself can be named as well.
 	other.Run("Project.Open", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(Folder / "Project.json")}})));
 
-	CHECK(FailureOf("Project.Create", FolderArgument()).ends_with("there is a project already. Project.Open opens it"));
+	CHECK(FailureOf("Project.Create", FolderArgument())
+			.ends_with("there is already a project here. Project.Open opens it"));
 }
 
 TEST_CASE_FIXTURE(ProjectFixture, "A setting is changed, undone and redone like everything else")
@@ -78,10 +79,10 @@ TEST_CASE_FIXTURE(ProjectFixture, "A setting is changed, undone and redone like 
 
 	CHECK_EQ(FailureOf("Project.Set", R"({"Values": {"StepsPerSecond": 0}})"),
 		"Project.StepsPerSecond has to be a whole number from 1 to 1000, not the number 0");
-	CHECK_EQ(FailureOf("Project.Set", R"({"Values": {"Name": ""}})"), "Project: Name must not be empty");
+	CHECK_EQ(FailureOf("Project.Set", R"({"Values": {"Name": ""}})"), "Project: Name cannot be empty");
 	CHECK_EQ(FailureOf("Project.Set",
 				 R"({"Values": {"Input.Actions": [{"Name": "A"}, {"Name": "B"}], "Input.Actions[1].Name": "A"}})"),
-		"Project.Input: there are two actions called 'A'");
+		"Project.Input: there are two actions with the name 'A'");
 	CHECK_EQ(Settings(), after);
 }
 
@@ -92,12 +93,10 @@ TEST_CASE_FIXTURE(ProjectFixture, "The project's changes and the scene's are tol
 	CHECK_FALSE(Editor->IsModified());
 	CHECK(Editor->IsProjectModified());
 	const std::string open = "Project.Open";
-	CHECK_EQ(FailureOf(open, FolderArgument()),
-		"the project's settings have unsaved changes. Save them with Project.Save, or give Project.Open "
-		"DiscardChanges: true");
-	CHECK_EQ(FailureOf("Editor.Quit"),
-		"the project's settings have unsaved changes. Save them with Project.Save, or give Editor.Quit "
-		"DiscardChanges: true");
+	CHECK_EQ(FailureOf(open, FolderArgument()), "the project's settings have unsaved changes. Save them with "
+												"Project.Save, or call Project.Open with DiscardChanges: true");
+	CHECK_EQ(FailureOf("Editor.Quit"), "the project's settings have unsaved changes. Save them with Project.Save, or "
+									   "call Editor.Quit with DiscardChanges: true");
 	Run("Edit.Undo");
 	CHECK_FALSE(Editor->IsProjectModified());
 
@@ -121,16 +120,16 @@ TEST_CASE_FIXTURE(ProjectFixture, "The project's changes and the scene's are tol
 TEST_CASE_FIXTURE(ProjectFixture, "Files are written inside the project, and none is replaced by accident")
 {
 	Run("Project.Create", FolderArgument());
-	const std::string inside = "has to be something inside " + PathToUtf8(Folder);
+	const std::string inside = "has to be inside " + PathToUtf8(Folder);
 	CHECK_EQ(FailureOf("Scene.Save", R"({"Path": "../Main.scene"})"), "../Main.scene: " + inside);
 	CHECK_EQ(FailureOf("Scene.Open", R"({"Path": "../Main.scene"})"), "../Main.scene: " + inside);
 	CHECK_EQ(FailureOf("Scene.Save", R"({"Path": "Project.json", "Overwrite": true})"),
-		"Project.json: the name of a scene's file has to end in .scene, that of a prefab's in .prefab");
+		"Project.json: the name of a scene file has to end in .scene, that of a prefab in .prefab");
 	Run("Scene.Save", R"({"Path": "A.scene"})");
 	Run("Scene.Save", R"({"Path": "B.scene"})");
 	Run("Scene.Save", R"({"Path": "B.scene"})"); // The one that is open.
 	CHECK_EQ(FailureOf("Scene.Save", R"({"Path": "A.scene"})"),
-		"A.scene: is there already and is not the scene that is open. Overwrite: true replaces it");
+		"A.scene: already exists and is not the open scene. Overwrite: true replaces it");
 	Run("Scene.Save", R"({"Path": "A.scene", "Overwrite": true})");
 }
 
@@ -215,8 +214,7 @@ TEST_CASE_FIXTURE(ProjectFixture, "A starter replaces nothing that is there")
 {
 	REQUIRE(WriteTextFile(Folder / "Materials/Ball.material", "mine").IsOk());
 	const auto arguments = WriteJson(Json::MakeObject({{"Folder", PathToUtf8(Folder)}, {"Scene", "PlayArea"}}));
-	CHECK(FailureOf("Project.Create", arguments)
-			.ends_with("is there already, so the project cannot begin with a new one"));
+	CHECK(FailureOf("Project.Create", arguments).ends_with("already exists, so a new one cannot be created there"));
 	CHECK_EQ(*ReadTextFile(Folder / "Materials/Ball.material"), "mine");
 	CHECK_FALSE(std::filesystem::exists(Folder / "Scenes"));
 	CHECK_FALSE(std::filesystem::exists(Folder / "Project.json"));

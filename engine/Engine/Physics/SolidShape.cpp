@@ -18,7 +18,7 @@ Result<void> Check(const SolidShape& shape, float smallest)
 {
 	if (!IsSound(shape.Position) || !IsSound(shape.Half) || !IsSound(vec3(shape.Radius, shape.Straight, 0)) ||
 		!std::ranges::all_of(shape.Points, [](vec2 point) { return IsSound(vec3(point, 0)); }))
-		return Error{"its Collider has a size or a place that nothing can have"};
+		return Error{"the size or position of its Collider is not valid"};
 	if (smallest >= s_SmallestSolid)
 		return {};
 	return Error{std::format("its Collider is too small to be solid: {:.4g} m", smallest)};
@@ -128,9 +128,9 @@ Result<SolidShape> Measure(const Collider& collider, const mat4& place, bool isF
 				collider.Shape == ColliderShape::Convex ? "Convex" : "Mesh")};
 		return MeasureMeshes(collider, place, isFlat, *meshes);
 	case ColliderShape::Tiles:
-		return Error{"Tiles are only for a Collider beside a TileMap"};
+		return Error{"Tiles are only for a Collider on an entity with a TileMap"};
 	case ColliderShape::Terrain:
-		return Error{"the shape Terrain is only for a Collider beside a Terrain"};
+		return Error{"the shape Terrain is only for a Collider on an entity with a Terrain"};
 	}
 	if (const Result<void> good = Check(out, smallest); !good)
 		return good.GetError();
@@ -140,20 +140,20 @@ Result<SolidShape> Measure(const Collider& collider, const mat4& place, bool isF
 Result<Placement> MeasureGround(const Ground& ground, float spacing, const mat4& place, bool isFlat)
 {
 	if (isFlat)
-		return Error{"its Collider is a Terrain, which has no place in a flat scene. Take Tiles or a Polygon"};
+		return Error{"its Collider is a Terrain, which cannot be used in a flat scene. Use Tiles or a Polygon"};
 	const Split split = SplitPlace(place);
 	if (split.IsNothing)
-		return Error{"its Collider is scaled to nothing"};
+		return Error{"its Collider has a scale of 0"};
 	if (split.IsSkewed)
 		return Error{
-			"its Terrain is skewed, because it is turned below an entity whose Scale is not the same along X, Y "
-			"and Z, and so it cannot be solid. Give that one an even Scale, or take the Terrain out of it"};
+			"its Terrain is skewed, because it is rotated below an entity whose Scale is different along X, Y and Z, "
+			"so it cannot have a collider. Give that entity a uniform Scale, or move the Terrain out of it"};
 	if (!(spacing >= s_SmallestSolid))
-		return Error{"its Terrain has a Spacing that nothing can have"};
+		return Error{"the Spacing of its Terrain is not valid"};
 	const vec2 scale = glm::max(glm::abs(vec2(split.At.Scale.x, split.At.Scale.z)), 1.0f);
 	const vec2 size = vec2(ground.Cells()) * spacing * scale;
 	if (!(std::max(size.x, size.y) <= s_WidestGround))
-		return Error{std::format("its Terrain is {:.6g} m wide, and it can only be solid up to {:.6g} m. Give it a "
+		return Error{std::format("its Terrain is {:.6g} m wide, but a collider can be at most {:.6g} m wide. Use a "
 								 "smaller Spacing, or fewer cells with Terrain.Resize",
 			std::max(size.x, size.y), s_WidestGround)};
 	return split.At;
