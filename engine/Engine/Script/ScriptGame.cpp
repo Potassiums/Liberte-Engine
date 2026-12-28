@@ -1,6 +1,7 @@
 #include "Engine/Script/ScriptGame.h"
 
 #include "Engine/Animation/Animator.h"
+#include "Engine/Animation/SpriteAnimator.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
@@ -269,13 +270,14 @@ void ScriptGame::SendEvents()
 	if (std::ranges::none_of(m_Classes, listens))
 		return;
 	std::vector<std::pair<Entity, ScriptEvent>> events; // First all of them: scripts may change the characters.
-	Content().Each<Animator>(
-		[&](Entity entity, const Animator& animator)
-		{
-			for (const MotionEvent& event : animator.Events)
-				if (event.Step == m_Step)
-					events.push_back({entity, {event.Name, event.Motion}});
-		});
+	const auto collect = [&](Entity entity, const auto& animator)
+	{
+		for (const MotionEvent& event : animator.Events)
+			if (event.Step == m_Step)
+				events.push_back({entity, {event.Name, event.Motion}});
+	};
+	Content().Each<Animator>(collect);
+	Content().Each<SpriteAnimator>(collect);
 	for (const auto& [entity, event] : events)
 	{
 		// A model is often below the entity whose script steers it.

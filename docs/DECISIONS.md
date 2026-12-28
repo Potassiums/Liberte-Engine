@@ -1477,3 +1477,13 @@ corrected over the sheet, but mostly nobody has to. Rejected: templates to choos
 **363. A tile that is put by its number changes nothing beside it.** Whoever takes a single tile wants just that one, and an agent that writes
 a level by numbers must get what it wrote. Erasing does change what is beside it, because a hole without edges is never what is wanted;
 it does so only beside auto tiles.
+
+**364. Clips of a sheet are made in Details of the picture, not on the page Animation.** They are part of the sheet, and that is cut over
+the same picture in the same place; whoever has just cut it continues with a drag. The page Animation is about bones, curves and files of
+their own, of which a list of frames has nothing. Rejected: a panel for clips alone, because it would show the same picture a second time.
+
+**365. A drag is a clip, without a question before it.** Its name, speed and loop are right for most as they are, and are changed while it
+runs. A drag that was a mistake is one step to undo.
+
+**366. Clips of sheets tell events, and scripts hear them as those of other clips.** A step that sounds or a blow that hits is as common in
+flat games as in others. `OnEvent` was there already, so only the list of frames was missing.

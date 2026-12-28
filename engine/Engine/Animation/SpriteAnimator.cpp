@@ -1,5 +1,6 @@
 #include "Engine/Animation/SpriteAnimator.h"
 
+#include "Engine/Animation/MotionEvents.h"
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Log.h"
@@ -40,7 +41,21 @@ const Texture* SpritePlayer::GetTexture(AssetId id)
 	return found->second.get();
 }
 
-void SpritePlayer::Advance(World& world, float seconds)
+// Up to this place of the clip, which may be several rounds ahead: a frame that is passed over counts as seen.
+static void TellEvents(SpriteAnimator& animator, const SpriteClip& clip, int to, uint64_t step)
+{
+	const auto count = static_cast<int>(clip.Frames.size());
+	if (!clip.Loops)
+		to = std::min(to, count - 1);
+	for (int place = std::max(animator.Told + 1, to - 1000); !clip.Events.empty() && place <= to; place++)
+		for (const SpriteClipEvent& event : clip.Events)
+			if (event.At == place % count)
+				animator.Events.push_back({event.Name, clip.Name, step});
+	ForgetOldEvents(animator.Events, step);
+	animator.Told = to;
+}
+
+void SpritePlayer::Advance(World& world, float seconds, uint64_t step)
 {
 	if (m_Revision != m_Assets.Revision())
 	{
@@ -71,6 +86,7 @@ void SpritePlayer::Advance(World& world, float seconds)
 				animator.Seconds = animator.HasBegun ? 0 : animator.Start;
 				animator.HasBegun = true;
 				animator.HasEnded = false;
+				animator.Told = clip->PlaceAt(animator.Seconds) - 1;
 			}
 			else
 				animator.Seconds += seconds * animator.Speed;
@@ -78,6 +94,7 @@ void SpritePlayer::Advance(World& world, float seconds)
 			// be shorter than a step, so there is an end to it.
 			for (int i = 0; i < 16 && !clip->Loops && animator.Seconds * clip->Rate + 1e-3f >= clip->Frames.size(); i++)
 			{
+				TellEvents(animator, *clip, clip->PlaceAt(animator.Seconds), step);
 				const SpriteClip* next = sheet.Find(clip->Next);
 				if (!next)
 				{
@@ -86,10 +103,16 @@ void SpritePlayer::Advance(World& world, float seconds)
 				}
 				animator.Seconds = std::max(animator.Seconds - clip->Seconds(), 0.0f);
 				animator.Playing = animator.Began = next->Name;
+				animator.Told = -1;
 				clip = next;
 			}
+			TellEvents(animator, *clip, clip->PlaceAt(animator.Seconds), step);
 			if (clip->Loops)
-				animator.Seconds = std::fmod(animator.Seconds, clip->Seconds());
+			{
+				const float left = std::fmod(animator.Seconds, clip->Seconds());
+				animator.Told -= static_cast<int>(std::lround((animator.Seconds - left) * clip->Rate));
+				animator.Seconds = left;
+			}
 			else
 				animator.Seconds = std::min(animator.Seconds, clip->Seconds()); // Or it would grow for hours.
 			sprite->Frame = clip->FrameAt(animator.Seconds);

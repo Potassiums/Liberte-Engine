@@ -40,7 +40,7 @@ out for want of a graphics card.
 **Automation**
 - The editor runs without a window: `--headless` for JSON-RPC, `--mcp` as an MCP server, `--mcp --attach` for one that is running
   (`README.md` says how).
-- 195 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
+- 196 commands: projects and their settings, plugins, scenes, entities, components, assets, files, sheets, tile maps,
   terrains, particles, colliders, ragdolls, meshes, animations, shaders, scripts, prefabs, a game's interface, the atmosphere,
   global illumination, history, playing, physics, sounds, network, screenshots, log. Each tells its arguments as a JSON Schema.
   The parity test asks for every one of them over the wire.
@@ -229,7 +229,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 **2D** (`2D.md` says how it works, what its limits are and how fast it is)
 - Sprites from pictures and sheets, with pivots, flips, windows whose borders keep their size, light on them or from them.
   Sheets are cut evenly, by hand, or by what is empty between the figures.
-- Clips of a sheet are played in a game, loop and follow each other. Water and torches move in a map by themselves.
+- Clips of a sheet are played in a game, loop and follow each other. Water and torches move in a map by themselves. A drag over the frames of a
+  picture, in its Details, is a clip that runs at once; its frames are moved, doubled and removed in a row below, and any of them may tell
+  scripts something, as a step or a blow.
 - Tile maps without edges, written and read by an agent as rows of letters, painted, filled and flooded. A stroke is one step of
   the history.
 - Auto tiles choose the edges and corners by themselves, for what is painted and for its neighbors: the sheet says once what
@@ -446,8 +448,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   them as limits.
 - **Of global illumination**: characters that throw light back, glass that colours what goes through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
-- **Of 2D**: clips that are put together over the picture.
-  Normal maps on sprites and shadows from them are limits, not plans.
+- **Of 2D**: normal maps on sprites and shadows from them are limits, not plans, as are isometric and hexagonal grids.
 - **Of a game's interface**: lists that scroll, fields to type into, sliders ready made, words of another colour in a text,
   writing from right to left (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lamps, emitters that follow others, modules of the user's own (`PARTICLES.md`).

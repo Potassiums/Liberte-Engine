@@ -361,8 +361,8 @@ void AddScriptApi(ApiBuilder& api)
 	api.Callback(ScriptCallback::OnJointBreak, {{"how", "JointBreak", false, &TypeOf<ScriptBreak>()}},
 		"The Joint of its entity had to hold too much.");
 	api.Callback(ScriptCallback::OnEvent, {{"event", "AnimationEvent", false, &TypeOf<ScriptEvent>()}},
-		"A clip told something: that a foot touches the ground. It comes from its entity's Animator, or from one below "
-		"it.");
+		"A clip told something: that a foot touches the ground. It comes from its entity's Animator or SpriteAnimator, "
+		"or from one below it.");
 	api.Callback(ScriptCallback::OnClick, {{"button", "Entity"}},
 		"A Button was clicked, on its entity or on one anywhere below it: a script at the top of a menu gets those of "
 		"all its buttons, and button.Name says which it is.");

@@ -403,6 +403,48 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 		  std::string::npos);
 }
 
+TEST_CASE_FIXTURE(SpriteFixture, "A clip is put together from frames by its numbers, and replaced by its name")
+{
+	const std::string sheet = Sheet();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4]}})", {sheet}));
+	const auto set = [&](const char* clip)
+	{ return Run("Sheet.SetClip", With(R"({"Texture": $1, "Clip": )" + std::string(clip) + "}", {sheet})); };
+	const auto clips = [&]
+	{
+		const Json read = Run("Sheet.Read", With(R"({"Texture": $1})", {sheet}));
+		std::string out;
+		for (const Json& clip : read.Find("Clips")->AsArray())
+			out += WriteJson(clip, JsonStyle::Compact) + "\n";
+		return out;
+	};
+	const std::string none = clips();
+	CHECK_EQ(none, "");
+	CHECK_EQ(set(R"({"Name": "Walk", "Frames": [0, 1, 4, 1], "Rate": 8, "Events": [[1, "Step"]]})")
+				 .Find("Seconds")
+				 ->AsReal(),
+		0.5);
+	set(R"({"Name": "Fall", "Frames": [5], "Loops": false})");
+	const std::string two = clips();
+	CHECK_NE(two.find("Walk"), std::string::npos);
+	CHECK_NE(two.find("Step"), std::string::npos);
+	CHECK_LT(two.find("Walk"), two.find("Fall"));
+	// The same name again replaces it where it is, and one undo brings back what was there.
+	set(R"({"Name": "Walk", "Frames": [2, 3]})");
+	const std::string after = clips();
+	CHECK_LT(after.find("Walk"), after.find("Fall"));
+	CHECK_EQ(after.find("Step"), std::string::npos);
+	Run("Edit.Undo");
+	CHECK_EQ(clips(), two);
+
+	CHECK_NE(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": [0, 8]}})", {sheet}))
+				 .find("has no frame 8. By its Sheet it has 8, counted from 0"),
+		std::string::npos);
+	CHECK_NE(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": []}})", {sheet}))
+				 .find("has no Frames"),
+		std::string::npos);
+	CHECK_EQ(clips(), two);
+}
+
 TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")
 {
 	const Json made = Run("Sheet.Draw", R"({"Path": "Pictures/Slime.png", "Frames": [{"Rows": [".g.", "ggg"]},

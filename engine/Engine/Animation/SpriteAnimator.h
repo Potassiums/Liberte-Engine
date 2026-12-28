@@ -1,11 +1,12 @@
 #pragma once
 // Plays the clips of a sprite's texture while a game is played, by changing which Frame its SpriteRenderer shows.
-#include "Engine/Reflect/Type.h"
+#include "Engine/Animation/Animator.h"
 
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace Engine
 {
@@ -26,6 +27,8 @@ struct SpriteAnimator
 	float Seconds = 0;     // How far into it.
 	bool HasBegun = false; // Any clip.
 	bool HasEnded = false; // One that doesn't loop and has no Next.
+	int Told = -1;         // The last of the clip's Frames whose events were told.
+	std::vector<MotionEvent> Events; // The latest ones, the newest last. Motion is the clip's name.
 
 	void Play(std::string_view clip) // From its beginning, also when it is the one that is being played already.
 	{
@@ -44,8 +47,8 @@ public:
 		: m_Assets(assets)
 	{
 	}
-	// All animators of a world, and the moving tiles.
-	void Advance(World& world, float seconds);
+	// All animators of a world, and the moving tiles. `step`: of the simulation, for the events.
+	void Advance(World& world, float seconds, uint64_t step = 0);
 
 private:
 	const Texture* GetTexture(AssetId id); // Null: it cannot be read.

@@ -26,6 +26,15 @@ struct SpriteFrame
 };
 void Describe(StructBuilder<SpriteFrame>& type);
 
+struct SpriteClipEvent
+{
+	int At = 0; // Of the clip's Frames.
+	std::string Name;
+
+	bool operator==(const SpriteClipEvent&) const = default;
+};
+void Describe(StructBuilder<SpriteClipEvent>& type);
+
 struct SpriteClip
 {
 	std::string Name;
@@ -34,8 +43,11 @@ struct SpriteClip
 	bool Loops = true;
 	std::string Next;
 	bool MovesTiles = false;
+	std::vector<SpriteClipEvent> Events;
 
 	float Seconds() const { return static_cast<float>(Frames.size()) / Rate; }
+	// Which of its Frames it has got to after so many seconds, as if there were ever more of them.
+	int PlaceAt(float seconds) const;
 	// What it shows after so many seconds. It has to have frames.
 	int FrameAt(float seconds) const;
 };

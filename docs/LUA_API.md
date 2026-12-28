@@ -21,7 +21,7 @@ What a script has as self. Its file returns a table, and what is in that every e
 | `self:OnTouch(touch: Touch)` | Its entity, or the body it belongs to, begins to touch something. |
 | `self:OnTouchEnd(touch: Touch)` | It does not touch that any more. |
 | `self:OnJointBreak(how: JointBreak)` | The Joint of its entity had to hold too much. |
-| `self:OnEvent(event: AnimationEvent)` | A clip told something: that a foot touches the ground. It comes from its entity's Animator, or from one below it. |
+| `self:OnEvent(event: AnimationEvent)` | A clip told something: that a foot touches the ground. It comes from its entity's Animator or SpriteAnimator, or from one below it. |
 | `self:OnClick(button: Entity)` | A Button was clicked, on its entity or on one anywhere below it: a script at the top of a menu gets those of all its buttons, and button.Name says which it is. |
 | `self:OnSessionStart()` | This player is in a session, as its host or as a guest. Those who were there already follow with OnPeerJoined. |
 | `self:OnSessionEnd(reason: string, text: string)` | The session is over, or nobody could be joined. reason: "Left" (this player did), "HostLeft", "Removed", "Full", "OtherGame", "OtherVersion", "OtherContent", "Unreachable", "Lost" or "Broken". text says more, for the player to read, or is empty. |

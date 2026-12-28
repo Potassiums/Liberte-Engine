@@ -186,6 +186,18 @@ void Describe(StructBuilder<CutArguments>& type)
 		{.Note = "Of all frames: 0.5, 0 is the middle of the lower side, for figures that stand on the ground"});
 }
 
+struct ClipArguments
+{
+	AssetId Texture;
+	SpriteClip Clip;
+};
+void Describe(StructBuilder<ClipArguments>& type)
+{
+	type.Name("ClipArguments");
+	type.Field("Texture", &ClipArguments::Texture, {.IsRequired = true, .AssetKind = Texture::s_AssetKind});
+	type.Field("Clip", &ClipArguments::Clip, {.IsRequired = true});
+}
+
 struct AutoTileArguments
 {
 	AssetId Texture;
@@ -565,6 +577,35 @@ Result<Json> Cut(EditContext& edit, const CutArguments& arguments)
 	return Json::MakeObject({{"Count", count}});
 }
 
+Result<Json> SetClip(EditContext& edit, const ClipArguments& arguments)
+{
+	const Result<std::shared_ptr<const Texture>> texture = edit.Assets().Load<Texture>(arguments.Texture);
+	if (!texture)
+		return texture.GetError();
+	const std::string& name = edit.Assets().Find(arguments.Texture)->Name;
+	const SpriteSheet& sheet = (*texture)->Settings.Sheet;
+	for (const int frame : arguments.Clip.Frames)
+		if (!sheet.FrameAt(frame, (*texture)->Size()))
+			return Error{std::format("the texture '{}' has no frame {}. By its Sheet it has {}, counted from 0", name,
+				frame, sheet.CountFrames((*texture)->Size()))};
+	const Result<void> good = edit.ChangeAsset(arguments.Texture, Texture::s_AssetKind,
+		[&](const Type& type, void* content) -> Result<void>
+		{
+			if (type.Key != TypeKey<TextureSettings>)
+				return Error{std::format("the texture '{}' has no Sheet", name)};
+			std::vector<SpriteClip>& clips = static_cast<TextureSettings*>(content)->Sheet.Clips;
+			const auto same = std::ranges::find(clips, arguments.Clip.Name, &SpriteClip::Name);
+			if (same == clips.end())
+				clips.push_back(arguments.Clip);
+			else
+				*same = arguments.Clip;
+			return {};
+		});
+	if (!good)
+		return good.GetError();
+	return Json::MakeObject({{"Seconds", arguments.Clip.Seconds()}});
+}
+
 Result<Json> AddAutoTile(EditContext& edit, const AutoTileArguments& arguments)
 {
 	const Result<std::shared_ptr<const Texture>> texture = edit.Assets().Load<Texture>(arguments.Texture);
@@ -821,9 +862,8 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 	commands.AddAction<DrawArguments>(
 		{"Sheet.Draw", "Draw a picture",
 			"Makes a small picture out of letters and writes it into the project as an asset: figures, tiles and signs "
-			"in pixel art. Several Frames are a sheet, for tiles or for a movement, which gets a clip by Asset.Set: "
-			"{\"Sheet.Clips\": [{\"Name\": \"Walk\", \"Frames\": [0, 1, 2], \"Rate\": 8}]}. The answer has the Asset, "
-			"for a SpriteRenderer, a TileMap or a Picture."},
+			"in pixel art. Several Frames are a sheet, for tiles or for a movement, which gets a clip by "
+			"Sheet.SetClip. The answer has the Asset, for a SpriteRenderer, a TileMap or a Picture."},
 		[&](const DrawArguments& arguments) { return Draw(session, arguments); });
 	commands.AddEdit<CutArguments>(
 		{"Sheet.Cut", "Cut into frames",
@@ -831,6 +871,13 @@ void AddSpriteCommands(CommandRegistry& commands, Session& session)
 			"row. For pictures of different sizes in one; where all are of one size, Sheet.CellSize is better. Returns "
 			"their Count, and Sheet.Read where they are."},
 		Cut);
+	commands.AddEdit<ClipArguments>(
+		{"Sheet.SetClip", "Set clip",
+			"Puts a clip together from frames of a texture's Sheet, or replaces the one with its Name. A Clip is "
+			"{\"Name\": \"Walk\", \"Frames\": [0, 1, 2, 1], \"Rate\": 8, \"Events\": [[1, \"Step\"]]}. A "
+			"SpriteAnimator "
+			"beside the SpriteRenderer plays it by its Name. Returns how many Seconds it takes."},
+		SetClip);
 	commands.AddEdit<AutoTileArguments>(
 		{"Sheet.AddAutoTile", "Add auto tile",
 			"Makes ground or walls out of tiles in a texture's Sheet, whose edges and corners are then chosen "

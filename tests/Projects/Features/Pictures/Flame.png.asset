@@ -24,7 +24,10 @@
 					"Rate": 8,
 					"Loops": true,
 					"Next": "",
-					"MovesTiles": false
+					"MovesTiles": false,
+					"Events": [
+						[2, "Flicker"]
+					]
 				},
 				{
 					"Name": "Once",
@@ -32,10 +35,12 @@
 					"Rate": 10,
 					"Loops": false,
 					"Next": "",
-					"MovesTiles": false
+					"MovesTiles": false,
+					"Events": []
 				}
 			],
-			"TileShapes": []
+			"TileShapes": [],
+			"AutoTiles": []
 		}
 	}
 }

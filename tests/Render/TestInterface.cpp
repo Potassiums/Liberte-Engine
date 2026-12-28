@@ -122,10 +122,10 @@ void ShowWidgets()
 	const float left = at.x;
 	for (int i = 1; i < int(Icon::Count); i++)
 	{
-		DrawIcon(ImGui::GetWindowDrawList(), Icon(i), at, size, s_Colors.Text);
-		at.x += step;
 		if (at.x + step > screen->Size.x)
 			at = ImVec2(left, at.y + step);
+		DrawIcon(ImGui::GetWindowDrawList(), Icon(i), at, size, s_Colors.Text);
+		at.x += step;
 	}
 	at = ImVec2(left, at.y + step);
 	const FolderLook looks[] = {
@@ -1616,6 +1616,66 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("Two clips of a figure, chosen over its sheet in Details")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	Json frames = Json::MakeArray();
+	const std::pair<const char*, const char*> legs[] = {{"..bb.bb.", ".kk...kk"}, {"...bbb..", "...kk.k."},
+		{"..bbbb..", "..kk.kk."}, {"...bbb..", "..k.kk.."}, {"..bbbb..", ".kk..kk."}, {"..bb.bb.", ".k...k.."},
+		{".bb..bb.", "........"}, {"..bbbb..", "..kk.kk."}};
+	for (const auto& [upper, lower] : legs)
+	{
+		Json rows = Json::MakeArray();
+		for (const char* row :
+			{"..hhhh..", ".hhhhhh.", ".hhssks.", "..ssss..", ".rrrrrr.", "srrrrrrs", "s.rrrr.s", upper, lower})
+			rows.Append(row);
+		frames.Append(Json::MakeObject({{"Rows", rows}}));
+	}
+	const Json drawn =
+		stage.Run("Sheet.Draw", WriteJson(Json::MakeObject({{"Path", "Pictures/Hero.png"}, {"PixelsPerMetre", 8},
+									{"Colors", *ReadJson(R"({"h": "#7a4a26", "s": "#f0c39a", "k": "#2b2140",
+		"r": "#c8483c", "b": "#3f6fb8"})")},
+									{"Frames", frames}})));
+	stage.Shared().SelectedAssets = {*AssetId::Parse(drawn.Find("Asset")->AsString())};
+	stage.Shared().IsAssetInDetails = true;
+	stage.Rest();
+	stage.Click("Details/Clips");
+	stage.Rest();
+	const auto over = [&](int frame) // The picture is 64 pixels wide, in the middle and five times as large.
+	{
+		const ImRect sheet = stage.Item("Details/sheet").Place;
+		return ImVec2(sheet.GetCenter().x + (float(frame) - 3.5f) * 40, sheet.Min.y + 22);
+	};
+	const auto name = [&](const char* text)
+	{
+		stage.Click("Details/##clip name");
+		stage.Rest();
+		stage.Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		stage.Type(text);
+		stage.Press(ImGuiKey_Enter);
+		stage.Rest();
+	};
+	stage.Drag(over(4), over(7));
+	stage.Rest();
+	name("Jump");
+	stage.Drag(over(0), over(3));
+	stage.Rest();
+	name("Walk");
+	stage.Click("Details/frame 1");
+	stage.Click("Details/##frame event");
+	stage.Rest();
+	stage.Type("Step");
+	stage.Press(ImGuiKey_Enter);
+	stage.Rest();
+	stage.Click("Details/preview"); // It stands still.
+	stage.MoveTo(over(2));
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowClips", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("Two auto tiles with a level that is painted with them, and the sheet while one is edited")
 {
 	WindowStage stage;
@@ -1699,10 +1759,10 @@ TEST_CASE("Two auto tiles with a level that is painted with them, and the sheet 
 TEST_CASE("What the panels are made of looks as it was accepted")
 {
 	Tests::Stage stage;
-	const Image image = DrawInterface(*stage.Card, {800, 490}, 1, ShowWidgets);
+	const Image image = DrawInterface(*stage.Card, {800, 520}, 1, ShowWidgets);
 	CHECK(Tests::CheckAgainstReference("Widgets", image) == "");
 	// On a finer screen all of it is larger, and just as sharp.
-	const Image large = DrawInterface(*stage.Card, {1200, 735}, 1.5f, ShowWidgets);
+	const Image large = DrawInterface(*stage.Card, {1200, 780}, 1.5f, ShowWidgets);
 	CHECK(Tests::CheckAgainstReference("WidgetsLarge", large) == "");
 	CHECK(stage.Errors() == 0);
 }

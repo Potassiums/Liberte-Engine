@@ -20,9 +20,13 @@ void TellEvents(Animator& animator, const std::string& motion, const Animation& 
 			if ((at >= from && at < to) || (!loops && at == 1 && to == 1))
 				animator.Events.push_back({event.Name, motion, step});
 		}
-	const auto isOld = [&](const MotionEvent& event) { return event.Step != step; };
-	while (animator.Events.size() > s_MostEvents && isOld(animator.Events.front()))
-		animator.Events.erase(animator.Events.begin());
+	ForgetOldEvents(animator.Events, step);
+}
+
+void ForgetOldEvents(std::vector<MotionEvent>& events, uint64_t step)
+{
+	while (events.size() > s_MostEvents && events.front().Step != step)
+		events.erase(events.begin());
 }
 
 } // namespace Engine

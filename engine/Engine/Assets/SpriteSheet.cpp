@@ -89,6 +89,14 @@ void Describe(StructBuilder<SpriteFrame>& type)
 		});
 }
 
+void Describe(StructBuilder<SpriteClipEvent>& type)
+{
+	type.Name("SpriteClipEvent").Row();
+	type.Field("At", &SpriteClipEvent::At,
+		{.Note = "Which of the clip's Frames, counted from 0", .Min = 0, .IsRequired = true});
+	type.Field("Name", &SpriteClipEvent::Name, {.Note = "What scripts are told: \"Step\"", .IsRequired = true});
+}
+
 void Describe(StructBuilder<SpriteClip>& type)
 {
 	type.Name("SpriteClip");
@@ -101,11 +109,18 @@ void Describe(StructBuilder<SpriteClip>& type)
 		{.Note = "The clip that follows when one that doesn't loop has ended. Empty: its last frame stays"});
 	type.Field("MovesTiles", &SpriteClip::MovesTiles,
 		{.Note = "True: wherever its first frame lies in a TileMap, the clip is played there. For water and torches"});
+	type.Field("Events", &SpriteClip::Events,
+		{.Note = "Told to the scripts of the entity, by OnEvent, when these frames are first seen. Not by tiles"});
 	type.Check(
 		[](const SpriteClip& clip) -> Result<void>
 		{
 			if (clip.Frames.empty())
 				return Error{std::format("the clip \"{}\" has no Frames", clip.Name)};
+			for (const SpriteClipEvent& event : clip.Events)
+				if (static_cast<size_t>(event.At) >= clip.Frames.size())
+					return Error{std::format("the event \"{}\" of the clip \"{}\" is At {}, but it has {} Frames, "
+											 "counted from 0",
+						event.Name, clip.Name, event.At, clip.Frames.size())};
 			return {};
 		});
 }
@@ -265,13 +280,17 @@ void Describe(StructBuilder<SpriteSheet>& type)
 		});
 }
 
+int SpriteClip::PlaceAt(float seconds) const
+{
+	// A little later, so that a step which should end exactly on the next frame does so.
+	return static_cast<int>(std::clamp(seconds * Rate + 1e-3f, 0.0f, 1e9f));
+}
+
 int SpriteClip::FrameAt(float seconds) const
 {
-	const auto count = static_cast<float>(Frames.size());
-	// A little later, so that a step which should end exactly on the next frame does so.
-	float at = std::floor(std::max(seconds, 0.0f) * Rate + 1e-3f);
-	at = Loops ? std::fmod(at, count) : std::min(at, count - 1);
-	return Frames[static_cast<size_t>(at)];
+	const auto count = static_cast<int>(Frames.size());
+	const int place = PlaceAt(seconds);
+	return Frames[static_cast<size_t>(Loops ? place % count : std::min(place, count - 1))];
 }
 
 const SpriteClip* SpriteSheet::Find(std::string_view clip) const
