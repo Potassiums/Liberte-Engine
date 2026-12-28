@@ -12,6 +12,7 @@
 		"Character": 1,
 		"Collider": 1,
 		"EditableMesh": 1,
+		"Fog": 1,
 		"GlobalIllumination": 1,
 		"Image": 1,
 		"Joint": 1,
@@ -34,7 +35,8 @@
 		"Terrain": 1,
 		"Text": 1,
 		"TileMap": 1,
-		"Transform": 1
+		"Transform": 1,
+		"Volume": 1
 	},
 	"entities": [
 		{
@@ -2076,6 +2078,32 @@
 					"Position": [0, 1.5, -0.2],
 					"Rotation": [0, 0, 0, 1],
 					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "3c60b1f2a94e7d58",
+			"name": "Swamp",
+			"components": {
+				"Fog": {
+					"Color": [0.2, 0.3, 0.2],
+					"Intensity": 1,
+					"Density": 0.1,
+					"StartDistance": 2,
+					"Height": 1,
+					"HeightFalloff": 0.5,
+					"MaxOpacity": 1,
+					"SkyAffect": 1
+				},
+				"Transform": {
+					"Position": [500, 0, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
+				},
+				"Volume": {
+					"Size": [40, 10, 40],
+					"BlendDistance": 5,
+					"Priority": 0
 				}
 			}
 		}

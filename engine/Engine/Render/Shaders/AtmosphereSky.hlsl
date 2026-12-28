@@ -12,6 +12,7 @@ StructuredBuffer<ExposureState> g_Exposure : register(t6, space1);
 SamplerState g_Clamp : register(s18, space1);
 SamplerState g_Turning : register(s19, space1); // Goes on across, but not up.
 SamplerState g_Wrap : register(s20, space1);
+#include "Fog.hlsli"
 #include "SkySeen.hlsli"
 
 float4 AtmospherePixel(ScreenVertex input) : SV_Target
@@ -23,6 +24,7 @@ float4 AtmospherePixel(ScreenVertex input) : SV_Target
 		direction = normalize(at.xyz / at.w - g_Frame.CameraPosition);
 	}
 	const float pixel = max(2 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 1e-5); // The angle it spans.
-	const float3 light = SkySeen(direction, pixel, pixel, true);
-	return float4(clamp(light * g_Frame.SkyLight * g_Exposure[0].Used, 0, 60000), 1);
+	const float3 light = SkyThroughFog(
+		SkySeen(direction, pixel, pixel, true) * g_Frame.SkyLight, g_Frame.CameraPosition, direction, g_Frame.FogStart);
+	return float4(clamp(light * g_Exposure[0].Used, 0, 60000), 1);
 }

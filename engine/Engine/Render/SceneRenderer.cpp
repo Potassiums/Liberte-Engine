@@ -81,7 +81,7 @@ using nvrhi::TextureSubresourceSet;
 static_assert(Shaders::CascadeCount == s_CascadeCount);
 static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterRows == LightGrid::Rows &&
 			  Shaders::ClusterSlices == LightGrid::Slices);
-static_assert(sizeof(Shaders::FrameConstants) == 352 && sizeof(Shaders::Instance) == 64 &&
+static_assert(sizeof(Shaders::FrameConstants) == 400 && sizeof(Shaders::Instance) == 64 &&
 			  sizeof(Shaders::MaterialData) == 128 && sizeof(Shaders::LightData) == 64 &&
 			  sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
 			  sizeof(Shaders::SkyMoment) == 272);
@@ -1138,8 +1138,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
 	const uvec2 size(info.width, info.height);
 	const bool isPicture = view.Show == RenderShow::Picture, isWireframe = view.Show == RenderShow::Wireframe;
-	const PostProcessing& effects = scene.Effects;
 	const RenderCamera eye = AlignToPixels(view.Eye, size);
+	// What is baked is the same for whoever comes near it.
+	const RenderLook look = LookFrom(scene, view.Bake ? std::nullopt : std::optional(eye.Position));
+	const PostProcessing& effects = look.Effects;
 	const float aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
 	m_Statistics = {};
 	if (!buffers.Resize(device, size, view.Show))
@@ -1209,16 +1211,14 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	// --- lights and where their shadows are drawn from ---
 
 	std::vector<const RenderLight*> suns;
+	if (!day) // An atmosphere has a sun of its own.
+		for (const RenderLight& sun : look.Suns)
+			suns.push_back(&sun);
 	std::vector<RenderLight> lamps;
 	for (const RenderLight& light : scene.Lights)
 	{
 		const Bounds reach{light.Position - light.Range, light.Position + light.Range};
-		if (light.Kind == RenderLight::LightKind::Sun)
-		{
-			if (!day) // An atmosphere has a sun of its own.
-				suns.push_back(&light);
-		}
-		else if (seen.Touches(reach))
+		if (light.Kind != RenderLight::LightKind::Sun && seen.Touches(reach))
 			lamps.push_back(light);
 	}
 	RenderLight fromSky; // The sun or the moon of the atmosphere.
@@ -1232,9 +1232,6 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		fromSky.Size = 2 * day->LightRadius;
 		suns.push_back(&fromSky);
 	}
-	const auto brightness = [](const RenderLight* light)
-	{ return glm::dot(light->Color, vec3(0.2126f, 0.7152f, 0.0722f)); };
-	std::ranges::stable_sort(suns, std::greater(), brightness);
 	suns.resize(std::min<size_t>(suns.size(), Shaders::MostSuns));
 	// The nearest first: when there are too many shadows, these are missed most.
 	std::ranges::stable_sort(
@@ -1505,6 +1502,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
+	if (isPicture && look.Mist)
+		SetFog(frame, *look.Mist);
 	if (isPicture)
 	{
 		BouncedLight::Sky around{&parts.Sky, 0, frame.SkyLight, frame.SkyTurnX, frame.SkyTurnZ};
@@ -2162,7 +2161,7 @@ Result<Image> SceneRenderer::Picture(const RenderScene& scene, const RenderView&
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
 	// How bright a scene is only shows once it was drawn; and how exactly depends on that as well.
 	// Light that bounces between very many probes takes several as well, each short enough for a slow card.
-	const int rounds = scene.Effects.AutoExposure ? 3 : 1;
+	const int rounds = LookFrom(scene, view.Eye.Position).Effects.AutoExposure ? 3 : 1;
 	constexpr int Most = 1000;
 	for (int i = 0; i < rounds || (m_Statistics.HasUnsettledLight && i < Most); i++)
 	{

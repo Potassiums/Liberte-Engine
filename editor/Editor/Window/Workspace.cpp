@@ -366,6 +366,7 @@ struct Telling
 // The first one that an entity has says what it is.
 constexpr Telling s_Tellings[] = {
 	{"Camera", Icon::Camera, "Camera"},
+	{"Volume", Icon::Region, "Volume"},
 	{"DirectionalLight", Icon::DirectionalLight, "Directional Light"},
 	{"PointLight", Icon::PointLight, "Point Light"},
 	{"SpotLight", Icon::SpotLight, "Spot Light"},
@@ -373,6 +374,7 @@ constexpr Telling s_Tellings[] = {
 	{"Sky", Icon::Sky, "Sky"},
 	{"GlobalIllumination", Icon::Bounce, "Global Illumination"},
 	{"PostProcessing", Icon::Contrast, "Post Processing"},
+	{"Fog", Icon::Fog, "Fog"},
 	{"Animator", Icon::Animation, "Animated Mesh"},
 	{"Character", Icon::Person, "Character"},
 	{"TileMap", Icon::Grid, "Tile Map"},

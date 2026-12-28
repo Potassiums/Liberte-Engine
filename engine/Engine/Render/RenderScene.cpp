@@ -49,6 +49,7 @@ struct Above
 {
 	mat4 Place{1.0f};
 	int Character = -1;
+	int Volume = -1; // In RenderScene::Volumes.
 };
 
 // Of an entity that hangs on nothing but its parent.
@@ -61,7 +62,8 @@ mat4 PlaceBelow(const mat4& parent, const Transform* transform, uint32_t depth)
 using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>, World::Lookup<MeshRenderer>,
 	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
 	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<GlobalIllumination>,
-	World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
+	World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>, World::Lookup<Fog>,
+	World::Lookup<Volume>>;
 
 template <class... Lookups>
 std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
@@ -87,7 +89,8 @@ void PlaceAbove(const World& world, const World::Lookup<Transform>& transforms, 
 	for (uint32_t depth = known; depth < entry.Depth; depth++)
 	{
 		const Entity above = chain[entry.Depth - 1 - depth];
-		path[depth + 1] = {PlaceBelow(path[depth].Place, transforms.TryGet(above), depth), path[depth].Character};
+		path[depth + 1] = path[depth];
+		path[depth + 1].Place = PlaceBelow(path[depth].Place, transforms.TryGet(above), depth);
 	}
 }
 
@@ -138,16 +141,18 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Characters.clear();
 	scene.Lights.clear();
 	scene.Bounces.clear();
+	scene.Volumes.clear();
 	scene.World = world.Number();
 	scene.Background = {};
 	scene.Air.reset();
 	scene.Effects = {};
+	scene.Mist.reset();
 	std::vector<Above> path(1);
 	const World::Lookup<Transform> transforms(world);
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const Parts parts = LookInto(world, static_cast<const Parts*>(nullptr));
 	const auto& [animators, attachments, renderers, editedMeshes, suns, points, spots, maps, particles, terrains,
-		bounces, skies, atmospheres, allEffects] = parts;
+		bounces, skies, atmospheres, allEffects, fogs, volumes] = parts;
 	const std::vector<World::OutlineEntry>& outline = world.Outline();
 	scene.Stretches.Follow(world, [&](uint32_t entry) { return !HasAny(parts, outline[entry].At); });
 	auto stretch = scene.Stretches.All().begin();
@@ -201,6 +206,13 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				scene.Characters.push_back(std::move(character));
 		}
 
+		if (const auto* box = volumes.TryGet(entity))
+		{
+			here.Volume = static_cast<int>(scene.Volumes.size());
+			scene.Volumes.push_back({.Source = entity, .WorldFromLocal = here.Place, .Box = *box});
+		}
+		// What is on it or below it counts only in there.
+		RenderVolume* const volume = here.Volume < 0 ? nullptr : &scene.Volumes[static_cast<size_t>(here.Volume)];
 		const auto* renderer = renderers.TryGet(entity);
 		const auto* sun = suns.TryGet(entity);
 		const auto* point = points.TryGet(entity);
@@ -229,7 +241,10 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.ShadowSoftness = sun->ShadowSoftness;
 				light.ShadowDistance = sun->ShadowDistance;
 				light.Size = glm::radians(sun->Size);
-				scene.Lights.push_back(light);
+				if (volume)
+					volume->Sun = light;
+				else
+					scene.Lights.push_back(light);
 			}
 			if (point)
 			{
@@ -281,7 +296,15 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 		}
 		if (const auto* atmosphere = atmospheres.TryGet(entity); atmosphere && !scene.Air)
 			scene.Air = *atmosphere;
-		if (const auto* effects = allEffects.TryGet(entity); effects && !hasEffects)
+		const auto* fog = fogs.TryGet(entity);
+		if (fog && volume)
+			volume->Mist = *fog;
+		else if (fog && !scene.Mist)
+			scene.Mist = *fog;
+		const auto* effects = allEffects.TryGet(entity);
+		if (effects && volume)
+			volume->Effects = *effects;
+		else if (effects && !hasEffects)
 		{
 			scene.Effects = *effects;
 			hasEffects = true;

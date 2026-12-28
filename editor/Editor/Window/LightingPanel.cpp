@@ -24,6 +24,7 @@ void LightingPanel::Draw(Workspace& workspace)
 		{"Sky", "Plain Sky", "One color or an image all around the scene"},
 		{"DirectionalLight", "Directional Light", "Light with the same direction everywhere, like the sun"},
 		{"GlobalIllumination", "Global Illumination", "Light that bounces off walls and floors"},
+		{"Fog", "Fog", "Hides what is far away behind a color"},
 		{"PostProcessing", "Post Processing", "Exposure, bloom, ambient occlusion and tone mapping"},
 	};
 	const World& world = workspace.Edited.Shown();

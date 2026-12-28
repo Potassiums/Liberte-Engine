@@ -5,9 +5,11 @@
 #include "Engine/Math/Bounds.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Render/SpriteStretches.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Entity.h"
 
@@ -106,6 +108,16 @@ struct RenderBounces // A box in which light bounces.
 	const GlobalIllumination* Component = nullptr; // In the world, as above.
 };
 
+struct RenderVolume // A box in which the scene looks different.
+{
+	Entity Source = Entity::None;
+	mat4 WorldFromLocal{1.0f};
+	Volume Box;
+	std::optional<Fog> Mist;
+	std::optional<PostProcessing> Effects;
+	std::optional<RenderLight> Sun; // It shines as this one, however dark it is.
+};
+
 struct RenderScene
 {
 	uint64_t World = 0; // Its number: what light has done there is kept from picture to picture.
@@ -116,10 +128,12 @@ struct RenderScene
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	std::vector<RenderBounces> Bounces;
+	std::vector<RenderVolume> Volumes;
 	Sky Background;
 	// In place of the background's Texture: one that is no asset, for a picture that belongs to no scene.
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
+	std::optional<Fog> Mist;
 	PostProcessing Effects;
 	SpriteStretches Stretches; // Of the world it was read from, for the next time.
 };
@@ -129,6 +143,15 @@ RenderScene GatherScene(const World& world, AnimationPlayer& player);
 // The same into one that is used again for every picture: asking the system for megabytes takes longer than filling
 // them.
 void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene);
+
+struct RenderLook // What a scene is seen with from one place.
+{
+	std::optional<Fog> Mist;
+	PostProcessing Effects;
+	std::vector<RenderLight> Suns; // The brightest first.
+};
+// With the volumes that are around `eye`. Without one, that of the scene outside of all of them.
+RenderLook LookFrom(const RenderScene& scene, std::optional<vec3> eye);
 
 struct RenderCamera
 {

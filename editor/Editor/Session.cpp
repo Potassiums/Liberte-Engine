@@ -826,6 +826,7 @@ void Session::GatherShown(RenderScene& scene)
 	std::erase_if(scene.Flats, [&](const RenderFlat& flat) { return IsHidden(flat.Source); });
 	std::erase_if(scene.Terrains, [&](const RenderTerrain& terrain) { return IsHidden(terrain.Source); });
 	std::erase_if(scene.Bounces, [&](const RenderBounces& box) { return IsHidden(box.Source); });
+	std::erase_if(scene.Volumes, [&](const RenderVolume& volume) { return IsHidden(volume.Source); });
 	std::erase_if(scene.Particles, [&](const RenderParticles& source) { return IsHidden(source.Source); });
 	std::erase_if(scene.Lights, [&](const RenderLight& light) { return IsHidden(light.Source); });
 }

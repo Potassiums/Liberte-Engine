@@ -20,6 +20,7 @@
 
 #include <Embedded/Clusters.h>
 #include <Embedded/Common.h>
+#include <Embedded/Fog.h>
 #include <Embedded/Graph.h>
 #include <Embedded/GraphParts.h>
 #include <Embedded/Lighting.h>
@@ -113,6 +114,7 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"Probes.hlsli", Embedded::s_Probes},
 		{"Lighting.hlsli", Embedded::s_Lighting},
 		{"ShownSurface.hlsli", Embedded::s_ShownSurface},
+		{"Fog.hlsli", Embedded::s_Fog},
 		{"Graph.hlsli", Embedded::s_GraphParts},
 		{"Graph.hlsl", Embedded::s_Graph},
 		{"NodePicture.hlsl", Embedded::s_NodePicture},

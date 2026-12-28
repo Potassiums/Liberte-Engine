@@ -761,6 +761,21 @@ A mesh that was made in the editor's Modeling Mode. It is drawn by a MeshRendere
 |---|---|---|
 | `Content` | table | Can only be changed as a whole, preferably by the Mesh commands |
 
+### Fog
+
+Hides what is far away behind a color. A scene only needs one; a Volume can have its own.
+
+| Field | Type | |
+|---|---|---|
+| `Color` | Vec3, at least 0 | Linear |
+| `Intensity` | number, at least 0 | The brightness of the color, as that of a light |
+| `Density` | number, 0 to 100 per meter | At 0.02, two thirds of the view are hidden after 50 m; twice as much hides it after half the distance |
+| `StartDistance` | number, at least 0 m | There is no fog up to this distance from the camera |
+| `Height` | number in m | In the world. Above it the fog gets thinner, by HeightFalloff |
+| `HeightFalloff` | number, 0 to 100 per meter | How quickly the fog gets thinner above Height. 0: it is equally dense everywhere |
+| `MaxOpacity` | number, 0 to 1 | The most that it hides, however far away it is |
+| `SkyAffect` | number, 0 to 1 | How much of the fog is in front of the sky |
+
 ### GlobalIllumination
 
 Light that bounces off walls and floors, in a box around the entity. Inside the box it replaces the light of the sky, which then only reaches places that it has a way to.
@@ -1158,6 +1173,16 @@ The position, rotation and scale of the entity, relative to its parent.
 | `Position` | Vec3 in m |  |
 | `Rotation` | Rotation |  |
 | `Scale` | Vec3 |  |
+
+### Volume
+
+A box in which the scene looks different. The Fog, PostProcessing and DirectionalLight on the entity and on those below it only apply while the camera is inside, and there they replace those of the scene.
+
+| Field | Type | |
+|---|---|---|
+| `Size` | Vec3, 0 to 100000 m | The size of the box |
+| `BlendDistance` | number, 0 to 100000 m | The distance from the box at which its effect begins. Inside it is complete |
+| `Priority` | integer | Where volumes overlap, the one with the highest priority applies |
 
 ## Parts of components
 

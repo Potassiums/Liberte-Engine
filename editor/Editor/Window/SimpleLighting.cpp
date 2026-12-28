@@ -3,6 +3,7 @@
 #include "Editor/Window/BounceButtons.h"
 #include "Editor/Window/ItemBook.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Sky/Heavens.h"
 
@@ -75,6 +76,7 @@ void SimpleLighting::Draw(Workspace& workspace)
 		DrawPlainSky();
 	}
 	DrawBounces();
+	DrawFog();
 	DrawPicture();
 	m_Rows.End();
 }
@@ -257,6 +259,23 @@ void SimpleLighting::DrawBounces()
 				.Note = "The distance between two light probes. Smaller values show finer shadows",
 				.Standard = 1.0});
 		DrawBounceButtons(*m_Workspace, m_Of, [&](std::function<void()> run) { m_Later.push_back(std::move(run)); });
+	}
+	ImGui::PopID();
+}
+
+void SimpleLighting::DrawFog()
+{
+	const Fog* fog = Find<Fog>("Fog");
+	if (!fog)
+		return;
+	ImGui::PushID("Fog");
+	if (m_Rows.Section("Fog"))
+	{
+		Color("Color", "Color", fog->Color);
+		Number("Brightness", "Intensity", fog->Intensity, {.Low = 0, .High = 5, .Standard = 1.0});
+		Number("Density", "Density", fog->Density, {.Low = 0, .High = 0.1, .Step = 0.0005, .Standard = 0.02});
+		Number("Start Distance", "StartDistance", fog->StartDistance,
+			{.Low = 0, .High = 200, .Step = 0.5, .Unit = "m", .Standard = 0.0});
 	}
 	ImGui::PopID();
 }

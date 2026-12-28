@@ -32,6 +32,7 @@ Texture2D<float4> g_MoreRayShadows : register(t36, space2); // and of four more.
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_MirroredOut : register(u0, space2);
 [[vk::image_format("rgba16snorm")]] RWTexture2D<float4> g_MirrorNormalOut : register(u1, space2);
 #include "Clusters.hlsli"
+#include "Fog.hlsli"
 #include "Reflect.hlsli"
 
 // 32 points spread evenly over a disk.
@@ -139,15 +140,12 @@ float3 LightFrom(LightData light, Surface surface, Reflection reflection, float3
 	return light.Color * strength * Reflect(surface, reflection, toward);
 }
 
-// A surface as it is seen through the air before it. Both kinds of light are multiplied with the exposure already. `left`:
-// how much comes through.
-float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure, out float3 left)
+// The haze of an atmosphere, as far as there is one.
+float3 SeeThroughHaze(float3 light, float distance, float2 pixel, float exposure, out float3 left)
 {
 	left = 1;
 	if (g_Frame.AirPerMetre <= 0)
 		return light;
-	const float distance = g_Frame.IsOrthographic ? dot(position - g_Frame.CameraPosition, g_Frame.CameraForward)
-												  : length(position - g_Frame.CameraPosition);
 	// Slices lie farther and farther apart, and each has what there is up to its end.
 	const float slice = sqrt(max(distance, 0) * g_Frame.AirPerMetre) * AirVolumeSize;
 	const float3 at = float3(pixel * g_Frame.PixelSize, (slice - 0.5) / AirVolumeSize);
@@ -160,6 +158,21 @@ float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure
 		added *= (1 - left) / max(1 - all, 1e-6);
 	}
 	return light * left + added * g_Frame.SkyLight * exposure;
+}
+
+// A surface as it is seen through the air before it. Both kinds of light are multiplied with the exposure already. `left`:
+// how much comes through.
+float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure, out float3 left)
+{
+	const float3 way = position - g_Frame.CameraPosition;
+	const float distance = g_Frame.IsOrthographic ? dot(way, g_Frame.CameraForward) : length(way);
+	light = SeeThroughHaze(light, distance, pixel, exposure, left);
+	if (g_Frame.FogDensity <= 0)
+		return light;
+	const float3 direction = g_Frame.IsOrthographic ? g_Frame.CameraForward : way / max(distance, 1e-6);
+	const float hidden = FogBefore(position - direction * distance, direction, distance, g_Frame.FogStart);
+	left *= 1 - hidden;
+	return lerp(light, g_Frame.FogLight * exposure, hidden);
 }
 
 float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure)

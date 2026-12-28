@@ -96,6 +96,14 @@ struct FrameConstants
 	uint Unused0;
 	uint Unused1;
 	uint Unused2;
+	float3 FogLight; // Its color with the intensity.
+	float FogDensity; // For each metre. 0: there is none.
+	float FogStart;
+	float FogHeight;
+	float FogFalloff;
+	float FogMost;
+	float FogOnSky;
+	uint3 Unused3;
 };
 
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.

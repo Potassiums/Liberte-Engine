@@ -65,7 +65,7 @@ private:
 		uint64_t World = 0;
 		uint64_t Step = 0;
 		bool IsValid = false;
-		Places Things, Flats, Terrains, Bounces, Particles, Lights, Characters;
+		Places Things, Flats, Terrains, Bounces, Volumes, Particles, Lights, Characters;
 		std::vector<Pose> Poses; // Of the Characters.
 		Places Middles;          // Of the things with a Shape: where that is as a whole.
 		std::vector<Form> Forms; // Of the Middles.

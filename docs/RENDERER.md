@@ -20,7 +20,7 @@ one for each viewport.
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
 | 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that supports ray tracing: where everything is in this frame, with characters and particles that are meshes in their present shape (`RAYTRACING.md`) |
 | 6b | Ray-traced shadows | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights whose shadows are traced get no map in step 4, unless something is drawn that needs one |
-| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
+| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before, and `Fog` |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
@@ -102,6 +102,27 @@ these by hand and compares.
 - In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one
   every number is computed exactly as before.
 
+## Fog
+
+A `Fog` is a color that hides what is far away: `Density` for each meter behind `StartDistance`, as dense everywhere up to `Height`
+and thinner above it by `HeightFalloff`. How much of it lies before a point has an exact answer (`Fog.hlsli`), so it costs almost
+nothing and has no noise. It is before solid and transparent things, sprites, particles, the sky (as far as `SkyAffect` says) and
+what rays see in mirrors, and comes after the haze of an atmosphere. It has light of its own and is not lit by the scene: no lamp
+shines into it, and probes and the pictures of a bake do not know it.
+
+## Volumes
+
+A `Volume` is a box in which the scene looks different: the `Fog`, `PostProcessing` and `DirectionalLight` on its entity, or on one
+below it, count only while the camera is in the box, and there in place of those of the scene. `LookFrom` works out what
+counts for a camera, for each view of its own.
+
+- Around the box the values pass into those outside over `BlendDistance`. Fog without any other around it gets thinner; a sun turns
+  into the other one, because only one of them can have shadows.
+- Where boxes overlap they are applied one after the other by `Priority`, the highest last. Of the same priority the later one in
+  the outliner wins.
+- It is about the camera, not about what it looks at: a room that is seen through a door from outside has the light of outside.
+- Light that bounces is worked out with the sun of the camera's place, a bake with that of the scene.
+
 ## A second layer
 
 `Detail` puts another texture over the color of a material: moss on a wall, dirt along the edge of a road, fine grain on something
@@ -122,7 +143,7 @@ pictures, rays and the nodes of `ShaderGraphOf` use the same formulas. A terrain
 | Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: decals, depth of field, motion blur. Haze comes only with an atmosphere. Objects of the scene are only reflected with
+Not there: decals, depth of field, motion blur, lamps that light fog. Objects of the scene are only reflected with
 ray tracing, where these limits of shadow maps do not apply either (`RAYTRACING.md`).
 
 ## Tests

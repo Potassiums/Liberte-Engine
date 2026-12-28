@@ -110,6 +110,7 @@ float4 SkyPixel(ScreenVertex input) : SV_Target
 		const float4 at = mul(g_Frame.WorldFromClip, float4(input.Uv * float2(2, -2) + float2(-1, 1), 1, 1));
 		direction = normalize(at.xyz / at.w - g_Frame.CameraPosition);
 	}
-	const float3 light = g_SkyPicture.SampleLevel(g_Smooth, TurnToSky(direction), 0).rgb;
-	return float4(clamp(light * g_Frame.SkyLight * g_Exposure[0].Used, 0, 60000), 1);
+	const float3 light = SkyThroughFog(
+		g_SkyPicture.SampleLevel(g_Smooth, TurnToSky(direction), 0).rgb * g_Frame.SkyLight, g_Frame.CameraPosition, direction, g_Frame.FogStart);
+	return float4(clamp(light * g_Exposure[0].Used, 0, 60000), 1);
 }

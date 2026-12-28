@@ -1,8 +1,10 @@
 #include "Engine/Render/Components.h"
 
+#include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
 
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/World/ComponentRegistry.h"
 
 namespace Engine
@@ -188,6 +190,8 @@ void AddRenderComponents(ComponentRegistry& components)
 	Add<Sky>(components);
 	Add<GlobalIllumination>(components);
 	Add<PostProcessing>(components);
+	Add<Fog>(components);
+	Add<Volume>(components);
 	Add<SpriteRenderer>(components);
 	Add<TileMap>(components);
 }

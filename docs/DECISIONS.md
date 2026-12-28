@@ -1577,3 +1577,15 @@ it for its layer is almost never transparent by it as well. A mask as a texture 
 lent are used in the same way, with the same wires, so switching between them costs one click and no wires. Rejected: exposed
 parameters with names, as Unreal has them. They are more powerful, but the material already has a place for each texture, and
 whatever does not know the shader (rays, a terrain, a Lua script) finds them there.
+
+**376. Fog is a component of its own and not a value of the atmosphere.** Most levels have a painted sky or none, and what an artist
+sets is how far one can see and in which color, not what the air is made of. The haze of an atmosphere stays what it is, and both
+together work. Rejected for now: fog that lamps shine into, which needs a picture in depth for each view.
+
+**377. A volume has no values of its own: components on it and below it count only inside.** So whatever a scene can have, an area can
+have, with the same rows in Details, the same commands and the same functions for scripts, and nothing is described twice. Unreal's
+volumes repeat every value with a check box beside it. They may be below it as well as on it, because a sun has a direction and
+the box has another.
+
+**378. The place of the camera decides, for all of the picture.** As in Unity and Unreal: values that change from pixel to pixel would
+show a wall of other fog in the middle of a street.

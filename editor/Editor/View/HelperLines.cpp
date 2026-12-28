@@ -4,6 +4,7 @@
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/ProbeGrid.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 
@@ -83,6 +84,19 @@ void AddCone(const Pen& pen, const SpotLight& lamp)
 		pen.Add(vec3(0), way * radius + vec3(0, 0, -ahead));
 }
 
+void AddBox(const Volume& volume, const mat4& place, std::vector<RenderLine>& lines)
+{
+	const auto corner = [&](int which)
+	{
+		const vec3 side(which & 1 ? 0.5f : -0.5f, which & 2 ? 0.5f : -0.5f, which & 4 ? 0.5f : -0.5f);
+		return vec3(place * vec4(volume.Size * side, 1));
+	};
+	for (int from = 0; from < 8; from++)
+		for (const int axis : {1, 2, 4})
+			if (!(from & axis))
+				lines.push_back({corner(from), corner(from | axis), LampColor});
+}
+
 // The box in which light bounces, and a small cross at each place where it is measured.
 void AddProbes(const GlobalIllumination& light, const mat4& place, std::vector<RenderLine>& lines)
 {
@@ -125,6 +139,8 @@ void AppendHelperLines(
 	const SoundSource* sound = world.TryGet<SoundSource>(entity);
 	if (const GlobalIllumination* light = world.TryGet<GlobalIllumination>(entity))
 		AddProbes(*light, WorldMatrix(world, entity), lines);
+	if (const Volume* volume = world.TryGet<Volume>(entity))
+		AddBox(*volume, WorldMatrix(world, entity), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;
 	const bool isSun = sun || world.Has<Atmosphere>(entity);

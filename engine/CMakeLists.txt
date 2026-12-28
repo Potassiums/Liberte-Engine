@@ -28,7 +28,7 @@ AddShader(engine ${shaders}/Surface.hlsl ps SkyPixel)
 StampFiles(engine GraphShaders ${shaders}/Common.hlsli ${shaders}/SharedTypes.hlsli ${shaders}/Scene.hlsli
 	${shaders}/Surface.hlsli ${shaders}/Lighting.hlsli ${shaders}/ShownSurface.hlsli ${shaders}/Graph.hlsli
 	${shaders}/Graph.hlsl ${shaders}/NodePicture.hlsl ${shaders}/ProbeTypes.hlsli ${shaders}/Probes.hlsli
-	${shaders}/Reflect.hlsli ${shaders}/Clusters.hlsli)
+	${shaders}/Reflect.hlsli ${shaders}/Clusters.hlsli ${shaders}/Fog.hlsli)
 AddShader(engine ${shaders}/GraphVertex.hlsl vs CameraVertex)
 AddShader(engine ${shaders}/GraphVertex.hlsl vs ShadowVertex)
 AddShader(engine ${shaders}/Sprite.hlsl vs SpriteVertex)

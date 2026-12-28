@@ -64,6 +64,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A material can have a second layer of texture over its color, mixed as image editors do it. The strength of a normal texture can
   be above 1.
 - Ambient occlusion, bloom, manual or automatic exposure, two tone curves, anti-aliasing.
+- Fog that thins out above a height, and volumes: boxes in which fog, sun and post processing are different. Tested against
+  calculations by hand and without a window. **Nobody has used them with a real mouse yet.**
 - A test scene with each of these is drawn and compared, on the GeForce RTX 5070 and on the processor's Radeon. All ten new
   reference pictures were looked at before they were accepted; what can be computed is checked without a picture.
 - A frame of 1920 x 1080 with 1,100 parts, 3.6 million triangles and 314 lights takes 1.6 ms, one with 11,400 parts 7.7 ms.
