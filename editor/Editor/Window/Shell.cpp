@@ -668,6 +668,12 @@ void Shell::UpdateActions()
 	shared.Actions.ReadKeys(m_KeysAreForScene);
 }
 
+bool Shell::DoesGameHoldPointer() const
+{
+	return m_Workspace.HasGameInput && m_Workspace.IsPlaying() && !m_Workspace.Edited.IsPaused() &&
+		   m_Workspace.Edited.Game()->HoldsPointer();
+}
+
 void Shell::SetMode(EditMode mode)
 {
 	Workspace& shared = m_Workspace;
@@ -703,7 +709,7 @@ void Shell::Draw()
 	shared.TilePainter().Update();
 	shared.TerrainPainter().Update();
 	UpdateActions();
-	if (shared.HasGameInput && shared.IsPlaying() && !shared.Edited.IsPaused() && shared.Edited.Game()->HoldsPointer())
+	if (DoesGameHoldPointer())
 		shared.Frame.WantsPointer = true;
 	for (const auto& panel : m_Panels)
 		panel->Update(shared);
@@ -759,6 +765,10 @@ void Shell::Draw()
 		shared.StayAwake();
 	if (shared.Frame.WantsPointer || ImGui::GetIO().WantTextInput || IsSettling())
 		shared.StayAwake();
+	// To the interface a held pointer stays where it was, and after a click on Play that is on Pause. No shot may press
+	// it. This is the last thing in a picture, because the next one begins with finding what the mouse is on.
+	ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
+	flags = DoesGameHoldPointer() ? flags | ImGuiConfigFlags_NoMouse : flags & ~ImGuiConfigFlags_NoMouse;
 }
 
 void Shell::DefaultLayout(ImGuiID space, ImVec2 size)

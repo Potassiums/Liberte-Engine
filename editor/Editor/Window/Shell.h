@@ -54,6 +54,7 @@ private:
 	void AddActions();
 	void AddPanelActions();
 	void UpdateActions(); // Keys.
+	bool DoesGameHoldPointer() const;
 	void SetMode(EditMode mode);
 	void DrawTitle();
 	void DrawTitleButtons(float left);

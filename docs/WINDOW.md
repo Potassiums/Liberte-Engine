@@ -119,7 +119,8 @@ closed from within such a call.
 The user plays in one of three ways (`PlayMode`), and the button plays the way that was chosen last. It is the same game each
 time, the `Simulation` of the session, so the panels, pause, single steps and the automation interface keep working.
 
-- **In the viewport** it is seen through its own camera, and has the keys and the mouse until Esc.
+- **In the viewport** it is seen through its own camera, and has the keys and the mouse until Esc. While it holds the pointer
+  (`Simulation::HoldsPointer`), the editor's interface has no mouse at all, so a shot cannot press a button of the editor.
 - **In a new window** it is as a player gets it. The project's settings say how large the window is, whether it starts in
   full screen and what its icon is; it is never larger than the screen that the editor is on. The viewport keeps the editor's
   camera, and one can fly around in it. `PlayWindow` holds the `GameWindow` that an exported game has too (`EXPORT.md`), so

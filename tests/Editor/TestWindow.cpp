@@ -928,6 +928,49 @@ TEST_CASE_FIXTURE(UseFixture, "A game that turns with the mouse holds the pointe
 	CHECK_FALSE(Shared().Frame.WantsPointer);
 }
 
+TEST_CASE_FIXTURE(UseFixture, "Clicks of a game that holds the pointer press nothing in the editor")
+{
+	MakeProject();
+	Create("Crate");
+	Run("Project.Set",
+		R"({"Values": {"Input": {"Actions": [{"Name": "Look", "Kind": "Vector", "Bindings": [{"Control": "MouseX"}]}]}}})");
+	Rest();
+	const auto click = [&]
+	{
+		Button(true);
+		Button(false);
+		Step();
+	};
+	Click("##shell/##Play");
+	click(); // At once: what was Play is Pause now, and lies where the pointer was last seen.
+	Rest();
+	REQUIRE(Shared().IsPlaying());
+	CHECK(Shared().Frame.WantsPointer);
+	CHECK_FALSE(Editor->IsPaused());
+	click();
+	CHECK_FALSE(Editor->IsPaused());
+	CHECK(Shared().HasGameInput);
+	const Ui::PanelId used = Shared().InUse;
+
+	Press(ImGuiKey_Escape); // Then it is the editor's again.
+	Rest();
+	CHECK(Shared().InUse == used);
+	CHECK(Shared().IsPlaying());
+	Click("##shell/##Pause");
+	CHECK(Editor->IsPaused());
+	Click("##shell/##Play");
+	CHECK_FALSE(Editor->IsPaused());
+	Click("Viewport/picture");
+	CHECK(Shared().HasGameInput);
+	Click("##shell/##Stop"); // Nor there.
+	CHECK(Shared().IsPlaying());
+	Press(ImGuiMod_Alt | ImGuiKey_P);
+	Rest();
+	CHECK_FALSE(Shared().IsPlaying());
+	Click("##shell/##Play"); // A game that is stopped lets go of it as well.
+	CHECK(Shared().IsPlaying());
+}
+
 // --- the Content Browser ---
 
 struct BrowserFixture : UseFixture
