@@ -13,6 +13,9 @@ Texture2D<float4> g_ProbeLight : register(t10);
 Texture3D<float> g_ProbeSight : register(t11);
 StructuredBuffer<uint> g_ProbeList : register(t12);
 SamplerState g_Smooth : register(s18);
+ConstantBuffer<CloudShadow> g_CloudShadow : register(b1);
+Texture2D<float> g_CloudShadows : register(t20);
+SamplerState g_CloudWrap : register(s19);
 #include "Probes.hlsli"
 
 RWStructuredBuffer<uint2> g_Slots : register(u0); // PackLight, for each probe, slot and pixel.

@@ -98,7 +98,7 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 			Rush(scene, stage.Eye);
 		const Clock::time_point gathered = Clock::now();
 		commands->open();
-		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Graphics = stage.Graphics};
+		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Clock = i / 60.0, .Graphics = stage.Graphics};
 		InterfaceLayout over;
 		if (stage.Scene->HasAny<Canvas>())
 		{
@@ -158,7 +158,9 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	{
 		times.resize(frames.size()); // It took no time in those pictures that did without it.
 		sum += Percentile(times, 0.5f);
-		std::cout << std::format("    {:<18}{:.3f} ms", pass, Percentile(times, 0.5f)) << '\n';
+		std::cout << std::format(
+						 "    {:<18}{:.3f} ms, longest {:.3f} ms", pass, Percentile(times, 0.5f), Percentile(times, 1))
+				  << '\n';
 	}
 	std::cout << std::format("    {:<18}{:.3f} ms on the card", "together", sum) << '\n';
 }
@@ -397,6 +399,34 @@ TEST_CASE("How long motion blur takes at 1920 x 1080" * doctest::skip())
 		stage.Eye.Lens.MotionBlur = amount;
 		Measure(stage, std::format("Showcase, motion blur {}", amount).c_str(), {1920, 1080});
 	}
+}
+
+TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
+{
+	Stage stage;
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.Put("Ground", "Plane", {.Color = vec4(0.16f, 0.18f, 0.10f, 1)}, vec3(0), vec3(0), vec3(60000));
+	Atmosphere& air = stage.Scene->Add<Atmosphere>(stage.Scene->Create("Atmosphere"), {.Time = 15});
+	const auto measure = [&](const char* name, const Atmosphere& clouds, vec3 from = vec3(0, 2, 0), float up = 14)
+	{
+		air = clouds;
+		stage.Eye.Position = from;
+		stage.Eye.Rotation = FromEulerDegrees({up, 60, 0});
+		Measure(stage, name, {1920, 1080});
+	};
+	const Atmosphere fair{.Time = 15, .CloudCover = 0.35f};
+	const Atmosphere storm{
+		.Time = 15, .CloudCover = 0.6f, .CloudHeight = 900, .CloudThickness = 8000, .CloudDensity = 1.5f};
+	Atmosphere gale = fair;
+	gale.WindSpeed = 60;
+	measure("Without clouds", {.Time = 15});
+	measure("Fair", fair);
+	measure("Fair, looking down", fair, vec3(0, 2, 0), -40);
+	measure("Fair, in a gale", gale);
+	measure("Broken", {.Time = 15, .CloudCover = 0.7f, .CloudHeight = 1000, .CloudThickness = 800});
+	measure("Storm", storm);
+	measure("Storm, inside", storm, vec3(0, 4000, 0));
+	measure("Above them", fair, vec3(0, 4000, 0), -8);
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())

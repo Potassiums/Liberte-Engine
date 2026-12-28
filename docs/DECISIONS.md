@@ -1505,3 +1505,19 @@ game is smeared at 30 frames a second and sharp at 144. Here the number is a tim
 **345. The renderer does not remember motion from frame to frame.** `BetweenSteps` already knows where everything was one step ago and what has
 been teleported. A second memory in the renderer would have to find out both again, and would blur screenshots, which have to be
 the same every time. If something else needs motion later (temporal anti-aliasing), it can use the same data.
+
+**346. Thick clouds are part of the `Atmosphere` and not a component of their own.** They need its sun, its air and its clock, and
+a sky without clouds is one setting away from one with them. Clouds that are placed by hand would be boxes with a component; nobody has
+asked for them yet, and the way they are drawn would allow it.
+
+**347. The old field `Clouds` is called `HighClouds` now.** With two kinds of clouds the old name would have been wrong for one of them. Scenes that
+have the old name are read as before.
+
+**348. Clouds are computed, not loaded.** No textures of noise or weather are in the repository, and nothing has to be chosen before there are
+clouds. The map has evenly spread numbers, so that the cover is what the setting says and not what the noise happens to give.
+
+**349. Clouds move with the clock of the game and not with `Speed`.** `Speed` makes a day pass in minutes; clouds at that speed would race.
+
+**350. One ray for four pixels, and no memory of earlier pictures.** Many engines spread the work over several frames and add them up.
+Decision 345 rules that out: a single screenshot has to be right. Instead, the light in the clouds is kept in a table, which
+makes the rays cheap enough: 1 to 2 ms.

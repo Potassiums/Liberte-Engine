@@ -23,6 +23,7 @@ public:
 private:
 	void DrawAtmosphere(const Atmosphere& sky);
 	void DrawMoon(const Atmosphere& sky);
+	void DrawClouds(const Atmosphere& sky);
 	void DrawSun(const DirectionalLight& light, Entity entity);
 	void DrawPlainSky();
 	void DrawBounces();

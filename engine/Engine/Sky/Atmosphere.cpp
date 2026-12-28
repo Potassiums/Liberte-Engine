@@ -19,7 +19,7 @@ void Describe(StructBuilder<Atmosphere>& type)
 {
 	type.Name("Atmosphere")
 		.Version(2)
-		.Note("A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, and all of their light. "
+		.Note("A sky for a place, a date and a time: sun, moon, stars, clouds and haze, and all of their light. "
 			  "It replaces a DirectionalLight and a Sky. A scene only needs one");
 	type.Upgrade(1,
 		[](Json& fields) // In version 1 the phase said where the moon stands as well.
@@ -105,10 +105,36 @@ void Describe(StructBuilder<Atmosphere>& type)
 	type.Field("Stars", &Atmosphere::Stars, {.Note = "The brightness of the stars. 0: none", .Min = 0, .Max = 20});
 	type.Field(
 		"MilkyWay", &Atmosphere::MilkyWay, {.Note = "The brightness of the Milky Way. 0: none", .Min = 0, .Max = 20});
-	type.Field("Clouds", &Atmosphere::Clouds,
+	type.Field("HighClouds", &Atmosphere::HighClouds,
 		{.Note = "Thin, high clouds: the share of the sky that they cover. They move with the time",
 			.Min = 0,
+			.Max = 1,
+			.FormerName = "Clouds"});
+
+	type.Field("CloudCover", &Atmosphere::CloudCover,
+		{.Note = "Thick clouds: the share of the sky that they cover. They cast shadows. 0: none; 0.35: fair weather; "
+				 "0.7: broken; 1: overcast",
+			.Min = 0,
 			.Max = 1});
+	type.Field("CloudHeight", &Atmosphere::CloudHeight,
+		{.Note = "The height of the bottom of thick clouds above the origin", .Unit = "m", .Min = 0, .Max = 12000});
+	type.Field("CloudThickness", &Atmosphere::CloudThickness,
+		{.Note = "The height of the highest thick clouds, from bottom to top. It also decides their kind. 500: a flat "
+				 "layer; 1400: fair-weather clouds; 7000 and more: the towers of a storm",
+			.Unit = "m",
+			.Min = 100,
+			.Max = 12000});
+	type.Field("CloudDensity", &Atmosphere::CloudDensity,
+		{.Note = "How much light thick clouds block. Less makes them thin and soft", .Min = 0, .Max = 4});
+	type.Field("CloudDetail", &Atmosphere::CloudDetail,
+		{.Note = "How far the bumps of thick clouds stand out. 0: smooth", .Min = 0, .Max = 3});
+	type.Field("CloudDetailSize", &Atmosphere::CloudDetailSize,
+		{.Note = "The size of these bumps, as a multiple of the usual one", .Min = 0.25, .Max = 4});
+	type.Field("WindSpeed", &Atmosphere::WindSpeed,
+		{.Note = "How fast thick clouds move. It does not depend on Speed", .Unit = "m/s", .Min = 0, .Max = 1000});
+	type.Field("WindDirection", &Atmosphere::WindDirection,
+		{.Note = "Where the wind blows to, around the vertical axis, counterclockwise from above. 0: along -Z",
+			.Unit = "degrees"});
 
 	type.Field("Color", &Atmosphere::Color,
 		{.Note = "Linear. All light from the sky is multiplied by it", .Min = 0, .IsColor = true});

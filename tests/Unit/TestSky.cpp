@@ -402,4 +402,64 @@ TEST_CASE("Days are brighter than nights, and nights with a moon than those with
 	}
 }
 
+TEST_CASE("Thin clouds of an older scene are the high ones, and there are no thick ones in it")
+{
+	Atmosphere atmosphere;
+	CHECK(
+		FromVersionedJson(TypeOf<Atmosphere>(), &atmosphere, 2, *ReadJson(R"({"Clouds": 0.75})"), "Atmosphere").IsOk());
+	CHECK_EQ(atmosphere.HighClouds, 0.75f);
+	CHECK_EQ(atmosphere.CloudCover, 0);
+}
+
+TEST_CASE("Clouds go where the wind blows, and are at the same place at the same moment")
+{
+	Atmosphere atmosphere;
+	atmosphere.WindSpeed = 10;
+	const auto after = [&](double seconds)
+	{
+		Shaders::CloudLayer clouds{};
+		Blow(clouds, atmosphere, seconds);
+		return clouds;
+	};
+	CHECK(after(0).Drift == vec2(0));
+	CHECK(after(60).Drift.x == Approx(0));
+	CHECK(after(60).Drift.y == Approx(-600)); // Along -Z.
+	CHECK(after(60).Risen > 0);
+	atmosphere.WindDirection = 90; // Counterclockwise from above: along -X.
+	CHECK(after(60).Drift.x == Approx(-600));
+	CHECK(after(60).Drift.y == Approx(0));
+
+	// After months of a game they still move evenly, and what they are made of repeats with them.
+	const double late = 1e7;
+	const vec2 one = after(late).Drift, next = after(late + 1).Drift;
+	CHECK(std::abs(std::remainder(double(one.x) - next.x, double(Shaders::CloudPeriod))) == Approx(10).epsilon(0.01));
+	CHECK(std::abs(one.x) < Shaders::CloudPeriod);
+
+	atmosphere.WindSpeed = 0;
+	CHECK(after(1000).Drift == vec2(0));
+	CHECK(after(1000).Risen == 0);
+}
+
+TEST_CASE("The sun shines on clouds after it has set on the ground, and the moon takes over later")
+{
+	DaylightMaker maker;
+	Atmosphere atmosphere = On(2026, 6, 21, 12);
+	atmosphere.CloudCover = 0.5f;
+	const auto at = [&](float height)
+	{
+		atmosphere.Time = TimeOfSun(atmosphere, height, true);
+		return maker.Of(atmosphere);
+	};
+	const Daylight noon = at(50);
+	CHECK(noon.Clouds.ToLight == noon.At.ToSun);
+	CHECK(Bright(noon.Clouds.Light) >= Bright(noon.Light)); // Above the air there is no less of it.
+	const Daylight dusk = at(-1);
+	CHECK(dusk.Clouds.ToLight == dusk.At.ToSun);
+	const Daylight night = at(-15);
+	CHECK(night.Clouds.ToLight == night.At.ToMoon);
+	CHECK(noon.Clouds.Bottom == atmosphere.CloudHeight);
+	CHECK(noon.Clouds.Thickness == atmosphere.CloudThickness);
+	CHECK(noon.Clouds.Cover == 0.5f);
+}
+
 TEST_SUITE_END();

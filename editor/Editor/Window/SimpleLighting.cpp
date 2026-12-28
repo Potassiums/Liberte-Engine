@@ -23,6 +23,19 @@ constexpr const char* s_Phases[] = {
 	"New Moon", "Crescent", "Half Moon", "Gibbous", "Full Moon", "Gibbous", "Half Moon", "Crescent", "New Moon"};
 constexpr int s_LastPhase = int(std::size(s_Phases)) - 1;
 
+struct CloudKind
+{
+	RowChoice Look;
+	float Cover, Height, Thickness, Density;
+};
+constexpr CloudKind s_CloudKinds[] = {
+	{{"None"}, 0, 0, 0, 0},
+	{{"Fair", "Separate clouds in a blue sky"}, 0.35f, 1200, 1400, 1},
+	{{"Broken", "A gray layer with gaps"}, 0.7f, 1000, 800, 1},
+	{{"Overcast", "A closed layer"}, 1, 800, 600, 1},
+	{{"Storm", "Tall, dark towers"}, 0.6f, 900, 8000, 1.5f},
+};
+
 // As it is seen from north of the equator: first the right side is lit, then the left one.
 void DrawMoonFace(ImDrawList* list, ImVec2 middle, float radius, double phase)
 {
@@ -98,11 +111,55 @@ void SimpleLighting::DrawAtmosphere(const Atmosphere& sky)
 	ImGui::PushID("Sky");
 	if (m_Rows.Section("Sky"))
 	{
-		Number("Clouds", "Clouds", sky.Clouds, {.Low = 0, .High = 1, .Standard = 0.3});
 		Number("Haze", "Haze", sky.Haze, {.Low = 0, .High = 10, .Standard = 1.0});
 		Number("Stars", "Stars", sky.Stars, {.Low = 0, .High = 5, .Standard = 1.0});
 	}
 	ImGui::PopID();
+	ImGui::PushID("Clouds");
+	if (m_Rows.Section("Clouds"))
+		DrawClouds(sky);
+	ImGui::PopID();
+}
+
+void SimpleLighting::DrawClouds(const Atmosphere& sky)
+{
+	std::vector<RowChoice> choices;
+	int now = sky.CloudCover == 0 ? 0 : int(std::size(s_CloudKinds));
+	for (const CloudKind& kind : s_CloudKinds)
+	{
+		if (kind.Cover > 0 && kind.Cover == sky.CloudCover && kind.Height == sky.CloudHeight &&
+			kind.Thickness == sky.CloudThickness && kind.Density == sky.CloudDensity)
+			now = int(choices.size());
+		choices.push_back(kind.Look);
+	}
+	if (now == int(std::size(s_CloudKinds)))
+		choices.push_back({"Custom"});
+	if (m_Rows.Choice("Type", now, choices, {.Standard = 0.0}) && now < int(std::size(s_CloudKinds)))
+	{
+		const CloudKind& kind = s_CloudKinds[now];
+		Json values = Json::MakeObject({{"CloudCover", kind.Cover}});
+		if (kind.Cover > 0)
+		{
+			values.Set("CloudHeight", kind.Height);
+			values.Set("CloudThickness", kind.Thickness);
+			values.Set("CloudDensity", kind.Density);
+		}
+		Change({.IsChanged = true, .IsDone = true}, std::move(values));
+	}
+	Number("Cover", "CloudCover", sky.CloudCover, {.Low = 0, .High = 1, .Standard = 0.0});
+	if (sky.CloudCover > 0) // What there is nothing to see of would only be in the way.
+	{
+		Number("Height", "CloudHeight", sky.CloudHeight, {.Low = 200, .High = 4000, .Unit = "m", .Standard = 1200.0});
+		Number("Thickness", "CloudThickness", sky.CloudThickness,
+			{.Low = 200, .High = 10000, .Unit = "m", .Standard = 1400.0});
+		Number("Density", "CloudDensity", sky.CloudDensity, {.Low = 0, .High = 2, .Standard = 1.0});
+		Number("Detail", "CloudDetail", sky.CloudDetail, {.Low = 0, .High = 2, .Standard = 1.0});
+		Number("Detail Size", "CloudDetailSize", sky.CloudDetailSize, {.Low = 0.5, .High = 2, .Standard = 1.0});
+		Number("Wind Speed", "WindSpeed", sky.WindSpeed, {.Low = 0, .High = 50, .Unit = "m/s", .Standard = 8.0});
+		Number("Wind Direction", "WindDirection", sky.WindDirection,
+			{.Low = -180, .High = 180, .Unit = "\u00b0", .Standard = 0.0});
+	}
+	Number("High Clouds", "HighClouds", sky.HighClouds, {.Low = 0, .High = 1, .Standard = 0.3});
 }
 
 void SimpleLighting::DrawMoon(const Atmosphere& sky)

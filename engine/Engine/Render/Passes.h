@@ -91,6 +91,10 @@ public:
 	{
 		Run(commands, resources, target, &push, sizeof(Push), corners);
 	}
+	void Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resources, nvrhi::IFramebuffer* target)
+	{
+		Run(commands, resources, target, nullptr, 0, 3);
+	}
 
 private:
 	void Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resources, nvrhi::IFramebuffer* target,

@@ -116,6 +116,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A sky that changes in every frame costs 0.16 ms on the GeForce RTX 5070.
 - An agent asks where everything is and places the sun by its height. Tried through MCP with the real editor.
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
+- Thick clouds from fair weather to a storm, with one choice in the Lighting panel. The sun and the moon light them, they cast shadows,
+  drift with the wind, and are visible in reflections; the camera can be below, inside or above them. They take 1 to 2 ms on the RTX 5070 at
+  1920 x 1080, but are much too slow for the processor's own graphics. Five reference pictures were looked at. **Nobody has seen them in
+  a real game yet.**
 
 **Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
 - Light bounces off walls and floors in a box that one click puts around the scene. It follows a moving lamp, an opening door
@@ -456,7 +460,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   systems.
 - **Of animation**: additive clips, inverse kinematics with more than two bones,
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
-- **Of the atmosphere**: thick clouds, shafts of light, fog in hollows. The brief asks for none of them; `ATMOSPHERE.md` lists
+- **Of the atmosphere**: shafts of light, fog in hollows, rain. The brief asks for none of them; `ATMOSPHERE.md` lists
   them as limits.
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.

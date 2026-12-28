@@ -114,7 +114,8 @@ void ScreenPass::Run(nvrhi::ICommandList* commands, nvrhi::IBindingSet* resource
 	state.setPipeline(m_Pipelines.Get(info, make)).setFramebuffer(target).addBindingSet(resources);
 	state.viewport.addViewportAndScissorRect(info.getViewport());
 	commands->setGraphicsState(state);
-	commands->setPushConstants(push, pushSize);
+	if (push)
+		commands->setPushConstants(push, pushSize);
 	commands->draw(nvrhi::DrawArguments().setVertexCount(corners));
 }
 

@@ -1,5 +1,5 @@
 #pragma once
-// A sky from a place, a date and a time: sun, moon, stars, thin clouds and haze, and the light that comes from them.
+// A sky from a place, a date and a time: sun, moon, stars, clouds and haze, and the light that comes from them.
 // docs/ATMOSPHERE.md says how it is made.
 #include "Engine/Math/Math.h"
 #include "Engine/Reflect/Type.h"
@@ -39,7 +39,17 @@ struct Atmosphere
 	float MoonBehind = 180;
 	float Stars = 1;
 	float MilkyWay = 1;
-	float Clouds = 0.3f;
+	float HighClouds = 0.3f;
+
+	// Thick clouds.
+	float CloudCover = 0;
+	float CloudHeight = 1200;
+	float CloudThickness = 1400;
+	float CloudDensity = 1;
+	float CloudDetail = 1;
+	float CloudDetailSize = 1;
+	float WindSpeed = 8;
+	float WindDirection = 0;
 
 	// The light on the scene.
 	vec3 Color{1.0f};

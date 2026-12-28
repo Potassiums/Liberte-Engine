@@ -118,7 +118,7 @@ const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 	moment.Shown = shown * atmosphere.SunIntensity / 4;
 	const vec3 onGround = fromSky + sunHere * std::max(at.ToSun.y, 0.0f) + moonHere * std::max(at.ToMoon.y, 0.0f);
 	moment.GroundLight = onGround * drawn * atmosphere.GroundColor / s_Pi;
-	moment.Clouds = atmosphere.Clouds;
+	moment.Clouds = atmosphere.HighClouds;
 	moment.CloudLight =
 		(m_Air.Through(9, at.ToSun.y) + m_Air.Through(9, at.ToMoon.y) * moon * s_MoonInAir) * drawn / s_Pi;
 	moment.SkyOnThings =
@@ -135,7 +135,34 @@ const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 	moment.StarsZ = at.StarsZ;
 	// Past white while it stands high, and dim enough low down to be looked at.
 	moment.SunDisc = (3 + 25 * std::clamp(at.ToSun.y * 4, 0.0f, 1.0f)) * moment.Shown;
+
+	// Up there the sun still shines when it is gone from the ground.
+	Shaders::CloudLayer& clouds = light.Clouds;
+	const float top = std::min((atmosphere.CloudHeight + atmosphere.CloudThickness) * 0.001f, 20.0f);
+	const vec3 sunThere = m_Air.Through(top, at.ToSun.y) * moment.SunLight,
+			   moonThere = m_Air.Through(top, at.ToMoon.y) * moment.MoonLight;
+	const bool isSunThere = Luminance(sunThere) >= Luminance(moonThere);
+	clouds.ToLight = isSunThere ? at.ToSun : at.ToMoon;
+	clouds.Light = isSunThere ? moment.SunLight : moment.MoonLight;
+	clouds.Cover = atmosphere.CloudCover;
+	clouds.Bottom = atmosphere.CloudHeight;
+	clouds.Thickness = atmosphere.CloudThickness;
+	clouds.Density = 0.045f * atmosphere.CloudDensity;
+	clouds.Detail = atmosphere.CloudDetail;
+	// A multiple of three, because the largest shapes in a storm are as large as three of these.
+	clouds.Bumps = 3 * std::max(std::round(4 / atmosphere.CloudDetailSize), 1.0f);
+	clouds.FromSky = (sunInAir + moonInAir * s_MoonInAir + s_NightGlow * (s_GlowInAir * s_Pi)) * drawn / s_Pi;
+	clouds.FromGround = moment.GroundLight * (1 - 0.7f * atmosphere.CloudCover);
 	return m_Light;
+}
+
+void Blow(Shaders::CloudLayer& clouds, const Atmosphere& atmosphere, double seconds)
+{
+	const double way = atmosphere.WindSpeed * seconds,
+				 turn = glm::radians(static_cast<double>(atmosphere.WindDirection));
+	const auto within = [](double value) { return static_cast<float>(std::fmod(value, double(Shaders::CloudPeriod))); };
+	clouds.Drift = vec2(within(-std::sin(turn) * way), within(-std::cos(turn) * way));
+	clouds.Risen = within(0.15 * way);
 }
 
 } // namespace Engine

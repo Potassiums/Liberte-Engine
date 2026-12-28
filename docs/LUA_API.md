@@ -575,7 +575,7 @@ While the game is running:
 
 ### Atmosphere
 
-A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, and all of their light. It replaces a DirectionalLight and a Sky. A scene only needs one.
+A sky for a place, a date and a time: sun, moon, stars, clouds and haze, and all of their light. It replaces a DirectionalLight and a Sky. A scene only needs one.
 
 | Field | Type | |
 |---|---|---|
@@ -602,7 +602,15 @@ A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, an
 | `MoonBehind` | number, 0 to 360 degrees | The angle between the sun and the moon. 0: next to the sun, visible by day; 90: visible in the evening; 180: opposite the sun, visible all night; 270: visible in the morning |
 | `Stars` | number, 0 to 20 | The brightness of the stars. 0: none |
 | `MilkyWay` | number, 0 to 20 | The brightness of the Milky Way. 0: none |
-| `Clouds` | number, 0 to 1 | Thin, high clouds: the share of the sky that they cover. They move with the time |
+| `HighClouds` | number, 0 to 1 | Thin, high clouds: the share of the sky that they cover. They move with the time |
+| `CloudCover` | number, 0 to 1 | Thick clouds: the share of the sky that they cover. They cast shadows. 0: none; 0.35: fair weather; 0.7: broken; 1: overcast |
+| `CloudHeight` | number, 0 to 12000 m | The height of the bottom of thick clouds above the origin |
+| `CloudThickness` | number, 100 to 12000 m | The height of the highest thick clouds, from bottom to top. It also decides their kind. 500: a flat layer; 1400: fair-weather clouds; 7000 and more: the towers of a storm |
+| `CloudDensity` | number, 0 to 4 | How much light thick clouds block. Less makes them thin and soft |
+| `CloudDetail` | number, 0 to 3 | How far the bumps of thick clouds stand out. 0: smooth |
+| `CloudDetailSize` | number, 0.25 to 4 | The size of these bumps, as a multiple of the usual one |
+| `WindSpeed` | number, 0 to 1000 m/s | How fast thick clouds move. It does not depend on Speed |
+| `WindDirection` | number in degrees | Where the wind blows to, around the vertical axis, counterclockwise from above. 0: along -Z |
 | `Color` | Vec3, at least 0 | Linear. All light from the sky is multiplied by it |
 | `Adaptation` | number, 0 to 1 | How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so that PostProcessing does not need another Exposure for it, and lamps are brighter than the moon. 0: the real brightness, less than a hundred thousandth of the day |
 | `CastsShadows` | boolean | Shadows from the sun, or from the moon at night |

@@ -198,4 +198,13 @@ void AtmosphereMaps::AddTables(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* non
 		.addItem(BindingSetItem::Sampler(21, m_Wrap));
 }
 
+void AtmosphereMaps::AddForClouds(nvrhi::BindingSetDesc& desc) const
+{
+	desc.addItem(BindingSetItem::ConstantBuffer(1, m_MomentBuffer))
+		.addItem(BindingSetItem::Texture_SRV(3, m_Through))
+		.addItem(BindingSetItem::Texture_SRV(4, m_Around))
+		.addItem(BindingSetItem::Sampler(2, m_Clamp))
+		.addItem(BindingSetItem::Sampler(3, m_Turning));
+}
+
 } // namespace Engine

@@ -47,6 +47,7 @@ public:
 	std::unique_ptr<SceneRenderer> Renderer;
 	RenderCamera Eye;
 	GraphicsSettings Graphics; // Of all its pictures.
+	double Clock = 0;          // Seconds of the game that they show.
 
 private:
 	void Open(bool validation, bool rays = true);

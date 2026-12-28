@@ -37,7 +37,7 @@
 	{"Tool": "Script_Create", "With": {"Path": "Scripts/Returns.lua", "Text": "@Scripts/Returns.lua"}},
 	{"Tool": "Script_Create", "With": {"Path": "Scripts/Goal.lua", "Text": "@Scripts/Goal.lua"}},
 	{"Tool": "Script_Create", "With": {"Path": "Scripts/Menu.lua", "Text": "@Scripts/Menu.lua"}},
-	{"Tool": "Entity_Create", "With": {"Name": "Sky", "Components": {"Atmosphere": {"Haze": 1.4, "Distance": 12, "Clouds": 0.6, "GroundColor": [0.0252, 0.1144, 0.2051], "ShadowDistance": 90, "ShadowSoftness": 0.04}, "PostProcessing": {"Bloom": 0.12, "Occlusion": 0.9, "OcclusionRadius": 0.8}}}, "Keep": {"Sky": "Entity"}},
+	{"Tool": "Entity_Create", "With": {"Name": "Sky", "Components": {"Atmosphere": {"Haze": 1.4, "Distance": 12, "HighClouds": 0.6, "GroundColor": [0.0252, 0.1144, 0.2051], "ShadowDistance": 90, "ShadowSoftness": 0.04}, "PostProcessing": {"Bloom": 0.12, "Occlusion": 0.9, "OcclusionRadius": 0.8}}}, "Keep": {"Sky": "Entity"}},
 	{"Tool": "Atmosphere_SetSun", "With": {"Entity": "$Sky", "Height": 34, "IsAfternoon": true, "TurnsNorth": true, "Turn": -50}},
 	{"Tool": "Entity_Create", "With": {"Name": "Music", "Components": {"SoundSource": {"Sound": "$Tune", "IsPlaying": true, "Loops": true, "IsInSpace": false, "Group": "Music", "Priority": 10}}}},
 	{"Tool": "Mesh_CreateShape", "With": {"Form": "Rectangle", "Name": "Sea", "Rotation": [0, 0, 0], "Measures": {"Width": 1000, "Depth": 1000}, "Pivot": "Middle", "Position": [0, -18, -26], "Material": "$Sea Material"}},

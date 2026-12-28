@@ -18,6 +18,7 @@
 #endif
 #include <dxcapi.h>
 
+#include <Embedded/CloudShadow.h>
 #include <Embedded/Clusters.h>
 #include <Embedded/Common.h>
 #include <Embedded/DecalBox.h>
@@ -124,6 +125,7 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"DecalBox.hlsli", Embedded::s_DecalBox},
 		{"SeenPlace.hlsli", Embedded::s_SeenPlace},
 		{"UvTurn.hlsli", Embedded::s_UvTurn},
+		{"CloudShadow.hlsli", Embedded::s_CloudShadow},
 		{"GraphDecal.hlsl", Embedded::s_GraphDecal},
 		{"NodePicture.hlsl", Embedded::s_NodePicture},
 	};

@@ -38,6 +38,7 @@ public:
 		uint64_t Hash = 0; // Another one if the sky is another one.
 		float Light = 1;
 		vec3 TurnX{1, 0, 0}, TurnZ{0, 0, 1};
+		const CloudPainter* Clouds = nullptr; // Their shadows.
 	};
 	// `suns`: those that shine, the strongest first.
 	void Update(nvrhi::ICommandList* commands, const RenderScene& scene, std::span<const RenderLight* const> suns,

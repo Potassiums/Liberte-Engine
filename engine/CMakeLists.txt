@@ -29,7 +29,7 @@ StampFiles(engine GraphShaders ${shaders}/Common.hlsli ${shaders}/SharedTypes.hl
 	${shaders}/Surface.hlsli ${shaders}/Lighting.hlsli ${shaders}/ShownSurface.hlsli ${shaders}/Graph.hlsli
 	${shaders}/Graph.hlsl ${shaders}/NodePicture.hlsl ${shaders}/ProbeTypes.hlsli ${shaders}/Probes.hlsli
 	${shaders}/Reflect.hlsli ${shaders}/Clusters.hlsli ${shaders}/Decals.hlsli ${shaders}/DecalBox.hlsli
-	${shaders}/GraphDecal.hlsl ${shaders}/SeenPlace.hlsli ${shaders}/UvTurn.hlsli)
+	${shaders}/GraphDecal.hlsl ${shaders}/SeenPlace.hlsli ${shaders}/UvTurn.hlsli ${shaders}/CloudShadow.hlsli)
 AddShader(engine ${shaders}/GraphVertex.hlsl vs CameraVertex)
 AddShader(engine ${shaders}/GraphVertex.hlsl vs ShadowVertex)
 AddShader(engine ${shaders}/Sprite.hlsl vs SpriteVertex)
@@ -74,6 +74,14 @@ AddShader(engine ${shaders}/Atmosphere.hlsl cs CubeMain)
 AddShader(engine ${shaders}/Atmosphere.hlsl cs VolumeMain)
 AddShader(engine ${shaders}/Atmosphere.hlsl cs NoiseMain)
 AddShader(engine ${shaders}/AtmosphereSky.hlsl ps AtmospherePixel)
+AddShader(engine ${shaders}/CloudMaps.hlsl cs MapMain)
+AddShader(engine ${shaders}/CloudMaps.hlsl cs ShapesMain)
+AddShader(engine ${shaders}/CloudMaps.hlsl cs CoarseMain)
+AddShader(engine ${shaders}/CloudMaps.hlsl cs LightMain)
+AddShader(engine ${shaders}/CloudMaps.hlsl cs ShadowMain)
+AddShader(engine ${shaders}/CloudView.hlsl cs CubeMain)
+AddShader(engine ${shaders}/CloudView.hlsl cs SeeMain)
+AddShader(engine ${shaders}/CloudView.hlsl ps LayPixel)
 AddShader(engine ${shaders}/MaterialPicture.hlsl cs ShrinkMain)
 AddShader(engine ${shaders}/ProbeTrace.hlsl cs PlaceMain)
 AddShader(engine ${shaders}/ProbeTrace.hlsl cs SeeMain)

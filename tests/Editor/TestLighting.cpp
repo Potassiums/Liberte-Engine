@@ -65,11 +65,12 @@ TEST_CASE_FIXTURE(LightFixture, "The lighting begins with the few settings that 
 	ShowPanel();
 	CHECK_FALSE(Shared().Settings().AllLighting);
 	CHECK(Has("Lighting/###Time of Day"));
-	CHECK(Has("Lighting/###Clouds"));
-	Wheel(PlaceOf("Lighting/###Clouds"), -20);
+	CHECK(Has("Lighting/###Type"));
+	Wheel(PlaceOf("Lighting/###Type"), -20);
+	CHECK(Has("Lighting/###High Clouds"));
 	CHECK(Has("Lighting/###Exposure"));
 	CHECK(Has("Lighting/###Bloom"));
-	Wheel(PlaceOf("Lighting/###Clouds"), 20);
+	Wheel(PlaceOf("Lighting/###Exposure"), 20);
 	CHECK_FALSE(Has("Lighting/##search lighting"));
 
 	const size_t before = Steps();
@@ -205,11 +206,45 @@ TEST_CASE_FIXTURE(LightFixture, "The simple lighting leaves out what is not seen
 	CHECK_FALSE(Has("Lighting/Plain Sky"));
 }
 
+TEST_CASE_FIXTURE(LightFixture, "One choice covers the sky with clouds, in one step")
+{
+	Put(R"({"Atmosphere": {}})");
+	ShowPanel();
+	Wheel(PlaceOf("Lighting/###Type"), -20);
+	CHECK_FALSE(Has("Lighting/###Thickness")); // Of what there is none.
+	const size_t before = Steps();
+	const auto choose = [&](const char* type)
+	{
+		Click("Lighting/###Type");
+		Rest();
+		Click(std::string("##Combo_00/") + type);
+		Rest();
+	};
+	choose("Storm");
+	CHECK(Steps() == before + 1);
+	CHECK(The<Atmosphere>().CloudCover == 0.6f);
+	CHECK(The<Atmosphere>().CloudThickness == 8000);
+	CHECK(Has("Lighting/###Thickness"));
+	TypeInto("Lighting/###Cover", "0.2"); // A type of one's own, of which the rest is kept.
+	CHECK(The<Atmosphere>().CloudCover == 0.2f);
+	CHECK(The<Atmosphere>().CloudThickness == 8000);
+	choose("Fair");
+	CHECK(The<Atmosphere>().CloudCover == 0.35f);
+	CHECK(The<Atmosphere>().CloudThickness == 1400);
+	choose("None");
+	CHECK(The<Atmosphere>().CloudCover == 0);
+	CHECK_FALSE(Has("Lighting/###Thickness"));
+	CHECK(Steps() == before + 4);
+	for (int i = 0; i < 4; i++)
+		Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK(The<Atmosphere>().CloudThickness == Atmosphere().CloudThickness);
+}
+
 TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed number as far as is valid")
 {
 	Put(R"({"Atmosphere": {}, "PostProcessing": {"Exposure": 9}})");
 	ShowPanel();
-	Wheel(PlaceOf("Lighting/###Clouds"), -20);
+	Wheel(PlaceOf("Lighting/###Type"), -20);
 	const auto now = [&] { return The<PostProcessing>().Exposure; };
 	// There and back again in one drag, which begins beyond the usual end.
 	const ImVec2 at = PlaceOf("Lighting/###Exposure");

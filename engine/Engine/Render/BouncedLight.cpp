@@ -139,6 +139,7 @@ void BouncedLight::Update(nvrhi::ICommandList* commands, const RenderScene& scen
 	around.SkyPicture = sky.Maps->Picture();
 	around.SkyDiffuse = sky.Maps->Diffuse();
 	around.SkyHash = sky.Hash;
+	around.Clouds = sky.Clouds;
 	around.SkyLight = sky.Light;
 	around.SkyTurnX = sky.TurnX;
 	around.SkyTurnZ = sky.TurnZ;
