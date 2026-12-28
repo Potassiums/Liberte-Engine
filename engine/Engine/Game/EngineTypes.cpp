@@ -72,7 +72,7 @@ std::vector<System> MakeEngineSystems()
 		{
 			if (!player)
 				player = std::make_shared<SpritePlayer>(context.Assets);
-			player->Advance(context.Content, context.Seconds);
+			player->Advance(context.Content, context.Seconds, context.Step);
 		}};
 	// After all that moves something: what the others have set in this step has its effect at once.
 	System physics{"Physics", "", [](StepContext& context) { context.Physics.Step(context.Seconds); }};

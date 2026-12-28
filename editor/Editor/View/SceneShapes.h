@@ -3,6 +3,7 @@
 // they stand at the moment, and sprites where their pictures are not empty. Needs no graphics card.
 #include "Engine/Math/TriangleTree.h"
 #include "Engine/Modelling/ModellingComponents.h"
+#include "Engine/Render/AutoTileRules.h"
 #include "Engine/Render/RenderScene.h"
 #include "Engine/Render/SpriteShape.h"
 
@@ -26,6 +27,7 @@ struct SheetShape
 	SpriteSheet Sheet;
 	uvec2 Picture{0};               // 0, 0: there is none, or it cannot be read. Then there is one plain frame.
 	std::vector<FrameShape> Frames; // By their numbers.
+	AutoTileRules AutoTiles;
 
 	bool IsPlain() const { return Picture.x == 0; }
 };

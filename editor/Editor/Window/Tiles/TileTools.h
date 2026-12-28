@@ -47,14 +47,18 @@ public:
 	void Choose(TileToolId tool) { m_Tool = tool; }
 	const TileBrush& Brush() const { return m_Brush; }
 	void Take(TileBrush brush); // Into the hand, to paint with.
+	// The auto tile in the hand, by its name in the sheet. Empty: the brush is.
+	const std::string& AutoTile() const { return m_AutoTile; }
+	void TakeAutoTile(std::string name);
+	// Its tiles are chosen and changed over the sheet in the panel.
+	bool EditsAutoTile() const { return m_EditsAutoTile && !m_AutoTile.empty(); }
+	void EditAutoTile(bool edits) { m_EditsAutoTile = edits; }
 	void FlipX() { m_Brush.FlipX(); }
 	void FlipY() { m_Brush.FlipY(); }
 	void Turn(int quarters = 1); // Counter-clockwise.
 
-	// All maps of the scene, in the outliner's order, and the one that is painted. Null: the first stroke makes one.
-	std::vector<EntityId> Maps() const;
-	EntityId Map() const;
-	void Use(EntityId map); // Null: a new one.
+	EntityId Map() const; // That is painted. Null: there is none yet, and the first stroke makes one.
+	void Use(EntityId map);
 	// The picture with the tiles, of that map or for the one that is made.
 	AssetId Sheet() const;
 	void SetSheet(AssetId sheet);
@@ -85,6 +89,9 @@ private:
 		uint64_t Before;   // The state of the history.
 	};
 
+	const AutoTileRules& Rules() const { return m_Workspace.Edited.Shapes().SheetOf(Sheet()).AutoTiles; }
+	TileBrush Hand() const;        // What is painted with: the brush, or one cell of the auto tile.
+	const TileMap& MapNow() const; // An empty one if there is none.
 	Plane PlaneNow() const;
 	std::optional<ivec2> CellAt(const Look& look, ImVec2 pointer) const;
 	bool Erases() const; // With what is held and chosen now.
@@ -111,9 +118,10 @@ private:
 	Workspace& m_Workspace;
 	TileToolId m_Tool = TileToolId::Brush;
 	TileBrush m_Brush;
+	std::string m_AutoTile;
+	bool m_EditsAutoTile = false;
 	EntityId m_Map; // That was painted last.
 	AssetId m_Sheet;
-	bool m_WantsNew = false;
 	uint64_t m_Revision = 0; // Of the assets, when the brush and the sheet were looked at.
 	AssetId m_Looked;
 	std::optional<ivec2> m_Pointed;

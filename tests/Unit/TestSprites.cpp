@@ -185,7 +185,7 @@ TEST_CASE("What covers what is sorted the same for few and for many")
 	};
 	std::minstd_rand random(5);
 	const auto among = [&](std::initializer_list<float> values) { return values.begin()[random() % values.size()]; };
-	for (const uint32_t count : {0u, 1u, 40u, 511u, 512u, 5000u})
+	for (const uint32_t count : {0u, 1u, 40u, 511u, 512u, 5000u, 20000u})
 	{
 		std::vector<CoverPlace> places(count);
 		std::vector<CoverKey> keys, spare;
@@ -285,6 +285,33 @@ TEST_CASE("Clips are played, looped and followed by others, by time and not by s
 	cut(R"({"CellSize": [10, 10], "Clips": [{"Name": "Die", "Frames": [2], "Rate": 1000, "Loops": false, "Next": "Die"}]})");
 	player.Advance(world, 5);
 	CHECK_EQ(world.TryGet<SpriteRenderer>(torch)->Frame, 2);
+
+	// Events are told in the step in which their frame is first seen, also of frames that are passed over.
+	cut(R"({"CellSize": [10, 10], "Clips": [
+		{"Name": "Run", "Frames": [0, 1, 2], "Rate": 10, "Events": [[0, "Left"], [2, "Right"]]},
+		{"Name": "Jump", "Frames": [3, 2], "Rate": 10, "Loops": false, "Next": "Run", "Events": [[1, "Land"]]}]})");
+	uint64_t step = 0;
+	const auto listen = [&](int steps, float seconds)
+	{
+		std::string heard;
+		for (int i = 0; i < steps; i++)
+		{
+			player.Advance(world, seconds, ++step);
+			for (const MotionEvent& event : world.TryGet<SpriteAnimator>(torch)->Events)
+				if (event.Step == step)
+					heard += event.Motion.substr(0, 1) + event.Name.substr(0, 1) + " ";
+			heard += std::to_string(world.TryGet<SpriteRenderer>(torch)->Frame) + " ";
+		}
+		return heard;
+	};
+	world.TryGet<SpriteAnimator>(torch)->Play("Run");
+	CHECK_EQ(listen(8, 0.05f), "RL 0 0 1 1 RR 2 2 RL 0 0 ");
+	CHECK_EQ(listen(2, 0.35f), "RR RL 1 RR RL 1 ");
+	world.TryGet<SpriteAnimator>(torch)->Play("Jump");
+	CHECK_EQ(listen(4, 0.1f), "3 JL 2 RL 0 1 ");
+	CHECK_LT(world.TryGet<SpriteAnimator>(torch)->Events.size(), 40);
+	CHECK_FALSE(FromJson<SpriteSheet>(
+		*ReadJson(R"({"Clips": [{"Name": "Run", "Frames": [0], "Events": [[1, "Late"]]}]})"), "Sheet"));
 }
 
 TEST_SUITE_END();

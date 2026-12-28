@@ -562,7 +562,7 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 							 : isBall                                       ? EyeOnBall(half.x)
 																			: EyeOn(half);
 	const float farAway = glm::length(eye.Position) + 4;
-	scene.Flats.push_back(
+	scene.Flats.insert(scene.Flats.begin(), // Their Order counts up.
 		{.WorldFromLocal = glm::translate(mat4(1.0f), eye.Position) * glm::mat4_cast(eye.Rotation) *
 						   glm::translate(mat4(1.0f), vec3(0, 0, -farAway)) * glm::scale(mat4(1.0f), vec3(farAway * 3)),
 			.Sprite = &m_Wall});

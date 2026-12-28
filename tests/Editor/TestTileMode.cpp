@@ -1,8 +1,11 @@
+#include "AutoTilePicture.h"
 #include "Editor/Window/Tiles/TileTools.h"
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/Image.h"
 #include "Engine/Render/SpriteComponents.h"
+
+#include <format>
 
 using namespace Engine;
 using namespace Engine::Editor;
@@ -107,6 +110,69 @@ struct TileFixture : WindowFixture
 		Drag(at(from), at(to));
 	}
 	float SheetZoom = 4;
+};
+// Another sheet: 3 x 3 tiles of grass with corners and edges, and as many of sand beside them. Then an empty column.
+struct AutoTileFixture : TileFixture
+{
+	AutoTileFixture()
+	{
+		Image image(7 * 16, 3 * 16);
+		const std::vector<uint8_t> looks = Tests::BlockLooks();
+		for (uint32_t i = 0; i < 9; i++)
+		{
+			Tests::DrawAutoTile(image, uvec2(i % 3, i / 3) * 16u, 16, looks[i]);
+			Tests::DrawAutoTile(
+				image, uvec2(3 + i % 3, i / 3) * 16u, 16, looks[i], {.Fill = {200, 180, 120, 255}, .Uneven = 6});
+		}
+		REQUIRE(SavePng(Folder / "Courtyard/Beach.png", image).IsOk());
+		Run("Asset.Refresh");
+		Beach = Editor->Assets().FindFile("Beach.png")->Id;
+		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16}})",
+							 {Beach.ToText()}));
+		Tools().SetSheet(Beach);
+		Rest();
+		const ImRect sheet = Item("Tiles/sheet").Place;
+		Zoom = 1;
+		for (const float step : {2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f})
+			if (step <= std::min(sheet.GetWidth() / 112, sheet.GetHeight() / 48))
+				Zoom = step;
+	}
+	ImVec2 OnSheet(vec2 cell) // 0.5, 0.5 is the center of the first tile. The picture is in the middle, at the top.
+	{
+		const ImRect sheet = Item("Tiles/sheet").Place;
+		const float left = std::floor(sheet.GetCenter().x) - 56 * Zoom;
+		return {left + cell.x * 16 * Zoom, sheet.Min.y + cell.y * 16 * Zoom};
+	}
+	void ChooseOnSheet(ivec2 from, ivec2 to) { Drag(OnSheet(vec2(from) + 0.5f), OnSheet(vec2(to) + 0.5f)); }
+	void Make(ivec2 from, ivec2 to)
+	{
+		ChooseOnSheet(from, to);
+		Click("Tiles/Auto Tile###make auto tile");
+		Rest();
+	}
+	std::vector<AutoTile> AutoTiles() { return (*Editor->Assets().Load<Texture>(Beach))->Settings.Sheet.AutoTiles; }
+	std::string AroundOf(int frame, size_t autoTile = 0)
+	{
+		const AutoTile shown = AutoTiles().at(autoTile);
+		for (const AutoTileFrame& one : shown.Frames)
+			if (one.Frame == frame)
+				return one.Around;
+		return "none";
+	}
+	std::string Rows(ivec2 low, ivec2 high) // The frames, from above.
+	{
+		std::string out;
+		for (int y = high.y; y >= low.y; y--)
+		{
+			for (int x = low.x; x <= high.x; x++)
+				out += (x > low.x ? " " : "") + (At(x, y) == N ? "." : std::to_string(At(x, y)));
+			out += y > low.y ? "/" : "";
+		}
+		return out;
+	}
+
+	AssetId Beach;
+	float Zoom = 1;
 };
 struct UncutFixture : TileFixture
 {
@@ -368,7 +434,7 @@ TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and
 	CHECK_EQ(CountTiles(), 7 * 5);
 }
 
-TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one, the last one or a new one")
+TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one or the last one")
 {
 	const std::string ground = AddMap("Ground"), front = AddMap("Front");
 	CHECK_EQ(Tools().Map().ToText(), ground); // The first, before any was used.
@@ -382,15 +448,149 @@ TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one, the la
 	ClickCell(1, 0);
 	CHECK_EQ(Get<TileMap>(front).At({1, 0}), 0);
 
-	Click("Tiles/New Map");
-	CHECK_FALSE(Tools().Map());
-	ClickCell(3, 0);
-	CHECK_EQ(Tree(), "Ground Front Tile Map");
-	CHECK_EQ(CountTiles(), 1);
-	CHECK_FALSE(Get<TileMap>(front).At({3, 0}) == 0);
 	Shared().Select({*EntityId::Parse(ground)});
 	Step();
 	CHECK_EQ(Tools().Map().ToText(), ground);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Layers are chosen, added, hidden and put into another order in their list")
+{
+	CHECK_FALSE(Has("Tiles/layer Ground"));
+	const std::string ground = AddMap("Ground"), front = AddMap("Front");
+	Rest();
+	const auto layerOf = [&](const std::string& map) { return Get<TileMap>(map).Layer; };
+	const auto placeOf = [&](const char* name) { return Item(std::format("Tiles/layer {}", name)).Place.GetCenter(); };
+	CHECK_LT(placeOf("Front").y, placeOf("Ground").y); // What covers the other is above it.
+	Click("Tiles/layer Ground");
+	Rest();
+	CHECK_EQ(Tools().Map().ToText(), ground);
+	ClickCell(0, 0);
+	CHECK_EQ(Get<TileMap>(ground).At({0, 0}), 0);
+
+	// A new one lies above all others and is the next to be painted.
+	const size_t before = StepsDone();
+	Click("Tiles/##add layer");
+	Rest();
+	CHECK_EQ(Tree(), "Ground Front Tile Map");
+	CHECK_EQ(StepsDone(), before + 1);
+	const std::string added = Tools().Map().ToText();
+	CHECK_EQ(layerOf(added), 1);
+	CHECK_EQ(Get<TileMap>(added).Texture.ToText(), Sheet());
+	ClickCell(3, 0);
+	CHECK_EQ(Get<TileMap>(added).At({3, 0}), 0);
+	CHECK(Get<TileMap>(front).IsEmpty());
+
+	// The lowest one goes to the top with one drag, which is one step.
+	Drag(placeOf("Ground"), {placeOf("Tile Map").x, placeOf("Tile Map").y - 4});
+	Rest();
+	CHECK_EQ(layerOf(ground), 2);
+	CHECK_EQ(layerOf(front), 0);
+	CHECK_EQ(StepsDone(), before + 3);
+	CHECK_LT(placeOf("Ground").y, placeOf("Tile Map").y);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	CHECK_EQ(layerOf(ground), 0);
+	// Esc leaves everything as it is.
+	MoveTo(placeOf("Ground"));
+	Button(true);
+	MoveTo(placeOf("Tile Map"));
+	Press(ImGuiKey_Escape);
+	Button(false);
+	Rest();
+	CHECK_EQ(layerOf(ground), 0);
+
+	// Nobody paints on what cannot be seen.
+	Click("Tiles/seen Ground");
+	Rest();
+	CHECK_FALSE(Get<TileMap>(ground).IsVisible);
+	Click("Tiles/layer Ground");
+	const size_t hidden = StepsDone();
+	ClickCell(5, 0);
+	CHECK_EQ(StepsDone(), hidden);
+	CHECK_EQ(Shared().LastRemark.Text, "\"Ground\" is hidden");
+	Click("Tiles/seen Ground");
+	Rest();
+	CHECK(Get<TileMap>(ground).IsVisible);
+	ClickCell(5, 0);
+	CHECK_EQ(Get<TileMap>(ground).At({5, 0}), 0);
+
+	Click("Tiles/layer Front", 1);
+	Rest();
+	Click("Remove");
+	Rest();
+	CHECK_EQ(Tree(), "Ground Tile Map");
+}
+
+TEST_CASE_FIXTURE(TileFixture, "In a prefab that is a tile map another layer goes below it, so that it can be saved")
+{
+	const std::string room = AddMap("Room", R"({"Position": [2, 1, 0]})");
+	Run("Prefab.Create", With(R"({"Entity": $1, "Path": "Room.prefab"})", {room}));
+	Run("Scene.Open", R"({"Path": "Room.prefab", "DiscardChanges": true})");
+	Rest();
+	CHECK_EQ(Tree(), "Room");
+	Click("Tiles/layer Room");
+	Click("Tiles/##add layer");
+	Rest();
+	CHECK_EQ(Tree(), "Room(Tile Map)");
+	const std::string added = Tools().Map().ToText();
+	CHECK_EQ(Get<TileMap>(added).Layer, 1);
+	CHECK_EQ(Get<Transform>(added).Position, vec3(0)); // Exactly over the first one.
+	Run("Scene.Save");
+	// Its menu neither puts another one beside the top, nor takes all the others away with it.
+	for (const char* entry : {"Duplicate", "Remove"})
+	{
+		Click("Tiles/layer Room", 1);
+		Rest();
+		Click(entry);
+		Press(ImGuiKey_Escape);
+		Rest();
+		CHECK_EQ(Tree(), "Room(Tile Map)");
+	}
+	Click("Tiles/layer Tile Map");
+	Rest();
+	// Above the highest one there is there is none.
+	Run("Component.Set",
+		With(R"({"Entities": [$1], "Component": "TileMap", "Values": {"Layer": 2147483647}})", {added}));
+	Rest();
+	Click("Tiles/##add layer");
+	Rest();
+	CHECK_EQ(Get<TileMap>(Tools().Map().ToText()).Layer, 32767);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "A layer is added over all others, also where they have to give way to it")
+{
+	const std::string house =
+		Run("Entity.Create", R"({"Name": "House", "Components": {"Transform": {}}})").Find("Entity")->AsString();
+	const std::string floor = AddMap("Floor"), roof = AddMap("Roof");
+	Run("Entity.Reparent", With(R"({"Entities": [$1], "Parent": $2})", {floor, house}));
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "TileMap", "Values": {"Layer": 32767}})", {roof}));
+	Rest();
+	CHECK_EQ(Tree(), "House(Floor) Roof");
+	Click("Tiles/layer Floor");
+	const size_t steps = StepsDone();
+	Click("Tiles/##add layer");
+	Rest();
+	CHECK_EQ(Tree(), "House(Floor Tile Map) Roof"); // Before the roof, which would cover it in the same Layer.
+	CHECK_EQ(Get<TileMap>(Tools().Map().ToText()).Layer, 32767);
+	CHECK_EQ(Get<TileMap>(roof).Layer, 32766);
+	CHECK_EQ(Get<TileMap>(floor).Layer, 0);
+	CHECK_EQ(StepsDone(), steps + 1);
+	Run("Edit.Undo");
+	CHECK_EQ(Tree(), "House(Floor) Roof");
+	CHECK_EQ(Get<TileMap>(roof).Layer, 32767);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "The mouse goes over a frame that is larger than what is left of the picture")
+{
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.Frames": [{"At": [0, 0], "Size": [16, 16]},
+		{"At": [48, 0], "Size": [32, 32]}]}})",
+						 {Sheet()}));
+	Rest();
+	const ImRect sheet = Item("Tiles/sheet").Place;
+	for (float y = 0.5f; y < 32; y += 8)
+		for (float x = 0.5f; x < 64; x += 8)
+			MoveTo({sheet.GetCenter().x + (x - 32) * SheetZoom, sheet.Min.y + y * SheetZoom});
+	CHECK(Has("Tiles/sheet"));
 }
 
 TEST_CASE_FIXTURE(TileFixture, "A map is painted where it stands, whichever way it lies and however it is looked at")
@@ -478,6 +678,232 @@ TEST_CASE_FIXTURE(TileFixture, "The panel stands where that of the Modelling Mod
 	REQUIRE(book.Find("Tiles/sheet"));
 	CHECK_EQ(book.Find("Viewport/picture")->Place.Min.x, picture.Min.x);
 	CHECK_EQ(book.Find("Tiles/sheet")->Place.Min.x, tiles.Min.x);
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "An auto tile is made by a drag and a click, and every tool paints with it")
+{
+	CHECK_FALSE(Has("Tiles/##edit auto tile"));
+	const size_t before = StepsDone();
+	Make({0, 0}, {2, 2});
+	REQUIRE_EQ(AutoTiles().size(), 1);
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(AutoTiles()[0].Name, "Auto Tile");
+	CHECK_EQ(AroundOf(0), "... .## .##");
+	CHECK_EQ(AroundOf(8), "### ### ###");      // Its number in a sheet of seven columns.
+	CHECK(Has("Tiles/auto tile Auto Tile"));   // In the strip.
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile"); // It is in the hand.
+	CHECK_FALSE(Tools().EditsAutoTile());
+
+	AddMap("Ground");
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "TileMap", "Values": {"Texture": $2}})",
+							 {Tools().Map().ToText(), Beach.ToText()}));
+	Rest();
+	const size_t steps = StepsDone();
+	Drag(CellAt(0, 0), CellAt(2, 0));
+	Drag(CellAt(0, 1), CellAt(2, 1));
+	CHECK_EQ(StepsDone(), steps + 2);
+	Press(ImGuiKey_R);
+	Drag(CellAt(0, 2), CellAt(2, 2));
+	CHECK_EQ(Rows({0, 0}, {2, 2}), "0 1 2/7 8 9/14 15 16");
+	Drag(CellAt(3, 0), CellAt(3, 2));
+	CHECK_EQ(Rows({0, 0}, {3, 2}), "0 1 1 2/7 8 8 9/14 15 15 16");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(Rows({0, 0}, {3, 2}), "0 1 2 ./7 8 9 ./14 15 16 .");
+	// The eraser, Shift and Del leave edges behind as well.
+	HoldChord(ImGuiMod_Shift, true);
+	Drag(CellAt(2, 0), CellAt(2, 2));
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK_EQ(Rows({0, 0}, {2, 2}), "0 2 ./7 9 ./14 16 .");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	// All of it is one area, whichever tiles are in it.
+	Press(ImGuiKey_G);
+	HoldChord(ImGuiMod_Shift, true);
+	ClickCell(1, 1);
+	HoldChord(ImGuiMod_Shift, false);
+	CHECK(Map().IsEmpty());
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+
+	// The picker takes the auto tile from one cell, and tiles as they are from several.
+	ChooseOnSheet({3, 1}, {3, 1});
+	CHECK_EQ(Tools().AutoTile(), "");
+	CHECK_EQ(Tools().Brush().At({0, 0}), 10);
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickCell(1, 2);
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile");
+	Drag(CellAt(0, 2), CellAt(1, 2));
+	HoldChord(ImGuiMod_Ctrl, false);
+	CHECK_EQ(Tools().AutoTile(), "");
+	CHECK(Tools().Brush().Tiles == std::vector<int>{0, 1});
+	Click("Tiles/auto tile Auto Tile");
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile");
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "Where the tiles of an auto tile go on is marked over the sheet")
+{
+	Make({0, 0}, {2, 2});
+	Click("Tiles/##edit auto tile");
+	Rest();
+	CHECK(Tools().EditsAutoTile());
+	const size_t before = StepsDone();
+	// One drag over the upper marks of three tiles is one step.
+	Drag(OnSheet({0.5f, 0.15f}), OnSheet({2.5f, 0.15f}));
+	CHECK_EQ(StepsDone(), before + 1);
+	CHECK_EQ(AroundOf(0), ".## .## .##"); // Its upper right corner was on the way.
+	CHECK_EQ(AroundOf(1), "### ### ###");
+	CHECK_EQ(AroundOf(2), "##. ##. ##.");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	CHECK_EQ(AroundOf(1), "... ### ###");
+	ClickAt(OnSheet({1.15f, 1.15f})); // The upper left corner of the center.
+	Rest();
+	CHECK_EQ(AroundOf(8), ".## ### ###");
+	ClickAt(OnSheet({1.15f, 1.15f}));
+	Rest();
+	CHECK_EQ(AroundOf(8), "### ### ###");
+
+	// Esc leaves everything as it was.
+	const size_t steps = StepsDone();
+	MoveTo(OnSheet({1.5f, 1.15f}));
+	Button(true);
+	MoveTo(OnSheet({2.5f, 1.15f}));
+	Press(ImGuiKey_Escape);
+	Button(false);
+	Rest();
+	CHECK_EQ(StepsDone(), steps);
+	CHECK_EQ(AroundOf(8), "### ### ###");
+
+	// Tiles that are not in it are added by a click or a drag, and Shift takes them out.
+	ClickAt(OnSheet({4.5f, 1.5f}));
+	Rest();
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 10);
+	CHECK_NE(AroundOf(11), "none");
+	HoldChord(ImGuiMod_Shift, true);
+	Drag(OnSheet({4.5f, 1.5f}), OnSheet({2.5f, 1.5f}));
+	HoldChord(ImGuiMod_Shift, false);
+	Rest();
+	CHECK_EQ(AroundOf(11), "none");
+	CHECK_EQ(AroundOf(9), "none");
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 8);
+	// Or Del, those that were clicked in their centers.
+	ClickAt(OnSheet({0.5f, 0.5f}));
+	HoldChord(ImGuiMod_Ctrl, true);
+	ClickAt(OnSheet({1.5f, 0.5f}));
+	HoldChord(ImGuiMod_Ctrl, false);
+	MoveTo(OnSheet({6.5f, 1.5f}));
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(AutoTiles()[0].Frames.size(), 6);
+	CHECK_EQ(AroundOf(0), "none");
+	CHECK_EQ(Tree(), "");
+
+	Click("Tiles/##edit auto tile");
+	Rest();
+	CHECK_FALSE(Tools().EditsAutoTile());
+	ChooseOnSheet({1, 1}, {1, 1}); // Tiles are chosen again.
+	CHECK_EQ(Tools().Brush().At({0, 0}), 8);
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "Auto tiles are named, joined and removed in the panel")
+{
+	Make({0, 0}, {2, 2});
+	Make({3, 0}, {5, 2});
+	REQUIRE_EQ(AutoTiles().size(), 2);
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile 2");
+	Click("Tiles/##edit auto tile");
+	Rest();
+	const auto type = [&](const char* row, const char* text)
+	{
+		DoubleClick(row);
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Type(text);
+		Press(ImGuiKey_Enter);
+		Rest();
+	};
+	type("Tiles/###Name", "Auto Tile"); // There is one.
+	CHECK_EQ(AutoTiles()[1].Name, "Auto Tile 2");
+	type("Tiles/###Name", "Sand");
+	CHECK_EQ(AutoTiles()[1].Name, "Sand");
+	CHECK_EQ(Tools().AutoTile(), "Sand");
+	Click("Tiles/###Joins Auto Tile");
+	Rest();
+	CHECK(AutoTiles()[1].JoinsWith == std::vector<std::string>{"Auto Tile"});
+	ClickAt(OnSheet({4.5f, 1.5f}));
+	type("Tiles/###Weight", "3");
+	CHECK_EQ(AutoTiles()[1].Frames[4].Weight, 3);
+	CHECK_EQ(AutoTiles()[1].Frames[0].Weight, 1);
+
+	// The other one is renamed and removed, and what this one says about it goes along.
+	Click("Tiles/auto tile Auto Tile");
+	Rest();
+	CHECK(Tools().EditsAutoTile());
+	type("Tiles/###Name", "Grass");
+	CHECK(AutoTiles()[1].JoinsWith == std::vector<std::string>{"Grass"});
+	Click("Tiles/auto tile Grass", 1);
+	Rest();
+	Click("Remove");
+	Rest();
+	REQUIRE_EQ(AutoTiles().size(), 1);
+	CHECK_EQ(AutoTiles()[0].Name, "Sand");
+	CHECK(AutoTiles()[0].JoinsWith.empty());
+	CHECK_EQ(Tools().AutoTile(), "");
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK_EQ(AutoTiles().size(), 2);
+	// A sheet that has some is ready to be painted with the first of them.
+	Tools().SetSheet({});
+	Rest();
+	CHECK_EQ(Tools().AutoTile(), "");
+	Tools().SetSheet(Beach);
+	Rest();
+	CHECK_EQ(Tools().AutoTile(), "Grass");
+}
+
+TEST_CASE_FIXTURE(AutoTileFixture, "What is typed for an auto tile stays with it when something else is clicked")
+{
+	std::filesystem::copy_file(Folder / "Courtyard/Beach.png", Folder / "Courtyard/Coast.png");
+	Run("Asset.Refresh");
+	const AssetId coast = Editor->Assets().FindFile("Coast.png")->Id;
+	const auto namesOf = [&](AssetId texture)
+	{
+		std::string out;
+		const auto loaded = *Editor->Assets().Load<Texture>(texture);
+		for (const AutoTile& tile : loaded->Settings.Sheet.AutoTiles)
+			out += tile.Name + " ";
+		return out;
+	};
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {coast.ToText()}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Auto Tile", "Frames": [0, 1, 2]})", {coast.ToText()}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Auto Tile", "Frames": [0, 1, 2]})", {Beach.ToText()}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Path", "Frames": [3, 4, 5]})", {Beach.ToText()}));
+	for (const auto& [name, texture] : {std::pair("Island", Beach), std::pair("Shore", coast)})
+		Run("Component.Set", With(R"({"Entities": [$1], "Component": "TileMap", "Values": {"Texture": $2}})",
+								 {AddMap(name), texture.ToText()}));
+	Rest();
+	Click("Tiles/layer Island");
+	Rest();
+	Click("Tiles/auto tile Auto Tile");
+	Click("Tiles/##edit auto tile");
+	Rest();
+	const auto type = [&](const char* text) // Without Enter.
+	{
+		DoubleClick("Tiles/###Name");
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Type(text);
+	};
+	type("Grass");
+	Click("Tiles/layer Shore");
+	Rest();
+	CHECK_EQ(namesOf(Beach), "Grass Path ");
+	CHECK_EQ(namesOf(coast), "Auto Tile ");
+	CHECK_EQ(Tools().AutoTile(), "Auto Tile");
+
+	Click("Tiles/layer Island");
+	Rest();
+	CHECK_EQ(Tools().AutoTile(), "Grass");
+	type("Meadow");
+	Click("Tiles/auto tile Path", 1); // Its menu.
+	Rest();
+	CHECK_EQ(namesOf(Beach), "Meadow Path ");
+	CHECK_EQ(Tools().AutoTile(), "Path");
 }
 
 TEST_CASE_FIXTURE(TileFixture, "While a game is played nothing is painted")

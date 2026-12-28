@@ -77,6 +77,7 @@ const SheetShape& SceneShapes::SheetOf(AssetId texture)
 	out.Sheet = (*loaded)->Settings.Sheet;
 	out.Picture = (*loaded)->Size();
 	out.Frames = ShapesOf(**loaded);
+	out.AutoTiles = AutoTileRules(out.Sheet);
 	return out;
 }
 

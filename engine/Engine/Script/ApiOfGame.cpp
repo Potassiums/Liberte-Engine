@@ -365,7 +365,7 @@ void AddScriptApi(ApiBuilder& api)
 		"Called when the Joint of its entity breaks because the force was too great.");
 	api.Callback(ScriptCallback::OnEvent, {{"event", "AnimationEvent", false, &TypeOf<ScriptEvent>()}},
 		"Called by an event in an animation clip, for example when a foot touches the ground. The event comes from the "
-		"Animator of its entity, or from one below it.");
+		"Animator or SpriteAnimator of its entity, or from one below it.");
 	api.Callback(ScriptCallback::OnClick, {{"button", "Entity"}},
 		"Called when a Button is clicked, on its entity or anywhere below it: a script on the top entity of a menu "
 		"receives the clicks of all its buttons, and button.Name is the name of the button.");

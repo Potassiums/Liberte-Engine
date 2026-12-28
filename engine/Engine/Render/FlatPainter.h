@@ -1,7 +1,8 @@
 #pragma once
 // Sprites and tiles for the renderer: finds those that are seen, brings them into the order in which they cover each
 // other and everything else that can be seen through, and takes them to the card. All that lie next to each other in
-// that order are one draw call, whatever textures they have.
+// that order are one draw call, whatever textures they have. Many are shared among threads, and the picture is the same
+// however they share them.
 #include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/RenderScene.h"
 
@@ -56,6 +57,7 @@ private:
 		vec3 At{0.0f};
 		int Layer = 0;
 		bool SortsByHeight = false;
+		uint32_t Flat = 0; // Its number in the scene.
 	};
 	struct Eye
 	{
@@ -63,14 +65,42 @@ private:
 		vec3 Forward{0.0f};
 		Frustum Sees; // To the sides and ahead: how far it has to see follows from what there is.
 	};
+	// What one thread finds out about some that lie next to each other in the scene.
+	struct Batch
+	{
+		std::vector<Place> Seen;    // In the order of the scene. All squares of a map are one.
+		std::vector<uint32_t> Left; // What has to be asked for first, which only one thread may do, and maps.
+		uint32_t Sprites = 0;
+		float Farthest = 0;
+		bool IsFlat = true;
+		size_t FirstKey = 0;
+		size_t FirstOther = 0; // Of the others that come before the first of these in the outliner.
+	};
+	struct Map
+	{
+		uint32_t First = 0, Count = 0; // In m_Squares.
+	};
+	// What one thread finds in a part of the sorted keys.
+	struct Part
+	{
+		struct Break // Here one of the others comes, before that record.
+		{
+			int Other = 0;
+			uint32_t At = 0;
+		};
+		std::vector<Break> Breaks;
+		uint32_t First = 0, Count = 0; // Records.
+		std::vector<Run> Outlined;
+	};
 
 	// False also for one that cannot be anywhere: a number that is none, or endless, would reach every pixel. Keeps
 	// track of the farthest one.
-	bool IsSeen(const FlatQuad& quad, const Eye& eye);
-	const SheetOnCard& GetSheet(AssetId id, RenderAssets& assets);
-	void AddSprite(const RenderFlat& flat, uint32_t flags, RenderAssets& assets, const Eye& eye);
-	void AddMap(const RenderFlat& flat, uint32_t flags, RenderAssets& assets, const Eye& eye);
-	void Rank(std::span<const Other> others);
+	static bool IsSeen(const FlatQuad& quad, const Eye& eye, Batch& batch);
+	void AddSprite(const RenderFlat& flat, uint32_t number, uint32_t flags, const SheetOnCard& sheet,
+		const RenderAssets::FrameOnCard& frame, const Eye& eye, Batch& batch);
+	void AddMap(
+		const RenderFlat& flat, uint32_t number, uint32_t flags, RenderAssets& assets, const Eye& eye, Batch& batch);
+	void MakeKeys(const RenderCamera& eye, std::span<const Other> others);
 
 	nvrhi::ShaderHandle m_Vertex, m_Pixel, m_Mask;
 	nvrhi::BindingLayoutHandle m_Layout;
@@ -79,18 +109,21 @@ private:
 	CachedBindings m_Set;
 
 	// Kept from picture to picture for their memory.
-	std::vector<Shaders::SpriteData> m_Seen; // In the order of the outliner, as what follows.
-	std::vector<Place> m_Places;
-	std::vector<uint32_t> m_Orders;
+	std::vector<Batch> m_Batches;
+	std::vector<Shaders::SpriteData> m_Seen; // By the numbers in the scene, with holes. Of a map its number in m_Maps.
+	std::vector<uint32_t> m_Orders;          // By the same.
+	std::vector<Map> m_Maps;
+	std::vector<Shaders::SpriteData> m_Squares; // Those of maps.
 	std::vector<int> m_Ranked; // The number of a flat one, or -1 less the number of another one. Empty: only the first.
 	std::vector<CoverKey> m_Keys, m_SpareKeys;
+	std::vector<Part> m_Parts;
 	std::vector<Shaders::SpriteData> m_Records; // From the back to the front.
 	std::vector<uint32_t> m_TileNumbers;
 	std::vector<Run> m_Runs, m_Outlined;
 	uint32_t m_SpriteCount = 0;
 	float m_Farthest = 0;
 	bool m_IsFlatScene = true;
-	std::array<std::pair<AssetId, const SheetOnCard*>, 64> m_LastSheets; // By the lowest bits of their ids.
+	bool m_HasOutlined = false;
 };
 
 } // namespace Engine

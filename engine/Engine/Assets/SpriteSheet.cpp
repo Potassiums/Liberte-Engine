@@ -35,6 +35,39 @@ Result<void> CheckFrame(const std::string& name, vec2 size, const vec4& border)
 	return {};
 }
 
+Result<void> CheckAutoTiles(const std::vector<AutoTile>& tiles)
+{
+	const auto isThere = [&](const std::string& name)
+	{ return std::ranges::find(tiles, name, &AutoTile::Name) != tiles.end(); };
+	std::vector<std::pair<int, const AutoTile*>> owners;
+	for (size_t i = 0; i < tiles.size(); i++)
+	{
+		const AutoTile& tile = tiles[i];
+		if (std::ranges::find(tiles, tile.Name, &AutoTile::Name) != tiles.begin() + static_cast<std::ptrdiff_t>(i))
+			return Error{std::format("two auto tiles are named \"{}\"", tile.Name)};
+		for (const std::string& other : tile.JoinsWith)
+			if (other == tile.Name || !isThere(other))
+				return Error{
+					std::format("the auto tile \"{}\" joins with \"{}\", which is no other auto tile of this sheet",
+						tile.Name, other)};
+		for (const AutoTileFrame& frame : tile.Frames)
+		{
+			if (!frame.Against.empty() && (frame.Against == tile.Name || !isThere(frame.Against)))
+				return Error{
+					std::format("frame {} of the auto tile \"{}\" is against \"{}\", which is no other auto tile "
+								"of this sheet",
+						frame.Frame, tile.Name, frame.Against)};
+			owners.push_back({frame.Frame, &tile});
+		}
+	}
+	std::ranges::stable_sort(owners, {}, &std::pair<int, const AutoTile*>::first);
+	for (size_t i = 1; i < owners.size(); i++)
+		if (owners[i].first == owners[i - 1].first)
+			return Error{std::format("the frame {} is in two auto tiles or twice in one: \"{}\" and \"{}\"",
+				owners[i].first, owners[i - 1].second->Name, owners[i].second->Name)};
+	return {};
+}
+
 } // namespace
 
 void Describe(StructBuilder<SpriteFrame>& type)
@@ -55,6 +88,14 @@ void Describe(StructBuilder<SpriteFrame>& type)
 		});
 }
 
+void Describe(StructBuilder<SpriteClipEvent>& type)
+{
+	type.Name("SpriteClipEvent").Row();
+	type.Field("At", &SpriteClipEvent::At,
+		{.Note = "The position in the clip's Frames, numbered from 0", .Min = 0, .IsRequired = true});
+	type.Field("Name", &SpriteClipEvent::Name, {.Note = "The name that scripts receive: \"Step\"", .IsRequired = true});
+}
+
 void Describe(StructBuilder<SpriteClip>& type)
 {
 	type.Name("SpriteClip");
@@ -70,11 +111,18 @@ void Describe(StructBuilder<SpriteClip>& type)
 	type.Field("MovesTiles", &SpriteClip::MovesTiles,
 		{.Note = "True: wherever its first frame is used in a TileMap, the clip is played there. For water and "
 				 "torches"});
+	type.Field("Events", &SpriteClip::Events,
+		{.Note = "Sent to the scripts of the entity as OnEvent when these frames are first shown. Ignored for tiles"});
 	type.Check(
 		[](const SpriteClip& clip) -> Result<void>
 		{
 			if (clip.Frames.empty())
 				return Error{std::format("the clip \"{}\" has no Frames", clip.Name)};
+			for (const SpriteClipEvent& event : clip.Events)
+				if (static_cast<size_t>(event.At) >= clip.Frames.size())
+					return Error{std::format("the event \"{}\" of the clip \"{}\" is At {}, but it has {} Frames, "
+											 "numbered from 0",
+						event.Name, clip.Name, event.At, clip.Frames.size())};
 			return {};
 		});
 }
@@ -95,6 +143,92 @@ void Describe(StructBuilder<TileShape>& type)
 				return {};
 			if (const Result<void> good = CheckOutline(shape.Points); !good)
 				return Error{std::format("the solid area {}", good.GetError().Message)};
+			return {};
+		});
+}
+
+std::optional<uint8_t> ReadSides(std::string_view around)
+{
+	if (around.size() != 11 || around[3] != ' ' || around[7] != ' ' || around[5] != '#')
+		return {};
+	uint8_t sides = 0;
+	int bit = 0;
+	for (const size_t at : {0, 1, 2, 4, 6, 8, 9, 10})
+	{
+		if (around[at] != '#' && around[at] != '.')
+			return {};
+		sides |= static_cast<uint8_t>((around[at] == '#' ? 1 : 0) << bit++);
+	}
+	return sides;
+}
+
+std::string WriteSides(uint8_t sides)
+{
+	std::string around = "... .#. ...";
+	int bit = 0;
+	for (const size_t at : {0, 1, 2, 4, 6, 8, 9, 10})
+		if (sides >> bit++ & 1)
+			around[at] = '#';
+	return around;
+}
+
+uint8_t DropLooseCorners(uint8_t sides)
+{
+	using namespace TileSide;
+	const auto has = [&](int side) { return (sides >> side & 1) != 0; };
+	const auto drop = [&](int corner, int a, int b)
+	{
+		if (!has(a) || !has(b))
+			sides &= static_cast<uint8_t>(~(1 << corner));
+	};
+	drop(UpLeft, Up, Left);
+	drop(UpRight, Up, Right);
+	drop(DownLeft, Down, Left);
+	drop(DownRight, Down, Right);
+	return sides;
+}
+
+void Describe(StructBuilder<AutoTileFrame>& type)
+{
+	type.Name("AutoTileFrame").Row();
+	type.Field("Frame", &AutoTileFrame::Frame, {.Note = "Its number", .Min = 0, .IsRequired = true});
+	type.Field("Around", &AutoTileFrame::Around,
+		{.Note = "Where it fits: the cell and the eight around it, in three rows from the top left. # belongs to the "
+				 "same auto tile, a period does not: \"... .## .##\" is the top left corner, \"### ### ###\" the "
+				 "center. A corner is used only if both sides next to it join. If no frame fits, the closest one is "
+				 "used"});
+	type.Field("Weight", &AutoTileFrame::Weight,
+		{.Note = "One of the frames with the same Around is chosen at random, a frame with a Weight of 2 twice as "
+				 "often. 0: only by hand",
+			.Min = 0});
+	type.Field("Against", &AutoTileFrame::Against,
+		{.Note = "The name of another auto tile that this frame shows beyond its edges, for a transition to that one. "
+				 "Empty: it fits next to anything"});
+	type.Check(
+		[](const AutoTileFrame& frame) -> Result<void>
+		{
+			if (!ReadSides(frame.Around))
+				return Error{
+					std::format("Around is \"{}\", and has to be three rows of three with # and periods, with a # "
+								"in the center: \"... .## .##\"",
+						frame.Around)};
+			return {};
+		});
+}
+
+void Describe(StructBuilder<AutoTile>& type)
+{
+	type.Name("AutoTile");
+	type.Field("Name", &AutoTile::Name, {.Note = "The name that TileMap.Paint and scripts use", .IsRequired = true});
+	type.Field("Frames", &AutoTile::Frames,
+		{.Note = "Its tiles. A tile can be in one auto tile only. Sheet.AddAutoTile recognizes them"});
+	type.Field("JoinsWith", &AutoTile::JoinsWith,
+		{.Note = "The names of other auto tiles that it joins without an edge between them"});
+	type.Check(
+		[](const AutoTile& tile) -> Result<void>
+		{
+			if (tile.Name.empty())
+				return Error{"an auto tile needs a Name"};
 			return {};
 		});
 }
@@ -122,6 +256,9 @@ void Describe(StructBuilder<SpriteSheet>& type)
 	type.Field("TileShapes", &SpriteSheet::TileShapes,
 		{.Note = "The solid area of tiles that do not fill the whole cell, for slopes, half blocks and grass. Used by "
 				 "a TileMap with a Collider with the Shape Tiles"});
+	type.Field("AutoTiles", &SpriteSheet::AutoTiles,
+		{.Note = "Ground and walls whose edges and corners are chosen automatically while painting",
+			.KeyedBy = "Name"});
 	type.Check(
 		[](const SpriteSheet& sheet) -> Result<void>
 		{
@@ -139,17 +276,23 @@ void Describe(StructBuilder<SpriteSheet>& type)
 			std::ranges::sort(shaped);
 			if (const auto twice = std::ranges::adjacent_find(shaped); twice != shaped.end())
 				return Error{std::format("TileShapes contains the frame {} twice", *twice)};
+			if (const Result<void> good = CheckAutoTiles(sheet.AutoTiles); !good)
+				return good;
 			return sheet.CellSize.x > 0 ? CheckFrame("a cell", sheet.CellSize, sheet.Border) : Result<void>();
 		});
 }
 
+int SpriteClip::PlaceAt(float seconds) const
+{
+	// A little later, so that a step which should end exactly on the next frame does so.
+	return static_cast<int>(std::clamp(seconds * Rate + 1e-3f, 0.0f, 1e9f));
+}
+
 int SpriteClip::FrameAt(float seconds) const
 {
-	const auto count = static_cast<float>(Frames.size());
-	// A little later, so that a step which should end exactly on the next frame does so.
-	float at = std::floor(std::max(seconds, 0.0f) * Rate + 1e-3f);
-	at = Loops ? std::fmod(at, count) : std::min(at, count - 1);
-	return Frames[static_cast<size_t>(at)];
+	const auto count = static_cast<int>(Frames.size());
+	const int place = PlaceAt(seconds);
+	return Frames[static_cast<size_t>(Loops ? place % count : std::min(place, count - 1))];
 }
 
 const SpriteClip* SpriteSheet::Find(std::string_view clip) const

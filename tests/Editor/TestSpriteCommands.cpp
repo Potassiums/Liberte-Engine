@@ -1,3 +1,4 @@
+#include "AutoTilePicture.h"
 #include "Editor/SessionFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
@@ -130,12 +131,233 @@ TEST_CASE_FIXTURE(SpriteFixture, "A level is written as a text, read again and t
 		"Legend.#: the texture 'Sheet' has no frame 8. Its Sheet has 8, numbered from 0");
 	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"##": 1})"),
 		"Legend contains \"##\", but each name has to be a single letter and not a space");
-	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": "one"})"),
+	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": {"Frame": "one"}})"),
 		"Legend.#.Frame has to be a whole number from -1 to 16777215, not the text \"one\"");
+	CHECK_EQ(failure(R"("Rows": ["#"], "Legend": {"#": "one"})"),
+		"Legend.#: the Sheet of the map's texture has no auto tile named \"one\". Sheet.AddAutoTile creates one");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1, "Width": 3})", {map})),
 		"Width and Height have to be used together. Leave out both for the whole map");
 	CHECK_EQ(FailureOf("TileMap.Read", With(R"({"Entity": $1})", {Create("Tree")})),
 		"\"Tree\" has no TileMap. Component.Add gives it one");
+}
+
+TEST_CASE_FIXTURE(
+	SpriteFixture, "An auto tile is made from a sheet once, and its edges are right wherever it is painted")
+{
+	const std::vector<uint8_t> looks = Tests::BlockLooks();
+	const auto add = [&](const char* name, const Tests::AutoTileLook& look, std::vector<uint8_t> tiles)
+	{
+		REQUIRE(SavePng(Folder / "Game" / name, Tests::DrawAutoTiles(tiles, 3, 16, look)).IsOk());
+		Run("Asset.Refresh");
+		const std::string id = Editor->Assets().FindFile(name)->Id.ToText();
+		Run("Asset.Set",
+			With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16}})", {id}));
+		return id;
+	};
+	const std::string ground = add("Ground.png", {}, looks);
+	const std::string map = Run("Entity.Create",
+		With(R"({"Name": "Map", "Components": {"Transform": {}, "TileMap": {"Texture": $1}}})", {ground}))
+								.Find("Entity")
+								->AsString();
+	CHECK_EQ(FailureOf("TileMap.Paint", With(R"({"Entity": $1, "Cells": [[0, 0]], "AutoTile": "Grass"})", {map})),
+		"the Sheet of the map's texture has no auto tile named \"Grass\". Sheet.AddAutoTile creates one");
+
+	const Json made = Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8]})", {ground}));
+	CHECK_EQ(WriteJson(made, JsonStyle::Compact),
+		R"({"Name":"Grass","Frames":[[0,"... .## .##"],[1,"... ### ###"],[2,"... ##. ##."],[3,".## .## .##"],[4],)"
+		R"([5,"##. ##. ##."],[6,".## .## ..."],[7,"### ### ..."],[8,"##. ##. ..."]],"IsSure":true})");
+	CHECK_EQ(Run("Sheet.Read", With(R"({"Texture": $1})", {ground})).Find("AutoTiles")->AsArray().size(), 1);
+
+	const auto names = [&] { return Rows(map, R"(, "AutoTiles": true)"); };
+	const auto frames = [&](ivec2 low, ivec2 high)
+	{
+		std::string out;
+		for (int y = high.y; y >= low.y; y--)
+		{
+			for (int x = low.x; x <= high.x; x++)
+				out +=
+					Get<TileMap>(map).At({x, y}) == Tile::Nothing ? "." : std::to_string(Get<TileMap>(map).At({x, y}));
+			out += y > low.y ? "/" : "";
+		}
+		return out;
+	};
+	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [0, 0], "To": [2, 2], "AutoTile": "Grass")"), 9);
+	CHECK_EQ(frames({0, 0}, {2, 2}), "012/345/678");
+	const std::string before = Text();
+	const size_t steps = Editor->GetHistory().Steps().size();
+	CHECK_EQ(Changed("TileMap.Paint", map, R"("Cells": [[3, 0], [3, 1], [3, 2]], "AutoTile": "Grass")"), 6);
+	CHECK_EQ(frames({0, 0}, {3, 2}), "0112/3445/6778");
+	CHECK_EQ(Editor->GetHistory().Steps().size(), steps + 1); // With those beside it.
+	Run("Edit.Undo");
+	CHECK_EQ(Text(), before);
+	CHECK_EQ(Changed("TileMap.Fill", map, R"("From": [2, 0], "To": [2, 2], "Frame": -1)"), 6);
+	CHECK_EQ(frames({0, 0}, {2, 2}), "02./35./68.");
+	// As a level is written, and read again.
+	Run("TileMap.Write",
+		With(R"({"Entity": $1, "At": [0, 2], "Rows": ["ggg.", "gggg", "ggg."], "Legend": {"g": "Grass"}})", {map}));
+	CHECK_EQ(frames({0, 0}, {3, 2}), "012./3442/678.");
+	CHECK_EQ(names(), "###./####/###.");
+	const Json read = Run("TileMap.Read", With(R"({"Entity": $1, "AutoTiles": true})", {map}));
+	CHECK_EQ(WriteJson(*read.Find("Legend"), JsonStyle::Compact), R"({"#":"Grass"})");
+	// All of an auto tile is the same for Flood.
+	CHECK_EQ(Changed("TileMap.FloodFill", map, R"("At": [1, 1], "Frame": -1)"), 10);
+	CHECK(Get<TileMap>(map).IsEmpty());
+
+	const auto refuse = [&](const char* arguments)
+	{
+		return FailureOf(
+			"TileMap.Paint", With("{\"Entity\": $1, \"Cells\": [[0, 0]]" + std::string(arguments) + "}", {map}));
+	};
+	CHECK_EQ(refuse(R"(, "AutoTile": "Gras")"),
+		"the Sheet of the map's texture has no auto tile named \"Gras\". It has: Grass");
+	CHECK_EQ(refuse(""), "one of Frame and AutoTile is needed, and not both");
+	CHECK_EQ(refuse(R"(, "AutoTile": "Grass", "Frame": 1)"), "one of Frame and AutoTile is needed, and not both");
+	CHECK_EQ(refuse(R"(, "AutoTile": "Grass", "IsTurned": true)"),
+		"an AutoTile chooses its frames itself and cannot be flipped or rotated");
+	CHECK_EQ(FailureOf("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [8, 9]})", {ground})),
+		"the texture 'Ground' has no frame 9. Its Sheet has 9, numbered from 0");
+	// It could be written without a name, but never be read again.
+	CHECK_EQ(FailureOf("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "", "Frames": [0]})", {ground})),
+		"an auto tile needs a Name");
+	Run("Asset.Refresh");
+	REQUIRE(Editor->Assets().FindFile("Ground.png"));
+	// Cut into other cells, the frames that the auto tile names are gone.
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [48, 48]}})", {ground}));
+	CHECK_NE(refuse(R"(, "AutoTile": "Grass")").find("the auto tile \"Grass\" cannot be used"), std::string::npos);
+	Run("Edit.Undo");
+
+	// A frame moves to the auto tile it is given to last, and more can be added to one that is there.
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [3, 4]})", {ground}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Stone", "Frames": [5]})", {ground}));
+	const Json sheet = Run("Sheet.Read", With(R"({"Texture": $1})", {ground}));
+	const Json::Array& tiles = sheet.Find("AutoTiles")->AsArray();
+	REQUIRE_EQ(tiles.size(), 2);
+	CHECK_EQ(tiles[0].Find("Frames")->AsArray().size(), 6);
+	CHECK_EQ(tiles[1].Find("Frames")->AsArray().size(), 3);
+
+	// Of twelve that look alike nothing can be told, and that is said of the last one as well when it is added alone.
+	const std::string plain = add("Plain.png", {}, std::vector<uint8_t>(12, TileSide::All));
+	const auto isSure = [&](const char* list)
+	{
+		return Run("Sheet.AddAutoTile",
+			With(R"({"Texture": $1, "Name": "Stone", "Frames": )" + std::string(list) + "}", {plain}))
+			.Find("IsSure")
+			->AsBool();
+	};
+	CHECK_FALSE(isSure("[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"));
+	CHECK_FALSE(isSure("[11]"));
+
+	// Sixteen whose edges are plain to see are sure, whatever strange ones are there already: two with a path across.
+	constexpr std::array<uint8_t, 4> Sand = {200, 180, 120, 255};
+	Image picture(64, 80);
+	for (uint32_t i = 0; i < 16; i++)
+	{
+		uint8_t sides = TileSide::All;
+		for (int k = 0; k < 4; k++)
+			if (i >> k & 1)
+				sides &= static_cast<uint8_t>(
+					~(1 << std::array{TileSide::Up, TileSide::Left, TileSide::Right, TileSide::Down}[size_t(k)]));
+		Tests::DrawAutoTile(picture, uvec2(i % 4, i / 4) * 16u, 16, DropLooseCorners(sides), {.Beyond = Sand});
+	}
+	for (uint32_t i = 0; i < 2; i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i, 4) * 16u, 16, TileSide::All);
+		for (uint32_t y = 0; y < 16; y++)
+			for (uint32_t x = 4; x < 12; x++)
+				std::ranges::copy(Sand, picture.At(i * 16 + x, 64 + y));
+	}
+	REQUIRE(SavePng(Folder / "Game/Paths.png", picture).IsOk());
+	Run("Asset.Refresh");
+	const std::string paths = Editor->Assets().FindFile("Paths.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {paths}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [16, 17]})", {paths}));
+	const Json sure = Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]})",
+			{paths}));
+	CHECK(sure.Find("IsSure")->AsBool());
+	CHECK_EQ(sure.Find("Frames")->AsArray()[1].AsArray()[1].AsString(), "... ### ###");
+}
+
+TEST_CASE_FIXTURE(
+	SpriteFixture, "Auto tiles that show each other beyond their edges meet by themselves, whichever came first")
+{
+	constexpr std::array<uint8_t, 4> Sand = {200, 180, 120, 255};
+	std::vector<uint8_t> looks = Tests::BlockLooks();
+	Image picture(48, 128);
+	for (uint32_t i = 0; i < 9; i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i % 3, i / 3) * 16u, 16, looks[i], {.Beyond = Sand});
+		Tests::DrawAutoTile(picture, uvec2(i % 3, 3 + i / 3) * 16u, 16, looks[i], {.Fill = Sand, .Uneven = 6});
+	}
+	Tests::DrawAutoTile(picture, uvec2(0, 6) * 16u, 16, looks[1], {.Beyond = Sand});
+	Tests::DrawAutoTile(picture, uvec2(1, 6) * 16u, 16, looks[1]);
+	Tests::DrawAutoTile(picture, uvec2(2, 6) * 16u, 16, looks[0], {.Beyond = {120, 90, 40, 255}});
+	Tests::DrawAutoTile(picture, uvec2(0, 7) * 16u, 16, looks[0]);
+	REQUIRE(SavePng(Folder / "Game/Beach.png", picture).IsOk());
+	Run("Asset.Refresh");
+	const std::string id = Editor->Assets().FindFile("Beach.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {id}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8]})", {id}));
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Sand", "Frames": [9, 10, 11, 12, 13, 14, 15, 16, 17]})", {id}));
+	const SpriteSheet sheet =
+		(*Editor->Assets().Load<Texture>(Editor->Assets().FindFile("Beach.png")->Id))->Settings.Sheet;
+	CHECK_EQ(sheet.AutoTiles[0].Frames[0].Against, "Sand");
+	CHECK_EQ(sheet.AutoTiles[0].Frames[4].Against, "");
+	CHECK_EQ(sheet.AutoTiles[1].Frames[0].Against, "");
+
+	const std::string map = Run(
+		"Entity.Create", With(R"({"Name": "Map", "Components": {"Transform": {}, "TileMap": {"Texture": $1}}})", {id}))
+								.Find("Entity")
+								->AsString();
+	Run("TileMap.Write", With(R"({"Entity": $1, "At": [0, 4], "Legend": {"g": "Grass", "s": "Sand"},
+		"Rows": ["sssss", "sgggs", "sgggs", "sgggs", "sssss"]})",
+							 {map}));
+	const TileMap& tiles = Get<TileMap>(map);
+	CHECK_EQ(tiles.At({1, 3}), 0);
+	CHECK_EQ(tiles.At({3, 1}), 8);
+	CHECK_EQ(tiles.At({0, 4}), 9);
+	CHECK_EQ(tiles.At({0, 2}), 12); // The sand has edges where nothing is, and none to the grass that lies in it.
+	CHECK_EQ(tiles.At({1, 0}), 16);
+
+	// Another upper edge shows the sand as well, though a single edge does not tell: it is a variant of the first one.
+	const Json added = Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [18]})", {id}));
+	CHECK_EQ(WriteJson(*added.Find("Frames"), JsonStyle::Compact), R"([[18,"... ### ###",1,"Sand"]])");
+	// One with nothing there does not, and neither does such a corner. One with something that is like none of the
+	// others is taken for what its neighbors show.
+	const auto against = [&](const std::string& texture, const char* autoTile, int frame)
+	{
+		const auto loaded = *Editor->Assets().Load<Texture>(*AssetId::Parse(texture));
+		const std::vector<AutoTile>& all = loaded->Settings.Sheet.AutoTiles;
+		const AutoTile& tile = *std::ranges::find(all, autoTile, &AutoTile::Name);
+		return std::ranges::find(tile.Frames, frame, &AutoTileFrame::Frame)->Against;
+	};
+	for (const int frame : {19, 20, 21})
+		Run("Sheet.AddAutoTile",
+			With(std::format(R"({{"Texture": $1, "Name": "Grass", "Frames": [{}]}})", frame), {id}));
+	CHECK_EQ(against(id, "Grass", 19), "");
+	CHECK_EQ(against(id, "Grass", 20), "Sand");
+	CHECK_EQ(against(id, "Grass", 21), "");
+
+	// Both kinds at once, and a center that comes last.
+	std::filesystem::copy_file(Folder / "Game/Beach.png", Folder / "Game/Coast.png");
+	Run("Asset.Refresh");
+	const std::string coast = Editor->Assets().FindFile("Coast.png")->Id.ToText();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [16, 16]}})", {coast}));
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Sand", "Frames": [9, 10, 11, 12, 13, 14, 15, 16, 17]})", {coast}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 5, 6, 7, 8]})", {coast}));
+	Run("Sheet.AddAutoTile", With(R"({"Texture": $1, "Name": "Grass", "Frames": [4]})", {coast}));
+	CHECK_EQ(against(coast, "Grass", 0), "Sand");
+	CHECK_EQ(against(coast, "Grass", 1), "Sand");
+	CHECK_EQ(against(coast, "Grass", 4), "");
+	Run("Sheet.AddAutoTile",
+		With(R"({"Texture": $1, "Name": "Grass", "Frames": [0, 1, 2, 3, 4, 5, 6, 7, 8, 19, 21]})", {coast}));
+	CHECK_EQ(against(coast, "Grass", 0), "Sand");
+	CHECK_EQ(against(coast, "Grass", 5), "Sand");
+	CHECK_EQ(against(coast, "Grass", 19), "");
+	CHECK_EQ(against(coast, "Grass", 21), "");
 }
 
 TEST_CASE_FIXTURE(SpriteFixture, "A map in which every tile is another one can be read and written")
@@ -248,7 +470,7 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 	{ return Run("Sheet.Read", With("{\"Texture\": $1" + std::string(more) + "}", {Sheet()})); };
 	CHECK_EQ(WriteJson(sheet(), JsonStyle::Compact),
 		R"({"Picture":[16,8],"PixelsPerMeter":100,"Count":1,"Columns":1,"Rows":1,)"
-		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMeters":[0.16,0.08]}],"Clips":[]})");
+		R"("Frames":[{"Frame":0,"At":[0,0],"Size":[16,8],"SizeInMeters":[0.16,0.08]}],"Clips":[],"AutoTiles":[]})");
 	CHECK_EQ(
 		Run("Sheet.Slice", With(R"({"Texture": $1, "Pivot": [0.5, 0]})", {Sheet()})).Find("Count")->AsInteger(), 3);
 	Json cut = sheet(R"(, "First": 1, "Max": 1)");
@@ -268,6 +490,50 @@ TEST_CASE_FIXTURE(SpriteFixture, "A picture is cut by what is empty between its 
 		"cells of the same size");
 	CHECK(FailureOf("Sheet.Read", With(R"({"Texture": $1})", {BuiltInMesh("Cube").ToText()})).find("Texture") !=
 		  std::string::npos);
+}
+
+TEST_CASE_FIXTURE(SpriteFixture, "A clip is put together from frames by its numbers, and replaced by its name")
+{
+	const std::string sheet = Sheet();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.CellSize": [4, 4]}})", {sheet}));
+	const auto set = [&](const char* clip)
+	{ return Run("Sheet.SetClip", With(R"({"Texture": $1, "Clip": )" + std::string(clip) + "}", {sheet})); };
+	const auto clips = [&]
+	{
+		const Json read = Run("Sheet.Read", With(R"({"Texture": $1})", {sheet}));
+		std::string out;
+		for (const Json& clip : read.Find("Clips")->AsArray())
+			out += WriteJson(clip, JsonStyle::Compact) + "\n";
+		return out;
+	};
+	const std::string none = clips();
+	CHECK_EQ(none, "");
+	CHECK_EQ(set(R"({"Name": "Walk", "Frames": [0, 1, 4, 1], "Rate": 8, "Events": [[1, "Step"]]})")
+				 .Find("Seconds")
+				 ->AsReal(),
+		0.5);
+	set(R"({"Name": "Fall", "Frames": [5], "Loops": false})");
+	const std::string two = clips();
+	CHECK_NE(two.find("Walk"), std::string::npos);
+	CHECK_NE(two.find("Step"), std::string::npos);
+	CHECK_LT(two.find("Walk"), two.find("Fall"));
+	// The same name again replaces it where it is, and one undo brings back what was there.
+	set(R"({"Name": "Walk", "Frames": [2, 3]})");
+	const std::string after = clips();
+	CHECK_LT(after.find("Walk"), after.find("Fall"));
+	CHECK_EQ(after.find("Step"), std::string::npos);
+	Run("Edit.Undo");
+	CHECK_EQ(clips(), two);
+
+	CHECK_NE(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": [0, 8]}})", {sheet}))
+				 .find("has no frame 8. Its Sheet has 8, numbered from 0"),
+		std::string::npos);
+	CHECK_NE(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "Walk", "Frames": []}})", {sheet}))
+				 .find("has no Frames"),
+		std::string::npos);
+	CHECK_EQ(FailureOf("Sheet.SetClip", With(R"({"Texture": $1, "Clip": {"Name": "", "Frames": [0]}})", {sheet})),
+		"a clip needs a Name, by which a SpriteAnimator plays it");
+	CHECK_EQ(clips(), two);
 }
 
 TEST_CASE_FIXTURE(SpriteFixture, "A picture is drawn out of letters")

@@ -7,6 +7,7 @@
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Render/SpriteStretches.h"
 #include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Entity.h"
 
@@ -120,6 +121,7 @@ struct RenderScene
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
 	PostProcessing Effects;
+	SpriteStretches Stretches; // Of the world it was read from, for the next time.
 };
 
 // The world must not change while the scene is used.

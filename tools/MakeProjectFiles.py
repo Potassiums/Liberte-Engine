@@ -47,8 +47,22 @@ def flame(x, y):
         (220, 60, 20, 255)
 
 
+def rock(x, y):
+    if x >= 48:
+        return 0, 0, 0, 0
+    inside = min(x, y, 47 - x, 47 - y)
+    if inside < 1 or min(x, 47 - x) + min(y, 47 - y) < 4:
+        return 0, 0, 0, 0
+    grain = (x * 5 + y * 11 + x * y * 7) % 5 - 2
+    color = (44, 46, 58) if inside < 2 or min(x, 47 - x) + min(y, 47 - y) < 6 else \
+        (150, 154, 168) if y < 5 else (96, 100, 116)
+    return *(value + grain * 3 for value in color), 255
+
+
 def tile(x, y):
-    """Four tiles of 16 by 16: grass, earth, stone and a plank."""
+    """Four tiles of 16 by 16: grass, earth, stone and a plank. Below them rock with an edge around it, 3 by 3 tiles."""
+    if y >= 16:
+        return rock(x, y - 16)
     kind, x = divmod(x, 16)
     grain = (x * 7 + y * 13 + x * y * 3) % 5 - 2
     if kind == 0 and y < 4 + (x * 5 % 3):
@@ -117,7 +131,7 @@ def main():
         "Lanterns/Sounds/Lost.wav": tones((330, 220, 0.25, 0.5), (220, 110, 0.5, 0.5)),
         "Features/Sounds/Bell.wav": tones((660, 660, 0.4, 0.4)),
         "Features/Pictures/Flame.png": picture(64, 16, flame),
-        "Features/Pictures/Tiles.png": picture(64, 16, tile),
+        "Features/Pictures/Tiles.png": picture(64, 64, tile),
         "Features/Models/Arm.glb": arm(),
     }.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)

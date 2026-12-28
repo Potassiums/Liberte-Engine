@@ -4,9 +4,11 @@
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Animation/AnimationPlayer.h"
+#include "Engine/Animation/SpriteAnimator.h"
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/GlobalIllumination.h"
+#include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/Script.h"
 
 #include <algorithm>
@@ -55,6 +57,27 @@ static TextChoices JointsFor(Session& session, const std::vector<Entity>& entiti
 		seen.push_back(id);
 	}
 	out.WhyNone = "Their Animators have no joint in common";
+	return out;
+}
+
+// The clips that the sprites of all of these have.
+static TextChoices ClipsFor(Session& session, const std::vector<Entity>& entities)
+{
+	TextChoices out{
+		.WhyNone = "The texture of its SpriteRenderer has no clips. Create them in the Details of the texture",
+		.WhyMissing = "The texture of its SpriteRenderer has no clip with this name"};
+	for (const Entity entity : entities)
+	{
+		const auto* sprite = session.Shown().TryGet<SpriteRenderer>(entity);
+		const std::vector<SpriteClip> clips =
+			sprite ? session.Shapes().SheetOf(sprite->Texture).Sheet.Clips : std::vector<SpriteClip>();
+		if (entity == entities.front())
+			for (const SpriteClip& clip : clips)
+				out.Names.push_back(clip.Name);
+		else
+			std::erase_if(out.Names, [&](const std::string& name)
+				{ return std::ranges::find(clips, name, &SpriteClip::Name) == clips.end(); });
+	}
 	return out;
 }
 
@@ -107,6 +130,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 		source.Without = {"Parts"};
 	if (type.Name == TypeOf<JointAttachment>().Name)
 		source.Choices["Joint"] = JointsFor(workspace.Edited, entities);
+	if (type.Name == TypeOf<SpriteAnimator>().Name)
+		source.Choices["Playing"] = ClipsFor(workspace.Edited, entities);
 	const bool isAnyChanged = PropertyRows::CountChanged(source) > 0; // The menu is about all of it.
 	source.Without.insert(source.Without.end(), without.begin(), without.end());
 	size_t listed = isScripts ? m_Scripts.Draw(workspace, entities, source, m_Rows, filter, false)

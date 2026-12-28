@@ -292,6 +292,130 @@ TEST_CASE("Layers come first, then what is nearer, then height, then the outline
 	}
 }
 
+TEST_CASE("Thousands of sprites with maps and glass among them cover each other as few do")
+{
+	// All of one color and as large as whole pixels, so that a loop which fills rectangles knows how it has to look.
+	constexpr int Pixels = 16;
+	FlatStage stage({160, 120}, Pixels);
+	struct Square
+	{
+		int Layer = 0;
+		float Near = 0;
+		bool Sorts = false;
+		float Height = 0;
+		ivec2 At{0}, Size{0}; // Pixels from the center of the picture, to the right and up.
+		Color Look{};
+	};
+	std::vector<Square> all;
+	std::minstd_rand random(11);
+	const auto below = [&](int count) { return static_cast<int>(random() % static_cast<unsigned>(count)); };
+	const auto anyColor = [&]
+	{ return Color{uint8_t(below(2) * 255), uint8_t(below(2) * 255), uint8_t(below(2) * 255), 255}; };
+	const auto colorOf = [](const Color& color) { return vec4(color[0], color[1], color[2], 255) / 255.0f; };
+	std::vector<AssetId> pictures;
+	std::vector<Color> looks;
+	for (int i = 0; i < 12; i++)
+	{
+		looks.push_back(anyColor());
+		pictures.push_back(stage.AddPicture(
+			std::format("Plain{}.png", i).c_str(), {8, 8}, [&](uint32_t, uint32_t) { return looks.back(); },
+			R"({"Sheet.PixelsPerMeter": 16, "Sheet.CellSize": [8, 8]})"));
+	}
+	const auto add = [&](int count, bool hasOthers)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			Square one{.Layer = below(3), .Near = static_cast<float>(below(3)), .Sorts = below(2) == 0};
+			one.At = {below(200) - 100, below(160) - 80};
+			const int kind = hasOthers ? below(400) : 3 + below(300);
+			if (kind == 0) // Four tiles, in two squares of a map.
+			{
+				one.Sorts = false;
+				one.Size = {16, 16};
+				const size_t which = static_cast<size_t>(below(12));
+				one.Look = looks[which];
+				TileMap map{.Texture = pictures[which], .Layer = one.Layer};
+				for (const ivec2 cell : {ivec2(-1, 0), ivec2(0, 0), ivec2(-1, 1), ivec2(0, 1)})
+					map.Put(cell, 0);
+				stage.Scene->Add<TileMap>(
+					stage.Put("Map", vec3(vec2(one.At + ivec2(8, 0)) / float(Pixels), one.Near)), map);
+			}
+			else if (kind == 1)
+			{
+				one.Layer = 0;
+				one.Sorts = false;
+				one.Size = {24, 8};
+				one.Look = anyColor();
+				Material glass{.Mode = MaterialMode::Transparent, .Color = colorOf(one.Look)};
+				glass.IsUnlit = true;
+				stage.Put("Glass", "Cube", glass, vec3((vec2(one.At) + vec2(12, 4)) / float(Pixels), one.Near), vec3(0),
+					vec3(24.0f / Pixels, 8.0f / Pixels, 0.001f));
+			}
+			else
+			{
+				SpriteRenderer sprite{.Layer = one.Layer, .SortsByHeight = one.Sorts};
+				one.Size = {8, 8};
+				if (below(2) == 0)
+				{
+					const size_t which = static_cast<size_t>(below(12));
+					one.Look = looks[which];
+					sprite.Texture = pictures[which];
+				}
+				else
+				{
+					one.Size = {4 + below(20), 4 + below(20)};
+					one.Look = anyColor();
+					sprite.Color = colorOf(one.Look);
+					sprite.Size = vec2(one.Size) / float(Pixels);
+				}
+				const vec2 center = vec2(one.At) + vec2(one.Size) * 0.5f;
+				one.Height = center.y;
+				stage.Sprite(vec3(center / float(Pixels), one.Near), sprite);
+			}
+			all.push_back(one);
+		}
+	};
+	const auto differing = [&]
+	{
+		std::vector<Square> sorted = all;
+		std::ranges::stable_sort(sorted,
+			[](const Square& a, const Square& b)
+			{
+				if (a.Layer != b.Layer)
+					return a.Layer < b.Layer;
+				if (a.Near != b.Near)
+					return a.Near < b.Near;
+				if (a.Sorts != b.Sorts)
+					return b.Sorts;
+				return a.Sorts && a.Height > b.Height;
+			});
+		const ivec2 size(stage.Size);
+		std::vector<Color> expected(static_cast<size_t>(size.x * size.y), Black);
+		for (const Square& one : sorted)
+			for (int y = std::max(one.At.y, -size.y / 2); y < std::min(one.At.y + one.Size.y, size.y / 2); y++)
+				for (int x = std::max(one.At.x, -size.x / 2); x < std::min(one.At.x + one.Size.x, size.x / 2); x++)
+					expected[static_cast<size_t>((size.y / 2 - 1 - y) * size.x + x + size.x / 2)] = one.Look;
+		const Image image = stage.Draw();
+		int count = 0;
+		for (int y = 0; y < size.y; y++)
+			for (int x = 0; x < size.x; x++)
+				count += !IsNear(At(image, x, y), expected[static_cast<size_t>(y * size.x + x)]);
+		return count;
+	};
+	add(3000, false);
+	CHECK_EQ(differing(), 0); // The first time each texture has to be read,
+	CHECK_EQ(differing(), 0); // and then it is there.
+	add(4000, true);
+	CHECK_EQ(differing(), 0);
+	CHECK_EQ(differing(), 0);
+	CHECK(stage.Renderer->Statistics().TileSquares > 10);
+	// Those that cannot be seen leave no holes.
+	stage.Eye.Position.x = 9;
+	for (Square& one : all)
+		one.At.x -= 9 * Pixels;
+	CHECK_EQ(differing(), 0);
+}
+
 TEST_CASE("Meshes hide sprites that are behind them, and transparent ones take their place in the order")
 {
 	FlatStage stage;
@@ -511,6 +635,26 @@ TEST_CASE("A camera for pixel art shows each pixel as whole ones, wherever it is
 	CHECK_LT(glm::distance(aligned.Position, stage.Eye.Position), 1 / 32.0f);
 	stage.Eye.Position = {-7.77f, 3.1f, 5};
 	CHECK_EQ(grey(), 0);
+}
+
+TEST_CASE("A layer of tiles that is hidden shows what is behind it")
+{
+	FlatStage stage;
+	const auto add = [&](const char* name, vec4 color, int layer)
+	{
+		TileMap map{.CellSize = {1, 1}, .Color = color, .Layer = layer};
+		for (const ivec2 cell : {ivec2(-1, -1), ivec2(0, -1), ivec2(-1, 0), ivec2(0, 0)})
+			map.Put(cell, 0);
+		const Entity entity = stage.Put(name, vec3(0));
+		stage.Scene->Add<TileMap>(entity, map);
+		return entity;
+	};
+	add("Ground", {0, 0, 1, 1}, 0);
+	const Entity front = add("Front", {1, 0, 0, 1}, 1);
+	CHECK_EQ(At(stage.Draw(), 32, 24), Color{255, 0, 0, 255});
+	stage.Scene->TryGet<TileMap>(front)->IsVisible = false;
+	CHECK_EQ(At(stage.Draw(), 32, 24), Color{0, 0, 255, 255});
+	CHECK_EQ(stage.Renderer->Statistics().TileSquares, 4);
 }
 
 TEST_CASE("Tiles move where a clip of the sheet says so")

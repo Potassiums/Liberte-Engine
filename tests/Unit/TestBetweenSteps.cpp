@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <limits>
+#include <unordered_set>
 
 using namespace Engine;
 
@@ -442,6 +443,49 @@ TEST_CASE("Vertices that are nowhere are not drawn, and there is no way from the
 	shape.Normals = {};
 	shape.Tangents.resize(4);
 	CHECK_FALSE(HasShape(stage.See(step++, 0.5).Things[0], 3));
+}
+
+TEST_CASE("Of thousands of sprites each is on its own way, also when others come and go")
+{
+	Stage stage;
+	std::vector<Entity> leaves;
+	const auto add = [&]
+	{
+		leaves.push_back(stage.Content.Create("Leaf"));
+		stage.Content.Add<Transform>(leaves.back(), Stage::At({0, 0, 0}));
+		stage.Content.Add<SpriteRenderer>(leaves.back());
+	};
+	const auto speedOf = [](Entity entity) { return static_cast<float>(static_cast<uint32_t>(entity) % 200) / 1000; };
+	std::unordered_set<Entity> isNew;
+	for (int i = 0; i < 20'000; i++)
+		add();
+	for (uint64_t step = 1; step < 5; step++)
+	{
+		for (const Entity leaf : leaves)
+			stage.Content.TryGet<Transform>(leaf)->Position.x += speedOf(leaf);
+		const RenderScene& scene = stage.See(step, 0.25);
+		REQUIRE_EQ(scene.Flats.size(), leaves.size());
+		int wrong = 0;
+		for (size_t i = 0; i < scene.Flats.size(); i++)
+		{
+			const RenderFlat& flat = scene.Flats[i];
+			const float now = stage.Content.TryGet<Transform>(flat.Source)->Position.x;
+			const bool hasBefore = step > 1 && !isNew.contains(flat.Source);
+			const float should = hasBefore ? now - 0.75f * speedOf(flat.Source) : now;
+			wrong += flat.Source != leaves[i] || std::abs(flat.WorldFromLocal[3].x - should) > 1e-5f;
+		}
+		CAPTURE(step);
+		CHECK_EQ(wrong, 0);
+		// Their slots are given to others.
+		for (size_t i = 0; i < leaves.size(); i += 7)
+			stage.Content.Destroy(leaves[i]);
+		std::erase_if(leaves, [&](Entity leaf) { return !stage.Content.IsAlive(leaf); });
+		isNew.clear();
+		const size_t before = leaves.size();
+		for (int i = 0; i < 3000; i++)
+			add();
+		isNew.insert(leaves.begin() + static_cast<ptrdiff_t>(before), leaves.end());
+	}
 }
 
 TEST_CASE("Another world has nothing to do with the one before, and neither has a game that begins again")

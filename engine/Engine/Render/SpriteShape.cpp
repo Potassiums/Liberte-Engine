@@ -1,10 +1,12 @@
 #include "Engine/Render/SpriteShape.h"
 
 #include "Engine/Assets/Texture.h"
+#include "Engine/Core/Parallel.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
+#include <utility>
 
 namespace Engine
 {
@@ -79,33 +81,68 @@ vec2 CellSizeOf(const TileMap& map, const FrameShape& frame)
 
 void SortKeys(std::vector<CoverKey>& keys, std::vector<CoverKey>& spare)
 {
-	if (std::ranges::is_sorted(keys)) // As it mostly is when nothing is sorted by its height.
-		return;
 	if (keys.size() < 512)
 	{
 		std::ranges::sort(keys);
 		return;
 	}
 	// Byte by byte from the least important one, each time keeping the order there was. Most bytes are the same in all
-	// keys, and the lowest four are in order already.
-	CoverKey differs;
-	for (const CoverKey& key : keys)
+	// keys, and the lowest four are in order already. Each thread has its own part of them.
+	struct Part
 	{
-		differs.First |= key.First ^ keys[0].First;
-		differs.Second |= key.Second ^ keys[0].Second;
+		CoverKey Differs;
+		bool IsSorted = true;
+		std::array<uint32_t, 256> Places; // First how many keys there are of each value, then where the next one goes.
+	};
+	const size_t size = std::max<size_t>((keys.size() + 15) / 16, 4096);
+	std::vector<Part> parts((keys.size() + size - 1) / size);
+	ForEachBatchInParallel(keys.size(), size,
+		[&](size_t first, size_t end)
+		{
+			CoverKey differs;
+			bool isSorted = true;
+			for (size_t i = first; i < end; i++)
+			{
+				differs.First |= keys[i].First ^ keys[0].First;
+				differs.Second |= keys[i].Second ^ keys[0].Second;
+				isSorted &= i == 0 || keys[i - 1] < keys[i];
+			}
+			parts[first / size].Differs = differs;
+			parts[first / size].IsSorted = isSorted;
+		});
+	if (std::ranges::all_of(parts, &Part::IsSorted)) // As it mostly is when nothing is sorted by its height.
+		return;
+	CoverKey differs;
+	for (const Part& part : parts)
+	{
+		differs.First |= part.Differs.First;
+		differs.Second |= part.Differs.Second;
 	}
 	spare.resize(keys.size());
-	const auto pass = [&](uint64_t CoverKey::* part, int shift)
+	const auto pass = [&](uint64_t CoverKey::* half, int shift)
 	{
-		if ((differs.*part >> shift & 0xff) == 0)
+		if ((differs.*half >> shift & 0xff) == 0)
 			return;
-		std::array<uint32_t, 257> starts{};
-		for (const CoverKey& key : keys)
-			starts[(key.*part >> shift & 0xff) + 1]++;
-		for (size_t i = 1; i < starts.size(); i++)
-			starts[i] += starts[i - 1];
-		for (const CoverKey& key : keys)
-			spare[starts[key.*part >> shift & 0xff]++] = key;
+		const auto valueOf = [&](const CoverKey& key) { return static_cast<size_t>(key.*half >> shift & 0xff); };
+		ForEachBatchInParallel(keys.size(), size,
+			[&](size_t first, size_t end)
+			{
+				std::array<uint32_t, 256> counts{};
+				for (size_t i = first; i < end; i++)
+					counts[valueOf(keys[i])]++;
+				parts[first / size].Places = counts;
+			});
+		uint32_t next = 0;
+		for (size_t value = 0; value < 256; value++)
+			for (Part& part : parts)
+				next += std::exchange(part.Places[value], next);
+		ForEachBatchInParallel(keys.size(), size,
+			[&](size_t first, size_t end)
+			{
+				std::array<uint32_t, 256> places = parts[first / size].Places;
+				for (size_t i = first; i < end; i++)
+					spare[places[valueOf(keys[i])]++] = keys[i];
+			});
 		keys.swap(spare);
 	};
 	for (int shift = 32; shift < 64; shift += 8)

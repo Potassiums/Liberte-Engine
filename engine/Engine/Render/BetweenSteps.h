@@ -37,8 +37,9 @@ private:
 		std::vector<Seen> All;
 		std::vector<uint32_t> Slots; // By the entity's slot in its world, one more than the index in All. 0: none.
 
-		void Clear();
-		void Add(Entity entity, const mat4& place);
+		// Forgets all there were and makes room for others: Set has to be called for each, also by several threads.
+		void Begin(size_t count, Entity last);
+		void Set(size_t index, const Seen& seen);
 		const Seen* Find(Entity entity) const;
 	};
 	struct Time
@@ -53,9 +54,11 @@ private:
 	};
 	struct Form // Of a thing whose vertices somebody sets.
 	{
+		Entity Source = Entity::None;
 		AssetId Mesh;
 		MeshShape Shape;
 		Bounds Box;
+		vec3 Middle{0.0f}; // Of its vertices, in the world.
 	};
 	struct State // After one step.
 	{

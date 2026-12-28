@@ -258,7 +258,7 @@ void SheetCutter::DrawFrames() const
 	TextIn(list, {low.x + Pixels(6), low.y}, high, text, s_Colors.Bright);
 }
 
-void SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
+float SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 {
 	if (std::exchange(m_Texture, texture) != texture)
 	{
@@ -274,17 +274,27 @@ void SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	constexpr RowChoice ways[] = {{"Single", "The whole image is one frame"},
 		{"Grid", "Equal cells of the Sheet's Cell Size"},
 		{"Free", "Separate frames: drag on the image to add one, or drag a frame or its edges to change it"}};
-	const float beside = way == Way::Free ? 2 * (Pixels(30) + gap) : 0;
+	const bool canHaveClips = way != Way::Whole || !now.Clips.empty();
+	bool showsClips = m_ShowsClips && canHaveClips;
+	const float clips = canHaveClips ? ButtonWidth(Icon::Film, "Clips") + gap : 0;
+	const float beside = (way == Way::Free && !showsClips ? 2 * (Pixels(30) + gap) : 0) + clips;
 	int index = static_cast<int>(way);
 	if (WordChoice(index, ways, width - beside))
 		Choose(workspace, static_cast<Way>(index));
-	if (beside > 0)
+	if (canHaveClips)
+	{
+		ImGui::SetCursorScreenPos({at.x + width - clips + gap, at.y});
+		if (Button("Clips", Icon::Film, {.IsOn = showsClips, .IsFlat = false},
+				"Clips\nDrag over frames to create one. Ctrl adds to the open clip, Shift extends to a frame"))
+			m_ShowsClips = showsClips = !showsClips;
+	}
+	if (beside > clips)
 	{
 		ImGui::SetCursorScreenPos({at.x + width - beside + gap, at.y});
 		if (Button("##by gaps", Icon::Tiles, {.IsFlat = false, .Width = Pixels(30)},
 				"Slice by Gaps\nFinds the frames by the empty space between them"))
 			CutByGaps(workspace);
-		ImGui::SetCursorScreenPos({at.x + width - Pixels(30), at.y});
+		ImGui::SetCursorScreenPos({at.x + width - clips - Pixels(30), at.y});
 		if (Button("##remove frame", Icon::Trash,
 				{.IsEnabled = m_Chosen && *m_Chosen < now.Frames.size(), .IsFlat = false, .Width = Pixels(30)},
 				"Remove the frame", "Del"))
@@ -299,12 +309,23 @@ void SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	ImGui::SetCursorScreenPos({at.x, at.y + FieldHeight() + gap});
 	m_View.Begin(workspace, texture, {width, height - FieldHeight() - gap}, m_Tried ? &*m_Tried : nullptr);
 	way = WayOf(m_View.Shape().Sheet);
-	if (way == Way::Free && workspace.IsEditing())
+	if (showsClips)
+		m_Chosen.reset(); // Del is about the clip's frames then.
+	else if (way == Way::Free && workspace.IsEditing())
 		Cut(workspace);
 	if (!m_View.Shape().IsPlain())
 		DrawFrames();
+	if (showsClips)
+		m_Clips.ChooseOver(workspace, texture, m_View);
 	m_View.End();
+	if (showsClips)
+	{
+		ImGui::SetCursorScreenPos({at.x, at.y + height + gap});
+		m_Clips.Draw(workspace, texture, width);
+		height += gap + m_Clips.HeightOf(workspace, texture, width);
+	}
 	ImGui::SetCursorScreenPos({at.x, at.y + height});
+	return height;
 }
 
 } // namespace Engine::Editor::Ui

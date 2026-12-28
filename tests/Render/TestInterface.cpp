@@ -1,4 +1,5 @@
 // What the editor's window is made of, drawn into a texture.
+#include "AutoTilePicture.h"
 #include "Editor/CountedAssets.h"
 #include "Editor/WalkingGraph.h"
 #include "Editor/Window/InterfaceRenderer.h"
@@ -121,10 +122,10 @@ void ShowWidgets()
 	const float left = at.x;
 	for (int i = 1; i < int(Icon::Count); i++)
 	{
-		DrawIcon(ImGui::GetWindowDrawList(), Icon(i), at, size, s_Colors.Text);
-		at.x += step;
 		if (at.x + step > screen->Size.x)
 			at = ImVec2(left, at.y + step);
+		DrawIcon(ImGui::GetWindowDrawList(), Icon(i), at, size, s_Colors.Text);
+		at.x += step;
 	}
 	at = ImVec2(left, at.y + step);
 	const FolderLook looks[] = {
@@ -1615,13 +1616,196 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("The layers of a level in the Tile Mode, one of them hidden")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	const std::string tiles = stage
+								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMeter": 8, "Colors": {
+		"g": "#5aa83c", "G": "#7cc850", "d": "#7a5230", "D": "#5f3e24", "h": "#4a6078", "H": "#5a7492", "r": "#c8483c"},
+		"Frames": [
+		{"Rows": ["GGGGGGGG", "gGggGGgg", "dgddgddg", "dddddddd", "ddDddddd", "dddddDdd", "dDdddddd", "dddddddd"]},
+		{"Rows": ["HHHHHHHH", "HhhhHhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh"]},
+		{"Rows": ["........", "..G..G..", ".GgGGgG.", "GgggggGG", "gggggggg", "gggggggg", "gggggggg", "gggggggg"]},
+		{"Rows": ["rrrrrrrr", "r......r", "r......r", "r......r", "r......r", "r......r", "r......r", "rrrrrrrr"]},
+		{"Rows": ["dddddddd", "ddDddddd", "dddddddd", "dddddDdd", "dddddddd", "dDdddddd", "dddddddd", "dddddddd"]}]})")
+								  .Find("Asset")
+								  ->AsString();
+	const auto put = [&](const char* name, int layer, const char* rows)
+	{
+		stage.Run(
+			"Entity.Create", SessionFixture::With(R"({"Name": ")" + std::string(name) +
+													  R"(", "Components": {"TileMap": {"Texture": $1, "Layer": )" +
+													  std::to_string(layer) + "}}}",
+								 {tiles}));
+		const std::string map = stage.Editor->Scene().IdOf(stage.Editor->Scene().Outline().back().At).ToText();
+		stage.Run(
+			"TileMap.Write", SessionFixture::With(R"({"Entity": $1, "At": [-7, 1], "Rows": )" + std::string(rows) +
+													  R"(, "Legend": {"g": 0, "h": 1, "b": 2, "w": 3, "d": 4}})",
+								 {map}));
+	};
+	put("Hills", -1, R"(["...hh.........", "..hhhh....hhh.", "hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh"])");
+	put("Ground", 0, R"(["..............", "..............", "ggg........ggg", "dddggggggggddd", "dddddddddddddd"])");
+	put("Walls", 0, R"(["w............w", "w............w", "www........www"])");
+	put("Bushes", 2, R"(["..............", ".b..........b.", "...b.bb......."])");
+	stage.Press(ImGuiMod_Shift | ImGuiKey_4);
+	stage.Rest();
+	stage.Click("Tiles/seen Walls");
+	stage.Click("Tiles/layer Ground");
+	stage.MoveTo(stage.PlaceOf("Tiles/layer Bushes"));
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowTileLayers", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Two clips of a figure, chosen over its sheet in Details")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	Json frames = Json::MakeArray();
+	const std::pair<const char*, const char*> legs[] = {{"..bb.bb.", ".kk...kk"}, {"...bbb..", "...kk.k."},
+		{"..bbbb..", "..kk.kk."}, {"...bbb..", "..k.kk.."}, {"..bbbb..", ".kk..kk."}, {"..bb.bb.", ".k...k.."},
+		{".bb..bb.", "........"}, {"..bbbb..", "..kk.kk."}};
+	for (const auto& [upper, lower] : legs)
+	{
+		Json rows = Json::MakeArray();
+		for (const char* row :
+			{"..hhhh..", ".hhhhhh.", ".hhssks.", "..ssss..", ".rrrrrr.", "srrrrrrs", "s.rrrr.s", upper, lower})
+			rows.Append(row);
+		frames.Append(Json::MakeObject({{"Rows", rows}}));
+	}
+	const Json drawn =
+		stage.Run("Sheet.Draw", WriteJson(Json::MakeObject({{"Path", "Pictures/Hero.png"}, {"PixelsPerMeter", 8},
+									{"Colors", *ReadJson(R"({"h": "#7a4a26", "s": "#f0c39a", "k": "#2b2140",
+		"r": "#c8483c", "b": "#3f6fb8"})")},
+									{"Frames", frames}})));
+	stage.Shared().SelectedAssets = {*AssetId::Parse(drawn.Find("Asset")->AsString())};
+	stage.Shared().IsAssetInDetails = true;
+	stage.Rest();
+	stage.Click("Details/Clips");
+	stage.Rest();
+	const auto over = [&](int frame) // The picture is 64 pixels wide, in the middle and five times as large.
+	{
+		const ImRect sheet = stage.Item("Details/sheet").Place;
+		return ImVec2(sheet.GetCenter().x + (float(frame) - 3.5f) * 40, sheet.Min.y + 22);
+	};
+	const auto name = [&](const char* text)
+	{
+		stage.Click("Details/##clip name");
+		stage.Rest();
+		stage.Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		stage.Type(text);
+		stage.Press(ImGuiKey_Enter);
+		stage.Rest();
+	};
+	stage.Drag(over(4), over(7));
+	stage.Rest();
+	name("Jump");
+	stage.Drag(over(0), over(3));
+	stage.Rest();
+	name("Walk");
+	stage.Click("Details/frame 1");
+	stage.Click("Details/##frame event");
+	stage.Rest();
+	stage.Type("Step");
+	stage.Press(ImGuiKey_Enter);
+	stage.Rest();
+	stage.Click("Details/preview"); // It stands still.
+	stage.MoveTo(over(2));
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowClips", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Two auto tiles with a level that is painted with them, and the sheet while one is edited")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	// Grass with all 47 tiles, and stone with nine and two more for its center.
+	constexpr uint32_t Size = 16, Columns = 12;
+	const std::vector<uint8_t> grass = Tests::AllLooks(), stone = Tests::BlockLooks();
+	const Tests::AutoTileLook gray{.Fill = {120, 124, 134, 255}, .Edge = {70, 72, 84, 255}, .Uneven = 5};
+	Image picture(Columns * Size, 7 * Size);
+	Json grassFrames = Json::MakeArray(), stoneFrames = Json::MakeArray();
+	for (uint32_t i = 0; i < grass.size(); i++)
+	{
+		Tests::DrawAutoTile(picture, uvec2(i % Columns, i / Columns) * Size, Size, grass[i]);
+		grassFrames.Append(i);
+	}
+	for (uint32_t i = 0; i < 11; i++)
+	{
+		const uvec2 cell(i < 9 ? i % 3 : i - 6, 4 + (i < 9 ? i / 3 : 1));
+		Tests::DrawAutoTile(picture, cell * Size, Size, i < 9 ? stone[i] : uint8_t(TileSide::All), gray);
+		for (uint32_t y = 4; i >= 9 && y < 12; y++) // A crack.
+			picture.At(cell.x * Size + (i == 9 ? y : 15 - y), cell.y * Size + y)[0] = 40;
+		stoneFrames.Append(cell.y * Columns + cell.x);
+	}
+	const std::string source = PathToUtf8(stage.Folder / "Meadow.png");
+	REQUIRE(SavePng(stage.Folder / "Meadow.png", picture).IsOk());
+	stage.Run("Asset.Import", WriteJson(Json::MakeObject({{"Files", Json::MakeArray({source})}})));
+	const AssetId sheet = stage.Editor->Assets().FindFile("Meadow.png")->Id;
+	stage.Run("Asset.Set", WriteJson(Json::MakeObject({{"Asset", sheet.ToText()},
+							   {"Values", *ReadJson(R"({"Sheet.CellSize": [16, 16], "Sheet.PixelsPerMeter": 16,
+		"Filter": "Pixelated"})")}})));
+	const auto add = [&](const char* name, const Json& frames)
+	{
+		const Json made = stage.Run("Sheet.AddAutoTile",
+			WriteJson(Json::MakeObject({{"Texture", sheet.ToText()}, {"Name", name}, {"Frames", frames}})));
+		CHECK(made.Find("IsSure")->AsBool());
+	};
+	add("Grass", grassFrames);
+	add("Stone", stoneFrames);
+
+	stage.Press(ImGuiMod_Shift | ImGuiKey_4);
+	stage.Rest();
+	const auto at = [&](float x, float y)
+	{
+		const ImRect seenIn = stage.Item("Viewport/picture").Place;
+		const ViewPicture seen{stage.Editor->View().Eye({}), {seenIn.GetWidth(), seenIn.GetHeight()}};
+		const std::optional<vec2> point = seen.PointOf({x + 0.5f, y + 0.5f, 0});
+		REQUIRE(point);
+		return ImVec2(seenIn.Min.x + point->x, seenIn.Min.y + point->y);
+	};
+	stage.Shared().TilePainter().SetSheet(sheet);
+	stage.Rest();
+	const auto fill = [&](float left, float low, float right, float high)
+	{
+		stage.Press(ImGuiKey_R);
+		stage.Drag(at(left, low), at(right, high));
+	};
+	CHECK_EQ(stage.Shared().TilePainter().AutoTile(), "Grass");
+	fill(-7, -4, 5, -2);
+	fill(-7, -1, -5, 1);
+	fill(-1, 1, 2, 1);
+	fill(0, 2, 0, 2);
+	stage.Press(ImGuiKey_E);
+	stage.Drag(at(-3, -3), at(-1, -3)); // A tunnel with a way in.
+	stage.Click("Tiles/auto tile Stone");
+	fill(3, -1, 5, 2);
+	stage.Press(ImGuiKey_B);
+	stage.Drag(at(-4, -1), at(-3, -1));
+	CHECK(Tests::CheckAgainstReference("WindowAutoTiles", stage.Picture()) == "");
+
+	stage.Click("Tiles/auto tile Grass");
+	stage.Click("Tiles/##edit auto tile");
+	stage.Rest();
+	const ImRect paper = stage.Item("Tiles/sheet").Place; // Closer, so that the marks are seen.
+	for (int i = 0; i < 2; i++)
+		stage.Wheel({paper.Min.x + paper.GetWidth() * 0.3f, paper.Min.y + paper.GetHeight() * 0.4f}, 1);
+	CHECK(Tests::CheckAgainstReference("WindowAutoTileEdited", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("What the panels are made of looks as it was accepted")
 {
 	Tests::Stage stage;
-	const Image image = DrawInterface(*stage.Card, {800, 490}, 1, ShowWidgets);
+	const Image image = DrawInterface(*stage.Card, {800, 520}, 1, ShowWidgets);
 	CHECK(Tests::CheckAgainstReference("Widgets", image) == "");
 	// On a finer screen all of it is larger, and just as sharp.
-	const Image large = DrawInterface(*stage.Card, {1200, 735}, 1.5f, ShowWidgets);
+	const Image large = DrawInterface(*stage.Card, {1200, 780}, 1.5f, ShowWidgets);
 	CHECK(Tests::CheckAgainstReference("WidgetsLarge", large) == "");
 	CHECK(stage.Errors() == 0);
 }

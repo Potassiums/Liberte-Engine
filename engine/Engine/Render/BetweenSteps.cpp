@@ -1,10 +1,12 @@
 #include "Engine/Render/BetweenSteps.h"
 
+#include "Engine/Core/Parallel.h"
 #include "Engine/Render/SceneRenderer.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
-#include <ranges>
+#include <span>
 #include <utility>
 
 namespace Engine
@@ -12,6 +14,8 @@ namespace Engine
 
 namespace
 {
+
+constexpr size_t BatchSize = 4096; // Things that one thread takes at a time.
 
 size_t SlotOf(Entity entity)
 {
@@ -92,29 +96,26 @@ void MixInto(std::vector<T>& out, const std::vector<T>& from, const std::vector<
 
 } // namespace
 
-void BetweenSteps::Places::Clear()
+// `last`: the one with the highest slot. What is still in a slot from before does no harm: Find looks whose it is.
+void BetweenSteps::Places::Begin(size_t count, Entity last)
 {
-	for (const Seen& seen : All)
-		if (seen.Of != Entity::None)
-			Slots[SlotOf(seen.Of)] = 0;
-	All.clear();
+	All.resize(count);
+	if (last != Entity::None && SlotOf(last) >= Slots.size())
+		Slots.resize(SlotOf(last) + SlotOf(last) / 2 + 64);
 }
 
-void BetweenSteps::Places::Add(Entity entity, const mat4& place)
+void BetweenSteps::Places::Set(size_t index, const Seen& seen)
 {
-	All.push_back({entity, place, {}});
-	if (entity == Entity::None)
-		return; // Nobody will ask for it.
-	const size_t slot = SlotOf(entity);
-	if (slot >= Slots.size())
-		Slots.resize(slot + slot / 2 + 64);
-	Slots[slot] = static_cast<uint32_t>(All.size());
+	All[index] = seen;
+	if (seen.Of != Entity::None) // Else nobody will ask for it.
+		// One entity may be there twice, as a sprite and a map, in the same place.
+		std::atomic_ref(Slots[SlotOf(seen.Of)]).store(static_cast<uint32_t>(index + 1), std::memory_order_relaxed);
 }
 
 const BetweenSteps::Seen* BetweenSteps::Places::Find(Entity entity) const
 {
 	const size_t slot = SlotOf(entity);
-	if (entity == Entity::None || slot >= Slots.size() || Slots[slot] == 0)
+	if (entity == Entity::None || slot >= Slots.size() || Slots[slot] == 0 || Slots[slot] > All.size())
 		return nullptr;
 	const Seen& seen = All[Slots[slot] - 1];
 	return seen.Of == entity ? &seen : nullptr; // Else its slot has another one now.
@@ -127,13 +128,22 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	const float steps = m_Before.IsValid ? static_cast<float>(moment.Step - m_Before.Step) : 1;
 	const auto fill = [&](Places& now, const Places& before, auto&& all, const auto& placeOf)
 	{
-		now.Clear();
+		Entity last = Entity::None;
 		for (const auto& one : all)
-		{
-			now.Add(one.Source, placeOf(one));
-			if (const Seen* seen = m_Before.IsValid ? before.Find(one.Source) : nullptr)
-				now.All.back().Way = WayBetween(seen->Place[3], now.All.back().Place[3], steps);
-		}
+			if (one.Source != Entity::None && (last == Entity::None || SlotOf(one.Source) > SlotOf(last)))
+				last = one.Source;
+		now.Begin(all.size(), last);
+		ForEachBatchInParallel(all.size(), BatchSize,
+			[&](size_t first, size_t end)
+			{
+				for (size_t i = first; i < end; i++)
+				{
+					Seen here{all[i].Source, placeOf(all[i]), {}};
+					if (const Seen* seen = m_Before.IsValid ? before.Find(here.Of) : nullptr)
+						here.Way = WayBetween(seen->Place[3], here.Place[3], steps);
+					now.Set(i, here);
+				}
+			});
 	};
 	const auto placed = [](const auto& one) { return one.WorldFromLocal; };
 	fill(m_Now.Things, m_Before.Things, scene.Things, placed);
@@ -150,28 +160,25 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 		m_Now.Poses[i].Joints = scene.Characters[i].Joints.get();
 		m_Now.Poses[i].Places = scene.Characters[i].Places;
 	}
-	auto shaped = std::views::filter(
-		scene.Things, [](const RenderThing& thing) { return thing.Shape && !thing.ShapeBox.IsEmpty(); });
 	size_t forms = 0;
-	for (const RenderThing& thing : shaped)
+	for (const RenderThing& thing : scene.Things)
 	{
+		if (!thing.Shape || thing.ShapeBox.IsEmpty())
+			continue;
 		if (forms == m_Now.Forms.size())
 			m_Now.Forms.emplace_back();
 		Form& form = m_Now.Forms[forms++];
+		form.Source = thing.Source;
 		form.Mesh = thing.Renderer->Mesh;
 		form.Shape = *thing.Shape; // Into the memory that it has already.
 		form.Box = thing.ShapeBox;
+		vec3 middle(0.0f);
+		for (const vec3 place : form.Shape.Positions)
+			middle += place / static_cast<float>(form.Shape.Positions.size());
+		form.Middle = vec3(thing.WorldFromLocal * vec4(middle, 1));
 	}
-	fill(m_Now.Middles, m_Before.Middles, shaped,
-		[](const RenderThing& thing)
-		{
-			vec3 middle(0.0f);
-			for (const vec3 place : thing.Shape->Positions)
-				middle += place / static_cast<float>(thing.Shape->Positions.size());
-			mat4 place(1.0f);
-			place[3] = thing.WorldFromLocal * vec4(middle, 1);
-			return place;
-		});
+	fill(m_Now.Middles, m_Before.Middles, std::span(m_Now.Forms).first(forms),
+		[](const Form& form) { return glm::translate(mat4(1.0f), form.Middle); });
 	m_Now.Times.clear();
 	for (const RenderParticles& source : scene.Particles)
 		m_Now.Times.push_back({source.Seconds, source.Component->Round});
@@ -250,13 +257,18 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const float pixelsPerMetre =
 		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMeter, 0.0f) : 0;
-	for (RenderFlat& flat : scene.Flats)
-	{
-		const vec3 now(flat.WorldFromLocal[3]);
-		if (move(m_Before.Flats, flat.Source, flat.WorldFromLocal))
-			flat.WorldFromLocal[3] =
-				vec4(Between(vec3(m_Before.Flats.Find(flat.Source)->Place[3]), now, share, pixelsPerMetre), 1);
-	}
+	ForEachBatchInParallel(scene.Flats.size(), BatchSize,
+		[&](size_t first, size_t end)
+		{
+			for (size_t i = first; i < end; i++)
+			{
+				RenderFlat& flat = scene.Flats[i];
+				const vec3 now(flat.WorldFromLocal[3]);
+				if (move(m_Before.Flats, flat.Source, flat.WorldFromLocal))
+					flat.WorldFromLocal[3] =
+						vec4(Between(vec3(m_Before.Flats.Find(flat.Source)->Place[3]), now, share, pixelsPerMetre), 1);
+			}
+		});
 	for (RenderParticles& source : scene.Particles)
 	{
 		move(m_Before.Particles, source.Source, source.WorldFromLocal);

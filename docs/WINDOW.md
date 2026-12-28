@@ -22,7 +22,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `InterfaceDetails` | What Details shows for an item on a game's screen, in place of most of its rows (`INTERFACE.md`) |
 | `SoundPlayer` | The row in Details for listening to a sound (`AUDIO.md`) |
 | `Modelling` | The Modeling Mode: its panel and its tools (`MODELLING.md`) |
-| `Tiles/` | The Tile Mode: its panel, its tools, and the cutting of pictures in Details (`2D.md`). `SheetView` shows a picture with its frames |
+| `Tiles/` | The Tile Mode: its panel, its layers (`LayerList`), its tools, its auto tiles (`AutoTileEditor`), and in Details the cutting of pictures and their clips (`ClipMaker`) (`2D.md`). `SheetView` shows a picture with its frames |
 | `Terrain/` | The Terrain Mode (below): `TerrainTools` is what the mouse and the keys do, `TerrainPanel` its panel, `TerrainQuestion` what is asked before the whole terrain is changed |
 | `PropertyRows` | A row for each field of any described type. Details, Lighting and materials are made of them |
 | `PrefabParts` | The row in Details that says which prefab something is an instance of, the list of what is different about it, and the menu Prefab (`PREFABS.md`) |
