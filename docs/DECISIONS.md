@@ -1373,6 +1373,10 @@ keys like all others. So an asset can become a part, or stop being one, and refe
 as for files: a prefab that needs more than 2 MB, or anything over 128 MB, keeps its icon. Without this, opening a folder with
 ten levels would load all ten of them for their thumbnails.
 
+**326. The user settings of a plugin are next to its project settings, in Project Settings > Plugins.** The window has no page of its
+own for the user yet, and "Open Scripts In" is in the same window. The headings "Project" and "User" appear only if a plugin has
+both.
+
 ## Ragdolls
 
 How they work is in `RAGDOLLS.md`.

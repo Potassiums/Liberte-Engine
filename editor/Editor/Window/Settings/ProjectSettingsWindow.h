@@ -42,7 +42,7 @@ private:
 	void DrawPlugins(Workspace& workspace);
 	void DrawPlugin(Workspace& workspace, const PluginStatus& plugin);
 	void DrawScriptEditor(Workspace& workspace);
-	void DrawPluginSettings(Workspace& workspace, const LoadedPlugin& plugin);
+	void DrawPluginSettings(Workspace& workspace, const LoadedPlugin& plugin, SettingsScope scope);
 
 	Page m_Page = Page::Game;
 	InputPage m_Input;

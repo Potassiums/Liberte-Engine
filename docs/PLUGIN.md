@@ -124,7 +124,7 @@ valid, and what was registered is remembered as the plugin's, so that it can all
 | **Functions for scripts** | both | `AddFunction<Gust, Damage>("Blow", note, run)`: a described struct for what it takes, one for what it gives back, `void` for neither. Scripts write `Plugins["<plugin>"].Blow{ Strength = 3 }`; checks, `Script.Api` and the text editors' hints follow. It gets what a system gets, and may change the world (`LUA.md`) |
 | **Transports** | both | A way to other computers, for addresses that begin with its name: `steam:7656119...` (`NETWORKING.md`). It is opened when somebody wants it, and may outlive the plugin's `Stop`; its connections are closed then. Once one of its functions has thrown, it is not called again and all its connections are told as closed |
 | **Lobby services** | both | A place where games find each other, by a name such as `steam` for `Lobbies.Open("steam")`; one that knows friends can also invite them (`NETWORKING.md`). Opened and guarded as transports are. With `ConnectsAtStart` an exported game connects it before it has a window; the editor never does |
-| **Settings** | both | A described struct for each user, one for each project. What a project has set is undone like everything in it |
+| **Settings** | both | A described struct for each user, one for each project. Both are shown under the plugin in Project Settings > Plugins. Changes to project settings can be undone; user settings are saved immediately |
 | **Commands** | editor | See below |
 | **Queries** | editor | Commands that only tell something. They have no menu entry and no undo step |
 | **Panels** | editor | In the editor's window. See below |

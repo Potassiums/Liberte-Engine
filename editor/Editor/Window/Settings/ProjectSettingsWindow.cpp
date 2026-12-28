@@ -261,7 +261,7 @@ void ProjectSettingsWindow::DrawPlugin(Workspace& workspace, const PluginStatus&
 {
 	const PluginManifest& manifest = plugin.Manifest;
 	const LoadedPlugin* loaded = workspace.Edited.Plugins().Find(plugin.Id);
-	const bool hasSettings = loaded && loaded->Settings.contains(SettingsScope::Project),
+	const bool hasSettings = loaded && !loaded->Settings.empty(),
 			   isOpen = hasSettings && m_Unfolded.contains(plugin.Id);
 	{
 		ListRow row;
@@ -288,8 +288,18 @@ void ProjectSettingsWindow::DrawPlugin(Workspace& workspace, const PluginStatus&
 		WrappedText(plugin.Problem.c_str(), s_Colors.Bad, 44);
 	for (const std::string& failure : plugin.Failures)
 		WrappedText(failure.c_str(), s_Colors.Warning, 44);
-	if (isOpen)
-		DrawPluginSettings(workspace, *loaded);
+	if (!isOpen)
+		return;
+	for (const auto& [scope, settings] : loaded->Settings)
+	{
+		if (loaded->Settings.size() > 1)
+		{
+			ListRow row;
+			row.Left(24);
+			row.Words(scope == SettingsScope::Project ? "Project" : "User", s_Colors.Dim);
+		}
+		DrawPluginSettings(workspace, *loaded, scope);
+	}
 }
 
 void ProjectSettingsWindow::DrawScriptEditor(Workspace& workspace)
@@ -311,27 +321,31 @@ void ProjectSettingsWindow::DrawScriptEditor(Workspace& workspace)
 	}
 }
 
-void ProjectSettingsWindow::DrawPluginSettings(Workspace& workspace, const LoadedPlugin& plugin)
+void ProjectSettingsWindow::DrawPluginSettings(Workspace& workspace, const LoadedPlugin& plugin, SettingsScope scope)
 {
-	const PluginSettings& settings = plugin.Settings.at(SettingsScope::Project);
+	const bool isForProject = scope == SettingsScope::Project;
+	const PluginSettings& settings = plugin.Settings.at(scope);
 	if (!settings.Problem.empty())
 	{
-		WrappedText(std::format("What the project has set for it cannot be read: {}", settings.Problem).c_str(),
+		WrappedText(std::format("The {} settings of this plugin cannot be read: {}", isForProject ? "project" : "user",
+						settings.Problem)
+						.c_str(),
 			s_Colors.Bad, 44);
 		return; // To change one of them would lose the others.
 	}
 	const Type& type = settings.Value.GetType();
 	const AnyValue standard(type);
 	m_Rows.Draw(workspace,
-		{.Name = plugin.Id,
+		{.Name = isForProject ? plugin.Id : plugin.Id + " user",
 			.What = &type,
 			.Values = {settings.Value.Data()},
 			.Standard = standard.Data(),
 			.Set =
-				[&workspace, id = plugin.Id](const PropertyChange& change)
+				[&workspace, id = plugin.Id, isForProject](const PropertyChange& change)
 			{
 				if (!change.Values.AsObject().empty())
-					workspace.Run("Plugin.SetForProject", Json::MakeObject({{"Plugin", id}, {"Values", change.Values}}),
+					workspace.Run(isForProject ? "Plugin.SetForProject" : "Plugin.SetForUser",
+						Json::MakeObject({{"Plugin", id}, {"Values", change.Values}}),
 						{.MergeKey = workspace.DragKey()});
 				if (change.IsDone)
 					workspace.EndDrag();
