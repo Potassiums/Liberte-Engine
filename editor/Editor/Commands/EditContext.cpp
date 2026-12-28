@@ -79,7 +79,7 @@ static Result<void> CheckName(const std::string& name)
 	if (name.empty())
 		return Error{"an entity needs a name"};
 	if (std::ranges::any_of(name, [](char c) { return static_cast<unsigned char>(c) < 0x20; }))
-		return Error{"an entity's name is one line of text"};
+		return Error{"an entity's name has to be a single line of text"};
 	return {};
 }
 
@@ -123,11 +123,12 @@ Result<void> EditContext::Move(Entity entity, Entity parent, size_t index)
 {
 	if (parent != Entity::None && m_World.IsInside(parent, entity))
 		return Error{parent == entity ? std::format("\"{}\" cannot be its own parent", m_World.NameOf(entity))
-									  : std::format("\"{}\" cannot go into \"{}\", which is inside it",
+									  : std::format("\"{}\" cannot be moved into \"{}\", which is inside it",
 											m_World.NameOf(entity), m_World.NameOf(parent))};
 	if (const Entity copy = FindCopy(m_World, entity); copy != Entity::None && copy != entity)
-		return Error{std::format("\"{}\" is a part of \"{}\", a copy of a prefab, and stays where the prefab has it. "
-								 "Prefab.Unpack makes ordinary entities of them, and Scene.Open opens the prefab",
+		return Error{std::format(
+			"\"{}\" is part of \"{}\", an instance of a prefab, and cannot be moved out of its place in the prefab. "
+			"Prefab.Unpack turns the instance into ordinary entities, and Scene.Open opens the prefab",
 			m_World.NameOf(entity), m_World.NameOf(copy))};
 	const EntityPlace before = PlaceOf(entity);
 	m_World.SetParent(entity, parent, BehindParts(parent, index));
@@ -141,7 +142,7 @@ Result<void> EditContext::AddComponent(Entity entity, const std::string& name, c
 	if (!type)
 		return Error{m_World.Registry().DescribeUnknown(name)};
 	if (m_World.Read(entity, name))
-		return Error{std::format("\"{}\" already has a {}", m_World.NameOf(entity), name)};
+		return Error{std::format("\"{}\" already has the component {}", m_World.NameOf(entity), name)};
 	// Tried on a value of its own first, because the world would keep what it cannot read.
 	AnyValue value(type->Description);
 	if (const Result<void> good = FromJson(type->Description, value.Data(), fields, name); !good)
@@ -179,8 +180,8 @@ Result<size_t> EditContext::PutTiles(Entity entity, std::span<const std::pair<iv
 	for (const auto& [cell, tile] : tiles)
 	{
 		if (std::min(cell.x, cell.y) < -Tile::FarthestCell || std::max(cell.x, cell.y) >= Tile::FarthestCell)
-			return Error{std::format("the cell {}, {} is too far away: a map reaches {} cells to each side", cell.x,
-				cell.y, Tile::FarthestCell)};
+			return Error{std::format("the cell {}, {} is too far away: a tile map extends {} cells to each side",
+				cell.x, cell.y, Tile::FarthestCell)};
 		cells.push_back({cell, Tile::Nothing, tile});
 	}
 	const auto place = [](const TileChange& change) { return std::pair(change.Cell.y, change.Cell.x); };
@@ -401,10 +402,9 @@ Result<void> EditContext::CheckReferences(
 Result<void> EditContext::SetAsset(AssetId id, const Json& values)
 {
 	if (const AssetEntry* entry = m_Assets.Find(id); entry && entry->Kind == Prefab::s_AssetKind)
-		return Error{
-			std::format("the prefab '{}' is changed by opening it with Scene.Open, or by changing a copy of it "
-						"and Prefab.Apply",
-				entry->Name)};
+		return Error{std::format(
+			"to change the prefab '{}', open it with Scene.Open, or change an instance and use Prefab.Apply",
+			entry->Name)};
 	return ChangeAsset(id, {}, [&](const Type& type, void* content)
 		{ return Engine::SetFields(type, content, values, m_Assets.Find(id)->Kind); });
 }
@@ -417,21 +417,22 @@ Result<void> EditContext::ChangeAsset(
 			return found.GetError();
 	const AssetEntry* entry = m_Assets.Find(id);
 	if (!entry)
-		return Error{std::format("there is no asset {}. Asset.List lists those there are", id.ToText())};
+		return Error{std::format("there is no asset {}. Asset.List lists the assets", id.ToText())};
 	const Type* type = m_Assets.EditableTypeOf(id);
 	const bool isMadeHere = std::ranges::any_of(m_Assets.Importers(),
 		[&](const AssetImporter& importer) { return importer.Content && importer.Kind == entry->Kind; });
 	if (!type && isMadeHere)
-		return Error{std::format("the {} '{}' {}. Asset.Create makes one that can be changed, also as a copy of it",
+		return Error{std::format("the {} '{}' {}. Asset.Create makes one that can be changed, for example a copy of it",
 			entry->Kind, entry->Name,
-			entry->Whole               ? "is a part of " + entry->Path + " and changes with that file only"
-			: !entry->Provider.empty() ? "comes from " + entry->Provider + ", outside of the project"
-									   : "belongs to the engine")};
+			entry->Whole               ? "is part of " + entry->Path + " and can only be changed through that file"
+			: !entry->Provider.empty() ? "comes from " + entry->Provider + ", outside the project"
+									   : "is built into the engine")};
 	if (!type && !entry->Provider.empty())
-		return Error{std::format(
-			"'{}' comes from {}, outside of the project, and nothing can be set of it", entry->Name, entry->Provider)};
+		return Error{std::format("'{}' comes from {}, outside the project, and has no settings that can be changed",
+			entry->Name, entry->Provider)};
 	if (!type)
-		return Error{std::format("'{}' is a part of {}, and nothing can be set of it", entry->Name, entry->Path)};
+		return Error{
+			std::format("'{}' is part of {}, and has no settings that can be changed", entry->Name, entry->Path)};
 	const Result<AnyValue> before = m_Assets.ReadValues(id);
 	if (!before)
 		return before.GetError();

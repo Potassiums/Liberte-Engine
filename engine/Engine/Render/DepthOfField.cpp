@@ -73,7 +73,7 @@ Result<void> DepthOfField::Create(nvrhi::IDevice* device)
 	m_Smooth = device->createSampler(
 		nvrhi::SamplerDesc().setAllAddressModes(nvrhi::SamplerAddressMode::Clamp).setAllFilters(true));
 	if (!m_Smooth)
-		return Error{"the sampler for depth of field could not be made"};
+		return Error{"the sampler for depth of field could not be created"};
 	Result<void> good = m_Halve.Create(device, {"HalveMain", s_DepthOfFieldHalveMain});
 	const auto also = [&](Result<void> made)
 	{

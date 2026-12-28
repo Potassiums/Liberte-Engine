@@ -20,7 +20,7 @@ struct Joined : Physical
 	Joint& Hold(Entity entity, Joint joint, Entity other = Entity::None)
 	{
 		if (other != Entity::None)
-			joint.Other = Content.IdOf(other);
+			joint.ConnectedBody = Content.IdOf(other);
 		Content.Add(entity, joint);
 		return Of(entity);
 	}
@@ -93,7 +93,7 @@ private:
 	uint64_t m_Before = Log::LastNumber();
 };
 
-const Body s_Floating{.GravityScale = 0, .Damping = 0, .AngularDamping = 0};
+const RigidBody s_Floating{.GravityScale = 0, .Damping = 0, .AngularDamping = 0};
 
 } // namespace
 
@@ -102,7 +102,7 @@ TEST_CASE_FIXTURE(Joined, "A door swings to its limit and stays there")
 	const Entity frame = Make("Frame", {-0.6f, 1, 0}, {.Size = {0.2f, 2, 0.2f}});
 	// It is hung up at its left edge.
 	const Entity door = MakeBody("Door", {0, 1, 0}, {.Size = {1, 2, 0.05f}}, {.Mass = 20});
-	Hold(door, {.Position = {-0.5f, 0, 0}, .HasLimits = true, .Least = -100, .Most = 0}, frame);
+	Hold(door, {.Position = {-0.5f, 0, 0}, .HasLimits = true, .Min = -100, .Max = 0}, frame);
 	Step(60);
 	CHECK_LT(glm::distance(At(door), vec3(0, 1, 0)), 0.002f); // Nothing moves it, and it does not sink.
 	CHECK_LT(std::abs(Of(door).Travel), 0.1f);
@@ -260,7 +260,7 @@ TEST_CASE_FIXTURE(Joined, "A chain that is let go from level stays whole, also o
 TEST_CASE_FIXTURE(Joined, "What one joint holds swings as heavy as it is, also after it held something else")
 {
 	const Collider small{.Shape = ColliderShape::Sphere, .Radius = 0.1f};
-	const Body still{.GravityScale = 0, .Damping = 0, .AngularDamping = 0};
+	const RigidBody still{.GravityScale = 0, .Damping = 0, .AngularDamping = 0};
 	const Entity lamp = MakeBody("Lamp", {2, 0, 0}, small, still);
 	Hold(lamp, {.Kind = JointKind::Hinge, .Position = {-2, 0, 0}, .Axis = {0, 0, 1}});
 	const Entity other = MakeBody("Other", {2, 0, 5}, small, still);
@@ -288,7 +288,7 @@ TEST_CASE_FIXTURE(Joined, "A chain with a rope beside it holds a heavy weight")
 	const Entity rope = Content.Create("Rope", links.back());
 	Content.Add(rope, Transform{});
 	Hold(rope,
-		{.Kind = JointKind::Distance, .Position = {0, 0.25f, 0}, .OtherPosition = {0, 0.15f, 0}, .HasLimits = true});
+		{.Kind = JointKind::Distance, .Position = {0, 0.25f, 0}, .ConnectedAnchor = {0, 0.15f, 0}, .HasLimits = true});
 	Step(180);
 	CHECK_EQ(LengthOf(links), doctest::Approx(9.1f).epsilon(0.001));
 	BodyOf(links.back()).Push({200, 0, 0});
@@ -349,8 +349,8 @@ TEST_CASE_FIXTURE(Joined, "A lift goes where its motor takes it, holds what is o
 	const Entity cabin = MakeBody("Cabin", {0, 0, 0}, {.Size = {2, 0.2f, 2}}, {.Mass = 100});
 	Joint& lift = Hold(cabin, {.Kind = JointKind::Slider,
 								  .HasLimits = true,
-								  .Least = 0,
-								  .Most = 6,
+								  .Min = 0,
+								  .Max = 6,
 								  .Motor = JointMotor::Target,
 								  .Speed = 2,
 								  .Target = 5,
@@ -396,12 +396,12 @@ TEST_CASE_FIXTURE(Joined, "A car drives on four wheels, steers and brakes")
 		// A wheel is on a hub, which steers and is sprung.
 		const Entity hub = Content.Create("Hub");
 		Content.Add(hub, Transform{place});
-		Content.Add(hub, Body{.Mass = 20});
+		Content.Add(hub, RigidBody{.Mass = 20});
 		Hold(hub,
 			{.Kind = i < 2 ? JointKind::Hinge : JointKind::Fixed,
 				.HasLimits = true,
-				.Least = -35,
-				.Most = 35,
+				.Min = -35,
+				.Max = 35,
 				.Motor = JointMotor::Target,
 				.Strength = 5000},
 			car);
@@ -437,14 +437,14 @@ TEST_CASE_FIXTURE(Joined, "A car drives on four wheels, steers and brakes")
 TEST_CASE_FIXTURE(Joined, "A rope is loose until it is taut, a rod is always as long, and a spring swings")
 {
 	const Entity roped = MakeBody("Roped", {0, 9, 0}, s_Ball);
-	Hold(roped, {.Kind = JointKind::Distance, .OtherPosition = {0, 10, 0}, .HasLimits = true, .Most = 4});
+	Hold(roped, {.Kind = JointKind::Distance, .ConnectedAnchor = {0, 10, 0}, .HasLimits = true, .Max = 4});
 	const Entity rod = MakeBody("Rod", {13, 10, 0}, s_Ball, {.Damping = 0});
-	Hold(rod, {.Kind = JointKind::Distance, .OtherPosition = {10, 10, 0}});
+	Hold(rod, {.Kind = JointKind::Distance, .ConnectedAnchor = {10, 10, 0}});
 	// Without a length it is as long as it is at first.
 	const Entity slack = MakeBody("Slack", {20, 8, 0}, s_Ball);
-	Hold(slack, {.Kind = JointKind::Distance, .OtherPosition = {20, 10, 0}, .HasLimits = true});
+	Hold(slack, {.Kind = JointKind::Distance, .ConnectedAnchor = {20, 10, 0}, .HasLimits = true});
 	const Entity sprung = MakeBody("Sprung", {30, 8, 0}, s_Ball, {.Damping = 0});
-	Hold(sprung, {.Kind = JointKind::Distance, .OtherPosition = {30, 10, 0}, .Frequency = 1, .Damping = 0});
+	Hold(sprung, {.Kind = JointKind::Distance, .ConnectedAnchor = {30, 10, 0}, .Frequency = 1, .Damping = 0});
 	Step(20);
 	CHECK_EQ(At(roped).y, doctest::Approx(9 - 9.81 / 2 / 9).epsilon(0.01)); // It falls freely.
 	CHECK_EQ(Of(roped).Force, 0);
@@ -474,7 +474,7 @@ TEST_CASE_FIXTURE(Joined, "What is fixed is as one, a ball turns within its cone
 	const Entity arm = MakeBody("Arm", {1, 5, 0}, {.Size = {2, 0.2f, 0.2f}}, {.Mass = 2});
 	Hold(arm, {.Kind = JointKind::Fixed, .Position = {-1, 0, 0}}, post);
 	const Entity lamp = MakeBody("Lamp", {10, 4, 0}, {.Size = {0.2f, 2, 0.2f}});
-	Hold(lamp, {.Kind = JointKind::Ball, .Position = {0, 1, 0}, .HasLimits = true, .Most = 30});
+	Hold(lamp, {.Kind = JointKind::Ball, .Position = {0, 1, 0}, .HasLimits = true, .Max = 30});
 	const Entity free = MakeBody("Free", {20, 4, 0}, {.Size = {0.2f, 2, 0.2f}});
 	Hold(free, {.Kind = JointKind::Ball, .Position = {0, 1, 0}});
 	Step(60);
@@ -518,9 +518,9 @@ TEST_CASE_FIXTURE(Joined, "In a flat scene joints hold in the plane")
 	const Entity beam = MakeBody("Beam", {21, 0, 0}, {.Size = {2, 0.2f, 1}});
 	Hold(beam, {.Kind = JointKind::Fixed, .Position = {-1, 0, 0}});
 	const Entity rope = MakeBody("Rope", {30, 9, 5}, s_Ball);
-	Hold(rope, {.Kind = JointKind::Distance, .OtherPosition = {30, 10, -5}, .HasLimits = true, .Most = 3});
+	Hold(rope, {.Kind = JointKind::Distance, .ConnectedAnchor = {30, 10, -5}, .HasLimits = true, .Max = 3});
 	const Entity arm = MakeBody("Arm", {40, 9, 0}, {.Size = {0.2f, 2, 1}});
-	Hold(arm, {.Kind = JointKind::Ball, .Position = {0, 1, 0}, .HasLimits = true, .Most = 20});
+	Hold(arm, {.Kind = JointKind::Ball, .Position = {0, 1, 0}, .HasLimits = true, .Max = 20});
 	const Entity ball = MakeBody("Ball", {50, 9, 0}, {.Size = {0.2f, 2, 1}});
 	Hold(ball, {.Kind = JointKind::Ball, .Position = {0, 1, 0}});
 	Step();
@@ -548,7 +548,7 @@ TEST_CASE_FIXTURE(Joined, "In a flat scene joints hold in the plane")
 	Hold(wrong, {.Kind = JointKind::Slider, .Axis = {0, 0, 1}});
 	Step(30);
 	CHECK_LT(At(wrong).y, -0.5f);
-	CHECK_EQ(CountWarnings("Wrong: the Axis of its Joint has no length in the plane of X and Y"), 1);
+	CHECK_EQ(CountWarnings("Wrong: the Axis of its Joint has no length in the XY plane"), 1);
 }
 
 TEST_CASE_FIXTURE(Joined, "What is joined passes through each other, unless it is asked not to")
@@ -558,7 +558,7 @@ TEST_CASE_FIXTURE(Joined, "What is joined passes through each other, unless it i
 	{
 		const Entity base = MakeBody("Base", {x, 0.5f, 0}, s_Box, {.Mass = 50});
 		const Entity lid = MakeBody("Lid", {x, 1.21f, 0}, {.Size = {1, 0.4f, 1}});
-		Hold(lid, {.Position = {-0.5f, 0, 0}, .Axis = {0, 0, 1}, .Collides = collides}, base);
+		Hold(lid, {.Position = {-0.5f, 0, 0}, .Axis = {0, 0, 1}, .EnableCollision = collides}, base);
 		return lid;
 	};
 	const Entity through = make(0, false), against = make(5, true);
@@ -576,7 +576,7 @@ TEST_CASE_FIXTURE(Joined, "What is joined passes through each other, unless it i
 	const Entity ball = MakeBody("Ball", {0, 4, 0}, s_Ball);
 	Step(120);
 	CHECK_GT(At(ball).y, 1);
-	const vec3 box = At(Content.Find(Of(through).Other));
+	const vec3 box = At(Content.Find(Of(through).ConnectedBody));
 	Content.Remove<Joint>(through);
 	Content.Destroy(ball);
 	*Content.TryGet<Transform>(through) = {.Position = box + vec3(0, 3, 0)};
@@ -588,7 +588,7 @@ TEST_CASE_FIXTURE(Joined, "What is joined passes through each other, unless it i
 TEST_CASE_FIXTURE(Joined, "A joint can be cut, mended, moved and taken away while a game is played")
 {
 	const Entity lamp = MakeBody("Lamp", {0, 5, 0}, s_Box);
-	Hold(lamp, {.Kind = JointKind::Slider, .HasLimits = true, .Least = -1, .Most = 1});
+	Hold(lamp, {.Kind = JointKind::Slider, .HasLimits = true, .Min = -1, .Max = 1});
 	Step(120);
 	CHECK_EQ(At(lamp).y, doctest::Approx(4).epsilon(0.01));
 	// Made anew, as it is heavier now, it still knows where it began.
@@ -597,7 +597,7 @@ TEST_CASE_FIXTURE(Joined, "A joint can be cut, mended, moved and taken away whil
 	Step(60);
 	CHECK_EQ(At(lamp).y, doctest::Approx(4).epsilon(0.01));
 	CHECK_EQ(Of(lamp).Travel, doctest::Approx(-1).epsilon(0.01));
-	Of(lamp).Least = -2;
+	Of(lamp).Min = -2;
 	Step(120);
 	CHECK_EQ(At(lamp).y, doctest::Approx(3).epsilon(0.01));
 
@@ -630,7 +630,7 @@ TEST_CASE_FIXTURE(Joined, "A joint can be cut, mended, moved and taken away whil
 	const Entity crane =
 		MakeBody("Crane", {20, 8, 0}, {.Size = vec3(0.1f)}, {.Kind = BodyKind::Kinematic, .Velocity = {1, 0, 0}});
 	const Entity load = MakeBody("Load", {20, 6, 0}, s_Ball, {.Damping = 0.5f});
-	Hold(load, {.Kind = JointKind::Distance, .OtherPosition = vec3(0)}, crane);
+	Hold(load, {.Kind = JointKind::Distance, .ConnectedAnchor = vec3(0)}, crane);
 	Step(300);
 	CHECK_EQ(At(load).x, doctest::Approx(25).epsilon(0.03));
 	CHECK_EQ(glm::distance(At(load), At(crane)), doctest::Approx(2).epsilon(0.01));
@@ -643,7 +643,7 @@ TEST_CASE_FIXTURE(Joined, "Joints that hold nothing say why, and what would be r
 	{
 		const Entity entity = Make(std::string(name), {0, 20, 0}, s_Box);
 		if (hasBody)
-			Content.Add(entity, Body());
+			Content.Add(entity, RigidBody());
 		Hold(entity, joint, other);
 		Step(2);
 		CAPTURE(name);
@@ -653,17 +653,20 @@ TEST_CASE_FIXTURE(Joined, "Joints that hold nothing say why, and what would be r
 	const Entity empty = Content.Create("Empty");
 	const Entity figure = MakeFigure({5, 2, 5});
 	const Entity still = MakeBody("Still", {0, 40, 0}, s_Box, {.Kind = BodyKind::Static});
-	told("A", {}, floor, false, "its Joint holds nothing, because neither it nor anything above it has a Body");
-	told("B", {}, empty, true, "its Joint cannot hold \"Empty\", which has neither a Body nor a Collider");
-	told("C", {}, figure, true, "its Joint cannot hold \"Figure\", because a Character goes where it is steered");
-	told("D", {.Other = {0x77}}, Entity::None, true, "its Joint holds nothing, because its Other is not there");
+	told("A", {}, floor, false, "its Joint has no effect, because neither it nor any of its parents has a RigidBody");
+	told("B", {}, empty, true, "its Joint cannot connect to \"Empty\", which has neither a RigidBody nor a Collider");
+	told("C", {}, figure, true, "its Joint cannot connect to \"Figure\", because a Character is moved by scripts");
+	told("D", {.ConnectedBody = {0x77}}, Entity::None, true,
+		"its Joint has no effect, because its ConnectedBody does not exist");
 	Hold(still, {}, floor);
 	Step(2);
-	CHECK_EQ(CountWarnings("Still: its Joint does nothing, because none of those it holds has a Dynamic Body"), 1);
+	CHECK_EQ(CountWarnings(
+				 "Still: its Joint has no effect, because none of the entities it connects has a Dynamic RigidBody"),
+		1);
 	const Entity own = MakeBody("Own", {0, 60, 0}, s_Box);
 	Hold(own, {}, Make("Part", {0, 1, 0}, s_Box, own));
 	Step(2);
-	CHECK_EQ(CountWarnings("Own: its Joint would hold \"Own\" to itself"), 1);
+	CHECK_EQ(CountWarnings("Own: its Joint would connect \"Own\" to itself"), 1);
 	BodyOf(still).Kind = BodyKind::Dynamic; // It holds as soon as it can.
 	Step(60);
 	CHECK_EQ(At(still).y, doctest::Approx(40).epsilon(0.001));
@@ -674,11 +677,11 @@ TEST_CASE_FIXTURE(Joined, "Joints that hold nothing say why, and what would be r
 		return good ? std::string("nothing") : good.GetError().Message;
 	};
 	CHECK_EQ(refused({}), "nothing");
-	CHECK_EQ(refused({.HasLimits = true, .Least = 10, .Most = 40}),
-		"Least has to be 0 or below and Most 0 or above, because 0 is how the two stand when the game begins");
-	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Least = 3, .Most = 2}),
-		"the Least distance is above the Most");
-	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Least = 3}), "nothing");
+	CHECK_EQ(refused({.HasLimits = true, .Min = 10, .Max = 40}),
+		"Min has to be 0 or less and Max 0 or more, because 0 is the position of the two at the start of the game");
+	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Min = 3, .Max = 2}),
+		"the Min distance is larger than the Max");
+	CHECK_EQ(refused({.Kind = JointKind::Distance, .HasLimits = true, .Min = 3}), "nothing");
 	CHECK_EQ(refused({.Axis = vec3(0)}), "the Axis has no length");
 	CHECK_EQ(refused({.Kind = JointKind::Distance, .Axis = vec3(0)}), "nothing");
 
@@ -708,7 +711,7 @@ TEST_CASE_FIXTURE(Joined, "Parents, size and mirrors count for joints")
 		const Entity hinge = Content.Create("Hinge", door);
 		Content.Add(hinge, Transform{vec3(-0.5f, 0, 0)});
 		Hold(hinge,
-			{.HasLimits = true, .Least = 0, .Most = 90, .Motor = JointMotor::Speed, .Speed = 180, .Strength = 1000});
+			{.HasLimits = true, .Min = 0, .Max = 90, .Motor = JointMotor::Speed, .Speed = 180, .Strength = 1000});
 		return hinge;
 	};
 	const Entity plain = makeDoor({}), large = makeDoor({.Position = {20, 0, 0}, .Scale = vec3(3)}),

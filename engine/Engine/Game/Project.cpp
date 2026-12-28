@@ -14,8 +14,8 @@ namespace Engine
 void Describe(StructBuilder<PluginUse>& type)
 {
 	type.Name("PluginUse");
-	type.Field("Id", &PluginUse::Id, {.Note = "Plugin.List has those there are", .IsRequired = true});
-	type.Field("Version", &PluginUse::Version, {.Note = "At least this one is needed"});
+	type.Field("Id", &PluginUse::Id, {.Note = "Plugin.List returns the available ones", .IsRequired = true});
+	type.Field("Version", &PluginUse::Version, {.Note = "The minimum version"});
 	type.Field("SettingsVersion", &PluginUse::SettingsVersion, {.Min = 1});
 	type.Field("Settings", &PluginUse::Settings,
 		{.Note = "Plugin.SetForProject changes them, and Plugin.Read describes them"});
@@ -25,49 +25,49 @@ void Describe(StructBuilder<WindowSettings>& type)
 {
 	type.Name("WindowSettings");
 	type.Field("Width", &WindowSettings::Width,
-		{.Note = "It is as much larger as the player's screen shows everything larger",
+		{.Note = "It is scaled by the display scaling of the player's screen",
 			.Unit = "pixels",
 			.Min = 160,
 			.Max = 16384});
 	type.Field("Height", &WindowSettings::Height, {.Unit = "pixels", .Min = 90, .Max = 16384});
 	type.Field("IsFullScreen", &WindowSettings::IsFullScreen,
-		{.Note = "Begins on the whole screen. Alt and Enter change that at any time"});
-	type.Field("IsResizable", &WindowSettings::IsResizable, {.Note = "Whether the player can make it larger"});
+		{.Note = "Starts in full screen. Alt and Enter switch it at any time"});
+	type.Field("IsResizable", &WindowSettings::IsResizable, {.Note = "Whether the player can resize it"});
 	type.Field("VerticalSync", &WindowSettings::VerticalSync,
-		{.Note = "Shows as many pictures as the screen does. Otherwise as many as the graphics card can draw. It does "
-				 "not count in the editor"});
+		{.Note = "Limits the frame rate to that of the screen. Otherwise it is as high as the graphics card allows. "
+				 "Not used in the editor"});
 	type.Field("Icon", &WindowSettings::Icon,
-		{.Note = "A square picture for the program and its window. Without one it has the engine's",
+		{.Note = "A square image for the program and its window. Without one the engine's icon is used",
 			.AssetKind = Texture::s_AssetKind});
 }
 
 void Describe(StructBuilder<ProjectSettings>& type)
 {
 	type.Name("ProjectSettings");
-	type.Field("Name", &ProjectSettings::Name, {.Note = "What the game is called", .IsRequired = true});
+	type.Field("Name", &ProjectSettings::Name, {.Note = "The name of the game", .IsRequired = true});
 	type.Field("StartScene", &ProjectSettings::StartScene,
-		{.Note = "The scene the game begins with, as its path in the project: Scenes/Main.scene"});
+		{.Note = "The scene that the game starts with, as its path in the project: Scenes/Main.scene"});
 	type.Field("StepsPerSecond", &ProjectSettings::StepsPerSecond,
-		{.Note = "How often the simulation takes a step, whatever the frame rate is", .Min = 1, .Max = 1000});
-	type.Field(
-		"Window", &ProjectSettings::Window, {.Note = "Of the game when it is exported, or played in a new window"});
+		{.Note = "The number of simulation steps per second, regardless of the frame rate", .Min = 1, .Max = 1000});
+	type.Field("Window", &ProjectSettings::Window,
+		{.Note = "The window of the game when it is exported, or played in a new window"});
 	type.Field("Input", &ProjectSettings::Input);
 	type.Field("CollisionLayers", &ProjectSettings::CollisionLayers,
-		{.Note = "What Collider.Layer can name: say here what passes through what"});
-	type.Field("Audio", &ProjectSettings::Audio, {.Note = "How loud it is, and what SoundSource.Group can name"});
+		{.Note = "The layers for Collider.Layer: define here what collides with what"});
+	type.Field("Audio", &ProjectSettings::Audio, {.Note = "The overall volume, and the groups for SoundSource.Group"});
 	type.Field("Graphics", &ProjectSettings::Graphics,
-		{.Note = "What it asks of the graphics card. Scripts change it with Graphics.Set while the game is played"});
-	type.Field("Network", &ProjectSettings::Network, {.Note = "Who can play together over the network"});
-	type.Field("Plugins", &ProjectSettings::Plugins, {.Note = "What it needs. Plugin.Use changes that"});
+		{.Note = "The graphics settings. Scripts can change them with Graphics.Set while the game is running"});
+	type.Field("Network", &ProjectSettings::Network, {.Note = "Settings for playing together over the network"});
+	type.Field("Plugins", &ProjectSettings::Plugins, {.Note = "The plugins that it needs. Plugin.Use changes them"});
 	type.Check(
 		[](const ProjectSettings& settings) -> Result<void>
 		{
 			if (settings.Name.empty())
-				return Error{"Name must not be empty"};
+				return Error{"Name cannot be empty"};
 			for (auto at = settings.Plugins.begin(); at != settings.Plugins.end(); ++at)
 				if (std::find_if(
 						settings.Plugins.begin(), at, [&](const PluginUse& use) { return use.Id == at->Id; }) != at)
-					return Error{std::format("Plugins names '{}' twice", at->Id)};
+					return Error{std::format("Plugins contains '{}' twice", at->Id)};
 			return CheckLayers(settings.CollisionLayers);
 		});
 }
@@ -76,13 +76,13 @@ static Result<ProjectFile> ReadProject(const Json& json)
 {
 	const auto member = [&](const char* name) { return json.Find(name) ? *json.Find(name) : Json(); };
 	if (!json.IsObject() || member("kind") != Json("Project"))
-		return json.ErrorHere("this is no project file: \"kind\" has to be \"Project\"");
+		return json.ErrorHere("this is not a project file: \"kind\" has to be \"Project\"");
 	const Json format = member("format"), version = member("version");
 	if (!format.IsInteger() || format.AsInteger() < 1)
 		return json.ErrorHere("\"format\" has to be a whole number of at least 1");
 	if (format.AsInteger() > s_ProjectFormat)
-		return format.ErrorHere(
-			std::format("the project has format {}; this program reads up to {}", format.AsInteger(), s_ProjectFormat));
+		return format.ErrorHere(std::format(
+			"the project has format {}, but this program reads up to {}", format.AsInteger(), s_ProjectFormat));
 	if (!version.IsInteger() || version.AsInteger() < 1 || version.AsInteger() > 1'000'000)
 		return json.ErrorHere("\"version\" has to be a whole number of at least 1");
 	const Json engine = member("engine");
@@ -91,7 +91,7 @@ static Result<ProjectFile> ReadProject(const Json& json)
 	for (const Json::Member& known : json.AsObject())
 		if (known.Name != "kind" && known.Name != "format" && known.Name != "engine" && known.Name != "version" &&
 			known.Name != "settings")
-			return known.Value.ErrorHere(std::format("\"{}\" does not belong here", known.Name));
+			return known.Value.ErrorHere(std::format("\"{}\" is not allowed here", known.Name));
 	ProjectFile file;
 	if (engine.IsString())
 		file.EngineVersion = engine.AsString();

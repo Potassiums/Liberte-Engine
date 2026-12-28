@@ -34,7 +34,7 @@ enum class ApiKind : uint8_t
 struct ApiEntry
 {
 	ApiKind Kind = ApiKind::Function;
-	std::string Owner; // "Input", "Entity", "Body". Empty: a name of its own, as Vec3.
+	std::string Owner; // "Input", "Entity", "RigidBody". Empty: a name of its own, as Vec3.
 	std::string Name;
 	std::vector<ApiParameter> Parameters;
 	std::string Returns;                  // The type, or of a field what it is. Empty: nothing.

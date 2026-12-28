@@ -544,7 +544,7 @@ BodyPtr CubeGridTool::Pushed(
 			.Corners = high,
 			.Crosswise = m_Options.IsCrosswise,
 			.KeepSides = m_Options.KeepsSides,
-			.UvMetres = state.Look.UvMetres,
+			.UvMeters = state.Look.UvMeters,
 			.Material = static_cast<uint16_t>(material - body.Materials.begin()),
 			.Step = step});
 	if (!isChanged)
@@ -582,9 +582,9 @@ const BodyPtr& CubeGridTool::Wedged(ModelWork& work, const CubeState& state)
 void CubeGridTool::Pull(ModelWork& work, int64_t steps)
 {
 	if (!m_Now.Choice)
-		return work.Shared.Say("Choose cells first: click one, or drag over several");
+		return work.Shared.Say("Select cells first: click one, or drag over several");
 	if (m_Now.HasCorners && !m_Now.Marked)
-		return work.Shared.Say("Choose corners first: click them, or drag a box round them");
+		return work.Shared.Say("Select corners first: click them, or drag a box around them");
 	CubeState next = m_Now;
 	const double cell = m_Now.Lattice.Cell();
 	if (m_Now.HasCorners)
@@ -601,7 +601,7 @@ void CubeGridTool::Pull(ModelWork& work, int64_t steps)
 		if (!body)
 			return;
 		if (steps < 0 && body == m_Now.Body)
-			work.Shared.Say("Nothing of the mesh is there: only what was built can be pushed in");
+			work.Shared.Say("There is nothing to push in here. Only parts of the mesh can be pushed in");
 		next.Build(std::move(body));
 		next.Choice = Slid(*m_Now.Choice, m_Now.Lattice, double(steps) * cell);
 		next.IsPlaced = true;
@@ -628,7 +628,7 @@ void CubeGridTool::SetCorners(ModelWork& work, bool isOn)
 	if (isOn == m_Now.HasCorners)
 		return;
 	if (isOn && !m_Now.Choice)
-		return work.Shared.Say("Choose cells first: their corners are what is pulled");
+		return work.Shared.Say("Select cells first. Corner Mode pulls their corners");
 	CubeState next = m_Now;
 	next.HasCorners = isOn;
 	next.Marked = 0;
@@ -677,7 +677,7 @@ void CubeGridTool::Regrid(ModelWork& work, const Grid& to)
 	if (std::optional<CubeState> next = Resized(m_Now, to))
 		m_Now = std::move(*next);
 	else
-		work.Shared.Say("The corners were pulled by other steps: press Z first");
+		work.Shared.Say("The corners were pulled with another step size. Press Z first to apply them");
 }
 
 void CubeGridTool::Replace(ModelWork& work, const Grid& to)
@@ -1026,7 +1026,7 @@ void CubeGridTool::Press(ModelWork& work)
 	if (m_IsTaking)
 	{
 		if (!m_HotThing)
-			return work.Shared.Say("Click one of the meshes that were made here; Esc leaves the grid as it is");
+			return work.Shared.Say("Click a mesh that was made in the editor. Esc: keep the grid as it is");
 		const World& world = work.Shared.Edited.Scene();
 		const Entity entity = world.Find(m_HotThing);
 		m_IsTaking = false;
@@ -1315,19 +1315,18 @@ void CubeGridTool::DrawOver(ModelWork& work, ImDrawList* list)
 const char* CubeGridTool::Help() const
 {
 	if (m_Drag == Drag::Pull)
-		return "Move: out or in, by whole cells. Esc: back as it was";
+		return "Move: pull or push by whole cells. Esc: cancel";
 	if (m_IsTaking)
-		return "Click a mesh that was made here: the grid takes its place. Esc: leave it as it is";
+		return "Click a mesh that was made in the editor to align the grid to it. Esc: cancel";
 	if (m_Now.HasCorners)
-		return m_Now.Marked
-				   ? "E, Q or drag: the chosen corners go out or in. Z: apply it. Esc: as it was before"
-				   : "Click a corner or a side, or drag a box: choose them. Shift: more. Z: apply it. Esc: as it "
-					 "was before";
+		return m_Now.Marked ? "E, Q or drag: pull or push the selected corners. Z: apply. Esc: cancel"
+							: "Click a corner or an edge, or drag a box: select. Shift: add to the selection. Z: "
+							  "apply. Esc: cancel";
 	if (m_Now.Choice)
-		return "E: pull out. Q: push in. Ctrl+drag: either. Shift+click: choose up to there. Ctrl+E, Ctrl+Q: larger, "
+		return "E: pull. Q: push. Ctrl+drag: either. Shift+click: extend the selection. Ctrl+E, Ctrl+Q: larger, "
 			   "smaller cells. Z: corners. Enter: accept";
-	return "Click a cell, or drag over several: choose them. Ctrl+E, Ctrl+Q: larger, smaller cells. Ctrl+middle click: "
-		   "put the grid there. Esc: end";
+	return "Click a cell, or drag over several: select. Ctrl+E, Ctrl+Q: larger, smaller cells. Ctrl+middle click: "
+		   "place the grid there. Esc: exit";
 }
 
 // --- the panel ---
@@ -1338,25 +1337,28 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 	{
 		const bool isChosen = m_Now.Choice.has_value(), isWhole = isChosen && !m_Now.HasCorners,
 				   pulls = isChosen && (!m_Now.HasCorners || m_Now.Marked);
-		const RowButton buttons[] = {
-			{"Pull", Icon::Plus, "E",
-				"The chosen cells come out by as many as Blocks per Step says, and stay chosen. By mouse: Ctrl+drag",
-				false, pulls},
-			{"Push", Icon::Minus, "Q", "They go in: what was built is lost there. By mouse: Ctrl+drag", false, pulls},
-			{"Slide Forward", Icon::Up, "Shift+E", "The choice goes a cell on, and nothing is changed", false, isWhole},
-			{"Slide Back", Icon::Down, "Shift+Q", "The choice goes a cell back, and nothing is changed", false,
+		const RowButton buttons[] = {{"Pull", Icon::Plus, "E",
+										 "Pulls the selected cells out by the number of Blocks per Step. They stay "
+										 "selected. With the mouse: Ctrl+drag",
+										 false, pulls},
+			{"Push", Icon::Minus, "Q",
+				"Pushes the selected cells in and removes what was built there. With the mouse: Ctrl+drag", false,
+				pulls},
+			{"Slide Forward", Icon::Up, "Shift+E", "Moves the selection one cell forward without changing the mesh",
+				false, isWhole},
+			{"Slide Back", Icon::Down, "Shift+Q", "Moves the selection one cell back without changing the mesh", false,
 				isWhole},
-			{"Flip", Icon::Flip, "T", "The same cells, seen from the other side: Pull then goes the other way", false,
-				isWhole},
+			{"Flip", Icon::Flip, "T", "Selects the same cells from the other side, so that Pull goes the other way",
+				false, isWhole},
 			{"Corner Mode", Icon::Vertex, "Z",
-				"Only the corners that are chosen are pulled and pushed: ramps, wedges, roofs\n"
-				"Z again applies it, Esc leaves all as it was",
+				"Pulls and pushes only the selected corners, for ramps, wedges and roofs\n"
+				"Z applies the change, Esc cancels it",
 				m_Now.HasCorners, isChosen}};
-		const RowButton more[] = {{"Reset from a Shape", Icon::Target, "",
-									  "The grid takes the place of a mesh that was made here: click it", m_IsTaking},
+		const RowButton more[] = {{"Align to Mesh", Icon::Target, "",
+									  "Click a mesh that was made in the editor to align the grid to it", m_IsTaking},
 			{"Accept and Start New", Icon::Check, "",
-				"What is built becomes an item of its own; the grid stays, and the next one is begun", false,
-				IsReady() || m_Thing}};
+				"Turns the current mesh into an item of its own. The grid stays, and you can start the next mesh",
+				false, IsReady() || m_Thing}};
 		switch (rows.Buttons(buttons))
 		{
 		case 0:
@@ -1391,9 +1393,11 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 	}
 	if (rows.Section("Grid"))
 	{
-		rows.Switch("Show Grid", m_Options.ShowsGrid, {.Note = "Its lines, round the chosen cells", .Standard = 1});
+		rows.Switch("Show Grid", m_Options.ShowsGrid,
+			{.Note = "Shows the grid's lines around the selected cells", .Standard = 1});
 		if (bool isOn = m_Options.ShowsGizmo; rows.Switch("Show Gizmo", isOn,
-				{.Note = "R: arrows and rings at the grid's origin. What is built stays where it is", .Standard = 0}))
+				{.Note = "R: arrows and rings at the grid's origin. What was already built stays where it is",
+					.Standard = 0}))
 			ShowGizmo(work, isOn);
 		const auto isNew = [](const Edit& edit) { return edit.IsChanged || edit.IsTakenBack; };
 		const auto place = [&](const Grid& to) // What is chosen goes along.
@@ -1407,14 +1411,15 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 				{.Low = -1e6,
 					.High = 1e6,
 					.Unit = "m",
-					.Note = "Where the grid begins\nCtrl+middle click in the viewport puts it on a surface"})))
+					.Note = "The grid's origin\nCtrl+middle click in the viewport places it on a surface"})))
 			place(to);
 		if (m_DegreesOf != m_Now.Lattice.Turn)
 		{
 			m_DegreesOf = m_Now.Lattice.Turn;
 			m_Degrees = glm::round(dvec3(ToEulerDegrees(PlaceOf(m_Now.Lattice).Rotation)) * 1000.0) / 1000.0;
 		}
-		if (isNew(rows.Place("Rotation", m_Degrees, {.Step = 0.5, .Unit = "°", .Note = "It turns round its Position"})))
+		if (isNew(
+				rows.Place("Rotation", m_Degrees, {.Step = 0.5, .Unit = "°", .Note = "Rotation around its Position"})))
 		{
 			BringNear(work); // Else what is chosen would fly away.
 			to = m_Now.Lattice;
@@ -1435,7 +1440,7 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 					.High = Grid::Powers - 1,
 					.HasBar = true,
 					.Unit = cell.c_str(),
-					.Note = "How large a cell is\nCtrl+E: larger, Ctrl+Q: smaller",
+					.Note = "Cell size\nCtrl+E: larger, Ctrl+Q: smaller",
 					.Standard = to.IsDoubling ? 5.0 : 6.0})))
 			resize(to);
 		to = m_Now.Lattice;
@@ -1444,7 +1449,7 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 					.High = 100,
 					.Step = 0.01,
 					.Unit = "cm",
-					.Note = "The smallest cell, which is doubled over and over",
+					.Note = "The smallest cell size. Each larger size doubles it",
 					.Standard = 3.125,
 					.IsEnabled = to.IsDoubling})))
 		{
@@ -1452,35 +1457,35 @@ void CubeGridTool::DrawSettings(ModelWork& work, SettingRows& rows)
 			resize(to);
 		}
 		if (bool isOn = to.IsDoubling; rows.Switch("Power of Two Sizes", isOn,
-				{.Note = "On: each cell is twice as large as the one before\nOff: 1, 2, 5, 10, 20, 50 ... centimetres",
+				{.Note = "On: each size is twice the one before\nOff: 1, 2, 5, 10, 20, 50 ... centimeters",
 					.Standard = 1}))
 			Regrid(work, WithSizes(m_Now.Lattice, isOn));
 	}
 	if (!rows.Section("Options"))
 		return;
-	static constexpr RowChoice s_Sides[] = {{"Outside by Face", "The cell that stands on the surface"},
+	static constexpr RowChoice s_Sides[] = {{"Outside by Face", "The cell in front of the surface"},
 		{"Inside by Face", "The cell behind the surface"},
-		{"Outside by View", "The cell before the surface, as you look at it"},
-		{"Inside by View", "The cell beyond it, as you look at it"}};
+		{"Outside by View", "The cell in front of the surface, seen from the camera"},
+		{"Inside by View", "The cell behind the surface, seen from the camera"}};
 	rows.Whole("Blocks per Step", m_Options.Blocks,
-		{.Low = 1, .High = 64, .Note = "How many cells E and Q go at once", .Standard = 1});
-	rows.Switch("Crosswise Diagonal", m_Options.IsCrosswise,
-		{.Note = "A face that the corners bend is folded along its other diagonal", .Standard = 0});
+		{.Low = 1, .High = 64, .Note = "How many cells E and Q pull or push at once", .Standard = 1});
+	rows.Switch("Flip Diagonal", m_Options.IsCrosswise,
+		{.Note = "Splits a face that is no longer flat along its other diagonal", .Standard = 0});
 	rows.Switch("Keep Side Groups", m_Options.KeepsSides,
-		{.Note = "A side that goes on in the plane of the one beside it stays one face with it", .Standard = 1});
+		{.Note = "A new side in the same plane as the side next to it stays one face with it", .Standard = 1});
 	rows.Switch("Hit Unrelated Geometry", m_Options.HitsOthers,
-		{.Note = "Cells can be chosen on everything in the scene\nOff: only on what is built here, and on the grid's "
-				 "ground",
+		{.Note = "Cells can be selected on everything in the scene\nOff: only on the current mesh and the grid's "
+				 "ground plane",
 			.Standard = 1});
 	rows.Switch("Hit Grid Plane if Closer", m_Options.HitsPlaneIfCloser,
-		{.Note = "The grid's ground is chosen on even where something lies behind it", .Standard = 0});
+		{.Note = "The grid's ground plane is selected if it is closer than the geometry behind it", .Standard = 0});
 	rows.Choice("Selection Side", m_Options.Side, s_Sides,
-		{.Note = "Which cell is meant where a surface is pointed at", .Standard = 0});
+		{.Note = "Which cell is selected when you point at a surface", .Standard = 0});
 	rows.Number("Plane Tolerance", m_Options.Tolerance,
 		{.Low = 0,
 			.High = 1,
 			.Step = 0.001,
-			.Note = "How far off a plane of the grid a surface may lie and still count as on it, in cells",
+			.Note = "How far a surface may be from a grid plane and still count as on it, in cells",
 			.Standard = 0.01});
 }
 

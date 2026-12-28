@@ -9,28 +9,28 @@ one for each viewport.
 
 | | Step | Where | What it does |
 |---|---|---|---|
-| 1 | Assets | `RenderAssets` | Takes meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded is checkered in magenta and said once in the log |
-| 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky is another one: a cube, six blurred ones for rough reflections, one for matt surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
+| 1 | Assets | `RenderAssets` | Uploads meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded gets a magenta checkerboard and is reported once in the log |
+| 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky has changed: a cube, six blurred ones for rough reflections, one for matte surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
 | 2a | Light that bounces | `BouncedLight`, `Probe….hlsl` | Only with a `GlobalIllumination`: builds the scene for rays and measures the light around each probe (`GLOBAL_ILLUMINATION.md`). Step 7 looks it up |
 | 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
-| 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and takes the blocks of the ground that are new to the card (see below). Its squares are then part of steps 4, 5, 7 and 13 |
+| 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and uploads the blocks of the ground that are new (see below). Its squares are then part of steps 4, 5, 7 and 13 |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
-| 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colours each pixel once |
-| 5a | Particles | `ParticlePainter`, `Particle….hlsl` | Moves them, now that there is a depth to collide with, sorts them, and writes those that are bodies as instances. Their depth is added to step 5, and their shadows make step 4 wait until here (`PARTICLES.md`) |
+| 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colors each pixel once |
+| 5a | Particles | `ParticlePainter`, `Particle….hlsl` | Moves them, now that there is a depth to collide with, sorts them, and writes those that are meshes as instances. Their depth is added to step 5, and their shadows make step 4 wait until here (`PARTICLES.md`) |
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
-| 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that traces rays: what stands where this time, with characters and bodies among the particles as they are now (`RAYTRACING.md`) |
-| 6b | Shadows by rays | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights that have their shadows from there get no map in step 4, unless something is drawn that needs one |
-| 6c | Decals | `DecalPainter`, `Decal.hlsl` | Only with a `Decal` in the picture: what they do to the color, bumps, roughness and glow of what is solid, into four pictures that step 7 mixes in (see below) |
-| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel asks only the lamps of its own. Then the haze of an atmosphere before it, which `AtmosphereMaps` has worked out for the camera just before |
+| 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that supports ray tracing: where everything is in this frame, with characters and particles that are meshes in their present shape (`RAYTRACING.md`) |
+| 6b | Ray-traced shadows | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights whose shadows are traced get no map in step 4, unless something is drawn that needs one |
+| 6c | Decals | `DecalPainter`, `Decal.hlsl` | Only with a visible `Decal`: writes what they change in the color, bumps, roughness and glow of solid surfaces into four textures, which step 7 mixes in (see below) |
+| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
-| 8a | Mirror images by rays | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: what step 7 left out of the light of smooth surfaces |
-| 8b | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther away than its `FocusDistance` (see below) |
-| 8c | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0, between two steps of a game: draws how far what moves by itself has got, and blurs along the way (see below) |
+| 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
+| 8b | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
+| 8c | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
-| 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colours (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's paper |
-| 13 | Overlay | `Overlay.hlsl` | Only for an editor (`RenderView::Overlay`): draws what is outlined into a mask, then the ground's grid, the line around it with a second colour that goes round (`OutlineClock`) and a glow (`GlowWidth`), faces (`RenderOverlay::Faces`) and any other lines (`Lines`: colliders, what a modelling tool shows) over the finished picture. Each has its own width and says how much of it is seen where something hides it (`Behind`) |
+| 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colors (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's canvas |
+| 13 | Overlay | `Overlay.hlsl` | Only for an editor (`RenderView::Overlay`): draws what is outlined into a mask, then the ground's grid, the line around it with a second color that runs around it (`OutlineClock`) and a glow (`GlowWidth`), faces (`RenderOverlay::Faces`) and any other lines (`Lines`: colliders, what a modeling tool shows) over the finished picture. Each has its own width and says how much of it is seen where something hides it (`Behind`) |
 
 A material with a shader made of nodes (`SHADERS.md`) goes through the same steps with pipelines of its own. In step 7
 `Graph.hlsl` takes the place of `Surface.hlsl`: both fill the `Surface` of `Surface.hlsli`, and everything after that is the
@@ -41,21 +41,21 @@ floats as well as a candle does.
 
 ## One part of the picture
 
-`RenderView::Show` asks for something else than the finished picture. `Occlusion` and `Normals` are steps 5 to 7 with that one
-thing of each surface in place of its light (`ShownSurface.hlsli`).
+`RenderView::Show` asks for something other than the finished picture. `Occlusion` and `Normals` are steps 5 to 7 with that one
+property of each surface in place of its light (`ShownSurface.hlsli`).
 
 `Wireframe` is the edges of all triangles on a plain dark ground. `Wireframe.hlsl` takes the place of steps 4 to 10: it needs to
-know where the vertices are and nothing of the materials, so one pipeline draws every mesh, whichever way it is turned, with holes
-or seen through, and another one the outlines of sprites and of the tiles of maps. Nothing hides anything there, and as no depth
-is written, nothing hides what the overlay shows either. The lines of what is selected are white. Where triangles are narrow in
-the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): else a
+know where the vertices are and nothing of the materials, so one pipeline draws every mesh, whichever way it faces, cut out
+or transparent, and another one the outlines of sprites and of the tiles of maps. Nothing hides anything there, and as no depth
+is written, nothing hides what the overlay shows either. The lines of the selection are white. Where triangles are narrow in
+the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): otherwise a
 ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
-lines and given back when it shows something else. Particles are left out, and are afterwards where they would have been.
+lines and released when it shows something else. Particles are left out, and are afterward where they would have been.
 
 ## Terrain
 
 `TERRAIN.md` says what a terrain is; here is how it is drawn. For drawing, the ground is never made into a mesh; for light
-that bounces it is (`GLOBAL_ILLUMINATION.md`, "Terrain"), and `Rays.hlsli` mixes its layers as `Terrain.hlsl` does. It lies on
+that bounces it is (`GLOBAL_ILLUMINATION.md`, "Terrain"), and `Rays.hlsli` mixes its layers as `Terrain.hlsl` does. The ground is on
 the card as three textures: heights (32 bits, one for each corner), slopes and the shares of the four layers (one for each
 cell, with mips). One square of 32 x 32 cells is all the geometry there is, a list of indices without a vertex buffer, and
 `PlaceOnTerrain` (`Terrain.hlsli`) reads from the heights where its corners are.
@@ -66,94 +66,93 @@ cell, with mips). One square of 32 x 32 cells is all the geometry there is, a li
   the squares are about equally large in the picture, and there are about as many for a small terrain as for a large one: of 4096
   x 4096 cells some 300 are seen, of which each has 2,048 triangles.
 - **No holes and no jumps.** Before the next level begins, each corner that it does not have moves onto one that it has. The
-  processor chooses by `TerrainDistance` and the shader moves by it, so both have to come to the same: it is one function in a
-  header that both include, and the shader gets the eye as the processor reckoned with it, also for shadows. The distance is counted
+  processor chooses by `TerrainDistance` and the shader moves by it, so both have to get the same result: it is one function in a
+  header that both include, and the shader gets the eye position that the processor used, also for shadows. The distance is counted
   in cells and never grows by more than one from a cell to the next, whatever the terrain's scale. That is what keeps two squares
   beside each other from being more than one level apart. A test goes along all edges of all squares for hundreds of eyes and
   looks for one that has no other beside it.
 - **Without a perspective** all squares are of one level, whose cells are at least four pixels wide.
 - **Light** comes from slopes and not from normals. The mean of slopes is the slope of the ground as a whole, which is what a
   mip should be, and they stay the same when the spacing or the scale change.
-- **Layers** take the colours, pictures, bumps and numbers of a material, but not its `Mode`, `IsUnlit`, `Emission` or `Shader`. A
+- **Layers** take the colors, pictures, bumps and numbers of a material, but not its `Mode`, `IsUnlit`, `Emission` or `Shader`. A
   shader made of nodes would be another pipeline for each mixture (`RenderAssets::GetPlainMaterial`). Their pictures begin at the
   ground's origin, so they stay where they are when it gets larger.
-- **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter holds the ground that lies on
-  the card and takes only those blocks there that are others now: a stroke costs the same on a large terrain as on a small one.
-  When the same entity has quite another ground its textures are used again if the size is the same. Terrains with the same ground
-  share it, and one that is only out of sight keeps its own. What no scene has had for 300 pictures is let go.
-  `RenderStatistics::TerrainBlocks` says how many blocks a picture took there, and `TerrainsLeftOut` for how many terrains the
-  card had no room. What no terrain of the scene has any more is let go of then; one that is only out of sight keeps its room.
+- **Changes.** A `Ground` shares all blocks that did not change with the one before it. The painter remembers the ground that
+  is on the card and uploads only the blocks that differ: a stroke costs the same on a large terrain as on a small one.
+  When the same entity gets an entirely different ground its textures are reused if the size is the same. Terrains with the
+  same ground share it, and one that is only out of sight keeps its own. What no scene has had for 300 pictures is released.
+  `RenderStatistics::TerrainBlocks` says how many blocks a picture uploaded, and `TerrainsLeftOut` for how many terrains the
+  card had no memory. What no terrain of the scene uses any more is released then; one that is only out of sight keeps its memory.
 - **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
 ## Decals
 
-A `Decal` lays a material onto whatever is solid in its box: posters, dirt, blood, puddles, road markings. It throws along its
-own -Z, so one that was just made with Create points down, and one that is dragged onto a wall has to be turned to it.
+A `Decal` projects a material onto the solid surfaces in its box: posters, dirt, blood, puddles, road markings. It projects along its
+own -Z, so one that was just made with Create points down, and one that is dragged onto a wall has to be rotated toward it.
 
-- **Before the light.** Step 6c draws the boxes from the inside, once the depth is known. Every pixel finds the place in the box
-  where its surface is and reads the material there. What comes out are color, normal, metalness with roughness and occlusion,
-  and light of its own, 20 bytes for each pixel, 41 MB at 1920 x 1080 and only while a scene has decals. Step 7 mixes them into the
-  surface and then lights it as always. So a decal has shadows, bounced light, lamps and mirror images by rays as what it lies on.
-- **The material.** All of it counts, a shader made of nodes too. The color's alpha says where the decal is, whatever the `Mode`;
-  Cutout cuts at its level, `Opacity` weakens everything. Bumps replace those below only if the material has some, so paint keeps the
-  bumps of the wall. Without a material it is a grey square, to be seen while one is chosen.
-- **Which one is on top**: the higher `SortOrder`, then the one further down in the outliner.
-- **Corners.** What turns away from the decal by more than `MaxAngle` stays free, with a soft edge over the last 15 degrees. At 180
-  it goes all around.
-- **Who has some.** Meshes, characters, bodies and terrain. `ReceivesDecals` of a `MeshRenderer` keeps one free: a character that
-  walks through a puddle of paint would otherwise wear it. A decal below a moving thing in the outliner moves along with it.
-- **Who has none.** Glass and all that is transparent, sprites, tile maps, and particles. Rays do not see decals: they are missing in what is
-  seen in a mirror, and no light bounces off their color.
+- **Before the light.** Step 6c draws the boxes from the inside, once the depth is known. Every pixel computes where in the box its
+  surface is and reads the material there. The results are color, normal, metallic with roughness and occlusion,
+  and emission: 20 bytes for each pixel, 41 MB at 1920 x 1080, and only while a scene has decals. Step 7 mixes them into the
+  surface and then lights it as usual. So shadows, bounced light, lamps and ray-traced reflections affect a decal like the surface it is on.
+- **The material.** All of it is used, including a shader made of nodes. The alpha of the color is the shape of the decal, whatever the
+  `Mode`; Cutout cuts at its `AlphaCutoff`, and `Opacity` weakens everything. Bumps replace those of the surface only if the material has
+  some, so paint keeps the bumps of the wall. Without a material a decal is a gray square, so that it is visible while one is chosen.
+- **Which one is on top**: the higher `SortOrder`, then the later one in the Outliner.
+- **Corners.** Surfaces that are tilted away from the decal by more than `MaxAngle` stay free, with a soft edge over the last 15 degrees.
+  At 180 it covers all sides.
+- **What receives decals**: meshes, characters and terrain. `ReceivesDecals` of a `MeshRenderer` turns them off: a character that walks through a puddle of paint would otherwise wear it. A decal that is a child of a moving entity moves along with it.
+- **What does not**: transparent materials, sprites, tile maps, and particles. Rays do not see decals: they are missing in reflections of
+  the scene, and no light bounces off their color.
 
 ## Depth of field
 
 A `Camera` in perspective is sharp at its `FocusDistance`, over a depth of `FocusRange`, and `DepthOfField` says how much the rest is
-blurred: at 1 a point that is very far away becomes a disk of 8 % of the picture's height. Off by default, and in the
-editor's own camera always. A selected camera shows its sharp plane as a frame.
+blurred: at 1 a point that is very far away becomes a disc with a radius of 4 % of the frame's height. It is off by default, and always in
+the editor's own camera. A selected camera shows its sharp plane as a frame.
 
-- **How.** After everything that is lit, and before exposure and bloom, so that a small bright lamp becomes a bright disk. In half
-  the size of the picture, 49 places in a circle around each pixel: once behind what is sharp, where nothing sharp may leak in,
-  and once in front of it, where the blur reaches over the edges of the thing itself. The result is laid over the picture, whose
+- **How.** After everything that is lit, and before exposure and bloom, so that a small bright lamp becomes a bright disc. At half
+  the resolution, 49 samples in a circle around each pixel: once behind what is sharp, where nothing sharp may leak in,
+  and once in front of it, where the blur extends past the edges of the object itself. The result is laid over the image, whose
   sharp pixels stay as they were, bit for bit.
-- **The disk of something nearer** grows as fast as in a lens, up to the largest there is.
-- **What has no depth** is blurred as what lies behind it: glass, sprites, particles that are pictures. A game's interface is never blurred.
-- It takes the depth between two steps along with the camera, so a focus that a script pulls moves smoothly.
+- **The disc of something nearer** grows as fast as in a lens, up to a maximum size.
+- **What has no depth** is blurred like what is behind it: glass, sprites, particles that are images. A game's interface is never blurred.
+- The focus is interpolated between two steps like the camera itself, so a focus that a script moves changes smoothly.
 
 ## Motion blur
 
-`Camera.MotionBlur` says for how long light is gathered, in shares of 1/30 s: films have about 0.6. It does not depend on how many
-pictures are drawn, so a game looks the same on every computer, and a faster one gets no weaker blur.
+`Camera.MotionBlur` is the exposure time as a fraction of 1/30 s: movies use about 0.6. It does not depend on the frame rate, so a game
+looks the same on every computer, and the blur does not get weaker on a faster one.
 
-- **Where things were** says `RenderMotion`, which `BetweenSteps` fills in: the place of everything one step before the picture, going on
-  as it went in the last step. The renderer remembers nothing itself. So a single picture, a paused game and a step in the editor
-  are sharp, and what is put elsewhere at once leaves no streak across the picture.
-- **Motion of each pixel.** What does not move by itself moves only because the camera does, and the depth is enough to say how
-  far. Only things, characters, bodies among the particles and terrain that do move are drawn once more, into a picture of 16-bit
+- **Where everything was** is in `RenderMotion`, which `BetweenSteps` fills in: the position of everything one step before the frame,
+  extrapolated from the last step. The renderer itself remembers nothing. So a single image, a paused game and a step in the editor
+  are sharp, and what is teleported leaves no streak across the screen.
+- **Motion of each pixel.** What does not move by itself moves only because the camera does, and the depth is enough to compute how
+  far. Only objects, characters, particles that are meshes and terrain that do move are drawn once more, into a texture of 16-bit
   pairs, at the depth that is there already. Skins are moved once more for it, to where their joints were.
-- **The blur.** Each pixel looks along the longest way near it and along its own, to both sides, at up to 32 places. One that is still
-  looks across the longest instead, or something would leave no streak next to something faster that goes another way. What came
-  past in front of it counts, and what is behind it only as far as its own streak lets one see it, so something sharp behind
-  something fast stays sharp. A streak is at most 4 % of the picture's height long to each side.
-- **What has no depth** goes with what lies behind it: glass, sprites, particles that are pictures.
+- **The blur.** Each pixel samples along the longest path near it and along its own, to both sides, at up to 32 points. A pixel that is
+  still samples across the longest path instead, or something would leave no streak next to something faster that moves another way.
+  What passed in front of the pixel is included, and what is behind it only as far as the pixel's own streak reveals it, so something
+  sharp behind something fast stays sharp. A streak extends at most 4 % of the frame's height to each side.
+- **What has no depth** moves with what is behind it: glass, sprites, particles that are images.
 - It comes after depth of field and before exposure and bloom.
 
 ## Light
 
-As in glTF: a sun in lux, lamps in candela, one unit is one metre. A white surface that a sun of 3.14 lux hits straight on is
+As in glTF: a sun in lux, lamps in candela, one unit is one meter. A white surface that a sun of 3.14 lux hits straight on is
 exactly as bright as white on a screen, at an exposure of 0. Each step of `Exposure` doubles that. A test computes a few of
 these by hand and compares.
 
 - Surfaces: metallic-roughness with GGX. Light that bounces between microfacets more than once is not lost: a white surface
   in a white world disappears, whatever its roughness (the "white furnace", which is a test).
 - A lamp fades to nothing at its `Range`. glTF lamps without one get the distance where 0.005 lux are left.
-- Shadows are blurred by `ShadowSoftness` metres, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
+- Shadows are blurred by `ShadowSoftness` meters, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
   cascades move in whole texels and keep their size when the camera turns, so that edges stand still. What stands between
   the sun and a cascade is drawn into it too. That needs `VK_EXT_depth_clip_enable` and `VK_EXT_depth_range_unrestricted`:
   on a card without them the log warns, and parts of these shadows are missing.
-- The sky lights by its picture (`.hdr`, twice as wide as high) or by one colour. Its middle is ahead, along -Z.
+- The sky gives light from its image (`.hdr`, twice as wide as high) or from one color. The image's center is ahead, along -Z.
 - An `Atmosphere` takes the place of that sky and of all suns.
-- In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one not
-  a single number is computed in another way.
+- In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one
+  every number is computed exactly as before.
 
 ## Limits
 
@@ -162,12 +161,12 @@ these by hand and compares.
 | Suns | 4, one of them with shadows |
 | Shadow maps for lamps | 24, the nearest lamps first. The rest shine through walls, and `LampsWithoutTheirShadow` counts them |
 | Textures at once | 16,384 |
-| Transparent things | throw no shadows and get no ambient occlusion; they are sorted by their middle, so two that pass through each other are drawn wrong |
-| Shadows | are drawn anew for each picture, also those of lamps that never move |
+| Transparent things | cast no shadows and get no ambient occlusion; they are sorted by their center, so two that pass through each other are drawn wrong |
+| Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Haze comes only with an atmosphere. What is in the scene is mirrored only where
-rays are traced, and there these limits of shadow maps do not count (`RAYTRACING.md`).
+Haze comes only with an atmosphere. Objects of the scene are only reflected with
+ray tracing, where these limits of shadow maps do not apply either (`RAYTRACING.md`).
 
 ## Tests
 
@@ -175,17 +174,17 @@ rays are traced, and there these limits of shadow maps do not count (`RAYTRACING
 
 - *Worked out*: what can be computed is, and no picture is needed: the furnace, light units, exposure, the order of
   transparent things, where the edges of a cube are, that the same scene gives the same picture twice, that odd sizes and
-  numbers that are none do no harm.
+  invalid numbers do no harm.
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
 
 Suite `Decals` compares a decal on a wall with a wall that has the decal's material itself, for each kind of texture and
-for nodes; then where its edges are, what covers what, and who stays free of it.
+for nodes; then where its edges are, which one is on top, and what receives none.
 
-Suite `DepthOfField` measures how large the disks of small lights are, near and far, that no light is lost, and that what is sharp is the
+Suite `DepthOfField` measures how large the discs of small lights are, near and far, that no light is lost, and that what is sharp is the
 same picture as without.
 
-Suite `MotionBlur` plays games of two steps: how long a streak is, that it is as bright in all as the thing was, and for what there is none.
+Suite `MotionBlur` runs games of two steps: how long a streak is, that it is as bright in total as the object was, and what leaves none.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
@@ -219,7 +218,7 @@ Terrain with a sun, its shadows and four layers with textures and bumps, on 26 D
 | 512 x 512 | 51, 0.4 million | 2.0 ms | 3.5 ms | 0.2 ms | 1.9 ms | 40 ms |
 | 4096 x 4096 | 141, 0.8 million | 2.0 ms | 3.2 ms | 0.3 ms | 1.9 ms | 281 ms |
 
-The first picture takes the whole ground to the card. A stroke of 200 m makes one picture 1 to 4 ms longer.
+The first picture uploads the whole ground to the card. A stroke of 200 m makes one picture 1 to 4 ms longer.
 
 Decals of 0.6 m with a texture and bumps, in a circle around the showcase, on 27 December 2026 (`--test-case="How long decals take*"`; the processor was busy with other
 work, so only what the card took is given):
@@ -253,10 +252,10 @@ On 24 December 2026, with a scene of 60 entities, clouds, shadows and three lamp
 
 ## How old a picture is
 
-A quick picture is not yet a new one. Pictures that are done before the screen wants them wait in a row, and whoever asks for
-the mouse and only then finds the row full shows where the mouse was. `Swapchain::WaitForScreen` comes first instead: it waits
-until the screen shows the last picture, then the mouse is asked, then the next picture is made. In a hidden window what one
-sees was 84 ms old before that, five pictures of a screen with 60 of them a second, and is 16 to 18 ms old with it, with as
+A picture that is drawn quickly is not yet a recent one. Pictures that are done before the screen needs them wait in a queue, and
+whoever reads the mouse and only then finds the queue full shows where the mouse was. `Swapchain::WaitForScreen` comes first
+instead: it waits until the screen shows the last picture, then the mouse is read, then the next picture is made. In a hidden
+window what one sees was 84 ms old before that, five pictures at 60 a second, and is 16 to 18 ms old with it, with as
 many pictures as before ("Whoever waits for the screen first…"). `ScreenPace` allows one or two pictures more where the
 screen would otherwise show some twice, and tries again with fewer after a rest.
 
@@ -264,39 +263,39 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
 - Of two windows that are drawn in turns only one may wait (`Swapchain::SetVerticalSync`): the editor and a game in a window of
   its own (`WINDOW.md`, "Playing").
 - The numbers are from a hidden window, which the driver shows at a pace of its own. With a window on the desktop Windows may
-  need a picture more. That has not been measured.
+  need one more picture. That has not been measured.
 
 ## Pictures between two steps of a game
 
-A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures just then: on one with
-144 a second most things would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers where
-everything was after the last two steps that were drawn, and moves things, sprites, terrain, lights and the boxes they bounce
-in, particle sources, joints and the camera to where they are on the way. That makes a picture up to a step late, and smooth
+A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures exactly then: on one with
+144 a second most objects would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers where
+everything was after the last two steps that were drawn, and moves objects, sprites, terrain, lights and the boxes they bounce
+in, particle sources, joints and the camera to where they are in between. That makes a picture up to a step late, and smooth
 on every screen. The simulation knows nothing of it.
 
-- What is put elsewhere at once is not seen on the way. That is what goes more than a quarter of a metre in a step and more
-  than four times as far as in the step before, or comes back farther than it went, as ground does that begins anew again and
-  again. A camera or a thing that turns by 90 degrees or more in a step has not turned but looks elsewhere now. Where fewer
+- What is teleported is not shown in between. That is what goes more than a quarter of a meter in a step and more
+  than four times as far as in the step before, or comes back farther than it went, as ground does that starts over again and
+  again. A camera or an object that rotates by 90 degrees or more in a step counts as teleported too. Where fewer
   pictures are drawn than steps are taken, all this is counted over the steps between two of them. Another camera, another
-  scene, and what has just been made are where they are from the beginning.
+  scene, and what has just been made are shown where they are from the start.
 - Particles are moved to the moment that a picture shows, as their source is (`RenderParticles::Seconds`), and where they begin
   and how fast does not depend on how many pictures are drawn.
-- What a game keeps on whole pixels (`Camera.PixelsPerMetre`) goes on by whole ones.
-- What one is asked to compare is exact: pictures of `Play.Step`, of `Render.Screenshot`, of a recording and of a paused game
-  show the last step as it is.
+- What a game keeps on whole pixels (`Camera.PixelsPerMeter`) moves by whole ones.
+- Pictures that are meant for comparison are exact: those of `Play.Step`, of `Render.Screenshot`, of a recording and of a paused
+  game show the last step as it is.
 - The game's interface is not smoothed: bars and numbers change with the steps.
 - Where something is drawn between two steps, the editor's markers and the mouse still see it where the last step left it.
 
 ## How to add
 
 - **To a material**: a field in `Material` with its line in `Describe`, one in `MaterialData` (`SharedTypes.hlsli`, which C++
-  and HLSL both read), `RenderAssets::AddMaterial`, and `GetSurface` in `Surface.hlsl`. If glTF has it:
+  and HLSL both read), `RenderAssets::AddMaterial`, and `SurfaceOf` in `MaterialSurface.hlsli`. If glTF has it:
   `GltfFile::ReadMaterial` and the showcase. For nodes: an input of the Output (`ShaderNodes.cpp`, `Writer::WriteOutput`) and
   what `ShaderGraphOf` makes of it.
 - **A step**: a shader with a line `AddShader` in `engine/CMakeLists.txt`, a `ComputePass` or `ScreenPass`, and its place in
   `SceneRenderer::Render` between `Timer.Begin` and `Timer.End`, so that it shows up in the measurement.
-- **Something with a place of its own**: a line in `BetweenSteps::Remember` and one in `Place`, else it jumps while a game is
-  played.
+- **Something with a place of its own**: a line in `BetweenSteps::Remember` and one in `Place`, otherwise it jumps while a game is
+  running.
 - **A kind of light**: a component, `GatherScene`, `LightFrom` in `Lighting.hlsli`, and `Cascades` if it casts shadows.
 
 NVRHI's rules that are easy to miss: register numbers are used once in a whole pipeline, whatever their space; push constants

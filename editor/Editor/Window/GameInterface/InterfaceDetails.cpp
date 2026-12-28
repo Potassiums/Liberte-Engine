@@ -21,24 +21,24 @@ struct AlignButton
 	const char* Note;
 };
 constexpr AlignButton s_Aligns[] = {
-	{"Left", Icon::AlignLeft, "Left edges in line"},
-	{"MiddleX", Icon::AlignMiddleX, "Middles in line, one above the other"},
-	{"Right", Icon::AlignRight, "Right edges in line"},
-	{"Top", Icon::AlignTop, "Upper edges in line"},
-	{"MiddleY", Icon::AlignMiddleY, "Middles in line, side by side"},
-	{"Bottom", Icon::AlignBottom, "Lower edges in line"},
-	{"SpreadX", Icon::SpreadX, "The same room between them, side by side"},
-	{"SpreadY", Icon::SpreadY, "The same room between them, one above the other"},
+	{"Left", Icon::AlignLeft, "Align left edges"},
+	{"MiddleX", Icon::AlignMiddleX, "Align horizontal centers"},
+	{"Right", Icon::AlignRight, "Align right edges"},
+	{"Top", Icon::AlignTop, "Align top edges"},
+	{"MiddleY", Icon::AlignMiddleY, "Align vertical centers"},
+	{"Bottom", Icon::AlignBottom, "Align bottom edges"},
+	{"SpreadX", Icon::SpreadX, "Distribute with equal horizontal spacing"},
+	{"SpreadY", Icon::SpreadY, "Distribute with equal vertical spacing"},
 };
 
-constexpr const char* s_Decided = "The row or the column that it lies in decides where it is";
+constexpr const char* s_Decided = "Its position is set by the row or column that it is in";
 
 // Those that change here.
-constexpr const char* s_Components[] = {"Box", "Stack", "Picture", "Label", "Canvas", "CanvasFolder"};
+constexpr const char* s_Components[] = {"Box", "Stack", "Image", "Text", "Canvas", "CanvasFolder"};
 
 constexpr std::string_view s_OfBox[] = {
-	"Anchor", "Position", "Size", "Left", "Top", "Right", "Bottom", "Fits", "Turn", "Opacity", "Clips"};
-constexpr std::string_view s_OfStack[] = {"Direction", "Gap", "Padding", "Align", "Spread", "PerLine"};
+	"Anchor", "Position", "Size", "Left", "Top", "Right", "Bottom", "SizeToContent", "Rotation", "Opacity", "Clips"};
+constexpr std::string_view s_OfStack[] = {"Direction", "Gap", "Padding", "Align", "Distribute", "PerLine"};
 constexpr std::string_view s_OfPicture[] = {"IsFilled", "Texture", "Fill", "Color", "Gradient", "SecondColor", "Radius",
 	"Border", "BorderColor", "BorderPlace", "Shadow", "ShadowOffset", "ShadowSpread", "ShadowColor", "InnerShadow",
 	"InnerShadowOffset", "InnerShadowColor"};
@@ -59,7 +59,7 @@ struct FolderColor
 	ImU32 Color;
 };
 constexpr FolderColor s_FolderColors[] = {
-	{"Grey", IM_COL32(128, 137, 150, 255)},
+	{"Gray", IM_COL32(128, 137, 150, 255)},
 	{"Red", IM_COL32(214, 84, 80, 255)},
 	{"Orange", IM_COL32(222, 138, 62, 255)},
 	{"Yellow", IM_COL32(220, 188, 74, 255)},
@@ -95,7 +95,7 @@ std::span<const std::string_view> InterfaceDetails::Drawn(std::string_view compo
 		(component == "CanvasFolder") != (m_Kind == Kind::Folder))
 		return {};
 	const std::span<const std::string_view> fields = FieldsOf(component);
-	return component == "Picture" && AreTexts() ? fields.first(s_OfBackground) : fields;
+	return component == "Image" && AreTexts() ? fields.first(s_OfBackground) : fields;
 }
 
 void InterfaceDetails::Update()
@@ -161,12 +161,13 @@ void InterfaceDetails::Draw(float width)
 void InterfaceDetails::DrawKeys(float width)
 {
 	DrawDetailsHead(Icon::Screen, "Nothing is selected", "", width);
-	DrawWords("Click on something on the Interface page to change how it looks.", s_Colors.Dim, width);
-	DrawHelp({{"Right-click", "a new Canvas"}, {"L", "links two of them"}, {"Double-click", "into it, or its text"},
-				 {"Ctrl+click", "what is on top"}, {"Alt+drag", "a copy"}, {"Shift", "straight, in shape"},
-				 {"Alt", "how far apart"}, {"Space", "keeps its parent"}, {"Arrow keys", "1 unit; Shift: 10"},
-				 {"Shift+Enter", "what it lies in"}, {"Ctrl+G", "a box, a folder"}, {"[ and ]", "back, forward"},
-				 {"Right-drag", "moves the paper"}},
+	DrawWords("Click an item on the Interface page to change how it looks.", s_Colors.Dim, width);
+	DrawHelp(
+		{{"Right-click", "creates a Canvas"}, {"L", "links two Canvases"}, {"Double-click", "opens a group or a text"},
+			{"Ctrl+click", "selects the topmost item"}, {"Alt+drag", "duplicates"},
+			{"Shift", "keeps the axis or the proportions"}, {"Alt", "shows distances"}, {"Space", "keeps its parent"},
+			{"Arrow keys", "move by 1 unit, with Shift by 10"}, {"Shift+Enter", "selects the parent"},
+			{"Ctrl+G", "groups"}, {"[ and ]", "send backward, bring forward"}, {"Right-drag", "pans the view"}},
 		width);
 }
 
@@ -261,7 +262,7 @@ void InterfaceDetails::WrapText(Entity entity)
 	if (!label || label->Wraps)
 		return;
 	const EntityId id = Scene().IdOf(entity);
-	Set({&id, 1}, "Label", "Wraps", true);
+	Set({&id, 1}, "Text", "Wraps", true);
 }
 
 void InterfaceDetails::NumberOfAll(std::span<const EntityId> ids, const char* id, float width, NumberLook look,
@@ -288,9 +289,9 @@ void InterfaceDetails::DrawCanvas(Rows& rows)
 		return isSize ? canvas.Size : sheet == m_Map->Sheets().end() ? canvas.Place : glm::round(sheet->Corner);
 	};
 	constexpr const char* names[] = {"##canvas x", "##canvas y", "##canvas width", "##canvas height"};
-	constexpr const char* hints[] = {"Where it lies on the Interface page. The game does not care",
-		"Where it lies on the Interface page. The game does not care", "How wide the screen is that it is made for",
-		"How high the screen is that it is made for"};
+	constexpr const char* hints[] = {"Position on the Interface page. It has no effect on the game",
+		"Position on the Interface page. It has no effect on the game", "Width of the screen that it is designed for",
+		"Height of the screen that it is designed for"};
 	for (int i = 0; i < 4; i++)
 	{
 		const int axis = i % 2;
@@ -314,7 +315,7 @@ void InterfaceDetails::DrawCanvas(Rows& rows)
 					vec2 numbers = numbersOf(id, isSize);
 					numbers[axis] = value;
 					entities.Append(
-						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "Low", ToJson(numbers)}}));
+						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "TopLeft", ToJson(numbers)}}));
 				}
 				Do("Interface.Place", Json::MakeObject({{"Entities", std::move(entities)}}));
 			});
@@ -322,8 +323,8 @@ void InterfaceDetails::DrawCanvas(Rows& rows)
 			rows.Next();
 	}
 	CheckOf<Engine::Canvas>(rows, ids,
-		{"##HasWholeSteps", "Canvas", "HasWholeSteps", "For pixel art: a unit is always 1, 2, 3 or more pixels"},
-		&Engine::Canvas::HasWholeSteps, "In whole steps");
+		{"##HasWholeSteps", "Canvas", "HasWholeSteps", "For pixel art: scales only by whole numbers"},
+		&Engine::Canvas::HasWholeSteps, "Integer scaling");
 	DrawGround(rows);
 	DrawUse(rows);
 	if (ids.size() == 1)
@@ -345,21 +346,22 @@ void InterfaceDetails::DrawUse(Rows& rows)
 		Hold(s_Click,
 			[&]
 			{
-				Do("Interface.Use",
+				Do("Interface.SetPurpose",
 					Json::MakeObject({{"Canvases", ToJson(ids)}, {"For", ToJson(static_cast<CanvasPurpose>(index))}}));
 			});
-	Hint("Says when it is shown, and what it covers");
+	Hint("Decides when it is shown, and what it covers");
 	rows.Next();
 	if (now != CanvasPurpose::Custom || isMixed)
 		return;
 	const auto check = [&](const FieldText& text, bool Engine::Canvas::* member, const char* words)
 	{ CheckOf<Engine::Canvas>(rows, ids, text, member, words); };
 	check({"##IsShown", "Canvas", "IsShown", "Scripts can show and hide it"}, &Engine::Canvas::IsShown,
-		"Shown when the game begins");
-	check({"##IsMenu", "Canvas", "IsMenu", "While it is shown, the keys and the gamepad go from button to button"},
+		"Shown when the game starts");
+	check({"##IsMenu", "Canvas", "IsMenu", "While it is shown, the keyboard and the gamepad move between its buttons"},
 		&Engine::Canvas::IsMenu, "A menu");
 	NumberOf<Engine::Canvas>(ids, rows.Cell(0, 2),
-		{"##layer", "Canvas", "Layer", "Higher ones cover lower ones. In the same layer the later one does"},
+		{"##layer", "Canvas", "Layer",
+			"Higher layers cover lower ones. Within a layer, later Canvases cover earlier ones"},
 		[](const Engine::Canvas& one) { return one.Layer; },
 		{.Low = -1e6, .High = 1e6, .Step = 0.1, .IsWhole = true, .Letter = "Layer"});
 	rows.Next(Rows::s_Row + 2);
@@ -371,7 +373,7 @@ void InterfaceDetails::DrawFolder(Rows& rows)
 {
 	const EntityId id = m_Ids.back();
 	const Entity entity = Scene().Find(id);
-	rows.Heading("Colour");
+	rows.Heading("Color");
 	const CanvasFolder* own = Scene().TryGet<CanvasFolder>(entity);
 	const vec3 now = (own ? *own : CanvasFolder()).Color;
 	const auto give = [&](const Edit& edit, vec3 color)
@@ -410,13 +412,13 @@ void InterfaceDetails::DrawFolder(Rows& rows)
 	const Edit edit = ColorField("##folder colour", shown, false, cell);
 	give(edit, vec3(shown));
 	rows.Next();
-	rows.Heading("In It");
+	rows.Heading("Contents");
 	const auto canvases = std::ranges::count_if(
 		m_Map->Sheets(), [&](const InterfaceMap::Sheet& sheet) { return Scene().IsInside(sheet.Top, entity); });
-	rows.Words(canvases == 0 ? "Nothing yet" : std::format("{} {}", canvases, canvases == 1 ? "Canvas" : "Canvases"));
+	rows.Words(canvases == 0 ? "Empty" : std::format("{} {}", canvases, canvases == 1 ? "Canvas" : "Canvases"));
 	const float width = rows.Cell(0, 1);
 	if (Button(
-			"Take Apart", Icon::Arrange, {.IsFlat = false, .Width = width}, "The folder goes, and its Canvases stay"))
+			"Ungroup", Icon::Arrange, {.IsFlat = false, .Width = width}, "Removes the folder and keeps its Canvases"))
 		InterfacePanel::TakeApart(m_Workspace, id);
 	rows.Next();
 }
@@ -450,13 +452,13 @@ void InterfaceDetails::DrawAlign(Rows& rows)
 		const AlignButton& align = s_Aligns[i];
 		const bool isSpread = i >= 6;
 		const char* problem = !canMove                     ? s_Decided
-							  : isSpread && ids.size() < 3 ? "It takes three or more to spread them"
+							  : isSpread && ids.size() < 3 ? "Select at least three items to distribute them"
 														   : nullptr;
 		ImGui::SetCursorScreenPos({rows.Left + float(i) * each, rows.Y});
 		if (Button(std::format("##align {}", align.To).c_str(), align.Look,
 				{.IsEnabled = !problem, .Width = each - Pixels(1)},
 				problem                        ? std::format("{}\n{}", align.Note, problem)
-				: ids.size() == 1 && !isSpread ? std::format("{}: with what it lies in", align.Note)
+				: ids.size() == 1 && !isSpread ? std::format("{} relative to the parent", align.Note)
 											   : std::string(align.Note)))
 			Hold(s_Click,
 				[&] { Do("Interface.Align", Json::MakeObject({{"Entities", ToJson(ids)}, {"To", align.To}})); });
@@ -472,8 +474,8 @@ void InterfaceDetails::DrawPlace(Rows& rows, bool isSize)
 	const bool isDecided =
 		!isSize && std::ranges::any_of(ids, [&](EntityId id) { return m_Map->RoomOf(world.Find(id)).IsStack; });
 	constexpr const char* names[] = {"##x", "##y", "##width", "##height"};
-	constexpr const char* hints[] = {"From the left edge of what it lies in", "From the upper edge of what it lies in",
-		"How wide it is", "How high it is"};
+	constexpr const char* hints[] = {
+		"Distance from the left edge of its parent", "Distance from the top edge of its parent", "Width", "Height"};
 	ImGui::BeginDisabled(isDecided);
 	for (int axis = 0; axis < 2; axis++)
 	{
@@ -496,11 +498,12 @@ void InterfaceDetails::DrawPlace(Rows& rows, bool isSize)
 					const BoxPlace& box = *m_Map->Find(world.Find(id));
 					vec2 numbers = isSize ? box.Size : box.Low;
 					// A text that is as wide as its words has to be broken into lines to be of another width.
-					if (isSize && axis == 0 && std::abs(numbers.x - value) > 0.005f && FitsWidth(box.Component->Fits))
+					if (isSize && axis == 0 && std::abs(numbers.x - value) > 0.005f &&
+						FitsWidth(box.Component->SizeToContent))
 						WrapText(world.Find(id));
 					numbers[axis] = value;
 					entities.Append(
-						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "Low", ToJson(numbers)}}));
+						Json::MakeObject({{"Entity", id.ToText()}, {isSize ? "Size" : "TopLeft", ToJson(numbers)}}));
 				}
 				Do("Interface.Place", Json::MakeObject({{"Entities", std::move(entities)}}));
 			});
@@ -515,24 +518,24 @@ void InterfaceDetails::DrawPosition(Rows& rows)
 	rows.Heading("Position");
 	DrawAlign(rows);
 	DrawPlace(rows, false);
-	NumberOf<Box>(ids, rows.Cell(0, 2), {"##turn", "Box", "Turn", "How far it is turned, to the right"},
-		[](const Box& box) { return box.Turn; }, {.Step = 1, .Unit = "°", .Letter = "Turn"});
+	NumberOf<Box>(ids, rows.Cell(0, 2), {"##turn", "Box", "Rotation", "Rotation, clockwise"},
+		[](const Box& box) { return box.Rotation; }, {.Step = 1, .Unit = "°", .Letter = "Rotate"});
 	rows.Next();
 }
 
 void InterfaceDetails::DrawLayout(Rows& rows)
 {
 	static const std::string fits[] = {
-		"Its own size", "As wide as its contents", "As high as its contents", "As large as its contents"};
+		"Fixed size", "Fit width to contents", "Fit height to contents", "Fit to contents"};
 	const std::vector<EntityId> ids = m_Ids;
 	rows.Heading("Layout");
 	DrawPlace(rows, true);
 	ChoiceOf<Box>(ids, rows.Cell(0, 1),
-		{"##fits", "Box", "Fits", "Whether it is as large as its text, or as what stands in it in a row or a column"},
-		&Box::Fits, fits);
+		{"##fits", "Box", "SizeToContent", "Whether its size follows its text, or the contents of its row or column"},
+		&Box::SizeToContent, fits);
 	rows.Next();
-	CheckOf<Box>(
-		rows, ids, {"##clips", "Box", "Clips", "What is in it ends at its edges"}, &Box::Clips, "Clip content");
+	CheckOf<Box>(rows, ids, {"##clips", "Box", "Clips", "Hides whatever extends beyond its edges"}, &Box::Clips,
+		"Clip contents");
 }
 
 // A small Canvas with a place for each anchor. The last row and the last column stretch it.
@@ -565,7 +568,7 @@ void InterfaceDetails::DrawAnchors(Rows& rows)
 			ImGui::SetCursorScreenPos(low);
 			const bool isPressed = ImGui::InvisibleButton(name.c_str(), {wide, high});
 			const bool isHovered = ImGui::IsItemHovered(), isNow = isSame && now == anchor;
-			Hint(std::format("{}\nIt stays where it is. Shift: it goes right there", WordsOf(name)));
+			Hint(std::format("{}\nThe item stays where it is. Shift+click moves it to the anchor", WordsOf(name)));
 			list->AddRectFilled(low, top, isHovered ? s_Colors.WellHot : s_Colors.Well, Pixels(3));
 			list->AddRect(low, top,
 				isNow       ? s_Colors.Accent
@@ -595,11 +598,11 @@ void InterfaceDetails::DrawAnchors(Rows& rows)
 		TextIn(list, {beside, at.y - Pixels(3)}, {at.x + rows.Width, at.y + Pixels(18)},
 			WordsOf(ToJson(now).AsString()), s_Colors.Text);
 		ImGui::SetCursorScreenPos({beside, at.y + Pixels(18)});
-		DrawWords(now >= BoxAnchor::TopEdge ? "Stretches with it" : "Keeps its distance", s_Colors.Dim,
+		DrawWords(now >= BoxAnchor::TopEdge ? "Stretches with its parent" : "Keeps its distance", s_Colors.Dim,
 			at.x + rows.Width - beside);
 	}
 	else
-		TextIn(list, {beside, at.y - Pixels(3)}, {at.x + rows.Width, at.y + Pixels(18)}, "Several", s_Colors.Dim);
+		TextIn(list, {beside, at.y - Pixels(3)}, {at.x + rows.Width, at.y + Pixels(18)}, "Mixed", s_Colors.Dim);
 	rows.Y = bottom + Pixels(2);
 }
 

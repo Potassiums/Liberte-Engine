@@ -72,7 +72,7 @@ public:
 						.High = 360,
 						.Step = 1,
 						.Unit = "°",
-						.Note = "How far it is turned round its own upright",
+						.Note = "Rotation around its vertical axis",
 						.Standard = 0})
 				.IsChanged)
 			m_Now.Turned = glm::normalize(m_Now.Turned * TurnRoundUp(m_Now.Turn - before));
@@ -98,9 +98,9 @@ public:
 	ToolHandle* Handle() override { return m_Now.IsDown ? &m_Handle : nullptr; }
 	const char* Help() const override
 	{
-		return m_Now.IsDown ? "Move it with the gizmo or change its measures. Enter: accept, Esc: throw it away"
-							: "Click: put it down. Shift+Click: and go on with the next. Ctrl: the other way round "
-							  "with snapping. Esc: end";
+		return m_Now.IsDown ? "Move it with the gizmo or change its dimensions. Enter: accept. Esc: discard"
+							: "Click: place it. Shift+click: place it and continue with another. Ctrl: toggle "
+							  "snapping. Esc: exit";
 	}
 
 protected:
@@ -243,7 +243,7 @@ private:
 
 	void Build(const ModelWork&)
 	{
-		const MakeOptions how{m_Now.Look.Faces, m_Now.Look.Pivot, m_Now.Look.UvMetres};
+		const MakeOptions how{m_Now.Look.Faces, m_Now.Look.Pivot, m_Now.Look.UvMeters};
 		if (m_Built && m_Built->first == m_Now.Values && m_Built->second == m_Now.Look)
 			return;
 		EditMesh mesh = Make(m_Form, m_Now.Values, how);

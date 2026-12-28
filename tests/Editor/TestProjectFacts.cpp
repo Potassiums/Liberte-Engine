@@ -63,6 +63,12 @@ TEST_CASE("Days are said as people say them")
 	const int64_t seconds = Ui::SecondsNow();
 	CHECK_EQ(Ui::DayText(Ui::LocalTime(seconds), Ui::LocalTime(seconds)), "Today");
 	CHECK_GE(Ui::LocalTime(seconds).tm_year, 126);
+	for (const int64_t far : {int64_t(1'700'000'000'000), INT64_MAX, int64_t(-1), INT64_MIN}) // Whatever a file says.
+	{
+		const std::tm time = Ui::LocalTime(far);
+		CHECK((time.tm_mon >= 0 && time.tm_mon < 12));
+		CHECK((time.tm_mday >= 1 && time.tm_mday <= 31));
+	}
 }
 
 TEST_CASE("Sizes are said in the unit that suits them")

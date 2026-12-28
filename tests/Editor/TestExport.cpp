@@ -54,7 +54,7 @@ std::set<std::string> FilesIn(const std::filesystem::path& folder)
 // Of Release builds the C++ library as well, which may not be given away of others.
 std::set<std::string> FilesOfPlayer(const std::string& program)
 {
-	std::set<std::string> files = {program + s_Ending, "Game.pack", "Licences.txt"};
+	std::set<std::string> files = {program + s_Ending, "Game.pack", "Licenses.txt"};
 #if defined(_WIN32) && !defined(_DEBUG)
 	files.insert({"msvcp140.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"});
 #endif
@@ -423,7 +423,7 @@ return Surveyor
 	const std::string land =
 		stage
 			.Run("Entity.Create", stage.With(R"({"Name": "Land", "Components": {"Transform": {"Position": [0, -40, 0]},
-			"Terrain": {"Ground": $1, "Layer3": {"Material": $2}}}})",
+			"Terrain": {"TerrainData": $1, "Layer3": {"Material": $2}}}})",
 									  {ground.ToText(), moss}))
 			.Find("Entity")
 			->AsString();
@@ -523,16 +523,16 @@ TEST_CASE("What keeps a project from being exported is said, and nothing is chan
 
 	const auto failureAt = [&](const std::filesystem::path& folder)
 	{ return stage.FailureOf("Project.Export", stage.ArgumentsFor(folder)); };
-	contains(failureAt("Games"), "a whole path");
-	contains(failureAt(stage.Folder()), "beside each other");
-	contains(failureAt(stage.Folder() / "Games"), "beside each other");
-	contains(failureAt(stage.Temporary.Path()), "beside each other");
-	contains(failureAt(ProgramFolder() / "Games"), "the editor lies there");
-	contains(failureAt(stage.Temporary.Path().root_path()), "whole disk");
+	contains(failureAt("Games"), "a full path");
+	contains(failureAt(stage.Folder()), "can be inside the other");
+	contains(failureAt(stage.Folder() / "Games"), "can be inside the other");
+	contains(failureAt(stage.Temporary.Path()), "can be inside the other");
+	contains(failureAt(ProgramFolder() / "Games"), "overlaps the editor's folder");
+	contains(failureAt(stage.Temporary.Path().root_path()), "whole drive");
 	REQUIRE(WriteTextFile(stage.Temporary / "File", "a"));
 	contains(failureAt(stage.Temporary / "File"), "is a file");
 	REQUIRE(WriteTextFile(stage.Temporary / "Letters/Mine.txt", "a"));
-	contains(failureAt(stage.Temporary / "Letters"), "something else in it");
+	contains(failureAt(stage.Temporary / "Letters"), "contains other files");
 	CHECK_EQ(FilesIn(stage.Temporary / "Letters"), std::set<std::string>{"Mine.txt"});
 	CHECK_FALSE(std::filesystem::exists(stage.Target()));
 
@@ -582,19 +582,19 @@ TEST_CASE("Whoever exports a game learns which of its assets may not be given aw
 	{
 		stage.Run("Scene.Save");
 		for (const std::string& problem : ProblemsOf(stage.Export(true)))
-			if (problem.find("may not be given away") != std::string::npos)
+			if (problem.find("may not be redistributed") != std::string::npos)
 				return problem.substr(0, problem.find('.'));
 		return std::string();
 	};
 	use("Moss");
-	CHECK_EQ(nameThem(), "1 asset of Tests/Library is used, which may not be given away: Walls/Moss");
+	CHECK_EQ(nameThem(), "1 asset of Tests/Library is used, which may not be redistributed: Walls/Moss");
 	for (const char* const material : {"Rust", "Bark", "Clay", "Sand"})
 		use(material);
 	stage.Run("Entity.Create", // Painted on the ground it is used as well.
 		stage.With(R"({"Name": "Land", "Components": {"Terrain": {"Layer4": {"Material": $1}}}})",
 			{ProvidedId("Tests", "Library", Material::s_AssetKind, "Snow").ToText()}));
 	CHECK_EQ(nameThem(),
-		"6 assets of Tests/Library are used, which may not be given away: Walls/Bark, Walls/Clay, Walls/Moss, "
+		"6 assets of Tests/Library are used, which may not be redistributed: Walls/Bark, Walls/Clay, Walls/Moss, "
 		"Walls/Rust, Walls/Sand and 1 more");
 
 	// What stands in no scene counts too: a script may put a prefab there.
@@ -604,7 +604,7 @@ TEST_CASE("Whoever exports a game learns which of its assets may not be given aw
 	stage.Run("Prefab.Create", WriteJson(Json::MakeObject({{"Entity", entity}, {"Path", "Prefabs/Unused.prefab"}})));
 	stage.Run("Entity.Delete", WriteJson(Json::MakeObject({{"Entities", Json::MakeArray({entity})}})));
 	CHECK_EQ(nameThem(),
-		"7 assets of Tests/Library are used, which may not be given away: Walls/Bark, Walls/Clay, Walls/Moss, "
+		"7 assets of Tests/Library are used, which may not be redistributed: Walls/Bark, Walls/Clay, Walls/Moss, "
 		"Walls/Rust, Walls/Sand and 2 more");
 }
 
@@ -617,7 +617,7 @@ TEST_CASE("Whoever exports a game learns which of its assets cannot be read")
 	const Json exported = stage.Export();
 	const std::vector<std::string> problems = ProblemsOf(exported);
 	REQUIRE_EQ(problems.size(), 1);
-	CHECK_NE(problems[0].find("cannot be read by anything here"), std::string::npos);
+	CHECK_NE(problems[0].find("cannot be read"), std::string::npos);
 	CHECK_NE(WriteJson(exported).find("Waves/High.wave"), std::string::npos);
 }
 
@@ -641,7 +641,7 @@ TEST_CASE("A game takes the place of an earlier one and leaves what others put b
 		const std::ifstream open(stage.Target() / s_GamePackName);
 #ifdef _WIN32
 		const std::string failure = stage.FailureOf("Project.Export", stage.ArgumentsFor(stage.Target(), true));
-		CHECK_NE(failure.find("being played"), std::string::npos);
+		CHECK_NE(failure.find("may be running"), std::string::npos);
 		CHECK(FilesIn(stage.Target()).contains("Lanterns.exe"));
 #endif
 	}
@@ -926,7 +926,7 @@ TEST_CASE("The window exports a game")
 	stage.Rest();
 	stage.Editor->View().LookAt({4, 6, 8}, {0, 0, 0});
 	stage.Rest();
-	stage.Click("Modelling/Box");
+	stage.Click("Modeling/Box");
 	stage.ClickAt(stage.Item("Viewport/picture").Place.GetCenter());
 	REQUIRE(stage.Shared().ModelTools().IsReady());
 	REQUIRE_FALSE(stage.Editor->IsModified());

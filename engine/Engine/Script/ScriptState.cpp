@@ -81,9 +81,8 @@ ScriptState::~ScriptState()
 ScriptGame& ScriptState::Game() const
 {
 	if (!m_Game || m_Loading > 0)
-		FailScript(
-			"works only while a game is played: call it in Create, Update or another function of the script, not "
-			"where the file begins");
+		FailScript("only works while the game is running: call it in Create, Update or another function of the script, "
+				   "not at the top level of the file");
 	return *m_Game;
 }
 
@@ -127,7 +126,7 @@ static int RefuseUnknown(lua_State* L)
 		lua_pop(L, 1);
 	}
 	std::ranges::sort(known);
-	const std::string text = std::format("there is nothing called '{}'.{}", name, Suggest(name, known));
+	const std::string text = std::format("there is no variable or function '{}'.{}", name, Suggest(name, known));
 	return luaL_error(L, "%s", text.c_str());
 }
 
@@ -136,19 +135,17 @@ static int RefuseGlobal(lua_State* L)
 	const std::string name = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : "?";
 	const bool isFunction = lua_type(L, 3) == LUA_TFUNCTION;
 	const std::string text =
-		isFunction
-			? std::format("'{0}' would be there for all scripts. Write 'local function {0}'", name)
-			: std::format(
-				  "'{0}' would be there for all scripts. Write 'local {0}' where it is first used, self.{0} if the "
-				  "script has to remember it, or Shared.{0} if others shall see it",
-				  name);
+		isFunction ? std::format("'{0}' would be global for all scripts. Write 'local function {0}'", name)
+				   : std::format("'{0}' would be global for all scripts. Write 'local {0}' where it is first used, "
+								 "self.{0} if the script has to remember it, or Shared.{0} to share it with others",
+						 name);
 	return luaL_error(L, "%s", text.c_str());
 }
 
 static int CallRequire(lua_State* L)
 {
 	if (lua_type(L, 1) != LUA_TSTRING)
-		return luaL_error(L, "require wants the path of a script: require \"Scripts/Tools\"");
+		return luaL_error(L, "require needs the path of a script: require \"Scripts/Tools\"");
 	const std::string name = lua_tostring(L, 1);
 	std::string problem;
 	try
@@ -173,7 +170,7 @@ static int SetMetatable(lua_State* L)
 	{
 		lua_pushliteral(L, "__gc");
 		if (lua_rawget(L, 2) != LUA_TNIL)
-			return luaL_error(L, "'__gc' is not there for scripts. Destroy is called when an entity goes");
+			return luaL_error(L, "'__gc' is not available in scripts. Destroy is called when an entity is removed");
 		lua_pop(L, 1);
 	}
 	lua_pushvalue(L, lua_upvalueindex(1));
@@ -283,7 +280,7 @@ void ScriptState::OpenLibraries(uint64_t seed, const std::vector<ScriptFunction>
 	lua_setfield(L, -2, "__index");
 	lua_pushcfunction(L, RefuseGlobal);
 	lua_setfield(L, -2, "__newindex");
-	lua_pushliteral(L, "the names all scripts see");
+	lua_pushliteral(L, "the global names");
 	lua_setfield(L, -2, "__metatable");
 	lua_setmetatable(L, -2);
 	m_Environment = LuaReference(L, -1);
@@ -310,9 +307,8 @@ bool ScriptState::Count(int64_t steps)
 
 std::string ScriptState::DescribeLimit() const
 {
-	return m_IsLate
-			   ? std::format("does not come to an end: it was stopped after {} seconds", MostSeconds)
-			   : std::format("does not come to an end: it was stopped after {} million steps", MostSteps / 1'000'000);
+	return m_IsLate ? std::format("does not end: it was stopped after {} seconds", MostSeconds)
+					: std::format("does not end: it was stopped after {} million steps", MostSteps / 1'000'000);
 }
 
 void ScriptState::StopAll(lua_State* L)
@@ -362,7 +358,7 @@ static std::string NameFunction(lua_State* L, lua_Debug& debug)
 {
 	lua_getinfo(L, "n", &debug);
 	if (*debug.what == 'm')
-		return "where the file begins";
+		return "the top level of the file";
 	if (debug.name)
 		return debug.name;
 	return *debug.what == 'C' ? "a function of the engine" : std::format("the function at line {}", debug.linedefined);
@@ -444,7 +440,7 @@ Result<std::string> CompileScript(std::string_view text, const std::string& path
 {
 	const std::unique_ptr<lua_State, decltype(&lua_close)> L(luaL_newstate(), lua_close);
 	if (!L)
-		return Error{"there is no memory left to compile it", path};
+		return Error{"there is not enough memory to compile it", path};
 	if (const Result<void> good = LoadChunk(L.get(), text, path, "t"); !good)
 		return good.GetError();
 	std::string code;
@@ -509,9 +505,9 @@ int ScriptState::Break(lua_State* L)
 
 void ScriptState::FillPlainError() // Nobody was asked about that one.
 {
-	m_Error = {
-		{m_IsOver ? DescribeLimit()
-				  : std::format("needs more than the {} MB that all scripts have together", ScriptMemory::Most >> 20)},
+	m_Error = {{m_IsOver ? DescribeLimit()
+						 : std::format("needs more than the {} MB that all scripts can use together",
+							   ScriptMemory::Most >> 20)},
 		{}};
 }
 
@@ -582,7 +578,7 @@ bool ScriptState::Resume(lua_State* thread, int arguments, int& results)
 	else
 	{
 		// Its text may be made by a function of the script, which fails in its turn.
-		std::string message = "it failed, and so did what makes the text of its error";
+		std::string message = "it failed, and so did the function that describes its error";
 		lua_xmove(thread, m_Current, 1);
 		(void)RunInside(
 			[&](lua_State* L)
@@ -637,7 +633,7 @@ bool ScriptState::PushModule(const AssetEntry& file)
 	if (known != m_Modules.end())
 	{
 		if (known->IsLoading)
-			m_Error = {{"is being read just now: it and the file that requires it require each other", path}, {}};
+			m_Error = {{"is still being loaded: it and the file that requires it require each other", path}, {}};
 		else
 			known->Value.Push(m_Current);
 		return !known->IsLoading;
@@ -666,14 +662,14 @@ void ScriptState::Require(const std::string& name)
 		for (const AssetEntry* each : m_Assets.All())
 			if (each->Kind == Script::s_AssetKind)
 				scripts.push_back(each->Path);
-		FailScript(std::format("there is no script {} in the project.{} A path begins at the project's folder", path,
-			Suggest(path, scripts)));
+		FailScript(std::format("there is no script {} in the project.{} Paths are relative to the project's folder",
+			path, Suggest(path, scripts)));
 	}
 	if (!PushModule(*entry))
 	{
 		const Error what = TakeError().What;
 		FailScript(what.File.empty() ? std::format("{}: {}", path, what.Message)
-									 : std::format("{} is needed here, but {}", path, what.Describe()));
+									 : std::format("{} is required here, but {}", path, what.Describe()));
 	}
 }
 

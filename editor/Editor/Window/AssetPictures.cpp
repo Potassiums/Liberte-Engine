@@ -459,7 +459,7 @@ AssetPictures::Outcome AssetPictures::Paint(
 	}
 	if (const Result<void> fits = CheckPicture(asset.Name, picture, 4 * AssetShelf::PictureSide); !fits)
 	{
-		Log::Warning("Plugin", "The thumbnail that {} made cannot be used: {}", painter.Owner, fits.GetError().Message);
+		Log::Warning("Plugin", "The thumbnail from {} cannot be used: {}", painter.Owner, fits.GetError().Message);
 		return Outcome::Drawn;
 	}
 	const vec2 size(picture.Width, picture.Height);
@@ -507,10 +507,10 @@ bool AssetPictures::Prepare()
 	m_Smooth = device->createSampler(
 		nvrhi::SamplerDesc().setAllAddressModes(nvrhi::SamplerAddressMode::Clamp).setAllFilters(true));
 	if (good && (!m_Smooth || !MakePicture(device, uvec2(2 * AssetShelf::PictureSide), m_Large, m_Target)))
-		good = Error{"the graphics card has no memory left"};
+		good = Error{"the graphics card is out of memory"};
 	if (!good)
 	{
-		Log::Error("Render", "There are no small pictures of assets: {}", good.GetError().Describe());
+		Log::Error("Render", "Asset thumbnails are not available: {}", good.GetError().Describe());
 		return false;
 	}
 	m_IsImpossible = false;
@@ -572,7 +572,7 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 	const float yaw = std::atan2(eye.Position.x, eye.Position.z);
 	const quat around = glm::angleAxis(yaw, vec3(0, 1, 0)); // The light comes from behind the eye's left shoulder.
 	scene.Surroundings = m_Room;
-	scene.Background = {.Turn = glm::degrees(yaw), .IsVisible = false};
+	scene.Background = {.Rotation = glm::degrees(yaw), .IsVisible = false};
 	scene.Effects = {.Occlusion = 0.7f};
 	scene.Lights = {{.Kind = RenderLight::LightKind::Sun,
 						.Direction = around * -glm::normalize(vec3(-0.55f, 0.95f, 0.62f)),

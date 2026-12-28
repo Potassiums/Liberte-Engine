@@ -23,7 +23,7 @@ Result<void> NodePictures::Create(nvrhi::IDevice* device)
 			.addItem(Item::StructuredBuffer_SRV(24))
 			.addItem(Item::Sampler(0).setSize(Shaders::SamplerCount)));
 	if (!m_Vertex || !m_Layout)
-		return Error{"the pictures of nodes could not be prepared"};
+		return Error{"the node previews could not be prepared"};
 	return {};
 }
 

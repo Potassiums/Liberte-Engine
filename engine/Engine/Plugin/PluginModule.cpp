@@ -59,16 +59,16 @@ void* OpenLibrary(const std::filesystem::path& copy, const std::filesystem::path
 Result<void> CheckPluginStamp(const PluginStamp* stamp)
 {
 	if (!stamp || stamp->StructSize != sizeof(PluginStamp) || stamp->Magic != s_PluginMagic)
-		return Error{"this is no module of a plugin"};
+		return Error{"this is not a plugin module"};
 	if (stamp->ApiMajor != s_PluginApiMajor || stamp->ApiMinor > s_PluginApiMinor)
-		return Error{
-			std::format("it was built for version {}.{} of the interface for plugins, and this program has {}.{}",
-				stamp->ApiMajor, stamp->ApiMinor, s_PluginApiMajor, s_PluginApiMinor)};
+		return Error{std::format("it was built for version {}.{} of the plugin interface, but this program has {}.{}",
+			stamp->ApiMajor, stamp->ApiMinor, s_PluginApiMajor, s_PluginApiMinor)};
 	if (stamp->Build != std::string_view(s_PluginBuild))
 		return Error{std::format(
-			"it was built with {}, and this program with {}. Both have to be the same", stamp->Build, s_PluginBuild)};
+			"it was built with {}, but this program with {}. Both have to be the same", stamp->Build, s_PluginBuild)};
 	if (stamp->Key != std::string_view(ENGINE_PLUGIN_KEY))
-		return Error{"it was built with the headers of another version of the engine. Build it again with this one's"};
+		return Error{"it was built with the headers of another version of the engine. Rebuild it with the headers of "
+					 "this version"};
 	return {};
 }
 
@@ -84,7 +84,7 @@ Result<std::shared_ptr<PluginModule>> PluginModule::Open(
 	const std::string file = PathToUtf8(original);
 	std::error_code code;
 	if (!std::filesystem::is_regular_file(original, code))
-		return Error{"the module is not there. The plugin was not built for this kind of program", file};
+		return Error{"the module was not found. The plugin was not built for this type of program", file};
 
 	std::shared_ptr<PluginModule> module(new PluginModule);
 	if (!copies.empty())

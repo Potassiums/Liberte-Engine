@@ -646,9 +646,9 @@ bool AnimationDesk::Change(const std::string& label, const std::string& name,
 		m_LastStep = LastStep();
 		m_Clip = clip;
 		m_Version = 0;
-		text += std::format("{}{} is a file of the project now{}", text.empty() ? "" : ". ",
+		text += std::format("{}{} has been saved to the project{}", text.empty() ? "" : ". ",
 			session.Assets().Find(clip)->Path,
-			IsPlayedByCharacter(clip) ? std::format(", and {} plays it", NameOfCharacter()) : "");
+			IsPlayedByCharacter(clip) ? std::format(" and assigned to {}", NameOfCharacter()) : "");
 	}
 	m_IsOwnChange = isGood;
 	Load();
@@ -713,7 +713,8 @@ void AnimationDesk::AddToCharacter(AssetId clip)
 	const std::string name = FreeMotionName(*animator, entry->Name);
 	motions.push_back({.Name = name, .Clips = {{clip}}});
 	if (SetMotions(motions, std::format("Give {} the motion {}", NameOfCharacter(), name)))
-		m_Workspace.Say(std::format("{} can do {} now: Playing of its Animator says when", NameOfCharacter(), name));
+		m_Workspace.Say(
+			std::format("{} now has the motion {}. Set Playing of its Animator to play it", NameOfCharacter(), name));
 }
 
 bool AnimationDesk::Commit(const std::string& label, const std::string& remark)

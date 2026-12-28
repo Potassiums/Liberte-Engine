@@ -206,7 +206,7 @@ Result<void> DressProgram(const std::filesystem::path& program, const std::strin
 			return {};
 		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	}
-	return Error{"cannot be given its name and picture: " + std::system_category().message(static_cast<int>(problem)),
+	return Error{"could not be given its name and icon: " + std::system_category().message(static_cast<int>(problem)),
 		PathToUtf8(program)};
 }
 

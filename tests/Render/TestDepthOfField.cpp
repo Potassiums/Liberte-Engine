@@ -22,7 +22,7 @@ struct Dark : Stage
 {
 	explicit Dark(float sky = 0)
 	{
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 		SetSky({.Color = vec3(sky)});
 		Eye.Lens.FieldOfView = 60;

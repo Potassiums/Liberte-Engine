@@ -9,7 +9,7 @@ end
 
 function Bounce:Try()
 	local light = self.Entity.GlobalIllumination
-	That(light.Mode == "Live" and light.Spacing == 1 and light.Baked == nil, "a GlobalIllumination")
+	That(light.Mode == "RealTime" and light.Spacing == 1 and light.Baked == nil, "a GlobalIllumination")
 	light.Intensity = 0.5
 	light:Change{ Spacing = 2, ["Size.y"] = 6 }
 	Wait(0.1)

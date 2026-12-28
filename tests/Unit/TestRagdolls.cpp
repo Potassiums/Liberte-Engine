@@ -800,8 +800,8 @@ TEST_CASE_FIXTURE(Falling, "What cannot fall says so once")
 			found++;
 		return found;
 	};
-	CHECK_EQ(count("it has no Animator beside it"), 1);
-	CHECK_EQ(count("it is stretched one way more than another"), 1);
+	CHECK_EQ(count("there is no Animator on the same entity"), 1);
+	CHECK_EQ(count("its scale is not the same along all axes"), 1);
 	CHECK(HeldOf(stretched).empty());
 }
 

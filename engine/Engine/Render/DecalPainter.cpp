@@ -59,7 +59,7 @@ Result<void> DecalPainter::Create(nvrhi::IDevice* device)
 	m_Vertex = MakeShader(device, nvrhi::ShaderType::Vertex, {"DecalVertex", s_DecalDecalVertex});
 	m_Pixel = MakeShader(device, nvrhi::ShaderType::Pixel, {"DecalPixel", s_DecalDecalPixel});
 	if (!m_Vertex || !m_Pixel)
-		return Error{"the shaders of decals were refused"};
+		return Error{"the graphics card did not accept the shaders for decals"};
 	nvrhi::BindingLayoutDesc layout;
 	layout.setVisibility(nvrhi::ShaderType::AllGraphics);
 	layout.addItem(BindingLayoutItem::StructuredBuffer_SRV(3))
@@ -72,7 +72,7 @@ Result<void> DecalPainter::Create(nvrhi::IDevice* device)
 			.setFormat(Format::RGBA8_UNORM)
 			.enableAutomaticStateTracking(ResourceStates::ShaderResource));
 	if (!m_Layout || !m_None)
-		return Error{"the resources of decals could not be made"};
+		return Error{"the resources for decals could not be created"};
 	return {};
 }
 

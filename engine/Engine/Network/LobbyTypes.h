@@ -18,7 +18,7 @@ struct Lobby
 	std::string Address;  // Where to join.
 	std::string Name;     // Of the host, as they wrote it.
 	uint32_t Members = 0; // With the host.
-	uint32_t Most = 0;
+	uint32_t Max = 0;
 	LobbyData Data;
 
 	bool operator==(const Lobby&) const = default;

@@ -97,7 +97,7 @@ void SoundStream::Decode(float* samples, uint64_t count)
 	std::fill_n(samples + read, all - read, 0.0f);
 	m_IsBroken = true;
 	if (!m_IsTold)
-		Log::Warning("Sound", "{} ends earlier than it says, so it is silent from there on",
+		Log::Warning("Sound", "{} ends earlier than it claims, so the rest is silent",
 			PathToUtf8(PathFromUtf8(m_Sound->Place.Name).filename()));
 	m_IsTold = true;
 }

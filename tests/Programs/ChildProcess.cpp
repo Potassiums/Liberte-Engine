@@ -100,7 +100,7 @@ void ChildProcess::CloseInput()
 int ChildProcess::WaitForEnd()
 {
 	DWORD code = 0;
-	if (WaitForSingleObject(m_Process, 10'000) != WAIT_OBJECT_0 || !GetExitCodeProcess(m_Process, &code))
+	if (WaitForSingleObject(m_Process, 30'000) != WAIT_OBJECT_0 || !GetExitCodeProcess(m_Process, &code))
 		return -1;
 	return static_cast<int>(code);
 }
@@ -110,7 +110,7 @@ void ChildProcess::Kill()
 	if (WaitForSingleObject(m_Process, 0) == WAIT_OBJECT_0)
 		return;
 	TerminateProcess(m_Process, 1);
-	WaitForSingleObject(m_Process, 10'000);
+	WaitForSingleObject(m_Process, 30'000);
 }
 
 } // namespace Tests

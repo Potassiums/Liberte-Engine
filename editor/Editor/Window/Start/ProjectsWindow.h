@@ -32,6 +32,7 @@ private:
 	ProjectsWindow(Session& session, std::unique_ptr<Window> window);
 	Result<void> Prepare(GraphicsDevice& card);
 
+	Session& m_Session;
 	std::unique_ptr<Window> m_Window;
 	WindowFrame m_Frame;
 	FileDialogs m_Dialogs;

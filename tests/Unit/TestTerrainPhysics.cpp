@@ -92,7 +92,7 @@ struct Grounded : Physical
 		return vec3(placed.WorldFromCells * vec4(at.x, *placed.Cells->HeightAt(at), at.y, 1));
 	}
 	// Lays a body on ground that is flat there, turned as the terrain is.
-	Entity PutOn(Entity land, vec2 cells, float reach, const Collider& collider, const Body& body = {})
+	Entity PutOn(Entity land, vec2 cells, float reach, const Collider& collider, const RigidBody& body = {})
 	{
 		const Entity entity = MakeBody("Body", PlaceOn(land, cells) + UpOf(land) * reach, collider, body);
 		Content.TryGet<Transform>(entity)->Rotation = Content.TryGet<Transform>(land)->Rotation;
@@ -184,7 +184,7 @@ TEST_CASE_FIXTURE(Grounded, "Things slide and roll over where blocks meet as ove
 		{Collider{.Shape = ColliderShape::Sphere, .Radius = 0.3f}, Collider{.Size = vec3(0.6f), .Friction = 0}})
 	{
 		const float z = -2 + static_cast<float>(rollers.size());
-		const Body body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
+		const RigidBody body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
 		rollers.push_back(
 			{MakeBody("Here", {-8, 0.3f, z}, collider, body), MakeBody("There", {-8, 0.3f, 200 + z}, collider, body)});
 	}
@@ -268,7 +268,7 @@ TEST_CASE_FIXTURE(Grounded, "Fast things slide over gentle bends, and what is ca
 			const vec3 at(-11 + 0.09f * static_cast<float>(i), 0, i - 3.3f);
 			const float ground = game.PlacedOf(gentle).PlaceAt(at)->y;
 			fast.push_back(game.MakeBody("Fast", at + vec3(0, ground + 0.26f, 0), {.Size = vec3(0.5f), .Friction = 0},
-				{.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+				{.Damping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 		}
 		for (int i = 0; i < 40; i++)
 		{
@@ -310,7 +310,7 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
 										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
 		fast.push_back(MakeBody("Fast", {-before, 0.25f - sunk, i * 2 - 11}, collider,
-			{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+			{.Damping = 0, .AngularDamping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 20; i++)
 	{
@@ -342,7 +342,7 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 		const vec3 start = at + vec3(0, across.PlacedOf(one).PlaceAt(at)->y + 0.3f, 0);
 		const Collider collider = i < 6 ? Collider{.Size = vec3(0.5f), .Friction = 0}
 										: Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f, .Friction = 0};
-		const Body body{.Damping = 0, .AngularDamping = 0, .IsFast = true, .Velocity = {30, 0, 0}};
+		const RigidBody body{.Damping = 0, .AngularDamping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}};
 		pairs.emplace_back(
 			across.MakeBody("Fast", start, collider, body), within.MakeBody("Fast", start, collider, body));
 	}
@@ -369,7 +369,8 @@ TEST_CASE_FIXTURE(Grounded, "Where blocks meet, fast things notice nothing")
 			stopped.push_back(steps.MakeBody("Fast",
 				{static_cast<float>(far) - 4 - 0.07f * static_cast<float>(i), 0.25f + 0.33f * static_cast<float>(i),
 					far * 3 - 28 + i * 4},
-				{.Size = vec3(0.5f), .Friction = 0}, {.Damping = 0, .IsFast = true, .Velocity = {30, 0, 0}}));
+				{.Size = vec3(0.5f), .Friction = 0},
+				{.Damping = 0, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 30; i++)
 	{
@@ -395,7 +396,7 @@ TEST_CASE_FIXTURE(Grounded, "What is fast and sunk in a little is not thrown up 
 				   : Collider{.Shape = ColliderShape::Capsule, .Radius = 0.25f, .Height = 1, .Friction = 0};
 		const float up = i < 32 ? 0.25f : 0.5f;
 		fast.push_back(MakeBody("Fast", {-before - (i / 16 % 2 == 0 ? 0.0f : 0.5f), up - sunk, i * 2 - 48}, collider,
-			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+			{.Damping = 0, .CanRotate = false, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 	}
 	for (int i = 0; i < 6; i++)
 	{
@@ -429,7 +430,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 					{static_cast<float>(far) - 1.6f - 0.07f * static_cast<float>(i),
 						0.25f - 0.004f * static_cast<float>(i), far * 3 - 28 + i * 4},
 					{.Size = vec3(0.5f), .Friction = 0},
-					{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {30, 0, 0}}));
+					{.Damping = 0, .CanRotate = false, .ContinuousCollision = true, .Velocity = {30, 0, 0}}));
 		}
 		for (int i = 0; i < 30; i++)
 		{
@@ -461,7 +462,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 		crates.push_back(ridge.MakeBody("Crate",
 			{-0.78f - 0.015f * static_cast<float>(i % 20), i < 20 ? 0.088f : 0.082f, static_cast<float>(i) * 0.7f - 14},
 			{.Size = vec3(0.2f), .Friction = 0},
-			{.Damping = 0, .CanTurn = false, .IsFast = true, .Velocity = {40, 0, 0}}));
+			{.Damping = 0, .CanRotate = false, .ContinuousCollision = true, .Velocity = {40, 0, 0}}));
 	for (int i = 0; i < 4; i++)
 	{
 		ridge.Step();
@@ -479,7 +480,7 @@ TEST_CASE_FIXTURE(Grounded, "A wall whose foot lies where blocks meet stops what
 	for (int i = 0; i < 12; i++)
 		falling.push_back(MakeBody("Falling", {0, 1.5f + 0.1f * static_cast<float>(i), i * 3 - 16},
 			i % 2 == 0 ? Collider{.Size = vec3(0.5f)} : Collider{.Shape = ColliderShape::Sphere, .Radius = 0.25f},
-			{.IsFast = true, .Velocity = {i < 6 ? 0 : 10, -20, 0}}));
+			{.ContinuousCollision = true, .Velocity = {i < 6 ? 0 : 10, -20, 0}}));
 	for (int i = 0; i < 60; i++)
 	{
 		Step();
@@ -587,7 +588,8 @@ TEST_CASE_FIXTURE(Grounded, "What is held to a terrain stays held as it is while
 {
 	const Entity land = Lay("Land", vec3(0), Ground({1, 1}));
 	const Entity gate = MakeBody("Gate", {0, 5, 0}, {.Size = {2, 1, 0.2f}});
-	Content.Add(gate, Joint{.Other = Content.IdOf(land), .Motor = JointMotor::Target, .Target = 90, .Strength = 1000});
+	Content.Add(
+		gate, Joint{.ConnectedBody = Content.IdOf(land), .Motor = JointMotor::Target, .Target = 90, .Strength = 1000});
 	Step(120);
 	const quat before = Content.TryGet<Transform>(gate)->Rotation;
 	REQUIRE_EQ(std::abs(glm::dot(before, quat(1, 0, 0, 0))), doctest::Approx(std::sqrt(0.5)).epsilon(0.01));
@@ -692,7 +694,7 @@ TEST_CASE_FIXTURE(Grounded, "Where layers are mixed the ground holds as they do 
 	TerrainOf(land).Layer2.Friction = 1;
 	Paint(land, {-64, 0}, {63, 63}, {102, 153, 0, 0}); // 40 % and 60 %.
 	const Collider sledge{.Size = {2, 0.4f, 2}, .Friction = 1};
-	const Body body{.Damping = 0, .Velocity = {5, 0, 0}};
+	const RigidBody body{.Damping = 0, .Velocity = {5, 0, 0}};
 	const Entity first = MakeBody("First", {-20, 0.2f, -20}, sledge, body);
 	const Entity mixed = MakeBody("Mixed", {-20, 0.2f, 20}, sledge, body);
 	Step(180);
@@ -787,11 +789,12 @@ TEST_CASE_FIXTURE(Grounded, "What lies on each other or is held together stays s
 		const Entity figure = game.MakeFigure({-10, 1.8f, 0});
 		const Entity foot = game.MakeBody("Foot", {0, 0.5f, 0}, s_Box);
 		const Entity sign = game.MakeBody("Sign", {0, 4, 0}, s_Ball); // Nothing but the joint holds it up there.
-		game.Content.Add(sign, Joint{.Kind = JointKind::Fixed, .Other = game.Content.IdOf(foot)});
+		game.Content.Add(sign, Joint{.Kind = JointKind::Fixed, .ConnectedBody = game.Content.IdOf(foot)});
 		const Entity tied = game.MakeBody("Tied", {10, 0.5f, 0}, s_Box);
 		const Entity beside = game.MakeBody("Beside", {20, 0.5f, 0}, s_Box);
 		game.Content.Add(tied,
-			Joint{.Kind = JointKind::Distance, .Other = game.Content.IdOf(beside), .HasLimits = true, .Most = 12});
+			Joint{
+				.Kind = JointKind::Distance, .ConnectedBody = game.Content.IdOf(beside), .HasLimits = true, .Max = 12});
 		game.Step(120);
 
 		const std::vector<Entity> risers = {lower, upper, stand, figure, foot, sign, tied};
@@ -830,7 +833,7 @@ TEST_CASE_FIXTURE(Grounded, "What goes through the ground in the step in which i
 		{
 			// In the first step they go by 0.5 m and down by 0.67 m, so by then each has done both.
 			const float across = 0.04f + 0.1f * static_cast<float>(i), down = 0.11f + 0.09f * static_cast<float>(j);
-			const Body body{.Damping = 0, .Velocity = {30, -40, 5}};
+			const RigidBody body{.Damping = 0, .Velocity = {30, -40, 5}};
 			const float z = static_cast<float>(i * 6 + j) - 15;
 			between.push_back(MakeBody("Between", {-across, down, z}, s_Pebble, body));
 			outside.push_back(MakeBody("Outside", {-128 - across, down, z}, s_Pebble, body));
@@ -924,7 +927,7 @@ TEST_CASE_FIXTURE(
 	TerrainOf(land).Layer1.Friction = 1;
 	TerrainOf(land).Layer2.Friction = 0;
 	const Collider crate{.Size = {1, 0.5f, 1}, .Friction = 1};
-	const Body body{.Damping = 0};
+	const RigidBody body{.Damping = 0};
 	const Entity lower = PutOn(land, {0, 0}, 0.25f, crate, body), upper = PutOn(land, {0, 0}, 0.75f, crate, body);
 	// Each where another would be if one of its axes was the wrong way round.
 	const Entity sinks = PutOn(land, {30, 30}, 0.25f, crate, body),
@@ -981,7 +984,7 @@ TEST_CASE_FIXTURE(Grounded, "A terrain can be carried about with what is on it, 
 {
 	const Entity lift = Lay("Lift", vec3(0), Ground({1, 1}));
 	TerrainOf(lift).Spacing = 0.1f;
-	Content.Add(lift, Body{.Kind = BodyKind::Kinematic, .Velocity = {0, 3, 0}});
+	Content.Add(lift, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {0, 3, 0}});
 	const Entity pebble = MakeBody("Pebble", {0, 0.1f, 0}, {.Shape = ColliderShape::Sphere, .Radius = 0.1f});
 	const Entity crate = MakeBody("Crate", {3, 0.5f, 0}, s_Box);
 	// Things of triangles pass through each other, and a trigger of them does not notice the terrain.
@@ -1010,7 +1013,7 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that comes later, changes or goes is noti
 	const Entity land = Make("Land", vec3(0), s_Land);
 	Step();
 	CHECK_FALSE(LookDown(50, 50));
-	CHECK_EQ(CountWarnings("Land: its Collider is made of a Terrain, but it has none"), 1);
+	CHECK_EQ(CountWarnings("Land: its Collider uses a Terrain, but the entity has none"), 1);
 	Content.Add(land, Terrain{.Dug = std::make_shared<const Ground>(ivec2(1, 1), 2.0f)});
 	Step();
 	REQUIRE(LookDown(50, 50));
@@ -1031,12 +1034,12 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that comes later, changes or goes is noti
 TEST_CASE_FIXTURE(Grounded, "A terrain that cannot be solid says what to do about it, once")
 {
 	const Entity falls = Lay("Falls", vec3(0), Ground({1, 1}));
-	Content.Add(falls, Body());
+	Content.Add(falls, RigidBody());
 	Lay("Trigger", {200, 0, 0}, Ground({1, 1}), {.Shape = ColliderShape::Terrain, .IsTrigger = true});
 	const Entity empty = Make("Empty", {400, 0, 0}, s_Land);
 	Content.Add(empty, Terrain());
 	const Entity lost = Make("Lost", {600, 0, 0}, s_Land);
-	Content.Add(lost, Terrain{.Ground = {0x1234}});
+	Content.Add(lost, Terrain{.TerrainData = {0x1234}});
 	const Entity nothing = Lay("Nothing", {800, 0, 0}, Ground({1, 1}));
 	Content.TryGet<Transform>(nothing)->Scale = {1, 0, 1};
 	const Entity stretched = Content.Create("Stretched");
@@ -1054,13 +1057,14 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that cannot be solid says what to do abou
 		CHECK_FALSE(LookDown(x, 0));
 	}
 	CHECK_EQ(
-		CountWarnings("Falls: its Collider is a Terrain, which cannot fall. Make the Body Kinematic or Static"), 1);
-	CHECK_EQ(CountWarnings("Trigger: its Collider is a Terrain, which has no inside"), 1);
-	CHECK_EQ(CountWarnings("Empty: its Terrain has no Ground"), 1);
-	CHECK_EQ(CountWarnings("Lost: the Ground of its Terrain cannot be used: "), 1);
-	CHECK_EQ(CountWarnings("Nothing: its Collider is scaled to nothing"), 1);
+		CountWarnings("Falls: its Collider is a Terrain, which cannot fall. Make the RigidBody Kinematic or Static"),
+		1);
+	CHECK_EQ(CountWarnings("Trigger: its Collider is a Terrain, which has no volume"), 1);
+	CHECK_EQ(CountWarnings("Empty: its Terrain has no TerrainData"), 1);
+	CHECK_EQ(CountWarnings("Lost: the TerrainData of its Terrain cannot be used: "), 1);
+	CHECK_EQ(CountWarnings("Nothing: its Collider has a scale of 0"), 1);
 	CHECK_EQ(CountWarnings("Skewed: its Terrain is skewed"), 1);
-	CHECK_EQ(CountWarnings("Wide: its Terrain is 38400 m wide, and it can only be solid up to 32768 m"), 1);
+	CHECK_EQ(CountWarnings("Wide: its Terrain is 38400 m wide, but a collider can be at most 32768 m wide"), 1);
 
 	BodyOf(falls).Kind = BodyKind::Kinematic; // As it was told.
 	BodyOf(falls).Velocity = vec3(0);
@@ -1070,14 +1074,14 @@ TEST_CASE_FIXTURE(Grounded, "A terrain that cannot be solid says what to do abou
 	MakeFlat();
 	Step();
 	CHECK_FALSE(LookDown(0, 0));
-	CHECK_EQ(CountWarnings("Falls: its Collider is a Terrain, which has no place in a flat scene"), 1);
+	CHECK_EQ(CountWarnings("Falls: its Collider is a Terrain, which cannot be used in a flat scene"), 1);
 }
 
 TEST_CASE_FIXTURE(Grounded, "A large terrain has room for some other colliders in its body, and says when it is full")
 {
 	const Entity world = Content.Create("World");
 	Content.Add(world, Transform());
-	Content.Add(world, Body{.Kind = BodyKind::Static});
+	Content.Add(world, RigidBody{.Kind = BodyKind::Static});
 	const Entity land = Lay("Land", vec3(0), Ground({32, 32}));
 	Content.SetParent(land, world);
 	const auto add = [&](int count)
@@ -1092,19 +1096,20 @@ TEST_CASE_FIXTURE(Grounded, "A large terrain has room for some other colliders i
 	CHECK_EQ(LookDown(-2000, 2000)->Part, land);
 	CHECK_EQ(LookDown(0, 0)->Position.y, doctest::Approx(1.5).epsilon(0.001));
 	CHECK_EQ(Kept().CountMade(), 1);
-	CHECK_EQ(CountWarnings("more pieces than one body can have"), 0);
+	CHECK_EQ(CountWarnings("more parts than one body can have"), 0);
 	add(1);
 	Step(2);
 	CHECK_FALSE(LookDown(1, 100));
 	CHECK_EQ(
-		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+		CountWarnings("World: its Terrain and the other Colliders of its RigidBody have more parts than one body can"),
+		1);
 }
 
 TEST_CASE_FIXTURE(Grounded, "A body that has too much to be solid still moves, and is solid when it has less")
 {
 	const Entity world = Content.Create("World");
 	Content.Add(world, Transform());
-	Content.Add(world, Body{.Kind = BodyKind::Kinematic, .Velocity = {3, 0, 0}});
+	Content.Add(world, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {3, 0, 0}});
 	Content.SetParent(Lay("Land", vec3(0), Ground({32, 32})), world);
 	std::vector<Entity> houses;
 	for (int i = 0; i < 32; i++)
@@ -1113,7 +1118,8 @@ TEST_CASE_FIXTURE(Grounded, "A body that has too much to be solid still moves, a
 	CHECK_EQ(At(world).x, doctest::Approx(3));
 	CHECK_FALSE(LookDown(50, 50));
 	CHECK_EQ(
-		CountWarnings("World: its Terrain and the other Colliders of its Body are more pieces than one body can"), 1);
+		CountWarnings("World: its Terrain and the other Colliders of its RigidBody have more parts than one body can"),
+		1);
 	Content.Destroy(houses.back());
 	Step(60);
 	CHECK_EQ(At(world).x, doctest::Approx(6));

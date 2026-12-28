@@ -20,9 +20,9 @@ std::string GraphPanel::LimbOf(const GraphNode& node) const
 		return {};
 	const std::optional<std::array<int, 3>> limb = LimbFrom(*bones, start);
 	if (!limb)
-		return "It has no two joints below it, one after the other, so nothing is moved";
+		return "It needs a chain of two joints below it, so it has no effect";
 	const auto nameOf = [&](size_t part) { return bones->Joints[static_cast<size_t>((*limb)[part])].Name; };
-	return std::format("It bends at {}, and {} is its end", nameOf(1), nameOf(2));
+	return std::format("It bends at {} and ends at {}", nameOf(1), nameOf(2));
 }
 
 void GraphPanel::DrawDetails(float width)
@@ -109,7 +109,7 @@ void GraphPanel::DrawDetails(float width)
 				ImGui::SetCursorScreenPos({place.Left + place.Width - each, place.FieldTop});
 				if (Button("##remove input", Icon::Close,
 						{.IsEnabled = m_Workspace.IsEditing() && numbered > 1, .Width = each, .IconSize = 11},
-						"Take this input away"))
+						"Remove this input"))
 					m_InputToRemove = {node->Id, i};
 				NameItem(ImGui::GetItemID(), std::format("remove input {}", i + 1).c_str());
 				place.Width -= each + Pixels(4);
@@ -122,7 +122,7 @@ void GraphPanel::DrawDetails(float width)
 			{
 				ImGui::SetCursorScreenPos({place.Left, place.FieldTop});
 				if (Button("New Input", Icon::Plus,
-						{.IsEnabled = m_Workspace.IsEditing(), .IsFlat = false, .IconSize = 12}, "One more pose") &&
+						{.IsEnabled = m_Workspace.IsEditing(), .IsFlat = false, .IconSize = 12}, "Add a pose") &&
 					m_Desk.AddInput(node->Id))
 					Note(*node, "one more input", {.IsChanged = true, .IsDone = true});
 			});
@@ -131,7 +131,7 @@ void GraphPanel::DrawDetails(float width)
 			[&](const RowPlace& place)
 			{
 				ImGui::SetCursorScreenPos({place.Left, place.FieldTop});
-				if (Button("Open Its States", Icon::States, {.IsFlat = false}, "In the State Machine", "Double-click"))
+				if (Button("Open States", Icon::States, {.IsFlat = false}, "In the State Machine", "Double-click"))
 					m_Desk.OpenPart(node->Id);
 			});
 	ImGui::Dummy({0, 0});

@@ -68,7 +68,7 @@ struct Dark : Game
 {
 	Dark()
 	{
-		Scene->Add<PostEffects>(
+		Scene->Add<PostProcessing>(
 			Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 		SetSky({.Color = vec3(0)});
 	}

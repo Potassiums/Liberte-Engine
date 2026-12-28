@@ -43,7 +43,8 @@ public:
 		virtual void ChangeLimb(JPH::Body& body, const Limb& limb) = 0;
 		virtual void RemoveLimb(JPH::Body& body) = 0;
 		virtual JPH::PhysicsSystem& SystemOfLimbs() = 0;
-		// The nearest one with a Character, a Body or a Collider, from there upwards. None: nothing of it is solid.
+		// The nearest one with a Character, a RigidBody or a Collider, from there upwards. None: nothing of it is
+		// solid.
 		virtual Entity SolidAbove(Entity entity) const = 0;
 		virtual bool HasLayer(std::string_view name) const = 0;
 		virtual mat4 PlaceOf(Entity entity) = 0;

@@ -23,8 +23,8 @@ struct UseArguments
 void Describe(StructBuilder<UseArguments>& type)
 {
 	type.Name("UseArguments");
-	type.Field("Plugin", &UseArguments::Plugin, {.Note = "Its id, as in Plugin.List", .IsRequired = true});
-	type.Field("IsUsed", &UseArguments::IsUsed, {.Note = "False: the project does without it from now on"});
+	type.Field("Plugin", &UseArguments::Plugin, {.Note = "Its id from Plugin.List", .IsRequired = true});
+	type.Field("IsUsed", &UseArguments::IsUsed, {.Note = "False: the project no longer uses it"});
 }
 
 struct PluginArguments
@@ -34,7 +34,7 @@ struct PluginArguments
 void Describe(StructBuilder<PluginArguments>& type)
 {
 	type.Name("PluginArguments");
-	type.Field("Plugin", &PluginArguments::Plugin, {.Note = "Its id, as in Plugin.List", .IsRequired = true});
+	type.Field("Plugin", &PluginArguments::Plugin, {.Note = "Its id from Plugin.List", .IsRequired = true});
 }
 
 struct SettingsArguments
@@ -45,7 +45,7 @@ struct SettingsArguments
 void Describe(StructBuilder<SettingsArguments>& type)
 {
 	type.Name("SettingsArguments");
-	type.Field("Plugin", &SettingsArguments::Plugin, {.Note = "Its id, as in Plugin.List", .IsRequired = true});
+	type.Field("Plugin", &SettingsArguments::Plugin, {.Note = "Its id from Plugin.List", .IsRequired = true});
 	type.Field("Values", &SettingsArguments::Values,
 		{.Note = "An object: the path of each setting to change with its new value", .IsRequired = true});
 }
@@ -105,7 +105,7 @@ Result<void> AddUse(const std::vector<PluginStatus>& all, const std::string& id,
 			if (!status.Manifest.Id.empty())
 				names.push_back(status.Id);
 		return Error{std::format("there is no plugin '{}'. There {}{}", id,
-			names.empty() ? "are none; Plugin.List says in which folders they are looked for" : "are ",
+			names.empty() ? "are none; Plugin.List returns the folders that are searched for them" : "are ",
 			JoinWords(names))};
 	}
 	// First itself, so that a circle ends. The order in the project does not matter: the loader finds its own.
@@ -138,7 +138,7 @@ Result<Json> UsePlugin(Session& session, EditContext& edit, const UseArguments& 
 			needing.push_back(status.Id);
 	if (!needing.empty())
 		return Error{
-			std::format("{} is needed by {}, which would have to go first", arguments.Plugin, JoinWords(needing))};
+			std::format("{} is needed by {}, which has to be removed first", arguments.Plugin, JoinWords(needing))};
 	return SetUses(edit, uses);
 }
 
@@ -146,7 +146,9 @@ Result<const LoadedPlugin*> FindActive(const Session& session, const std::string
 {
 	if (const LoadedPlugin* plugin = session.Plugins().Find(id))
 		return plugin;
-	return Error{std::format("the plugin '{}' is not active. Plugin.List says which are and why not", id)};
+	return Error{std::format(
+		"the plugin '{}' is not active. Plugin.List returns the active plugins and the reasons why others are not",
+		id)};
 }
 
 Result<Json> ReadPlugin(const Session& session, const PluginArguments& arguments)
@@ -216,8 +218,8 @@ Result<Json> SetForProject(Session& session, EditContext& edit, const SettingsAr
 	if (found == (*plugin)->Settings.end())
 		return Error{std::format("the plugin {} has no settings for a project", arguments.Plugin)};
 	if (!found->second.Problem.empty())
-		return Error{std::format("what the project has set for {} cannot be read and would be lost: {}. Project.Set "
-								 "with a new Settings in Plugins replaces it",
+		return Error{std::format("the project's settings for {} cannot be read and would be lost: {}. Project.Set with "
+								 "new Settings in Plugins replaces them",
 			arguments.Plugin, found->second.Problem)};
 	const Type& type = found->second.Value.GetType();
 	AnyValue changed(type, found->second.Value.Data());
@@ -235,20 +237,20 @@ Result<Json> SetForProject(Session& session, EditContext& edit, const SettingsAr
 void AddPluginCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<NoArguments>(
-		{"Plugin.List", "Plugins there are",
-			"The plugins that were found and those the project uses. State is Active, Failed (used, but not loaded; "
-			"Problem says why) or Unused. Failures are mistakes in a plugin's code since it was loaded. Folders is "
-			"where they are looked for."},
+		{"Plugin.List", "List plugins",
+			"Returns the plugins that were found and those the project uses. State is Active, Failed (used, but not "
+			"loaded; Problem gives the reason) or Unused. Failures are errors in a plugin's code since it was loaded. "
+			"Folders are the folders that are searched for plugins."},
 		[&](const NoArguments&) { return ListPlugins(session); });
 	commands.AddEdit<UseArguments>(
 		{"Plugin.Use", "Use plugin",
-			"Has the project use a plugin, with those it needs, or do without it. Its commands and component types "
-			"are there at once, and what a scene has of its components is kept when it goes. A plugin is a program: "
-			"use only those you trust. If Problems comes back, it could not be loaded."},
+			"Adds a plugin to the project, with the plugins it needs, or removes it. Its commands and component types "
+			"are available at once, and the components of a removed plugin are kept in the scenes. A plugin is a "
+			"program: only use plugins you trust. If Problems is returned, the plugin could not be loaded."},
 		[&](EditContext& edit, const UseArguments& arguments) { return UsePlugin(session, edit, arguments); });
 	commands.AddAction<PluginArguments>(
 		{"Plugin.Reload", "Reload plugin",
-			"Loads a plugin of the project anew, after it was built again or because it failed."},
+			"Loads a plugin of the project again, after it was rebuilt or because it failed."},
 		[&](const PluginArguments& arguments) -> Result<Json>
 		{
 			const Result<std::vector<Error>> problems = session.ReloadPlugin(arguments.Plugin);
@@ -258,20 +260,19 @@ void AddPluginCommands(CommandRegistry& commands, Session& session)
 		});
 	commands.AddQuery<PluginArguments>(
 		{"Plugin.Read", "Read plugin",
-			"What an active plugin brings: its Commands and Components, what is "
-			"ForScripts, its Transports and LobbyServices, and its settings ForProject and ForUser with "
-			"what is valid in them. Its Pages, Panels, ViewportParts and DetailsParts are what people see of it in the "
-			"window, and Thumbnails are the kinds of assets it draws thumbnails for. Its Commands do all that these "
-			"can."},
+			"Returns what an active plugin provides: its Commands and Components, its functions ForScripts, its "
+			"Transports and LobbyServices, and its settings ForProject and ForUser with their valid values. Its Pages, "
+			"Panels, ViewportParts and DetailsParts are what people see of it in the window, and Thumbnails are the "
+			"types "
+			"of assets that it draws thumbnails for. Its Commands can do everything that these can."},
 		[&](const PluginArguments& arguments) { return ReadPlugin(session, arguments); });
 	commands.AddEdit<SettingsArguments>(
-		{"Plugin.SetForProject", "Change a plugin's settings",
-			"Changes what a plugin has set for this project, all or none. Project.Save writes it."},
+		{"Plugin.SetForProject", "Change plugin project settings",
+			"Changes a plugin's settings for this project, all or none. Project.Save saves them."},
 		[&](EditContext& edit, const SettingsArguments& arguments) { return SetForProject(session, edit, arguments); });
-	commands.AddAction<SettingsArguments>(
-		{"Plugin.SetForUser", "Change a plugin's settings on this computer",
-			"Changes what a plugin has set for this user, for all projects, all or none. It is saved at once and "
-			"cannot be undone."},
+	commands.AddAction<SettingsArguments>({"Plugin.SetForUser", "Change plugin user settings",
+											  "Changes a plugin's settings for this user in all projects, all or none. "
+											  "They are saved at once and this cannot be undone."},
 		[&](const SettingsArguments& arguments)
 		{ return EmptyOr(session.Plugins().SetUserSettings(arguments.Plugin, arguments.Values)); });
 }

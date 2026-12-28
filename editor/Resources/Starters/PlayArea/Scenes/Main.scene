@@ -4,12 +4,12 @@
 	"versions": {
 		"Animator": 1,
 		"Atmosphere": 2,
-		"Body": 1,
 		"Camera": 1,
 		"Character": 1,
 		"Collider": 1,
 		"MeshRenderer": 1,
-		"PostEffects": 1,
+		"PostProcessing": 1,
+		"RigidBody": 1,
 		"Transform": 1
 	},
 	"entities": [
@@ -568,7 +568,7 @@
 		},
 		{
 			"id": "1223924890425c73",
-			"name": "Box of 0.5 metres",
+			"name": "Box of 0.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -599,7 +599,7 @@
 		},
 		{
 			"id": "a0674a94ebf5ba7d",
-			"name": "Box of 1 metres",
+			"name": "Box of 1 meter",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -630,7 +630,7 @@
 		},
 		{
 			"id": "79e5ee7eb82b9fdb",
-			"name": "Box of 1.5 metres",
+			"name": "Box of 1.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -661,7 +661,7 @@
 		},
 		{
 			"id": "453921d6bb12e6af",
-			"name": "Box of 2 metres",
+			"name": "Box of 2 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -692,7 +692,7 @@
 		},
 		{
 			"id": "15b61ef859859581",
-			"name": "Box of 2.5 metres",
+			"name": "Box of 2.5 meters",
 			"parent": "bd6851dc04eea425",
 			"components": {
 				"Collider": {
@@ -1595,17 +1595,6 @@
 			"id": "2fcca0c3761268de",
 			"name": "Ball",
 			"components": {
-				"Body": {
-					"Kind": "Dynamic",
-					"Mass": 2,
-					"GravityScale": 1,
-					"Damping": 0.05,
-					"AngularDamping": 0.05,
-					"CanTurn": true,
-					"IsFast": false,
-					"Velocity": [0, 0, 0],
-					"AngularVelocity": [0, 0, 0]
-				},
 				"Collider": {
 					"Shape": "Sphere",
 					"Center": [0, 0, 0],
@@ -1625,6 +1614,17 @@
 					"Materials": ["336ea78d6d770057"],
 					"CastsShadows": true
 				},
+				"RigidBody": {
+					"Kind": "Dynamic",
+					"Mass": 2,
+					"GravityScale": 1,
+					"Damping": 0.05,
+					"AngularDamping": 0.05,
+					"CanRotate": true,
+					"ContinuousCollision": false,
+					"Velocity": [0, 0, 0],
+					"AngularVelocity": [0, 0, 0]
+				},
 				"Transform": {
 					"Position": [4.2, 0.5, 5.6],
 					"Rotation": [0, 0, 0, 1],
@@ -1636,17 +1636,6 @@
 			"id": "2cf90626bfd4378d",
 			"name": "Big ball",
 			"components": {
-				"Body": {
-					"Kind": "Dynamic",
-					"Mass": 8,
-					"GravityScale": 1,
-					"Damping": 0.05,
-					"AngularDamping": 0.05,
-					"CanTurn": true,
-					"IsFast": false,
-					"Velocity": [0, 0, 0],
-					"AngularVelocity": [0, 0, 0]
-				},
 				"Collider": {
 					"Shape": "Sphere",
 					"Center": [0, 0, 0],
@@ -1666,6 +1655,17 @@
 					"Materials": ["19ffdc32a1cdcc8f"],
 					"CastsShadows": true
 				},
+				"RigidBody": {
+					"Kind": "Dynamic",
+					"Mass": 8,
+					"GravityScale": 1,
+					"Damping": 0.05,
+					"AngularDamping": 0.05,
+					"CanRotate": true,
+					"ContinuousCollision": false,
+					"Velocity": [0, 0, 0],
+					"AngularVelocity": [0, 0, 0]
+				},
 				"Transform": {
 					"Position": [11.2, 0.9, 4.6],
 					"Rotation": [0, 0, 0, 1],
@@ -1677,17 +1677,6 @@
 			"id": "9934042e83dd2cca",
 			"name": "Small ball",
 			"components": {
-				"Body": {
-					"Kind": "Dynamic",
-					"Mass": 0.5,
-					"GravityScale": 1,
-					"Damping": 0.05,
-					"AngularDamping": 0.05,
-					"CanTurn": true,
-					"IsFast": false,
-					"Velocity": [0, 0, 0],
-					"AngularVelocity": [0, 0, 0]
-				},
 				"Collider": {
 					"Shape": "Sphere",
 					"Center": [0, 0, 0],
@@ -1706,6 +1695,17 @@
 					"Mesh": "19b3a504c12c727f",
 					"Materials": ["9543d07e96026ece"],
 					"CastsShadows": true
+				},
+				"RigidBody": {
+					"Kind": "Dynamic",
+					"Mass": 0.5,
+					"GravityScale": 1,
+					"Damping": 0.05,
+					"AngularDamping": 0.05,
+					"CanRotate": true,
+					"ContinuousCollision": false,
+					"Velocity": [0, 0, 0],
+					"AngularVelocity": [0, 0, 0]
 				},
 				"Transform": {
 					"Position": [2.4, 0.3, 10.2],
@@ -1749,7 +1749,7 @@
 					"ShadowSoftness": 0.03,
 					"ShadowDistance": 60
 				},
-				"PostEffects": {
+				"PostProcessing": {
 					"Exposure": 0.35,
 					"AutoExposure": false,
 					"DarkestExposure": -4,
@@ -1771,7 +1771,7 @@
 					"Projection": "Perspective",
 					"FieldOfView": 40,
 					"Height": 10,
-					"PixelsPerMetre": 0,
+					"PixelsPerMeter": 0,
 					"Near": 0.1,
 					"Priority": 0
 				},

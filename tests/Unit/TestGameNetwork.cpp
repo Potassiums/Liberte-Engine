@@ -327,7 +327,7 @@ TEST_CASE_FIXTURE(Listening, "Scripts hear who comes, who goes, and why it ends"
 	CHECK_EQ(Ask(*Host, "Network.State()"), Json("Idle"));
 	CHECK_EQ(Ask(*Host, "Network.Me()"), Json(0));
 	CHECK_EQ(Ask(*Host, "Network.Send('Hello')"), Json(false));
-	CHECK_CONTAINS(Ask(*Host, "Network.Host('steam:1')").AsString(), "An address begins with 'memory:'");
+	CHECK_CONTAINS(Ask(*Host, "Network.Host('steam:1')").AsString(), "An address starts with 'memory:'");
 	CHECK_EQ(Ask(*Host, "Network.State()"), Json("Idle"));
 	CHECK_CONTAINS(Ask(*Guest, "Network.Join('memory:')").AsString(), "memory:");
 
@@ -339,7 +339,7 @@ TEST_CASE_FIXTURE(Listening, "Scripts hear who comes, who goes, and why it ends"
 	CHECK_EQ(WriteJson(Ask(*Guest, "Network.Members()"), JsonStyle::Compact),
 		R"([{"Id":1,"Name":"Ann"},{"Id":2,"Name":"Ben"}])");
 	CHECK_EQ(WriteJson(Ask(*Guest, "Network.Peers()"), JsonStyle::Compact), "[1]");
-	CHECK_CONTAINS(Ask(*Host, "Network.Host('memory:b')").AsString(), "in a session already");
+	CHECK_CONTAINS(Ask(*Host, "Network.Host('memory:b')").AsString(), "already in a session");
 	Both(60);
 	CHECK(Ask(*Guest, "Network.Ping(1)").AsReal() < 0.1);
 	CHECK(Ask(*Guest, "Network.Ping(2)").IsNull());
@@ -420,19 +420,19 @@ TEST_CASE_FIXTURE(Listening, "A message brings what a script put in, and nothing
 
 	const auto deny = [&](const std::string& values) { return Deny(*Host, "Network.Send('It', " + values + ")"); };
 	CHECK_CONTAINS(deny("{ Who = World.Find('Listener') }"), "values.Who is an Entity");
-	CHECK_CONTAINS(deny("{ List = { 1, print } }"), "values.List[2] is a function. What can be sent are");
+	CHECK_CONTAINS(deny("{ List = { 1, print } }"), "values.List[2] is a function. Only numbers, texts");
 	CHECK_CONTAINS(deny("{ Where = World.Find('Listener').Transform }"), "values.Where is a Transform");
 	CHECK_CONTAINS(deny("{ What = Assets.Get('Cube') }"), "Send its Path");
 	CHECK_CONTAINS(deny("{ Where = World }"), "values.Where belongs to the engine");
 	CHECK_CONTAINS(deny("World.Find('Listener'):Script('Listener')"), "values belongs to the engine");
-	CHECK_CONTAINS(deny("{ 1, 2, Name = 3 }"), "a list with gaps or with names in it");
-	CHECK_CONTAINS(deny("{ [true] = 1 }"), "values has true for a name");
-	CHECK_CONTAINS(deny("{ [10] = 1 }"), "for a name");
-	CHECK_CONTAINS(deny("{ Far = 1 / 0 }"), "values.Far has to be a number that others can use");
-	CHECK_CONTAINS(deny("{ Text = '\\xff' }"), "values.Text is no text");
+	CHECK_CONTAINS(deny("{ 1, 2, Name = 3 }"), "a list with gaps or with named entries");
+	CHECK_CONTAINS(deny("{ [true] = 1 }"), "values has true as a key");
+	CHECK_CONTAINS(deny("{ [10] = 1 }"), "as a key");
+	CHECK_CONTAINS(deny("{ Far = 1 / 0 }"), "values.Far has to be a finite number");
+	CHECK_CONTAINS(deny("{ Text = '\\xff' }"), "values.Text is not a valid text");
 	CHECK_CONTAINS(deny("{ Text = string.rep('a', 70000) }"), "too large");
-	CHECK_CONTAINS(
-		deny("(function() local all = {} for i = 1, 100000 do all[i] = i end return all end)()"), "too large");
+	CHECK_CONTAINS(deny("(function() local all = {} for i = 1, 100000 do all[i] = i end return all end)()"),
+		"the message is larger than");
 	CHECK_CONTAINS(Deny(*Host, "local loop = {} loop.Loop = loop Network.Send('It', loop)"), "contains itself");
 	CHECK_CONTAINS(Deny(*Host, "Network.Send('')"), "needs a name");
 	CHECK_CONTAINS(Deny(*Host, "Network.Send('It', {}, { Way = 'Fast' })"), "Way");
@@ -507,7 +507,7 @@ local function Tell(what) Shared.Log = (Shared.Log or "") .. what .. "\n" end
 function Seeker:Create()
 	if self.Joins then self:Every(0.2, function() if Network.State() == "Idle" then self:Look() end end) return end
 	assert(Lobbies.Open("board", {}) ~= "")                        -- There is no session yet.
-	Tell(Network.Host("memory:hidden", { Name = "Ann", Most = 2 }))
+	Tell(Network.Host("memory:hidden", { Name = "Ann", Max = 2 }))
 	self.Code = Lobbies.MakeCode()
 	Tell("the code is " .. self.Code)
 	Tell(Lobbies.Open("board", { forbidden = "yes" }))
@@ -519,7 +519,7 @@ function Seeker:OnLobbies(lobbies, problem)
 	Tell("found " .. #lobbies .. problem)
 	local lobby = lobbies[1]
 	if lobby and Network.State() == "Idle" then
-		Tell(lobby.Name .. lobby.Members .. "/" .. lobby.Most .. lobby.Data.code)
+		Tell(lobby.Name .. lobby.Members .. "/" .. lobby.Max .. lobby.Data.code)
 		Tell(Network.Join(lobby.Address, { Name = "Ben" }))
 	elseif lobby then
 		Tell("now " .. lobby.Members)
@@ -563,9 +563,9 @@ return Seeker
 	REQUIRE_EQ(board.All.size(), 1);
 	CHECK_EQ(board.All.begin()->second.Address, "memory:hidden");
 	const std::string code = board.All.begin()->second.Data.at("code");
-	CHECK_CONTAINS(logs[0], "\nthe code is " + code +
-								"\nthe board does not take that\nnothing here has lobbies called "
-								"'nowhere'. There is 'board'\n\n");
+	CHECK_CONTAINS(logs[0],
+		"\nthe code is " + code +
+			"\nthe board does not take that\nthere is no lobby service 'nowhere'. The services are 'board'\n\n");
 	CHECK_CONTAINS(logs[1], "\nfound 0\n");
 	CHECK_CONTAINS(logs[1], "\nfound 1\nAnn1/2" + code + "\n\n");
 	CHECK_CONTAINS(logs[1], "\nfound 1\nnow 2\nfound 0the board fell off the wall\n");
@@ -650,11 +650,10 @@ return Inviter
 		stage.ExpectGood(*games[i]);
 		logs[i] = stage.Ask(*games[i], "Shared.Log").AsString();
 	}
-	const std::string first = "problem: nobody is at the board\nname: \nelsewhere: nothing here has lobbies called "
-							  "'nowhere'. There is 'board'\n";
-	CHECK_EQ(logs[0], first + "later: Annabel\nbenBentruetrue\nzoeZoefalsefalse\n"
-							  "there is no lobby open in 'board' that anybody could be asked into\n"
-							  "nobody here is called that\nasked: \nin\n");
+	const std::string first = "problem: nobody is at the board\nname: \nelsewhere: there is no lobby service "
+							  "'nowhere'. The services are 'board'\n";
+	CHECK_EQ(logs[0], first + "later: Annabel\nbenBentruetrue\nzoeZoefalsefalse\nthere is no open lobby in 'board' for "
+							  "an invitation\nnobody here is called that\nasked: \nin\n");
 	CHECK_EQ(logs[1], first + "invited by Ann to Harbour\njoining: \nin\n");
 
 	for (const int i : {0, 1})

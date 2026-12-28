@@ -12,26 +12,26 @@ namespace Engine::Editor::Ui
 const ToolText& TextOf(ToolId tool)
 {
 	static constexpr ToolText s_Texts[] = {
-		{"Box", Icon::FormBox, "A box, by its width, depth and height"},
-		{"Sphere", Icon::FormSphere, "A ball, by its radius"},
-		{"Cylinder", Icon::FormCylinder, "A round pillar, by its radius and height"},
-		{"Capsule", Icon::FormCapsule, "A pillar with round ends"},
-		{"Cone", Icon::FormCone, "A round body that runs to a point"},
+		{"Box", Icon::FormBox, "A box with width, depth and height"},
+		{"Sphere", Icon::FormSphere, "A ball with a radius"},
+		{"Cylinder", Icon::FormCylinder, "A cylinder with radius and height"},
+		{"Capsule", Icon::FormCapsule, "A cylinder with rounded ends"},
+		{"Cone", Icon::FormCone, "A cone that narrows to a point"},
 		{"Torus", Icon::FormTorus, "A ring"},
 		{"Arrow", Icon::FormArrow, "An arrow that points up"},
-		{"Rectangle", Icon::FormRectangle, "A flat rectangle, with round corners if you like"},
-		{"Disc", Icon::FormDisc, "A flat disc, with a hole in it if you like"},
+		{"Rectangle", Icon::FormRectangle, "A flat rectangle, optionally with rounded corners"},
+		{"Disc", Icon::FormDisc, "A flat disc, optionally with a hole"},
 		{"Stairs", Icon::FormStairs, "Stairs: straight, floating, curved or spiral"},
 		{"CubeGrid", Icon::CubeGrid,
-			"Builds with cubes on a grid, on the mesh that is selected or anew: choose cells, pull them out, push them "
-			"in"},
-		{"Extrude Polygon", Icon::ExtrudePolygon, "Draw an outline, then pull it up to a body"},
+			"Builds with cubes on a grid, on the selected mesh or a new one: select cells, then pull them out or push "
+			"them in"},
+		{"Extrude Polygon", Icon::ExtrudePolygon, "Draw an outline and extrude it upward"},
 		{"Extrude Path", Icon::ExtrudePath, "Draw a line that becomes a wall or a ramp"},
-		{"Revolve Path", Icon::RevolvePath, "Draw an outline that is turned round an axis, as on a lathe"},
-		{"Revolve Spline", Icon::RevolveSpline, "Turns the line that is selected round an axis"},
-		{"Draw Spline", Icon::DrawSpline, "Draw a curved line, point by point"},
-		{"Extract Spline", Icon::ExtractSpline, "Makes lines of the edges of the mesh that is selected"},
-		{"Mesh Splines", Icon::MeshSplines, "Fills the lines that are selected: flat, as a tube or as a ribbon"},
+		{"Revolve Path", Icon::RevolvePath, "Draw an outline and revolve it around an axis, as on a lathe"},
+		{"Revolve Spline", Icon::RevolveSpline, "Revolves the selected spline around an axis"},
+		{"Draw Spline", Icon::DrawSpline, "Draw a curved line point by point"},
+		{"Extract Spline", Icon::ExtractSpline, "Makes splines from the edges of the selected mesh"},
+		{"Mesh Splines", Icon::MeshSplines, "Makes a mesh from the selected splines: flat, a tube or a ribbon"},
 		{"", Icon::None, ""},
 	};
 	static_assert(std::size(s_Texts) == s_ToolCount + 1);

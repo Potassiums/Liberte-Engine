@@ -509,7 +509,7 @@ TEST_CASE_FIXTURE(Stage, "A scene whose prefab cannot be read is saved as it was
 
 	const Result<LoadedScene> alone = LoadScene(Registry, *ReadJson(text), "A.scene");
 	REQUIRE(alone.IsOk());
-	CHECK_EQ(alone->Problems[0].Message, "Lamp: prefabs are not read here");
+	CHECK_EQ(alone->Problems[0].Message, "Lamp: prefabs cannot be read here");
 	CHECK_EQ(WriteJson(SaveScene(*alone->Content)), text);
 }
 
@@ -638,21 +638,21 @@ TEST_CASE_FIXTURE(Stage, "A damaged scene with copies says where it is wrong")
 	CHECK_EQ(failure(copy + "}"), "no error");
 	CHECK_EQ(failure(R"({"id": "00000000000a0000", "name": "Lamp", "prefab": 5})"),
 		"\"prefab\" is the id of an asset, 16 hexadecimal digits, not the number 5");
-	CHECK_EQ(failure(copy + R"(, "components": {}})"), "\"components\" does not belong here");
+	CHECK_EQ(failure(copy + R"(, "components": {}})"), "\"components\" is not allowed here");
 	CHECK_EQ(failure(copy + R"(, "key": "x"})"), "\"key\" has to be 16 hexadecimal digits, not the text \"x\"");
-	CHECK_EQ(
-		failure(copy + R"(, "changed": {"Health": {}}})"), "\"versions\" does not say which version of Health this is");
+	CHECK_EQ(failure(copy + R"(, "changed": {"Health": {}}})"), "\"versions\" does not contain the version of Health");
 	CHECK_EQ(failure(copy + R"(, "changed": {"Health@3": 5}})"), "Health has to be an object, not the number 5");
-	CHECK_EQ(failure(copy + R"(, "parts": {"x": {}}})"), "'x' is no id of an entity: that has 16 hexadecimal digits");
+	CHECK_EQ(
+		failure(copy + R"(, "parts": {"x": {}}})"), "'x' is not the id of an entity, which has 16 hexadecimal digits");
 	CHECK_EQ(failure(copy + R"(, "without": [3]})"), "an entity's id is 16 hexadecimal digits, not the number 3");
 	CHECK_EQ(failure(R"({"id": "00000000000a0001", "name": "A", "components": {}, "below": "00000000000a0000"})"),
-		"\"below\" needs a \"parent\", the copy of a prefab to which the part belongs");
+		"\"below\" needs a \"parent\", the prefab instance to which the part belongs");
 	CHECK_EQ(
 		failure(R"({"id": "00000000000a0001", "name": "A", "components": {}}, {"id": "00000000000a0002", "name": "B",
 			"components": {}, "parent": "00000000000a0001", "below": "00000000000a0000"})"),
-		"\"below\" names a part of a copy of a prefab, and 00000000000a0001 is no such copy");
+		"\"below\" names a part of a prefab instance, but 00000000000a0001 is not one");
 	CHECK_EQ(failure(R"({"id": "00000000000a0200", "name": "A", "components": {}}, )" + copy + "}"),
-		"\"Bulb\" of the prefab Lamp has the id 00000000000a0200 in this copy, which \"A\" has already");
+		"\"Bulb\" of the prefab Lamp has the id 00000000000a0200 in this instance, which \"A\" already has");
 }
 
 TEST_CASE_FIXTURE(Stage, "A damaged prefab says what is wrong with it")
@@ -664,16 +664,15 @@ TEST_CASE_FIXTURE(Stage, "A damaged prefab says what is wrong with it")
 		const auto content = Prefabs.Get(Assets.FindFile("Bad.prefab")->Id);
 		return content ? "no error" : content.GetError().Message;
 	};
-	CHECK_EQ(failure(R"({"format": 1, "kind": "Scene"})"), "this is no prefab: \"kind\" has to be \"Prefab\"");
-	CHECK_EQ(
-		failure(R"({"format": 9, "kind": "Prefab"})"), "\"format\" has to be 1: this program reads no other prefabs");
+	CHECK_EQ(failure(R"({"format": 1, "kind": "Scene"})"), "this is not a prefab: \"kind\" has to be \"Prefab\"");
+	CHECK_EQ(failure(R"({"format": 9, "kind": "Prefab"})"), "\"format\" has to be 1: this program cannot read others");
 	CHECK_EQ(failure(R"({"format": 1, "kind": "Prefab"})"),
-		"a prefab has \"versions\", an object, and \"entities\", a list");
+		"a prefab needs \"versions\", an object, and \"entities\", a list");
 	CHECK_EQ(failure(R"({"format": 1, "kind": "Prefab", "versions": {}, "entities": []})"),
-		"a prefab has one entity above all others, and here is none");
+		"a prefab needs a single top entity, but there is none");
 	CHECK_EQ(failure(R"({"format": 1, "kind": "Prefab", "versions": {}, "entities": [
 		{"id": "00000000000a0001", "name": "A", "components": {}}, {"id": "00000000000a0002", "name": "B", "components": {}}]})"),
-		"a prefab has one entity above all others, and here are several");
+		"a prefab needs a single top entity, but there are several");
 }
 
 TEST_CASE_FIXTURE(Stage, "A prefab that somebody only looked at is not kept")

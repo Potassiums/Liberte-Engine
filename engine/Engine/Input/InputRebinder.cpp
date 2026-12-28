@@ -13,10 +13,10 @@ void Describe(StructBuilder<RebindOptions>& type)
 {
 	type.Name("RebindOptions");
 	type.Field("Action", &RebindOptions::Action, {.IsRequired = true});
-	type.Field("Binding", &RebindOptions::Binding, {.Note = "Id from Input.Bindings", .IsRequired = true});
+	type.Field("Binding", &RebindOptions::Binding, {.Note = "The Id from Input.Bindings", .IsRequired = true});
 	type.Field("Player", &RebindOptions::Player, {.Min = 1});
 	type.Field("Device", &RebindOptions::Device, {.Min = 0});
-	type.Field("Timeout", &RebindOptions::Timeout, {.Note = "Seconds, zero waits indefinitely", .Min = 0});
+	type.Field("Timeout", &RebindOptions::Timeout, {.Note = "In seconds; 0 waits indefinitely", .Min = 0});
 	type.Field("AxisThreshold", &RebindOptions::AxisThreshold, {.Min = 0, .Max = 1});
 	type.Field("ReleaseThreshold", &RebindOptions::ReleaseThreshold, {.Min = 0, .Max = 1});
 }
@@ -138,7 +138,7 @@ Result<void> PlayerInput::CheckTarget(const RebindOptions& options) const
 		return Error{"choose a binding id from " + options.Action};
 	if (options.Device && (!Owns(options.Player, options.Device) ||
 							  std::min(options.Device, FirstGamepadId) != DefaultDevice(slot->Control)))
-		return Error{"choose an assigned device of the binding's kind"};
+		return Error{"choose an assigned device of the binding's type"};
 	if (!(options.Timeout >= 0 && std::isfinite(options.Timeout) && options.ReleaseThreshold >= 0 &&
 			options.ReleaseThreshold < options.AxisThreshold && options.AxisThreshold <= 1))
 		return Error{"use a nonnegative timeout and 0 <= ReleaseThreshold < AxisThreshold <= 1"};
@@ -168,7 +168,7 @@ bool PlayerInput::IsListening() const
 void PlayerInput::Cancel()
 {
 	if (IsListening())
-		m_State = {.Status = "Cancelled"};
+		m_State = {.Status = "Canceled"};
 }
 
 void PlayerInput::Invalid(std::string error, std::string message)
@@ -401,7 +401,7 @@ Result<void> PlayerInput::SetDeadZone(int player, std::string_view action, float
 	auto& actions = local->Current().Actions;
 	auto found = std::ranges::find(actions, action, &InputAction::Name);
 	if (found == actions.end() || !found->Rules.CanRebind)
-		return Error{"choose an unlocked action"};
+		return Error{"choose an action whose bindings are not locked"};
 	found->DeadZone = zone;
 	local->Changed = true;
 	return {};

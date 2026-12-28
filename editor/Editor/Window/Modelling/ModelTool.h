@@ -55,7 +55,7 @@ struct NewShape
 	AssetId Material; // None: the grid that shows sizes.
 	Modelling::FaceKind Faces = Modelling::FaceKind::Sides;
 	Modelling::PivotKind Pivot = Modelling::PivotKind::Base;
-	double UvMetres = 1;
+	double UvMeters = 1;
 	bool IsOnSurface = true; // Under the pointer; else at one height.
 	bool IsAligned = false;  // Square to that surface, instead of upright.
 	double Height = 0;
@@ -68,16 +68,16 @@ struct ShapeLook
 	AssetId Material;
 	Modelling::FaceKind Faces = Modelling::FaceKind::Sides;
 	Modelling::PivotKind Pivot = Modelling::PivotKind::Base;
-	double UvMetres = 1;
+	double UvMeters = 1;
 	bool operator==(const ShapeLook&) const = default;
 
-	static ShapeLook Of(const NewShape& made) { return {made.Material, made.Faces, made.Pivot, made.UvMetres}; }
+	static ShapeLook Of(const NewShape& made) { return {made.Material, made.Faces, made.Pivot, made.UvMeters}; }
 	void To(NewShape& made) const
 	{
 		made.Material = Material;
 		made.Faces = Faces;
 		made.Pivot = Pivot;
-		made.UvMetres = UvMetres;
+		made.UvMeters = UvMeters;
 	}
 };
 enum NewShapePart : uint8_t // What of it means something to a tool. The panel shows only that.

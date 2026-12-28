@@ -12,7 +12,7 @@ end
 function Rules:Update(seconds)
 	if not Shared.HasWon then
 		self.Seconds = self.Seconds + seconds
-		World.Find("Time").Label.Text = self:TimeText()
+		World.Find("Time").Text.Text = self:TimeText()
 	end
 end
 
@@ -22,7 +22,7 @@ function Rules:TimeText()
 end
 
 function Rules:Show()
-	World.Find("Found").Label.Text = self.Found .. " / " .. self.All
+	World.Find("Found").Text.Text = self.Found .. " / " .. self.All
 end
 
 function Rules:Collect()
@@ -39,7 +39,7 @@ function Rules:Win()
 	print("Won after " .. self:TimeText())
 	Sound.Play("Sounds/Win.wav", { Group = "Effects" })
 	Sound.SetGroupVolume("Music", 0.3, 1)
-	World.Find("Won Time").Label.Text = self:TimeText()
+	World.Find("Won Time").Text.Text = self:TimeText()
 	self:After(1.2, function() World.Find("Won").Canvas.IsShown = true end)
 end
 

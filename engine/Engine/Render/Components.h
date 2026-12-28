@@ -46,7 +46,7 @@ struct Camera // Looks along -Z.
 	Projection Kind = Projection::Perspective;
 	float FieldOfView = 60;
 	float Height = 10;
-	float PixelsPerMetre = 0;
+	float PixelsPerMeter = 0;
 	float Near = 0.1f;
 	float DepthOfField = 0;
 	float FocusDistance = 5;
@@ -96,7 +96,7 @@ struct Sky // What is behind everything, and the light that comes from there.
 	AssetId Texture;
 	vec3 Color{0.25f, 0.3f, 0.4f};
 	float Intensity = 1;
-	float Turn = 0;
+	float Rotation = 0;
 	bool IsVisible = true;
 };
 void Describe(StructBuilder<Sky>& type);
@@ -109,7 +109,7 @@ enum class Tonemapper : uint8_t
 };
 void Describe(EnumBuilder<Tonemapper>& type);
 
-struct PostEffects
+struct PostProcessing
 {
 	float Exposure = 0;
 	bool AutoExposure = false;
@@ -122,7 +122,7 @@ struct PostEffects
 	float OcclusionRadius = 0.6f;
 	bool AntiAliasing = true;
 };
-void Describe(StructBuilder<PostEffects>& type);
+void Describe(StructBuilder<PostProcessing>& type);
 
 void AddRenderComponents(ComponentRegistry& components); // With those of SpriteComponents.h.
 

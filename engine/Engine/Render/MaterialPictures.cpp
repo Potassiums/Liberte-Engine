@@ -26,7 +26,7 @@ Result<void> MaterialPictures::Create(nvrhi::IDevice* device)
 			.addItem(Item::StructuredBuffer_SRV(24))
 			.addItem(Item::Sampler(0).setSize(Shaders::SamplerCount)));
 	if (!m_Vertex || !m_Layout)
-		return Error{"the pictures of materials could not be prepared"};
+		return Error{"the material thumbnails could not be prepared"};
 	return m_Shrink.Create(device, {"ShrinkMain", s_MaterialPictureShrinkMain});
 }
 
@@ -102,7 +102,7 @@ uint32_t MaterialPictures::Get(AssetId id, const MaterialOnCard& material, Rende
 		picture = {};
 		picture.HasNoRoom = true;
 		if (!assets.IsQuiet)
-			Log::Error("Render", "There are too many textures for light to bounce off a material as its shader has it");
+			Log::Error("Render", "There are too many textures for the bounced light of a material with a shader");
 	}
 	if (picture.HasNoRoom)
 		return material.Index;

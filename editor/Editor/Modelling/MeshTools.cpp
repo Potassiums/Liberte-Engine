@@ -107,7 +107,7 @@ std::string WhatIsWrong(const EditMesh& m)
 {
 	for (size_t i = 0; i < m.Points.size(); i++)
 		if (const dvec3& p = m.Points[i]; !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
-			return std::format("Point {} is not a number.", i);
+			return std::format("Point {} has a coordinate that is not a number.", i);
 	std::vector<std::array<uint32_t, 3>> seen;
 	seen.reserve(m.Triangles.size());
 	for (size_t i = 0; i < m.Triangles.size(); i++)
@@ -115,7 +115,7 @@ std::string WhatIsWrong(const EditMesh& m)
 		const EditTriangle& t = m.Triangles[i];
 		for (const uint32_t p : t.At)
 			if (p >= m.Points.size())
-				return std::format("EditTriangle {} has a point that is not there.", i);
+				return std::format("EditTriangle {} uses a point that does not exist.", i);
 		for (const auto& uv : t.Uv)
 			if (!std::isfinite(uv.x) || !std::isfinite(uv.y))
 				return std::format("EditTriangle {} has a UV that is not a number.", i);

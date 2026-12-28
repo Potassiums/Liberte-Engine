@@ -23,7 +23,7 @@ struct PhysicsFilter
 
 struct PhysicsHit
 {
-	Entity Thing = Entity::None; // With the Body or the Character; of what has neither, the one with the Collider.
+	Entity Thing = Entity::None; // With the RigidBody or the Character; of what has neither, the one with the Collider.
 	Entity Part = Entity::None;  // With the Collider.
 	vec3 Position{0.0f};
 	vec3 Normal{0.0f}; // Of the surface, towards who asks.

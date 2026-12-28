@@ -222,7 +222,7 @@ Result<void> TerrainPainter::Create(nvrhi::IDevice* device)
 			.enableAutomaticStateTracking(ResourceStates::IndexBuffer));
 	if (!ShadowVertex || !PrepassVertex || !PrepassPixel || !WireVertex || !SurfaceVertex || !SurfacePixel ||
 		!MaskPixel || !MotionVertex || !MotionPixel || !m_Layout || !m_Corners)
-		return Error{"the shaders for terrain were refused"};
+		return Error{"the graphics card did not accept the shaders for terrain"};
 	return {};
 }
 
@@ -442,8 +442,8 @@ void TerrainPainter::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands
 		{
 			m_HasComplained = true;
 			const ivec2 cells = shown.Levels.Placed().Cells->Cells();
-			Log::Error(
-				"Render", "The graphics card has no memory left for a terrain of {} x {} cells", cells.x, cells.y);
+			Log::Error("Render", "The graphics card does not have enough memory for a terrain of {} x {} cells",
+				cells.x, cells.y);
 		}
 	}
 	if (m_Shown.empty())

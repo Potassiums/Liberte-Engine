@@ -32,7 +32,7 @@ static constexpr int s_LabelFormat = 1;
 
 static std::string NoImporterFor(const std::string& path)
 {
-	return path + ", which nothing here can read. The plugin that does may not be loaded";
+	return path + ", which cannot be read. The plugin for it may not be loaded";
 }
 
 namespace
@@ -187,7 +187,7 @@ Result<AssetDatabase::Label> AssetDatabase::ReadLabel(const std::filesystem::pat
 	const auto member = [&](const char* name) { return json->Find(name) ? *json->Find(name) : Json(); };
 	const Json id = member("id"), size = member("size"), hash = member("hash"), version = member("version");
 	if (member("kind") != Json("Asset") || member("format") != Json(s_LabelFormat))
-		return json->ErrorHere("this does not label an asset: \"kind\" has to be \"Asset\" and \"format\" 1", file);
+		return json->ErrorHere("this .asset file is not valid: \"kind\" has to be \"Asset\" and \"format\" 1", file);
 	Label label;
 	const std::optional<AssetId> readId = id.IsString() ? AssetId::Parse(id.AsString()) : std::nullopt;
 	if (!readId || !*readId)
@@ -340,7 +340,7 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 			unread.insert(relative);
 	}
 	if (code)
-		m_LeftOut.push_back({"cannot be looked through: " + code.message(), PathToUtf8(m_Folder)});
+		m_LeftOut.push_back({"cannot be searched: " + code.message(), PathToUtf8(m_Folder)});
 
 	// The labels: first those that lie beside their file.
 	std::set<std::string> unlabelled, broken, changed;
@@ -438,7 +438,7 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 		File& other = files.at(copy);
 		other.Id = AssetId::Make();
 		changed.insert(copy);
-		Log::Info("Assets", "{} is a copy of {} and gets an id of its own", copy, owner->second);
+		Log::Info("Assets", "{} is a copy of {} and gets its own id", copy, owner->second);
 	}
 	for (const std::string& relative : changed)
 		if (const Result<void> good = WriteLabel(files.at(relative)); !good)
@@ -500,9 +500,10 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 	{
 		const bool isThere = unread.contains(relative);
 		m_Missing[label.Id] = isThere ? NoImporterFor(relative) : relative;
-		problems.push_back({isThere ? "cannot be read by anything here. The plugin that does may not be loaded"
-									: "is missing, but its label is still there. Whatever uses it cannot find it",
-			relative});
+		problems.push_back(
+			{isThere ? "cannot be read. The plugin for it may not be loaded"
+					 : "is missing, but its .asset file still exists. References to it cannot be resolved",
+				relative});
 	}
 	m_Files = std::move(files);
 	for (Provided& provided : m_Providers)
@@ -625,7 +626,7 @@ std::vector<Error> AssetDatabase::OpenPack(std::shared_ptr<const Pack> pack, con
 	{
 		const Json *const path = one.Find("path"), *const idText = one.Find("id");
 		if (!path || !path->IsString() || !idText || !idText->IsString() || !AssetId::Parse(idText->AsString()))
-			return Error{"the pack lists something that is no asset"};
+			return Error{"the pack's list contains an entry that is not an asset"};
 		File file;
 		file.Id = *AssetId::Parse(idText->AsString());
 		file.Relative = path->AsString();
@@ -634,7 +635,7 @@ std::vector<Error> AssetDatabase::OpenPack(std::shared_ptr<const Pack> pack, con
 		if (!file.Importer)
 		{
 			m_Missing[file.Id] = NoImporterFor(file.Relative);
-			return Error{"cannot be read by anything here", file.Relative};
+			return Error{"cannot be read", file.Relative};
 		}
 		if (file.Importer->Settings)
 		{
@@ -658,7 +659,7 @@ std::vector<Error> AssetDatabase::OpenPack(std::shared_ptr<const Pack> pack, con
 			{
 				if (!part.IsArray() || part.AsArray().size() != 2 || !part.AsArray()[0].IsString() ||
 					!part.AsArray()[1].IsString())
-					return Error{"has parts in the pack's list that are none", file.Relative};
+					return Error{"has invalid parts in the pack's list", file.Relative};
 				const std::string &kind = part.AsArray()[0].AsString(), &name = part.AsArray()[1].AsString();
 				const AssetId id = PartId(file.Id, kind, name);
 				m_Entries[id] = {
@@ -732,11 +733,11 @@ Result<const AssetEntry*> AssetDatabase::Expect(AssetId id, std::string_view kin
 	if (entry && (entry->Kind == kind || kind == AnyAssetKind))
 		return entry;
 	if (entry)
-		return Error{std::format("{} ('{}'{}) is of the kind {}, but one of the kind {} is needed here", id.ToText(),
+		return Error{std::format("{} ('{}'{}) is an asset of type {}, but type {} is needed here", id.ToText(),
 			entry->Name, entry->Path.empty() ? "" : " in " + entry->Path, entry->Kind, kind)};
 	if (const auto missing = m_Missing.find(id); missing != m_Missing.end())
 		return Error{std::format("the file of the {} {} is missing: {}", kind, id.ToText(), missing->second)};
-	return Error{std::format("there is no asset {} (one of the kind {} is needed here)", id.ToText(), kind)};
+	return Error{std::format("there is no asset {} (type {} is needed here)", id.ToText(), kind)};
 }
 
 Result<void> AssetDatabase::ExpectAllIn(
@@ -989,7 +990,7 @@ Result<void> AssetDatabase::Rewrite(AssetId id, std::span<const std::byte> bytes
 Result<std::filesystem::path> AssetDatabase::PlaceOf(const std::string& path) const
 {
 	if (m_Folder.empty())
-		return Error{"assets lie in a project's folder, and no project is open"};
+		return Error{"assets need a project, but no project is open"};
 	Result<std::filesystem::path> whole = FindInside(m_Folder, PathFromUtf8(path));
 	if (whole)
 	{
@@ -997,10 +998,9 @@ Result<std::filesystem::path> AssetDatabase::PlaceOf(const std::string& path) co
 		for (const std::filesystem::path& part : relative)
 			if (PathToUtf8(part).starts_with('.'))
 				return Error{
-					"no assets are looked for there: folders and files whose names begin with a dot are left out",
-					path};
+					"assets cannot be there: files and folders whose names start with a dot are ignored", path};
 		if (*relative.begin() == s_PluginsFolder)
-			return Error{std::format("no assets are looked for there: {} is for plugins", s_PluginsFolder), path};
+			return Error{std::format("assets cannot be there: {} is for plugins", s_PluginsFolder), path};
 	}
 	return whole;
 }
@@ -1012,7 +1012,7 @@ Result<std::filesystem::path> AssetDatabase::FindNewPlace(
 	std::error_code code;
 	if (whole && std::filesystem::exists(*whole, code) &&
 		(moved.empty() || !std::filesystem::equivalent(*whole, moved, code)))
-		return Error{"is there already", path};
+		return Error{"already exists", path};
 	return whole;
 }
 
@@ -1043,7 +1043,7 @@ Result<AssetId> AssetDatabase::Create(
 	Refresh();
 	const AssetEntry* entry = FindFile(PathToUtf8(whole->lexically_relative(m_Folder)));
 	if (!entry)
-		return Error{"was written, but its label is damaged", path};
+		return Error{"was written, but its .asset file is damaged", path};
 	return entry->Id;
 }
 
@@ -1056,10 +1056,10 @@ Result<void> AssetDatabase::Move(AssetId id, const std::string& path)
 	if (!whole)
 		return whole.GetError();
 	if (ImporterFor(*whole) != file->Importer || whole->extension() != from.extension())
-		return Error{std::format("'{}' has to go on ending in {}", path, PathToUtf8(from.extension()))};
+		return Error{std::format("'{}' has to keep the ending {}", path, PathToUtf8(from.extension()))};
 	if (whole->parent_path() != from.parent_path() && !file->Companions.empty())
-		return Error{std::format("{} does not work without {}, so it cannot go to another folder alone. Move the "
-								 "whole folder outside of the editor and refresh the assets: they keep their ids",
+		return Error{std::format("{} needs {}, so it cannot be moved to another folder alone. Move the whole folder "
+								 "outside of the editor and refresh the assets: they keep their ids",
 			file->Relative, file->Companions.front())};
 
 	std::error_code code;

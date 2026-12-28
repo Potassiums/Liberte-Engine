@@ -10,7 +10,7 @@ namespace Engine
 Entity WorldPort::Checked(Entity entity) const
 {
 	if (!m_World.IsAlive(entity))
-		throw std::logic_error("it used an entity that does not exist (any more)");
+		throw std::logic_error("it used an entity that does not exist, or no longer exists");
 	return entity;
 }
 

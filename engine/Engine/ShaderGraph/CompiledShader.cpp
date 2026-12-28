@@ -62,9 +62,9 @@ Result<CompiledShader> LoadCompiledShader(const std::filesystem::path& path, con
 	if (bytes->size() >= sizeof(header))
 		std::memcpy(&header, bytes->data(), sizeof(header));
 	if (bytes->size() < sizeof(header) || header.Mark != s_Mark || header.Format != s_Format)
-		return Error{"is no compiled shader of this version", PathToUtf8(path)};
+		return Error{"is not a compiled shader of this version", PathToUtf8(path)};
 	std::span<const std::byte> rest = std::span(*bytes).subspan(sizeof(header));
-	const Error broken{"is a compiled shader that is not whole", PathToUtf8(path)};
+	const Error broken{"is an incomplete compiled shader", PathToUtf8(path)};
 	if (header.Hash != HashBytes(rest))
 		return broken;
 	CompiledShader shader;
@@ -102,11 +102,11 @@ KeptShaders::Answer KeptShaders::Find(AssetId shader, const WrittenShader& writt
 	Result<CompiledShader> kept = LoadCompiledShader(CompiledShaderPath(m_Assets.Folder(), shader), m_Assets.Files());
 	if (!kept)
 		return {State::Failed, nullptr,
-			std::format("{} was not compiled, which the editor does. {}", name, kept.GetError().Describe())};
+			std::format("{} is not compiled, which only the editor can do. {}", name, kept.GetError().Describe())};
 	if (kept->Key != KeyOf(written))
 		return {State::Failed, nullptr,
-			std::format("{} was compiled for another version of its nodes or of the engine. The editor brings it up to "
-						"date when it opens the project",
+			std::format("{} was compiled for another version of its nodes or of the engine. The editor updates it when "
+						"it opens the project",
 				name)};
 	return {State::Ready, std::make_shared<const CompiledShader>(kept.Take()), {}};
 }

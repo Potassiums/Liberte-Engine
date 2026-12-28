@@ -104,7 +104,7 @@ Result<std::shared_ptr<const void>> AssetShelf::Load(AssetId id, std::string_vie
 	if (IsBuiltIn(**entry))
 		return m_Assets.Load(id, kind);
 	const Thing* thing = Get(id);
-	return thing ? thing->Data : Error{std::format("'{}' has not been read yet", (*entry)->Name)};
+	return thing ? thing->Data : Error{std::format("'{}' has not been loaded yet", (*entry)->Name)};
 }
 
 void AssetShelf::Tidy()
@@ -282,7 +282,7 @@ AssetShelf::Thing AssetShelf::TryToBring(const Wish& wish, AssetFile* file)
 	{
 		return {.Id = wish.Id,
 			.Version = wish.Version,
-			.Data = Error{std::format("it could not be read for a picture: {}", problem.what())}};
+			.Data = Error{std::format("it could not be read for its thumbnail: {}", problem.what())}};
 	}
 }
 
@@ -341,7 +341,7 @@ void AssetShelf::Open(Source& source)
 					return false;
 				Put({.Id = wish.Id,
 					.Version = wish.Version,
-					.Data = Error{"its file is too large to be read for a picture"},
+					.Data = Error{"its file is too large for a thumbnail"},
 					.IsTooLarge = true});
 				return true;
 			});

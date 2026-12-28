@@ -75,7 +75,7 @@ TEST_CASE_FIXTURE(SkyFixture, "Where the sun never stands is explained, and so a
 {
 	CHECK_NE(
 		FailureOf("Atmosphere.SetSun", Sun("\"Height\": 80"))
-			.find("the sun does not stand 80 degrees high at a latitude of 45 on 2026-06-21: it goes from -21.6 to "
+			.find("the sun does not reach 80 degrees at a latitude of 45 on 2026-06-21: it moves between -21.6 and "
 				  "68.4 degrees there"),
 		std::string::npos);
 	Set(R"({"Latitude": 75, "Time": 0})");

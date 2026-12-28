@@ -79,7 +79,7 @@ Result<void> MotionBlur::Create(nvrhi::IDevice* device)
 			.addItem(nvrhi::BindingLayoutItem::VolatileConstantBuffer(2))
 			.addItem(nvrhi::BindingLayoutItem::StructuredBuffer_SRV(41)));
 	if (!m_Constants || !m_Layout)
-		return Error{"the resources for motion blur could not be made"};
+		return Error{"the resources for motion blur could not be created"};
 	Result<void> good = m_Way.Create(device, {"WayMain", s_MotionBlurWayMain});
 	if (good)
 		good = m_Tile.Create(device, {"TileMain", s_MotionBlurTileMain});

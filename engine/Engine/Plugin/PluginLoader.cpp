@@ -120,8 +120,8 @@ public:
 			for (const ProvidedAsset& asset : *all)
 				if (asset.Key.empty() || asset.Path.empty() || asset.Path.ends_with('/') ||
 					!IsKind(asset.Kind, m_Plugin))
-					return Error{std::format("'{}' of the kind '{}' at '{}': an asset needs a key, a path that ends in "
-											 "its name, and a kind that is one of the engine's or begins with '{}/'",
+					return Error{std::format("'{}' of the type '{}' at '{}': an asset needs a key, a path that ends in "
+											 "its name, and a type that is one of the engine's or starts with '{}/'",
 						asset.Key, asset.Kind, asset.Path, m_Plugin)};
 		return all;
 	}
@@ -130,7 +130,7 @@ public:
 		Result<std::shared_ptr<const void>> data =
 			m_From.Guard->Get<std::shared_ptr<const void>>(m_From.Part, [&] { return m_Provider->Read(asset); });
 		if (data && !*data)
-			return Error{std::format("{} gave nothing for '{}'", m_From.Part, asset.Key)};
+			return Error{std::format("{} returned nothing for '{}'", m_From.Part, asset.Key)};
 		return data ? Result(Hold(m_From.Module, data.Take())) : data;
 	}
 	static bool IsKind(std::string_view kind, const std::string& plugin)
@@ -222,7 +222,7 @@ public:
 	}
 
 private:
-	Error Failure() const { return Error{m_From.Part + " has failed by a mistake in its code"}; }
+	Error Failure() const { return Error{m_From.Part + " failed because of an error in its code"}; }
 	void Try(const std::function<void()>& call) const
 	{
 		if (!m_HasFailed)
@@ -309,7 +309,7 @@ public:
 	}
 
 private:
-	Error Failure() const { return Error{m_From.Part + " has failed by a mistake in its code"}; }
+	Error Failure() const { return Error{m_From.Part + " failed because of an error in its code"}; }
 	template <class T, class Call>
 	T Ask(T otherwise, Call&& call)
 	{
@@ -368,7 +368,7 @@ PluginSettings ReadSaved(const Type& type, int version, const Json& saved, const
 	if (!good)
 	{
 		settings.Problem = good.GetError().Describe();
-		Log::Error("Plugin", "Saved settings cannot be read, so the defaults count. {}", settings.Problem);
+		Log::Error("Plugin", "Saved settings cannot be read, so the defaults are used. {}", settings.Problem);
 	}
 	return settings;
 }
@@ -384,8 +384,8 @@ PluginSettings ReadUserSettings(const Type& type, const std::filesystem::path& p
 	if (version && version->IsInteger() && version->AsInteger() > 0 && version->AsInteger() < 1'000'000 && saved)
 		return ReadSaved(type, static_cast<int>(version->AsInteger()), *saved, PathToUtf8(path));
 	PluginSettings settings{
-		AnyValue(type), json ? PathToUtf8(path) + " has no settings in it" : json.GetError().Describe()};
-	Log::Error("Plugin", "Saved settings cannot be read, so the defaults count. {}", settings.Problem);
+		AnyValue(type), json ? PathToUtf8(path) + " contains no settings" : json.GetError().Describe()};
+	Log::Error("Plugin", "Saved settings cannot be read, so the defaults are used. {}", settings.Problem);
 	return settings;
 }
 
@@ -402,9 +402,9 @@ Result<void> PluginIntake::AddComponent(const Type& type)
 Result<void> PluginIntake::AddSystem(PluginSystem system)
 {
 	if (!IsGoodName(system.Name) || !system.Run)
-		return Error{
-			std::format("'{}' is no system: it needs something to run and a name of letters and digits, a letter first",
-				system.Name)};
+		return Error{std::format("'{}' is not a valid system: it needs a function to run, and a name of letters and "
+								 "digits that starts with a letter",
+			system.Name)};
 	const auto nameOf = [](const System& other)
 	{ return other.Owner.empty() ? other.Name : other.Owner + "/" + other.Name; };
 	std::vector<System>& all = m_Targets.Systems;
@@ -414,18 +414,18 @@ Result<void> PluginIntake::AddSystem(PluginSystem system)
 	const auto find = [&](const std::string& wanted) { return std::ranges::find(names, wanted) - names.begin(); };
 	const auto count = std::ssize(names);
 	if (find(name) != count)
-		return Error{std::format("there already is a system '{}'", name)};
+		return Error{std::format("there is already a system '{}'", name)};
 	for (const std::string& wanted : {system.After, system.Before})
 		if (!wanted.empty() && find(wanted) == count)
 			return Error{
-				std::format("the system {} is to come before or after '{}', which does not exist. There are {}",
+				std::format("the system {} is to come before or after '{}', which does not exist. The systems are {}",
 					system.Name, wanted, JoinWords(names))};
 	auto place = system.Before.empty() ? count : find(system.Before);
 	if (!system.After.empty())
 	{
 		const auto after = find(system.After);
 		if (after >= place)
-			return Error{std::format("the system {} cannot come after {} and before {}: that is their order",
+			return Error{std::format("the system {} cannot be both after {} and before {}: they run in that order",
 				system.Name, system.After, system.Before)};
 		if (system.Before.empty())
 			// Those of one plugin stay in the order in which they were added.
@@ -441,17 +441,17 @@ Result<void> PluginIntake::AddSystem(PluginSystem system)
 Result<void> PluginIntake::AddFunction(PluginFunction function)
 {
 	if (!IsGoodName(function.Name) || !function.Run)
-		return Error{std::format("'{}' is no function for scripts: it needs something to run and a name of letters and "
-								 "digits, a letter first",
+		return Error{std::format("'{}' is not a valid function for scripts: it needs a function to run, and a name of "
+								 "letters and digits that starts with a letter",
 			function.Name)};
 	for (const Type* type : {function.Arguments, function.Answer})
 		if (type && type->Kind != TypeKind::Struct)
-			return Error{std::format("the function {} takes or gives {}, but only a described struct has names for "
-									 "what scripts write",
+			return Error{std::format(
+				"the function {} takes or returns {}, but only a described struct has names that scripts can use",
 				function.Name, type->Name)};
 	if (std::ranges::any_of(m_Targets.Functions,
 			[&](const ScriptFunction& other) { return other.Owner == m_Plugin.Id && other.Name == function.Name; }))
-		return Error{std::format("the plugin {} has a function {} already", m_Plugin.Id, function.Name)};
+		return Error{std::format("the plugin {} already has a function {}", m_Plugin.Id, function.Name)};
 	m_Targets.Functions.push_back({
 		.Name = function.Name,
 		.Owner = m_Plugin.Id,
@@ -476,8 +476,8 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 Result<void> PluginIntake::AddImporter(AssetImporter importer)
 {
 	if (!importer.Open || importer.Extensions.empty() || !GuardedProvider::IsKind(importer.Kind, m_Plugin.Id))
-		return Error{std::format("an importer needs Open, Extensions and a Kind that is one of the engine's or begins "
-								 "with '{}/', not '{}'",
+		return Error{std::format(
+			"an importer needs Open, Extensions and a Kind that is one of the engine's or starts with '{}/', not '{}'",
 			m_Plugin.Id, importer.Kind)};
 	if (importer.Content && (!importer.ReadContent || !importer.WriteContent))
 		return Error{std::format(
@@ -486,9 +486,9 @@ Result<void> PluginIntake::AddImporter(AssetImporter importer)
 	{
 		if (extension.size() < 2 || extension[0] != '.' ||
 			std::ranges::any_of(extension, [](char c) { return c >= 'A' && c <= 'Z'; }))
-			return Error{std::format("'{}' is no extension: write it in small letters with its dot", extension)};
+			return Error{std::format("'{}' is not a valid extension: write it in lower case with its dot", extension)};
 		if (const AssetImporter* other = m_Targets.Assets.ImporterFor(PathFromUtf8("a" + extension)))
-			return Error{std::format("{} files are read already, by {}", extension,
+			return Error{std::format("{} files are already read by {}", extension,
 				other->Owner.empty() ? "the engine" : "the plugin " + other->Owner)};
 	}
 	const FromPlugin from{m_Module, m_Plugin.Guard, PartName("importer of", importer.Kind)};
@@ -545,8 +545,8 @@ Result<void> PluginIntake::AddProvider(std::unique_ptr<AssetProvider> provider)
 {
 	const std::string name = provider ? provider->Name() : "";
 	if (!IsGoodName(name))
-		return Error{
-			std::format("'{}' is no name for a provider of assets: it takes letters and digits, a letter first", name)};
+		return Error{std::format(
+			"'{}' is not a valid name for an asset provider: use letters and digits, starting with a letter", name)};
 	const bool mayExport = provider->MayExport();
 	m_Targets.Assets.AddProvider(
 		std::make_shared<GuardedProvider>(FromPlugin{m_Module, m_Plugin.Guard, PartName("provider", name)}, m_Plugin.Id,
@@ -560,15 +560,15 @@ Result<void> PluginIntake::AddTransport(PluginTransport transport)
 {
 	const std::string& name = transport.Name;
 	if (!IsSmallName(name) || !transport.Open)
-		return Error{std::format(
-			"'{}' is no transport: it needs Open, and a name of small letters and digits, a letter first", name)};
+		return Error{std::format("'{}' is not a valid transport: it needs Open, and a name of lower-case letters and "
+								 "digits that starts with a letter",
+			name)};
 	for (const char* own : {"memory", "udp"})
 		if (name == own)
-			return Error{std::format("addresses that begin with '{}:' are the engine's", name)};
+			return Error{std::format("addresses that start with '{}:' belong to the engine", name)};
 	const auto other = std::ranges::find(m_Targets.Transports, name, &TransportKind::Name);
 	if (other != m_Targets.Transports.end())
-		return Error{
-			std::format("addresses that begin with '{}:' are taken care of by {} already", name, other->Owner)};
+		return Error{std::format("addresses that start with '{}:' are already handled by {}", name, other->Owner)};
 	m_Targets.Transports.push_back({.Name = name,
 		.Owner = m_Plugin.Id,
 		.Note = std::move(transport.Note),
@@ -587,12 +587,12 @@ Result<void> PluginIntake::AddLobbyService(PluginLobbies lobbies)
 {
 	const std::string& name = lobbies.Name;
 	if (!IsSmallName(name) || !lobbies.Open)
-		return Error{std::format(
-			"'{}' is no service for lobbies: it needs Open, and a name of small letters and digits, a letter first",
+		return Error{std::format("'{}' is not a valid lobby service: it needs Open, and a name of lower-case letters "
+								 "and digits that starts with a letter",
 			name)};
 	const auto other = std::ranges::find(m_Targets.Lobbies, name, &LobbyKind::Name);
 	if (other != m_Targets.Lobbies.end())
-		return Error{std::format("lobbies called '{}' are taken care of by {} already", name,
+		return Error{std::format("the lobby service '{}' is already provided by {}", name,
 			other->Owner.empty() ? "the engine" : other->Owner)};
 	m_Targets.Lobbies.push_back({.Name = name,
 		.Owner = m_Plugin.Id,
@@ -615,8 +615,8 @@ Result<void> PluginIntake::AddSettings(const Type& type, SettingsScope scope)
 		return good;
 	const bool isProject = scope == SettingsScope::Project;
 	if (type.Kind != TypeKind::Struct || m_Plugin.Settings.contains(scope))
-		return Error{std::format("{} cannot be the plugin's settings for a {}: that is one struct", type.Name,
-			isProject ? "project" : "user")};
+		return Error{std::format("{} cannot be the plugin's settings for a {}: they have to be a single struct",
+			type.Name, isProject ? "project" : "user")};
 	m_Plugin.Settings.emplace(
 		scope, isProject ? ReadSaved(type, m_Plugin.Use.SettingsVersion, m_Plugin.Use.Settings, m_Plugin.Id)
 						 : ReadUserSettings(type, m_Plugin.UserSettings));
@@ -743,13 +743,13 @@ Result<void> PluginLoader::LoadWithNeeds(const std::string& id, std::vector<std:
 		std::vector<std::string> places;
 		for (const std::filesystem::path& place : m_Folders.Places)
 			places.push_back(PathToUtf8(place));
-		return Error{std::format("{} was not found. Plugins are looked for in the project's folder {}{}{}", id,
+		return Error{std::format("{} was not found. Plugins are searched for in the project's folder {}{}{}", id,
 			s_PluginsFolder, places.empty() ? "" : " and in ", JoinWords(places))};
 	}
 	if (std::ranges::find(path, id) != path.end())
 	{
 		path.push_back(id);
-		return Error{std::format("plugins need each other in a circle: {}", JoinWords(path, "and then"))};
+		return Error{std::format("plugins depend on each other in a loop: {}", JoinWords(path, "and then"))};
 	}
 	path.push_back(id);
 	const FoundPlugin found = *known.Found;
@@ -762,7 +762,7 @@ Result<void> PluginLoader::LoadWithNeeds(const std::string& id, std::vector<std:
 			return Error{std::format("it needs {}: {}", need.Id, good.GetError().Describe())};
 		const std::string& there = FindLoaded(need.Id)->Version;
 		if (MajorVersion(there) != MajorVersion(need.Version) || CompareVersions(there, need.Version) < 0)
-			return Error{std::format("it needs version {} of {}, or a later one that begins with {}, and there is {}",
+			return Error{std::format("it needs version {} of {}, or a later one that starts with {}, but {} was found",
 				need.Version, need.Id, MajorVersion(need.Version), there)};
 	}
 	path.pop_back();
@@ -774,16 +774,16 @@ Result<void> PluginLoader::Check(const FoundPlugin& found, const PluginUse& use)
 	const PluginManifest& manifest = found.Manifest;
 	const std::string api = std::format("{}.{}", s_PluginApiMajor, s_PluginApiMinor);
 	if (MajorVersion(manifest.EngineApi) != s_PluginApiMajor || CompareVersions(manifest.EngineApi, api) > 0)
-		return Error{std::format("it was written for version {} of the interface for plugins, and this program has {}",
-			manifest.EngineApi, api)};
+		return Error{std::format(
+			"it was made for version {} of the plugin interface, but this program has {}", manifest.EngineApi, api)};
 	if (CompareVersions(manifest.Version, use.Version) < 0)
-		return Error{std::format("the project was used with its version {}, and this is the older {}, which may not "
-								 "understand what was saved",
+		return Error{std::format("the project was last used with its version {}, and this is the older {}, which may "
+								 "not be able to read what was saved",
 			use.Version, manifest.Version)};
 	const Result<std::string> marker = ReadTextFile(MarkerOf(manifest.Id));
 	if (!m_Folders.IsForPlayers && marker && !IsRunning(std::atoi(marker->c_str())))
-		return Error{"the program ended last time while it was being loaded, so it is left out. Plugin.Reload tries it "
-					 "again"};
+		return Error{
+			"the program crashed last time while it was loading it, so it is skipped. Plugin.Reload tries again"};
 	return {};
 }
 
@@ -831,7 +831,7 @@ Result<void> PluginLoader::LoadParts(LoadedPlugin& plugin, const PluginManifest&
 	plugin.Modules.push_back(*module);
 	const auto create = (*module)->Find<Plugin* (*)()>(s_PluginCreateFunction);
 	if (!create)
-		return Error{"its module for games has no ENGINE_PLUGIN in it"};
+		return Error{"its module for games contains no ENGINE_PLUGIN"};
 	RegistrarOn<PluginRegistrar> registrar(PluginIntake(m_Targets, plugin, *module));
 	Result<void> good = plugin.Guard->Run("the beginning",
 		[&]() -> Result<void>
@@ -879,7 +879,7 @@ void PluginLoader::UnloadLast()
 	const std::vector<std::weak_ptr<PluginModule>> modules(plugin->Modules.begin(), plugin->Modules.end());
 	plugin.reset();
 	if (std::ranges::any_of(modules, [](const auto& module) { return !module.expired(); }))
-		Log::Info("Plugin", "{} was taken out. Its code stays in memory until its last asset is let go", id);
+		Log::Info("Plugin", "{} was unloaded. Its code stays in memory until its last asset is released", id);
 }
 
 void PluginLoader::UnloadFrom(size_t first)
@@ -945,9 +945,8 @@ Result<void> PluginLoader::SetUserSettings(const std::string& id, const Json& va
 		return Error{std::format("the plugin {} {}", id, plugin ? "has no settings for the user" : "is not loaded")};
 	PluginSettings& settings = found->second;
 	if (!settings.Problem.empty())
-		return Error{
-			std::format("the settings that were saved cannot be read and would be lost. Repair or delete {}: {}",
-				PathToUtf8(plugin->UserSettings), settings.Problem)};
+		return Error{std::format("the saved settings cannot be read and would be lost. Repair or delete {}: {}",
+			PathToUtf8(plugin->UserSettings), settings.Problem)};
 	const Type& type = settings.Value.GetType();
 	AnyValue changed(type, settings.Value.Data());
 	if (const Result<void> good = SetFields(type, changed.Data(), values, id); !good)

@@ -34,7 +34,8 @@ ImTextureID ViewportPicture::Prepare(Session& session, uvec2 size)
 				.enableAutomaticStateTracking(nvrhi::ResourceStates::ShaderResource));
 		if (!texture)
 		{
-			m_Problem = std::format("the graphics card has no memory left for a picture of {} x {}", size.x, size.y);
+			m_Problem =
+				std::format("the graphics card has not enough memory for an image of {} x {} pixels", size.x, size.y);
 			return ImTextureID_Invalid;
 		}
 		m_Target = device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(texture));

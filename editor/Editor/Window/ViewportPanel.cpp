@@ -620,10 +620,10 @@ void ViewportPanel::PullGizmo(Workspace& workspace)
 void ViewportPanel::PullPart(Workspace& workspace)
 {
 	const GizmoTool tool = m_Drag->Began().Tool;
-	const char* const label = m_Part->IsBend              ? "Turn what a joint can do"
+	const char* const label = m_Part->IsBend              ? "Rotate joint limits"
 							  : tool == GizmoTool::Move   ? "Move ragdoll part"
-							  : tool == GizmoTool::Rotate ? "Turn ragdoll part"
-														  : "Size of a ragdoll part";
+							  : tool == GizmoTool::Rotate ? "Rotate ragdoll part"
+														  : "Resize ragdoll part";
 	workspace.Run("Ragdoll.SetPart",
 		Json::MakeObject({{"Entity", m_Part->Figure.ToText()}, {"Joint", m_Part->Joint},
 			{"Values", m_Part->Pulled(tool, m_Drag->Things().front().Place, m_Drag->Change())},
@@ -645,14 +645,14 @@ void ViewportPanel::PullSun(Workspace& workspace, const GizmoThing& thing, const
 		run("Component.Set",
 			Json::MakeObject(
 				{{"Entities", entities}, {"Component", sun.Component}, {"Values", sun.Turned(thing.Place.Rotation)}}),
-			"Turn the sun");
+			"Rotate the sun");
 	if (tool == GizmoTool::Scale)
 	{
 		const vec3 by = m_Drag->Change().Scale; // Along one axis, or all of them alike.
 		const float times = by.x != 1 ? by.x : by.y != 1 ? by.y : by.z;
 		run("Component.Set",
 			Json::MakeObject({{"Entities", entities}, {"Component", sun.Component}, {"Values", sun.Scaled(times)}}),
-			"Size of the sun");
+			"Resize the sun");
 	}
 	// With several others it also goes around something.
 	if (glm::distance(thing.Place.Position, PlaceInView(world, entity, workspace.Edited.Animations()).Position) < 1e-5f)
@@ -792,8 +792,8 @@ void ViewportPanel::AcceptAsset(Workspace& workspace)
 			if (fits)
 				PlaceAsset(workspace, asset, PlaceAt(workspace, mouse), hit ? hit->Thing : Entity::None);
 			else
-				workspace.Say(workspace.IsEditing() ? "That cannot be put into a scene"
-													: "While the game is played nothing can be put into the scene",
+				workspace.Say(workspace.IsEditing() ? "This cannot be added to a scene"
+													: "Items cannot be added while the game is running",
 					LogLevel::Warning);
 			m_IsSceneOld = true;
 		}
@@ -963,7 +963,7 @@ void ViewportPanel::Draw(Workspace& workspace)
 	else
 	{
 		list->AddRectFilled(m_Low, m_High, s_Colors.Well);
-		EmptyNote(Icon::Warning, "The scene cannot be drawn", m_Picture.Problem().c_str());
+		EmptyNote(Icon::Warning, "The scene could not be drawn", m_Picture.Problem().c_str());
 	}
 
 	FindMarkers(workspace);

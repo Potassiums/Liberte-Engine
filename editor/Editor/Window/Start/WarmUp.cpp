@@ -94,7 +94,7 @@ Result<void> WarmUp(Session& session, const std::function<void(const LoadProgres
 		const Result<Image> picture =
 			(*renderer)->Picture(scene, RenderView{.Eye = eye, .Overlay = overlay}, uvec2(64, 48));
 		if (!picture) // The project's own pictures will say it again, where it matters.
-			Log::Warning("Render", "Nothing could be drawn beforehand. {}", picture.GetError().Describe());
+			Log::Warning("Render", "The renderer could not be prepared in advance. {}", picture.GetError().Describe());
 	}
 	return {};
 }

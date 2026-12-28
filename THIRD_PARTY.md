@@ -3,7 +3,7 @@
 The libraries are fetched by `cmake/Dependencies.cmake`, pinned to a commit and a checksum. None of them is in this
 repository.
 
-| Library | Version | Commit or file | Licence | In a game? | For |
+| Library | Version | Commit or file | License | In a game? | For |
 |---|---|---|---|---|---|
 | [NVRHI](https://github.com/NVIDIA-RTX/NVRHI) | main, 12 Nov 2026 | `648f745142a9` | MIT | yes | Drawing |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | 1.4.352 | `015e25c3c91b` | Apache-2.0 or MIT | yes (headers) | Vulkan's declarations |
@@ -21,32 +21,32 @@ repository.
 | [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler) | 1.10.2611 | `dxc_2026_11_26.zip`, `linux_dxc_2026_11_25.x86_x64.tar.gz` | University of Illinois (LLVM), parts MIT, `dxil.dll` under Microsoft's terms | no | HLSL to SPIR-V while building, and in the editor for materials made of nodes: for that `dxcompiler.dll` (or `libdxcompiler.so`) is copied beside it, without `dxil.dll` |
 
 In this repository (`engine/Fonts`), as they are in the release. The editor uses all three; games get Regular and SemiBold with
-the engine, so the licence goes along with every exported game:
+the engine, so the license goes along with every exported game:
 
-| Font | Version | By | Licence |
+| Font | Version | By | License |
 |---|---|---|---|
 | [Inter](https://github.com/rsms/inter), Regular, Medium and SemiBold | 4.1 | The Inter Project Authors | SIL Open Font License 1.1, `Inter-LICENSE.txt` beside it |
 
-The licences of all that goes along with a game are written into its `Licences.txt` by `runtime/CMakeLists.txt`. On Windows a
+The licenses of all that goes along with a game are written into its `Licenses.txt` by `runtime/CMakeLists.txt`. On Windows a
 game also takes Microsoft's C++ runtime with it (`msvcp140.dll` and three more, from the Visual Studio that built the engine),
 which its terms allow for programs that were built with it. The ones of Debug builds may not be given away and are left out.
 
 In this repository, for the tests only (`tests/Assets/Skies`), as they were downloaded, 1024 x 512:
 
-| Picture | By | From | Licence |
+| Picture | By | From | License |
 |---|---|---|---|
 | `kloofendal_48d_partly_cloudy_puresky.hdr` | Greg Zaal, sky by Jarod Guest | [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | CC0 |
 | `studio_small_09.hdr` | Sergej Majboroda | [Poly Haven](https://polyhaven.com/a/studio_small_09) | CC0 |
 
-Not fetched and not in this repository, because its licence does not allow that. Only where `STEAMWORKS_SDK` names a copy, for `plugins/Steam`:
+Not fetched and not in this repository, because its license does not allow that. Only where `STEAMWORKS_SDK` names a copy, for `plugins/Steam`:
 
-| Library | Version | Licence | In a game? | For |
+| Library | Version | License | In a game? | For |
 |---|---|---|---|---|
 | [Steamworks SDK](https://partner.steamgames.com/doc/sdk) | 1.65 | Valve's own agreement | `redistributable_bin` only, with the game | Connecting players through Steam |
 
 Only for developers, by `tools/BuildValidationLayers.cmake`, never shipped:
 
-| Library | Version | Commit | Licence |
+| Library | Version | Commit | License |
 |---|---|---|---|
 | [Vulkan-ValidationLayers](https://github.com/KhronosGroup/Vulkan-ValidationLayers) | 1.4.352 | `aaf110dd4cd2` | Apache-2.0 |
 | [Vulkan-Utility-Libraries](https://github.com/KhronosGroup/Vulkan-Utility-Libraries) | 1.4.352 | `28d3b5930a6d` | Apache-2.0 |

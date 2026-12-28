@@ -38,13 +38,13 @@ void GltfFile::ReadNodes(const Json& from, int64_t index, int parent, std::set<i
 	if (!json || m_Error)
 		return;
 	if (!seen.insert(index).second)
-		return Fail(from, std::format("nodes[{}] is in the tree twice", index));
+		return Fail(from, std::format("nodes[{}] occurs twice in the hierarchy", index));
 	// A file from a program goes a few dozen deep; one that goes on without end would use up the stack.
 	int depth = 0;
 	for (int at = parent; at >= 0; at = (*m_Tree)[static_cast<size_t>(at)].Parent)
 		depth++;
 	if (depth > 200)
-		return Fail(from, "the tree of nodes is more than 200 deep");
+		return Fail(from, "the hierarchy of nodes is more than 200 levels deep");
 
 	Node node{.Index = index, .Parent = parent, .Name = OneLine(Text(*json, "name")), .Place = ReadPlace(*json)};
 	if (node.Name.empty())
@@ -122,7 +122,7 @@ void GltfFile::FindJoints()
 	for (const Json& skin : List(m_Document, "skins"))
 		for (const Json& joint : List(skin, "joints"))
 			if (!mark(joint.IsInteger() ? joint.AsInteger() : -1))
-				Fail(joint, std::format("a skin names the node {}, which is not in the scene",
+				Fail(joint, std::format("a skin uses the node {}, which is not in the scene",
 								WriteJson(joint, JsonStyle::Compact)));
 	for (const Json& animation : List(m_Document, "animations"))
 		for (const Json& channel : List(animation, "channels"))
@@ -225,7 +225,7 @@ const Json* GltfFile::FindSkin(int64_t mesh, const std::string& name)
 		}
 		else if (index != first)
 		{
-			Log::Warning("Assets", "{}: the mesh '{}' is used with several skins; it follows the first",
+			Log::Warning("Assets", "{}: the mesh '{}' is used with several skins; the first one is used",
 				PathToUtf8(m_Path.filename()), name);
 			break;
 		}
@@ -241,8 +241,7 @@ void GltfFile::ReadSkinJoints(const Json& skin, Mesh& mesh)
 	{
 		matrices = ReadFloats(skin, accessor);
 		if (!m_Error && (matrices.Components != 16 || matrices.Count < joints.size()))
-			Fail(skin,
-				std::format("\"inverseBindMatrices\" has to have a matrix for each of the {} joints", joints.size()));
+			Fail(skin, std::format("\"inverseBindMatrices\" needs a matrix for each of the {} joints", joints.size()));
 	}
 	if (joints.empty() || joints.size() > 65535)
 		Fail(skin, std::format("a skin has {} joints; it has to have 1 to 65535", joints.size()));
@@ -281,7 +280,7 @@ std::vector<VertexSkin> GltfFile::ReadWeights(const Json& attributes, size_t ver
 				const float joint = names[i][part];
 				if (joint < 0 || joint >= static_cast<float>(joints))
 				{
-					Fail(attributes, std::format("a vertex follows joint {} of {}", joint, joints));
+					Fail(attributes, std::format("a vertex uses joint {} of {}", joint, joints));
 					return {};
 				}
 				all[i].push_back({weights[i][part], static_cast<uint16_t>(joint)});
@@ -335,8 +334,8 @@ AnimationChannel<T> GltfFile::ReadChannel(const Json& sampler, Convert&& convert
 						  values.Count, values.Components, count * perKey, components));
 	for (size_t i = 0; i < count && !m_Error; i++)
 		if (times.Values[i] < 0 || (i > 0 && !(times.Values[i] > times.Values[i - 1])))
-			Fail(sampler, std::format("the times of a sampler have to grow, but {} s comes after {} s", times.Values[i],
-							  i > 0 ? times.Values[i - 1] : 0.0f));
+			Fail(sampler, std::format("the times of a sampler have to increase, but {} s comes after {} s",
+							  times.Values[i], i > 0 ? times.Values[i - 1] : 0.0f));
 	if (m_Error)
 		return out;
 	const auto read = [&](size_t element)
@@ -417,7 +416,7 @@ std::shared_ptr<const Animation> GltfFile::ReadAnimation(const Json& json, const
 				});
 	}
 	if (hasMorphs)
-		Log::Warning("Assets", "{}: the animation '{}' changes the shape of a mesh, which is not supported",
+		Log::Warning("Assets", "{}: the animation '{}' uses morph targets, which are not supported",
 			PathToUtf8(m_Path.filename()), name);
 
 	// Many programs begin at frame 1. A loop would wait there each time, so the clip begins with its first key.

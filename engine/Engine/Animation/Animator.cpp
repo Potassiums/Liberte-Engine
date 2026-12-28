@@ -15,37 +15,37 @@ void Describe(StructBuilder<MotionClip>& type)
 {
 	type.Name("MotionClip");
 	type.Field("Clip", &MotionClip::Clip, {.AssetKind = Animation::s_AssetKind});
-	type.Field("At", &MotionClip::At, {.Note = "Where the motion's Blend has to be for this clip alone to be played"});
+	type.Field("At", &MotionClip::At, {.Note = "The value of the motion's Blend at which only this clip is played"});
 }
 
 void Describe(StructBuilder<Motion>& type)
 {
 	type.Name("Motion");
-	type.Field("Name", &Motion::Name, {.Note = "What Playing calls it"});
+	type.Field("Name", &Motion::Name, {.Note = "The name that Playing uses"});
 	type.Field("Clips", &Motion::Clips,
-		{.Note = "One, or several to go between, such as walking At 1.5 and running At 5. They are kept in step, so "
-				 "each has to be one round of the same movement"});
+		{.Note = "One clip, or several to blend between, such as walking At 1.5 and running At 5. They are "
+				 "synchronized, so each has to be one cycle of the same movement"});
 	type.Field("Blend", &Motion::Blend,
-		{.Note = "Between which of the clips it is, by their At values: a speed, for example. Meant to be changed "
-				 "while the game is played"});
-	type.Field("Speed", &Motion::Speed, {.Note = "1: as fast as its clips", .Min = 0});
+		{.Note = "The position between the clips, by their At values: a speed, for example. Meant to be changed while "
+				 "the game is running"});
+	type.Field("Speed", &Motion::Speed, {.Note = "1: the original speed of its clips", .Min = 0});
 	type.Field("Loops", &Motion::Loops);
 	type.Field("Next", &Motion::Next,
-		{.Note = "The motion that follows when one that doesn't loop has ended. Empty: it stays as it ended"});
+		{.Note = "The motion that follows when a motion that does not loop has ended. Empty: it holds its last pose"});
 }
 
 void Describe(StructBuilder<AnimatorParameter>& type)
 {
 	type.Name("AnimatorParameter")
-		.Note("As in [\"Speed\", 1.4], of a Vec3 [\"LookAtTarget\", 0, 1.6, 2], or of a Quat its x, y, z and w: "
+		.Note("As in [\"Speed\", 1.4], for a Vec3 [\"LookAtTarget\", 0, 1.6, 2], or for a Quat its x, y, z and w: "
 			  "[\"FootRotation\", 0, 0.7071, 0, 0.7071]")
 		.Row();
-	type.Field("Name", &AnimatorParameter::Name, {.Note = "Of a parameter of the graph", .IsRequired = true});
+	type.Field("Name", &AnimatorParameter::Name, {.Note = "The name of a parameter of the graph", .IsRequired = true});
 	type.Field("Value", &AnimatorParameter::Value,
-		{.Note = "Of a switch or a trigger 1 for on and 0 for off. Of a Vec3 or a Quat its X"});
-	type.Field("Y", &AnimatorParameter::Y, {.Note = "Of a Vec3 or a Quat"});
-	type.Field("Z", &AnimatorParameter::Z, {.Note = "Of a Vec3 or a Quat"});
-	type.Field("W", &AnimatorParameter::W, {.Note = "Of a Quat"});
+		{.Note = "For a switch or a trigger 1 for on and 0 for off. For a Vec3 or a Quat its X"});
+	type.Field("Y", &AnimatorParameter::Y, {.Note = "For a Vec3 or a Quat"});
+	type.Field("Z", &AnimatorParameter::Z, {.Note = "For a Vec3 or a Quat"});
+	type.Field("W", &AnimatorParameter::W, {.Note = "For a Quat"});
 }
 
 quat AnimatorParameter::AsQuat() const
@@ -56,27 +56,28 @@ quat AnimatorParameter::AsQuat() const
 
 void Describe(StructBuilder<Animator>& type)
 {
-	type.Name("Animator").Note("Moves the joints of a skeleton. The meshes below it that are bound to joints follow");
+	type.Name("Animator")
+		.Note("Animates the joints of a skeleton. The meshes below it that are bound to joints follow");
 	type.Field("Skeleton", &Animator::Skeleton, {.AssetKind = Skeleton::s_AssetKind});
-	type.Field("Motions", &Animator::Motions, {.Note = "What it can do"});
+	type.Field("Motions", &Animator::Motions, {.Note = "The animations it can play"});
 	type.Field("Playing", &Animator::Playing,
-		{.Note =
-				"The name of the motion it is in. Naming another fades it in. Empty: it stands as its skeleton rests"});
+		{.Note = "The name of the current motion. Another name fades to that motion. Empty: the rest pose of its "
+				 "skeleton"});
 	type.Field("FadeSeconds", &Animator::FadeSeconds,
-		{.Note = "How long it takes from one motion to the next", .Unit = "s", .Min = 0});
-	type.Field("Speed", &Animator::Speed, {.Note = "Of everything it does. 0 holds it", .Min = 0});
+		{.Note = "The duration of the fade from one motion to the next", .Unit = "s", .Min = 0});
+	type.Field("Speed", &Animator::Speed, {.Note = "The speed of everything it plays. 0 pauses it", .Min = 0});
 	type.Field("Start", &Animator::Start,
-		{.Note = "How far into the first motion it begins, so that not all of a crowd move alike. Before the game is "
-				 "played it stands like that",
+		{.Note = "The start time in the first motion, so that the characters of a crowd do not move in sync. Before "
+				 "the game starts, this pose is shown",
 			.Unit = "s",
 			.Min = 0});
 	type.Field("Graph", &Animator::Graph,
-		{.Note =
-				"Says what it does by its parameters, in place of Motions, Playing and FadeSeconds. Empty: those count",
+		{.Note = "Controls the animation by parameters, instead of Motions, Playing and FadeSeconds. Empty: those are "
+				 "used",
 			.AssetKind = AnimationGraph::s_AssetKind});
 	type.Field("Parameters", &Animator::Parameters,
-		{.Note = "Those of its Graph that are something else than the graph says. Meant to be changed while the game "
-				 "is played",
+		{.Note = "The parameters of its Graph that differ from the graph's defaults. Meant to be changed while the "
+				 "game is running",
 			.KeyedBy = "Name",
 			.IsSet = true});
 }
@@ -96,13 +97,13 @@ void Animator::Play(std::string_view name)
 
 void Describe(StructBuilder<JointAttachment>& type)
 {
-	type.Name("JointAttachment").Note("Keeps the entity where a joint of an Animator is. That sets its Transform");
+	type.Name("JointAttachment").Note("Attaches the entity to a joint of an Animator. This controls its Transform");
 	type.Field("Target", &JointAttachment::Target,
-		{.Note = "The entity whose Animator has the joint, wherever it is. None: the nearest above it that has one",
+		{.Note = "The entity whose Animator has the joint. None: the nearest parent that has one",
 			.Having = "Animator"});
 	type.Field("Joint", &JointAttachment::Joint, {.Note = "Its name in the skeleton"});
 	type.Field("SkipRotation", &JointAttachment::SkipRotation,
-		{.Note = "Only its position is the joint's. Rotation and Scale stay those of its own Transform"});
+		{.Note = "Only the position is taken from the joint. Rotation and Scale stay those of its own Transform"});
 }
 
 void AddAnimationComponents(ComponentRegistry& components)

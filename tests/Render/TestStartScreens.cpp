@@ -230,6 +230,19 @@ TEST_CASE_FIXTURE(MenuWindowFixture, "The menu's window goes on until something 
 	CHECK_FALSE(glfwWindowShouldClose(Window->Native()));
 }
 
+TEST_CASE_FIXTURE(MenuWindowFixture, "A project that was taken off the list stays off it if none is opened")
+{
+	Editor->UserPreferences().Remember(Folder / "Gone", "Gone");
+	REQUIRE(Editor->SavePreferences().IsOk());
+	REQUIRE(LoadPreferences(Folder / "Editor.json").Projects.size() == 1);
+	{
+		Result<std::unique_ptr<Ui::ProjectsWindow>> menu = Ui::ProjectsWindow::Open(*Editor, false);
+		REQUIRE_MESSAGE(menu.IsOk(), menu.GetError().Describe());
+		Editor->UserPreferences().Projects.clear();
+	}
+	CHECK(LoadPreferences(Folder / "Editor.json").Projects.empty());
+}
+
 #ifdef _WIN32
 
 TEST_CASE_FIXTURE(MenuWindowFixture, "The menu's window has no frame, and is moved by the glass and its upper edge")

@@ -75,11 +75,11 @@ TEST_CASE_FIXTURE(EffectFixture, "An effect is put together by commands, and eac
 	CHECK_EQ(Now().Emitters[1].Update[0].Kind, ParticleModuleKind::Vortex);
 
 	Run("Particles.SetModule", With(R"({"Effect": $1, "Emitter": "Fire", "In": "Update", "Index": 0,
-		"Values": {"Pull.Kind": "Random", "Pull.Value": 1, "Pull.Most": 2, "Strength.Value": 5}})",
+		"Values": {"Pull.Kind": "Random", "Pull.Value": 1, "Pull.Max": 2, "Strength.Value": 5}})",
 								   {Effect}));
 	// 5 is how it comes, so nothing is written about it.
 	CHECK_EQ(WriteJson(Now().Emitters[1].Update[0].Values, JsonStyle::Compact),
-		R"({"Pull":{"Kind":"Random","Value":1,"Most":2}})");
+		R"({"Pull":{"Kind":"Random","Value":1,"Max":2}})");
 	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Emitters[1].Rate.Value": 50, "ShownAt": 3}})", {Effect}));
 	CHECK_EQ(Now().Emitters[1].Rate.Value, 50);
 	for (int i = 0; i < 4; i++)
@@ -98,7 +98,7 @@ TEST_CASE_FIXTURE(EffectFixture, "What makes no sense is refused, with what woul
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountan", "In": "Update", "Kind": "Drag"})",
 		"Did you mean 'Fountain'?");
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Start", "Kind": "Drag"})",
-		"that belongs into Update");
+		"that belongs in Update");
 	fails("Particles.AddModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Update", "Kind": "Drag", "At": 99})",
 		"at most");
 	fails("Particles.SetModule", R"({"Effect": $1, "Emitter": "Fountain", "In": "Start", "Index": 40, "Values": {}})",
@@ -450,7 +450,7 @@ TEST_CASE_FIXTURE(EffectFixture, "A new effect goes to the source that has none 
 
 	// Put into the scene it plays there as well.
 	const size_t count = world.Count();
-	Click("Put into Scene");
+	Click("Add to Scene");
 	Rest();
 	CHECK_EQ(world.Count(), count + 1);
 }

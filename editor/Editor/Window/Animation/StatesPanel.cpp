@@ -99,7 +99,7 @@ void StatesPanel::DrawAddMenu()
 	const bool canEdit = m_Shared.IsEditing();
 	if (MenuItem("New State", Icon::Plus, "Double-click", false, canEdit))
 		AddState(m_PutAt);
-	if (MenuItem("New State from a Clip...", Icon::Animation, nullptr, false, canEdit))
+	if (MenuItem("New State from Clip...", Icon::Animation, nullptr, false, canEdit))
 		Open(Menu::NewClip, m_MenuAt);
 	if (MenuItem("Paste", Icon::Paste, "Ctrl+V", false, canEdit && m_Desk.CanPaste()))
 		Paste(m_PutAt);
@@ -116,16 +116,17 @@ void StatesPanel::DrawStateMenu()
 	if (const GraphState* state = m_Desk.Graph.FindState(View().Active))
 	{
 		const uint32_t id = state->Id;
-		if (MenuItem("Go to This State Now", Icon::Play, nullptr, false, !m_Desk.IsInGame()))
+		if (MenuItem("Go to This State", Icon::Play, nullptr, false, !m_Desk.IsInGame()))
 			m_Desk.Ask(id);
-		if (MenuItem("Begin Here", Icon::ToStart, nullptr, Machine().First == id, canEdit && Machine().First != id))
+		if (MenuItem(
+				"Set as Start State", Icon::ToStart, nullptr, Machine().First == id, canEdit && Machine().First != id))
 		{
 			Machine().First = id;
-			m_Desk.Commit("Begin in " + m_Desk.NameOfPart(id));
+			m_Desk.Commit("Start in " + m_Desk.NameOfPart(id));
 		}
-		if (MenuItem("Open Its Graph", Icon::Nodes, "Double-click"))
+		if (MenuItem("Open Graph", Icon::Nodes, "Double-click"))
 			m_Desk.OpenPart(id);
-		if (MenuItem("Choose Its Clip...", Icon::Animation, nullptr, false,
+		if (MenuItem("Choose Clip...", Icon::Animation, nullptr, false,
 				canEdit && (PlayingOf(id).Only || PlayingOf(id).IsNothing)))
 		{
 			m_MenuState = id;
@@ -153,7 +154,7 @@ void StatesPanel::DrawTransitionMenu()
 	const bool canEdit = m_Shared.IsEditing();
 	if (MenuItem("Take It Now", Icon::Play, nullptr, false, !m_Desk.IsInGame()))
 		m_Desk.Ask(transition.Id);
-	if (MenuItem("Turn It Round", Icon::Flip, nullptr, false, canEdit && transition.From != 0))
+	if (MenuItem("Reverse", Icon::Flip, nullptr, false, canEdit && transition.From != 0))
 		TurnRound(transition.Id);
 	if (MenuItem("Off", Icon::None, "M", transition.IsOff, canEdit))
 		TurnOff();
@@ -269,7 +270,7 @@ void StatesPanel::RenameState(uint32_t id, const std::string& name)
 	const std::string now = m_Desk.Graph.FreeStateName(state->Machine, name);
 	state->Name = now;
 	if (now != name)
-		m_Shared.Say(std::format("There is a state {} already: this one is {}", name, now));
+		m_Shared.Say(std::format("There is already a state named {}, so this one is named {}", name, now));
 	m_Desk.Commit(std::format("Rename {} to {}", before, now));
 }
 
@@ -278,7 +279,7 @@ void StatesPanel::AskForParameter(uint32_t id, const std::string& name)
 	GraphTransition& transition = *m_Desk.Graph.FindTransition(id);
 	const GraphParameter* parameter = m_Desk.Graph.FindParameter(name);
 	if (parameter && IsThreeNumbers(SortOf(parameter->Kind)))
-		return m_Shared.Say(std::format("{} is a {}: conditions ask for numbers and switches", parameter->Name,
+		return m_Shared.Say(std::format("{} is a {}. Conditions can only use numbers and switches", parameter->Name,
 								parameter->Kind == ParameterKind::Vec3 ? "Vec3" : "Quat"),
 			LogLevel::Warning);
 	const std::optional<std::string> condition =
@@ -297,7 +298,7 @@ void StatesPanel::TurnRound(uint32_t id)
 	if (!transition.From)
 		return;
 	std::swap(transition.From, transition.To);
-	m_Desk.Commit("Turn round " + m_Desk.NameOfPart(id));
+	m_Desk.Commit("Reverse " + m_Desk.NameOfPart(id));
 }
 
 void StatesPanel::TurnOff()

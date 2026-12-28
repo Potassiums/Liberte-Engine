@@ -747,10 +747,10 @@ Result<RagdollShape> MeasureRagdoll(std::shared_ptr<const Skeleton> skeleton,
 				points[i].insert(points[i].end(), (*mesh)[i].begin(), (*mesh)[i].end());
 	Finder finder(*skeleton, std::move(points), WishesOf(*skeleton, changes));
 	if (finder.IsEmpty())
-		return Error{"nothing that it shows follows the joints of its skeleton, so there is nothing that could fall"};
+		return Error{"none of its meshes follows the joints of its skeleton, so there is nothing that could fall"};
 	RagdollShape shape = finder.Find();
 	if (shape.Parts.empty())
-		return Error{"its meshes have too few corners to tell how large its parts are"};
+		return Error{"its meshes have too few vertices to find the size of its parts"};
 	shape.Bones = std::move(skeleton);
 	PutAll(shape, changes);
 	return shape;
@@ -781,7 +781,7 @@ static Result<std::shared_ptr<const RagdollShape>> Find(const World& world, Asse
 {
 	const Animator* animator = world.TryGet<Animator>(entity);
 	if (!animator)
-		return Error{"it has no Animator beside it, whose joints it could move"};
+		return Error{"there is no Animator on the same entity whose joints it could move"};
 	if (!animator->Skeleton)
 		return Error{"its Animator has no Skeleton"};
 	const Result<std::shared_ptr<const Skeleton>> skeleton = assets.Load<Skeleton>(animator->Skeleton);
@@ -828,13 +828,13 @@ Result<float> RagdollScale(const mat4& worldFromModel)
 	const vec3 scale = ScaleOf(worldFromModel);
 	const float most = Largest(scale), least = std::min({scale.x, scale.y, scale.z});
 	if (!IsSound(vec3(worldFromModel[3])) || !IsSound(scale))
-		return Error{"it is nowhere where anything can be"};
+		return Error{"it has no valid position"};
 	if (most < 1e-2f)
-		return Error{"it is scaled to next to nothing"};
+		return Error{"its scale is almost 0"};
 	if (most - least > most * 0.02f)
-		return Error{"it is stretched one way more than another"};
+		return Error{"its scale is not the same along all axes"};
 	if (glm::determinant(mat3(worldFromModel)) < 0)
-		return Error{"it is mirrored by a scale below 0"};
+		return Error{"it is mirrored by a negative scale"};
 	return (scale.x + scale.y + scale.z) / 3;
 }
 

@@ -96,7 +96,7 @@ DxcCreateInstanceProc OpenCompiler(std::string& problem)
 #endif
 	if (!found)
 		problem = std::format(
-			"The shader compiler, {}, has to lie beside the editor, in {}", name, PathToUtf8(ProgramFolder()));
+			"The shader compiler, {}, has to be next to the editor, in {}", name, PathToUtf8(ProgramFolder()));
 	return reinterpret_cast<DxcCreateInstanceProc>(found);
 }
 
@@ -213,7 +213,7 @@ std::vector<ShaderProblem> ReadProblems(std::string_view text, const WrittenShad
 			problems.push_back(std::move(problem));
 	}
 	if (problems.empty())
-		problems.push_back({0, 0, "The shader compiler failed and does not say why"});
+		problems.push_back({0, 0, "The shader compiler failed without giving a reason"});
 	return problems;
 }
 
@@ -231,7 +231,7 @@ ShaderOutcome CompileGraph(const std::string& file, const char* entry, const Wri
 	Counted<IDxcCompiler3> compiler;
 	if (FAILED(s_Create(CLSID_DxcUtils, IID_PPV_ARGS(&utils))) ||
 		FAILED(s_Create(CLSID_DxcCompiler, IID_PPV_ARGS(&compiler))))
-		return failed("The shader compiler beside the editor is not the one it was built with");
+		return failed("The shader compiler next to the editor is not the one that it was built with");
 
 	const std::string_view source = *SourceOf(file);
 	const std::wstring wideFile(file.begin(), file.end()), wideEntry(entry, entry + std::string_view(entry).size());
@@ -245,7 +245,7 @@ ShaderOutcome CompileGraph(const std::string& file, const char* entry, const Wri
 	if (FAILED(compiler->Compile(
 			&buffer, arguments.data(), static_cast<UINT32>(arguments.size()), &files, IID_PPV_ARGS(&result))) ||
 		FAILED(result->GetStatus(&status)))
-		return failed("The shader compiler failed and does not say why");
+		return failed("The shader compiler failed without giving a reason");
 	if (FAILED(status))
 	{
 		Counted<IDxcBlobUtf8> messages;

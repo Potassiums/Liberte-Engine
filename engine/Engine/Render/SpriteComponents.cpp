@@ -9,10 +9,11 @@ namespace Engine
 namespace
 {
 
-constexpr std::string_view s_LayerNote = "Higher ones cover lower ones, whatever is nearer. Meshes are in layer 0";
-constexpr std::string_view s_LitNote = "Whether lights shine on it. If not, it shows its colours as they are";
+constexpr std::string_view s_LayerNote =
+	"Higher ones are drawn over lower ones, regardless of their distance. Meshes are in layer 0";
+constexpr std::string_view s_LitNote = "Whether lights affect it. If not, it shows its colors unchanged";
 constexpr FieldOptions s_Tint = {
-	.Note = "Linear, with the opacity last. Multiplied with the picture. Above 1 it glows, with PostEffects.Bloom",
+	.Note = "Linear, with the opacity last. Multiplied by the image. Above 1 it glows, with PostProcessing.Bloom",
 	.Min = 0,
 	.IsColor = true};
 
@@ -35,30 +36,31 @@ void Describe(EnumBuilder<SpriteFill>& type)
 	type.Name("SpriteFill");
 	type.Value("Stretched", SpriteFill::Stretched, "The frame is stretched to the Size");
 	type.Value("Sliced", SpriteFill::Sliced,
-		"The Border of the frame keeps its size and only what is between is stretched: for windows and buttons");
-	type.Value("Tiled", SpriteFill::Tiled, "The frame is repeated, from the upper left corner");
+		"The Border of the frame keeps its size and only the area inside it is stretched: for windows and buttons");
+	type.Value("Tiled", SpriteFill::Tiled, "The frame is repeated, from the top left corner");
 }
 
 void Describe(StructBuilder<SpriteRenderer>& type)
 {
 	type.Name("SpriteRenderer")
-		.Note("Draws a picture, or a frame of it, flat in the entity's plane of X and Y. How large it is and how it is "
-			  "cut is in the texture's Sheet");
+		.Note("Draws an image, or a frame of it, flat in the entity's XY plane. Its size and frames are set in the "
+			  "texture's Sheet");
 	type.Field("Texture", &SpriteRenderer::Texture, {.AssetKind = "Texture"});
-	type.Field("Frame", &SpriteRenderer::Frame, {.Note = "Its number in the texture's Sheet", .Min = 0});
+	type.Field("Frame", &SpriteRenderer::Frame, {.Note = "The frame's number in the texture's Sheet", .Min = 0});
 	type.Field("Color", &SpriteRenderer::Color, s_Tint);
-	type.Field("IsFlippedX", &SpriteRenderer::IsFlippedX, {.Note = "Looks the other way, mirrored at its pivot"});
-	type.Field("IsFlippedY", &SpriteRenderer::IsFlippedY, {.Note = "Upside down, mirrored at its pivot"});
+	type.Field("IsFlippedX", &SpriteRenderer::IsFlippedX, {.Note = "Mirrors it horizontally at its pivot"});
+	type.Field("IsFlippedY", &SpriteRenderer::IsFlippedY, {.Note = "Mirrors it vertically at its pivot"});
 	type.Field("Size", &SpriteRenderer::Size,
-		{.Note = "Width and height. Where one is 0: as large as the frame's pixels make it", .Unit = "m", .Min = 0});
-	type.Field("Fill", &SpriteRenderer::Fill, {.Note = "What happens when Size is not that of the frame"});
+		{.Note = "Width and height. 0: the size that results from the frame's pixels", .Unit = "m", .Min = 0});
+	type.Field("Fill", &SpriteRenderer::Fill, {.Note = "How the frame is fitted if Size is different"});
 	type.Field("Layer", &SpriteRenderer::Layer, {.Note = s_LayerNote});
 	type.Field("SortsByHeight", &SpriteRenderer::SortsByHeight,
-		{.Note = "For games seen from above: what stands lower in the picture covers what stands higher. In its layer "
-				 "it covers all that does not sort by height"});
+		{.Note = "For top-down games: sprites that are lower in the view are drawn over higher ones. In its layer it "
+				 "is drawn over all sprites that do not sort by height"});
 	type.Field("IsLit", &SpriteRenderer::IsLit, {.Note = s_LitNote});
-	type.Field("AddsLight", &SpriteRenderer::AddsLight,
-		{.Note = "Makes what is behind it brighter instead of covering it: for fire, beams and sparks"});
+	type.Field("Additive", &SpriteRenderer::Additive,
+		{.Note = "Makes the background brighter instead of covering it: for fire, beams and sparks",
+			.FormerName = "AddsLight"});
 }
 
 void Describe(StructBuilder<TileChunk>& type)
@@ -67,8 +69,8 @@ void Describe(StructBuilder<TileChunk>& type)
 	type.Field("X", &TileChunk::X, {.Min = -TileChunk::Farthest, .Max = TileChunk::Farthest});
 	type.Field("Y", &TileChunk::Y, {.Min = -TileChunk::Farthest, .Max = TileChunk::Farthest});
 	type.Field("Tiles", &TileChunk::Tiles,
-		{.Note = "16 rows of 16, from the lowest. -1: nothing; else the frame's number, plus 16777216 if it is "
-				 "flipped to the side, 33554432 upside down and 67108864 if turned by a quarter",
+		{.Note = "16 rows of 16, from the bottom. -1: empty; otherwise the frame's number, plus 16777216 if it is "
+				 "flipped horizontally, 33554432 vertically and 67108864 if rotated by a quarter turn",
 			.Min = Tile::Nothing,
 			.Max = Tile::MostFrames * 8.0 - 1});
 	type.Check(
@@ -76,27 +78,26 @@ void Describe(StructBuilder<TileChunk>& type)
 		{
 			constexpr size_t Count = TileChunk::Size * TileChunk::Size;
 			if (chunk.Tiles.size() != Count)
-				return Error{std::format("a chunk needs {} tiles and has {}", Count, chunk.Tiles.size())};
+				return Error{std::format("a chunk needs {} tiles, but has {}", Count, chunk.Tiles.size())};
 			return {};
 		});
 }
 
 void Describe(StructBuilder<TileMap>& type)
 {
-	type.Name("TileMap").Note(
-		"Draws frames of a texture in cells beside each other: the ground and the walls of a level. "
-		"TileMap.Write, Paint, Fill and Flood put them there, TileMap.Read tells what is there");
+	type.Name("TileMap").Note("Draws frames of a texture in a grid of cells: the ground and the walls of a level. "
+							  "TileMap.Write, Paint, Fill and FloodFill set them, TileMap.Read returns them");
 	type.Field("Texture", &TileMap::Texture,
-		{.Note = "Its Sheet says what the frames are. Null: every tile is a plain square", .AssetKind = "Texture"});
+		{.Note = "Its Sheet defines the frames. Null: every tile is a plain square", .AssetKind = "Texture"});
 	type.Field("CellSize", &TileMap::CellSize,
-		{.Note = "Where one is 0: as large as the pixels of the texture's first frame make it. Others are stretched",
+		{.Note = "0: the size that results from the pixels of the texture's first frame. Other frames are stretched",
 			.Unit = "m",
 			.Min = 0});
 	type.Field("Color", &TileMap::Color, s_Tint);
 	type.Field("Layer", &TileMap::Layer, {.Note = s_LayerNote});
 	type.Field("IsLit", &TileMap::IsLit, {.Note = s_LitNote});
 	type.Field("Chunks", &TileMap::Chunks,
-		{.Note = "Squares of cells, only those with something in them, in the order of their Y and then X",
+		{.Note = "Squares of cells, only those that are not empty, in the order of their Y and then X",
 			.IsWhole = true});
 	type.Check(
 		[](const TileMap& map) -> Result<void>
@@ -107,8 +108,8 @@ void Describe(StructBuilder<TileMap>& type)
 				if (std::pair(before.Y, before.X) == std::pair(chunk.Y, chunk.X))
 					return Error{std::format("there are two Chunks at {}, {}", chunk.X, chunk.Y)};
 				if (std::pair(before.Y, before.X) > std::pair(chunk.Y, chunk.X))
-					return Error{std::format("the chunk at {}, {} has to come before that at {}, {}: they are in the "
-											 "order of their Y and then their X",
+					return Error{std::format("the chunk at {}, {} has to come before the one at {}, {}: they are "
+											 "sorted by their Y and then their X",
 						chunk.X, chunk.Y, before.X, before.Y)};
 			}
 			return {};

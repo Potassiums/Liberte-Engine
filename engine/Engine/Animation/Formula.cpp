@@ -101,10 +101,10 @@ public:
 	{
 		Next();
 		if (m_Token.What == Token::Sort::End && !m_Error)
-			return Error{"nothing is written here"};
+			return Error{"the formula is empty"};
 		m_Formula.m_Gives = Whole(0);
 		if (!m_Error && m_Token.What != Token::Sort::End)
-			Fail(m_Token.Text == ")" ? "there is a ) without its ("
+			Fail(m_Token.Text == ")" ? "there is a ) without a matching ("
 									 : std::format("'{}' cannot follow here", m_Token.Text));
 		if (m_Error)
 			return *m_Error;
@@ -145,7 +145,7 @@ private:
 			const std::optional<double> value =
 				ParseReal(m_Token.Text.front() == '.' ? "0" + std::string(m_Token.Text) : std::string(m_Token.Text));
 			if (!value)
-				return Fail(std::format("'{}' is no number", m_Token.Text));
+				return Fail(std::format("'{}' is not a number", m_Token.Text));
 			m_Token.Value = static_cast<float>(*value);
 			return;
 		}
@@ -166,9 +166,9 @@ private:
 				return;
 			}
 		if (std::string_view("+-*/%^()<>,!").find(c) == std::string_view::npos)
-			return Fail(c == '='                              ? "to compare two things takes =="
-						: static_cast<unsigned char>(c) < 128 ? std::format("'{}' means nothing here", c)
-															  : "this letter means nothing here");
+			return Fail(c == '='                              ? "use == to compare two values"
+						: static_cast<unsigned char>(c) < 128 ? std::format("'{}' has no meaning here", c)
+															  : "this character has no meaning here");
 		m_At++;
 		m_Token.Text = m_Text.substr(from, 1);
 	}
@@ -207,16 +207,15 @@ private:
 		FailAt(at,
 			wanted == Sort::Switch
 				? std::format(
-					  "{} needs something that is on or off, and this is a number: compare it, as in Speed > 0", sign)
-				: std::format(
-					  "{} needs a number, and this is on or off: write if ... then 1 else 0 to make one of it", sign));
+					  "{} needs a value that is on or off, but this is a number: compare it, as in Speed > 0", sign)
+				: std::format("{} needs a number, but this is on or off: convert it with if ... then 1 else 0", sign));
 	}
 
 	Sort Whole(int depth) // if ... then ... else ..., or what stands alone.
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many brackets in each other");
+			Fail("there are too many nested parentheses");
 			return Sort::Number;
 		}
 		if (!TakesWord("if"))
@@ -224,7 +223,7 @@ private:
 		size_t at = m_Token.At;
 		Want(Whole(depth + 1), Sort::Switch, at, "if");
 		if (!TakesWord("then"))
-			Fail("after if and its condition comes then");
+			Fail("an if and its condition need a then");
 		const Sort first = Whole(depth + 1);
 		Sort second = Sort::Number;
 		at = m_Token.At;
@@ -236,9 +235,10 @@ private:
 		else if (TakesWord("else"))
 			second = Whole(depth + 1);
 		else
-			Fail("an if needs an else: what it is when the condition does not hold");
+			Fail("an if needs an else: the value if the condition is false");
 		if (first != second && !m_Error)
-			FailAt(at, std::format("after then it is {}, so after else it has to be that too", SortName(first)));
+			FailAt(at, std::format("the value after then is {}, so the value after else has to be the same type",
+						   SortName(first)));
 		Put(Do::Choose, 3);
 		return first;
 	}
@@ -279,7 +279,7 @@ private:
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many brackets in each other");
+			Fail("there are too many nested parentheses");
 			return Sort::Switch;
 		}
 		if (!TakesWord("not") && !Takes("!"))
@@ -308,10 +308,10 @@ private:
 		if (!isAlike)
 			Want(right, Sort::Number, at, sign->first);
 		else if (left != right && !m_Error)
-			FailAt(at, std::format("{} is compared with something that is {}", SortName(right), SortName(left)));
+			FailAt(at, std::format("{} is compared with a value that is {}", SortName(right), SortName(left)));
 		Put(sign->second, 2);
 		if (std::ranges::any_of(signs, [&](const auto& one) { return IsSign(one.first); }))
-			Fail("only two things can be compared at a time: write a < b and b < c");
+			Fail("only two values can be compared at a time: write a < b and b < c");
 		return Sort::Switch;
 	}
 
@@ -353,7 +353,7 @@ private:
 	{
 		if (depth > s_Deepest)
 		{
-			Fail("there are too many brackets in each other");
+			Fail("there are too many nested parentheses");
 			return Sort::Number;
 		}
 		if (!Takes("-"))
@@ -393,7 +393,7 @@ private:
 		{
 			const Sort inside = Whole(depth + 1);
 			if (!Takes(")") && !m_Error)
-				FailAt(token.At, "this ( has no )");
+				FailAt(token.At, "this ( has no matching )");
 			return inside;
 		}
 		if (token.What != Token::Sort::Word)
@@ -448,7 +448,7 @@ private:
 		Next();
 		if (!Takes("("))
 		{
-			FailAt(begin, std::format("{} needs brackets: {}({})", function.Name, function.Name, function.Takes));
+			FailAt(begin, std::format("{} needs parentheses: {}({})", function.Name, function.Name, function.Takes));
 			return Sort::Number;
 		}
 		size_t count = 0;
@@ -459,10 +459,10 @@ private:
 			count++;
 		} while (!m_Error && Takes(","));
 		if (!Takes(")"))
-			Fail(std::format("{}( has no )", function.Name));
+			Fail(std::format("{}( has no matching )", function.Name));
 		if (!m_Error && (count < function.Least || count > function.Most))
-			FailAt(begin,
-				std::format("{} takes {}({}), not {} of them", function.Name, function.Name, function.Takes, count));
+			FailAt(begin, std::format("{} needs its values as in {}({}), but was given {}", function.Name,
+							  function.Name, function.Takes, count));
 		if (!m_Error)
 			Put(Do::Function, static_cast<int>(count), 0, static_cast<uint16_t>(which), static_cast<uint8_t>(count));
 		return Sort::Number;
@@ -585,10 +585,10 @@ Result<void> CheckFormulaName(std::string_view name)
 		return Error{"it needs a name"};
 	if (!IsLetter(name.front()) || !std::ranges::all_of(name, IsNameLetter))
 		return Error{std::format(
-			"'{}' cannot be a name: that is a letter and then letters, digits and _, so that formulas can use it",
+			"'{}' is not a valid name: use a letter, followed by letters, digits and _, so that formulas can use it",
 			name)};
 	if (IsKnownWord(name))
-		return Error{std::format("'{}' cannot be a name: it means something in formulas already", name)};
+		return Error{std::format("'{}' cannot be used as a name: it already has a meaning in formulas", name)};
 	return {};
 }
 

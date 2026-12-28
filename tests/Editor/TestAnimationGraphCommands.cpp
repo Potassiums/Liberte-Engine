@@ -62,7 +62,7 @@ TEST_SUITE_BEGIN("AnimationGraphCommands");
 
 TEST_CASE_FIXTURE(GraphFixture, "A character is made by commands and plays its graph in a game")
 {
-	CHECK(Has(Problems(), "1: nothing goes into the Output yet"));
+	CHECK(Has(Problems(), "1: nothing is connected to the Output yet"));
 	MakeWalking();
 	CHECK_EQ(Problems(), "");
 	Do("AnimationGraph.Add", R"("Parameters": [{"Name": "Target", "Kind": "Vec3", "StartVec3": [0, 1.5, 2]}],
@@ -118,7 +118,7 @@ TEST_CASE_FIXTURE(GraphFixture, "A character is made by commands and plays its g
 	Run("Script.Run", line("entity.Animator:Set('Target', Vec3(7, 8, 9))"));
 	CHECK_EQ(WriteJson(*read().Find("Parameters")->Find("Target"), JsonStyle::Compact), "[7,8,9]");
 	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Target', 3)")), "Target is a Vec3"));
-	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Speed', Vec3(1, 2, 3))")), "Speed is no Vec3"));
+	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Speed', Vec3(1, 2, 3))")), "Speed is not a Vec3"));
 
 	// A limb that reaches there, and a rotation for its end. The two joints of this character are too few for one.
 	Run("Play.Stop");
@@ -151,8 +151,8 @@ TEST_CASE_FIXTURE(GraphFixture, "A character is made by commands and plays its g
 	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Slope', Vec3(1, 2, 3))")), "Slope is a Quat"));
 	CHECK(Has(
 		FailureOf("Script.Run", line("entity.Animator:Set('Target', Rotation.Degrees(1, 2, 3))")), "Target is a Vec3"));
-	CHECK(Has(
-		FailureOf("Script.Run", line("entity.Animator:Set('Speed', Rotation.Degrees(1, 2, 3))")), "Speed is no Quat"));
+	CHECK(Has(FailureOf("Script.Run", line("entity.Animator:Set('Speed', Rotation.Degrees(1, 2, 3))")),
+		"Speed is not a Quat"));
 
 	// What the game set is gone with it.
 	CHECK(Has(FailureOf("AnimationGraph.Set", With(R"({"Graph": $1, "Parts": []})", {Asset})), "Play.Stop"));
@@ -213,27 +213,29 @@ TEST_CASE_FIXTURE(GraphFixture, "What cannot be done with a graph is said, and c
 	MakeWalking();
 	const char *add = "AnimationGraph.Add", *change = "AnimationGraph.Set";
 	CHECK(Has(Fails(add, R"("Nodes": [{"Kind": "Clp"}])"), "Did you mean 'Clip'?"));
-	CHECK(Has(Fails(add, R"("Nodes": [{"Kind": "Output"}])"), "an Output already"));
+	CHECK(Has(Fails(add, R"("Nodes": [{"Kind": "Output"}])"), "already has an Output"));
 	CHECK(Has(Fails(add, R"("Nodes": [{"Id": 5, "Kind": "Clip"}, {"Id": 5, "Kind": "Clip"}])"), "the Id 5"));
 	CHECK(Has(Fails(add, R"("Nodes": [{"Kind": "Clip", "Values": {"Sped": 1}}])"), "Did you mean 'Speed'?"));
-	CHECK(Has(Fails(add, R"("States": [{"Machine": 10, "Name": "walk"}])"), "another state of that name"));
+	CHECK(Has(Fails(add, R"("States": [{"Machine": 10, "Name": "walk"}])"), "another state with that name"));
 	CHECK(Has(Fails(add, R"("States": [{"Machine": 11, "Name": "Run"}])"), "has to be the Id of a StateMachine"));
-	CHECK(Has(Fails(add, R"("Parameters": [{"Name": "Speed"}])"), "another one of that name"));
+	CHECK(Has(Fails(add, R"("Parameters": [{"Name": "Speed"}])"), "another parameter with that name"));
 	CHECK(Has(Fails(add, R"("Transitions": [{"Machine": 10, "From": 20, "To": 10}])"), "To has to be a state"));
-	CHECK(Has(Fails(change, R"("Parts": [{"Id": 99}])"), "there is no node, state or transition 99. There are 1, 10"));
+	CHECK(Has(Fails(change, R"("Parts": [{"Id": 99}])"),
+		"there is no node, state or transition 99. The valid ones are 1, 10"));
 	CHECK(Has(Fails(change, R"("Parts": [{"Name": "x"}])"), "its Id is missing"));
 	CHECK(Has(Fails(change, R"("Parts": {"Id": 10})"), "has to be a list"));
-	CHECK(Has(Fails(change, R"("Parts": [{"Id": 10, "Kind": "Clip"}])"), "is a StateMachine and stays one"));
+	CHECK(Has(Fails(change, R"("Parts": [{"Id": 10, "Kind": "Clip"}])"), "is StateMachine and cannot be changed"));
 	CHECK(Has(Fails(change, R"("Parts": [{"Id": 30, "Conditon": "true"}])"), "Condition"));
 	const char* parameters = "AnimationGraph.SetParameters";
 	CHECK(Has(Fails(parameters, R"("Parameters": [{"Name": "Spede"}])"), "Did you mean 'Speed'?"));
-	CHECK(Has(Fails(parameters, R"("Parameters": [{"Name": "Speed", "NewName": "wave"}])"), "'Wave' already"));
+	CHECK(Has(
+		Fails(parameters, R"("Parameters": [{"Name": "Speed", "NewName": "wave"}])"), "already a parameter 'Wave'"));
 	CHECK(Has(Fails(parameters, R"("Parameters": [{"Name": "Speed", "NewName": "2"}])"), "2"));
 	CHECK(Has(Fails(parameters, R"("Parameters": [{"Start": 1}])"), "its Name is missing"));
-	CHECK(Has(Fails("AnimationGraph.Remove", R"("Parts": [1])"), "is an Output, which has to stay"));
-	CHECK(
-		Has(Fails("AnimationGraph.Disconnect", R"("Inputs": [[10, "Pose"]])"), "no wire goes into 'Pose' of node 10"));
-	CHECK(Has(Fails("AnimationGraph.Arrange", R"("Parts": [30])"), "30 is no state"));
+	CHECK(Has(Fails("AnimationGraph.Remove", R"("Parts": [1])"), "is an Output, which cannot be removed"));
+	CHECK(Has(
+		Fails("AnimationGraph.Disconnect", R"("Inputs": [[10, "Pose"]])"), "input 'Pose' of node 10 is not connected"));
+	CHECK(Has(Fails("AnimationGraph.Arrange", R"("Parts": [30])"), "30 is not a state"));
 	CHECK(Has(FailureOf("AnimationGraph.Create", R"({"Path": "Hero.graph"})"), "has to end in .animationgraph"));
 	const std::string box = Create("Box");
 	CHECK(Has(FailureOf("AnimationGraph.Create", With(R"({"Path": "B.animationgraph", "From": $1})", {box})),

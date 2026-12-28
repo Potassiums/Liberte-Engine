@@ -135,7 +135,7 @@ TEST_CASE_FIXTURE(Meshed, "A hull falls, rolls and rests as what it is around")
 	for (const Entity entity : {crate, ball, cone})
 	{
 		Content.Add(entity, s_Hull);
-		Content.Add(entity, Body());
+		Content.Add(entity, RigidBody());
 	}
 	Step(240);
 	CHECK_EQ(At(crate).y, doctest::Approx(0.5).epsilon(0.02));
@@ -290,7 +290,7 @@ TEST_CASE_FIXTURE(Meshed, "What is worked out from a mesh is shared, kept and re
 		Content.Add(entity, MeshRenderer());
 		Content.Add(entity, crate);
 		Content.Add(entity, s_Hull);
-		Content.Add(entity, Body());
+		Content.Add(entity, RigidBody());
 		crates.push_back(entity);
 	}
 	Get();
@@ -354,9 +354,9 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	};
 	const auto flat = [](float, float) { return 0.0f; };
 	CHECK_EQ(failureOf(MakeGrid(4, 1, flat), s_Hull),
-		"its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+		"its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 	CHECK_EQ(failureOf(MakeGrid(4, 1, [](float x, float z) { return x * 0.3f + z * 0.7f; }), s_Hull),
-		"its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+		"its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 	CHECK_EQ(failureOf(MakeGrid(4, 1, flat), s_Triangles), "nothing");
 	CHECK_EQ(failureOf({}, s_Hull), "its mesh is empty");
 	CHECK_EQ(failureOf({}, s_Triangles), "its mesh is empty");
@@ -370,20 +370,20 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	CHECK_EQ(failureOf(lost, s_Triangles), "nothing"); // Those that are left are there.
 	for (dvec3& point : lost.Points)
 		point.x = std::numeric_limits<double>::infinity();
-	CHECK_EQ(failureOf(lost, s_Triangles), "its mesh has no triangle whose corners are anywhere");
+	CHECK_EQ(failureOf(lost, s_Triangles), "its mesh has no triangle with valid corners");
 	CHECK_EQ(failureOf(MakeBox(vec3(0), vec3(1, 1, 1e-4f)), s_Hull), "its Collider is too small to be solid: 0.0001 m");
 
 	const Entity bare = Content.Create("Bare");
 	Content.Add(bare, s_Hull);
 	CHECK_EQ(FailureOf(bare),
-		"its Collider is made from a mesh, but it shows none. Name one in its Mesh, or take another Shape");
+		"its Collider is made from a mesh, but it has no visible mesh. Set its Mesh, or use another Shape");
 	const Entity gone = Content.Create("Gone");
 	Content.Add(gone, Collider{.Shape = ColliderShape::Mesh, .Mesh = {0x1234}});
-	CHECK_EQ(FailureOf(gone), "its mesh 0000000000001234 is not there any more");
+	CHECK_EQ(FailureOf(gone), "its mesh 0000000000001234 no longer exists");
 	const Entity nothing = Show("Nothing", vec3(0), BuiltInMesh("Cube"));
 	Content.TryGet<Transform>(nothing)->Scale = {1, 0, 1};
 	Content.Add(nothing, s_Triangles);
-	CHECK_EQ(FailureOf(nothing), "its Collider is scaled to nothing");
+	CHECK_EQ(FailureOf(nothing), "its Collider has a scale of 0");
 
 	Step(3); // None of them stops the game.
 	CHECK_EQ(CountWarnings("Bare: its Collider is made from a mesh"), 1);
@@ -403,7 +403,7 @@ TEST_CASE_FIXTURE(Meshed, "Meshes that nothing can be made of are told about, wi
 	}
 	Step();
 	CHECK_EQ(HeightAt(20, 5), doctest::Approx(1));
-	CHECK_EQ(CountWarnings("2 of the 14 triangles of its modelled mesh have no area"), 1);
+	CHECK_EQ(CountWarnings("2 of the 14 triangles of its EditableMesh have no area"), 1);
 }
 
 TEST_CASE_FIXTURE(Meshed, "Triangles do not fall, and say what would")
@@ -411,10 +411,10 @@ TEST_CASE_FIXTURE(Meshed, "Triangles do not fall, and say what would")
 	MakeFloor();
 	const Entity rock = Show("Rock", {0, 5, 0}, BuiltInMesh("Sphere"));
 	Content.Add(rock, s_Triangles);
-	Content.Add(rock, Body());
+	Content.Add(rock, RigidBody());
 	Step(30);
 	CHECK_LT(At(rock).y, 4.5f); // It falls, and is not solid.
-	CHECK_EQ(CountWarnings("Rock: its Collider is a Mesh, whose triangles cannot fall. Take a Convex"), 1);
+	CHECK_EQ(CountWarnings("Rock: its Collider is a Mesh, whose triangles cannot fall. Use Convex"), 1);
 	Step(60);
 	CHECK_LT(At(rock).y, -1);
 	*Content.TryGet<Transform>(rock) = {.Position = {0, 5, 0}};
@@ -429,7 +429,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles can be carried about, and carry others")
 	const auto bowl = [](float x, float z) { return (x * x + z * z) * 0.2f; };
 	const Entity lift = Show("Lift", vec3(0), MakeGrid(8, 0.5f, bowl));
 	Content.Add(lift, s_Triangles);
-	Content.Add(lift, Body{.Kind = BodyKind::Kinematic, .Velocity = {0, 1, 0}});
+	Content.Add(lift, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {0, 1, 0}});
 	const Entity moved = Show("Moved", {10, 0, 0}, MakeGrid(8, 0.5f, bowl));
 	Content.Add(moved, s_Triangles);
 	const Entity wall = Show("Wall", {0, 2, 0}, MakeBox({-1, -3, -9}, {9, 4, -1}));
@@ -439,7 +439,7 @@ TEST_CASE_FIXTURE(Meshed, "Triangles can be carried about, and carry others")
 	// A trigger of triangles goes through all of it. It notices bodies, but not other triangles.
 	const Entity net = Show("Net", {0, 0, 0}, MakeGrid(4, 4, [](float, float) { return 0.0f; }));
 	Content.Add(net, Collider{.Shape = ColliderShape::Mesh, .IsTrigger = true});
-	Content.Add(net, Body{.Kind = BodyKind::Kinematic, .Velocity = {0, 2, 0}});
+	Content.Add(net, RigidBody{.Kind = BodyKind::Kinematic, .Velocity = {0, 2, 0}});
 	bool hasNoticed = false;
 	for (int i = 0; i < 180; i++)
 	{
@@ -472,7 +472,7 @@ TEST_CASE_FIXTURE(Meshed, "Balls roll over a floor of triangles as over one plat
 	{
 		const float z = -5 + 4.0f * static_cast<float>(rollers.size());
 		const float y = collider.Shape == ColliderShape::Convex ? 0.5f : 0.3f;
-		const Body body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
+		const RigidBody body{.Damping = 0, .AngularDamping = 0, .Velocity = {4, 0, 1}};
 		rollers.push_back(
 			{MakeBody("Here", {-8, y, z}, collider, body), MakeBody("There", {-8, y, 100 + z}, collider, body)});
 	}
@@ -594,11 +594,11 @@ TEST_CASE_FIXTURE(Meshed, "In a flat scene meshes are solid as one sees them fro
 	const Entity crate = Show("Crate", {0, 3, -4}, BuiltInMesh("Cube"));
 	Content.TryGet<Transform>(crate)->Rotation = glm::angleAxis(glm::radians(90.0f), vec3(1, 0, 0));
 	Content.Add(crate, s_Hull);
-	Content.Add(crate, Body());
+	Content.Add(crate, RigidBody());
 	const Entity ball = MakeBody("Ball", {-8, 5, 1}, s_Ball);
 	const Entity sphere = Show("Sphere", {4, 5, 2}, BuiltInMesh("Sphere"));
 	Content.Add(sphere, s_Hull);
-	Content.Add(sphere, Body{.AngularDamping = 5});
+	Content.Add(sphere, RigidBody{.AngularDamping = 5});
 	Step(300);
 	CHECK_EQ(At(crate).y, doctest::Approx(0.5).epsilon(0.02));
 	CHECK_EQ(At(crate).z, -4);
@@ -611,11 +611,9 @@ TEST_CASE_FIXTURE(Meshed, "In a flat scene meshes are solid as one sees them fro
 
 	const Entity sheet = Show("Sheet", vec3(0, 20, 0), BuiltInMesh("Plane"));
 	Content.Add(sheet, s_Triangles);
-	CHECK_EQ(FailureOf(sheet),
-		"its mesh has no area when it is seen from the front, as everything in a flat scene is. Take a Box");
+	CHECK_EQ(FailureOf(sheet), "its mesh has no area when it is seen from the front, as in a flat scene. Use a Box");
 	Content.TryGet<Collider>(sheet)->Shape = ColliderShape::Convex;
-	CHECK_EQ(
-		FailureOf(sheet), "its mesh is flat, and there is no hull around what has no thickness. Take a Mesh or a Box");
+	CHECK_EQ(FailureOf(sheet), "its mesh is flat, and a convex hull needs a volume. Use a Mesh or a Box");
 
 	// What rolls about is made once.
 	const size_t made = Kept().CountMade();
@@ -643,7 +641,7 @@ TEST_CASE("Meshes make the same game the same to the last bit, whether they were
 			const Entity body = game.Show("Body", {i % 6 - 3, 2 + i / 6 * 1.2f, i % 5}, BuiltInMesh(shapes[i % 4]));
 			game.Content.TryGet<Transform>(body)->Scale = {1, 1 + i % 3 * 0.2f, 1};
 			game.Content.Add(body, s_Hull);
-			game.Content.Add(body, Body{.Mass = 1.0f + i});
+			game.Content.Add(body, RigidBody{.Mass = 1.0f + i});
 			bodies.push_back(body);
 		}
 		std::vector<float> places;
@@ -689,7 +687,7 @@ TEST_CASE("What solid meshes cost" * doctest::skip())
 		{
 			const Entity crate = crates.Show("Crate", {i % 10 * 1.2f, 1 + i / 100 * 1.1f, i / 10 % 10 * 1.2f}, mesh);
 			crates.Content.Add(crate, collider);
-			crates.Content.Add(crate, Body());
+			crates.Content.Add(crate, RigidBody());
 		}
 	};
 	make(BuiltInMesh("Cylinder"), s_Hull);

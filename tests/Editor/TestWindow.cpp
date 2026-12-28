@@ -71,12 +71,17 @@ TEST_CASE_FIXTURE(SessionFixture, "The projects menu waits until the panels have
 
 TEST_CASE("Names in the code are written as people read them")
 {
-	CHECK(Ui::WordsOf("CastsShadows") == "Casts Shadows");
+	CHECK(Ui::WordsOf("CastsShadows") == "Cast Shadows");
 	CHECK(Ui::WordsOf("IsOrthographic") == "Orthographic");
 	CHECK(Ui::WordsOf("Island") == "Island");
 	CHECK(Ui::WordsOf("UVRect") == "UV Rect");
-	CHECK(Ui::WordsOf("GroundColor") == "Ground Colour");
+	CHECK(Ui::WordsOf("GroundColor") == "Ground Color");
 	CHECK(Ui::WordsOf("Layer12") == "Layer 12");
+	CHECK(Ui::WordsOf("RigidBody") == "Rigid Body");
+	CHECK(Ui::WordsOf("RealTime") == "Real-Time"); // Some are written by hand.
+	CHECK(Ui::WordsOf("SizeToContent") == "Size to Content");
+	CHECK(Ui::WordsOf("DepthOfField") == "Depth of Field");
+	CHECK(Ui::WordsOf("ReceivesDecals") == "Receive Decals"); // As the row above it, Cast Shadows.
 	CHECK(Ui::WordsOf("example.buoys/BigWave") == "Big Wave");
 	CHECK(Ui::WordsOf("example.buoys/Waves[Low/high].Height") == "Waves[ Low/high]. Height"); // Named by a user.
 	const std::vector<std::string_view> kinds = {
@@ -874,7 +879,7 @@ TEST_CASE_FIXTURE(UseFixture, "Esc is for the game's Pause Menu, where the point
 		R"({"Values": {"Input": {"Actions": [{"Name": "Look", "Kind": "Vector", "Bindings": [{"Control": "MouseX"}]}]}}})");
 	const std::string menu =
 		Run("Interface.Create", R"({"Kind": "Canvas", "Name": "Pause"})").Find("Entity")->AsString();
-	Run("Interface.Use", std::format(R"({{"Canvases": ["{}"], "For": "PauseMenu"}})", menu));
+	Run("Interface.SetPurpose", std::format(R"({{"Canvases": ["{}"], "For": "PauseMenu"}})", menu));
 	Rest();
 	Press(ImGuiMod_Alt | ImGuiKey_P);
 	Rest();
@@ -1000,6 +1005,24 @@ TEST_CASE_FIXTURE(BrowserFixture, "Files are found, renamed, copied and thrown a
 	CHECK(Has("Content Browser/Rust")); // Also in the folders below.
 }
 
+TEST_CASE_FIXTURE(BrowserFixture, "The edge between folders and files can be taken from both sides")
+{
+	const char* edge = "Content Browser/folders width";
+	const float& width = Shared().Settings().FoldersWidth;
+	for (const float beside : {-2.0f, 2.0f})
+	{
+		const float before = width;
+		const ImVec2 at = PlaceOf(edge);
+		Drag({at.x + beside, at.y}, {at.x + beside + 40, at.y});
+		CHECK_EQ(PlaceOf(edge).x, at.x + 40);
+		CHECK_EQ(width, before + 40);
+	}
+	Drag(PlaceOf(edge), {Size.x, PlaceOf(edge).y}); // Files keep their room.
+	CHECK_LT(PlaceOf(edge).x, Size.x * 0.7f);
+	Drag(PlaceOf(edge), {0, PlaceOf(edge).y});
+	CHECK_EQ(width, 80);
+}
+
 TEST_CASE_FIXTURE(BrowserFixture, "What is selected in the Content Browser is shown and changed in Details")
 {
 	DoubleClick("Content Browser/Materials");
@@ -1036,7 +1059,7 @@ TEST_CASE_FIXTURE(UseFixture, "The history goes back to where one clicks, and sa
 	CHECK(steps[3].About == "Crate and 1 more");
 	ClickTab("History");
 	Rest();
-	Click("History/As it was opened");
+	Click("History/Opened");
 	Rest();
 	CHECK(Tree().empty());
 	CHECK(Editor->GetHistory().Position() == 0);

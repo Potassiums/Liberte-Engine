@@ -69,11 +69,11 @@ TEST_CASE("Damaged baked light is refused with what is wrong with it")
 		std::memcpy(bytes.data() + at, &value, 4);
 		return refusal(bytes);
 	};
-	CHECK_EQ(has(with(0, 0), "is no baked light"), "");
+	CHECK_EQ(has(with(0, 0), "is not a baked light file"), "");
 	CHECK_EQ(has(with(4, 99), "Bake it again"), "");
 	CHECK_EQ(has(with(8, 6), "Bake it again"), "");
 	CHECK_EQ(has(with(16, 0), "0 x 2 x 4 probes"), "");
-	CHECK_EQ(has(with(16, 0x80000000), "probes, and 1 to"), "");
+	CHECK_EQ(has(with(16, 0x80000000), "probes, but 1 to"), "");
 	CHECK_EQ(has(with(16, 4), "bytes of light"), "");
 	CHECK_EQ(has(with(28, 0x7fc00000), "apart"), ""); // Not a number.
 	CHECK_EQ(has(with(28, 0xbf800000), "-1 m apart"), "");
@@ -84,7 +84,7 @@ TEST_CASE("Damaged baked light is refused with what is wrong with it")
 		BakedLight light = Sample();
 		light.Words[word] = value;
 		CAPTURE(word);
-		CHECK_EQ(has(refusal(WriteBakedLight(light)), "that cannot be"), "");
+		CHECK_EQ(has(refusal(WriteBakedLight(light)), "an invalid position or light"), "");
 	}
 }
 

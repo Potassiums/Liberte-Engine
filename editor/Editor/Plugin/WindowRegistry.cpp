@@ -62,7 +62,7 @@ Result<void> CheckKind(std::string_view kind)
 	if (FindOwnKind(kind) || (slash != std::string_view::npos && slash > 0 && IsGoodName(kind.substr(slash + 1))))
 		return {};
 	return Error{
-		std::format("there is no kind of asset called '{}'. Kinds from plugins are called <plugin>/<Kind>", kind)};
+		std::format("there is no asset kind '{}'. Those from plugins have names such as <plugin>/<Kind>", kind)};
 }
 
 // `what`: "panel".
@@ -76,8 +76,8 @@ Result<T> Begin(const std::vector<T>& all, const char* what, std::string_view ow
 	part.Owner = std::string(owner);
 	part.Number = number;
 	if (!IsGoodName(id))
-		return Error{std::format(
-			"'{}' is not a valid name for a {}: use letters and digits, beginning with a letter", id, what)};
+		return Error{
+			std::format("'{}' is not a valid name for a {}: use letters and digits, starting with a letter", id, what)};
 	if (label.empty())
 		return Error{std::format("the {} {} needs a Label", what, part.Id)};
 	if (std::ranges::find(all, part.Id, &T::Id) != all.end())
@@ -101,16 +101,18 @@ Result<void> WindowRegistry::AddPage(std::string_view owner, const PageText& tex
 	if (!page)
 		return page.GetError();
 	if (const Result<void> good = text.Opens.empty() ? Result<void>() : CheckKind(text.Opens); !good)
-		return Error{std::format("the page {} cannot open assets of this kind: {}", page->Id, good.GetError().Message)};
+		return Error{std::format("the page {} cannot open these assets: {}", page->Id, good.GetError().Message)};
 	if (FindOwnKind(text.Opens))
 		return Error{std::format(
-			"the page {} cannot open the engine's own '{}', only kinds of assets from plugins", page->Id, text.Opens)};
+			"the page {} cannot open '{}', which belongs to the engine. Pages can only open asset kinds from plugins",
+			page->Id, text.Opens)};
 	if (!text.Opens.empty() && HasOwn(m_Pages, owner, &PluginPage::Opens, text.Opens))
 		return Error{
 			std::format("the page {} cannot open '{}': another page of {} already does", page->Id, text.Opens, owner)};
 	if (const PluginPage* const other = PageFor(text.Opens))
-		Log::Warning("Plugin", "a double click on a '{}' opens the page {} and not {}, because that came first",
-			text.Opens, other->Id, page->Id);
+		Log::Warning("Plugin",
+			"a double click on a '{}' opens the page {} instead of {}, because it was registered first", text.Opens,
+			other->Id, page->Id);
 	page->Note = std::string(text.Note);
 	page->Icon = text.Icon;
 	page->Opens = std::string(text.Opens);
@@ -128,8 +130,8 @@ Result<void> WindowRegistry::AddPanel(std::string_view owner, const PanelText& t
 	{
 		panel->Page = std::format("{}/{}", owner, text.Page);
 		if (std::ranges::find(m_Pages, panel->Page, &PluginPage::Id) == m_Pages.end())
-			return Error{std::format(
-				"the panel {} names the page '{}', which does not exist. Add the page first", panel->Id, text.Page)};
+			return Error{std::format("the panel {} belongs to the page '{}', which does not exist. Add the page first",
+				panel->Id, text.Page)};
 	}
 	panel->Note = std::string(text.Note);
 	panel->Icon = text.Icon;
@@ -167,7 +169,7 @@ Result<void> WindowRegistry::AddDetailsPart(std::string_view owner, const Detail
 		return Error{std::format("the Details part {} would never be shown: {}", part->Id, good.GetError().Message)};
 	if (const OwnKind* own = FindOwnKind(text.AssetKind); own && !own->HasDetails)
 		return Error{std::format(
-			"the Details part {} would never be shown: a {} has a view of its own there", part->Id, own->Name)};
+			"the Details part {} would never be shown: Details has its own view for a {}", part->Id, own->Name)};
 	part->Component = std::string(text.Component);
 	part->AssetKind = std::string(text.AssetKind);
 	part->Host = std::move(host);
@@ -182,12 +184,13 @@ Result<void> WindowRegistry::AddThumbnail(
 	if (const Result<void> good = CheckKind(kind); !good)
 		return good;
 	if (const OwnKind* own = FindOwnKind(kind); own && own->HasThumbnail)
-		return Error{std::format("the engine makes the thumbnails of the kind '{}' itself", kind)};
+		return Error{std::format("the engine itself makes the thumbnails of '{}' assets", kind)};
 	if (HasOwn(m_Thumbnails, owner, &PluginThumbnail::Kind, kind))
-		return Error{std::format("the thumbnails of the kind '{}' are made twice", kind)};
+		return Error{std::format("this plugin already makes the thumbnails of '{}' assets", kind)};
 	if (const PluginThumbnail* const other = ThumbnailFor(kind))
-		Log::Warning("Plugin", "the thumbnails of the kind '{}' are made by {} and not by {}, because that came first",
-			kind, other->Owner, owner);
+		Log::Warning("Plugin",
+			"the thumbnails of '{}' assets are made by {} instead of {}, because it was registered first", kind,
+			other->Owner, owner);
 	m_Thumbnails.push_back(
 		{.Kind = std::string(kind), .Owner = std::string(owner), .Number = ++m_LastNumber, .Paint = std::move(paint)});
 	return {};
@@ -197,14 +200,14 @@ Result<void> WindowRegistry::AddIcon(std::string_view owner, std::string_view na
 {
 	const size_t slash = name.find('/');
 	if (slash == 0 || slash == std::string_view::npos || !IsGoodName(name.substr(slash + 1)))
-		return Error{std::format("'{}' cannot get an icon: only components and kinds of assets from plugins can, by "
-								 "their full names, such as '{}/Name'",
+		return Error{std::format("'{}' cannot have an icon from a plugin: only components and asset kinds from "
+								 "plugins can, by their full names, such as '{}/Name'",
 			name, owner)};
 	if (HasOwn(m_Icons, owner, &PluginIcon::Name, name))
-		return Error{std::format("'{}' is given an icon twice", name)};
+		return Error{std::format("this plugin already gives an icon to '{}'", name)};
 	if (const auto other = std::ranges::find(m_Icons, name, &PluginIcon::Name); other != m_Icons.end())
-		Log::Warning("Plugin", "'{}' has the icon that {} gives it and not that of {}, because that came first", name,
-			other->Owner, owner);
+		Log::Warning("Plugin", "'{}' has the icon from {} instead of the one from {}, because it was registered first",
+			name, other->Owner, owner);
 	m_Icons.push_back({std::string(name), std::string(owner), icon});
 	return {};
 }

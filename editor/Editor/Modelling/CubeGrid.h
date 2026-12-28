@@ -63,7 +63,7 @@ struct PushOptions
 	std::array<int64_t, 4> Corners{};
 	bool Crosswise = false; // A face that is not flat is folded along the other diagonal.
 	bool KeepSides = true;  // A side that goes on in the plane of a face beside it stays one face with it.
-	double UvMetres = 1;
+	double UvMeters = 1;
 	uint16_t Material = 0;
 	double Step = 0; // Metres that a step goes; 0: a cell of the grid.
 };

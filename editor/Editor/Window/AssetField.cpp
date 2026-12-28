@@ -63,8 +63,8 @@ bool PickAsset(Workspace& workspace, AssetId& asset, std::string_view kind, bool
 		{
 			const AssetEntry& entry = *found[static_cast<size_t>(i)];
 			if (ChoiceRow(std::format("{}###{}", entry.Name, entry.Id.ToText()).c_str(), IconOfAsset(entry.Kind),
-					entry.Id == id && !look.IsMixed, entry.Path.empty() ? "The engine brings it" : entry.Path, 0,
-					nullptr, workspace.Pictures().Find(entry.Id)))
+					entry.Id == id && !look.IsMixed, entry.Path.empty() ? "Built-in" : entry.Path, 0, nullptr,
+					workspace.Pictures().Find(entry.Id)))
 			{
 				asset = entry.Id;
 				isChanged = true;
@@ -84,7 +84,7 @@ bool AssetField::Draw(
 	const AssetEntry* now = workspace.Edited.Assets().Find(id);
 	const float show = now && !look.IsMixed ? Pixels(26) : 0;
 	const bool isSeen = ImGui::IsRectVisible({width, FieldHeight()});
-	const bool isPressed = Button(std::format("{}###asset", look.IsMixed ? "several"
+	const bool isPressed = Button(std::format("{}###asset", look.IsMixed ? "Mixed"
 															: !id        ? look.None
 															: now        ? now->Name
 																		 : "Missing")
@@ -95,14 +95,14 @@ bool AssetField::Draw(
 			.Width = width - show,
 			.IconColor = id && !now ? s_Colors.Bad : 0,
 			.Picture = look.IsMixed || !isSeen ? AssetPicture() : workspace.Pictures().Find(id)},
-		now ? now->Path.empty() ? "The engine brings it" : now->Path : std::string());
+		now ? now->Path.empty() ? "Built-in" : now->Path : std::string());
 	bool isChanged = DropAsset(workspace, asset, kind);
 	isChanged |= PickAsset(workspace, asset, kind, isPressed, m_Words, std::max(width, Pixels(260)), look);
 	if (show == 0)
 		return isChanged;
 	ImGui::SameLine(0, Pixels(2));
 	if (Button("##show asset", Icon::Browser, {.Width = Pixels(24), .IconSize = 14, .IconColor = s_Colors.Dim},
-			"Show it in the Content Browser"))
+			"Show in Content Browser"))
 		workspace.ShowAsset(id);
 	return isChanged;
 }

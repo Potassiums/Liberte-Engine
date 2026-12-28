@@ -39,7 +39,7 @@ Result<std::vector<std::byte>> ReadPart(const std::filesystem::path& path, uint6
 	stream.seekg(static_cast<std::streamoff>(offset));
 	stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
 	if (!stream)
-		return Error{"cannot be read to its end", PathToUtf8(path)};
+		return Error{"cannot be read completely", PathToUtf8(path)};
 	return bytes;
 }
 
@@ -73,7 +73,7 @@ Result<std::shared_ptr<const Pack>> Pack::Open(const std::filesystem::path& path
 	const uint64_t whole = std::filesystem::file_size(path, code);
 	if (code)
 		return Error{"cannot be opened: " + code.message(), name};
-	const Error broken{"is damaged or not whole", name};
+	const Error broken{"is damaged or incomplete", name};
 	Header header;
 	if (whole < sizeof(header))
 		return broken;
@@ -82,9 +82,9 @@ Result<std::shared_ptr<const Pack>> Pack::Open(const std::filesystem::path& path
 		return first.GetError();
 	std::memcpy(&header, first->data(), sizeof(header));
 	if (header.Mark != s_Mark)
-		return Error{"is no pack of files", name};
+		return Error{"is not a pack file", name};
 	if (header.Format != s_Format)
-		return Error{std::format("has format {}; this program reads {}", header.Format, s_Format), name};
+		return Error{std::format("has format {}, but this program reads {}", header.Format, s_Format), name};
 	if (header.ListOffset > whole || header.ListStored > whole - header.ListOffset || header.ListSize > s_LargestList)
 		return broken;
 	const Result<std::vector<std::byte>> stored = ReadPart(path, header.ListOffset, header.ListStored);
@@ -157,7 +157,7 @@ Result<FilePart> Pack::PlaceOf(const std::filesystem::path& path) const
 		return NotIn(path);
 	if (place->Stored != place->Size)
 		return Error{
-			std::format("is compressed in {}, so it can only be read as a whole", PathToUtf8(m_Path.filename())),
+			std::format("is compressed in {}, so it can only be read completely", PathToUtf8(m_Path.filename())),
 			place->Path};
 	return FilePart{m_Path, place->Offset, place->Size, place->Path};
 }
@@ -222,7 +222,7 @@ Result<uint64_t> PackWriter::Add(const std::string& path, std::span<const std::b
 			small.clear();
 	}
 	if (!m_Keys.insert(Pack::KeyOf(PathFromUtf8(path))).second)
-		return Error{"is in the pack already", path};
+		return Error{"is already in the pack", path};
 	const std::span<const std::byte> stored = small.empty() ? bytes : std::span<const std::byte>(small);
 	m_Files.Append(Json::MakeObject(
 		{{"path", path}, {"offset", static_cast<int64_t>(m_Size)}, {"stored", static_cast<int64_t>(stored.size())},

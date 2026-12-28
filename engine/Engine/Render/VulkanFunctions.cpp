@@ -36,7 +36,7 @@ PFN_vkGetInstanceProcAddr FindLoader()
 
 Error Missing(const char* name)
 {
-	return Error{std::string("the graphics driver does not offer ") + name + ": please update it"};
+	return Error{std::string("the graphics driver does not support ") + name + ": please update it"};
 }
 
 } // namespace

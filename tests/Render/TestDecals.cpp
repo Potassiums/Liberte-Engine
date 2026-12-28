@@ -31,7 +31,7 @@ Entity PutDecal(Stage& stage, const char* name, const Decal& decal, vec3 positio
 // Colours come out as they are in materials without light.
 void SetPlain(Stage& stage)
 {
-	stage.Scene->Add<PostEffects>(
+	stage.Scene->Add<PostProcessing>(
 		stage.Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
 	stage.SetSky({.Color = vec3(0)});
 }
@@ -130,13 +130,13 @@ TEST_CASE("What is all covered by a decal looks as if it were made of its materi
 	stage.Scene->TryGet<MeshRenderer>(stage.Find("Red"))->ReceivesDecals = false;
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-40, 60, 0)));
 	stage.Scene->Add<PointLight>(stage.Put("Lamp", vec3(-0.6f, 0.7f, 0.3f)), {.Color = {1, 0.7f, 0.4f}, .Range = 5});
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), {.AntiAliasing = false});
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), {.AntiAliasing = false});
 	stage.SetSky({.Texture = stage.Id("Skies/kloofendal_48d_partly_cloudy_puresky.hdr"), .Intensity = 0.5f});
 	stage.Look(vec3(0, 1.1f, 1.5f), vec3(0, 0, 0), 50);
 
 	const Material materials[] = {
 		{.Color = vec4(0.2f, 0.5f, 0.3f, 1), .Roughness = 0.3f},
-		{.Color = vec4(0.9f, 0.7f, 0.4f, 1), .Metalness = 1, .Roughness = 0.2f}, // 51 of 255.
+		{.Color = vec4(0.9f, 0.7f, 0.4f, 1), .Metallic = 1, .Roughness = 0.2f}, // 51 of 255.
 		{.Color = vec4(0.3f, 0.3f, 0.3f, 1), .Emission = vec3(0.2f, 0.5f, 1), .EmissionStrength = 3},
 		{.ColorTexture = file("TileColor.png"),
 			.MetalRoughTexture = file("TileOrm.png"),
@@ -144,7 +144,7 @@ TEST_CASE("What is all covered by a decal looks as if it were made of its materi
 			.OcclusionTexture = file("TileOrm.png"),
 			.Tiling = vec2(3, 2),
 			.Offset = vec2(0.2f, 0.1f),
-			.Turn = 35},
+			.Rotation = 35},
 		{.IsUnlit = true, .Color = vec4(0.3f, 0.8f, 0.5f, 1)},
 	};
 	const bool canTrace = stage.Card->Adapter().RayTracing;

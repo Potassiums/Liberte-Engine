@@ -295,7 +295,7 @@ TEST_CASE_FIXTURE(BlankFixture, "A graph that does what the character did before
 	const size_t before = Steps();
 	Click("Graph###graph");
 	Rest();
-	Click("New from What It Does");
+	Click("New Graph from Motions");
 	Rest();
 	CHECK_EQ(Graph().States.size(), 2);
 	CHECK_EQ(Played(), GraphFile());
@@ -337,9 +337,9 @@ TEST_CASE_FIXTURE(BlankFixture, "While a game is played nothing is added to an e
 	CHECK_FALSE(Item("New State").IsEnabled);
 	Press(ImGuiKey_Escape);
 	Rest();
-	Drag(PlaceOf("edge of Any state"), OnCanvas(0.75f, 0.85f));
+	Drag(PlaceOf("edge of Any State"), OnCanvas(0.75f, 0.85f));
 	Rest();
-	CHECK_NE(Said().find("game is being played"), std::string::npos);
+	CHECK_NE(Said().find("game is running"), std::string::npos);
 	CHECK_FALSE(Has("##state name"));
 	Do("Play.Stop");
 	CHECK(Graphs().empty());
@@ -361,7 +361,7 @@ TEST_CASE_FIXTURE(BlankFixture, "What cannot go onto an empty page leaves no fil
 	SUBCASE("states")
 	{
 		Turn(panel = "State Machine");
-		Add(OnCanvas(0.7f, 0.8f), "New State from a Clip...");
+		Add(OnCanvas(0.7f, 0.8f), "New State from Clip...");
 	}
 	Click("Own###clip " + own);
 	Rest();
@@ -511,7 +511,7 @@ TEST_CASE_FIXTURE(BlankFixture, "The State Machine is an empty page, and the fir
 {
 	Turn("State Machine");
 	REQUIRE(Has("Entry"));
-	REQUIRE(Has("Any state"));
+	REQUIRE(Has("Any State"));
 	CHECK_FALSE(Has("New State Machine"));
 	const size_t before = Steps();
 	const ImVec2 entry = PlaceOf("Entry");
@@ -560,7 +560,7 @@ TEST_CASE_FIXTURE(BlankFixture, "An empty State Machine takes clips, and arrows 
 	const size_t before = Steps();
 	SUBCASE("out of the menu")
 	{
-		Add(OnCanvas(0.7f, 0.8f), "New State from a Clip...");
+		Add(OnCanvas(0.7f, 0.8f), "New State from Clip...");
 		Click("Walk###clip " + Hero.Clips["Walk"]);
 		Rest();
 		const AnimationGraph graph = Graph();
@@ -572,7 +572,7 @@ TEST_CASE_FIXTURE(BlankFixture, "An empty State Machine takes clips, and arrows 
 	}
 	SUBCASE("from Any state")
 	{
-		Drag(PlaceOf("edge of Any state"), OnCanvas(0.75f, 0.85f));
+		Drag(PlaceOf("edge of Any State"), OnCanvas(0.75f, 0.85f));
 		Rest();
 		Press(ImGuiKey_Escape);
 		Rest();
@@ -701,7 +701,7 @@ TEST_CASE_FIXTURE(StillFixture, "The first key gives a character that does nothi
 	REQUIRE_EQ(given.Motions[0].Clips.size(), 1);
 	CHECK_EQ(given.Motions[0].Clips[0].Clip, made);
 	CHECK_EQ(given.Playing, given.Motions[0].Name);
-	CHECK_NE(Said().find("Figure plays it"), std::string::npos);
+	CHECK_NE(Said().find("assigned to Figure"), std::string::npos);
 
 	Do("Edit.Undo");
 	CHECK(Get<Animator>(Figure).Motions.empty());
@@ -833,7 +833,7 @@ TEST_CASE_FIXTURE(StillFixture, "A character that only names what is gone is giv
 	Key("Head", "30");
 	CHECK_EQ(PlayedBy(Figure), IdOf("Animations/New Clip.animation"));
 	CHECK_EQ(Get<Animator>(Figure).Motions.size(), motions);
-	CHECK_NE(Said().find("Figure plays it"), std::string::npos);
+	CHECK_NE(Said().find("assigned to Figure"), std::string::npos);
 }
 
 TEST_CASE_FIXTURE(MovingFixture, "A character that has a clip is shown with it, never with an empty page")
@@ -921,13 +921,13 @@ TEST_CASE_FIXTURE(
 		Rest();
 	}
 	REQUIRE(Has("joint Upper"));
-	CHECK_FALSE(Has("No character is selected"));
+	CHECK_FALSE(Has("No character selected"));
 	const std::filesystem::path model = Editor->ProjectFolder() / "Arm.glb";
 	const std::string good = ReadTextFile(model).Take();
 	REQUIRE(WriteTextFile(model, "rubbish"));
 	Do("Asset.Refresh");
 	CHECK_FALSE(Has("joint Upper"));
-	CHECK_FALSE(Has("No character is selected"));
+	CHECK_FALSE(Has("No character selected"));
 	CHECK(Has("Arm cannot be shown"));
 	REQUIRE(WriteTextFile(model, good));
 	Do("Asset.Refresh");

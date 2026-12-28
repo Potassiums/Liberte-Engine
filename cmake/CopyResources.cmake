@@ -2,7 +2,7 @@
 # stayed behind in a starter would be copied into every new project. The shaders of the starters in TO are left alone: the
 # build has compiled them there. Used as: cmake -DFROM=<folder> -DTO=<folder> -P CopyResources.cmake
 if(NOT IS_DIRECTORY "${FROM}" OR "${TO}" STREQUAL "")
-	message(FATAL_ERROR "FROM has to be a folder, and TO to be given")
+	message(FATAL_ERROR "FROM has to be a folder, and TO has to be given")
 endif()
 file(GLOB_RECURSE wanted RELATIVE "${FROM}" "${FROM}/*")
 file(GLOB_RECURSE there RELATIVE "${TO}" "${TO}/*")
@@ -12,7 +12,7 @@ if(there)
 	list(REMOVE_ITEM there ${wanted})
 endif()
 foreach(file IN LISTS there)
-	message(STATUS "Removing ${file}, which is no resource any more")
+	message(STATUS "Removing ${file}, which is no longer a resource")
 	file(REMOVE "${TO}/${file}")
 endforeach()
 foreach(file IN LISTS wanted)

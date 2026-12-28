@@ -15,13 +15,13 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 	if (!(glm::length(sweep.Axis) > 0.5) || !std::isfinite(glm::length(axis)) || !std::isfinite(glm::length(at)))
 		return Error{"the axis has no direction"};
 	if (!std::isfinite(turning.Degrees) || !std::isfinite(turning.Start) || !std::isfinite(turning.Rise))
-		return Error{"the angle is no number"};
+		return Error{"the angle is not a number"};
 	// The outline beside the axis: its farthest point says in which plane.
 	double most = 0;
 	for (const dvec3& p : outline)
 	{
 		if (!std::isfinite(glm::length(p)))
-			return Error{"a point is nowhere"};
+			return Error{"a point has a coordinate that is not a number"};
 		const dvec3 d = p - at, beside = d - sweep.Axis * glm::dot(d, sweep.Axis);
 		if (glm::length(beside) > most)
 		{
@@ -30,7 +30,7 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 		}
 	}
 	if (most < Same)
-		return Error{"the outline lies on the axis"};
+		return Error{"the whole outline is on the axis"};
 	Profile p;
 	p.IsClosed = isClosed;
 	double off = 0;
@@ -73,7 +73,7 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 				if (next || before)
 				{
 					if (Bend(next ? b - a : d - c, next ? d - c : b - a) > 179.999)
-						return Error{"the outline goes back on itself"};
+						return Error{"the outline doubles back on itself"};
 					continue;
 				}
 				const auto side = [](const dvec2& u, const dvec2& v, const dvec2& w) { return Cross2(v - u, w - u); };
@@ -83,7 +83,7 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 			}
 		const double area = AreaOf(p.At);
 		if (std::abs(area) < 1e-10)
-			return Error{"the outline encloses nothing"};
+			return Error{"the outline does not enclose an area"};
 		if (area < 0)
 			std::reverse(p.At.begin(), p.At.end());
 	}
@@ -146,7 +146,7 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 				continue;
 			std::vector<std::array<uint32_t, 3>> flat;
 			if (!Triangulate(std::array{part}, flat))
-				return Error{"the outline is too narrow in one place for its ends to be isClosed"};
+				return Error{"the outline is too narrow in one place for its ends to be closed"};
 			for (const bool end : {false, true})
 			{
 				std::vector<std::array<Maker::Corner, 3>> all;
@@ -172,9 +172,9 @@ Result<Made> Revolve(std::span<const dvec3> outline, bool isClosed, const dvec3&
 		box.Add({f.x, f.y, 0});
 	std::string remark;
 	if (off > 1e-3)
-		remark = "The line does not lie in one plane with the axis: how far each point is from it counts";
+		remark = "The line and the axis are not in one plane, so only the distance of each point from the axis is used";
 	else if (screw && body && std::abs(degrees) > 360 && std::abs(turning.Rise) < box.Size().y)
-		remark = "The windings run into each other: let it rise more";
+		remark = "The windings run into each other. Increase the rise";
 	return Made{maker.Finish(), std::move(remark)};
 }
 
