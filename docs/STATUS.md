@@ -116,10 +116,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A sky that changes in every frame costs 0.16 ms on the GeForce RTX 5070.
 - An agent asks where everything is and places the sun by its height. Tried through MCP with the real editor.
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
-- Thick clouds from fair weather to a storm, with one choice in the Lighting panel. The sun and the moon light them, they cast shadows,
-  drift with the wind, and are visible in reflections; the camera can be below, inside or above them. They take 1 to 2 ms on the RTX 5070 at
-  1920 x 1080, but are much too slow for the processor's own graphics. Five reference pictures were looked at. **Nobody has seen them in
-  a real game yet.**
+- Thick clouds in two layers, with eleven types after the cloud atlas of the WMO, one choice for each layer in the Lighting panel. The sun and
+  the moon light them, they cast shadows, drift with the wind, and are visible in reflections; the camera can be below, inside or above
+  them. They take 1 to 2.2 ms on the RTX 5070 at 1920 x 1080, but are much too slow for the processor's own graphics. Ten reference
+  pictures were looked at. **Nobody has seen them in a real game yet.**
 
 **Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
 - Light bounces off walls and floors in a box that one click puts around the scene. It follows a moving lamp, an opening door
@@ -514,6 +514,9 @@ their artwork and the logo may be in the public repository.
   that busy run `RenderTests.Window` found that the screen did not report in time when a frame was shown.
 - Once `RenderTests.Overlay` could not replace a temporary file ("Access is denied"), and passed the next five times. What held the file
   is not known.
+- On the processor's Radeon, light that bounces leaves dark halos around some things in the feature project, so `RenderTests.Projects` fails
+  there with 3.4 % of the pixels. Without the `GlobalIllumination` both cards draw the same, and `RenderTests.GlobalIllumination` passes on
+  both. The cause is not known.
 - 100,000 sprites take the processor 5.5 ms where 2 were the aim (`2D.md`).
 - With more than some 20,000 objects in view the processor takes longer than the graphics card (`RENDERER.md`).
 - macOS: DXC has no official build there and is not in Homebrew, so shaders need the one from the Vulkan SDK (`ENGINE_DXC`).

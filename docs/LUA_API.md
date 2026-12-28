@@ -607,10 +607,21 @@ A sky for a place, a date and a time: sun, moon, stars, clouds and haze, and all
 | `CloudHeight` | number, 0 to 12000 m | The height of the bottom of thick clouds above the origin |
 | `CloudThickness` | number, 100 to 12000 m | The height of the highest thick clouds, from bottom to top. It also decides their kind. 500: a flat layer; 1400: fair-weather clouds; 7000 and more: the towers of a storm |
 | `CloudDensity` | number, 0 to 4 | How much light thick clouds block. Less makes them thin and soft |
+| `CloudSize` | number, 0.25 to 4 | How wide thick clouds are and how far apart they stand, as a multiple of the usual size. Their height stays the same |
+| `CloudPattern` | "Scattered", "Rows", "Waves", "Cells" or "Lenses" | How thick clouds are arranged. Rows: along the wind; Waves: across the wind; Cells: close together with thin gaps; Lenses: smooth ones, as over mountains, best with little CloudDetail. The towers of a storm ignore it |
 | `CloudDetail` | number, 0 to 3 | How far the bumps of thick clouds stand out. 0: smooth |
 | `CloudDetailSize` | number, 0.25 to 4 | The size of these bumps, as a multiple of the usual one |
+| `CloudAnvil` | number, 0 to 1 | How far the tops of storm clouds spread out in the wind. 0: not at all. It needs a CloudThickness above 2500 |
+| `MidCloudCover` | number, 0 to 1 | A second layer of thick clouds, usually thin and in the middle of the sky: the share of the sky that it covers. 0: none |
+| `MidCloudHeight` | number, 0 to 12000 m | The height of its bottom above the origin |
+| `MidCloudThickness` | number, 100 to 2500 m | The height of its highest clouds, from bottom to top |
+| `MidCloudDensity` | number, 0 to 4 | How much light it blocks. 0.1: a veil that the sun shines through |
+| `MidCloudSize` | number, 0.25 to 8 | How wide its clouds are, as a multiple of the usual size, about 500 m |
+| `MidCloudPattern` | "Scattered", "Rows", "Waves", "Cells" or "Lenses" | How its clouds are arranged: the same choices as for CloudPattern |
+| `MidCloudDetail` | number, 0 to 3 | How far its bumps stand out. 0: smooth |
 | `WindSpeed` | number, 0 to 1000 m/s | How fast thick clouds move. It does not depend on Speed |
 | `WindDirection` | number in degrees | Where the wind blows to, around the vertical axis, counterclockwise from above. 0: along -Z |
+| `WindShear` | number, 0 to 2 | How far thick clouds lean in the wind: so many meters forward with each meter of height |
 | `Color` | Vec3, at least 0 | Linear. All light from the sky is multiplied by it |
 | `Adaptation` | number, 0 to 1 | How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so that PostProcessing does not need another Exposure for it, and lamps are brighter than the moon. 0: the real brightness, less than a hundred thousandth of the day |
 | `CastsShadows` | boolean | Shadows from the sun, or from the moon at night |

@@ -23,11 +23,12 @@ struct Daylight
 	// They are multiplied with this when they are used.
 	float Dimming = 1;
 	Shaders::SkyMoment Moment{};
-	Shaders::CloudLayer Clouds{}; // Where the wind has not moved them yet.
+	bool IsSunOnClouds = true;  // Or else it is the moon that shines on them.
+	Shaders::CloudSky Clouds{}; // Where the wind has not moved them yet.
 };
 
 // Moves them on to where they are after so many seconds of the game.
-void Blow(Shaders::CloudLayer& clouds, const Atmosphere& atmosphere, double seconds);
+void Blow(Shaders::CloudSky& clouds, const Atmosphere& atmosphere, double seconds);
 
 // How bright a scene is shown, 1 at noon, that so much light falls on, 1 at noon.
 float ShownBrightness(float light);

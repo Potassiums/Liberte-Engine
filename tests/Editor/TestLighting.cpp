@@ -213,21 +213,22 @@ TEST_CASE_FIXTURE(LightFixture, "One choice covers the sky with clouds, in one s
 	Wheel(PlaceOf("Lighting/###Type"), -20);
 	CHECK_FALSE(Has("Lighting/###Thickness")); // Of what there is none.
 	const size_t before = Steps();
-	const auto choose = [&](const char* type)
+	const auto choose = [&](const char* type, const char* row = "Type")
 	{
-		Click("Lighting/###Type");
+		Click(std::string("Lighting/###") + row);
 		Rest();
 		Click(std::string("##Combo_00/") + type);
 		Rest();
 	};
 	choose("Storm");
 	CHECK(Steps() == before + 1);
-	CHECK(The<Atmosphere>().CloudCover == 0.6f);
-	CHECK(The<Atmosphere>().CloudThickness == 8000);
+	CHECK(The<Atmosphere>().CloudCover == 0.4f);
+	CHECK(The<Atmosphere>().CloudThickness == 9000);
+	CHECK(The<Atmosphere>().CloudAnvil == 0.7f);
 	CHECK(Has("Lighting/###Thickness"));
 	TypeInto("Lighting/###Cover", "0.2"); // A type of one's own, of which the rest is kept.
 	CHECK(The<Atmosphere>().CloudCover == 0.2f);
-	CHECK(The<Atmosphere>().CloudThickness == 8000);
+	CHECK(The<Atmosphere>().CloudThickness == 9000);
 	choose("Fair");
 	CHECK(The<Atmosphere>().CloudCover == 0.35f);
 	CHECK(The<Atmosphere>().CloudThickness == 1400);
@@ -238,6 +239,37 @@ TEST_CASE_FIXTURE(LightFixture, "One choice covers the sky with clouds, in one s
 	for (int i = 0; i < 4; i++)
 		Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	CHECK(The<Atmosphere>().CloudThickness == Atmosphere().CloudThickness);
+}
+
+TEST_CASE_FIXTURE(
+	LightFixture, "Clouds of the middle layer have types of their own, and wind is there as soon as any are")
+{
+	Put(R"({"Atmosphere": {}})");
+	ShowPanel();
+	Wheel(PlaceOf("Lighting/###Type"), -20);
+	CHECK_FALSE(Has("Lighting/###Wind Speed"));
+	CHECK_FALSE(Has("Lighting/###Middle Size"));
+	Click("Lighting/###Middle Type");
+	Rest();
+	Click("##Combo_00/Ripples");
+	Rest();
+	const auto now = [&]() -> const Atmosphere& { return The<Atmosphere>(); };
+	CHECK(now().MidCloudCover == 0.7f);
+	CHECK(now().MidCloudPattern == CloudPattern::Waves);
+	CHECK(now().CloudCover == 0);
+	Wheel(PlaceOf("Lighting/###Middle Type"), -20);
+	CHECK(Has("Lighting/###Middle Size"));
+	CHECK(Has("Lighting/###Wind Speed"));
+	CHECK_FALSE(Has("Lighting/###Middle Anvil"));
+	Click("Lighting/###Middle Pattern");
+	Rest();
+	Click("##Combo_00/Lenses");
+	Rest();
+	CHECK(now().MidCloudPattern == CloudPattern::Lenses);
+	CHECK(now().CloudPattern == CloudPattern::Scattered);
+	TypeInto("Lighting/###Middle Height", "5000");
+	CHECK(now().MidCloudHeight == 5000);
+	CHECK(now().CloudHeight == Atmosphere().CloudHeight);
 }
 
 TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed number as far as is valid")

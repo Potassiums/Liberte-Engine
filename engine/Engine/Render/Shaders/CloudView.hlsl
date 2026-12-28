@@ -3,8 +3,8 @@
 
 ConstantBuffer<FrameConstants> g_Frame : register(b0, space0);
 ConstantBuffer<SkyMoment> g_Moment : register(b1, space0);
-ConstantBuffer<CloudLayer> g_Clouds : register(b2, space0);
-Texture2D<float4> g_CloudMap : register(t0, space0);
+ConstantBuffer<CloudSky> g_CloudSky : register(b2, space0);
+Texture2DArray<float4> g_CloudMaps : register(t0, space0);
 Texture3D<float4> g_CloudShapes : register(t1, space0);
 Texture3D<float4> g_CloudLight : register(t2, space0);
 Texture2D<float4> g_Through : register(t3, space0);
@@ -17,6 +17,7 @@ SamplerState g_WrapAcross : register(s1, space0);
 SamplerState g_Clamp : register(s2, space0);
 SamplerState g_Turning : register(s3, space0);
 Texture2D<float> g_Reaches : register(t8, space0);
+Texture2DArray<float> g_CloudShadows : register(t9, space0);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
 [[vk::image_format("r32f")]] RWTexture2D<float> g_ReachOut : register(u1, space0); // How far each ray may go.
 [[vk::image_format("rgba16f")]] RWTexture2DArray<float4> g_Sides : register(u2, space0); // Of a cube.
@@ -35,30 +36,31 @@ float Chance(uint2 at)
 	g_Out.GetDimensions(size.x, size.y);
 	if (any(at.xy >= size))
 		return;
-	const float2 clip = (at.xy + 0.5) / size * float2(2, -2) + float2(-1, 1);
-	const float4 there = mul(g_Frame.WorldFromClip, float4(clip, 1, 1));
-	const float3 direction = normalize(there.xyz / there.w - g_Frame.CameraPosition);
+	const float3 direction = DirectionThrough(g_Frame, (at.xy + 0.5) / size);
 	const uint2 first = at.xy * 2;
 	float farthest = 0;
 	for (uint i = 0; i < 4; i++)
 		farthest = max(farthest, g_Distances.Load(int3(first + uint2(i & 1, i >> 1), 0)));
 	g_ReachOut[at.xy] = farthest;
 	farthest /= max(dot(direction, g_Frame.CameraForward), 1e-3);
-	const CloudsSeen seen = CloudsAlong(
+	const float4 seen = AllCloudsAlong(
 		g_Frame.CameraPosition, direction, farthest, Chance(at.xy), 4 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220);
-	const float3 light = seen.Left < 1 ? Soften(SeenThroughAir(g_Frame.CameraPosition, direction, seen) /
-													(1 - seen.Left), g_Moment.Brightest) * (1 - seen.Left) : 0;
-	g_Out[at.xy] = float4(light * g_Frame.SkyLight, seen.Left);
+	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
+	g_Out[at.xy] = float4(light * g_Frame.SkyLight, seen.a);
 }
 
 float4 LayPixel(ScreenVertex input) : SV_Target
 {
-	const float4 there = mul(g_Frame.WorldFromClip, float4(input.Uv * float2(2, -2) + float2(-1, 1), 1, 1));
-	const float3 direction = normalize(there.xyz / there.w - g_Frame.CameraPosition);
+	const float3 direction = DirectionThrough(g_Frame, input.Uv);
 	const float distance = g_Distances.Load(int3(input.Position.xy, 0));
-	const float2 layer = WayThroughLayer(g_Frame.CameraPosition.y, direction.y);
-	// Most of what is solid stands below all clouds.
-	if (layer.x < 0 || layer.x * dot(direction, g_Frame.CameraForward) >= distance)
+	bool isBehind = true; // Most of what is solid stands below all clouds.
+	for (uint layer = 0; layer < CloudLayers; layer++)
+	{
+		ChooseClouds(layer);
+		const float2 part = g_Clouds.Cover > 0 ? WayThroughLayer(g_Frame.CameraPosition.y, direction.y) : -1;
+		isBehind = isBehind && (part.x < 0 || part.x * dot(direction, g_Frame.CameraForward) >= distance);
+	}
+	if (isBehind)
 		return float4(0, 0, 0, 1);
 	uint2 size;
 	g_Seen.GetDimensions(size.x, size.y);
@@ -94,9 +96,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 	const float3 direction = DirectionOf(at, size.x);
 	if (direction.y <= 0)
 		return;
-	const CloudsSeen seen = CloudsAlong(0, direction, 1e9, Chance(at.xy + at.z * 37), 1.6 / size.x, 64);
-	if (seen.Left >= 1)
-		return;
-	const float3 light = SeenThroughAir(0, direction, seen) * g_Moment.SkyOnThings;
-	g_Sides[at] = float4(min(g_Sides[at].rgb * seen.Left + light, 60000), 1);
+	const float4 seen = AllCloudsAlong(0, direction, 1e9, Chance(at.xy + at.z * 37), 1.6 / size.x, 64);
+	if (seen.a < 1)
+		g_Sides[at] = float4(min(g_Sides[at].rgb * seen.a + seen.rgb * g_Moment.SkyOnThings, 60000), 1);
 }

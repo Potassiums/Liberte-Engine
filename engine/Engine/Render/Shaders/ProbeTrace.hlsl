@@ -14,7 +14,7 @@ Texture3D<float> g_ProbeSight : register(t11);
 StructuredBuffer<uint> g_ProbeList : register(t12);
 SamplerState g_Smooth : register(s18);
 ConstantBuffer<CloudShadow> g_CloudShadow : register(b1);
-Texture2D<float> g_CloudShadows : register(t20);
+Texture2DArray<float> g_CloudShadows : register(t20);
 SamplerState g_CloudWrap : register(s19);
 #include "Probes.hlsli"
 

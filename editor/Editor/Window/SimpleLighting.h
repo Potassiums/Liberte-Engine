@@ -14,6 +14,9 @@ struct DirectionalLight;
 namespace Engine::Editor::Ui
 {
 
+struct CloudKind;
+struct CloudLook;
+
 class SimpleLighting
 {
 public:
@@ -24,6 +27,8 @@ private:
 	void DrawAtmosphere(const Atmosphere& sky);
 	void DrawMoon(const Atmosphere& sky);
 	void DrawClouds(const Atmosphere& sky);
+	void DrawCloudLayer(
+		std::span<const CloudKind> kinds, const CloudLook& look, const char* idPrefix, const std::string& fieldPrefix);
 	void DrawSun(const DirectionalLight& light, Entity entity);
 	void DrawPlainSky();
 	void DrawBounces();

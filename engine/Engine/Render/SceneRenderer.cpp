@@ -89,7 +89,7 @@ static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterR
 static_assert(
 	sizeof(Shaders::FrameConstants) == 352 && sizeof(Shaders::Instance) == 64 && sizeof(Shaders::MaterialData) == 96 &&
 	sizeof(Shaders::LightData) == 64 && sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
-	sizeof(Shaders::SkyMoment) == 272 && sizeof(Shaders::CloudLayer) == 96 && sizeof(Shaders::CloudShadow) == 32);
+	sizeof(Shaders::SkyMoment) == 272 && sizeof(Shaders::CloudSky) == 208 && sizeof(Shaders::CloudShadow) == 48);
 
 static constexpr uint32_t s_SunShadowSize = 2048, s_LampShadowSize = 1024;
 static constexpr uint32_t s_MostLampShadows = 24; // Four megabytes each.
@@ -1226,7 +1226,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	if (day)
 	{
 		parts.Air.Update(commands, day->Moment);
-		Shaders::CloudLayer clouds = day->Clouds;
+		Shaders::CloudSky clouds = day->Clouds;
 		Blow(clouds, *scene.Air, view.Clock);
 		parts.Clouds.Update(commands, clouds);
 		parts.Sky.Update(commands, parts.Air, parts.Clouds);
@@ -1284,7 +1284,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	std::ranges::stable_sort(suns, std::greater(), brightness);
 	suns.resize(std::min<size_t>(suns.size(), Shaders::MostSuns));
 	// Late in the evening the sun may still shine on the clouds, but the moon on the ground.
-	const bool isSameLight = day && day->Clouds.ToLight == day->ToLight;
+	const bool isSameLight = day && day->ToLight == (day->IsSunOnClouds ? day->At.ToSun : day->At.ToMoon);
 	const auto fromAbove = std::ranges::find(suns, &fromSky);
 	parts.Clouds.ShareShadow(
 		commands, isSameLight && fromAbove != suns.end() ? static_cast<int>(fromAbove - suns.begin()) : -1);
@@ -1598,7 +1598,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.TracesMirrors = hasMirrors ? 1 : 0;
 	frame.HasDecals = hasDecals ? 1 : 0;
 	const bool hasClouds =
-		day && isPicture && !isOrthographic && day->Clouds.Cover > 0 && buffers.Clouds.Make(device, size);
+		day && isPicture && !isOrthographic && parts.Clouds.HasAny() && buffers.Clouds.Make(device, size);
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
@@ -1617,7 +1617,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		m_Statistics.HasUnsettledLight = !parts.Bounces.IsSettled();
 		m_Statistics.HasMotion |= m_Statistics.HasUnsettledLight;
 	}
-	m_Statistics.HasMotion |= day && day->Clouds.Cover > 0 && scene.Air->WindSpeed > 0;
+	m_Statistics.HasMotion |= day && parts.Clouds.HasAny() && scene.Air->WindSpeed > 0;
 	if (view.Bake)
 		return;
 	commands->writeBuffer(parts.Frame, &frame, sizeof(frame));

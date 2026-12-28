@@ -107,6 +107,131 @@ TEST_CASE("CloudCover is the share of the sky that is covered")
 	CHECK_EQ(outside.On.Errors(), 0);
 }
 
+TEST_CASE("The cover is what the setting says in every pattern and in both layers")
+{
+	Outside outside;
+	outside.Look(vec3(0, 60000, 0), -90, 0, 30);
+	const Atmosphere clear{.Time = 12, .HighClouds = 0};
+	const Image none = outside.Draw(clear, {640, 360});
+	for (const CloudPattern pattern :
+		{CloudPattern::Scattered, CloudPattern::Rows, CloudPattern::Waves, CloudPattern::Cells, CloudPattern::Lenses})
+		for (const bool isLow : {true, false})
+		{
+			Atmosphere atmosphere = clear;
+			(isLow ? atmosphere.CloudPattern : atmosphere.MidCloudPattern) = pattern;
+			(isLow ? atmosphere.CloudCover : atmosphere.MidCloudCover) = 0.5f;
+			atmosphere.CloudThickness = 600;
+			atmosphere.CloudSize = 0.5f; // As many of them as there are of the others.
+			const double share = ShareThatDiffers(outside.Draw(atmosphere, {640, 360}), none, 0.05);
+			const std::string layer = isLow ? "low" : "middle";
+			INFO("pattern " << int(pattern) << ", " << layer << ": " << share);
+			CHECK_LT(std::abs(share - 0.5), 0.1);
+		}
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
+TEST_CASE("Rows follow the wind and waves lie across it, wherever it blows")
+{
+	Outside outside;
+	outside.Look(vec3(0, 60000, 0), -90, 0, 30);
+	// How much the picture changes over a kilometre or so to the side, compared with as far up.
+	const auto sideways = [&](CloudPattern pattern, float wind)
+	{
+		const Image image = outside.Draw({.Time = 12,
+											 .HighClouds = 0,
+											 .CloudCover = 0.5f,
+											 .CloudThickness = 600,
+											 .CloudPattern = pattern,
+											 .WindDirection = wind},
+			{360, 360});
+		double across = 0, up = 0;
+		for (uint32_t y = 0; y + 12 < image.Height; y++)
+			for (uint32_t x = 0; x + 12 < image.Width; x++)
+			{
+				across += std::abs(Bright(image, x + 12, y) - Bright(image, x, y));
+				up += std::abs(Bright(image, x, y + 12) - Bright(image, x, y));
+			}
+		return across / up;
+	};
+	CHECK_GT(sideways(CloudPattern::Rows, 0), 1.3); // The wind blows up in the picture, and so the rows go.
+	CHECK_LT(sideways(CloudPattern::Rows, 90), 1 / 1.3);
+	CHECK_LT(sideways(CloudPattern::Waves, 0), 1 / 1.3);
+	CHECK_GT(sideways(CloudPattern::Waves, 90), 1.3);
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
+TEST_CASE("The tops of storms spread out, and clouds lean the way the wind blows")
+{
+	Outside outside;
+	outside.Look(vec3(0, 60000, 0), -90, 0, 50);
+	const Atmosphere clear{.Time = 12, .HighClouds = 0};
+	const Image none = outside.Draw(clear);
+	Atmosphere storm = clear;
+	storm.CloudCover = 0.3f;
+	storm.CloudSize = 2;
+	storm.CloudThickness = 9000;
+	const double towers = ShareThatDiffers(outside.Draw(storm), none, 0.05);
+	storm.CloudAnvil = 1;
+	const double anvils = ShareThatDiffers(outside.Draw(storm), none, 0.05);
+	CHECK_GT(anvils, 1.2 * towers);
+
+	Atmosphere fair = clear;
+	fair.CloudCover = 0.4f;
+	fair.CloudThickness = 2000;
+	fair.WindDirection = -90; // To the right.
+	const Image upright = outside.Draw(fair);
+	fair.WindShear = 2;
+	const Image leaning = outside.Draw(fair);
+	const auto apartWhenMoved = [&](int by)
+	{
+		double apart = 0;
+		for (int y = 0; y < int(upright.Height); y++)
+			for (int x = 20; x < int(upright.Width) - 20; x++)
+				apart += std::abs(
+					Bright(upright, uint32_t(x), uint32_t(y)) - Bright(leaning, uint32_t(x + by), uint32_t(y)));
+		return apart;
+	};
+	int best = -10;
+	for (int by = -10; by <= 10; by++)
+		if (apartWhenMoved(by) < apartWhenMoved(best))
+			best = by;
+	INFO(best);
+	CHECK_GE(best,
+		2); // Their tops are what is seen, half a kilometre above the bottom and more. A pixel is 300 metres wide.
+	CHECK_LE(best, 10);
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
+TEST_CASE("The middle layer lies over the low one, and both take light from the ground")
+{
+	Outside outside;
+	Atmosphere atmosphere{.Time = 12, .HighClouds = 0, .MidCloudCover = 1, .MidCloudDensity = 4};
+	outside.Look(vec3(0, 20000, 0), -90);
+	const Image alone = outside.Draw(atmosphere);
+	atmosphere.CloudCover = 0.5f;
+	CHECK_LT(Apart(outside.Draw(atmosphere), alone), 1.5); // What lies below it cannot be seen through it.
+	atmosphere.MidCloudCover = 0;
+	CHECK_GT(Apart(outside.Draw(atmosphere), alone), 10);
+
+	// Under a closed one hardly any is left, whichever it is.
+	outside.Look(vec3(0, 8, 0), -90);
+	const double lit = Average(outside.Draw({.Time = 12, .HighClouds = 0}));
+	const double low = Average(outside.Draw({.Time = 12, .HighClouds = 0, .CloudCover = 1}));
+	const double mid = Average(outside.Draw({.Time = 12, .HighClouds = 0, .MidCloudCover = 1, .MidCloudDensity = 2}));
+	CHECK_LT(low, 0.85 * lit);
+	CHECK_LT(mid, 0.85 * lit);
+
+	// A cloud below others is darker than one in the sun.
+	outside.Look(vec3(0, 2000, 0), -90, 0, 30);
+	const Atmosphere below{.Time = 12, .HighClouds = 0, .CloudCover = 1, .CloudHeight = 800, .CloudThickness = 600};
+	const double inSun = Average(outside.Draw(below));
+	Atmosphere covered = below;
+	covered.MidCloudCover = 1;
+	covered.MidCloudDensity = 2;
+	CHECK_LT(Average(outside.Draw(covered)), 0.9 * inSun);
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
 TEST_CASE("Clouds move with the wind while the game runs, and their shadows with them")
 {
 	Outside outside;
@@ -129,9 +254,23 @@ TEST_CASE("Clouds move with the wind while the game runs, and their shadows with
 	outside.On.Clock = 44;
 	const Image later = outside.Draw(atmosphere);
 	outside.On.Clock = 0;
-	const double unmoved = Apart(outside.Draw(atmosphere), now);
+	const Image beside = outside.Draw(atmosphere);
+	// Other clouds stand above the scene by then, so all of it gets a little brighter or darker. That is not what
+	// counts.
+	const auto shadowsApart = [&](const Image& a, const Image& b)
+	{
+		const double brighter = Average(a) - Average(b);
+		double apart = 0;
+		for (uint32_t y = 0; y < a.Height; y++)
+			for (uint32_t x = 0; x < a.Width; x++)
+				apart += std::abs(Bright(a, x, y) - Bright(b, x, y) - brighter);
+		return 255 * apart / (a.Width * a.Height);
+	};
+	const double unmoved = shadowsApart(beside, now), moved = shadowsApart(later, now);
+	INFO("moved with them " << moved << ", not moved " << unmoved << ", brighter "
+							<< 255 * (Average(later) - Average(now)));
 	CHECK_GT(unmoved, 3);
-	CHECK_LT(Apart(later, now), 0.25 * unmoved); // They also change their shape a little on the way.
+	CHECK_LT(moved, 0.25 * unmoved); // They also change their shape a little on the way.
 
 	atmosphere.WindSpeed = 0;
 	outside.Draw(atmosphere);
@@ -274,6 +413,29 @@ TEST_CASE("Clouds can be drawn at the limits of every setting, from below, insid
 									 .WindSpeed = 1000},
 						{64, 36});
 				}
+	for (const CloudPattern pattern :
+		{CloudPattern::Rows, CloudPattern::Waves, CloudPattern::Cells, CloudPattern::Lenses})
+		for (const float size : {0.25f, 4.0f})
+			for (const float up : {-89.0f, 5.0f, 90.0f})
+			{
+				outside.Look(vec3(0, 5000, 0), up);
+				outside.Draw({.Time = 17,
+								 .CloudCover = 0.5f,
+								 .CloudHeight = 0,
+								 .CloudThickness = 12000,
+								 .CloudSize = size,
+								 .CloudPattern = pattern,
+								 .CloudAnvil = 1,
+								 .MidCloudCover = 1,
+								 .MidCloudHeight = size < 1 ? 0.0f : 12000.0f,
+								 .MidCloudThickness = size < 1 ? 100.0f : 2500.0f,
+								 .MidCloudDensity = 4,
+								 .MidCloudSize = 2 * size,
+								 .MidCloudPattern = pattern,
+								 .MidCloudDetail = 3,
+								 .WindShear = 2},
+					{64, 36});
+			}
 	outside.Look(vec3(0, 2, 0), 20);
 	const Image thin = outside.Draw({.CloudCover = 1, .CloudDensity = 0, .CloudDetail = 0, .CloudDetailSize = 4});
 	CHECK_LT(Apart(thin, outside.Draw({})), 0.5); // Nothing is so thin that it cannot be seen through.
@@ -308,6 +470,43 @@ TEST_CASE("The kinds of clouds look as they were accepted")
 	outside.Look(vec3(0, 3500, 0), -12, 60);
 	withSunAt(30);
 	check("CloudsFromAbove");
+
+	const Atmosphere clear{.North = -90, .MoonFollowsDate = false};
+	outside.Look(vec3(0, 1.7f, 0), 14, 90, 75);
+	atmosphere = clear;
+	atmosphere.CloudCover = 0.4f;
+	atmosphere.CloudHeight = 900;
+	atmosphere.CloudThickness = 9000;
+	atmosphere.CloudDensity = 1.5f;
+	atmosphere.CloudSize = 2;
+	atmosphere.CloudAnvil = 0.7f;
+	withSunAt(30);
+	check("CloudsAnvil");
+	outside.Look(vec3(0, 1.7f, 0), 14);
+	atmosphere = clear;
+	atmosphere.CloudCover = 0.4f;
+	atmosphere.CloudPattern = CloudPattern::Rows;
+	withSunAt(45);
+	check("CloudsRows");
+	outside.Look(vec3(0, 1.7f, 0), 18, 60);
+	atmosphere = clear;
+	atmosphere.CloudCover = 0.3f;
+	atmosphere.MidCloudCover = 0.6f;
+	withSunAt(35);
+	check("CloudsTwoLayers");
+	atmosphere.CloudCover = 0;
+	atmosphere.MidCloudPattern = CloudPattern::Waves;
+	check("CloudsRipples");
+	outside.Look(vec3(0, 1.7f, 0), 16, 20, 50);
+	atmosphere = clear;
+	atmosphere.MidCloudCover = 0.3f;
+	atmosphere.MidCloudHeight = 3000;
+	atmosphere.MidCloudThickness = 700;
+	atmosphere.MidCloudSize = 6;
+	atmosphere.MidCloudPattern = CloudPattern::Lenses;
+	atmosphere.MidCloudDetail = 0;
+	withSunAt(12);
+	check("CloudsLenses");
 	CHECK_EQ(outside.On.Errors(), 0);
 }
 

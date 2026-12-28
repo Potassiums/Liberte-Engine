@@ -80,9 +80,14 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	const RenderCamera start = stage.Eye;
 	RenderScene scene;
 	constexpr int Warmup = 240, Count = 600; // First light that bounces comes to rest.
-	Clock::time_point last = Clock::now();
+	constexpr float Enough = 8000;           // Milliseconds. A slow card has shown by then how slow it is.
+	Clock::time_point last = Clock::now(), first = last;
 	for (int i = 0; i < Warmup + Count; i++)
 	{
+		if (i == Warmup)
+			first = last;
+		else if (i > Warmup + 60 && std::chrono::duration<float, std::milli>(last - first).count() > Enough)
+			break;
 		const float way = std::sin(static_cast<float>(i) * 0.02f);
 		if (start.Lens.Kind == Projection::Orthographic) // A flat scene: along it.
 			stage.Eye.Position = start.Position + vec3(way, 0, 0);
@@ -415,8 +420,16 @@ TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
 		Measure(stage, name, {1920, 1080});
 	};
 	const Atmosphere fair{.Time = 15, .CloudCover = 0.35f};
-	const Atmosphere storm{
-		.Time = 15, .CloudCover = 0.6f, .CloudHeight = 900, .CloudThickness = 8000, .CloudDensity = 1.5f};
+	const Atmosphere storm{.Time = 15,
+		.CloudCover = 0.4f,
+		.CloudHeight = 900,
+		.CloudThickness = 9000,
+		.CloudDensity = 1.5f,
+		.CloudSize = 2,
+		.CloudAnvil = 0.7f};
+	const Atmosphere cells{.Time = 15, .MidCloudCover = 0.75f};
+	Atmosphere both = cells;
+	both.CloudCover = 0.35f;
 	Atmosphere gale = fair;
 	gale.WindSpeed = 60;
 	measure("Without clouds", {.Time = 15});
@@ -426,7 +439,9 @@ TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
 	measure("Broken", {.Time = 15, .CloudCover = 0.7f, .CloudHeight = 1000, .CloudThickness = 800});
 	measure("Storm", storm);
 	measure("Storm, inside", storm, vec3(0, 4000, 0));
-	measure("Above them", fair, vec3(0, 4000, 0), -8);
+	measure("Above them", fair, vec3(0, 3500, 0), -8);
+	measure("Middle cells", cells);
+	measure("Fair and middle cells", both);
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())

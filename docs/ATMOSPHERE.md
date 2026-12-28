@@ -54,26 +54,45 @@ The sun, the moon, the stars and the high clouds are drawn into the picture for 
 
 ## Thick clouds
 
-`CloudCover` above 0 puts a layer of thick clouds into the sky. In the Lighting panel one choice, Type, sets the fields that make
-fair weather, a broken or a closed layer, or a storm. `HighClouds` are something else: a thin picture of ice clouds far above.
+There are two layers of them, as meteorology divides the sky: low clouds, from `CloudCover` above 0, and middle ones, from
+`MidCloudCover` above 0. Both can be there at once. `HighClouds` are the third level, and something else: a thin picture of ice clouds
+far above.
 
-- **Where they are.** Everything is computed, nothing is loaded. A map of 64 x 64 km says where clouds stand; its numbers are spread
-  evenly, so `CloudCover` is the share of the sky that is covered when seen from straight above. From the ground it looks like more,
-  because one sees their sides. The map repeats after 64 km.
+In the Lighting panel each layer has one choice, Type, that sets the fields of its layer. Everything can be changed afterwards. The types
+follow the [cloud atlas of the World Meteorological Organization](https://cloudatlas.wmo.int/en/cloud-classification-summary.html):
+
+| Low clouds | In the atlas | Middle clouds | In the atlas |
+|---|---|---|---|
+| Fair | Cumulus | Cells | Altocumulus |
+| Towering | Cumulus congestus | Ripples | Altocumulus undulatus |
+| Streets | Cumulus radiatus | Lenses | Altocumulus lenticularis |
+| Broken | Stratocumulus | Veil | Altostratus |
+| Rolls | Stratocumulus undulatus | | |
+| Overcast | Stratus | | |
+| Storm | Cumulonimbus with an anvil | | |
+
+- **Where they are.** Everything is computed, nothing is loaded. For each layer a map says where clouds stand, 64 x 64 km for the low one
+  and 32 x 32 km for the middle one, times its size. After that it repeats. `CloudPattern` says how they stand: `Scattered`, in `Rows` along
+  the wind, in `Waves` across it, in `Cells` with thin gaps, or as smooth `Lenses`. The card counts the numbers of a map and spreads
+  them evenly, and what bumps add to an outline is taken off again. So the cover is the share of the sky that is covered when seen
+  from straight above, within a tenth, in every pattern. From the ground it looks like more, because one sees their sides.
 - **What they look like.** The map and the height give a smooth outline with a flat bottom. Balls of four sizes, from a texture of
   128 x 128 x 128, add bumps to it, and seven times smaller ones the fine ones. `CloudDetail` says how far they stand out and
-  `CloudDetailSize` how large they are. From 2 to 6.5 km of `CloudThickness` heaps turn into the towers of a storm.
+  `CloudDetailSize` how large they are. From 2 to 6.5 km of `CloudThickness` heaps turn into the towers of a storm. `CloudAnvil` spreads
+  the tops of such towers into a flat sheet that the wind carries ahead of them.
 - **Their light** comes from the sun, or from the moon if it is brighter. How much cloud lies between a place and the light, the sky
-  and the ground is in a table of 256 x 32 x 256; the last few hundred meters toward the light are followed for each point. Light
+  and the ground is in a table of 256 x 32 x 256 for each layer; the last few hundred meters toward the light are followed for each point.
+  The middle layer dims the light on the low one, at most to a third. Light
   that bounces around inside is not followed: it fades slower than what comes straight, which makes dark undersides and bright edges.
-- **Drawing.** For every group of 2 x 2 pixels one ray goes through the layer, in long steps to the first cloud and in short ones inside
+- **Drawing.** For every group of 2 x 2 pixels one ray goes through both layers, in long steps to the first cloud and in short ones inside
   it. The result is laid over the picture by depth, so mountains and towers stand in front of clouds or inside them. A camera may
   be below, inside or above. The air in front of them dims them like everything else that is far away.
 - **What they do to everything else.** They cast shadows on the scene, which also dim the light in reflections and the light that
   bounces. They are part of the light from the sky, so it gets darker and grayer under them, and they are visible in
   reflections, ray-traced or not. Close to the horizon the sun shines through them as if it stood 8 degrees high, or every evening
   would be without light.
-- **Wind.** `WindSpeed` and `WindDirection` move them and their shadows, and slowly change their shape. Where they are depends only
+- **Wind.** `WindSpeed` and `WindDirection` move them and their shadows, and slowly change their shape. With `WindShear` the wind is stronger
+  higher up, so clouds lean. Where they are depends only
   on the clock of the game, so the same moment always looks the same. The tables are made again after every 16 m or when the
   light has moved, not for every picture.
 
@@ -93,10 +112,10 @@ fair weather, a broken or a closed layer, or a storm. `HighClouds` are something
 |---|---|
 | Atmospheres | One. Of several the first one in the outliner is used |
 | Haze | Up to mist, 3 km. The method becomes too dark in thicker air. For fog raise `Distance`, which brings the haze closer |
-| Height | Everything is seen from the ground. A camera may go up some kilometers: its haze gets thinner, its sky stays the same |
+| Height | Everything is seen from the ground. A camera may go up 20 km: its haze gets thinner, its sky stays the same |
 | Shadows | Mountains, towers and clouds cast none through the haze, so there are no shafts of light |
 | High clouds | One thin layer. They cast no shadows and do not dim the sun |
-| Thick clouds | One layer for the whole sky, so none can be placed by hand. An orthographic camera does not see them. Transparent things are always drawn in front of them |
+| Thick clouds | Two layers for the whole sky, so none can be placed by hand. Both have the same wind. An orthographic camera does not see them. Transparent things are always drawn in front of them |
 | Baked light | sees them where they are when the game begins |
 
 Not there: rain, lightning, eclipses, planets, the real constellations.
@@ -119,12 +138,14 @@ Thick clouds over an empty plain at 1920 x 1080, on 28 December 2026 (`--test-ca
 
 | | GeForce RTX 5070 | The processor's Radeon |
 |---|---|---|
-| Fair weather | 1.5 ms | 59 ms |
-| Broken | 2.1 ms | 79 ms |
-| Storm, and from inside it | 1.5 ms, 1.2 ms | 60 ms, 39 ms |
-| Seen from above | 1.0 ms | 35 ms |
-| Not in view | 0.04 ms | 1.2 ms |
-| Making the tables again, for one picture | up to 0.9 ms | up to 28 ms |
+| Fair | 1.5 ms | about 55 ms |
+| Broken | 2.1 ms | 76 ms |
+| Storm, and from inside it | 1.5 ms, 1.6 ms | 63 ms, 59 ms |
+| Seen from above | 1.1 ms | 39 ms |
+| Middle clouds alone, Cells | 1.4 ms | 57 ms |
+| Fair and Cells at once | 2.2 ms | 78 ms |
+| Not in view | 0.04 ms | 1.4 ms |
+| Making the tables again, for one picture | up to 1.0 ms, with both layers 2.0 ms | up to 27 ms |
 
 On a graphics card like that Radeon they are far too slow for a game.
 
@@ -133,8 +154,9 @@ On a graphics card like that Radeon they are far too slow for a game.
 - `UnitTests.Sky`: sun and moon against dates of the almanac (solstices, an equinox, three eclipses), the clock across the ends
   of months, years and a leap day; that the air adds no light; that no light jumps through whole days at four latitudes.
 - `RenderTests.Atmosphere`: the sky on the card against the one computed on the processor; haze against its formula; sun and
-  moon by their place, size and lit side; a clock that runs from sunset into moonlight, picture by picture; every setting at
+  moon by their place, size and lit side; the same sky seen from 20 km up; a clock that runs from sunset into moonlight, picture by picture; every setting at
   its limits; and seven references, from noon to stars.
-- `RenderTests.Clouds`: the share of the sky that is covered; wind and shadows; the light below a closed layer; what stands in front of
-  them and behind; mirrors with rays and without; every setting at its limits; and five references, from fair weather to a storm.
+- `RenderTests.Clouds`: the share of the sky that is covered, in every pattern and both layers; rows and waves by the wind; anvils; clouds
+  that lean; the middle layer above the low one; wind and shadows; the light below a closed layer; what stands in front of
+  them and behind; mirrors with rays and without; every setting at its limits; and ten references.
 - `UnitTests.AtmosphereCommands`: the commands, saving, and the clock in a game.

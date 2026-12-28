@@ -156,6 +156,27 @@ TEST_CASE("The sky that is drawn is the one whose light was worked out")
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("The sky is as fine seen from twenty kilometres up as from the ground")
+{
+	Stage stage;
+	stage.Eye.Rotation = FromEulerDegrees({30, 20, 0});
+	const auto apart = [&]
+	{
+		stage.Eye.Position = vec3(0);
+		const Image low = stage.Picture({320, 180});
+		stage.Eye.Position = vec3(9000, 20000, 9000);
+		const Image high = stage.Picture({320, 180});
+		int most = 0;
+		for (size_t i = 0; i < low.Pixels.size(); i++)
+			most = std::max(most, std::abs(int(low.Pixels[i]) - int(high.Pixels[i])));
+		return most;
+	};
+	CHECK_LE(apart(), 1); // A sky without an atmosphere.
+	SetAtmosphere(stage, {.Time = 23, .Stars = 5});
+	CHECK_LE(apart(), 2);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_CASE("Sun and moon stand where they are, as large as they are, and lit from the right side")
 {
 	Stage stage;

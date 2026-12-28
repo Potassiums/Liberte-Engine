@@ -15,6 +15,17 @@ float Square(float value)
 	return value * value;
 }
 
+// Where a camera looks at a place of its picture. Taken from the way it is turned and not from two places, which far from the
+// origin would lie too close together for their numbers.
+float3 DirectionThrough(FrameConstants frame, float2 uv)
+{
+	if (frame.IsOrthographic)
+		return frame.CameraForward;
+	const float2 across = (uv * float2(2, -2) + float2(-1, 1)) * frame.ViewScale;
+	return normalize(
+		frame.CameraForward + frame.ViewFromWorld[0].xyz * across.x + frame.ViewFromWorld[1].xyz * across.y);
+}
+
 float Luminance(float3 color)
 {
 	return dot(color, float3(0.2126, 0.7152, 0.0722));

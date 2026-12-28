@@ -28,7 +28,7 @@ SamplerState g_Smooth : register(s19, space2);
 Texture2D<float4> g_RayShadows : register(t35, space2); // How much of each light arrives, where that was traced,
 Texture2D<float4> g_MoreRayShadows : register(t36, space2); // and of four more.
 ConstantBuffer<CloudShadow> g_CloudShadow : register(b3, space2);
-Texture2D<float> g_CloudShadows : register(t42, space2);
+Texture2DArray<float> g_CloudShadows : register(t42, space2);
 SamplerState g_CloudWrap : register(s20, space2);
 // What a smooth surface mirrors is found by rays afterwards. For that it says how much it mirrors and how rough it is,
 // which way it looks, and how far that turns from one pixel to the next.

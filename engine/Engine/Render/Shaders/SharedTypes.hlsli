@@ -175,34 +175,71 @@ struct SkyMoment // The sky at a time of a day.
 	float Unused2;
 };
 
-struct CloudLayer // Thick clouds, in metres. Their light is as bright as that of SkyMoment.
+static const uint CloudLayers = 2; // Low ones, and others in the middle of the sky.
+static const float CloudPeriod = 64000; // After so many metres all of it begins again, times how large they are to be.
+static const uint3 CloudLightSize = uint3(256, 32, 256); // Of the tables of one layer.
+static const uint CloudBins = 2048;
+static const uint CloudScattered = 0; // The patterns that heaps stand in.
+static const uint CloudRows = 1;
+static const uint CloudWaves = 2;
+static const uint CloudCells = 3;
+static const uint CloudLenses = 4;
+
+struct CloudLayer // In metres.
 {
-	float3 ToLight; // To what shines on them: the sun, or the moon.
-	float Cover;	// The share of the sky that they hide. 0: there are none.
-	float3 Light;	// Above the air.
-	float Density;	// How much of it they take away in a metre where they are densest.
-	float3 FromSky; // The light around them, as bright as it is on average in all directions.
-	float Bottom;
-	float3 FromGround;
-	float Thickness; // From there to the highest tops.
-	float2 Drift;	 // How far the wind has carried them,
+	float Cover;	 // The share of the sky that they hide. 0: there are none.
+	float Density;	 // How much light they take away in a metre where they are densest.
+	float Bottom;	 // Above the ground,
+	float Thickness; // and from there to the highest tops.
+	float Drift;	 // How far the wind has carried them,
 	float Risen;	 // and how far what they are made of has risen in them meanwhile.
+	float Period;	 // After so many metres they begin again.
+	float Shear;	 // How far they lean forward with each metre of height.
 	float Detail;	 // How far their bumps stand out,
 	float Bumps;	 // and how many of the noise's periods fit into theirs. A whole number.
-	float3 Unused0;
-};
-struct CloudShadow // Of thick clouds, on all that lies below them.
-{
-	float2 Drift;
-	float Bottom;
-	float Top;
-	int Sun; // The one of all suns that shines on them. -1: there are none.
+	float Anvil;	 // How far the tops of storms spread, from 0 to 1.
+	float Lift;		 // How round they are below. 0: they stand on a flat bottom.
+	uint Pattern;
+	uint Cells; // How many heaps stand beside each other in a period.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
-static const float CloudPeriod = 64000; // After so many metres all of it begins again.
-static const uint3 CloudLightSize = uint3(256, 32, 256);
+
+struct CloudSky // The thick clouds of an atmosphere. Their light is as bright as that of SkyMoment.
+{
+	float3 ToLight; // To what shines on them, the sun or the moon. Along the wind, as TurnToWind makes it.
+	float Unused0;
+	float3 Light; // Above the air.
+	float Unused1;
+	float3 FromSky; // The light around them, as bright as it is on average in all directions.
+	float Unused2;
+	float3 FromGround;
+	float Unused3;
+	float2 Along; // Where the wind blows to.
+	float2 Unused4;
+	CloudLayer Layers[CloudLayers]; // From the lowest up.
+};
+
+struct CloudPush
+{
+	uint Layer;
+};
+
+struct CloudLayerShadow
+{
+	float Drift;
+	float Period;
+	float Bottom;
+	float Top; // No higher than that: there are no clouds.
+};
+
+struct CloudShadow // Of thick clouds, on all that lies below them.
+{
+	float2 Along;
+	int Sun; // The one of all suns that shines on them. -1: there are none.
+	uint Unused0;
+	CloudLayerShadow Layers[CloudLayers];
+};
 
 struct JointMatrix // Leads from a mesh as it was bound to its joints to where the joint takes it.
 {

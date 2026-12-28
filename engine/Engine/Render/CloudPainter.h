@@ -1,6 +1,7 @@
 #pragma once
 // The thick clouds of an atmosphere. What they are looked up in is the same for every view and goes along with the
 // wind, so it is made anew only when the clouds themselves or their light have changed.
+#include <array>
 #include <optional>
 
 #include "Engine/Math/Math.h"
@@ -23,7 +24,8 @@ public:
 	};
 
 	Result<void> Create(nvrhi::IDevice* device);
-	void Update(nvrhi::ICommandList* commands, const Shaders::CloudLayer& layer);
+	void Update(nvrhi::ICommandList* commands, const Shaders::CloudSky& clouds);
+	bool HasAny() const { return m_HasAny; }
 	// `sun`: the one of all suns that shines through them. Below 0: none does.
 	void ShareShadow(nvrhi::ICommandList* commands, int sun);
 	// Over the sky as light, in the first mip of a cube.
@@ -41,17 +43,22 @@ public:
 
 private:
 	bool MakeMaps(nvrhi::ICommandList* commands);
+	void SpreadOut(nvrhi::ICommandList* commands, uint32_t layer); // Its clouds over their map.
+	nvrhi::BindingSetDesc Look(nvrhi::IBuffer* sky) const;         // What a view looks clouds up in.
 
 	nvrhi::IDevice* m_Device = nullptr;
-	ComputePass m_MakeMap, m_MakeShapes, m_MakeCoarse, m_MakeLight, m_MakeShadow, m_MakeCube, m_See;
+	ComputePass m_Count, m_Sum, m_MakeMap, m_MakeShapes, m_MakeCoarse, m_MakeLight, m_MakeShadow, m_MakeCube, m_See;
 	ScreenPass m_Lay;
 	nvrhi::SamplerHandle m_Wrap, m_WrapAcross;
-	nvrhi::BufferHandle m_Layer, m_CalmLayer, m_ShadowBuffer;
-	nvrhi::TextureHandle m_Map, m_Shapes, m_Coarse, m_Light, m_Shadow;
-	nvrhi::TextureHandle m_NoPicture, m_NoVolume; // To bind as long as there are no clouds.
-	CachedBindings m_CoarseSet, m_LightSet, m_ShadowSet, m_CubeSet;
-	Shaders::CloudLayer m_Now{}, m_Calm{};
+	nvrhi::BufferHandle m_Sky, m_CalmSky, m_ShadowBuffer, m_Bins;
+	nvrhi::TextureHandle m_Maps, m_Shapes, m_Coarse, m_Light, m_Shadows;
+	nvrhi::TextureHandle m_NoPictures, m_NoVolume; // To bind as long as there are no clouds.
+	CachedBindings m_CountSet, m_SumSet, m_MapSet, m_CoarseSet, m_LightSet, m_ShadowSet, m_CubeSet;
+	Shaders::CloudSky m_Now{}, m_Calm{};
 	bool m_IsWritten = false; // The buffer has what m_Now says.
+	bool m_HasAny = false;
+	std::array<std::optional<uvec2>, Shaders::CloudLayers>
+		m_SpreadAs; // The pattern and the cells that a map is made for.
 	std::optional<Shaders::CloudShadow> m_Shared;
 	uint64_t m_Version = 0;
 };

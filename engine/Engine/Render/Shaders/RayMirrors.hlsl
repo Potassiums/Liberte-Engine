@@ -30,10 +30,10 @@ SamplerState g_Clamp : register(s19, space0);
 SamplerState g_Turning : register(s20, space0);
 SamplerState g_Wrap : register(s21, space0);
 ConstantBuffer<CloudShadow> g_CloudShadow : register(b3, space0);
-Texture2D<float> g_CloudShadows : register(t25, space0);
+Texture2DArray<float> g_CloudShadows : register(t25, space0);
 #define g_CloudWrap g_Wrap
-ConstantBuffer<CloudLayer> g_Clouds : register(b4, space0);
-Texture2D<float4> g_CloudMap : register(t26, space0);
+ConstantBuffer<CloudSky> g_CloudSky : register(b4, space0);
+Texture2DArray<float4> g_CloudMaps : register(t26, space0);
 Texture3D<float4> g_CloudShapes : register(t27, space0);
 Texture3D<float4> g_CloudLight : register(t28, space0);
 SamplerState g_WrapAcross : register(s22, space0);
@@ -154,13 +154,9 @@ float3 LightOfSky(float3 from, float3 direction, float roughness, float spread, 
 	if (share < 1)
 	{
 		float3 sky = SkySeen(direction, max(PixelAngle(), 1e-5), max(spread, 1e-5), false);
-		if (g_Clouds.Cover > 0)
-		{
-			const CloudsSeen seen = CloudsAlong(from, direction, 1e9, 0.5, spread, 64);
-			if (seen.Left < 1)
-				sky = sky * seen.Left + Soften(SeenThroughAir(from, direction, seen) / (1 - seen.Left),
-											g_Moment.Brightest) * (1 - seen.Left);
-		}
+		const float4 seen = AllCloudsAlong(from, direction, 1e9, 0.5, spread, 64);
+		if (seen.a < 1)
+			sky = sky * seen.a + Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a);
 		light += sky * (1 - share);
 	}
 	return light * g_Frame.SkyLight * exposure;

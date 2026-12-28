@@ -60,12 +60,7 @@ ScreenVertex SkyVertex(uint index : SV_VertexID)
 
 float4 SkyPixel(ScreenVertex input) : SV_Target
 {
-	float3 direction = g_Frame.CameraForward;
-	if (!g_Frame.IsOrthographic)
-	{
-		const float4 at = mul(g_Frame.WorldFromClip, float4(input.Uv * float2(2, -2) + float2(-1, 1), 1, 1));
-		direction = normalize(at.xyz / at.w - g_Frame.CameraPosition);
-	}
+	const float3 direction = DirectionThrough(g_Frame, input.Uv);
 	const float3 light = g_SkyPicture.SampleLevel(g_Smooth, TurnToSky(direction), 0).rgb;
 	return float4(clamp(light * g_Frame.SkyLight * g_Exposure[0].Used, 0, 60000), 1);
 }

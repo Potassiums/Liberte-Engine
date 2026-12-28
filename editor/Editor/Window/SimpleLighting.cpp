@@ -15,6 +15,21 @@
 namespace Engine::Editor::Ui
 {
 
+// One of the two layers of thick clouds.
+struct CloudLook
+{
+	float Cover, Height, Thickness, Density, Size;
+	CloudPattern Pattern;
+	float Detail, Anvil;
+
+	bool operator==(const CloudLook&) const = default;
+};
+struct CloudKind
+{
+	RowChoice Name;
+	CloudLook Look;
+};
+
 namespace
 {
 
@@ -23,18 +38,29 @@ constexpr const char* s_Phases[] = {
 	"New Moon", "Crescent", "Half Moon", "Gibbous", "Full Moon", "Gibbous", "Half Moon", "Crescent", "New Moon"};
 constexpr int s_LastPhase = int(std::size(s_Phases)) - 1;
 
-struct CloudKind
-{
-	RowChoice Look;
-	float Cover, Height, Thickness, Density;
+constexpr CloudKind s_LowKinds[] = {
+	{{"None"}, {}},
+	{{"Fair", "Cumulus: separate clouds in a blue sky"}, {0.35f, 1200, 1400, 1, 1, CloudPattern::Scattered, 1, 0}},
+	{{"Towering", "Cumulus congestus: as high as they are wide"},
+		{0.35f, 1000, 3500, 1.2f, 1, CloudPattern::Scattered, 1, 0}},
+	{{"Streets", "Cumulus radiatus: rows along the wind"}, {0.4f, 1200, 1400, 1, 1, CloudPattern::Rows, 1, 0}},
+	{{"Broken", "Stratocumulus: a gray layer with gaps"}, {0.7f, 1000, 800, 1, 1, CloudPattern::Scattered, 1, 0}},
+	{{"Rolls", "Stratocumulus undulatus: waves across the wind"},
+		{0.8f, 1200, 500, 1, 0.5f, CloudPattern::Waves, 1, 0}},
+	{{"Overcast", "Stratus: a closed layer"}, {1, 800, 600, 1, 1, CloudPattern::Scattered, 1, 0}},
+	{{"Storm", "Cumulonimbus: dark towers with an anvil"},
+		{0.4f, 900, 9000, 1.5f, 2, CloudPattern::Scattered, 1, 0.7f}},
 };
-constexpr CloudKind s_CloudKinds[] = {
-	{{"None"}, 0, 0, 0, 0},
-	{{"Fair", "Separate clouds in a blue sky"}, 0.35f, 1200, 1400, 1},
-	{{"Broken", "A gray layer with gaps"}, 0.7f, 1000, 800, 1},
-	{{"Overcast", "A closed layer"}, 1, 800, 600, 1},
-	{{"Storm", "Tall, dark towers"}, 0.6f, 900, 8000, 1.5f},
+constexpr CloudKind s_MidKinds[] = {
+	{{"None"}, {}},
+	{{"Cells", "Altocumulus: a field of small clouds"}, {0.75f, 4000, 400, 1, 1, CloudPattern::Cells, 1, 0}},
+	{{"Ripples", "Altocumulus undulatus: fine waves"}, {0.7f, 4000, 400, 1, 1, CloudPattern::Waves, 1, 0}},
+	{{"Lenses", "Altocumulus lenticularis: smooth, as over mountains"},
+		{0.3f, 3000, 700, 1, 6, CloudPattern::Lenses, 0, 0}},
+	{{"Veil", "Altostratus: the sun shines through"}, {1, 4500, 600, 0.1f, 1, CloudPattern::Scattered, 0.3f, 0}},
 };
+constexpr RowChoice s_CloudPatterns[] = {{"Scattered"}, {"Rows", "Along the wind"}, {"Waves", "Across the wind"},
+	{"Cells", "Close together, with thin gaps"}, {"Lenses", "Smooth and wide"}};
 
 // As it is seen from north of the equator: first the right side is lit, then the left one.
 void DrawMoonFace(ImDrawList* list, ImVec2 middle, float radius, double phase)
@@ -115,51 +141,108 @@ void SimpleLighting::DrawAtmosphere(const Atmosphere& sky)
 		Number("Stars", "Stars", sky.Stars, {.Low = 0, .High = 5, .Standard = 1.0});
 	}
 	ImGui::PopID();
-	ImGui::PushID("Clouds");
-	if (m_Rows.Section("Clouds"))
-		DrawClouds(sky);
-	ImGui::PopID();
+	DrawClouds(sky);
 }
 
 void SimpleLighting::DrawClouds(const Atmosphere& sky)
 {
-	std::vector<RowChoice> choices;
-	int now = sky.CloudCover == 0 ? 0 : int(std::size(s_CloudKinds));
-	for (const CloudKind& kind : s_CloudKinds)
+	ImGui::PushID("Clouds");
+	if (m_Rows.Section("Clouds"))
 	{
-		if (kind.Cover > 0 && kind.Cover == sky.CloudCover && kind.Height == sky.CloudHeight &&
-			kind.Thickness == sky.CloudThickness && kind.Density == sky.CloudDensity)
-			now = int(choices.size());
-		choices.push_back(kind.Look);
+		DrawCloudLayer(s_LowKinds,
+			{sky.CloudCover, sky.CloudHeight, sky.CloudThickness, sky.CloudDensity, sky.CloudSize, sky.CloudPattern,
+				sky.CloudDetail, sky.CloudAnvil},
+			"", "Cloud");
+		if (sky.CloudCover > 0)
+			Number("Detail Size", "CloudDetailSize", sky.CloudDetailSize, {.Low = 0.5, .High = 2, .Standard = 1.0});
+		Number("High Clouds", "HighClouds", sky.HighClouds, {.Low = 0, .High = 1, .Standard = 0.3});
 	}
-	if (now == int(std::size(s_CloudKinds)))
-		choices.push_back({"Custom"});
-	if (m_Rows.Choice("Type", now, choices, {.Standard = 0.0}) && now < int(std::size(s_CloudKinds)))
+	ImGui::PopID();
+	ImGui::PushID("Middle Clouds");
+	if (m_Rows.Section("Middle Clouds"))
+		DrawCloudLayer(s_MidKinds,
+			{sky.MidCloudCover, sky.MidCloudHeight, sky.MidCloudThickness, sky.MidCloudDensity, sky.MidCloudSize,
+				sky.MidCloudPattern, sky.MidCloudDetail, 0},
+			"Middle ", "MidCloud");
+	ImGui::PopID();
+	if (sky.CloudCover == 0 && sky.MidCloudCover == 0) // What there is nothing to see of would only be in the way.
+		return;
+	ImGui::PushID("Wind");
+	if (m_Rows.Section("Wind"))
 	{
-		const CloudKind& kind = s_CloudKinds[now];
-		Json values = Json::MakeObject({{"CloudCover", kind.Cover}});
-		if (kind.Cover > 0)
-		{
-			values.Set("CloudHeight", kind.Height);
-			values.Set("CloudThickness", kind.Thickness);
-			values.Set("CloudDensity", kind.Density);
-		}
-		Change({.IsChanged = true, .IsDone = true}, std::move(values));
-	}
-	Number("Cover", "CloudCover", sky.CloudCover, {.Low = 0, .High = 1, .Standard = 0.0});
-	if (sky.CloudCover > 0) // What there is nothing to see of would only be in the way.
-	{
-		Number("Height", "CloudHeight", sky.CloudHeight, {.Low = 200, .High = 4000, .Unit = "m", .Standard = 1200.0});
-		Number("Thickness", "CloudThickness", sky.CloudThickness,
-			{.Low = 200, .High = 10000, .Unit = "m", .Standard = 1400.0});
-		Number("Density", "CloudDensity", sky.CloudDensity, {.Low = 0, .High = 2, .Standard = 1.0});
-		Number("Detail", "CloudDetail", sky.CloudDetail, {.Low = 0, .High = 2, .Standard = 1.0});
-		Number("Detail Size", "CloudDetailSize", sky.CloudDetailSize, {.Low = 0.5, .High = 2, .Standard = 1.0});
 		Number("Wind Speed", "WindSpeed", sky.WindSpeed, {.Low = 0, .High = 50, .Unit = "m/s", .Standard = 8.0});
 		Number("Wind Direction", "WindDirection", sky.WindDirection,
 			{.Low = -180, .High = 180, .Unit = "\u00b0", .Standard = 0.0});
+		Number("Wind Shear", "WindShear", sky.WindShear,
+			{.Low = 0, .High = 2, .Note = "How far clouds lean in the wind", .Standard = 0.0});
 	}
-	Number("High Clouds", "HighClouds", sky.HighClouds, {.Low = 0, .High = 1, .Standard = 0.3});
+	ImGui::PopID();
+}
+
+// `idPrefix`: what tells its rows from those of the other layer. `fieldPrefix`: what its fields begin with.
+void SimpleLighting::DrawCloudLayer(
+	std::span<const CloudKind> kinds, const CloudLook& look, const char* idPrefix, const std::string& fieldPrefix)
+{
+	const bool isLow = fieldPrefix == "Cloud";
+	std::vector<RowChoice> choices;
+	int now = look.Cover == 0 ? 0 : int(kinds.size());
+	for (const CloudKind& kind : kinds)
+	{
+		if (look.Cover > 0 && kind.Look == look)
+			now = int(choices.size());
+		choices.push_back(kind.Name);
+	}
+	if (now == int(kinds.size()))
+		choices.push_back({"Custom"});
+	const std::string typeId = std::string(idPrefix) + "Type";
+	if (m_Rows.Choice("Type", now, choices, {.Id = typeId.c_str(), .Standard = 0.0}) && now < int(kinds.size()))
+	{
+		const CloudLook& chosen = kinds[size_t(now)].Look;
+		Json values = Json::MakeObject({{fieldPrefix + "Cover", chosen.Cover}});
+		if (chosen.Cover > 0)
+		{
+			values.Set(fieldPrefix + "Height", chosen.Height);
+			values.Set(fieldPrefix + "Thickness", chosen.Thickness);
+			values.Set(fieldPrefix + "Density", chosen.Density);
+			values.Set(fieldPrefix + "Size", chosen.Size);
+			values.Set(fieldPrefix + "Pattern", s_CloudPatterns[size_t(chosen.Pattern)].Name);
+			values.Set(fieldPrefix + "Detail", chosen.Detail);
+			if (isLow)
+				values.Set(fieldPrefix + "Anvil", chosen.Anvil);
+		}
+		Change({.IsChanged = true, .IsDone = true}, std::move(values));
+	}
+	const auto number = [&](const char* name, double value, RowLook row)
+	{
+		const std::string id = std::string(idPrefix) + name, field = fieldPrefix + name;
+		row.Id = id.c_str();
+		Number(name, field.c_str(), value, row);
+	};
+	const Atmosphere usual;
+	number("Cover", look.Cover, {.Low = 0, .High = 1, .Standard = 0.0});
+	if (look.Cover == 0)
+		return;
+	number("Height", look.Height,
+		{.Low = isLow ? 200.0 : 2000.0,
+			.High = isLow ? 4000.0 : 8000.0,
+			.Unit = "m",
+			.Standard = isLow ? usual.CloudHeight : usual.MidCloudHeight});
+	number("Thickness", look.Thickness,
+		{.Low = isLow ? 200.0 : 100.0,
+			.High = isLow ? 10000.0 : 1500.0,
+			.Unit = "m",
+			.Standard = isLow ? usual.CloudThickness : usual.MidCloudThickness});
+	number("Size", look.Size, {.Low = 0.25, .High = isLow ? 4.0 : 8.0, .Standard = 1.0});
+	CloudPattern pattern = look.Pattern;
+	const std::string patternId = std::string(idPrefix) + "Pattern";
+	if (m_Rows.Choice("Pattern", pattern, s_CloudPatterns,
+			{.Id = patternId.c_str(), .Standard = double(isLow ? usual.CloudPattern : usual.MidCloudPattern)}))
+		Change({.IsChanged = true, .IsDone = true},
+			Json::MakeObject({{fieldPrefix + "Pattern", s_CloudPatterns[size_t(pattern)].Name}}));
+	number("Density", look.Density, {.Low = 0, .High = 2, .Standard = 1.0});
+	number("Detail", look.Detail, {.Low = 0, .High = 2, .Standard = 1.0});
+	if (isLow && look.Thickness > 2500)
+		number("Anvil", look.Anvil, {.Low = 0, .High = 1, .Standard = 0.0});
 }
 
 void SimpleLighting::DrawMoon(const Atmosphere& sky)

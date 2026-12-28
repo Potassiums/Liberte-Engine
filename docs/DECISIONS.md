@@ -1521,3 +1521,16 @@ clouds. The map has evenly spread numbers, so that the cover is what the setting
 **350. One ray for four pixels, and no memory of earlier pictures.** Many engines spread the work over several frames and add them up.
 Decision 345 rules that out: a single screenshot has to be right. Instead, the light in the clouds is kept in a table, which
 makes the rays cheap enough: 1 to 2 ms.
+
+**351. Two layers of thick clouds, low and middle.** Meteorology divides the sky into three levels, and the third one, ice clouds, is `HighClouds`.
+Many skies are two layers at once, and one layer cannot be both. A list of any number of layers would cost more for every pixel and would
+have to be filled before there are clouds; two sets of fields need neither.
+
+**352. Types have plain names, and their scientific ones as a hint.** Few people who make games know what altocumulus lenticularis is, but everybody
+sees that Lenses are lenses. Whoever knows the real names finds them by pointing at a type.
+
+**353. A type sets fields and is not stored.** The panel shows the type whose values the fields have, and Custom if there is none. So
+there is nothing in a scene that could contradict its own numbers, and scripts can turn one type into another step by step.
+
+**354. How clouds stand beside each other is a choice of five patterns, not a picture that is painted.** Every pattern follows the wind and any
+cover, which a picture would not. Painting where clouds are belongs to clouds that are placed by hand (346).

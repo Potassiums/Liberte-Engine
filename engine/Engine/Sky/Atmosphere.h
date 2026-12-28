@@ -9,6 +9,16 @@ namespace Engine
 
 class World;
 
+enum class CloudPattern : uint8_t // How thick clouds stand beside each other.
+{
+	Scattered,
+	Rows,   // Along the wind.
+	Waves,  // Across the wind.
+	Cells,  // Close together, with thin gaps.
+	Lenses, // Smooth ones, wide across the wind.
+};
+void Describe(EnumBuilder<CloudPattern>& type);
+
 struct Atmosphere
 {
 	// When and where.
@@ -46,10 +56,23 @@ struct Atmosphere
 	float CloudHeight = 1200;
 	float CloudThickness = 1400;
 	float CloudDensity = 1;
+	float CloudSize = 1;
+	Engine::CloudPattern CloudPattern =
+		Engine::CloudPattern::Scattered; // Its whole name, or GCC takes one for the other.
 	float CloudDetail = 1;
 	float CloudDetailSize = 1;
+	float CloudAnvil = 0;
+	// Others above them.
+	float MidCloudCover = 0;
+	float MidCloudHeight = 4000;
+	float MidCloudThickness = 400;
+	float MidCloudDensity = 1;
+	float MidCloudSize = 1;
+	Engine::CloudPattern MidCloudPattern = Engine::CloudPattern::Cells;
+	float MidCloudDetail = 1;
 	float WindSpeed = 8;
 	float WindDirection = 0;
+	float WindShear = 0;
 
 	// The light on the scene.
 	vec3 Color{1.0f};

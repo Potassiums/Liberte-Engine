@@ -15,6 +15,15 @@ static std::chrono::year_month_day DateOf(const Atmosphere& atmosphere)
 	return std::chrono::year(atmosphere.Year) / atmosphere.Month / atmosphere.Day;
 }
 
+void Describe(EnumBuilder<CloudPattern>& type)
+{
+	type.Name("CloudPattern").Value("Scattered", CloudPattern::Scattered);
+	type.Value("Rows", CloudPattern::Rows);
+	type.Value("Waves", CloudPattern::Waves);
+	type.Value("Cells", CloudPattern::Cells);
+	type.Value("Lenses", CloudPattern::Lenses);
+}
+
 void Describe(StructBuilder<Atmosphere>& type)
 {
 	type.Name("Atmosphere")
@@ -126,15 +135,51 @@ void Describe(StructBuilder<Atmosphere>& type)
 			.Max = 12000});
 	type.Field("CloudDensity", &Atmosphere::CloudDensity,
 		{.Note = "How much light thick clouds block. Less makes them thin and soft", .Min = 0, .Max = 4});
+	type.Field("CloudSize", &Atmosphere::CloudSize,
+		{.Note = "How wide thick clouds are and how far apart they stand, as a multiple of the usual size. Their "
+				 "height stays the same",
+			.Min = 0.25,
+			.Max = 4});
+	type.Field("CloudPattern", &Atmosphere::CloudPattern,
+		{.Note =
+				"How thick clouds are arranged. Rows: along the wind; Waves: across the wind; Cells: close together "
+				"with thin gaps; Lenses: smooth ones, as over mountains, best with little CloudDetail. The towers of a "
+				"storm ignore it"});
 	type.Field("CloudDetail", &Atmosphere::CloudDetail,
 		{.Note = "How far the bumps of thick clouds stand out. 0: smooth", .Min = 0, .Max = 3});
 	type.Field("CloudDetailSize", &Atmosphere::CloudDetailSize,
 		{.Note = "The size of these bumps, as a multiple of the usual one", .Min = 0.25, .Max = 4});
+	type.Field("CloudAnvil", &Atmosphere::CloudAnvil,
+		{.Note = "How far the tops of storm clouds spread out in the wind. 0: not at all. It needs a CloudThickness "
+				 "above 2500",
+			.Min = 0,
+			.Max = 1});
+	type.Field("MidCloudCover", &Atmosphere::MidCloudCover,
+		{.Note = "A second layer of thick clouds, usually thin and in the middle of the sky: the share of the sky that "
+				 "it covers. 0: none",
+			.Min = 0,
+			.Max = 1});
+	type.Field("MidCloudHeight", &Atmosphere::MidCloudHeight,
+		{.Note = "The height of its bottom above the origin", .Unit = "m", .Min = 0, .Max = 12000});
+	type.Field("MidCloudThickness", &Atmosphere::MidCloudThickness,
+		{.Note = "The height of its highest clouds, from bottom to top", .Unit = "m", .Min = 100, .Max = 2500});
+	type.Field("MidCloudDensity", &Atmosphere::MidCloudDensity,
+		{.Note = "How much light it blocks. 0.1: a veil that the sun shines through", .Min = 0, .Max = 4});
+	type.Field("MidCloudSize", &Atmosphere::MidCloudSize,
+		{.Note = "How wide its clouds are, as a multiple of the usual size, about 500 m", .Min = 0.25, .Max = 8});
+	type.Field("MidCloudPattern", &Atmosphere::MidCloudPattern,
+		{.Note = "How its clouds are arranged: the same choices as for CloudPattern"});
+	type.Field("MidCloudDetail", &Atmosphere::MidCloudDetail,
+		{.Note = "How far its bumps stand out. 0: smooth", .Min = 0, .Max = 3});
 	type.Field("WindSpeed", &Atmosphere::WindSpeed,
 		{.Note = "How fast thick clouds move. It does not depend on Speed", .Unit = "m/s", .Min = 0, .Max = 1000});
 	type.Field("WindDirection", &Atmosphere::WindDirection,
 		{.Note = "Where the wind blows to, around the vertical axis, counterclockwise from above. 0: along -Z",
 			.Unit = "degrees"});
+	type.Field("WindShear", &Atmosphere::WindShear,
+		{.Note = "How far thick clouds lean in the wind: so many meters forward with each meter of height",
+			.Min = 0,
+			.Max = 2});
 
 	type.Field("Color", &Atmosphere::Color,
 		{.Note = "Linear. All light from the sky is multiplied by it", .Min = 0, .IsColor = true});
