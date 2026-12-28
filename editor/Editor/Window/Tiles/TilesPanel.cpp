@@ -20,23 +20,6 @@ constexpr float RowPoints = 28; // Of SettingRows.
 
 } // namespace
 
-void TilesPanel::DrawMaps(Workspace& workspace)
-{
-	TileTools& tools = workspace.TilePainter();
-	const World& world = workspace.Edited.Shown();
-	const std::vector<EntityId> maps = tools.Maps();
-	std::vector<std::string> names;
-	for (const EntityId map : maps)
-		names.push_back(world.NameOf(world.Find(map)));
-	std::vector<RowChoice> choices;
-	for (const std::string& name : names)
-		choices.push_back({name.c_str(), ""});
-	choices.push_back({"New Map", "It is made with the first tile that is painted"});
-	size_t index = static_cast<size_t>(std::ranges::find(maps, tools.Map()) - maps.begin());
-	if (m_Rows.Choice("Map", index, choices))
-		tools.Use(index < maps.size() ? maps[index] : EntityId());
-}
-
 void TilesPanel::DrawCutting(Workspace& workspace, AssetId sheet)
 {
 	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(sheet);
@@ -212,10 +195,10 @@ void TilesPanel::Draw(Workspace& workspace)
 	AssetId sheet = tools.Sheet();
 	const SheetShape& shape = workspace.Edited.Shapes().SheetOf(sheet);
 	const bool isCuttable = !shape.IsPlain() && shape.Sheet.Frames.empty();
-	ImGui::BeginChild("rows", {0, Pixels(RowPoints) * (isCuttable ? 4.0f : 2.0f)}, 0, ImGuiWindowFlags_NoNavInputs);
+	m_Layers.Draw(workspace);
+	ImGui::BeginChild("rows", {0, Pixels(RowPoints) * (isCuttable ? 3.0f : 1.0f)}, 0, ImGuiWindowFlags_NoNavInputs);
 	ImGui::BeginDisabled(!workspace.IsEditing());
 	m_Rows.Begin(workspace);
-	DrawMaps(workspace);
 	if (m_Rows.Asset("Sheet", sheet, Texture::s_AssetKind, "None"))
 	{
 		m_Cell.reset();

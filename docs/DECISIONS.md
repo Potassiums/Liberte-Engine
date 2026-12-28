@@ -1488,14 +1488,26 @@ runs. A drag that was a mistake is one step to undo.
 **366. Clips of sheets tell events, and scripts hear them as those of other clips.** A step that sounds or a blow that hits is as common in
 flat games as in others. `OnEvent` was there already, so only the list of frames was missing.
 
-**367. Work is shared among threads that are kept, behind the function that was there.** `ForEachInParallel` started threads for each call,
-which costs more than the sprites do. Now they sleep in between and whoever calls works along, so that a call within a call cannot wait for
-itself. A thread begins with the same share each time and then helps the others, because what it had before is still in its cache; that saves
-up to a tenth. Rejected: a system of jobs that depend on each other; nothing here needs one, and it can be put behind the same function.
+**367. Work is shared among threads that are kept, behind the function that was there.** `ForEachInParallel` started threads for
+each call, which costs more than the sprites do. Now they sleep in between and whoever calls works along, so that a call within
+a call cannot wait for itself. A thread begins with the same share each time and then helps the others, because what it had
+before is still in its cache; that saves up to a tenth. Rejected: a system of jobs that depend on each other; nothing here needs
+one, and it can be put behind the same function.
 
-**368. Nothing depends on which thread does what.** Every batch has a fixed size and a fixed place for what it makes, whatever the number of
-threads. A test with thousands of sprites, maps and glass among each other looks at every pixel, and a game runs the same everywhere.
+**368. Nothing depends on which thread does what.** Every batch has a fixed size and a fixed place for what it makes, whatever
+the number of threads. A test with thousands of sprites, maps and glass among each other looks at every pixel, and a game runs
+the same everywhere.
 
-**369. What is kept between two pictures is where the sprites are in the world, not what they look like.** Scripts change values without telling
-anybody, so values are read again each time. An entity that comes or goes raises the world's `Revision`, and only then is it looked
-through again.
+**369. What is kept between two pictures is where the sprites are in the world, not what they look like.** Scripts change values
+without telling anybody, so values are read again each time. An entity that comes or goes raises the world's `Revision`, and
+only then is it looked through again.
+
+**370. A layer is a tile map of its own, and the panel shows them as a list.** Scenes, colliders, scripts and undo already work
+with entities, so a layer can be solid, move on its own or be found by a script without anything new. Unity and Godot do the
+same today; Godot gave up its layers inside one map for it. What was missing is seeing and ordering them together, which the
+list `Layers` does, in place of a menu of maps. Rejected: layers inside the component `TileMap`, because each of its commands
+and Lua functions would need one more argument.
+
+**371. A hidden layer is still solid.** `TileMap.IsVisible` is about the picture alone, as that of a `MeshRenderer`. So a layer
+that only says where the walls are, which many games have, needs no transparent tiles. The brushes refuse to paint on a hidden
+layer and say so.

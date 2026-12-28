@@ -237,8 +237,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Auto tiles choose the edges and corners by themselves, for what is painted and for its neighbors: the sheet says once what
   belongs beside which tile. The usual layouts are recognized from the pixels, several may share a sheet and meet, and a middle
   may have variants. Brush, rectangle, fill, eraser, commands and scripts all use them.
-- The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the picture,
-  flipped and turned. The first stroke makes the map. Pictures are cut into frames by hand in Details, over the picture.
+- The Tile Mode paints them in the viewport: brush, rectangle, fill, eraser and picker, with tiles that are chosen from the
+  picture, flipped and turned. The first stroke makes the map. Several maps are layers in a list, with an order and an eye each.
+  Pictures are cut into frames by hand in Details, over the picture.
 - One rule says what covers what, for sprites, tiles and transparent meshes. A click finds what is seen there.
 - Pixel art stays sharp, without seams or colours of neighbours; a camera can keep to whole pixels.
 - A new project or scene can begin flat. Tried through MCP with the real editor: a board of blocks, from the picture file to the

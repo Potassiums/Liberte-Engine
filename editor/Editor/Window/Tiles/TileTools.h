@@ -57,10 +57,8 @@ public:
 	void FlipY() { m_Brush.FlipY(); }
 	void Turn(int quarters = 1); // Counter-clockwise.
 
-	// All maps of the scene, in the outliner's order, and the one that is painted. Null: the first stroke makes one.
-	std::vector<EntityId> Maps() const;
-	EntityId Map() const;
-	void Use(EntityId map); // Null: a new one.
+	EntityId Map() const; // That is painted. Null: there is none yet, and the first stroke makes one.
+	void Use(EntityId map);
 	// The picture with the tiles, of that map or for the one that is made.
 	AssetId Sheet() const;
 	void SetSheet(AssetId sheet);
@@ -124,7 +122,6 @@ private:
 	bool m_EditsAutoTile = false;
 	EntityId m_Map; // That was painted last.
 	AssetId m_Sheet;
-	bool m_WantsNew = false;
 	uint64_t m_Revision = 0; // Of the assets, when the brush and the sheet were looked at.
 	AssetId m_Looked;
 	std::optional<ivec2> m_Pointed;

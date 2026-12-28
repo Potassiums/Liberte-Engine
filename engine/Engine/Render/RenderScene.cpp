@@ -228,7 +228,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				scene.Lights.push_back(light);
 			}
 		}
-		if (const auto* map = maps.TryGet(entity); map && !map->Chunks.empty())
+		if (const auto* map = maps.TryGet(entity); map && map->IsVisible && !map->Chunks.empty())
 			addFlat({.Source = entity, .WorldFromLocal = here.Place, .Map = map, .Order = order++});
 		if (const auto* sprite = sprites.TryGet(entity))
 			addFlat({.Source = entity, .WorldFromLocal = here.Place, .Sprite = sprite, .Order = order++});

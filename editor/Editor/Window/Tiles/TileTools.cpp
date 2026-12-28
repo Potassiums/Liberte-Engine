@@ -100,20 +100,8 @@ void TileTools::Turn(int quarters)
 		m_Brush.Turn();
 }
 
-std::vector<EntityId> TileTools::Maps() const
-{
-	const World& world = m_Workspace.Edited.Scene();
-	std::vector<EntityId> maps;
-	for (const World::OutlineEntry& entry : world.Outline())
-		if (world.Has<TileMap>(entry.At))
-			maps.push_back(world.IdOf(entry.At));
-	return maps;
-}
-
 EntityId TileTools::Map() const
 {
-	if (m_WantsNew)
-		return {};
 	const World& world = m_Workspace.Edited.Scene();
 	const auto isMap = [&](EntityId id)
 	{
@@ -124,16 +112,16 @@ EntityId TileTools::Map() const
 		return selected.back();
 	if (isMap(m_Map))
 		return m_Map;
-	const std::vector<EntityId> maps = Maps();
-	return maps.empty() ? EntityId() : maps.front();
+	for (const World::OutlineEntry& entry : world.Outline())
+		if (world.Has<TileMap>(entry.At))
+			return world.IdOf(entry.At);
+	return {};
 }
 
 void TileTools::Use(EntityId map)
 {
-	m_WantsNew = !map;
 	m_Map = map;
-	// Also away from another one: what is selected would count.
-	m_Workspace.Select(map ? std::vector{map} : std::vector<EntityId>());
+	m_Workspace.Select({map});
 }
 
 AssetId TileTools::Sheet() const
@@ -164,11 +152,6 @@ void TileTools::Update()
 		m_Pointed.reset();
 		return;
 	}
-	const World& world = m_Workspace.Edited.Scene();
-	if (const std::vector<EntityId> selected = m_Workspace.Selected(); m_WantsNew && !selected.empty())
-		if (const Entity entity = world.Find(selected.back()); entity != Entity::None && world.Has<TileMap>(entity))
-			m_WantsNew = false;
-
 	const AssetDatabase& assets = m_Workspace.Edited.Assets();
 	const bool isOld = std::exchange(m_Revision, assets.Revision()) != assets.Revision();
 	if (isOld && !m_Sheet)
@@ -433,7 +416,12 @@ bool TileTools::HasMap(const char* label)
 	if (const EntityId map = Map())
 	{
 		m_Map = map;
-		return true;
+		const World& world = m_Workspace.Edited.Scene();
+		const Entity entity = world.Find(map);
+		if (world.TryGet<TileMap>(entity)->IsVisible)
+			return true;
+		m_Workspace.Say(std::format("\"{}\" is hidden", world.NameOf(entity)), LogLevel::Warning);
+		return false;
 	}
 	const Workspace::NewPlace at = m_Workspace.PlaceOfNew({});
 	const Json components =
@@ -445,7 +433,6 @@ bool TileTools::HasMap(const char* label)
 	const std::optional<EntityId> id = made ? EntityId::Parse(made->Find("Entity")->AsString()) : std::nullopt;
 	if (!id)
 		return false;
-	m_WantsNew = false;
 	m_Map = *id;
 	m_Workspace.Select({*id});
 	return true;

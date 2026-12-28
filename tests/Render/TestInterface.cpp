@@ -1616,6 +1616,49 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	CHECK_EQ(stage.Complaints(), "");
 }
 
+TEST_CASE("The layers of a level in the Tile Mode, one of them hidden")
+{
+	WindowStage stage;
+	stage.MakeProject();
+	stage.Run("Scene.New", R"({"Start": "Flat"})");
+	const std::string tiles = stage
+								  .Run("Sheet.Draw", R"({"Path": "Pictures/Ground.png", "PixelsPerMetre": 8, "Colors": {
+		"g": "#5aa83c", "G": "#7cc850", "d": "#7a5230", "D": "#5f3e24", "h": "#4a6078", "H": "#5a7492", "r": "#c8483c"},
+		"Frames": [
+		{"Rows": ["GGGGGGGG", "gGggGGgg", "dgddgddg", "dddddddd", "ddDddddd", "dddddDdd", "dDdddddd", "dddddddd"]},
+		{"Rows": ["HHHHHHHH", "HhhhHhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh", "hhhhhhhh"]},
+		{"Rows": ["........", "..G..G..", ".GgGGgG.", "GgggggGG", "gggggggg", "gggggggg", "gggggggg", "gggggggg"]},
+		{"Rows": ["rrrrrrrr", "r......r", "r......r", "r......r", "r......r", "r......r", "r......r", "rrrrrrrr"]},
+		{"Rows": ["dddddddd", "ddDddddd", "dddddddd", "dddddDdd", "dddddddd", "dDdddddd", "dddddddd", "dddddddd"]}]})")
+								  .Find("Asset")
+								  ->AsString();
+	const auto put = [&](const char* name, int layer, const char* rows)
+	{
+		stage.Run(
+			"Entity.Create", SessionFixture::With(R"({"Name": ")" + std::string(name) +
+													  R"(", "Components": {"TileMap": {"Texture": $1, "Layer": )" +
+													  std::to_string(layer) + "}}}",
+								 {tiles}));
+		const std::string map = stage.Editor->Scene().IdOf(stage.Editor->Scene().Outline().back().At).ToText();
+		stage.Run(
+			"TileMap.Write", SessionFixture::With(R"({"Entity": $1, "At": [-7, 1], "Rows": )" + std::string(rows) +
+													  R"(, "Legend": {"g": 0, "h": 1, "b": 2, "w": 3, "d": 4}})",
+								 {map}));
+	};
+	put("Hills", -1, R"(["...hh.........", "..hhhh....hhh.", "hhhhhhhhhhhhhh", "hhhhhhhhhhhhhh"])");
+	put("Ground", 0, R"(["..............", "..............", "ggg........ggg", "dddggggggggddd", "dddddddddddddd"])");
+	put("Walls", 0, R"(["w............w", "w............w", "www........www"])");
+	put("Bushes", 2, R"(["..............", ".b..........b.", "...b.bb......."])");
+	stage.Press(ImGuiMod_Shift | ImGuiKey_4);
+	stage.Rest();
+	stage.Click("Tiles/seen Walls");
+	stage.Click("Tiles/layer Ground");
+	stage.MoveTo(stage.PlaceOf("Tiles/layer Bushes"));
+	stage.Rest();
+	CHECK(Tests::CheckAgainstReference("WindowTileLayers", stage.Picture()) == "");
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("Two clips of a figure, chosen over its sheet in Details")
 {
 	WindowStage stage;

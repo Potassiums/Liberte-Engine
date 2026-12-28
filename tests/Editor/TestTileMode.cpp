@@ -5,6 +5,8 @@
 #include "Engine/Core/Image.h"
 #include "Engine/Render/SpriteComponents.h"
 
+#include <format>
+
 using namespace Engine;
 using namespace Engine::Editor;
 
@@ -432,7 +434,7 @@ TEST_CASE_FIXTURE(TileFixture, "An area is filled up to the tiles around it, and
 	CHECK_EQ(CountTiles(), 7 * 5);
 }
 
-TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one, the last one or a new one")
+TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one or the last one")
 {
 	const std::string ground = AddMap("Ground"), front = AddMap("Front");
 	CHECK_EQ(Tools().Map().ToText(), ground); // The first, before any was used.
@@ -446,15 +448,77 @@ TEST_CASE_FIXTURE(TileFixture, "Which map is painted is the selected one, the la
 	ClickCell(1, 0);
 	CHECK_EQ(Get<TileMap>(front).At({1, 0}), 0);
 
-	Click("Tiles/New Map");
-	CHECK_FALSE(Tools().Map());
-	ClickCell(3, 0);
-	CHECK_EQ(Tree(), "Ground Front Tile Map");
-	CHECK_EQ(CountTiles(), 1);
-	CHECK_FALSE(Get<TileMap>(front).At({3, 0}) == 0);
 	Shared().Select({*EntityId::Parse(ground)});
 	Step();
 	CHECK_EQ(Tools().Map().ToText(), ground);
+}
+
+TEST_CASE_FIXTURE(TileFixture, "Layers are chosen, added, hidden and put into another order in their list")
+{
+	CHECK_FALSE(Has("Tiles/layer Ground"));
+	const std::string ground = AddMap("Ground"), front = AddMap("Front");
+	Rest();
+	const auto layerOf = [&](const std::string& map) { return Get<TileMap>(map).Layer; };
+	const auto placeOf = [&](const char* name) { return Item(std::format("Tiles/layer {}", name)).Place.GetCenter(); };
+	CHECK_LT(placeOf("Front").y, placeOf("Ground").y); // What covers the other is above it.
+	Click("Tiles/layer Ground");
+	Rest();
+	CHECK_EQ(Tools().Map().ToText(), ground);
+	ClickCell(0, 0);
+	CHECK_EQ(Get<TileMap>(ground).At({0, 0}), 0);
+
+	// A new one lies above all others and is the next to be painted.
+	const size_t before = StepsDone();
+	Click("Tiles/##add layer");
+	Rest();
+	CHECK_EQ(Tree(), "Ground Front Tile Map");
+	CHECK_EQ(StepsDone(), before + 1);
+	const std::string added = Tools().Map().ToText();
+	CHECK_EQ(layerOf(added), 1);
+	CHECK_EQ(Get<TileMap>(added).Texture.ToText(), Sheet());
+	ClickCell(3, 0);
+	CHECK_EQ(Get<TileMap>(added).At({3, 0}), 0);
+	CHECK(Get<TileMap>(front).IsEmpty());
+
+	// The lowest one goes to the top with one drag, which is one step.
+	Drag(placeOf("Ground"), {placeOf("Tile Map").x, placeOf("Tile Map").y - 4});
+	Rest();
+	CHECK_EQ(layerOf(ground), 2);
+	CHECK_EQ(layerOf(front), 0);
+	CHECK_EQ(StepsDone(), before + 3);
+	CHECK_LT(placeOf("Ground").y, placeOf("Tile Map").y);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+	CHECK_EQ(layerOf(ground), 0);
+	// Esc leaves everything as it is.
+	MoveTo(placeOf("Ground"));
+	Button(true);
+	MoveTo(placeOf("Tile Map"));
+	Press(ImGuiKey_Escape);
+	Button(false);
+	Rest();
+	CHECK_EQ(layerOf(ground), 0);
+
+	// Nobody paints on what cannot be seen.
+	Click("Tiles/seen Ground");
+	Rest();
+	CHECK_FALSE(Get<TileMap>(ground).IsVisible);
+	Click("Tiles/layer Ground");
+	const size_t hidden = StepsDone();
+	ClickCell(5, 0);
+	CHECK_EQ(StepsDone(), hidden);
+	CHECK_EQ(Shared().LastRemark.Text, "\"Ground\" is hidden");
+	Click("Tiles/seen Ground");
+	Rest();
+	CHECK(Get<TileMap>(ground).IsVisible);
+	ClickCell(5, 0);
+	CHECK_EQ(Get<TileMap>(ground).At({5, 0}), 0);
+
+	Click("Tiles/layer Front", 1);
+	Rest();
+	Click("Remove");
+	Rest();
+	CHECK_EQ(Tree(), "Ground Tile Map");
 }
 
 TEST_CASE_FIXTURE(TileFixture, "A map is painted where it stands, whichever way it lies and however it is looked at")

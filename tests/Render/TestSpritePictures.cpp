@@ -637,6 +637,26 @@ TEST_CASE("A camera for pixel art shows each pixel as whole ones, wherever it is
 	CHECK_EQ(grey(), 0);
 }
 
+TEST_CASE("A layer of tiles that is hidden shows what is behind it")
+{
+	FlatStage stage;
+	const auto add = [&](const char* name, vec4 color, int layer)
+	{
+		TileMap map{.CellSize = {1, 1}, .Color = color, .Layer = layer};
+		for (const ivec2 cell : {ivec2(-1, -1), ivec2(0, -1), ivec2(-1, 0), ivec2(0, 0)})
+			map.Put(cell, 0);
+		const Entity entity = stage.Put(name, vec3(0));
+		stage.Scene->Add<TileMap>(entity, map);
+		return entity;
+	};
+	add("Ground", {0, 0, 1, 1}, 0);
+	const Entity front = add("Front", {1, 0, 0, 1}, 1);
+	CHECK_EQ(At(stage.Draw(), 32, 24), Color{255, 0, 0, 255});
+	stage.Scene->TryGet<TileMap>(front)->IsVisible = false;
+	CHECK_EQ(At(stage.Draw(), 32, 24), Color{0, 0, 255, 255});
+	CHECK_EQ(stage.Renderer->Statistics().TileSquares, 4);
+}
+
 TEST_CASE("Tiles move where a clip of the sheet says so")
 {
 	FlatStage stage;

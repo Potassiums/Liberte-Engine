@@ -3,6 +3,7 @@
 #include "Editor/Window/Panel.h"
 #include "Editor/Window/SettingRows.h"
 #include "Editor/Window/Tiles/AutoTileEditor.h"
+#include "Editor/Window/Tiles/LayerList.h"
 #include "Editor/Window/Tiles/SheetView.h"
 
 namespace Engine::Editor::Ui
@@ -14,13 +15,13 @@ public:
 	void Draw(Workspace& workspace) override;
 
 private:
-	void DrawMaps(Workspace& workspace);
 	void DrawCutting(Workspace& workspace, AssetId sheet); // How large a tile is.
 	void DrawTurning(Workspace& workspace, AssetId sheet);
 	void ChooseTiles(Workspace& workspace); // With the mouse, over the sheet.
 	void DrawSheet(Workspace& workspace, AssetId sheet);
 	void DrawChosen(const Workspace& workspace) const;
 
+	LayerList m_Layers;
 	SettingRows m_Rows;
 	SheetView m_Sheet;
 	AutoTileEditor m_AutoTiles;

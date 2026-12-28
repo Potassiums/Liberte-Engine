@@ -26,6 +26,9 @@ function Tiles:Create()
 			map:Put(column, row)
 		end
 	end
+	map.IsVisible = false
+	Check.That(map:Get(0, 0) == 1, "A layer that is hidden still has its tiles")
+	map.IsVisible = true
 	Check.Done("Tiles")
 end
 

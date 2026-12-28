@@ -1137,6 +1137,7 @@ Draws frames of a texture in cells beside each other: the ground and the walls o
 | `Color` | Vec4, at least 0 | Linear, with the opacity last. Multiplied with the picture. Above 1 it glows, with PostEffects.Bloom |
 | `Layer` | integer | Higher ones cover lower ones, whatever is nearer. Meshes are in layer 0 |
 | `IsLit` | boolean | Whether lights shine on it. If not, it shows its colours as they are |
+| `IsVisible` | boolean | If not, it is still solid with a Collider |
 | `Chunks` | list of TileChunk | Squares of cells, only those with something in them, in the order of their Y and then X |
 
 While a game is played:
