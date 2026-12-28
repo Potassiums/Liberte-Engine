@@ -406,6 +406,47 @@ TEST_CASE("How long motion blur takes at 1920 x 1080" * doctest::skip())
 	}
 }
 
+TEST_CASE("How long light shafts take at 1920 x 1080" * doctest::skip())
+{
+	Stage stage;
+	MESSAGE(stage.Card->Adapter().Name);
+	const Material stone{.Color = vec4(0.4f, 0.4f, 0.4f, 1), .Roughness = 0.9f};
+	stage.Put("Ground", "Plane", stone, vec3(0), vec3(0), vec3(60000));
+	for (int i = 0; i < 60; i++)
+		stage.Put(("Pillar" + std::to_string(i)).c_str(), "Cylinder", stone,
+			{static_cast<float>(i % 10) * 3 - 13.5f, 3, -4 - 3 * static_cast<float>(i / 10)}, vec3(0), {0.6f, 6, 0.6f});
+	stage.Eye.Position = {0, 2, 0};
+	stage.Eye.Rotation = FromEulerDegrees({5, 0, 0});
+	const Entity sky = stage.Scene->Create("Atmosphere");
+	Atmosphere& air = stage.Scene->Add<Atmosphere>(sky, {.Time = 16});
+	const auto measure = [&](const char* name) { Measure(stage, name, {1920, 1080}); };
+	measure("The sun, without");
+	air.LightShafts = 1;
+	measure("The sun, with light shafts");
+	air.CloudCover = 0.5f;
+	air.LightShafts = 0;
+	measure("Thick clouds, without");
+	air.LightShafts = 1;
+	measure("Thick clouds, with light shafts");
+	stage.Scene->Destroy(sky);
+	for (const float strength : {0.0f, 1.0f})
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			const std::string name = "Lamp" + std::to_string(i);
+			const bool isNew = strength == 0;
+			const Entity lamp =
+				isNew ? stage.Put(name.c_str(), {static_cast<float>(i % 4) * 5 - 7.5f, 6, i < 4 ? -6.0f : -14.0f},
+							{-90, 0, 0})
+					  : stage.Find(name);
+			if (isNew)
+				stage.Scene->Add<SpotLight>(lamp, {.Intensity = 100, .Range = 9, .OuterAngle = 40});
+			stage.Scene->TryGet<SpotLight>(lamp)->LightShafts = strength;
+		}
+		measure(strength == 0 ? "Eight lamps, without" : "Eight lamps, with light shafts");
+	}
+}
+
 TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
 {
 	Stage stage;

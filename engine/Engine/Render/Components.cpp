@@ -107,6 +107,10 @@ constexpr FieldOptions LampSize = {
 	.Unit = "m",
 	.Min = 0,
 	.Max = 100};
+constexpr FieldOptions Shafts = {
+	.Note = "How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist",
+	.Min = 0,
+	.Max = 10};
 
 } // namespace
 
@@ -131,6 +135,11 @@ void Describe(StructBuilder<DirectionalLight>& type)
 			.Unit = "degrees",
 			.Min = 0,
 			.Max = 90});
+	type.Field("LightShafts", &DirectionalLight::LightShafts,
+		{.Note = "How clearly its light is seen in the air, as beams between shadows, as far as ShadowDistance. 0: "
+				 "off; about 1 in the open, 5 to 10 in a room",
+			.Min = 0,
+			.Max = 10});
 }
 
 void Describe(StructBuilder<PointLight>& type)
@@ -142,6 +151,7 @@ void Describe(StructBuilder<PointLight>& type)
 	type.Field("CastsShadows", &PointLight::CastsShadows, {.Note = "Costs as much as six spot lights with shadows"});
 	type.Field("ShadowSoftness", &PointLight::ShadowSoftness, Softness);
 	type.Field("Size", &PointLight::Size, LampSize);
+	type.Field("LightShafts", &PointLight::LightShafts, Shafts);
 }
 
 void Describe(StructBuilder<SpotLight>& type)
@@ -157,6 +167,7 @@ void Describe(StructBuilder<SpotLight>& type)
 	type.Field("CastsShadows", &SpotLight::CastsShadows);
 	type.Field("ShadowSoftness", &SpotLight::ShadowSoftness, Softness);
 	type.Field("Size", &SpotLight::Size, LampSize);
+	type.Field("LightShafts", &SpotLight::LightShafts, Shafts);
 	type.Check(
 		[](const SpotLight& light) -> Result<void>
 		{

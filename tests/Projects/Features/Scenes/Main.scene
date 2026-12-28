@@ -132,7 +132,8 @@
 					"Adaptation": 1,
 					"CastsShadows": true,
 					"ShadowSoftness": 0.03,
-					"ShadowDistance": 100
+					"ShadowDistance": 100,
+					"LightShafts": 0.5
 				},
 				"Transform": {
 					"Position": [0, 0, 0],
@@ -1058,7 +1059,8 @@
 					"OuterAngle": 30,
 					"CastsShadows": true,
 					"ShadowSoftness": 0.03,
-					"Size": 0.1
+					"Size": 0.1,
+					"LightShafts": 1
 				},
 				"Transform": {
 					"Position": [0, 3.6, 1],

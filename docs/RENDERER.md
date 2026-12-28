@@ -25,8 +25,9 @@ one for each viewport.
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
 | 8b | Thick clouds | `CloudPainter`, `CloudView.hlsl` | Only with an `Atmosphere` whose `CloudCover` or `MidCloudCover` is above 0 and a camera with perspective: follows a ray for each group of 2 x 2 pixels and lays the result over the picture, before anything transparent (`ATMOSPHERE.md`) |
-| 8c | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
-| 8d | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
+| 8c | Light shafts | `LightShafts` | Only with a light or an `Atmosphere` whose `LightShafts` is above 0 and a camera with perspective: follows a ray through the air for each group of 2 x 2 pixels and adds what the light does there (see below) |
+| 8d | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
+| 8e | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
@@ -52,6 +53,38 @@ is written, nothing hides what the overlay shows either. The lines of the select
 the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): otherwise a
 ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
 lines and released when it shows something else. Particles are left out, and are afterward where they would have been.
+
+## Light shafts
+
+`LightShafts` on a `DirectionalLight`, `PointLight`, `SpotLight` or `Atmosphere` says how clearly its light is seen in the air. 0, the standard, costs
+nothing. At 1 the air scatters 0.8 % of the light in each meter, which is a misty morning. In a room, where a beam is only a few meters deep,
+it takes 5 to 10 to see it well. The air scatters more light forward than to the side, so shafts are brightest when one looks toward the light.
+
+`LightShafts.hlsl` has three steps. All of them work without anything from earlier pictures, so a screenshot is right at once.
+
+1. **See.** One ray for 2 x 2 pixels, up to the farthest of the four. A sun is asked for 32 times along the ray, closer together near the
+   camera, up to its `ShadowDistance`; the last 40 % of that fade out. Lamps are asked for 16 times, only within their range and their
+   cone, in steps that each span the same angle as seen from the lamp (Kulla and Fajardo 2012), so that the air close to a lamp does not
+   flicker. Each question is one comparison with the shadow map. Every ray of a group of 4 x 4 begins with another part of a step.
+2. **Blur.** The average of just such a group, as far as its rays go about as far.
+3. **Lay.** Added to the picture between the four nearest rays, again of those that go about as far.
+
+With thick clouds an atmosphere's shafts do one thing more: the haze loses the light that the clouds hold back, so beams stand between
+them (`ATMOSPHERE.md`).
+
+Limits:
+
+| | |
+|---|---|
+| The air only adds light | It does not dim what is behind it. That is what the haze of an atmosphere is for |
+| 32 lights | have shafts at once, the suns and then the nearest lamps |
+| Shadows | are those of the shadow maps, also with ray-traced shadows: lights with shafts then get maps in step 4 as well |
+| Lamps that got no shadow map | shine through walls in the air as they do on surfaces |
+| Transparent things and particles | are drawn afterward, without the shafts in front of them. Reflections and light that bounces have none |
+| Orthographic cameras | have none |
+
+At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.28 ms for the sun, 0.25 ms for eight lamps with
+shadows, 0.26 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 18, 24 and 32 ms.
 
 ## Terrain
 
@@ -186,6 +219,9 @@ Suite `DepthOfField` measures how large the discs of small lights are, near and 
 same picture as without.
 
 Suite `MotionBlur` runs games of two steps: how long a streak is, that it is as bright in total as the object was, and what leaves none.
+
+Suite `LightShafts` compares the light in the air with the formula, for the sun and for a lamp, then looks for a beam under a hole in a roof,
+for the shadow of a ball in a lamp's cone and for the shadows of clouds in the haze. Three pictures are references.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).

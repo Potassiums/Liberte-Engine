@@ -12,6 +12,7 @@
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
 #include "Engine/Render/LightGrid.h"
+#include "Engine/Render/LightShafts.h"
 #include "Engine/Render/MotionBlur.h"
 #include "Engine/Render/NodePictures.h"
 #include "Engine/Render/ParticlePainter.h"
@@ -121,6 +122,7 @@ public:
 	double Seconds = 0; // Since the first picture.
 	AirVolume Haze;
 	CloudPainter::Pictures Clouds;
+	LightShafts::Pictures Shafts;
 	DecalPainter::Pictures Decals;
 	DepthOfField::Pictures Focus;
 	MotionBlur::Pictures Motion;
@@ -464,6 +466,7 @@ struct SceneRenderer::Parts
 	SkyMaps Sky;
 	AtmosphereMaps Air;
 	CloudPainter Clouds;
+	LightShafts Shafts;
 	DaylightMaker Day;
 	FlatPainter Flats;
 	TerrainPainter Terrains;
@@ -597,6 +600,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Sky.Create(Device),
 			 Air.Create(Device),
 			 Clouds.Create(Device),
+			 Shafts.Create(Device),
 			 Flats.Create(Device),
 			 Terrains.Create(Device),
 			 Particles.Create(Device),
@@ -1277,6 +1281,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		fromSky.ShadowSoftness = scene.Air->ShadowSoftness;
 		fromSky.ShadowDistance = scene.Air->ShadowDistance;
 		fromSky.Size = 2 * day->LightRadius;
+		fromSky.Shafts = scene.Air->LightShafts;
 		suns.push_back(&fromSky);
 	}
 	const auto brightness = [](const RenderLight* light)
@@ -1286,8 +1291,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	// Late in the evening the sun may still shine on the clouds, but the moon on the ground.
 	const bool isSameLight = day && day->ToLight == (day->IsSunOnClouds ? day->At.ToSun : day->At.ToMoon);
 	const auto fromAbove = std::ranges::find(suns, &fromSky);
-	parts.Clouds.ShareShadow(
-		commands, isSameLight && fromAbove != suns.end() ? static_cast<int>(fromAbove - suns.begin()) : -1);
+	const bool haveCloudsShadow = isSameLight && fromAbove != suns.end();
+	parts.Clouds.ShareShadow(commands, haveCloudsShadow ? static_cast<int>(fromAbove - suns.begin()) : -1);
 	// The nearest first: when there are too many shadows, these are missed most.
 	std::ranges::stable_sort(
 		lamps, {}, [&](const RenderLight& light) { return glm::distance(light.Position, eye.Position) - light.Range; });
@@ -1308,13 +1313,18 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		std::ranges::fill(rayShadows, 0);
 	}
 	const bool hasRayShadows = rays && view.Graphics.RayTracedShadows;
-	const bool needsMaps = !hasRayShadows || !scene.Flats.empty() || !parts.Particles.Flats().empty() ||
-						   std::ranges::any_of(items, [&](const DrawItem& item)
-							   { return item.Mode == MaterialMode::Transparent && seen.Touches(item.Box); });
+	const bool canHaveShafts = isPicture && !isOrthographic;
+	const bool needsMaps =
+		!hasRayShadows || !scene.Flats.empty() || !parts.Particles.Flats().empty() ||
+		(canHaveShafts && (std::ranges::any_of(suns, [](const RenderLight* sun) { return sun->Shafts > 0; }) ||
+							  std::ranges::any_of(lamps, [](const RenderLight& lamp) { return lamp.Shafts > 0; }))) ||
+		std::ranges::any_of(items,
+			[&](const DrawItem& item) { return item.Mode == MaterialMode::Transparent && seen.Touches(item.Box); });
 
 	std::vector<Shaders::LightData> lights;
 	std::vector<float> lightRadii;               // For the rays.
 	std::vector<ShadowMap> maps(s_CascadeCount); // First the sun's.
+	parts.Shafts.Begin();
 	int shadowedSun = -1;
 	for (const RenderLight* sun : suns)
 	{
@@ -1330,6 +1340,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		data.Direction = sun->Direction;
 		data.ShadowSoftness = sun->ShadowSoftness;
 		data.FirstShadow = -1;
+		if (canHaveShafts)
+			parts.Shafts.Add(static_cast<uint32_t>(lights.size()), sun->Shafts, sun->ShadowDistance);
 		lights.push_back(data);
 		lightRadii.push_back(std::tan(std::min(sun->Size, 3.0f) / 2));
 	}
@@ -1366,6 +1378,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			else if (data.RayShadow == 0)
 				m_Statistics.LampsWithoutTheirShadow++;
 		}
+		if (canHaveShafts)
+			parts.Shafts.Add(static_cast<uint32_t>(lights.size()), lamp.Shafts);
 		lights.push_back(data);
 	}
 	m_Statistics.RayShadows = static_cast<uint32_t>(
@@ -1599,6 +1613,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.HasDecals = hasDecals ? 1 : 0;
 	const bool hasClouds =
 		day && isPicture && !isOrthographic && parts.Clouds.HasAny() && buffers.Clouds.Make(device, size);
+	const bool hasShafts = parts.Shafts.HasAny() && buffers.Shafts.Make(device, size);
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
@@ -1907,7 +1922,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			groupsX, groupsY);
 		buffers.Timer.End(commands);
 	}
-	else if (parts.Particles.IsSoft() || rays || hasClouds || hasDecals || hasFocus || hasMotionBlur)
+	else if (parts.Particles.IsSoft() || rays || hasClouds || hasShafts || hasDecals || hasFocus || hasMotionBlur)
 		makeDistances();
 
 	// --- rays ---
@@ -2072,6 +2087,26 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		buffers.Timer.Begin(commands, "Clouds");
 		parts.Clouds.Draw(
 			commands, buffers.Clouds, parts.Air, parts.Frame, buffers.Distances, buffers.Exposure, buffers.LightTarget);
+		buffers.Timer.End(commands);
+	}
+	if (hasShafts)
+	{
+		buffers.Timer.Begin(commands, "LightShafts");
+		LightShafts::View seenSoFar{.Frame = parts.Frame,
+			.Lights = parts.Lights.Get(),
+			.ShadowViews = parts.ShadowViews.Get(),
+			.Exposure = buffers.Exposure,
+			.SunShadows = parts.SunShadows,
+			.LampShadows = parts.LampShadows,
+			.Distances = buffers.Distances,
+			.Compare = parts.Compare};
+		if (hasClouds && haveCloudsShadow)
+		{
+			seenSoFar.Clouds = &buffers.Clouds;
+			seenSoFar.ShadowsInHaze = scene.Air->LightShafts;
+			seenSoFar.IsMoon = !day->IsSunOnClouds;
+		}
+		parts.Shafts.Draw(commands, buffers.Shafts, seenSoFar, parts.Air, parts.Clouds, buffers.LightTarget);
 		buffers.Timer.End(commands);
 	}
 	if (isPicture)

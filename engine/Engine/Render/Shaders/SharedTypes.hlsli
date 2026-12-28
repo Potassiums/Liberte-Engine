@@ -99,6 +99,22 @@ struct FrameConstants
 	uint Unused1;
 };
 
+struct ShaftLight // That is seen in the air.
+{
+	uint Light;	 // Which one of all.
+	float Dust;	 // How much of its light a metre of air scatters.
+	float Reach; // Metres along the view, beyond which there is none. Of a sun only.
+	uint Unused;
+};
+
+struct ShaftPush
+{
+	uint LightCount;
+	float CloudShare; // How clearly the shadows of thick clouds are seen in the haze. 0: there are none.
+	uint IsMoon;	  // It is the moon that shines through them.
+	uint Unused;
+};
+
 struct FocusPush
 {
 	uint2 WholeSize; // Of the picture.

@@ -128,6 +128,7 @@ void SimpleLighting::DrawAtmosphere(const Atmosphere& sky)
 		Number("Brightness", "SunIntensity", sky.SunIntensity, {.Low = 0, .High = 10, .Standard = 4.0});
 		Number("Size", "SunSize", sky.SunSize, {.Low = 0.1, .High = 10, .Standard = 1.0});
 		Color("Color", "Color", sky.Color);
+		Number("Light Shafts", "LightShafts", sky.LightShafts, {.Low = 0, .High = 10, .Standard = 0.0});
 	}
 	ImGui::PopID();
 	ImGui::PushID("Moon");
@@ -356,6 +357,7 @@ void SimpleLighting::DrawSun(const DirectionalLight& light, Entity entity)
 					.Note = "The blur of the edges of its shadows",
 					.Standard = 0.03});
 		Color("Color", "Color", light.Color);
+		Number("Light Shafts", "LightShafts", light.LightShafts, {.Low = 0, .High = 10, .Standard = 0.0});
 	}
 	ImGui::PopID();
 }

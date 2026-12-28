@@ -91,6 +91,9 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
   bounces. They are part of the light from the sky, so it gets darker and grayer under them, and they are visible in
   reflections, ray-traced or not. Close to the horizon the sun shines through them as if it stood 8 degrees high, or every evening
   would be without light.
+- **Beams between them.** With `LightShafts` the haze loses the light that the clouds hold back, so the sun shines through their gaps in
+  beams. More `Haze` makes them clearer. The same number makes the sun visible in the air close to the camera, between trees or through windows
+  (`RENDERER.md`).
 - **Wind.** `WindSpeed` and `WindDirection` move them and their shadows, and slowly change their shape. With `WindShear` the wind is stronger
   higher up, so clouds lean. Where they are depends only
   on the clock of the game, so the same moment always looks the same. The tables are made again after every 16 m or when the
@@ -113,7 +116,7 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
 | Atmospheres | One. Of several the first one in the outliner is used |
 | Haze | Up to mist, 3 km. The method becomes too dark in thicker air. For fog raise `Distance`, which brings the haze closer |
 | Height | Everything is seen from the ground. A camera may go up 20 km: its haze gets thinner, its sky stays the same |
-| Shadows | Mountains, towers and clouds cast none through the haze, so there are no shafts of light |
+| Shadows | Mountains and towers beyond `ShadowDistance` cast none through the haze. Thick clouds only do so with `LightShafts` |
 | High clouds | One thin layer. They cast no shadows and do not dim the sun |
 | Thick clouds | Two layers for the whole sky, so none can be placed by hand. Both have the same wind. An orthographic camera does not see them. Transparent things are always drawn in front of them |
 | Baked light | sees them where they are when the game begins |

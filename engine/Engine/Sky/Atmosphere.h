@@ -80,6 +80,7 @@ struct Atmosphere
 	bool CastsShadows = true;
 	float ShadowSoftness = 0.03f;
 	float ShadowDistance = 100;
+	float LightShafts = 0;
 
 	bool operator==(const Atmosphere&) const = default;
 };

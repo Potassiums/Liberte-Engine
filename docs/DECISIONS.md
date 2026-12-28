@@ -1535,6 +1535,19 @@ there is nothing in a scene that could contradict its own numbers, and scripts c
 **354. How clouds stand beside each other is a choice of five patterns, not a picture that is painted.** Every pattern follows the wind and any
 cover, which a picture would not. Painting where clouds are belongs to clouds that are placed by hand (346).
 
+**355. Light shafts are one number of each light, not a component and not a box of fog.** Whoever wants a beam through a window has the light
+already, so nothing has to be made or placed. Fog that lies in one place would be boxes, and can come later without changing this.
+
+**356. Shafts follow the shadow maps and are not smeared from the bright parts of the picture.** Smearing the sky away from the sun is cheaper, but
+it only works while the sun is in the picture. Beams through the windows of a hall come from a sun that nobody sees.
+
+**357. The dust that makes shafts visible does not dim what is behind it.** The haze of an atmosphere does that. If both did, turning on the shafts of
+one lamp would darken a whole street. The dust is the same for the sun and for lamps, so equal numbers mean equal air.
+
+**358. Between clouds, shafts are made by taking light away.** The haze already has the light of the sun everywhere, as if there were no
+clouds. Adding beams would brighten a sky that is too bright already; what is wrong is the light in the shadows of the clouds. It never
+takes more than 85 % of the haze, however high the number.
+
 ## 2D extras
 
 **360. Tiles that find their edges are called auto tiles, and their rules lie with the sheet.** Unity says Rule Tile and Godot Terrain; Terrain

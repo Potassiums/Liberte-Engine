@@ -17,7 +17,7 @@ class CloudPainter
 public:
 	struct Pictures // Of one view.
 	{
-		nvrhi::TextureHandle Seen, Reaches; // Half as large as the view.
+		nvrhi::TextureHandle Seen, Reaches; // Half as large as the view. Reaches: g_ReachOut of Shaders/CloudView.hlsl.
 		CachedBindings SeeSet, LaySet;
 
 		bool Make(nvrhi::IDevice* device, uvec2 size); // False: the card has no room for it.

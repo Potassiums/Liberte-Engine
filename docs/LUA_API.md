@@ -627,6 +627,7 @@ A sky for a place, a date and a time: sun, moon, stars, clouds and haze, and all
 | `CastsShadows` | boolean | Shadows from the sun, or from the moon at night |
 | `ShadowSoftness` | number, 0 to 1 m | The blur of a shadow's edge |
 | `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the sky. Less makes the near ones sharper |
+| `LightShafts` | number, 0 to 10 | How clearly the light of the sun and the moon is seen in the air: beams between shadows as far as ShadowDistance, and the shadows of thick clouds in the haze. 0: off; about 1 in the open, 5 to 10 in a room |
 
 ### Box
 
@@ -787,6 +788,7 @@ A sun: shines along -Z with the same strength everywhere.
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the camera. Shorter distances make them sharper |
 | `Size` | number, 0 to 90 degrees | Its width in the sky. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows, as far as ShadowDistance. 0: off; about 1 in the open, 5 to 10 in a room |
 
 ### EditableMesh
 
@@ -935,6 +937,7 @@ Shines in all directions.
 | `CastsShadows` | boolean | Costs as much as six spot lights with shadows |
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `Size` | number, 0 to 100 m | Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist |
 
 ### PostProcessing
 
@@ -1077,6 +1080,7 @@ Shines along -Z, in a cone.
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `Size` | number, 0 to 100 m | Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist |
 
 ### SpriteAnimator
 

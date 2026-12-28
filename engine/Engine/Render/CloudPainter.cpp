@@ -50,7 +50,7 @@ bool CloudPainter::Pictures::Make(nvrhi::IDevice* device, uvec2 size)
 				.enableAutomaticStateTracking(ResourceStates::ShaderResource));
 	};
 	Seen = make("CloudsSeen", Format::RGBA16_FLOAT);
-	Reaches = make("CloudReaches", Format::R32_FLOAT);
+	Reaches = make("CloudReaches", Format::RG32_FLOAT);
 	return Seen && Reaches;
 }
 

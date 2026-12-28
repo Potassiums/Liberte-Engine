@@ -65,6 +65,9 @@ TEST_CASE_FIXTURE(LightFixture, "The lighting begins with the few settings that 
 	ShowPanel();
 	CHECK_FALSE(Shared().Settings().AllLighting);
 	CHECK(Has("Lighting/###Time of Day"));
+	CHECK(Has("Lighting/###Light Shafts"));
+	CHECK(Has("Lighting/###Haze"));
+	Wheel(PlaceOf("Lighting/###Haze"), -2);
 	CHECK(Has("Lighting/###Type"));
 	Wheel(PlaceOf("Lighting/###Type"), -20);
 	CHECK(Has("Lighting/###High Clouds"));
@@ -210,7 +213,7 @@ TEST_CASE_FIXTURE(LightFixture, "One choice covers the sky with clouds, in one s
 {
 	Put(R"({"Atmosphere": {}})");
 	ShowPanel();
-	Wheel(PlaceOf("Lighting/###Type"), -20);
+	Wheel(PlaceOf("Lighting/###Haze"), -20);
 	CHECK_FALSE(Has("Lighting/###Thickness")); // Of what there is none.
 	const size_t before = Steps();
 	const auto choose = [&](const char* type, const char* row = "Type")
@@ -246,7 +249,7 @@ TEST_CASE_FIXTURE(
 {
 	Put(R"({"Atmosphere": {}})");
 	ShowPanel();
-	Wheel(PlaceOf("Lighting/###Type"), -20);
+	Wheel(PlaceOf("Lighting/###Haze"), -20);
 	CHECK_FALSE(Has("Lighting/###Wind Speed"));
 	CHECK_FALSE(Has("Lighting/###Middle Size"));
 	Click("Lighting/###Middle Type");
@@ -276,7 +279,7 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 {
 	Put(R"({"Atmosphere": {}, "PostProcessing": {"Exposure": 9}})");
 	ShowPanel();
-	Wheel(PlaceOf("Lighting/###Type"), -20);
+	Wheel(PlaceOf("Lighting/###Haze"), -20);
 	const auto now = [&] { return The<PostProcessing>().Exposure; };
 	// There and back again in one drag, which begins beyond the usual end.
 	const ImVec2 at = PlaceOf("Lighting/###Exposure");

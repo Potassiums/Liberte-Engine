@@ -207,4 +207,12 @@ void AtmosphereMaps::AddForClouds(nvrhi::BindingSetDesc& desc) const
 		.addItem(BindingSetItem::Sampler(3, m_Turning));
 }
 
+void AtmosphereMaps::AddForShafts(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const
+{
+	desc.addItem(BindingSetItem::ConstantBuffer(1, m_MomentBuffer))
+		.addItem(BindingSetItem::Texture_SRV(7, m_Through ? m_Through.Get() : none))
+		.addItem(BindingSetItem::Texture_SRV(8, m_Scattered ? m_Scattered.Get() : none))
+		.addItem(BindingSetItem::Sampler(1, m_Clamp));
+}
+
 } // namespace Engine

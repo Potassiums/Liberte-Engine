@@ -194,11 +194,12 @@ float3 SeenThroughAir(float3 from, float3 direction, CloudsSeen seen)
 
 // What is seen of all layers from there: the light that they send, through the air before them, and how much of what is behind
 // them is left. The arguments are those of CloudsAlong, looking anywhere.
-float4 AllCloudsAlong(float3 from, float3 direction, float farthest, float chance, float finest, uint steps)
+float4 AllCloudsAlong(
+	float3 from, float3 direction, float farthest, float chance, float finest, uint steps, out float distance)
 {
 	const float3 start = TurnToWind(from), way = TurnToWind(direction);
 	float4 all = float4(0, 0, 0, 1);
-	float nearest = 0;
+	float nearest = 0, ways = 0;
 	const uint first = from.y > g_CloudSky.Layers[CloudLayers - 1].Bottom ? CloudLayers - 1 : 0;
 	for (uint i = 0; i < CloudLayers; i++) // The nearest layer comes first, as long as they do not reach into each other.
 	{
@@ -214,7 +215,15 @@ float4 AllCloudsAlong(float3 from, float3 direction, float farthest, float chanc
 		else
 			all.rgb += light * all.a;
 		nearest = seen.Distance;
+		ways += seen.Distance * all.a * (1 - seen.Left);
 		all.a *= seen.Left;
 	}
+	distance = all.a < 1 ? ways / (1 - all.a) : 1e9; // On average, by how much is seen of each layer.
 	return all;
+}
+
+float4 AllCloudsAlong(float3 from, float3 direction, float farthest, float chance, float finest, uint steps)
+{
+	float distance;
+	return AllCloudsAlong(from, direction, farthest, chance, finest, steps, distance);
 }

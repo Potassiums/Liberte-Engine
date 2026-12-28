@@ -68,6 +68,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   over what is behind them, and what is sharp stays exactly as it was.
 - Motion blur: objects, characters, particles that are meshes, terrain and the camera leave streaks while the game is running, as long on
   a slow computer as on a fast one. What is teleported leaves none, and single images stay sharp.
+- Light shafts: suns, spot lights, point lights and the atmosphere have one number for how clearly their light is seen in the air, as beams
+  through windows, between trees, under lamps and between thick clouds. They take 0.3 to 0.6 ms on the RTX 5070 at 1920 x 1080.
 - A test scene with each of these is drawn and compared, on the GeForce RTX 5070 and on the processor's Radeon. All ten new
   reference pictures were looked at before they were accepted; what can be computed is checked without a picture.
 - A frame of 1920 x 1080 with 1,100 parts, 3.6 million triangles and 314 lights takes 1.6 ms, one with 11,400 parts 7.7 ms.
@@ -466,7 +468,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   systems.
 - **Of animation**: additive clips, inverse kinematics with more than two bones,
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
-- **Of the atmosphere**: shafts of light, fog in hollows, rain. The brief asks for none of them; `ATMOSPHERE.md` lists
+- **Of the atmosphere**: fog in hollows, rain. The brief asks for neither; `ATMOSPHERE.md` lists
   them as limits.
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.

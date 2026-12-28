@@ -213,6 +213,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.ShadowSoftness = sun->ShadowSoftness;
 				light.ShadowDistance = sun->ShadowDistance;
 				light.Size = glm::radians(sun->Size);
+				light.Shafts = sun->LightShafts;
 				scene.Lights.push_back(light);
 			}
 			if (point)
@@ -224,6 +225,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.CastsShadows = point->CastsShadows;
 				light.ShadowSoftness = point->ShadowSoftness;
 				light.Size = point->Size;
+				light.Shafts = point->LightShafts;
 				scene.Lights.push_back(light);
 			}
 			if (spot)
@@ -237,6 +239,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.CastsShadows = spot->CastsShadows;
 				light.ShadowSoftness = spot->ShadowSoftness;
 				light.Size = spot->Size;
+				light.Shafts = spot->LightShafts;
 				scene.Lights.push_back(light);
 			}
 		}

@@ -197,6 +197,12 @@ void Describe(StructBuilder<Atmosphere>& type)
 			.Unit = "m",
 			.Min = 1,
 			.Max = 10000});
+	type.Field("LightShafts", &Atmosphere::LightShafts,
+		{.Note = "How clearly the light of the sun and the moon is seen in the air: beams between shadows as far as "
+				 "ShadowDistance, and the shadows of thick clouds in the haze. 0: off; about 1 in the open, 5 to 10 in "
+				 "a room",
+			.Min = 0,
+			.Max = 10});
 	type.Check(
 		[](const Atmosphere& atmosphere) -> Result<void>
 		{

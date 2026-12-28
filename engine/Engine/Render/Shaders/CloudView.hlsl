@@ -16,10 +16,11 @@ SamplerState g_Wrap : register(s0, space0);
 SamplerState g_WrapAcross : register(s1, space0);
 SamplerState g_Clamp : register(s2, space0);
 SamplerState g_Turning : register(s3, space0);
-Texture2D<float> g_Reaches : register(t8, space0);
+Texture2D<float2> g_Reaches : register(t8, space0);
 Texture2DArray<float> g_CloudShadows : register(t9, space0);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
-[[vk::image_format("r32f")]] RWTexture2D<float> g_ReachOut : register(u1, space0); // How far each ray may go.
+// How far each ray may go along the view, and how far away on it the clouds are.
+[[vk::image_format("rg32f")]] RWTexture2D<float2> g_ReachOut : register(u1, space0);
 [[vk::image_format("rgba16f")]] RWTexture2DArray<float4> g_Sides : register(u2, space0); // Of a cube.
 #include "CloudMarch.hlsli"
 #include "CubeSides.hlsli"
@@ -41,10 +42,11 @@ float Chance(uint2 at)
 	float farthest = 0;
 	for (uint i = 0; i < 4; i++)
 		farthest = max(farthest, g_Distances.Load(int3(first + uint2(i & 1, i >> 1), 0)));
-	g_ReachOut[at.xy] = farthest;
-	farthest /= max(dot(direction, g_Frame.CameraForward), 1e-3);
-	const float4 seen = AllCloudsAlong(
-		g_Frame.CameraPosition, direction, farthest, Chance(at.xy), 4 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220);
+	float distance;
+	const float4 seen = AllCloudsAlong(g_Frame.CameraPosition, direction,
+		farthest / max(dot(direction, g_Frame.CameraForward), 1e-3), Chance(at.xy),
+		4 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220, distance);
+	g_ReachOut[at.xy] = float2(farthest, distance);
 	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
 	g_Out[at.xy] = float4(light * g_Frame.SkyLight, seen.a);
 }
@@ -73,7 +75,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 	for (int i = 0; i < 9; i++) // Of the nine around it, weighed by a B-spline, those whose rays went about as far.
 	{
 		const int2 texel = clamp(middle + int2(i % 3, i / 3) - 1, 0, int2(size) - 1);
-		const float apart = abs(g_Reaches.Load(int3(texel, 0)) - distance) / distance;
+		const float apart = abs(g_Reaches.Load(int3(texel, 0)).x - distance) / distance;
 		const float4 seen = g_Seen.Load(int3(texel, 0));
 		const float weight = shares[i % 3].x * shares[i / 3].y * saturate(1 - (apart - 0.05) * 10);
 		sum += seen * weight;
