@@ -1,6 +1,7 @@
 // What scripts can do: every group of functions, and what is said about mistakes.
 #include "Engine/Animation/Animator.h"
 #include "Engine/Animation/SpriteAnimator.h"
+#include "Engine/Render/Components.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/ScriptApi.h"
 #include "Unit/ScriptFixture.h"
@@ -94,6 +95,7 @@ TEST_CASE("Components are read and changed by the names of their fields")
 	Asked stage;
 	stage.Scene.Add(stage.Thing, RigidBody{.Mass = 2, .GravityScale = 0});
 	stage.Scene.Add(stage.Thing, Joint{.Kind = JointKind::Distance, .HasLimits = true, .Min = 1, .Max = 2});
+	stage.Scene.Add(stage.Thing, PointLight{.Range = 0.01f});
 	stage.Begin();
 	CHECK_EQ(stage.Ask("entity.RigidBody.Mass"), Json(2));
 	stage.Ask("entity.RigidBody.Mass = 5 entity.Transform.Position = Vec3(1, 2, 3)");
@@ -103,6 +105,13 @@ TEST_CASE("Components are read and changed by the names of their fields")
 	CHECK_EQ(stage.Ask("entity.RigidBody:ToTable().Mass"), Json(5));
 	CHECK_TRUE("local n = 0 for name, value in pairs(entity.Transform) do n = n + 1 end return n == 3");
 	CHECK_CONTAINS(stage.Ask("tostring(entity.RigidBody)").AsString(), "\"Mass\":5");
+
+	// The least there is, which is a little less as a float than as a double.
+	CHECK_EQ(stage.Its<PointLight>().Range, 0.01f);
+	stage.Ask("entity.PointLight.Range = entity.PointLight.Range");
+	stage.Ask("entity.PointLight.Range = 5 entity.PointLight.Range = 0.01");
+	CHECK_EQ(stage.Its<PointLight>().Range, 0.01f);
+	CHECK_CONTAINS(stage.Deny("entity.PointLight.Range = 0.0099"), "PointLight.Range");
 
 	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Mass = -5"), "RigidBody.Mass");
 	CHECK_CONTAINS(stage.Deny("entity.RigidBody.Mass = 'much'"),

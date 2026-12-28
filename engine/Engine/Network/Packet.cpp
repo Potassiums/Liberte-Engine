@@ -31,9 +31,10 @@ int64_t LoadWhole(const Type& type, const void* value)
 	return type.IsSigned ? static_cast<int64_t>(bits << unused) >> unused : static_cast<int64_t>(bits);
 }
 
-bool IsInside(double number, const Field* field)
+template <class T>
+bool IsInside(T number, const Field* field)
 {
-	return std::isfinite(number) && (!field || (number >= field->Min && number <= field->Max));
+	return std::isfinite(number) && (!field || field->Allows(number));
 }
 
 } // namespace
@@ -313,7 +314,7 @@ void PacketReader::Value(const Type& type, void* value, const Field* field)
 	{
 		const bool isFloat = type.Size == sizeof(float);
 		const double number = isFloat ? Float() : Double();
-		if (!IsInside(number, field))
+		if (!(isFloat ? IsInside(static_cast<float>(number), field) : IsInside(number, field)))
 			wrong();
 		if (!IsGood())
 			return;

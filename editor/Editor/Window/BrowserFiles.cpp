@@ -183,9 +183,7 @@ void BrowserPanel::PutInto(
 			break;
 		// How the user marked a folder goes along with it.
 		if (KnownProject* known = isMoved ? workspace.Known() : nullptr)
-			for (FolderMark& mark : known->Marks)
-				if (mark.Folder == path || mark.Folder.starts_with(path + "/"))
-					mark.Folder = to + mark.Folder.substr(path.size());
+			known->MoveMarks(path, to);
 		now.push_back(to);
 	}
 	Gather(workspace);
@@ -408,9 +406,7 @@ void BrowserPanel::DrawNameField(Workspace& workspace, ImVec2 at, float width)
 			if (!workspace.Run("File.Move", Json::MakeObject({{"Path", path}, {"To", to}})))
 				return;
 			if (KnownProject* known = workspace.Known())
-				for (FolderMark& mark : known->Marks)
-					if (mark.Folder == path || mark.Folder.starts_with(path + "/"))
-						mark.Folder = to + mark.Folder.substr(path.size());
+				known->MoveMarks(path, to);
 			// What is known by its path has another key now.
 			if (isHere || m_HereKey.starts_with("/" + path + "/"))
 				m_HereKey = "/" + to + m_HereKey.substr(path.size() + 1);

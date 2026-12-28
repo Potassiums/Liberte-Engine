@@ -194,7 +194,7 @@ TEST_CASE("The editor as a program has its window, and others use it at the same
 		call("Play.Start");
 		double seconds = 0;
 		int64_t steps = 0;
-		while (steps < 10 && seconds < 5)
+		while (steps < 10 && seconds < 30) // Graphics drivers may block for a while.
 		{
 			steps = call("Play.Read").Find("Step")->AsInteger();
 			seconds = std::chrono::duration<double>(Clock::now() - start).count();

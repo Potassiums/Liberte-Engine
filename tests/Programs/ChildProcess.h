@@ -20,7 +20,8 @@ public:
 	// Waits for it. Without the line's end; empty when there will be no more.
 	std::string ReadLine();
 	void CloseInput();
-	int WaitForEnd(); // Its exit code; -1 when it does not end within ten seconds.
+	int
+	WaitForEnd(); // Its exit code; -1 if it does not end within half a minute: graphics drivers may block for a while.
 	void Kill();
 
 private:

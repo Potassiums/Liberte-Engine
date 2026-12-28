@@ -1078,7 +1078,10 @@ Result<SceneRenderer*> Session::Renderer()
 void Session::LoadPreferencesFrom(const std::filesystem::path& path)
 {
 	m_PreferencesFile = path;
+	m_SavedPreferences = {};
 	m_Preferences = LoadPreferences(path, &m_SavedPreferences);
+	if (m_SavedPreferences.IsNull())
+		m_SavedPreferences = ToJson(m_Preferences);
 }
 
 // Another editor may have had the project open since the settings were loaded: its last scene, favorites and so on.
@@ -1087,7 +1090,10 @@ void Session::FollowProjects()
 	if (m_PreferencesFile.empty() || !SavePreferences())
 		return;
 	Json saved;
-	m_Preferences.Projects = LoadPreferences(m_PreferencesFile, &saved).Projects;
+	Preferences read = LoadPreferences(m_PreferencesFile, &saved);
+	if (saved.IsNull()) // Somebody has taken the file away, or is writing in it.
+		return;
+	m_Preferences.Projects = std::move(read.Projects);
 	m_SavedPreferences.Set("Projects", *saved.Find("Projects"));
 }
 

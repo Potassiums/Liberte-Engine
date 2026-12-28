@@ -35,6 +35,17 @@ void Describe(StructBuilder<Blow>& type)
 	type.Name("Blow").Field("Strength", &Blow::Strength, {.Min = 0, .Max = 100}).Field("Side", &Blow::Side);
 }
 
+struct Narrow // Limits that floats cannot have: 0.01f is less than 0.01, and 0.1f more than 0.1.
+{
+	float Least = 0.01f;
+	vec2 Most{0.1f};
+};
+void Describe(StructBuilder<Narrow>& type)
+{
+	type.Name("Narrow").Field("Least", &Narrow::Least, {.Min = 0.01});
+	type.Field("Most", &Narrow::Most, {.Max = 0.1});
+}
+
 struct Everything
 {
 	bool IsReady = false;
@@ -225,6 +236,9 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	CHECK_MESSAGE(Says(strong, "Strength has to be a number from 0 to 100"), strong);
 	const std::string side = refused([](PacketWriter& to) { to.Float(1), to.Signed(128); }, blow);
 	CHECK_MESSAGE(Says(side, "Side has to be a whole number"), side);
+	const auto narrow = [](PacketReader& reader) { reader.Value<Narrow>(); };
+	CHECK(refused([](PacketWriter& to) { to.Value(Narrow()); }, narrow) == "");
+	CHECK(refused([](PacketWriter& to) { to.Value(Narrow{.Least = 0.0099f}); }, narrow) != "");
 	const float infinite = std::numeric_limits<float>::infinity();
 	CHECK(refused([&](PacketWriter& to) { to.Float(infinite), to.Signed(0); }, blow) != "");
 	CHECK(refused([](PacketWriter& to) { to.Float(std::nanf("")); }, [](PacketReader& from) { from.Float(); }) != "");

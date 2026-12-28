@@ -111,6 +111,13 @@ struct Field
 	bool IsSet = false;
 	std::string Having;
 	std::string FormerName;
+
+	// The limits are compared as what the number is, a float or a double: 0.01f is a little less than 0.01.
+	template <class T>
+	bool Allows(T number) const
+	{
+		return number >= static_cast<T>(Min) && number <= static_cast<T>(Max);
+	}
 };
 
 struct EnumValue

@@ -306,7 +306,7 @@ TEST_CASE("A setting that is wrong is replaced the next time the settings are sa
 	const Tests::TemporaryFolder folder;
 	const std::filesystem::path file = folder / "Editor.json";
 	REQUIRE(WriteTextFile(file, R"({"FlightSpeed": "fast", "Interface": {"GridStep": "wide", "Snap": false},
-		"Projects": [{"Folder": "A", "Name": "First"}, {"Folder": "B", "Name": 5}, 7], "ClosedPanels": 3})")
+		"Projects": [{"Folder": "A", "Name": "First"}, {"Folder": "B", "Name": 5, "Opened": -1}], "ClosedPanels": 3})")
 			.IsOk());
 	uint64_t before = Log::LastNumber();
 	SessionFixture fixture;
@@ -317,13 +317,221 @@ TEST_CASE("A setting that is wrong is replaced the next time the settings are sa
 	Preferences read = LoadPreferences(file);
 	CHECK(Log::LastNumber() == before);
 	CHECK_FALSE(read.Interface.Snap);
-	REQUIRE(read.Projects.size() == 1);
+	REQUIRE(read.Projects.size() == 2);
 	CHECK(read.Projects[0].Name == "First");
+	CHECK(read.Projects[1].Name == "B"); // That of its folder.
 	// As slow as the wheel goes is no mistake, though 0.2 is less than 0.2f.
 	fixture.Editor->UserPreferences().FlightSpeed = Preferences::SlowestFlight;
 	REQUIRE(fixture.Editor->SavePreferences().IsOk());
 	CHECK(LoadPreferences(file).FlightSpeed == Preferences::SlowestFlight);
 	CHECK(Log::LastNumber() == before);
+
+	// But not if another editor has replaced it since.
+	REQUIRE(
+		WriteTextFile(file, R"({"FlightSpeed": "fast", "ClosedPanels": 3, "Interface": {"GridStep": "wide"}})").IsOk());
+	SessionFixture one, other;
+	one.Editor->LoadPreferencesFrom(file);
+	other.Editor->LoadPreferencesFrom(file);
+	Preferences& own = one.Editor->UserPreferences();
+	own.FlightSpeed = 12;
+	own.ClosedPanels = {"one/Panel"};
+	own.Interface.GridStep = 16;
+	REQUIRE(one.Editor->SavePreferences().IsOk());
+	other.Editor->UserPreferences().TileSize = 120;
+	REQUIRE(other.Editor->SavePreferences().IsOk());
+	read = LoadPreferences(file);
+	CHECK(read.FlightSpeed == 12);
+	CHECK(read.ClosedPanels.size() == 1);
+	CHECK(read.Interface.GridStep == 16);
+	CHECK(read.TileSize == 120);
+}
+
+TEST_CASE("What an editor cannot read in a list stays in the file, and takes nothing with it")
+{
+	Log::SetEcho(false);
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	const std::string cube = BuiltInMesh("Cube").ToText(), sphere = BuiltInMesh("Sphere").ToText();
+	Json written = ReadJson(R"({"FlightSpeed": 5, "ClosedPanels": ["a/Panel", null, "b/Panel"],
+		"Overlays": {"HiddenParts": ["a/Part", 3]},
+		"Projects": [{"Folder": "A", "Name": "First", "LastScene": null, "Opened": 5, "Marks": [{"Folder": "Art",
+			"Icon": 7, "Color": "#c86432"}, {"Icon": "Star"}]}, {"Name": "Without a folder"}, 7]})")
+					   .Take();
+	const auto clip = [](const std::string& id)
+	{ return Json::MakeObject({{"Folder", "A"}, {"Clip", id}, {"Later", 1}}); };
+	written.Set("LockedClips", Json::MakeArray({clip(cube), clip("none"), clip(sphere)}));
+	written.Find("Projects")->AsArray()[0].Set("Favorites", Json::MakeArray({cube, "none", sphere}));
+	REQUIRE(WriteJsonFile(file, written).IsOk());
+	SessionFixture fixture;
+	fixture.Editor->LoadPreferencesFrom(file);
+	Preferences& own = fixture.Editor->UserPreferences();
+	CHECK(own.ClosedPanels == std::vector<std::string>{"a/Panel", "b/Panel"});
+	CHECK(own.Overlays.HiddenParts == std::vector<std::string>{"a/Part"});
+	CHECK(own.LockedClips.size() == 2);
+	REQUIRE(own.Projects.size() == 1);
+	CHECK(own.Projects[0].Favorites.size() == 2);
+	REQUIRE(own.Projects[0].Marks.size() == 1);
+	CHECK(own.Projects[0].Marks[0].Color == "#c86432");
+
+	own.FlightSpeed = 6;
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	const Json kept = ReadJsonFile(file).Take();
+	CHECK(*kept.Find("FlightSpeed") == Json(6));
+	for (const char* name : {"ClosedPanels", "LockedClips"})
+		CHECK_MESSAGE(*kept.Find(name) == *written.Find(name), WriteJson(*kept.Find(name)));
+	CHECK(*kept.Find("Overlays")->Find("HiddenParts") == *written.Find("Overlays")->Find("HiddenParts"));
+	const Json::Array& projects = kept.Find("Projects")->AsArray();
+	REQUIRE(projects.size() == 3);
+	CHECK(projects[0].Find("LastScene")->IsString()); // A value that is wrong is replaced.
+	CHECK(projects[0].Find("Marks")->AsArray().size() == 2);
+	CHECK(*projects[0].Find("Favorites") == *written.Find("Projects")->AsArray()[0].Find("Favorites"));
+
+	own.LockedClips.erase(own.LockedClips.begin()); // What can be read can still be taken away.
+	own.ClosedPanels.clear();
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	const Json less = ReadJsonFile(file).Take();
+	CHECK(*less.Find("LockedClips") == Json::MakeArray({clip("none"), clip(sphere)}));
+	CHECK(*less.Find("ClosedPanels") == Json::MakeArray({Json()}));
+	own.Projects.clear(); // Also if something in it cannot be read.
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	const Json without = ReadJsonFile(file).Take();
+	CHECK(WriteJson(*without.Find("Projects"), JsonStyle::Compact) == R"([{"Name":"Without a folder"},7])");
+}
+
+TEST_CASE("Lists in the settings are cut without what nobody can read, and what is there twice stays")
+{
+	Log::SetEcho(false);
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	Json projects = ReadJson(R"([{"Name": "Without a folder", "Opened": 9000}, 7])").Take();
+	for (size_t i = 0; i + 1 < Preferences::MostProjects; i++)
+		projects.Append(
+			Json::MakeObject({{"Folder", std::to_string(i)}, {"Name", "Old"}, {"Opened", int64_t(1000 - i)}}));
+	Json second = Json::MakeObject({{"Folder", "3"}, {"Name", "Twice"}, {"Opened", 1}});
+	REQUIRE(WriteJsonFile(file, Json::MakeObject({{"Projects", projects}})).IsOk());
+	SessionFixture fixture;
+	fixture.Editor->LoadPreferencesFrom(file);
+	Preferences& own = fixture.Editor->UserPreferences();
+	for (const char* name : {"New", "Newer"}) // The first one fits, for the second one the oldest has to go.
+	{
+		own.Remember(name, name);
+		REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	}
+	const Json::Array kept = ReadJsonFile(file).Take().Find("Projects")->AsArray();
+	CHECK(kept.size() == Preferences::MostProjects + 2);
+	CHECK(std::ranges::count(kept, Json(7)) == 1);
+	CHECK(std::ranges::count(kept, projects.AsArray()[0]) == 1);
+	const Preferences read = LoadPreferences(file);
+	CHECK(read.Projects.size() == Preferences::MostProjects);
+	CHECK(std::ranges::count(read.Projects, "17", &KnownProject::Folder) == 1);
+	CHECK(std::ranges::count(read.Projects, "18", &KnownProject::Folder) == 0);
+
+	REQUIRE(
+		WriteJsonFile(file, Json::MakeObject({{"Projects", Json::MakeArray({projects.AsArray()[5], second})}})).IsOk());
+	SessionFixture other;
+	other.Editor->LoadPreferencesFrom(file);
+	REQUIRE(other.Editor->UserPreferences().Projects.size() == 1);
+	other.Editor->UserPreferences().Remember("New", "New");
+	REQUIRE(other.Editor->SavePreferences().IsOk());
+	const Json::Array both = ReadJsonFile(file).Take().Find("Projects")->AsArray();
+	CHECK(both.size() == 3);
+	CHECK(std::ranges::count(both, second) == 1);
+}
+
+TEST_CASE("How a folder looks goes along when it moves, and replaces how one looked that was there before")
+{
+	KnownProject project{.Marks = {{"Art", "Star"}, {"Art/Old", "Cube"}, {"Stuff", "Map"}, {"Stuff/In", "Music"},
+							 {"Stuffed", "Script"}}};
+	project.MoveMarks("Stuff", "Art");
+	REQUIRE(project.Marks.size() == 3);
+	CHECK(project.Marks[0].Folder == "Art");
+	CHECK(project.Marks[0].Icon == "Map");
+	CHECK(project.Marks[1].Folder == "Art/In");
+	CHECK(project.Marks[2].Folder == "Stuffed");
+}
+
+TEST_CASE("A file with settings that somebody has broken is kept, and costs nobody the list of projects")
+{
+	Log::SetEcho(false);
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	const std::string game = WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Game")}}));
+	SessionFixture maker;
+	maker.Run("Project.Create", game);
+	Preferences many;
+	for (int i = 0; i < 5; i++)
+		many.Projects.push_back({.Folder = std::to_string(i), .Name = "Old", .Favorites = {BuiltInMesh("Cube")}});
+	const std::string typo = "{\"FlightSpeed\": 5 \"TileSize\": 120}";
+	for (const bool isGone : {false, true})
+	{
+		REQUIRE(SavePreferences(file, many).IsOk());
+		SessionFixture fixture;
+		fixture.Editor->LoadPreferencesFrom(file);
+		if (isGone)
+			std::filesystem::remove(file);
+		else
+			REQUIRE(WriteTextFile(file, typo).IsOk());
+		fixture.Run("Project.Open", game);
+		CHECK(fixture.Editor->UserPreferences().Projects.size() == 6);
+		REQUIRE(fixture.Editor->SavePreferences().IsOk());
+		const Preferences read = LoadPreferences(file);
+		REQUIRE(read.Projects.size() == 6);
+		CHECK(std::ranges::count(
+				  read.Projects, size_t(1), [](const KnownProject& project) { return project.Favorites.size(); }) == 5);
+	}
+	CHECK(ReadTextFile(folder / "Editor.json.broken").Value() == typo);
+	CHECK_FALSE(std::filesystem::exists(folder / "Editor.json.broken2"));
+
+	// As the editor is started. Nor does the second one replace the first.
+	REQUIRE(WriteTextFile(file, "[1, 2]").IsOk());
+	SessionFixture fixture;
+	fixture.Editor->LoadPreferencesFrom(file);
+	fixture.Editor->UserPreferences().TileSize = 120;
+	REQUIRE(fixture.Editor->SavePreferences().IsOk());
+	CHECK(LoadPreferences(file).TileSize == 120);
+	CHECK(ReadTextFile(folder / "Editor.json.broken").Value() == typo);
+	CHECK(ReadTextFile(folder / "Editor.json.broken2").Value() == "[1, 2]");
+}
+
+TEST_CASE("What was used last in two editors is in front, and only the oldest falls off the end")
+{
+	const Tests::TemporaryFolder folder;
+	const std::filesystem::path file = folder / "Editor.json";
+	Preferences set;
+	std::vector<AssetId>& recent = set.Remember("A", "A").RecentAssets;
+	for (size_t i = 0; i < Preferences::MostRecentAssets; i++)
+		recent.push_back(AssetId::Make());
+	const std::vector<AssetId> old = recent;
+	REQUIRE(SavePreferences(file, set).IsOk());
+	const AssetId a = AssetId::Make(), b = AssetId::Make(), c = AssetId::Make();
+	SessionFixture one, other;
+	one.Editor->LoadPreferencesFrom(file);
+	other.Editor->LoadPreferencesFrom(file);
+	const auto use = [](const SessionFixture& editor, AssetId asset)
+	{
+		std::vector<AssetId>& own = editor.Editor->UserPreferences().Projects.at(0).RecentAssets;
+		std::erase(own, asset);
+		own.insert(own.begin(), asset);
+		own.resize(std::min(own.size(), Preferences::MostRecentAssets));
+		REQUIRE(editor.Editor->SavePreferences().IsOk());
+	};
+	const auto check = [&](const std::vector<AssetId>& front, size_t left)
+	{
+		const std::vector<AssetId> read = LoadPreferences(file).Projects.at(0).RecentAssets;
+		REQUIRE(read.size() == Preferences::MostRecentAssets);
+		CHECK(std::vector(read.begin(), read.begin() + std::ptrdiff_t(front.size())) == front);
+		CHECK(read.back() == old[left]);
+	};
+	use(one, old.back()); // An old one again.
+	check({old[29], old[0]}, 28);
+	use(other, a); // This one has thrown out what the first one has just used, but the first one is right.
+	check({a, old[29], old[0]}, 27);
+	use(one, b);
+	check({b, a, old[29], old[0]}, 26);
+	use(one, c); // What the other one has added still stands behind what was used after it.
+	check({c, b, a, old[29], old[0]}, 25);
+	use(other, old[3]);
+	check({old[3], c, b, a, old[29], old[0]}, 25);
 }
 
 TEST_CASE("Settings that cannot be read are not written over, and a lock that was left behind stops nobody")
@@ -339,11 +547,20 @@ TEST_CASE("Settings that cannot be read are not written over, and a lock that wa
 	CHECK_FALSE(std::filesystem::exists(lock));
 	std::filesystem::remove(file);
 
-	std::filesystem::create_directory(lock);
-	std::filesystem::last_write_time(lock, std::filesystem::file_time_type::clock::now() - std::chrono::minutes(1));
-	CHECK(SaveChangedPreferences(file, ToJson(preferences), before).IsOk());
-	CHECK(LoadPreferences(file).MutesGames);
-	CHECK_FALSE(std::filesystem::exists(lock));
+	std::filesystem::create_directory(lock); // Another editor is saving.
+	CHECK_FALSE(SaveChangedPreferences(file, ToJson(preferences), before).IsOk());
+	CHECK_FALSE(std::filesystem::exists(file));
+	CHECK(std::filesystem::exists(lock));
+	for (const int minutes : {-1, 60}) // An editor has crashed, and the clock may have been set back since.
+	{
+		std::filesystem::create_directory(lock);
+		std::filesystem::last_write_time(
+			lock, std::filesystem::file_time_type::clock::now() + std::chrono::minutes(minutes));
+		CHECK(SaveChangedPreferences(file, ToJson(preferences), before).IsOk());
+		CHECK(LoadPreferences(file).MutesGames);
+		CHECK_FALSE(std::filesystem::exists(lock));
+		std::filesystem::remove(file);
+	}
 }
 
 TEST_CASE("Editors that save at the same moment lose nothing")
@@ -414,10 +631,11 @@ TEST_CASE("What a user has set is kept, and one setting that is wrong takes no o
 		"Color": "#c86432", "Later": true}]}, {"Folder": "B", "Name": 5}, {"Folder": "C", "Name": "Third"}]})";
 	REQUIRE(WriteTextFile(file, newer).IsOk());
 	read = LoadPreferences(file);
-	REQUIRE(read.Projects.size() == 2); // One of them was wrong.
+	REQUIRE(read.Projects.size() == 3);
 	CHECK(read.Projects[0].Name == "First");
 	CHECK(read.Projects[0].Marks.at(0).Color == "#c86432");
-	CHECK(read.Projects[1].Name == "Third");
+	CHECK(read.Projects[1].Name == "B"); // Its name was wrong: that of its folder.
+	CHECK(read.Projects[2].Name == "Third");
 	REQUIRE(WriteTextFile(file, "{ half a file").IsOk());
 	CHECK(ToJson(LoadPreferences(file)) == ToJson(Preferences()));
 	CHECK(ToJson(LoadPreferences(folder / "None.json")) == ToJson(Preferences()));

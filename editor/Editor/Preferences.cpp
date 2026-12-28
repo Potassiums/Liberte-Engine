@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <format>
 #include <functional>
 #include <optional>
 #include <thread>
@@ -192,7 +194,8 @@ void Describe(StructBuilder<KnownProject>& type)
 	type.Field("LastScene", &KnownProject::LastScene, {.Note = "Relative to the project's folder"});
 	type.Field("ExportFolder", &KnownProject::ExportFolder,
 		{.Note = "The last folder that the game was exported to, as a full path"});
-	type.Field("Opened", &KnownProject::Opened, {.Note = "When it was last opened, in seconds since 1970", .Min = 0});
+	type.Field("Opened", &KnownProject::Opened,
+		{.Note = "When it was last opened, in seconds since 1970", .Min = 0, .Max = 32'503'680'000});
 	type.Field("Marks", &KnownProject::Marks,
 		{.Note = "How the project's folders look in the Content Browser", .KeyedBy = "Folder"});
 	type.Field("Favorites", &KnownProject::Favorites, {.AssetKind = AnyAssetKind});
@@ -257,6 +260,16 @@ void Describe(StructBuilder<Preferences>& type)
 		"LockedClips", &Preferences::LockedClips, {.Note = "Clips in model files that the Timeline leaves unchanged"});
 }
 
+void KnownProject::MoveMarks(const std::string& from, const std::string& to)
+{
+	const auto isIn = [](const FolderMark& mark, const std::string& folder)
+	{ return mark.Folder == folder || mark.Folder.starts_with(folder + "/"); };
+	std::erase_if(Marks, [&](const FolderMark& mark) { return isIn(mark, to) && !isIn(mark, from); });
+	for (FolderMark& mark : Marks)
+		if (isIn(mark, from))
+			mark.Folder = to + mark.Folder.substr(from.size());
+}
+
 KnownProject& Preferences::Remember(const std::filesystem::path& folder, const std::string& name)
 {
 	const std::string path = PathToUtf8(folder);
@@ -292,20 +305,89 @@ static Json OnlyKnown(const Type& type, const Json& value)
 	return out;
 }
 
-// What was wrong in the file, as if it had been set: so the next time it is saved it is replaced.
-static void AddRefused(Json& saved, const Json& refused)
+// Fields that had another name once get their present one, in place.
+static void RenameFields(const Type& type, Json& json)
 {
-	for (const Json::Member& member : refused.AsObject())
+	if (type.Kind == TypeKind::List && json.IsArray())
+		for (Json& one : json.AsArray())
+			RenameFields(*type.Element, one);
+	if (type.Kind != TypeKind::Struct || !json.IsObject())
+		return;
+	for (Json::Member& member : json.AsObject())
+		if (const Field* field = type.FindField(member.Name))
+		{
+			if (member.Name != field->Name && !json.Find(field->Name))
+				member.Name = field->Name;
+			RenameFields(*field->ValueType, member.Value);
+		}
+}
+
+// Takes what there is one by one, so that a single thing that is wrong does not take others with it. What this editor
+// does not know, because it is older or newer than the one that wrote it, is nothing the user has to hear of.
+//
+// Returns what SaveChangedPreferences takes for what there was before: a value that is wrong as it is, so that the next
+// time it is replaced, but no element of a list that cannot be read. Those stay in the file.
+static Json TakeWhatIsRight(const Type& type, void* value, const Json& json, const std::string& name,
+	std::vector<Error>& ignored, const Field* limits = nullptr)
+{
+	if (type.Kind == TypeKind::Struct && json.IsObject() && !type.IsRow && !type.Check)
 	{
-		Json& there = *saved.Find(member.Name);
-		if (there.IsObject() && member.Value.IsObject())
-			AddRefused(there, member.Value);
-		else if (there.IsArray() && member.Value.IsArray())
-			for (const Json& one : member.Value.AsArray())
-				there.Append(one);
-		else
-			there = member.Value;
+		Json out = ToJson(type, value);
+		for (const Field& field : type.Fields)
+			if (const Json* there = json.Find(field.Name))
+				out.Set(field.Name, TakeWhatIsRight(*field.ValueType, static_cast<std::byte*>(value) + field.Offset,
+										*there, std::format("{}.{}", name, field.Name), ignored, &field));
+		return out;
 	}
+	if (type.Kind == TypeKind::List && json.IsArray())
+	{
+		const Type& element = *type.Element;
+		const std::string key = limits ? limits->KeyedBy : "";
+		Json out = Json::MakeArray();
+		for (size_t i = 0; i < json.AsArray().size(); i++)
+		{
+			const Json& one = json.AsArray()[i];
+			const std::string called = std::format("{}[{}]", name, i);
+			AnyValue read(element);
+			Json was;
+			if (key.empty())
+			{
+				if (const Result<void> good = FromJson(element, read.Data(), OnlyKnown(element, one), called, limits);
+					!good)
+				{
+					ignored.push_back(good.GetError());
+					continue;
+				}
+				was = ToJson(element, read.Data());
+			}
+			else
+			{
+				const Json* own = one.Find(key);
+				if (!own || !own->IsString() || own->AsString().empty())
+				{
+					ignored.push_back(one.ErrorHere(std::format("{} needs a {}", called, key)));
+					continue;
+				}
+				if (std::ranges::any_of(out.AsArray(), [&](const Json& other) { return *other.Find(key) == *own; }))
+				{
+					ignored.push_back(own->ErrorHere(std::format("{} has the same {} as another one", called, key)));
+					continue;
+				}
+				was = TakeWhatIsRight(element, read.Data(), one, called, ignored);
+			}
+			const size_t count = type.ListCount(value);
+			type.ListResize(value, count + 1);
+			element.MoveAssign(type.ListAt(value, count), read.Data());
+			out.Append(std::move(was));
+		}
+		return out;
+	}
+	if (const Result<void> good = FromJson(type, value, OnlyKnown(type, json), name, limits); !good)
+	{
+		ignored.push_back(good.GetError());
+		return json;
+	}
+	return ToJson(type, value);
 }
 
 // Several editors that save at once would write over each other. It is a folder because only one of them can make it.
@@ -318,16 +400,16 @@ public:
 		m_Folder += ".lock";
 		std::error_code code;
 		std::filesystem::create_directories(file.parent_path(), code);
-		// Whoever has it needs a few milliseconds. It is better to save without it than to keep the user waiting.
-		for (int i = 0, refusals = 0; i < 50 && refusals < 5; i++)
+		// Whoever has it needs a few milliseconds, or a second if something else has the file open.
+		for (int i = 0, refusals = 0; i < 150 && refusals < 5; i++)
 		{
 			m_IsHeld = std::filesystem::create_directory(m_Folder, code);
 			if (m_IsHeld)
 				return;
 			const auto made = std::filesystem::last_write_time(m_Folder, code);
-			if (code) // It has just gone, or nothing can be made here at all.
-				refusals++;
-			else if (std::filesystem::file_time_type::clock::now() - made > std::chrono::seconds(10))
+			refusals = code ? refusals + 1 : 0; // It has just gone, or nothing can be made here at all.
+			const auto now = std::filesystem::file_time_type::clock::now();
+			if (!code && (made < now - std::chrono::seconds(10) || made > now + std::chrono::seconds(10)))
 				std::filesystem::remove(m_Folder, code); // Its editor has crashed.
 			std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		}
@@ -340,6 +422,7 @@ public:
 	}
 	SettingsLock(const SettingsLock&) = delete;
 	SettingsLock& operator=(const SettingsLock&) = delete;
+	bool IsHeld() const { return m_IsHeld; }
 
 private:
 	std::filesystem::path m_Folder;
@@ -347,7 +430,7 @@ private:
 };
 
 // Nothing if there is no file yet. Others may have it open for a moment, for example to look for viruses.
-static Result<std::optional<std::string>> ReadSettings(const std::filesystem::path& path)
+static Result<std::optional<std::string>> ReadSettings(const std::filesystem::path& path, int patience)
 {
 	std::error_code code;
 	for (int i = 0;; i++)
@@ -357,7 +440,7 @@ static Result<std::optional<std::string>> ReadSettings(const std::filesystem::pa
 		Result<std::string> text = ReadTextFile(path);
 		if (text)
 			return std::optional(text.Take());
-		if (i == 10)
+		if (i == patience)
 			return text.GetError();
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
@@ -366,70 +449,24 @@ static Result<std::optional<std::string>> ReadSettings(const std::filesystem::pa
 Preferences LoadPreferences(const std::filesystem::path& path, Json* saved)
 {
 	Preferences preferences;
-	Json refused = Json::MakeObject();
-	const Type& type = TypeOf<Preferences>();
-	const auto read = [&](const Json& json)
-	{
-		// One by one, so that a single one that is wrong does not take the others with it. Those that this editor does
-		// not know, because it is older or newer than the one that wrote them, are nothing the user has to hear of.
-		const auto set = [&](const std::string& name, const Json& value)
-		{
-			const Result<void> good = SetFields(type, &preferences, Json::MakeObject({{name, value}}), "Preferences");
-			if (!good)
-				Log::Warning("Editor", "One of your settings was ignored: {}", good.GetError().Describe());
-			return good.IsOk();
-		};
-		for (const Json::Member& member : json.AsObject())
-		{
-			const Field* field = type.FindField(member.Name);
-			if (!field)
-				continue;
-			if (member.Name == "Projects" && member.Value.IsArray())
-			{
-				Json wrong = Json::MakeArray();
-				for (const Json& one : member.Value.AsArray())
-				{
-					Result<KnownProject> project =
-						FromJson<KnownProject>(OnlyKnown(TypeOf<KnownProject>(), one), "Projects");
-					if (project)
-					{
-						preferences.Projects.push_back(project.Take());
-						continue;
-					}
-					Log::Warning(
-						"Editor", "One of your recent projects was ignored: {}", project.GetError().Describe());
-					wrong.Append(one);
-				}
-				refused.Set(field->Name, std::move(wrong));
-			}
-			else if (field->ValueType->Kind != TypeKind::Struct || !member.Value.IsObject())
-			{
-				if (!set(member.Name, member.Value))
-					refused.Set(field->Name, member.Value);
-			}
-			else // Those that belong together, such as all of one page.
-			{
-				Json wrong = Json::MakeObject();
-				for (const Json::Member& part : member.Value.AsObject())
-					if (const Field* own = field->ValueType->FindField(part.Name);
-						own && !set(member.Name + "." + part.Name, part.Value))
-						wrong.Set(own->Name, part.Value);
-				refused.Set(field->Name, std::move(wrong));
-			}
-		}
-	};
-
-	const Result<std::optional<std::string>> text = ReadSettings(path);
-	const Result<Json> json = text ? ReadJson(text->value_or("{}"), PathToUtf8(path)) : Result<Json>(text.GetError());
+	// Longer than when they are saved: whoever does without them now does so until the editor is started again.
+	const Result<std::optional<std::string>> text = ReadSettings(path, 100);
+	Result<Json> json = text ? ReadJson(text->value_or("{}"), PathToUtf8(path)) : Result<Json>(text.GetError());
 	if (!json)
 		Log::Warning(
 			"Editor", "Your settings could not be read, so the defaults are used. {}", json.GetError().Describe());
-	else if (json->IsObject())
-		read(*json);
-	if (saved)
+	else if (text->has_value() && json->IsObject())
 	{
-		*saved = ToJson(preferences);
-		AddRefused(*saved, refused);
+		RenameFields(TypeOf<Preferences>(), *json);
+		std::vector<Error> ignored;
+		Json was = TakeWhatIsRight(TypeOf<Preferences>(), &preferences, *json, "Preferences", ignored);
+		for (const Error& error : ignored)
+			Log::Warning("Editor", "One of your settings was ignored: {}", error.Describe());
+		if (saved)
+			*saved = std::move(was);
+		for (KnownProject& project : preferences.Projects)
+			if (project.Name.empty())
+				project.Name = PathToUtf8(PathFromUtf8(project.Folder).filename());
 	}
 	return preferences;
 }
@@ -441,51 +478,95 @@ Result<void> SavePreferences(const std::filesystem::path& path, const Preference
 
 static void TakeChanges(const Type& type, Json& file, const Json& now, const Json& before);
 
-// The same thing in a list: what has the same key, or else what is equal.
+// Whether two elements of a list are the same thing: by their key, or else by all that both of them know.
+static bool AreSame(const Json& a, const Json& b, const std::string& key)
+{
+	if (!a.IsObject() || !b.IsObject())
+		return a == b;
+	const Json *own = a.Find(key), *other = b.Find(key);
+	if (own && other)
+		return *own == *other;
+	return key.empty() && std::ranges::all_of(a.AsObject(),
+							  [&](const Json::Member& member)
+							  {
+								  const Json* there = b.Find(member.Name);
+								  return !there || *there == member.Value;
+							  });
+}
+
 static const Json* FindSame(const Json& list, const Json& element, const std::string& key)
 {
-	const Json* name = element.Find(key);
-	const auto found = std::ranges::find_if(list.AsArray(),
-		[&](const Json& one)
-		{
-			const Json* own = one.Find(key);
-			return name && own ? *own == *name : one == element;
-		});
+	const auto found =
+		std::ranges::find_if(list.AsArray(), [&](const Json& one) { return AreSame(one, element, key); });
 	return found == list.AsArray().end() ? nullptr : &*found;
 }
 
-// A list whose elements were added, changed and removed by this editor as well as by others.
+// What this editor would take for `before` if it read `json`.
+static Json AsRead(const Type& type, const Json& json)
+{
+	AnyValue value(type);
+	std::vector<Error> ignored;
+	return TakeWhatIsRight(type, value.Data(), json, "It", ignored);
+}
+
+static bool CanRead(const Field& field, const Json& json)
+{
+	AnyValue value(*field.ValueType);
+	return FromJson(*field.ValueType, value.Data(), json, field.Name, &field).IsOk();
+}
+
+// A list whose elements were added, changed, used and removed by this editor as well as by others.
 static Json JoinLists(const Field& field, const Json& file, const Json& now, const Json& before)
 {
 	const Type& element = *field.ValueType->Element;
-	Json out = Json::MakeArray();
-	for (const Json& one : now.AsArray())
-	{
-		const Json *was = FindSame(before, one, field.KeyedBy), *other = FindSame(file, one, field.KeyedBy);
-		if (!other)
+	const std::string& key = field.KeyedBy;
+	const Json::Array& own = now.AsArray();
+	// Nobody removes anything from this one. What is missing was too much, and SaveChangedPreferences counts anew.
+	const bool onlyFallsOff = field.Name == "RecentAssets";
+	// Those that this editor has added or used last are at the beginning. The rest is still in the order it had.
+	size_t first = own.size();
+	for (const Json* next = nullptr; first > 0; first--)
+		if (const Json* was = FindSame(before, own[first - 1], key))
 		{
-			if (!was || *was != one) // Else another editor has removed it.
+			if (next && was > next)
+				break;
+			next = was;
+		}
+	while (first < own.size() && !FindSame(before, own[first], key))
+		first++;
+
+	Json out = Json::MakeArray();
+	const auto join = [&](const Json& one)
+	{
+		const Json *was = FindSame(before, one, key), *other = FindSame(file, one, key);
+		Json joined = other ? *other : one;
+		if (other && one.IsObject())
+			TakeChanges(element, joined, one, was ? *was : ToJson(element, AnyValue(element).Data()));
+		out.Append(std::move(joined));
+	};
+	for (size_t i = 0; i < first; i++)
+		join(own[i]);
+	// All others stay where they are in the file, also those that only another editor has or that nobody can read.
+	for (const Json& one : file.AsArray())
+	{
+		if (const Json* mine = FindSame(now, one, key))
+		{
+			if (!FindSame(out, one, key))
+				join(*mine);
+			else if (!key.empty() && &one != FindSame(file, one, key)) // The second one with that key.
 				out.Append(one);
 			continue;
 		}
-		Json joined = *other;
-		if (one.IsObject())
-			TakeChanges(element, joined, one, was ? *was : ToJson(element, AnyValue(element).Data()));
-		out.Append(std::move(joined));
-	}
-	for (const Json& one : file.AsArray())
-	{
-		if (FindSame(now, one, field.KeyedBy))
-			continue;
-		// It was removed here. It stays all the same if another editor has changed it since.
-		const Json* was = FindSame(before, one, field.KeyedBy);
-		const auto isOther = [&](const Json::Member& member)
-		{
-			const Json* there = one.Find(member.Name);
-			return there && *there != member.Value;
-		};
-		if (!was || (was->IsObject() && std::ranges::any_of(was->AsObject(), isOther)))
+		// If it was removed here, it stays all the same if another editor has changed it since.
+		const Json* was = FindSame(before, one, key);
+		if (!was || onlyFallsOff || AsRead(element, one) != *was)
 			out.Append(one);
+	}
+	for (size_t i = first; i < own.size(); i++)
+	{
+		const Json* was = FindSame(before, own[i], key);
+		if (!FindSame(file, own[i], key) && (!was || *was != own[i])) // Else another editor has removed it.
+			out.Append(own[i]);
 	}
 	return out;
 }
@@ -493,6 +574,7 @@ static Json JoinLists(const Field& field, const Json& file, const Json& now, con
 // Puts into `file` what is not as it was `before`.
 static void TakeChanges(const Type& type, Json& file, const Json& now, const Json& before)
 {
+	const Json defaults = ToJson(type, AnyValue(type).Data());
 	for (const Json::Member& member : now.AsObject())
 	{
 		const Field& field = *type.FindField(member.Name);
@@ -500,10 +582,17 @@ static void TakeChanges(const Type& type, Json& file, const Json& now, const Jso
 		Json* there = file.Find(member.Name);
 		const TypeKind kind = field.ValueType->Kind;
 		if (!was || !there)
+		{
 			file.Set(member.Name, member.Value);
-		else if (*was == member.Value)
 			continue;
-		else if (kind == TypeKind::List && was->IsArray() && there->IsArray())
+		}
+		// What this editor could not read, so that it has the default. Another one has replaced it since.
+		const bool hasParts = kind == TypeKind::List ? was->IsArray() : kind == TypeKind::Struct && was->IsObject();
+		if (!hasParts && *was != *there && !CanRead(field, *was))
+			was = defaults.Find(member.Name);
+		if (*was == member.Value)
+			continue;
+		if (kind == TypeKind::List && was->IsArray() && there->IsArray())
 			*there = JoinLists(field, *there, member.Value, *was);
 		// Half of one window's place and half of another's would be one that no window ever had.
 		else if (kind == TypeKind::Struct && field.ValueType != &TypeOf<WindowPlace>() && was->IsObject() &&
@@ -512,6 +601,13 @@ static void TakeChanges(const Type& type, Json& file, const Json& now, const Jso
 		else
 			*there = member.Value;
 	}
+}
+
+// Takes away what is too much. What nobody can read does not count, and stays.
+static void Shorten(Json::Array& list, size_t most, const std::function<bool(const Json&)>& canRead)
+{
+	size_t count = 0;
+	std::erase_if(list, [&](const Json& one) { return canRead(one) && ++count > most; });
 }
 
 // Several editors together may know more projects than one of them.
@@ -527,21 +623,43 @@ static void ShortenLists(Json& file)
 			const Json* opened = project.Find("Opened");
 			return opened && opened->IsInteger() ? opened->AsInteger() : int64_t(0);
 		});
-	all.resize(std::min(all.size(), Preferences::MostProjects));
+	Shorten(all, Preferences::MostProjects,
+		[](const Json& project)
+		{
+			const Json* folder = project.Find("Folder");
+			return folder && folder->IsString() && !folder->AsString().empty();
+		});
 	for (Json& project : all)
 		if (Json* recent = project.Find("RecentAssets"); recent && recent->IsArray())
-			recent->AsArray().resize(std::min(recent->AsArray().size(), Preferences::MostRecentAssets));
+			Shorten(recent->AsArray(), Preferences::MostRecentAssets,
+				[](const Json& asset) { return asset.IsString() && AssetId::Parse(asset.AsString()); });
 }
 
 Result<void> SaveChangedPreferences(const std::filesystem::path& path, const Json& now, const Json& before)
 {
 	const SettingsLock lock(path);
-	const Result<std::optional<std::string>> text = ReadSettings(path);
+	if (!lock.IsHeld())
+		return Error{
+			"cannot be written now: another editor is saving, or nothing can be written there", PathToUtf8(path)};
+	const Result<std::optional<std::string>> text = ReadSettings(path, 10);
 	if (!text) // There may be a lot in it that others have set.
 		return text.GetError();
-	Result<Json> file = text->has_value() ? ReadJson(**text) : Json();
-	if (!file || !file->IsObject()) // There is none yet, or nobody can make anything of it.
+	if (!text->has_value())
 		return WriteJsonFile(path, now);
+	Result<Json> file = ReadJson(**text);
+	if (!file || !file->IsObject()) // For example because somebody has changed it by hand and left out a comma.
+	{
+		std::filesystem::path broken = path;
+		broken += ".broken";
+		std::error_code code;
+		for (int i = 2; std::filesystem::exists(broken, code); i++)
+			broken = PathFromUtf8(std::format("{}.broken{}", PathToUtf8(path), i));
+		if (const std::error_code problem = RenameFile(path, broken))
+			return Error{"cannot be read, and cannot be renamed either: " + problem.message(), PathToUtf8(path)};
+		Log::Warning("Editor", "The file with your settings cannot be read. It is kept as {}", PathToUtf8(broken));
+		return WriteJsonFile(path, now);
+	}
+	RenameFields(TypeOf<Preferences>(), *file);
 	TakeChanges(TypeOf<Preferences>(), *file, now, before);
 	ShortenLists(*file);
 	return WriteJsonFile(path, *file);

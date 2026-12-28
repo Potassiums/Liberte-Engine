@@ -222,8 +222,7 @@ void PushValue(lua_State* L, const Type& type, const void* value)
 
 void ReadValue(lua_State* L, int index, const Type& type, void* value, const Field* field, const ValueName& name)
 {
-	const auto isWithin = [&](double number)
-	{ return std::isfinite(number) && (!field || (number >= field->Min && number <= field->Max)); };
+	const auto isWithin = [&](auto number) { return std::isfinite(number) && (!field || field->Allows(number)); };
 	switch (type.Kind) // What a game does in every step takes the short way.
 	{
 	case TypeKind::Bool:
@@ -234,7 +233,7 @@ void ReadValue(lua_State* L, int index, const Type& type, void* value, const Fie
 	case TypeKind::Real:
 	{
 		const double number = lua_type(L, index) == LUA_TNUMBER ? lua_tonumber(L, index) : NAN;
-		if (!isWithin(number) || (type.Size == sizeof(float) && !std::isfinite(static_cast<float>(number))))
+		if (!(type.Size == sizeof(float) ? isWithin(static_cast<float>(number)) : isWithin(number)))
 			FailValue(L, index, type, field, name);
 		if (type.Size == sizeof(float))
 			*static_cast<float*>(value) = static_cast<float>(number);
