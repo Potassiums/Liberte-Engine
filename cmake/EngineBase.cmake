@@ -11,6 +11,7 @@ list(REMOVE_ITEM sources ${engineSources}/Engine/Core/Failures.cpp ${engineSourc
 list(APPEND sources ${engineSources}/Engine/Assets/Mesh.cpp ${engineSources}/Engine/Assets/SpriteSheet.cpp
 	${engineSources}/Engine/Assets/ContentFile.cpp ${engineSources}/Engine/Assets/Material.cpp
 	${engineSources}/Engine/ShaderGraph/ShaderGraph.cpp ${engineSources}/Engine/ShaderGraph/ShaderNodes.cpp
+	${engineSources}/Engine/Render/BakedLight.cpp
 	${engineSources}/Engine/Render/SpriteComponents.cpp ${engineSources}/Engine/Physics/PhysicsComponents.cpp
 	${engineSources}/Engine/Physics/RagdollValues.cpp
 	${engineSources}/Engine/Audio/AudioComponents.cpp ${engineSources}/Engine/Network/Packet.cpp

@@ -146,6 +146,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Its systems can set where each vertex of a mesh is, in every step, as cloth and hair need it (`RENDERER.md`, "Vertices set by
   plugins"). Such a mesh casts shadows, can be hit by rays and selected with the mouse, and moves smoothly between steps.
 - Its systems can add prefab instances to a running game, and it can add input actions with default keys, which the project can change.
+- It can provide light for global illumination that it has from elsewhere, so that nobody has to bake it.
 - Plugins are loaded and unloaded with the project, and can be rebuilt and reloaded while it is open. Nothing is lost without
   them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they

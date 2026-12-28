@@ -8,6 +8,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
@@ -98,6 +99,22 @@ ShaderGraph MakeStripes()
 	return graph;
 }
 
+// Red light from the left and blue light from above, as if somebody had baked it.
+BakedLight MakeDusk()
+{
+	BakedLight light{.Count = {2, 1, 2}, .Spacing = vec3(2)};
+	MakeRoom(light);
+	std::vector<vec4> around(s_ProbeDirections);
+	for (uint32_t i = 0; i < s_ProbeDirections; i++)
+	{
+		const vec3 direction = ProbeDirection(i);
+		around[i] = {std::max(-direction.x, 0.0f), 0, std::max(direction.y, 0.0f), 0};
+	}
+	for (uint32_t probe = 0; probe < light.Probes(); probe++)
+		SetProbe(light, {probe % 2, 0, probe / 2}, around);
+	return light;
+}
+
 // Cones with three sides, four sides, ... some of them as a prefab, and one as a model that has its mesh and its paint
 // as parts. None of them is in a file: they are calculated when somebody wants one.
 class Cones final : public AssetProvider
@@ -112,6 +129,7 @@ public:
 	Result<std::vector<ProvidedAsset>> List() override
 	{
 		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}, {"Stripes", "Shader", "Cones/Stripes"},
+			{"Dusk", "BakedLight", "Cones/Dusk"},
 			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}}};
 		for (int sides = 3; sides <= m_Most(); sides++)
 			all.push_back({std::to_string(sides), "Mesh", std::format("Cones/With {} sides", sides)});
@@ -123,6 +141,8 @@ public:
 			return std::shared_ptr<const void>(std::make_shared<Prefab>(MakeRing()));
 		if (asset.Kind == ShaderGraph::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(MakeStripes()));
+		if (asset.Kind == BakedLight::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<BakedLight>(MakeDusk()));
 		const auto id = [](const char* kind, const char* key)
 		{ return ProvidedId("example.buoys", "Cones", kind, key); };
 		if (asset.Kind == Model::s_AssetKind)

@@ -125,6 +125,9 @@ needs a computer whose card traces rays. The file works on every other.
 - A copy of a box shows the same file, until it is baked itself: then it gets one of its own.
 - `GlobalIllumination.Read` says what is shown and how far a bake is, `.StopBaking` ends one or all. With `Waits` a bake answers when
   it is done, for callers without a window.
+- Light that is known from somewhere else needs no baking: `SetProbe` puts it into probes one by one, and a plugin can provide the
+  result (`PLUGIN.md`). Such probes know of no walls. Baking a box that shows provided light puts the new light into a file of
+  its own.
 - Terrain that is shaped while a bake is running stays in it as it was when the bake started.
 
 ## Shapes of another kind

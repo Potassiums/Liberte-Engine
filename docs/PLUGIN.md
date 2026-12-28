@@ -85,7 +85,9 @@ pictures, described types), of which two copies do no harm. It gets everything e
 log is not in `engine_base`, so a plugin that uses it by mistake does not link.
 
 `Engine/ShaderGraph/ShaderGraph.h` and `ShaderNodes.h` are in it too, so an `AssetProvider` can put a shader together from nodes
-(`MakeShaderNode`, `ShaderGraph::Connect`) and give its materials that one (`SHADERS.md`).
+(`MakeShaderNode`, `ShaderGraph::Connect`) and give its materials that one (`SHADERS.md`). So is `Engine/Render/BakedLight.h`: a
+plugin that brings levels with light of their own can put it into probes (`MakeRoom`, `SetProbe`) and provide it as an asset of the
+type `BakedLight`, for the `Baked` of a `GlobalIllumination`.
 
 Rejected: the engine as a shared library, which contradicts the brief; plugins compiled into the editor, which makes users of a
 plugin build the engine; Lua plugins, which cannot read binary formats fast enough. Lua plugins may still be added later for editor

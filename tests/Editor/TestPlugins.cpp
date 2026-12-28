@@ -9,6 +9,7 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
 #include "Engine/PluginApi/NetworkAccess.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
@@ -379,6 +380,11 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	REQUIRE(stripes);
 	CHECK(CheckShaderGraph(**stripes));
 	CHECK_EQ((*stripes)->Wires.size(), 1);
+	const Result<std::shared_ptr<const BakedLight>> dusk =
+		Editor->Assets().Load<BakedLight>(FindAsset("BakedLight", "Dusk"));
+	REQUIRE(dusk);
+	CHECK_EQ((*dusk)->Probes(), 4);
+	CHECK(ReadBakedLight(WriteBakedLight(**dusk)));
 	Run("Model.Place", With(R"({"Model": $1})", {hat.ToText()}));
 	CHECK(Contains(Tree(), "Hat(Felt)"));
 	Run("Edit.Undo");
