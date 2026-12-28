@@ -750,7 +750,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin brings actions for its keys, and puts
 	Run("Project.Set", R"({"Values": {"Input": {"Actions": []}}})");
 	Use(s_Buoys, false);
 	Run("Play.Start", R"({"Paused": true})");
-	CHECK(Run("Play.Read").Find("Players")->AsArray()[0].Find("Actions")->AsArray().empty());
+	CHECK(Run("Play.Read").Find("Players")->AsArray()[0].Find("Actions")->AsObject().empty());
 }
 
 TEST_CASE("What the project says about an action counts more than what a plugin says")

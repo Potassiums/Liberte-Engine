@@ -597,9 +597,9 @@ TEST_CASE("Rays meet the vertices that somebody sets where they are now")
 	Stage stage;
 	if (!CanTrace(stage))
 		return;
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = vec3(0.1f)});
-	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Metalness = 0.5f, .Roughness = 0.1f}, vec3(0),
+	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Metallic = 0.5f, .Roughness = 0.1f}, vec3(0),
 		vec3(0), vec3(30));
 	// From the side, so that the shadow falls where it is seen.
 	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-35, 150, 0)), {.Intensity = 3});
