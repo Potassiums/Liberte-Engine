@@ -244,8 +244,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A new project or scene can begin flat. Tried through MCP with the real editor: a board of blocks, from the picture file to the
   saved scene.
 - One new reference picture was looked at before it was accepted.
-- A map of 1000 x 1000 tiles costs 0.1 ms. **100,000 single sprites take 0.9 ms on the card, but 5.5 ms on the processor; the
-  aim was 2 ms.**
+- A map of 1000 x 1000 tiles costs 0.1 ms. 100,000 single sprites take 0.9 ms on the card and 1.5 ms on the processor, which shares them
+  among its threads (2.1 ms sorted by height); the aim was 2 ms for each.
 
 **Physics** (`PHYSICS.md` says how it works, what its limits are and how fast it is)
 - Boxes, balls, capsules, polygons and tile maps are solid. Bodies fall, bounce, slide, roll and come to rest; lifts carry what
@@ -497,7 +497,6 @@ their artwork and the logo may be in the public repository.
   that busy run `RenderTests.Window` found that the screen did not tell in time when a picture was seen.
 - Once `RenderTests.Overlay` could not replace a temporary file ("Access is denied"), and passed the next five times. What held the file
   is not known.
-- 100,000 sprites take the processor 5.5 ms where 2 were the aim (`2D.md`).
 - With more than some 20,000 objects in view the processor takes longer than the graphics card (`RENDERER.md`).
 - macOS: DXC has no official build there and is not in Homebrew, so shaders need the one from the Vulkan SDK (`ENGINE_DXC`).
   Without it nothing can be configured, so CI leaves macOS out unless it is started by hand. Whether NVRHI runs on

@@ -353,7 +353,7 @@ the outliner. Each step breaks the ties of the one before, so the order never de
 code sorts for the picture and for a click, and a test compares the two. Everything is drawn in one list from the back to
 the front, whatever its texture, so many sheets need no more draw calls than one. The aim of 2 ms for 100,000 sprites is met
 by the card (0.9 ms) and missed by the processor (5.5 ms), which does it on one thread. More threads come when the engine
-gets them, at the latest with the finish (12).
+gets them, at the latest with the finish (12). They came with 367.
 
 **64. The history keeps the cells of a map that changed, not the map.** A component is otherwise kept as a whole, before and after.
 For a map of a million tiles each touch of the brush would then cost megabytes and be slow. A stroke is one step.
@@ -1487,3 +1487,15 @@ runs. A drag that was a mistake is one step to undo.
 
 **366. Clips of sheets tell events, and scripts hear them as those of other clips.** A step that sounds or a blow that hits is as common in
 flat games as in others. `OnEvent` was there already, so only the list of frames was missing.
+
+**367. Work is shared among threads that are kept, behind the function that was there.** `ForEachInParallel` started threads for each call,
+which costs more than the sprites do. Now they sleep in between and whoever calls works along, so that a call within a call cannot wait for
+itself. A thread begins with the same share each time and then helps the others, because what it had before is still in its cache; that saves
+up to a tenth. Rejected: a system of jobs that depend on each other; nothing here needs one, and it can be put behind the same function.
+
+**368. Nothing depends on which thread does what.** Every batch has a fixed size and a fixed place for what it makes, whatever the number of
+threads. A test with thousands of sprites, maps and glass among each other looks at every pixel, and a game runs the same everywhere.
+
+**369. What is kept between two pictures is where the sprites are in the world, not what they look like.** Scripts change values without telling
+anybody, so values are read again each time. An entity that comes or goes raises the world's `Revision`, and only then is it looked
+through again.

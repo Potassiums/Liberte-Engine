@@ -89,7 +89,13 @@ public:
 	SkyPicture GetSkyPicture(AssetId id);
 	SkyPicture GetSkyPicture(const std::shared_ptr<const Texture>& own); // One that is no asset.
 	const SheetOnCard& GetSheet(AssetId id);                             // No id: a plain one.
-	std::shared_ptr<const BakedLight> GetBakedLight(AssetId id);         // Null: it cannot be loaded.
+	// Only if somebody has asked for it already. Several threads may ask at once.
+	const SheetOnCard* FindSheet(AssetId id) const
+	{
+		const auto found = m_Sheets.find(id);
+		return found == m_Sheets.end() ? nullptr : &found->second;
+	}
+	std::shared_ptr<const BakedLight> GetBakedLight(AssetId id); // Null: it cannot be loaded.
 	// Which of the frames in the buffer it is, and its shape. If the sheet has none of this number, that is said once
 	// and it is the one that nobody overlooks.
 	struct FrameOnCard

@@ -185,7 +185,7 @@ TEST_CASE("What covers what is sorted the same for few and for many")
 	};
 	std::minstd_rand random(5);
 	const auto among = [&](std::initializer_list<float> values) { return values.begin()[random() % values.size()]; };
-	for (const uint32_t count : {0u, 1u, 40u, 511u, 512u, 5000u})
+	for (const uint32_t count : {0u, 1u, 40u, 511u, 512u, 5000u, 20000u})
 	{
 		std::vector<CoverPlace> places(count);
 		std::vector<CoverKey> keys, spare;
