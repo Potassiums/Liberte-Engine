@@ -235,7 +235,7 @@ A scene without decals takes as long as before there were any.
 
 Depth of field takes 0.18 ms at 1920 x 1080, however strong it is and wherever the camera is focused (27 December 2026,
 `--test-case="How long depth of field*"`). Motion blur takes 0.37 ms, however long the streaks are, when everything in the picture
-moves (`--test-case="How long motion blur*"`).
+moves (`--test-case="How long motion blur*"`). Both are the time on the card, the same in three runs, although other programs were running.
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 
