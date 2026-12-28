@@ -20,7 +20,7 @@ public:
 	SoundFile(const AssetSource& source, FilePart place)
 		: m_Name(PathToUtf8(source.Path)),
 		  m_Place(std::move(place)),
-		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->Reading)
+		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->LoadType)
 	{
 	}
 
@@ -43,7 +43,7 @@ public:
 			// What a damaged file says can be anything, and nobody waits for centuries.
 			if (static_cast<double>(sound->Frames) / sound->Rate > s_LongestStreamed)
 				return Failure(
-					std::format("says that it is longer than {} hours, so it is damaged", s_LongestStreamed / 3600));
+					std::format("claims to be longer than {} hours, so it is damaged", s_LongestStreamed / 3600));
 			return sound->Frames > 0 ? Result<std::shared_ptr<const void>>(std::move(sound)) : Empty();
 		}
 
@@ -60,11 +60,12 @@ public:
 			isMore = read == PartFrames;
 			if (sound->Samples.size() / channels > most)
 			{
-				if (m_Reading == SoundReading::Held)
+				if (m_Reading == SoundReading::InMemory)
 					return Failure(std::format(
-						"is longer than {} s, too long to be held in memory: set Reading to Streamed", LongestToHold));
+						"is longer than {} s, which is too long to be loaded into memory: set LoadType to Streamed",
+						LongestToHold));
 				return Failure(std::format(
-					"does not say how long it is, and is longer than {} s: set Reading to Streamed", LongestToHold));
+					"does not contain its length, and is longer than {} s: set LoadType to Streamed", LongestToHold));
 			}
 		}
 		sound->Samples.shrink_to_fit();
@@ -76,7 +77,7 @@ private:
 	static constexpr double s_LongestStreamed = 24 * 3600;
 
 	Error Failure(std::string message) const { return {std::move(message), m_Name}; }
-	Result<std::shared_ptr<const void>> Empty() const { return Failure("has no sound in it"); }
+	Result<std::shared_ptr<const void>> Empty() const { return Failure("contains no sound"); }
 
 	static uint64_t Count(SoundDecoder& decoder)
 	{
@@ -97,15 +98,18 @@ private:
 void Describe(EnumBuilder<SoundReading>& type)
 {
 	type.Name("SoundReading");
-	type.Value("Automatic", SoundReading::Automatic, "Held up to 10 s, streamed when it is longer");
-	type.Value("Held", SoundReading::Held, "As a whole in memory: it begins at once, and many can play it together");
-	type.Value("Streamed", SoundReading::Streamed, "Read while it plays: for music and long talk, of which few play");
+	type.Value("Automatic", SoundReading::Automatic, "Held in memory up to 10 s, streamed if it is longer");
+	type.Value("InMemory", SoundReading::InMemory,
+		"Completely in memory: it starts at once, and can be played many times at once", "Held");
+	type.Value("Streamed", SoundReading::Streamed,
+		"Read during playback: for music and long speech, of which only a few play at once");
 }
 
 void Describe(StructBuilder<SoundSettings>& type)
 {
 	type.Name("SoundSettings");
-	type.Field("Reading", &SoundSettings::Reading, {.Note = "Whether it is held in memory"});
+	type.Field(
+		"LoadType", &SoundSettings::LoadType, {.Note = "Whether it is loaded into memory", .FormerName = "Reading"});
 }
 
 AssetImporter MakeSoundImporter()

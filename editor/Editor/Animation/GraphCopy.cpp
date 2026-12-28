@@ -129,7 +129,7 @@ bool HasParts(std::string_view text)
 
 Result<AnimationGraph> ReadParts(std::string_view text)
 {
-	const Error none{"There is nothing of an Animation Graph in the clipboard"};
+	const Error none{"There is no part of an Animation Graph on the clipboard"};
 	const Result<Json> json = HasParts(text) ? ReadJson(text) : none;
 	const Json* parts = json ? json->Find(s_Mark) : nullptr;
 	if (!parts)
@@ -157,7 +157,7 @@ Result<AnimationGraph> ReadParts(std::string_view text)
 	for (const GraphTransition& each : graph.Transitions)
 		isGood &= graph.FindState(each.To) && (each.From == 0 || graph.FindState(each.From));
 	if (!isGood)
-		return Error{"What is in the clipboard belongs to no graph as a whole"};
+		return Error{"The clipboard contains parts that cannot be pasted together"};
 	return graph;
 }
 

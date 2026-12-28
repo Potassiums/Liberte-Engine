@@ -71,49 +71,50 @@ const std::vector<Measure>& Table(Form form)
 			Whole("HeightParts", "Height Subdivisions", 1, 1, 100)},
 		{Metres("Radius", "Radius", 0.5),
 			{MeasureKind::Choice, "Type", "Subdivision Type",
-				"Lat Long: rows and columns, as on a globe\nBox: the six sides of a box, blown up. Its faces are all "
-				"about as large",
+				"Lat Long: rows and columns, as on a globe\nBox: a box that is inflated into a sphere. Its faces all "
+				"have about the same size",
 				1, 0, 1, 1, {"Lat Long", "Box"}},
 			Whole("Parts", "Subdivisions", 16, 1, 100, "Along each side of the box"),
 			Whole("Across", "Horizontal Slices", 16, 3, 256), Whole("Up", "Vertical Slices", 16, 2, 256)},
 		{Metres("Radius", "Radius", 0.5), Metres("Height", "Height", 2),
-			Whole("Slices", "Radial Slices", 16, 3, 256, "Sides round it"),
-			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings on its two ends"),
+			Whole("Slices", "Radial Slices", 16, 3, 256, "Number of sides around it"),
+			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings on the two ends"),
 			Whole("HeightParts", "Height Subdivisions", 1, 1, 100)},
 		{Metres("Radius", "Radius", 0.25),
-			Metres("Length", "Cylinder Length", 0.5, "Of the straight part, between the two round ends", 0),
-			Whole("Ends", "Hemisphere Slices", 5, 1, 100, "Rows of each round end"),
-			Whole("Slices", "Cylinder Slices", 16, 3, 256, "Sides round it"),
+			Metres("Length", "Cylinder Length", 0.5, "The straight part between the two rounded ends", 0),
+			Whole("Ends", "Hemisphere Slices", 5, 1, 100, "Rows on each rounded end"),
+			Whole("Slices", "Cylinder Slices", 16, 3, 256, "Number of sides around it"),
 			Whole("HeightParts", "Cylinder Subdivisions", 1, 1, 100)},
 		{Metres("Radius", "Radius", 0.5), Metres("Height", "Height", 1),
-			Whole("Slices", "Radial Slices", 16, 3, 256, "Sides round it"),
-			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings on its base"),
+			Whole("Slices", "Radial Slices", 16, 3, 256, "Number of sides around it"),
+			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings on the base"),
 			Whole("HeightParts", "Height Subdivisions", 1, 1, 100)},
-		{Metres("MajorRadius", "Major Radius", 0.5, "From the middle to the middle of the ring's body"),
-			Metres("MinorRadius", "Minor Radius", 0.25, "Of the ring's body. Always less than the other"),
+		{Metres("MajorRadius", "Major Radius", 0.5, "From the center to the middle of the tube"),
+			Metres("MinorRadius", "Minor Radius", 0.25, "The radius of the tube. Always smaller than the Major Radius"),
 			Whole("MajorSlices", "Major Slices", 16, 3, 256), Whole("MinorSlices", "Minor Slices", 16, 3, 256)},
 		{Metres("ShaftRadius", "Shaft Radius", 0.2), Metres("ShaftHeight", "Shaft Height", 2),
 			Metres("HeadRadius", "Head Radius", 0.6), Metres("HeadHeight", "Head Height", 1.2),
-			Whole("Slices", "Radial Slices", 16, 3, 256, "Sides round it")},
+			Whole("Slices", "Radial Slices", 16, 3, 256, "Number of sides around it")},
 		{Metres("Width", "Width", 1), Metres("Depth", "Depth", 1), Whole("WidthParts", "Width Subdivisions", 1, 1, 100),
 			Whole("DepthParts", "Depth Subdivisions", 1, 1, 100),
 			{MeasureKind::Switch, "Rounded", "Rounded", "", 0, 0, 1, 1, {}},
-			Metres("CornerRadius", "Corner Radius", 0.25, "At most half the shorter side"),
-			Whole("CornerSlices", "Corner Slices", 16, 1, 128, "Pieces of each corner")},
+			Metres("CornerRadius", "Corner Radius", 0.25, "No more than half of the shorter side"),
+			Whole("CornerSlices", "Corner Slices", 16, 1, 128, "Segments of each corner")},
 		{Metres("Radius", "Radius", 0.5), Whole("Slices", "Radial Slices", 16, 3, 256),
 			Whole("Rings", "Radial Subdivisions", 1, 1, 100, "Rings"), Metres("HoleRadius", "Hole Radius", 0, "", 0)},
 		{{MeasureKind::Choice, "Type", "Type",
-			 "Linear: straight, and solid down to the ground\nFloating: a slab for each step\nCurved: round a middle, "
-			 "solid down to the ground\nSpiral: round a middle and up, open below",
+			 "Linear: straight, and solid down to the ground\nFloating: a separate slab for each step\nCurved: around "
+			 "a center, solid down to the ground\nSpiral: upward around a center, open below",
 			 0, 0, 3, 1, {"Linear", "Floating", "Curved", "Spiral"}},
 			Whole("Steps", "Steps", 8, 1, 500), Metres("Width", "Step Width", 1.5),
 			Metres("Height", "Step Height", 0.2), Metres("Depth", "Step Depth", 0.3),
-			Metres("InnerRadius", "Inner Radius", 1.5, "From the middle to the steps"),
-			Degrees("CurveAngle", "Curve Angle", 90, 360, "How far it goes round\nBelow zero: to the left"),
+			Metres("InnerRadius", "Inner Radius", 1.5, "From the center to the steps"),
+			Degrees(
+				"CurveAngle", "Curve Angle", 90, 360, "How far the stairs go around the center\nNegative: to the left"),
 			Degrees("SpiralAngle", "Spiral Angle", 90, 3600,
-				"How far it goes round, also several times\nBelow zero: to the left"),
+				"How far the stairs go around the center. Can be more than one full circle\nNegative: to the left"),
 			Metres("Thickness", "Floating Thickness", 0.1,
-				"Of a slab; of a spiral: what is below each step. At most a step's height")}};
+				"The thickness of a slab. For a spiral: the thickness below each step. No more than a step's height")}};
 	static_assert(std::size(all) == size_t(Form::Count));
 	return all[size_t(form)];
 }
@@ -436,7 +437,7 @@ std::string RemarkOf(Form form, std::span<const double> values)
 	if (int(v[TType]) != Spiral || std::abs(v[TSpiral]) <= 360)
 		return {};
 	const double above = std::floor(360 / each - 1 + 1e-9) + 1; // The first step that lies over another.
-	return std::format("Between two turns there are {:.2f} m of room", (above - 1) * v[THeight] - v[TThick]);
+	return std::format("There are {:.2f} m of space between two turns", (above - 1) * v[THeight] - v[TThick]);
 }
 
 EditMesh Make(Form form, std::span<const double> values, const MakeOptions& how)

@@ -67,7 +67,7 @@ Result<std::optional<HttpMessage>> TakeHttpMessage(std::string& received)
 {
 	const size_t end = received.find("\r\n\r\n");
 	if (end == std::string::npos ? received.size() > s_MostHeadBytes : end > s_MostHeadBytes)
-		return Error{std::format("the head of a message is longer than {} bytes", s_MostHeadBytes)};
+		return Error{std::format("the header of a message is longer than {} bytes", s_MostHeadBytes)};
 	if (end == std::string::npos)
 		return std::optional<HttpMessage>();
 
@@ -82,11 +82,11 @@ Result<std::optional<HttpMessage>> TakeHttpMessage(std::string& received)
 		const std::string_view line = head.substr(begin, at == std::string_view::npos ? at : at - begin);
 		const size_t colon = line.find(':');
 		if (colon == 0 || colon == std::string_view::npos)
-			return Error{std::format("'{}' is no header: it has to be a name, a colon and a value", line)};
+			return Error{std::format("'{}' is not a header: it has to be a name, a colon and a value", line)};
 		message.Headers.emplace_back(line.substr(0, colon), Trim(line.substr(colon + 1)));
 	}
 	if (message.FindHeader("Transfer-Encoding"))
-		return Error{"a message has to say its Content-Length; Transfer-Encoding is not understood"};
+		return Error{"a message needs a Content-Length; Transfer-Encoding is not supported"};
 	size_t length = 0;
 	if (const std::string* text = message.FindHeader("Content-Length"))
 	{
@@ -195,7 +195,7 @@ Result<HttpResponse> HttpClient::Post(std::string_view path, std::string_view to
 			return connected.GetError();
 		m_Socket = connected.Take();
 	}
-	const Error isGone{std::format("the program on port {} ended the connection without an answer", m_Port)};
+	const Error isGone{std::format("the program on port {} closed the connection without an answer", m_Port)};
 	std::string_view toSend = request;
 	received.clear();
 	while (true)

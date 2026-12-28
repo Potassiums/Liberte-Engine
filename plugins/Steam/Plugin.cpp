@@ -15,8 +15,8 @@ static void Describe(StructBuilder<ProjectChoices>& type)
 {
 	type.Name("ProjectChoices")
 		.Field("AppId", &ProjectChoices::AppId,
-			{.Note = "The number that Steam has given the game. 480 is Valve's example, which everybody may use until "
-					 "there is one. A change counts after a restart",
+			{.Note = "The number that Steam has assigned to the game. 480 is Valve's example, which everybody may use "
+					 "until then. A change takes effect after a restart",
 				.Min = 1});
 }
 
@@ -29,15 +29,16 @@ public:
 			return good;
 		if (const Result<void> good = registrar.AddTransport({
 				.Name = "steam",
-				.Note = "To players by their Steam ID, through Valve's relays. It needs Steam running and signed in.",
+				.Note = "Connects players by their Steam ID, through Valve's relays. Steam has to be running and "
+						"signed in.",
 				.Open = [this] { return SteamClient::Open(m_Client, AppId()); },
 			});
 			!good)
 			return good;
 		return registrar.AddLobbyService({
 			.Name = "steam",
-			.Note = "To everybody on Steam who plays the same, and with the user's friends. It needs Steam running and "
-					"signed in.",
+			.Note = "Visible to everybody on Steam who has the same game, and to the user's friends. Steam has to be "
+					"running and signed in.",
 			.Open = [this] { return Result(SteamClient::OpenLobbies(m_Client, AppId())); },
 			.ConnectsAtStart = true, // Steam's overlay only finds a graphics device that is made later.
 		});

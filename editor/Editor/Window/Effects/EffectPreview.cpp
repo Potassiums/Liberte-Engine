@@ -81,20 +81,20 @@ void EffectsPanel::DrawPicture(ImVec2 low, ImVec2 high)
 		x += each;
 		return Button(id, icon, {.IsOn = isOn, .Width = each, .Height = each}, hint, keys);
 	};
-	if (button("##from start", Icon::ToStart, false, "From the beginning", "Home"))
+	if (button("##from start", Icon::ToStart, false, "Restart", "Home"))
 		m_Seconds = 0;
-	if (button("##hold effect", m_IsHeld ? Icon::Play : Icon::Pause, false, m_IsHeld ? "Go on" : "Hold it", "Space"))
+	if (button("##hold effect", m_IsHeld ? Icon::Play : Icon::Pause, false, m_IsHeld ? "Play" : "Pause", "Space"))
 		m_IsHeld = !m_IsHeld;
 	ImGui::SetCursorScreenPos({x + Pixels(3), y + std::floor((each - FieldHeight()) / 2)});
 	const float speed = Pixels(50);
 	NumberField("##effect speed", m_Speed, {.Low = 0.05, .High = 4, .Step = 0.02, .HasBar = false, .Unit = "x"}, speed);
-	Hint("How fast it is played here. Right-click: 1");
+	Hint("Preview speed. Right-click to reset it to 1");
 	if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
 		m_Speed = 1;
 	x += speed + Pixels(10);
 	const float from = x, floor = high.x - Pixels(5) - each;
 	x = floor;
-	if (button("##effect floor", Icon::Plane, m_Look.HasFloor, "A floor below it", nullptr))
+	if (button("##effect floor", Icon::Plane, m_Look.HasFloor, "Show a floor", nullptr))
 		m_Look.HasFloor = !m_Look.HasFloor;
 	TextIn(list, {from, y}, {floor - Pixels(6), y + each},
 		m_Workspace.Frame.HasCard ? std::format("{:.1f} s, {} particles", m_Seconds, m_Pictures.Particles())
@@ -124,7 +124,7 @@ void EffectsPanel::DrawPicture(ImVec2 low, ImVec2 high)
 			m_Look = {.HasFloor = m_Look.HasFloor};
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 	}
-	Hint("Drag to look from elsewhere, with Shift to look higher or lower; the wheel goes nearer, a double click back");
+	Hint("Drag to orbit, Shift+drag to raise or lower the view. Scroll to zoom, double-click to reset");
 }
 
 // --- the strip of time ---
@@ -162,7 +162,7 @@ void EffectsPanel::DrawTime(ImVec2 low, ImVec2 high)
 		m_Seconds = begin + std::clamp(part, 0.0, 0.9999) * stretch;
 		m_IsHeld = true;
 	}
-	Hint("Click or drag: the effect as it is at this time");
+	Hint("Click or drag to show the effect at this time");
 
 	const double step = NiceSeconds(static_cast<double>(Pixels(46) / width) * stretch);
 	PushFace(Face::Plain, 13.5f);
@@ -205,7 +205,7 @@ void EffectsPanel::DrawBar(size_t index, ImVec2 low, ImVec2 high, bool isTall)
 		ChooseShown({.What = Part::Emitter, .Emitter = index});
 	PullBar(index, low.x, width);
 	if (isHovered && !m_Pull)
-		Hint(std::format("{}\nDrag: its Delay. The end of the bar: its Duration", emitter.Name));
+		Hint(std::format("{}\nDrag it to change its Delay. Drag its end to change its Duration", emitter.Name));
 
 	const bool isChosen = m_Chosen.What != Part::Effect && m_Chosen.Emitter == index;
 	const ImU32 color = Fade(isChosen                ? s_Colors.Accent

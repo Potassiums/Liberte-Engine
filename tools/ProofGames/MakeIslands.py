@@ -38,14 +38,14 @@ material('Grass', '#6fae4a', Roughness=0.95)
 material('Rock', '#8d7f74', Roughness=0.9)
 material('Stone', '#c9c2b4', Roughness=0.7)
 material('Wood', '#a8713e', Roughness=0.75)
-material('Iron', '#c4c8cf', Roughness=0.32, Metalness=1)
-material('Gold', '#f0bb4a', Roughness=0.25, Metalness=1)
+material('Iron', '#c4c8cf', Roughness=0.32, Metallic=1)
+material('Gold', '#f0bb4a', Roughness=0.25, Metallic=1)
 material('Red', '#d8402f', Roughness=0.4)
 material('White', '#f2efe8', Roughness=0.45)
 material('Dark', '#23262e', Roughness=0.3)
 material('Blue', '#2f7fd8', Roughness=0.35)
 material('Crystal', '#58e6ff', Roughness=0.08, Emission=linear('#38c8ff'), EmissionStrength=2.5)
-material('Plate', '#d08a2a', Roughness=0.4, Metalness=0.8)
+material('Plate', '#d08a2a', Roughness=0.4, Metallic=0.8)
 material('Sea', '#0c3a55', Roughness=0.12)
 material('Leaves', '#4f9440', Roughness=0.95)
 material('Plate On', '#5be37a', Roughness=0.4, Emission=linear('#3de06a'), EmissionStrength=2)
@@ -57,7 +57,7 @@ def form(name, form_, place, parent=None, keep=None, stuff='Stone', turn=None, p
     more = {}
     if parent: more['Parent'] = '$' + parent
     if turn: more['Rotation'] = turn
-    do('Mesh_MakeForm', keep or name, Form=form_, Name=name, Measures=measures, Pivot=pivot, Position=place, Material=f'${stuff} Material', **more)
+    do('Mesh_CreateShape', keep or name, Form=form_, Name=name, Measures=measures, Pivot=pivot, Position=place, Material=f'${stuff} Material', **more)
     return keep or name
 def solid(*names, **fields): do('Component_Add', Entities=['$' + n for n in names], Component='Collider', Fields=fields)
 def fit(*names, **more): do('Collider_Fit', Entities=['$' + n for n in names], **more)
@@ -66,11 +66,11 @@ for name in ('Player', 'Eye', 'Rules', 'Crystal', 'Plate', 'Platform', 'Checkpoi
     do('Script_Create', Path=f'Scripts/{name}.lua', Text=f'@Scripts/{name}.lua')
 
 # --- the light ---
-do('Entity_Create', 'Sky', Name='Sky', Components={'Atmosphere': {'Haze': 1.4, 'Distance': 12, 'Clouds': 0.6, 'GroundColor': linear('#2c5f7d'), 'ShadowDistance': 90, 'ShadowSoftness': 0.04}, 'PostEffects': {'Bloom': 0.12, 'Occlusion': 0.9, 'OcclusionRadius': 0.8}})
+do('Entity_Create', 'Sky', Name='Sky', Components={'Atmosphere': {'Haze': 1.4, 'Distance': 12, 'Clouds': 0.6, 'GroundColor': linear('#2c5f7d'), 'ShadowDistance': 90, 'ShadowSoftness': 0.04}, 'PostProcessing': {'Bloom': 0.12, 'Occlusion': 0.9, 'OcclusionRadius': 0.8}})
 do('Atmosphere_SetSun', Entity='$Sky', Height=34, IsAfternoon=True, TurnsNorth=True, Turn=-50)
 do('Entity_Create', Name='Music', Components={'SoundSource': {'Sound': '$Tune', 'IsPlaying': True, 'Loops': True, 'IsInSpace': False, 'Group': 'Music', 'Priority': 10}})
 
-do('Mesh_MakeForm', Form='Rectangle', Name='Sea', Rotation=[0, 0, 0], Measures={'Width': 1000, 'Depth': 1000}, Pivot='Middle', Position=[0, -18, -26], Material='$Sea Material')
+do('Mesh_CreateShape', Form='Rectangle', Name='Sea', Rotation=[0, 0, 0], Measures={'Width': 1000, 'Depth': 1000}, Pivot='Middle', Position=[0, -18, -26], Material='$Sea Material')
 
 # --- islands: a round top of grass on rock that hangs down ---
 def island(name, x, z, radius, top=0.0):
@@ -113,14 +113,14 @@ form('Plate', 'Cylinder', [3.6, 0, -2.6], None, 'Plate', 'Dark', Radius=1.25, He
 form('Top', 'Cylinder', [0, 0.06, 0], 'Plate', 'Plate Top', 'Plate', Radius=1.05, Height=0.1, Slices=28)
 do('Component_Add', Entities=['$Plate'], Component='Collider', Fields={'Shape': 'Box', 'Center': [0, 0.35, 0], 'Size': [1.5, 0.5, 1.5], 'IsTrigger': True})
 do('Component_Add', Entities=['$Bridge'], Component='Collider'); fit('Bridge')
-do('Component_Add', Entities=['$Bridge'], Component='Body', Fields={'Kind': 'Kinematic'})
+do('Component_Add', Entities=['$Bridge'], Component='RigidBody', Fields={'Kind': 'Kinematic'})
 script('Plate', 'Plate', Bridge='$Bridge')
 def crate(name, x, y, z, size=1.0, mass=12, stuff='Wood', friction=0.5):
     form('Crate', 'Box', [x, y, z], None, name, stuff, pivot='Middle', Width=size, Height=size, Depth=size)
     for i, (a, b) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))): # A frame of iron along its upright edges.
         form('Edge', 'Box', [a * size / 2, 0, b * size / 2], name, f'{name} Edge {i}', 'Iron', pivot='Middle', Width=0.09, Height=size + 0.02, Depth=0.09)
     solid(name, Friction=friction, Layer='Loose'); do('Component_Set', Entities=['$' + name], Component='Collider', Values={'Size': [size] * 3})
-    do('Component_Add', Entities=['$' + name], Component='Body', Fields={'Mass': mass})
+    do('Component_Add', Entities=['$' + name], Component='RigidBody', Fields={'Mass': mass})
 crate('Crate', 3.6, 0.5, 0.6, mass=26, friction=0.9); script('Returns', 'Crate')
 for i, (x, y, z) in enumerate(((-3.4, 0.5, -3.6), (-4.5, 0.5, -3.6), (-3.95, 1.5, -3.6))): crate(f'Pile {i}', x, y, z, 1.0, 40, friction=0.9); script('Returns', f'Pile {i}')
 form('Post', 'Cylinder', [0, 0, -25.6], None, 'Post', 'Iron', Radius=0.28, Height=1.1, Slices=20)
@@ -128,11 +128,11 @@ solid('Post'); fit('Post')
 form('Bar', 'Box', [0, 0.55, -25.6], None, 'Bar', 'Red', pivot='Middle', Width=9.6, Height=0.3, Depth=0.3)
 for i, x in enumerate((-3.6, -1.2, 1.2, 3.6)): form('Stripe', 'Box', [x, 0, 0], 'Bar', f'Stripe {i}', 'White', pivot='Middle', Width=0.7, Height=0.32, Depth=0.32)
 solid('Bar'); do('Component_Set', Entities=['$Bar'], Component='Collider', Values={'Size': [9.6, 0.3, 0.3]})
-do('Component_Add', Entities=['$Bar'], Component='Body', Fields={'Kind': 'Kinematic', 'AngularVelocity': [0, 75, 0]})
+do('Component_Add', Entities=['$Bar'], Component='RigidBody', Fields={'Kind': 'Kinematic', 'AngularVelocity': [0, 75, 0]})
 form('Platform', 'Cylinder', [0, 0, -35], None, 'Platform', 'Blue', Radius=1.5, Height=0.35, Slices=28)
 form('Rim', 'Torus', [0, 0.3, 0], 'Platform', 'Platform Rim', 'Gold', MajorRadius=1.5, MinorRadius=0.07, MajorSlices=36, MinorSlices=8)
 solid('Platform'); fit('Platform', Shape='Convex')
-do('Component_Add', Entities=['$Platform'], Component='Body', Fields={'Kind': 'Kinematic'})
+do('Component_Add', Entities=['$Platform'], Component='RigidBody', Fields={'Kind': 'Kinematic'})
 script('Platform', 'Platform', Way=[0, 1.2, -7.4], Seconds=3.2, Rest=1.2)
 for row in range(3):
     for i in range(4 - row):
@@ -181,26 +181,26 @@ do('Entity_Create', 'Rules', Name='Rules'); script('Rules', 'Rules')
 
 # --- what is written over it ---
 def text(name, parent, words, low, size, box, color=WHITE, align='Left', anchor='TopLeft'):
-    do('Interface_Create', name, Kind='Text', Parent='$' + parent, Name=name, Text=words, Low=low, Size=box, Anchor=anchor)
-    do('Component_Set', Entities=['$' + name], Component='Label', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True, 'ShadowOffset': [0, 2], 'ShadowColor': [0, 0, 0, 0.5]})
+    do('Interface_Create', name, Kind='Text', Parent='$' + parent, Name=name, Text=words, TopLeft=low, Size=box, Anchor=anchor)
+    do('Component_Set', Entities=['$' + name], Component='Text', Values={'Size': size, 'Color': color, 'Align': align, 'HasEvenDigits': True, 'ShadowOffset': [0, 2], 'ShadowColor': [0, 0, 0, 0.5]})
 do('Interface_Create', 'Numbers', Kind='Canvas', Name='Numbers')
-do('Interface_Use', Canvases=['$Numbers'], For='HeadsUpDisplay')
-do('Interface_Create', 'Jewel', Kind='Panel', Parent='$Numbers', Name='Jewel', Low=[62, 60], Size=[34, 34], Anchor='TopLeft')
-do('Component_Set', Entities=['$Jewel'], Component='Picture', Values={'Color': linear('#58e6ff') + [1], 'Gradient': 'Plain', 'Radius': 5, 'Border': 0, 'Shadow': 18, 'ShadowColor': linear('#58e6ff') + [0.8]})
-do('Component_Set', Entities=['$Jewel'], Component='Box', Values={'Turn': 45})
+do('Interface_SetPurpose', Canvases=['$Numbers'], For='HeadsUpDisplay')
+do('Interface_Create', 'Jewel', Kind='Panel', Parent='$Numbers', Name='Jewel', TopLeft=[62, 60], Size=[34, 34], Anchor='TopLeft')
+do('Component_Set', Entities=['$Jewel'], Component='Image', Values={'Color': linear('#58e6ff') + [1], 'Gradient': 'Plain', 'Radius': 5, 'Border': 0, 'Shadow': 18, 'ShadowColor': linear('#58e6ff') + [0.8]})
+do('Component_Set', Entities=['$Jewel'], Component='Box', Values={'Rotation': 45})
 text('Found', 'Numbers', '0 / 5', [122, 46], 46, [260, 60])
 text('Time', 'Numbers', '0:00.0', [1600, 46], 46, [260, 60], align='Right', anchor='TopRight')
 text('Hint', 'Numbers', 'W A S D run   Space jumps   The mouse looks around', [460, 980], 28, [1000, 40], [1, 1, 1, 0.85], 'Middle', 'Bottom')
 def menu(name, purpose, title, lines, buttons):
     do('Interface_Create', name, Kind='Canvas', Name=name)
-    do('Interface_Use', Canvases=['$' + name], For=purpose)
+    do('Interface_SetPurpose', Canvases=['$' + name], For=purpose)
     do('Component_Set', Entities=['$' + name], Component='Canvas', Values={'Color': linear('#0c1a2c') + [0.55]})
     script('Menu', name)
     text(name + ' Title', name, title, [360, 260], 110, [1200, 150], align='Middle', anchor='Top')
     for i, (key, words) in enumerate(lines): text(key, name, words, [460, 430 + i * 80], 56, [1000, 76], align='Middle', anchor='Top')
     for i, words in enumerate(buttons):
-        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, Low=[790, 560 + i * 96], Size=[340, 78])
-        do('Component_Set', Entities=['$' + name + words], Component='Picture', Values={'Color': linear('#1c8fe0' if i == 0 else '#24405c') + [1], 'Gradient': 'Plain', 'Radius': 16})
+        do('Interface_Create', name + words, Kind='Button', Parent='$' + name, Name=words, Text=words, TopLeft=[790, 560 + i * 96], Size=[340, 78])
+        do('Component_Set', Entities=['$' + name + words], Component='Image', Values={'Color': linear('#1c8fe0' if i == 0 else '#24405c') + [1], 'Gradient': 'Plain', 'Radius': 16})
 menu('Pause', 'PauseMenu', 'Pause', [], ['Go On', 'Play Again', 'Quit'])
 menu('Won', 'GameOver', 'You reached the light', [('Won Time', '0:00.0')], ['Play Again', 'Quit'])
 do('Scene_Save', Path='Scenes/Main.scene')

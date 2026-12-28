@@ -11,5 +11,5 @@ Begins
 1 at once: 11 rows, 2384 points
 1 at once: 12 rows, 2620 points
 Over with 2826 points
-Began Scenes/Main.scene
+Loaded Scenes/Main.scene
 Begins

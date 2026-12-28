@@ -119,7 +119,7 @@ Result<size_t> RagdollEdit::FindJoint(const std::string& joint) const
 	const int number = m_Shape->Bones->Find(joint);
 	if (number >= 0)
 		return static_cast<size_t>(number);
-	return Error{std::format("the skeleton has no joint \"{}\".{} Ragdoll.Read tells the joints of all parts", joint,
+	return Error{std::format("the skeleton has no joint \"{}\".{} Ragdoll.Read lists the joints of all parts", joint,
 		Suggest(joint, JointNames(*m_Shape->Bones)))};
 }
 
@@ -130,16 +130,17 @@ Result<std::string> RagdollEdit::Across(const std::string& joint) const
 		return std::string();
 	if (m_Shape->Bones->Find(other) < 0)
 		return Error{
-			std::format("\"{}\" has nothing on the other side: the skeleton has no joint \"{}\"", joint, other)};
+			std::format("\"{}\" has no counterpart on the other side: the skeleton has no joint \"{}\"", joint, other)};
 	return other;
 }
 
 Result<void> RagdollEdit::Set(const std::string& joint, const Json& values, bool onBothSides)
 {
 	if (!values.IsObject() || values.AsObject().empty())
-		return Error{std::format("nothing is said of the part \"{}\": Values has to be an object with what is to be "
-								 "changed, such as {{\"Radius\": 0.06}}",
-			joint)};
+		return Error{
+			std::format("there is nothing to change in the part \"{}\": Values has to be an object with the new "
+						"values, such as {{\"Radius\": 0.06}}",
+				joint)};
 	if (const Result<size_t> number = FindJoint(joint); !number)
 		return number.GetError();
 	RagdollPartValues probe;
@@ -192,12 +193,12 @@ Result<void> RagdollEdit::SetStructure(const std::string& joint, const Json& val
 			return good.GetError();
 		const bool isThere = m_Shape->Find(joint) >= 0;
 		if (isPart->AsBool() && !isThere)
-			return Error{std::format("\"{}\" cannot be a part: nothing that is seen of the character follows it more "
-									 "than other joints",
-				joint)};
-		if (!isPart->AsBool() && isThere)
 			return Error{
-				std::format("\"{}\" has to be a part: there is no other above it that it could go along with", joint)};
+				std::format("\"{}\" cannot be a part: nothing visible of the character follows it more than other "
+							"joints",
+					joint)};
+		if (!isPart->AsBool() && isThere)
+			return Error{std::format("\"{}\" has to be a part: it has no parent part that it could move with", joint)};
 	}
 	const Json* place = values.Find("Place");
 	if (!place)
@@ -221,7 +222,7 @@ Result<void> RagdollEdit::SetNumbers(const std::string& joint, const Json& value
 	{
 		const auto number = static_cast<size_t>(m_Shape->Bones->Find(joint));
 		const RagdollPart& above = m_Shape->Parts[static_cast<size_t>(m_Shape->PartOf[number])];
-		return Error{std::format("\"{}\" is no part of its own: it goes along with \"{}\". Set IsPart to true first",
+		return Error{std::format("\"{}\" is not a part of its own: it moves with \"{}\". Set IsPart to true first",
 			joint, m_Shape->Bones->Joints[static_cast<size_t>(above.Joint)].Name)};
 	}
 	const RagdollPart& part = m_Shape->Parts[static_cast<size_t>(found)];
@@ -234,8 +235,8 @@ Result<void> RagdollEdit::SetNumbers(const std::string& joint, const Json& value
 		const Field& field = *PartType().FindField(FieldOf(member.Name));
 		if (part.Parent < 0 && IsBend(field.Name))
 			return Error{std::format(
-				"\"{}\" bends nowhere: it is the first part, on which all others hang, so {} says nothing of it", joint,
-				field.Name)};
+				"\"{}\" does not bend: it is the first part, which all others are attached to, so {} has no effect",
+				joint, field.Name)};
 		std::erase_if(own.AsObject(), [&](const Json::Member& each) { return FieldOf(each.Name) == field.Name; });
 		own.Set(field.Name, Read(field, now));
 	}

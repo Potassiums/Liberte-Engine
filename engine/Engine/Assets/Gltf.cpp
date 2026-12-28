@@ -67,7 +67,7 @@ Result<Container> ReadContainer(const std::filesystem::path& path, const FileSou
 		const uint32_t kind = number(at + 4);
 		at += 8;
 		if (length > bytes->size() - at)
-			return Error{"is cut short", file};
+			return Error{"is incomplete", file};
 		if (kind == 0x4e4f534a && !document) // "JSON"
 		{
 			const char* text = reinterpret_cast<const char*>(bytes->data() + at);
@@ -82,7 +82,7 @@ Result<Container> ReadContainer(const std::filesystem::path& path, const FileSou
 		at += std::min((length + 3) / 4 * 4, bytes->size() - at);
 	}
 	if (!document)
-		return Error{"is cut short: it has no JSON part", file};
+		return Error{"is incomplete: it has no JSON part", file};
 	return Container{std::move(*document), std::move(binary), false};
 }
 
@@ -168,9 +168,9 @@ const Json* GltfFile::Follow(const Json& object, const char* name, const char* l
 Result<void> GltfFile::Check()
 {
 	if (!m_Document.IsObject())
-		Fail(m_Document, "this is no glTF: it has to be an object");
+		Fail(m_Document, "this is not glTF: it has to be an object");
 	else if (const std::string version = Text(Member(m_Document, "asset"), "version"); !version.starts_with("2"))
-		Fail(m_Document, version.empty() ? "this is no glTF: \"asset\" with a \"version\" is missing"
+		Fail(m_Document, version.empty() ? "this is not glTF: \"asset\" with a \"version\" is missing"
 										 : std::format("is glTF of version {}; only version 2 is supported", version));
 	for (const Json& extension : List(m_Document, "extensionsRequired"))
 		if (!extension.IsString() || std::ranges::find(KnownExtensions, extension.AsString()) == KnownExtensions.end())
@@ -300,19 +300,19 @@ Result<Bytes> GltfFile::LoadUri(const std::string& uri)
 	{
 		const size_t begin = uri.find(";base64,");
 		if (begin == std::string::npos)
-			return Error{"has data that is not base64"};
+			return Error{"contains data that is not base64"};
 		std::optional<Bytes> bytes = DecodeBase64(std::string_view(uri).substr(begin + 8));
 		if (!bytes)
-			return Error{"has damaged base64 data"};
+			return Error{"contains damaged base64 data"};
 		return std::move(*bytes);
 	}
 	const std::filesystem::path relative = PathFromUtf8(DecodePercent(uri));
 	if (relative.is_absolute() || relative.has_root_name() || uri.find("://") != std::string::npos)
-		return Error{std::format("names '{}', which is no path from the file's own folder", uri)};
+		return Error{std::format("refers to '{}', which is not a path inside the file's own folder", uri)};
 	Result<Bytes> bytes = ReadFile(m_Path.parent_path() / relative, m_Files);
 	if (!bytes)
 		return Error{
-			std::format("needs the file '{}' beside it, which {}", PathToUtf8(relative), bytes.GetError().Message)};
+			std::format("needs the file '{}' next to it, which {}", PathToUtf8(relative), bytes.GetError().Message)};
 	return bytes;
 }
 
@@ -408,7 +408,7 @@ GltfFile::Elements GltfFile::ReadFloats(const Json& from, int64_t index)
 						   : shape == "MAT4" ? 16
 											 : 0;
 	if (kind == NumberKinds.end() || components == 0)
-		Fail(*json, std::format("accessors[{}] has a type that does not belong here: {} of {}", index,
+		Fail(*json, std::format("accessors[{}] has a type that is not allowed here: {} of {}", index,
 						shape.empty() ? "?" : shape, code));
 	if (m_Error)
 		return {};
@@ -459,7 +459,7 @@ GltfFile::Elements GltfFile::ReadFloats(const Json& from, int64_t index)
 		const int64_t placeCode = Integer(places, "componentType", 0);
 		const auto placeKind = std::ranges::find(NumberKinds, placeCode, &NumberKind::Code);
 		if (placeKind == NumberKinds.end() || placeCode == 5126 || changed > count)
-			Fail(sparse, std::format("accessors[{}].sparse makes no sense", index));
+			Fail(sparse, std::format("accessors[{}].sparse is not valid", index));
 		else
 		{
 			std::vector<size_t> at;
@@ -478,7 +478,7 @@ GltfFile::Elements GltfFile::ReadFloats(const Json& from, int64_t index)
 		}
 	}
 	if (!m_Error && !std::ranges::all_of(out.Values, [](float number) { return std::isfinite(number); }))
-		Fail(*json, std::format("accessors[{}] has numbers that are none (infinite or NaN)", index));
+		Fail(*json, std::format("accessors[{}] contains invalid numbers (infinite or NaN)", index));
 	return m_Error ? Elements() : std::move(out);
 }
 
@@ -551,7 +551,7 @@ std::shared_ptr<const Mesh> GltfFile::ReadMesh(const Json& json, const std::stri
 		const int64_t positions = Integer(attributes, "POSITION", -1);
 		if (const int64_t mode = Integer(primitive, "mode", 4); mode < 4 || positions < 0)
 		{
-			Log::Warning("Assets", "{}: a part of the mesh '{}' is left out: it has no triangles",
+			Log::Warning("Assets", "{}: a part of the mesh '{}' is skipped: it has no triangles",
 				PathToUtf8(m_Path.filename()), name);
 			continue;
 		}
@@ -642,17 +642,16 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 			placed = place;
 			material->Tiling = place[0];
 			material->Offset = place[1];
-			material->Turn = turn;
+			material->Rotation = turn;
 		}
-		else if (*placed != place || material->Turn != turn)
+		else if (*placed != place || material->Rotation != turn)
 			Log::Warning("Assets",
-				"{}: the textures of the material '{}' are placed differently; all get the place of "
-				"the first",
+				"{}: the textures of the material '{}' have different transforms; all of them use that of the first",
 				PathToUtf8(m_Path.filename()), name);
 		if (uv > (mayUseSecondUv ? 1 : 0))
 			Log::Warning("Assets",
-				"{}: \"{}\" of the material '{}' uses texture coordinates {}, which is not supported "
-				"for it; it gets the first",
+				"{}: \"{}\" of the material '{}' uses texture coordinates {}, which is not supported for it; the first "
+				"ones are used",
 				PathToUtf8(m_Path.filename()), member, name, uv);
 		material->OcclusionOnSecondUv = material->OcclusionOnSecondUv || (mayUseSecondUv && uv == 1);
 		return IdOf("textures", Texture::s_AssetKind, Integer(use, "index", -1));
@@ -660,7 +659,7 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 
 	material->Color = glm::clamp(Vector<4>(surface, "baseColorFactor", vec4(1)), 0.0f, 1.0f);
 	material->ColorTexture = texture(surface, "baseColorTexture", false);
-	material->Metalness = std::clamp(Real(surface, "metallicFactor", 1), 0.0f, 1.0f);
+	material->Metallic = std::clamp(Real(surface, "metallicFactor", 1), 0.0f, 1.0f);
 	material->Roughness = std::clamp(Real(surface, "roughnessFactor", 1), 0.0f, 1.0f);
 	material->MetalRoughTexture = texture(surface, "metallicRoughnessTexture", false);
 	material->NormalTexture = texture(json, "normalTexture", false);
@@ -678,7 +677,7 @@ std::shared_ptr<const Material> GltfFile::ReadMaterial(const Json& json, const s
 	material->Mode = mode == "MASK"    ? MaterialMode::Cutout
 					 : mode == "BLEND" ? MaterialMode::Transparent
 									   : MaterialMode::Opaque;
-	material->CutoutLevel = std::clamp(Real(json, "alphaCutoff", 0.5f), 0.0f, 1.0f);
+	material->AlphaCutoff = std::clamp(Real(json, "alphaCutoff", 0.5f), 0.0f, 1.0f);
 	material->IsTwoSided = Bool(json, "doubleSided", false);
 	material->IsUnlit = Extension(json, "KHR_materials_unlit").IsObject();
 	return material;
@@ -690,7 +689,7 @@ std::shared_ptr<const Texture> GltfFile::ReadTexture(const Json& json)
 	const Json* image = Follow(json, "source", "images");
 	if (!image)
 	{
-		Fail(json, "the texture has no picture that is PNG or JPEG");
+		Fail(json, "the texture has no PNG or JPEG image");
 		return {};
 	}
 	const int64_t view = Integer(*image, "bufferView", -1);
@@ -701,7 +700,7 @@ std::shared_ptr<const Texture> GltfFile::ReadTexture(const Json& json)
 	else if (Result<Bytes> file = LoadUri(Text(*image, "uri")); file)
 		bytes = loaded = file.Take();
 	else
-		Fail(*image, "a picture " + file.GetError().Message);
+		Fail(*image, "an image " + file.GetError().Message);
 	if (m_Error)
 		return {};
 	Result<Image> picture = DecodeImage(bytes);
@@ -709,7 +708,7 @@ std::shared_ptr<const Texture> GltfFile::ReadTexture(const Json& json)
 	{
 		const std::string uri = Text(*image, "uri");
 		Fail(*image,
-			std::format("the picture '{}' cannot be read: {}",
+			std::format("the image '{}' cannot be read: {}",
 				uri.empty() || uri.starts_with("data:") ? Text(*image, "name") : uri, picture.GetError().Message));
 		return {};
 	}

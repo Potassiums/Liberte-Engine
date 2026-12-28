@@ -59,9 +59,8 @@ Icon IconOf(EmitterStart start)
 
 const EffectsPanel::ListText& EffectsPanel::TextOfList(Part list)
 {
-	static constexpr ListText start{
-		"Start", "When a Particle Begins", "Done once to each particle, from the first to the last"},
-		update{"Update", "While It Lives", "Done to each particle in every step, from the first to the last"};
+	static constexpr ListText start{"Start", "Particle Spawn", "Applied once to each new particle, from top to bottom"},
+		update{"Update", "Particle Update", "Applied to every particle in each step, from top to bottom"};
 	return list == Part::Start ? start : update;
 }
 
@@ -293,8 +292,8 @@ void EffectsPanel::DrawHeader()
 		x = ImGui::GetItemRectMax().x + Pixels(2);
 	};
 	menu("New Effect", Icon::CreateNew, Menu::NewEffect, m_Workspace.IsEditing(),
-		"Another effect, in a file of its own. It begins with an emitter that works");
-	menu("Add Emitter", Icon::Plus, Menu::AddEmitter, CanAdd(), "Another source of particles in this one");
+		"Creates another effect in its own file. It starts with a working emitter");
+	menu("Add Emitter", Icon::Plus, Menu::AddEmitter, CanAdd(), "Adds another source of particles to this effect");
 
 	float right = at.x + width - Pixels(5) - each;
 	EffectSettings& settings = m_Workspace.Settings().Effects;
@@ -302,16 +301,16 @@ void EffectsPanel::DrawHeader()
 	const bool hasRoom = width > Pixels(s_LeastForSide);
 	if (Button("##effect values", Icon::Drawer,
 			{.IsOn = settings.Side && hasRoom, .IsEnabled = hasRoom, .IsQuiet = true, .Width = each - Pixels(2)},
-			hasRoom ? "Show the values of what is chosen"
-					: "The values of what is chosen\nThis page is too narrow for them"))
+			hasRoom ? "Show the properties of the selection"
+					: "The properties of the selection\nThis page is too narrow for them"))
 		settings.Side = !settings.Side;
-	const char* const place = "Put into Scene";
+	const char* const place = "Add to Scene";
 	const float wide = hasWords ? TextWidth(place) + Pixels(40) : each;
 	right -= wide + Pixels(4);
 	ImGui::SetCursorScreenPos({right, y});
 	if (Button(std::format("{}###{}", hasWords ? place : "", place).c_str(), Icon::Upright,
 			{.IsEnabled = m_Effect && m_Workspace.IsEditing(), .Width = wide},
-			"Something that plays this effect, in the middle of the viewport"))
+			"Adds an item that plays this effect, in the center of the viewport"))
 		m_Rows.Later([this] { m_Workspace.AssetToPlace = m_Asset; });
 	DrawSubject(x + Pixels(10), right - Pixels(10), y);
 	ImGui::SetCursorScreenPos({at.x, at.y + height});
@@ -346,7 +345,7 @@ void EffectsPanel::DrawSubject(float left, float right, float y)
 	ImGui::SetCursorScreenPos({x + name + Pixels(4), y});
 	if (Button("##pin effect", Icon::Pin,
 			{.IsOn = m_IsPinned, .IsEnabled = m_Asset || m_IsPinned, .Width = each - Pixels(2)},
-			m_IsPinned ? "Follow what is selected again" : "Keep this one here, whatever is selected"))
+			m_IsPinned ? "Show the selection again" : "Keep showing this effect when the selection changes"))
 	{
 		m_IsPinned = !m_IsPinned;
 		m_LastClicked = {};
@@ -386,7 +385,7 @@ void EffectsPanel::DrawPopups()
 	draw(Menu::NewEffect, m_Workspace.IsEditing(),
 		[&]
 		{
-			MenuHeading("Begin With");
+			MenuHeading("Start With");
 			starts([&](EmitterStart start) { NewEffect(start); });
 		});
 	draw(Menu::AddEmitter, CanAdd(), [&] { starts([&](EmitterStart start) { AddEmitter(start); }); });
@@ -428,7 +427,7 @@ void EffectsPanel::DrawEmitterMenu()
 	const size_t at = m_Chosen.Emitter, count = m_Effect->Emitters.size();
 	if (MenuItem("Rename", Icon::Rename, "F2", false, canEdit))
 		Rename(at);
-	if (MenuItem("Shown", Icon::Eye, "H", ChosenEmitter().IsOn, canEdit))
+	if (MenuItem("Enabled", Icon::Eye, "H", ChosenEmitter().IsOn, canEdit))
 		Switch(m_Chosen);
 	const auto isAlone = [&]
 	{
@@ -437,7 +436,7 @@ void EffectsPanel::DrawEmitterMenu()
 				return false;
 		return true;
 	};
-	if (const bool isOnly = isAlone(); MenuItem("Only This One", Icon::Target, nullptr, isOnly, canEdit && count > 1))
+	if (const bool isOnly = isAlone(); MenuItem("Solo", Icon::Target, nullptr, isOnly, canEdit && count > 1))
 	{
 		SetEmitters(
 			[&](std::vector<ParticleEmitter>& all)
@@ -446,7 +445,7 @@ void EffectsPanel::DrawEmitterMenu()
 					all[i].IsOn = isOnly || i == at;
 			});
 	}
-	Hint("The others are left out until this is chosen again");
+	Hint("Turns the other emitters off until you choose this again");
 	ImGui::Separator();
 	if (MenuItem("Duplicate", Icon::Duplicate, "Ctrl+D", false, canEdit))
 		Duplicate();
@@ -467,7 +466,7 @@ void EffectsPanel::DrawModuleMenu()
 {
 	const bool canEdit = CanEdit();
 	const size_t at = m_Chosen.Module, count = ListOf(ChosenEmitter(), m_Chosen.What).size();
-	if (MenuItem("On", Icon::Eye, "H", ChosenModule()->IsOn, canEdit))
+	if (MenuItem("Enabled", Icon::Eye, "H", ChosenModule()->IsOn, canEdit))
 		Switch(m_Chosen);
 	ImGui::Separator();
 	if (MenuItem("Duplicate", Icon::Duplicate, "Ctrl+D", false, canEdit))
@@ -822,7 +821,7 @@ void EffectsPanel::Copy()
 	const Json copied = module ? Json::MakeObject({{s_CopiedModule, ToJson(*module)}})
 							   : Json::MakeObject({{s_CopiedEmitter, ToJson(ChosenEmitter())}});
 	ImGui::SetClipboardText(WriteJson(copied, JsonStyle::Pretty).c_str());
-	m_Workspace.Say(std::format("{} is copied", module ? TitleOf(*module) : ChosenEmitter().Name));
+	m_Workspace.Say(std::format("{} copied", module ? TitleOf(*module) : ChosenEmitter().Name));
 }
 
 bool EffectsPanel::CanPaste() const
@@ -836,7 +835,7 @@ void EffectsPanel::Paste()
 {
 	if (!CanPaste())
 	{
-		m_Workspace.Say("There is no emitter and no module in the clipboard", LogLevel::Warning);
+		m_Workspace.Say("There is no emitter or module on the clipboard", LogLevel::Warning);
 		return;
 	}
 	const Json copied = *ReadJson(ImGui::GetClipboardText());
@@ -845,7 +844,7 @@ void EffectsPanel::Paste()
 		const Result<ParticleModule> module = FromJson<ParticleModule>(*one, s_CopiedModule);
 		if (!module || !m_Effect || m_Chosen.What == Part::Effect)
 		{
-			m_Workspace.Say(module ? "Choose the emitter first that the module is for" : module.GetError().Describe(),
+			m_Workspace.Say(module ? "Select the emitter that the module is for first" : module.GetError().Describe(),
 				LogLevel::Warning);
 			return;
 		}

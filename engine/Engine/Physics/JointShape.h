@@ -9,10 +9,10 @@ namespace Engine
 
 struct JointEnds
 {
-	Entity Own = Entity::None;   // With the Body that the joint is on or below.
-	Entity Other = Entity::None; // The same of the other side; of what has no Body, the one with the Collider.
-	Entity Hook = Entity::None;  // The one that Joint.Other names: it or one below that Other.
-	// Without an Other it is the world.
+	Entity Own = Entity::None;   // With the RigidBody that the joint is on or below.
+	Entity Other = Entity::None; // The same of the other side; of what has no RigidBody, the one with the Collider.
+	Entity Hook = Entity::None;  // The one that Joint.ConnectedBody names: it or one below that Other.
+	// Without a ConnectedBody it is the world.
 	bool operator==(const JointEnds&) const = default;
 };
 // The message says why it holds nothing, and what would be right.

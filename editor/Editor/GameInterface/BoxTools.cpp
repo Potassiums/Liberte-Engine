@@ -95,7 +95,7 @@ Entity HolderAt(
 		[&](const BoxPlace& box)
 		{
 			// A text holds nothing, and neither does what is seen in part only: that is the inside of a bar.
-			if (box.Writing || (box.Fill && box.Fill->Part < 1))
+			if (box.Writing || (box.Fill && box.Fill->FillAmount < 1))
 				return false;
 			if (areMoved && std::ranges::any_of(picked, [&](Entity one) { return world.IsInside(box.Source, one); }))
 				return false;

@@ -344,10 +344,9 @@ TEST_CASE("Vertices that do not fit their mesh leave it as it is, and the log sa
 	REQUIRE_EQ(complaints().size(), all.size());
 	const std::vector<std::string> texts = complaints();
 	const size_t count = (*stage.Assets.Load<Mesh>(BuiltInMesh("Sphere")))->Positions.size();
-	CHECK(std::ranges::find(texts,
-			  std::format("The mesh 'Sphere' is drawn without its Shape: it has {} vertices, and that has 5 Positions, "
-						  "0 Normals and 0 Tangents",
-				  count)) != texts.end());
+	CHECK(std::ranges::find(texts, std::format("The mesh 'Sphere' is drawn without its Shape: the mesh has {} "
+											   "vertices, but the Shape has 5 Positions, 0 Normals and 0 Tangents",
+									   count)) != texts.end());
 	CHECK_EQ(stage.Renderer->Statistics().Skinned, 1);
 
 	for (const Entity entity : all)
@@ -364,7 +363,7 @@ TEST_CASE("Vertices that do not fit their mesh leave it as it is, and the log sa
 	}
 	REQUIRE_EQ(complaints().size(), all.size() + 1);
 	CHECK_EQ(complaints().back(),
-		"The mesh 'Cube' is drawn without its Shape: some of the Positions in that are no numbers, or far too large");
+		"The mesh 'Cube' is drawn without its Shape: some of its Positions are not finite numbers or are too large");
 	// Directions that are none: those of the mesh.
 	shape.Positions = cube->Positions;
 	shape.Normals.assign(cube->Positions.size(), vec3(std::numeric_limits<float>::quiet_NaN()));

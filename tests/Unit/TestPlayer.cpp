@@ -43,7 +43,7 @@ TEST_CASE("A recording with a mistake is refused with its place")
 		FailureOf(folder.Path(), R"({"Input": [{"Control": "Spcae"}]})").find("Input[0].Control"), std::string::npos);
 	CHECK_NE(FailureOf(folder.Path(), R"({"Steps": 0})").find("Steps"), std::string::npos);
 	CHECK_EQ(FailureOf(folder.Path(), R"({"Input": [{"Step": 9, "Control": "A"}, {"Step": 5, "Control": "B"}]})"),
-		"Input[1] is at step 5, after one at step 9. They go in the order in which they happen");
+		"Input[1] is at step 5, after one at step 9. They have to be in the order in which they happen");
 	CHECK_EQ(FailureOf(
 				 folder.Path(), R"({"Steps": 7, "Input": [{"Step": 7, "Control": "A"}, {"Step": 8, "Control": "B"}]})"),
 		"Input[1] is at step 8, but there are only 7 Steps");

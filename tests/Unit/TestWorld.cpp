@@ -63,11 +63,11 @@ TEST_SUITE_BEGIN("World");
 
 TEST_CASE_FIXTURE(Fixture, "The registry refuses what is there already and suggests what was meant")
 {
-	CHECK_EQ(Registry.Add<Health>().GetError().Message, "there already is a component 'Health'");
+	CHECK_EQ(Registry.Add<Health>().GetError().Message, "there is already a component 'Health'");
 	CHECK_EQ(Registry.Add<Health>("some.plugin").GetError().Message,
 		"'some.plugin/Health' and 'Health' are the same C++ type");
-	CHECK_EQ(Registry.DescribeUnknown("Helath"),
-		"unknown component 'Helath'. Did you mean 'Health'? There are Everything, Health, Marker and Transform");
+	CHECK_EQ(Registry.DescribeUnknown("Helath"), "unknown component 'Helath'. Did you mean 'Health'? The components "
+												 "are Everything, Health, Marker and Transform");
 	CHECK_EQ(Registry.Find<Health>(), Registry.Find("Health"));
 }
 
@@ -274,7 +274,7 @@ TEST_CASE_FIXTURE(Fixture, "Older components are brought up to date, newer ones 
 
 	const ComponentData newer = {4, *ReadJson(R"({"Hearts": 3})")};
 	const Result<void> result = world.Write(entity, "Health", newer);
-	CHECK_EQ(result.GetError().Message, "Health was written by a newer version (4; this program knows up to 3)");
+	CHECK_EQ(result.GetError().Message, "Health was written by a newer version (4; this program supports up to 3)");
 	CHECK_FALSE(world.Has<Health>(entity));
 	CHECK_EQ(world.Read(entity, "Health"), newer);
 	CHECK_EQ(world.KeptOf(entity).size(), 1);
@@ -475,9 +475,10 @@ TEST_CASE_FIXTURE(Fixture, "What is not understood is reported, kept, and saved 
 	CHECK_EQ(scene->Problems[0].Describe(),
 		"A.scene:15:16: Crate: Health has no field 'Pionts'. Did you mean 'Points'? It has Points and Most");
 	CHECK_EQ(scene->Problems[1].Describe(),
-		"A.scene:17:15: Crate: Marker was written by a newer version (9; this program knows up to 1)");
-	CHECK_EQ(scene->Problems[2].Describe(), "A.scene:20:26: Crate: unknown component 'some.plugin/Brush'. There are "
-											"Everything, Health, Marker and Transform");
+		"A.scene:17:15: Crate: Marker was written by a newer version (9; this program supports up to 1)");
+	CHECK_EQ(scene->Problems[2].Describe(),
+		"A.scene:20:26: Crate: unknown component 'some.plugin/Brush'. The components are "
+		"Everything, Health, Marker and Transform");
 	CHECK_EQ(scene->Problems[3].Describe(),
 		"A.scene:36:16: Other: Health.Points has to be a whole number of at least 0, not the text \"many\"");
 	CHECK_EQ(WriteJson(SaveScene(*scene->Content)), text);
@@ -516,12 +517,11 @@ TEST_CASE_FIXTURE(Fixture, "Scenes that make no sense are refused with the place
 	const std::string a = "{\"id\": \"00000000000000a1\", \"name\": \"a\", \"components\": {}},\n";
 	CHECK_EQ(FailureOf("[]"), "A.scene:1:1: a scene is an object, not a list of 0");
 	CHECK_EQ(FailureOf("{}"), "A.scene:1:1: \"kind\" is missing. It has to be \"Scene\"");
-	CHECK_EQ(FailureOf(R"({"kind": "Prefab"})"),
-		"A.scene:1:10: this is a file of the kind the text \"Prefab\", not a scene");
+	CHECK_EQ(FailureOf(R"({"kind": "Prefab"})"), "A.scene:1:10: this is not a scene: \"kind\" is the text \"Prefab\"");
 	CHECK_EQ(FailureOf(R"({"kind": "Scene", "format": 2})"),
-		"A.scene:1:29: the scene has format 2; this program reads up to 1");
+		"A.scene:1:29: the scene has format 2, but this program reads up to 1");
 	CHECK_EQ(
-		FailureOf(R"({"kind": "Scene", "format": 1, "lights": []})"), "A.scene:1:42: \"lights\" does not belong here");
+		FailureOf(R"({"kind": "Scene", "format": 1, "lights": []})"), "A.scene:1:42: \"lights\" is not allowed here");
 	CHECK_EQ(FailureOf(with("3")), "A.scene:2:1: an entity is an object, not the number 3");
 	CHECK_EQ(FailureOf(with("{\"id\": \"a1\"}")),
 		"A.scene:2:8: an entity's id is 16 hexadecimal digits, not the text \"a1\"");
@@ -540,7 +540,7 @@ TEST_CASE_FIXTURE(Fixture, "Scenes that make no sense are refused with the place
 			"{\"id\": \"00000000000000a2\", \"name\": \"b\", \"parent\": \"00000000000000a1\", \"components\": {}}")),
 		"A.scene:3:51: \"b\" is its own parent, through \"a\"");
 	CHECK_EQ(FailureOf(with("{\"id\": \"00000000000000a1\", \"name\": \"a\", \"components\": {\"Marker\": {}}}")),
-		"A.scene:2:66: \"versions\" does not say which version of Marker this is");
+		"A.scene:2:66: \"versions\" does not contain the version of Marker");
 }
 
 TEST_CASE_FIXTURE(Fixture, "A parent may come after its children")

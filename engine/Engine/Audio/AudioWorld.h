@@ -82,7 +82,7 @@ public:
 	std::span<const SoundEvent> Events() const { return m_Events; } // Of the last step.
 	const Ears& Listener() const { return m_Ears; }
 	std::vector<SoundGroup> Groups() const; // With their volumes as they are now. The first is Master.
-	int MostSounds() const { return m_MostSounds; }
+	int MaxSounds() const { return m_MaxSounds; }
 	const std::shared_ptr<AudioMixer>& Mixer() const { return m_Mixer; }
 	// Adds everything that is heard from now on to `heard`: left and right in turn, at AudioMixer::Rate. Only while no
 	// speakers play it. Null: no longer.
@@ -148,7 +148,7 @@ private:
 	World& m_World;
 	AssetView& m_Assets;
 	int m_StepsPerSecond;
-	int m_MostSounds;
+	int m_MaxSounds;
 	Ramp m_Master;
 	std::vector<Group> m_Groups;
 	std::unordered_map<AssetId, std::shared_ptr<const Sound>> m_Sounds; // Null: it cannot be read.

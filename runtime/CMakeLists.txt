@@ -24,7 +24,7 @@ function(AddLicence name file)
 	endif()
 	string(STRIP "${text}" text)
 	if(NOT text)
-		message(FATAL_ERROR "There is no licence of ${name} in ${file}")
+		message(FATAL_ERROR "There is no license of ${name} in ${file}")
 	endif()
 	string(REPEAT "=" 100 line)
 	string(APPEND licences "\n${line}\n${name}\n${line}\n\n${text}\n")
@@ -44,8 +44,8 @@ AddLicence("Lua" ${lua_SOURCE_DIR}/lua.h "\\* Copyright \\(C\\) 1994.*SOFTWARE\\
 AddLicence("sol2" ${sol2_SOURCE_DIR}/LICENSE.txt)
 AddLicence("miniaudio" ${miniaudio_SOURCE_DIR}/LICENSE)
 AddLicence("Inter" ${PROJECT_SOURCE_DIR}/engine/Fonts/Inter-LICENSE.txt)
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/Licences.txt "${licences}")
-set(files ${CMAKE_CURRENT_BINARY_DIR}/Licences.txt)
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/Licenses.txt "${licences}")
+set(files ${CMAKE_CURRENT_BINARY_DIR}/Licenses.txt)
 
 # --- the C++ library, which Windows does not have by itself ---
 if(MSVC)
@@ -62,9 +62,11 @@ if(MSVC)
 	list(APPEND files "$<$<NOT:$<CONFIG:Debug>>:${libraries}>")
 endif()
 
-# A target of its own, so that a changed file is copied also when the program itself is not linked again.
+# A target of its own, so that a changed file is copied also when the program itself is not linked again. Licences.txt is what
+# Licenses.txt was called before. An export takes along whatever lies in the folder, so one from an older build has to go.
 add_custom_target(player_files
 	COMMAND ${CMAKE_COMMAND} -E make_directory ${folder}
+	COMMAND ${CMAKE_COMMAND} -E rm -f ${folder}/Licences.txt
 	COMMAND ${CMAKE_COMMAND} -E copy_if_different "${files}" ${folder}
 	COMMENT "Copying what goes along with exported games" COMMAND_EXPAND_LISTS VERBATIM)
 add_dependencies(runtime player_files)

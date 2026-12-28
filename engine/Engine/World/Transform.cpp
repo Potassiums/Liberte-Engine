@@ -7,7 +7,7 @@ namespace Engine
 
 void Describe(StructBuilder<Transform>& type)
 {
-	type.Name("Transform").Note("Where the entity is, relative to its parent");
+	type.Name("Transform").Note("The position, rotation and scale of the entity, relative to its parent");
 	type.Field("Position", &Transform::Position, {.Unit = "m"});
 	type.Field("Rotation", &Transform::Rotation);
 	type.Field("Scale", &Transform::Scale);

@@ -300,7 +300,7 @@ void GraphPanel::DrawAddMenu()
 		const std::string name = m_Desk.Graph.FreeParameterName(drawn.Inputs[*m_PutFor.Socket].Name);
 		if (MenuItem(std::format("New Parameter {}###new parameter", name).c_str(), Icon::Plus))
 			AddNewParameter();
-		Hint("It begins with the value that is there now");
+		Hint("Starts with the current value");
 		if (FitsPut(GraphNodeKind::Expression))
 			kind(GraphNodeKind::Expression, false);
 		if (std::ranges::any_of(m_Desk.Graph.Parameters,
@@ -380,7 +380,7 @@ void GraphPanel::DrawFoundNodes(bool hasParameters, bool hasClips)
 					entry(std::format("{}###add clip {}", clip.Name, clip.Asset.ToText()), Icon::Animation, "",
 						[&] { AddClip(clip.Asset); });
 	if (isFirst)
-		ImGui::TextDisabled("Nothing is called that");
+		ImGui::TextDisabled("No matches");
 }
 
 void GraphPanel::DrawNodeMenu()
@@ -391,13 +391,13 @@ void GraphPanel::DrawNodeMenu()
 	{
 		if (MenuItem("Open in the Timeline", Icon::Animation, "Double-click", false, bool(node.Clip)))
 			OpenNode(node.Id);
-		if (MenuItem("Another Clip...", Icon::List, nullptr, false, canEdit))
+		if (MenuItem("Change Clip...", Icon::List, nullptr, false, canEdit))
 			Open(Menu::Clips, m_MenuAt);
 		ImGui::Separator();
 	}
 	if (node.Kind == GraphNodeKind::StateMachine)
 	{
-		if (MenuItem("Open Its States", Icon::States, "Double-click"))
+		if (MenuItem("Open States", Icon::States, "Double-click"))
 			OpenNode(node.Id);
 		ImGui::Separator();
 	}
@@ -413,7 +413,7 @@ void GraphPanel::DrawNodeMenu()
 	if (MenuItem("Paste", Icon::Paste, "Ctrl+V", false, canEdit && m_Desk.CanPaste()))
 		Paste(m_PutAt);
 	ImGui::Separator();
-	if (MenuItem("Fold", Icon::Right, "H", node.IsFolded, canEdit))
+	if (MenuItem("Collapse", Icon::Right, "H", node.IsFolded, canEdit))
 		Fold();
 	if (MenuItem("Arrange", Icon::Arrange, nullptr, false, canEdit && View().Picked.size() > 1))
 	{
@@ -423,7 +423,7 @@ void GraphPanel::DrawNodeMenu()
 	ImGui::Separator();
 	if (MenuItem("Delete", Icon::Trash, "Del", false, canChange))
 		Remove(false);
-	if (MenuItem("Delete and Join Wires", Icon::None, "Ctrl+X", false, canChange))
+	if (MenuItem("Delete and Reconnect", Icon::None, "Ctrl+X", false, canChange))
 		Remove(true);
 }
 

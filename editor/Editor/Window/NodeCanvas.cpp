@@ -158,9 +158,9 @@ void NodeCanvas::DrawSelectMenu()
 	if (MenuItem("Invert"))
 		PickOthers();
 	ImGui::Separator();
-	if (MenuItem("What Leads Here", Icon::Left, nullptr, false, isAny))
+	if (MenuItem("Select Upstream", Icon::Left, nullptr, false, isAny))
 		PickAlong(false);
-	if (MenuItem("Where It Leads", Icon::Right, nullptr, false, isAny))
+	if (MenuItem("Select Downstream", Icon::Right, nullptr, false, isAny))
 		PickAlong(true);
 }
 
@@ -271,7 +271,7 @@ void NodeCanvas::EndMove(std::span<const uint32_t> ids, bool hasMoved, bool isCo
 	if (between && !isTakenBack)
 	{
 		PutBetween(ids[0], *between);
-		Commit("Put a node into a wire");
+		Commit("Insert node into wire");
 	}
 	else if (isCopied)
 		Commit(ids.size() == 1 ? "Duplicate node" : "Duplicate nodes");

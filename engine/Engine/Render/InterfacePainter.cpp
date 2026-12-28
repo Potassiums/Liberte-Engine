@@ -74,7 +74,7 @@ Result<void> InterfacePainter::Create(nvrhi::IDevice* device)
 			.addItem(Item::StructuredBuffer_SRV(4))
 			.addItem(Item::Sampler(0).setSize(Shaders::SamplerCount)));
 	if (!m_Vertex || !m_Pixel || !m_Layout)
-		return Error{"the shaders for the interface were refused"};
+		return Error{"the graphics card did not accept the shaders for the interface"};
 	return {};
 }
 
@@ -161,7 +161,7 @@ void InterfacePainter::AddClip(const InterfaceLayout& layout, size_t number)
 void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, RenderAssets& assets)
 {
 	const Picture& picture = *box.Fill;
-	if (box.Size.x <= 0 || box.Size.y <= 0 || picture.Part <= 0)
+	if (box.Size.x <= 0 || box.Size.y <= 0 || picture.FillAmount <= 0)
 		return;
 	const vec2 scale = LengthsOf(place);
 	if (!(scale.x > 0 && scale.y > 0 && std::isfinite(scale.x + scale.y + place.At.x + place.At.y)))
@@ -178,8 +178,8 @@ void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, R
 	item.Y = place.Y;
 	item.Size = box.Size;
 	item.Radius = std::max(picture.Radius, 0.0f);
-	item.Part = picture.Part;
-	item.Flags = static_cast<uint32_t>(picture.PartFrom) << Shaders::ItemPartShift;
+	item.Part = picture.FillAmount;
+	item.Flags = static_cast<uint32_t>(picture.FillOrigin) << Shaders::ItemPartShift;
 	item.Clip = box.Clip >= 0 ? m_ClipOf[static_cast<size_t>(box.Clip)] : -1;
 
 	if (picture.Shadow > 0 && picture.ShadowColor.a > 0)

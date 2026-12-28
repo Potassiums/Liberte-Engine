@@ -15,7 +15,6 @@ namespace Engine::Editor::Ui
 namespace
 {
 
-constexpr float s_OutlineWidth = 204;
 constexpr float s_LeastPaper = 340; // So wide the paper stays, with room for all tools, or the list beside it goes.
 
 struct SizeChoice
@@ -26,10 +25,10 @@ struct SizeChoice
 	bool HasWholeSteps = false;
 };
 constexpr SizeChoice s_Sizes[] = {
-	{"1920 x 1080", "What most screens are", {1920, 1080}},
-	{"1280 x 720", "The same with coarser units", {1280, 720}},
-	{"1080 x 1920", "Upright, as a phone is held", {1080, 1920}},
-	{"640 x 360", "For pixel art: it grows in whole steps", {640, 360}, true},
+	{"1920 x 1080", "The most common screen size", {1920, 1080}},
+	{"1280 x 720", "The same shape with larger units", {1280, 720}},
+	{"1080 x 1920", "Portrait, for phones", {1080, 1920}},
+	{"640 x 360", "For pixel art, with integer scaling", {640, 360}, true},
 	{"320 x 180", "For pixel art with large pixels", {320, 180}, true},
 };
 
@@ -60,18 +59,19 @@ InterfacePanel::InterfacePanel(Workspace& workspace)
 const InterfacePanel::ToolText& InterfacePanel::TextOfTool(Tool tool)
 {
 	static constexpr ToolText texts[] = {
-		{"Select", Icon::Select, ImGuiKey_V, "Click on something, or drag around it"},
-		{"Canvas", Icon::Screen, ImGuiKey_S,
-			"A menu, or what is seen while one plays: a click asks for its size, a drag gives it one"},
-		{"Link", Icon::Link, ImGuiKey_L, "Drag from a button, or from a Canvas, to the Canvas that it opens"},
-		{"Panel", Icon::Panel, ImGuiKey_R, "An area with round corners"},
-		{"Picture", Icon::Picture, ImGuiKey_P, "Shows a texture. They can also be dragged out of the Content Browser"},
-		{"Text", Icon::Letters, ImGuiKey_T, "Click where it is to begin, or drag for one that is broken into lines"},
-		{"Button", Icon::PushButton, ImGuiKey_B, "Can be clicked, and chosen with the keys or a gamepad"},
-		{"Bar", Icon::Bar, ImGuiKey_None, "For health or loading. Scripts set how much of it is filled"},
-		{"Row", Icon::Row, ImGuiKey_None, "Puts what is in it side by side"},
-		{"Column", Icon::Column, ImGuiKey_None, "Puts what is in it one below the other"},
-		{"Box", Icon::Frame, ImGuiKey_None, "Nothing to see: it holds others together"},
+		{"Select", Icon::Select, ImGuiKey_V, "Click an item, or drag to select several"},
+		{"Canvas", Icon::Screen, ImGuiKey_S, "A menu or the HUD. Click to choose a size, or drag to draw one"},
+		{"Link", Icon::Link, ImGuiKey_L, "Drag from a button or a Canvas to the Canvas that it opens"},
+		{"Panel", Icon::Panel, ImGuiKey_R, "An area with rounded corners"},
+		{"Image", Icon::Picture, ImGuiKey_P,
+			"Shows a texture. Textures can also be dragged in from the Content Browser"},
+		{"Text", Icon::Letters, ImGuiKey_T,
+			"Click to place a line of text, or drag to draw a box that the text wraps in"},
+		{"Button", Icon::PushButton, ImGuiKey_B, "Can be clicked, or selected with the keyboard or a gamepad"},
+		{"Bar", Icon::Bar, ImGuiKey_None, "For health or loading progress. Scripts set how full it is"},
+		{"Row", Icon::Row, ImGuiKey_None, "Arranges its items side by side"},
+		{"Column", Icon::Column, ImGuiKey_None, "Arranges its items one below the other"},
+		{"Box", Icon::Frame, ImGuiKey_None, "An invisible container for other items"},
 	};
 	static_assert(std::size(texts) == size_t(Tool::Count));
 	return texts[size_t(tool)];
@@ -199,8 +199,11 @@ void InterfacePanel::Draw(Workspace&)
 		m_Written = {};
 	}
 	const ImVec2 at = ImGui::GetCursorScreenPos(), room = ImGui::GetContentRegionAvail();
-	m_HasOutline = room.x > Pixels(s_OutlineWidth + s_LeastPaper);
-	const float outline = m_HasOutline ? Pixels(s_OutlineWidth) : 0;
+	// When the page gets narrow a wide list gives way first, down to the usual width.
+	float& own = m_Workspace.Settings().Interface.OutlinerWidth;
+	const float widest = room.x - Pixels(s_LeastPaper);
+	m_HasOutline = widest >= Pixels(std::min(own, InterfaceSettings().OutlinerWidth));
+	const float outline = m_HasOutline ? std::min(Pixels(own), widest) : 0;
 	if (room.y > Pixels(20) && room.x > Pixels(40))
 	{
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
@@ -224,6 +227,9 @@ void InterfacePanel::Draw(Workspace&)
 			FollowSelection();
 		ImGui::SetCursorScreenPos({at.x + outline, at.y});
 		DrawPaper({room.x - outline, room.y});
+		if (m_HasOutline)
+			DragListWidth("outliner width", own, at, {at.x + outline, at.y + room.y}, InterfaceSettings::LeastOutliner,
+				std::min(widest / ThemeScale(), InterfaceSettings::MostOutliner));
 		ImGui::PopStyleVar();
 	}
 	if (m_Workspace.WantsToRename && !m_HasOutline)
@@ -362,7 +368,7 @@ void InterfacePanel::DrawAddMenu()
 	}
 	if (isOnSheet)
 		ImGui::Separator();
-	if (BeginMenu(isOnSheet ? "New Canvas" : "Canvas of Another Size", Icon::Screen, !problem))
+	if (BeginMenu(isOnSheet ? "New Canvas" : "New Canvas with Size", Icon::Screen, !problem))
 	{
 		m_NewCanvasAt = m_PutAt;
 		DrawNewCanvases();
@@ -375,7 +381,7 @@ void InterfacePanel::DrawAddMenu()
 		m_View.Pick(0);
 		MakeFolder();
 	}
-	Hint(problem ? problem : "To keep several Canvases together");
+	Hint(problem ? problem : "Groups several Canvases");
 	if (MenuItem("Paste", Icon::Paste, "Ctrl+V", false, !m_Copied.empty()))
 		PasteAt(m_PutAt);
 	ImGui::Separator();
@@ -406,25 +412,25 @@ void InterfacePanel::DrawBoxesMenu()
 	ImGui::Separator();
 	if (BeginMenu("Order", Icon::Layers, canEdit))
 	{
-		if (MenuItem("To the Front", Icon::None, "Shift+]"))
+		if (MenuItem("Bring to Front", Icon::None, "Shift+]"))
 			Order(1, true);
-		if (MenuItem("Forward", Icon::None, "]"))
+		if (MenuItem("Bring Forward", Icon::None, "]"))
 			Order(1);
-		if (MenuItem("Backward", Icon::None, "["))
+		if (MenuItem("Send Backward", Icon::None, "["))
 			Order(-1);
-		if (MenuItem("To the Back", Icon::None, "Shift+["))
+		if (MenuItem("Send to Back", Icon::None, "Shift+["))
 			Order(-1, true);
 		EndMenu();
 	}
-	if (BeginMenu("Put Into", Icon::Frame, canEdit))
+	if (BeginMenu("Wrap In", Icon::Frame, canEdit))
 	{
 		for (const Tool tool : {Tool::Row, Tool::Column, Tool::Panel, Tool::Box})
-			if (MenuItem(std::format("A New {}", TextOfTool(tool).Name).c_str(), TextOfTool(tool).Look,
+			if (MenuItem(std::format("New {}", TextOfTool(tool).Name).c_str(), TextOfTool(tool).Look,
 					tool == Tool::Box ? "Ctrl+G" : nullptr))
 				Wrap(TextOfTool(tool).Name);
 		EndMenu();
 	}
-	if (MenuItem("Select What It Lies In", Icon::Parent, "Shift+Enter"))
+	if (MenuItem("Select Parent", Icon::Parent, "Shift+Enter"))
 		PickParent();
 	const Entity canvas = CanvasAround(Scene(), entity);
 	if (isOne && canvas != Entity::None && BeginMenu("Link To", Icon::Link, canEdit))
@@ -507,7 +513,7 @@ void InterfacePanel::Send(const std::vector<std::pair<EntityId, BoxSpot>>& spots
 		const BoxSpot spot{now->Low + wanted.Low - shown->Low, now->Size + wanted.Size - shown->Size};
 		Json one = Json::MakeObject({{"Entity", id.ToText()}});
 		if (!own.RoomOf(entity).IsStack)
-			one.Set("Low", ToJson(spot.Low));
+			one.Set("TopLeft", ToJson(spot.Low));
 		if (glm::any(glm::greaterThan(glm::abs(spot.Size - now->Size), vec2(1e-3f))))
 			one.Set("Size", ToJson(glm::max(spot.Size, vec2(0))));
 		entities.Append(std::move(one));
@@ -607,7 +613,7 @@ void InterfacePanel::DrawTextField()
 		m_Words = m_WordsBefore;
 	if (m_Words != label->Text)
 		Do("Component.Set",
-			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})}, {"Component", "Label"},
+			Json::MakeObject({{"Entities", Json::MakeArray({m_Written.ToText()})}, {"Component", "Text"},
 				{"Values", Json::MakeObject({{"Text", m_Words}})}}),
 			true);
 	if (isTaken || hasEnded || (!m_StartsWords && !isActive && ++m_WordPictures > 4))

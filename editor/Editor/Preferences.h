@@ -80,11 +80,14 @@ void Describe(StructBuilder<CanvasSettings>& type);
 
 struct InterfaceSettings // Of the page on which a game's interface is made.
 {
+	static constexpr float LeastOutliner = 140, MostOutliner = 800;
+
 	bool Snap = true;       // What is moved, pulled or drawn stops at these:
 	bool SnapItems = true;  // the edges and middles of what lies there,
 	bool SnapCanvas = true; // those of the Canvases,
 	bool SnapGrid = false;  // and lines that are so many units apart.
 	float GridStep = 8;
+	float OutlinerWidth = 204; // In points.
 };
 void Describe(StructBuilder<InterfaceSettings>& type);
 
@@ -155,6 +158,9 @@ struct KnownProject
 	std::vector<FolderMark> Marks;
 	std::vector<AssetId> Favorites;
 	std::vector<AssetId> RecentAssets; // The last one first.
+
+	// A folder has another path now. How it and those in it look goes along.
+	void MoveMarks(const std::string& from, const std::string& to);
 };
 void Describe(StructBuilder<KnownProject>& type);
 
@@ -212,7 +218,12 @@ void Describe(StructBuilder<Preferences>& type);
 
 // Those of nobody if there is no such file. What cannot be understood in it is said in the log and left out, because
 // nobody should be kept from their work by it.
-Preferences LoadPreferences(const std::filesystem::path& path);
+// `saved`: what SaveChangedPreferences takes for `before` the next time. It is left alone if nothing was read.
+Preferences LoadPreferences(const std::filesystem::path& path, Json* saved = nullptr);
 Result<void> SavePreferences(const std::filesystem::path& path, const Preferences& preferences);
+// Writes only what is not as it was `before`, down to single favorites of a project. Several editors may be open, each
+// with all of the settings, and what one of them has set must not be undone by the next one that saves. What nobody can
+// read stays there. If that is the whole file, it is kept beside the new one as Editor.json.broken.
+Result<void> SaveChangedPreferences(const std::filesystem::path& path, const Json& now, const Json& before);
 
 } // namespace Engine::Editor

@@ -49,7 +49,7 @@ struct SheetOnCard // A texture as sprites and tiles use it.
 {
 	uint32_t FirstFrame = 0; // In the buffer of frames.
 	std::vector<FrameShape> Frames;
-	float PixelsPerMetre = 1;
+	float PixelsPerMeter = 1;
 	bool IsPlain = false;                // There is no texture: every frame is the same, a white square.
 	std::vector<SpriteClip> MovingTiles; // Those that are played wherever their first frame is a tile.
 };

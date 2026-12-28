@@ -23,7 +23,7 @@ float HeightOfView(float distance)
 }
 
 // How many pixels a metre is long there, if one looks at it straight.
-float PixelsPerMetre(float distance)
+float PixelsPerMeter(float distance)
 {
 	return g_Frame.ScreenSize.y / HeightOfView(distance);
 }

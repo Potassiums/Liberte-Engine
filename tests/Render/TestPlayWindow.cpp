@@ -71,7 +71,7 @@ TEST_CASE_FIXTURE(PlayWindowFixture, "A game in a window of its own looks there 
 							 {BuiltInMesh("Cube").ToText(), orange}));
 	Run("Entity.Create", R"({"Name": "Sun", "Components": {"Transform": {}, "DirectionalLight": {}}})");
 	Run("Entity.Create", R"({"Name": "Eye", "Components": {"Transform": {"Position": [0, 0, 3]}, "Camera": {}}})");
-	Make("Interface.Create", R"({"Kind": "Button", "Text": "Play", "Low": [100, 900], "Size": [400, 120]})");
+	Make("Interface.Create", R"({"Kind": "Button", "Text": "Play", "TopLeft": [100, 900], "Size": [400, 120]})");
 	Editor->View().Position = vec3(5, 9, 7);
 	Play();
 	CHECK_EQ(std::string(glfwGetWindowTitle(Screen().Native())), "Game");
@@ -281,7 +281,7 @@ TEST_CASE_FIXTURE(PlayInputFixture, "Keys that are pressed in the window of a ga
 TEST_CASE_FIXTURE(PlayInputFixture, "Esc in the window of a game is for the game's own menu first")
 {
 	const std::string menu = Make("Interface.Create", R"({"Kind": "Canvas", "Name": "Pause"})");
-	Run("Interface.Use", With(R"({"Canvases": [$1], "For": "PauseMenu"})", {menu}));
+	Run("Interface.SetPurpose", With(R"({"Canvases": [$1], "For": "PauseMenu"})", {menu}));
 	Play();
 	for (const bool isOpen : {true, false})
 	{
@@ -300,7 +300,7 @@ TEST_CASE_FIXTURE(PlayInputFixture, "The mouse reaches the interface of a game, 
 	const std::string menu = Make("Interface.Create", R"({"Kind": "Canvas", "Name": "Main"})"),
 					  options = Make("Interface.Create", R"({"Kind": "Canvas", "Name": "Options"})"),
 					  button = Make("Interface.Create",
-						  R"({"Kind": "Button", "Parent": $1, "Low": [1500, 900], "Size": [300, 100]})", {menu});
+						  R"({"Kind": "Button", "Parent": $1, "TopLeft": [1500, 900], "Size": [300, 100]})", {menu});
 	Run("Interface.Link", With(R"({"From": $1, "To": $2, "By": $3})", {menu, options, button}));
 	Play();
 	const vec2 size(Screen().PixelSize());

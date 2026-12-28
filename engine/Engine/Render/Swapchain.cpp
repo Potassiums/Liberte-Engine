@@ -77,7 +77,7 @@ Result<std::unique_ptr<Swapchain>> Swapchain::Create(
 	device.Functions().vkGetPhysicalDeviceSurfaceSupportKHR(
 		handles.PhysicalDevice, handles.QueueFamily, chain->m_Parts->Surface, &supported);
 	if (!supported)
-		return Error{device.Adapter().Name + " cannot show pictures in this window"};
+		return Error{device.Adapter().Name + " cannot show images in this window"};
 
 	VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
 	for (auto& frame : chain->m_Parts->Frames)
@@ -170,7 +170,7 @@ Result<void> Swapchain::Make()
 				m_Format = same;
 			}
 	if (!format.format)
-		return Error{"the window offers no picture format with sRGB colours"};
+		return Error{"the window does not support an image format with sRGB colors"};
 
 	vk.vkGetPhysicalDeviceSurfacePresentModesKHR(handles.PhysicalDevice, surface, &count, nullptr);
 	std::vector<VkPresentModeKHR> modes(count);
@@ -199,7 +199,7 @@ Result<void> Swapchain::Make()
 	info.clipped = VK_FALSE; // Screenshots need the hidden parts too.
 	if (const VkResult result = vk.vkCreateSwapchainKHR(handles.Device, &info, nullptr, &m_Parts->Chain);
 		result != VK_SUCCESS)
-		return Error{std::string("the window's pictures could not be made: ") + Note(result)};
+		return Error{std::string("the window's images could not be created: ") + Note(result)};
 
 	vk.vkGetSwapchainImagesKHR(handles.Device, m_Parts->Chain, &count, nullptr);
 	std::vector<VkImage> images(count);
@@ -259,7 +259,7 @@ nvrhi::IFramebuffer* Swapchain::Begin()
 		}
 		m_OutOfDate = true;
 		if (result != VK_ERROR_OUT_OF_DATE_KHR)
-			Log::Error("Render", "No picture for the window: {}", Note(result));
+			Log::Error("Render", "No image for the window: {}", Note(result));
 	}
 	return nullptr;
 }
@@ -292,7 +292,7 @@ void Swapchain::Present()
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
 		m_OutOfDate = true;
 	else if (result != VK_SUCCESS)
-		Log::Error("Render", "The picture could not be shown: {}", Note(result));
+		Log::Error("Render", "The image could not be shown: {}", Note(result));
 
 	m_Device.Nvrhi()->setEventQuery(frame.Done, nvrhi::CommandQueue::Graphics);
 	frame.Waiting = true;

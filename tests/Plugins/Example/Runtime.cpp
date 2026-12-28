@@ -243,6 +243,10 @@ public:
 			});
 			!good)
 			return good;
+		if (const Result<void> good = registrar.AddInputAction(
+				{.Name = "DropRing", .Bindings = {{.Control = InputControl::Insert}, {.Control = InputControl::F9}}});
+			!good)
+			return good;
 		// After what came from other players, which decides about this very step.
 		return registrar.AddSystem({.Name = "Float",
 			.Run = [this, ahead = 0.0f](PluginStep& step) mutable { Float(step, ahead); },
@@ -295,6 +299,23 @@ private:
 					ahead = tide->Seconds - own;
 		return ahead;
 	}
+	// Another ring of cones, 2 m over every buoy that is a root.
+	static void DropRings(PluginStep& step)
+	{
+		std::vector<vec3> places; // Nothing may be put into the world while it is looked through.
+		step.World.Each<Buoy, Transform>(
+			[&](Entity entity, const Buoy&, const Transform& transform)
+			{
+				if (step.World.ParentOf(entity) == Entity::None)
+					places.push_back(transform.Position);
+			});
+		for (const vec3& place : places)
+			if (const Result<Entity> ring = step.World.Spawn(
+					ProvidedId("example.buoys", "Cones", "Prefab", "Ring"), {.Position = place + vec3(0, 2, 0)}))
+				if (Buoy* buoy = step.World.TryGet<Buoy>(step.World.ChildrenOf(*ring).front()))
+					buoy->Height = 0; // A ring lies still.
+	}
+
 	// By setting where all of its vertices are, as cloth, hair or whatever else a plugin works out itself does.
 	static void Squeeze(MeshRenderer& renderer, float much, AssetView& assets)
 	{
@@ -312,6 +333,8 @@ private:
 	}
 	void Float(PluginStep& step, float& ahead)
 	{
+		if (const ActionState* drop = step.Input.Find("DropRing"); drop && drop->WasPressed)
+			DropRings(step);
 		if (const auto* second = step.Input.ForPlayer(2); second && second->ValueOf(InputControl::GamepadStart) > 0)
 			return; // The second player can hold the buoys still.
 		const float usual = Choices().WaveSeconds;
@@ -334,14 +357,15 @@ private:
 		// What falls onto one that is solid is thrown up again at 4 m/s, unless it would hit its head.
 		for (const Touch& touch : step.Physics.Touches())
 		{
-			Body* body = step.World.TryGet<Body>(touch.Other);
+			RigidBody* body = step.World.TryGet<RigidBody>(touch.Other);
 			if (body && touch.Phase == TouchPhase::Begins && step.World.TryGet<Buoy>(touch.Thing) &&
 				!step.Physics.CastRay(touch.Position, {0, 1, 0}, 3, {.Except = touch.Other}))
 				body->Push({0, 4 * body->Mass, 0});
 		}
 		// What tears itself off goes on its way at once.
 		for (const JointBreak& broken : step.Physics.Breaks())
-			if (Body* body = step.World.TryGet<Body>(broken.Joint); body && step.World.TryGet<Buoy>(broken.Joint))
+			if (RigidBody* body = step.World.TryGet<RigidBody>(broken.Joint);
+				body && step.World.TryGet<Buoy>(broken.Joint))
 				body->GravityScale = -1;
 		// One that is flat turns round with every wave, and one with a map leaves a tile on it for every second.
 		step.World.Each<Buoy, SpriteRenderer>([&](Entity, const Buoy&, SpriteRenderer& sprite)

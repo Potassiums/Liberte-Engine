@@ -28,11 +28,11 @@ Result<void> Guard(const std::string& what, const std::function<Result<void>()>&
 	}
 	catch (const std::exception& exception)
 	{
-		return Error{std::format("{} failed by a mistake in its code: {}", what, exception.what())};
+		return Error{std::format("{} failed because of an error in its code: {}", what, exception.what())};
 	}
 	catch (...)
 	{
-		return Error{std::format("{} failed by a mistake in its code", what)};
+		return Error{std::format("{} failed because of an error in its code", what)};
 	}
 }
 
@@ -113,9 +113,10 @@ Error WrongValue(const Type& type, const Json& json, const std::string& name, co
 		std::format("{} has to be {}, not {}", name, DescribeValid(type, field), json.DescribeValue()));
 }
 
-bool IsInside(double number, const Field* field)
+template <class T>
+bool IsInside(T number, const Field* field)
 {
-	return !field || (number >= field->Min && number <= field->Max);
+	return !field || field->Allows(number);
 }
 
 Result<void> ReadFloats(
@@ -128,7 +129,7 @@ Result<void> ReadFloats(
 	{
 		const Json& element = json.AsArray()[i];
 		if (!element.IsNumber() || !std::isfinite(static_cast<float>(element.AsReal())) ||
-			!IsInside(element.AsReal(), field))
+			!IsInside(static_cast<float>(element.AsReal()), field))
 			return element.ErrorHere(std::format("{} has to be {}, but its number {} is {}", name,
 				DescribeValid(type, field), i + 1, element.DescribeValue()));
 		numbers[i] = static_cast<float>(element.AsReal());
@@ -153,7 +154,7 @@ Result<void> ReadRotation(const Type& type, quat& out, const Json& json, const s
 	const float length = glm::length(q);
 	if (length < 1e-6f)
 		return json.ErrorHere(
-			std::format("{} is no rotation: all four numbers are 0. No rotation is [0, 0, 0, 1]", name));
+			std::format("{} is not a rotation: all four numbers are 0. The default rotation is [0, 0, 0, 1]", name));
 	// One that is as good as normalized stays as it is, so that saving what was loaded gives the same file.
 	if (std::abs(length - 1.0f) > 1e-5f)
 		q /= length;
@@ -213,17 +214,27 @@ Result<void> ReadStruct(const Type& type, void* value, const Json& json, const s
 	if (!json.IsObject())
 		return WrongValue(type, json, name, nullptr);
 	for (const Json::Member& member : json.AsObject())
-		if (!type.FindField(member.Name))
+	{
+		const Field* const field = type.FindField(member.Name);
+		if (!field)
 		{
 			const std::vector<std::string> known = NamesOf(type.Fields);
 			return member.Value.ErrorHere(std::format("{} has no field '{}'.{} It has {}", name, member.Name,
 				Suggest(member.Name, known), known.empty() ? "none" : JoinWords(known)));
 		}
+		if (field->Name != member.Name && json.Find(field->Name))
+			return member.Value.ErrorHere(std::format("{} has both '{}' and '{}', which is the former name of the same "
+													  "field",
+				name, field->Name, member.Name));
+	}
 	AnyValue read(type);
 	for (const Field& field : type.Fields)
 	{
 		const std::string fieldName = name + "." + field.Name;
-		if (const Json* member = json.Find(field.Name))
+		const Json* member = json.Find(field.Name);
+		if (!member && !field.FormerName.empty())
+			member = json.Find(field.FormerName);
+		if (member)
 		{
 			void* target = static_cast<std::byte*>(read.Data()) + field.Offset;
 			if (const Result<void> good = FromJson(*field.ValueType, target, *member, fieldName, &field); !good)
@@ -296,7 +307,7 @@ std::string DescribeValid(const Type& type, const Field* field)
 		return "the id of an entity (16 hexadecimal digits) or null";
 	case TypeKind::Asset:
 		return std::format("the id of an asset{} (16 hexadecimal digits) or null",
-			field && field->AssetKind != AnyAssetKind ? " of the kind " + field->AssetKind : "");
+			field && field->AssetKind != AnyAssetKind ? " of type " + field->AssetKind : "");
 	case TypeKind::Any:
 		return "any value";
 	case TypeKind::Enum:
@@ -307,7 +318,7 @@ std::string DescribeValid(const Type& type, const Field* field)
 	{
 		const std::vector<std::string> names = NamesOf(type.Fields);
 		if (type.IsRow)
-			return std::format("a list with {}, in this order; those at its end may be left out", JoinWords(names));
+			return std::format("a list with {}, in this order; the last ones are optional", JoinWords(names));
 		return names.empty() ? "an empty object" : "an object with " + JoinWords(names);
 	}
 	case TypeKind::Shared:
@@ -435,9 +446,11 @@ Result<void> FromJson(const Type& type, void* value, const Json& json, const std
 	}
 	case TypeKind::Real:
 	{
-		if (!json.IsNumber() || !IsInside(json.AsReal(), field))
+		const bool isDouble = type.Size == sizeof(double);
+		if (!json.IsNumber() ||
+			!(isDouble ? IsInside(json.AsReal(), field) : IsInside(static_cast<float>(json.AsReal()), field)))
 			return WrongValue(type, json, name, field);
-		if (type.Size == sizeof(double))
+		if (isDouble)
 			*static_cast<double*>(value) = json.AsReal();
 		else if (const float number = static_cast<float>(json.AsReal()); std::isfinite(number))
 			*static_cast<float*>(value) = number;
@@ -475,7 +488,8 @@ Result<void> FromJson(const Type& type, void* value, const Json& json, const std
 	{
 		if (json.IsString())
 			for (const EnumValue& candidate : type.Values)
-				if (candidate.Name == json.AsString())
+				if (candidate.Name == json.AsString() ||
+					(!candidate.FormerName.empty() && candidate.FormerName == json.AsString()))
 				{
 					StoreInteger(type, value, candidate.Value);
 					return {};
@@ -520,7 +534,7 @@ static Result<Json> Upgraded(const Type& type, int version, const Json& json, co
 {
 	if (version > type.Version)
 		return json.ErrorHere(std::format(
-			"{} was written by a newer version ({}; this program knows up to {})", name, version, type.Version));
+			"{} was written by a newer version ({}; this program supports up to {})", name, version, type.Version));
 	if (version < 1 || !json.IsObject())
 		return json.ErrorHere(std::format("{} has version {} and is {}", name, version, json.DescribeValue()));
 	Json fields = json;
@@ -714,7 +728,7 @@ Result<ValueRef> FindValue(const Type& type, void* value, std::string_view path,
 			if (!index && HasKeys(at) && !inside.empty())
 				return Error{std::format("{} has no element with the {} '{}'", soFar, at.Limits->KeyedBy, inside)};
 			if (!index)
-				return Error{std::format("'{}' after {} is no index. An index looks like [2]", path, soFar)};
+				return Error{std::format("'{}' after {} is not an index. An index looks like [2]", path, soFar)};
 			if (at.ValueType->Kind != TypeKind::List)
 				return Error{std::format("{} is not a list: it is {}", soFar, DescribeValid(*at.ValueType, at.Limits))};
 			const size_t count = at.ValueType->ListCount(at.Value);
@@ -754,7 +768,7 @@ Result<ValueRef> FindValue(const Type& type, void* value, std::string_view path,
 			at = {&TypeOf<float>(), static_cast<float*>(at.Value) + index, at.Limits};
 		}
 		else if (at.ValueType->Kind == TypeKind::Shared)
-			return Error{std::format("{} can only be read and changed as a whole, so '{}' leads nowhere", soFar, part)};
+			return Error{std::format("{} can only be read and changed as a whole, so it has no '{}'", soFar, part)};
 		else
 			return Error{
 				std::format("{} has no part '{}': it is {}", soFar, part, DescribeValid(*at.ValueType, at.Limits))};
@@ -857,10 +871,81 @@ Json FindChanges(const Type& type, const void* before, const void* now)
 	return out;
 }
 
+// "Links[0].Opens" with the names that the fields have now, and the type of what is there. Null: nobody knows it.
+static std::pair<std::string, const Type*> PathOfNow(const Type& type, std::string_view path)
+{
+	std::string out;
+	const Type* at = &type;
+	while (!path.empty())
+	{
+		size_t end = 1; // The '.' behind an element or a field.
+		if (path[0] == '[')
+		{
+			end = std::min(path.find(']'), path.size() - 1) + 1;
+			at = at && at->Kind == TypeKind::List ? at->Element : nullptr;
+			out += path.substr(0, end);
+		}
+		else if (path[0] == '.')
+			out += '.';
+		else
+		{
+			end = std::min(path.find_first_of(".["), path.size());
+			const Field* const field =
+				at && at->Kind == TypeKind::Struct ? at->FindField(path.substr(0, end)) : nullptr;
+			at = field ? field->ValueType : nullptr;
+			out += field ? std::string_view(field->Name) : path.substr(0, end);
+		}
+		path.remove_prefix(end);
+	}
+	return {std::move(out), at};
+}
+
+// The names that fields and values of enums have now, in place, so that messages still know the line.
+static void RenameWithin(const Type& type, Json& value)
+{
+	if (type.Kind == TypeKind::Struct && value.IsObject())
+		for (Json::Member& member : value.AsObject())
+		{
+			const Field* const field = type.FindField(member.Name);
+			if (!field)
+				continue;
+			RenameWithin(*field->ValueType, member.Value);
+			if (!value.Find(field->Name)) // With both names it stays, and whoever reads it says what is wrong.
+				member.Name = field->Name;
+		}
+	else if (type.Kind == TypeKind::List && value.IsArray())
+		for (Json& element : value.AsArray())
+			RenameWithin(*type.Element, element);
+	else if (type.Kind == TypeKind::Enum && value.IsString() && !value.AsString().empty())
+	{
+		const auto former = std::ranges::find(type.Values, value.AsString(), &EnumValue::FormerName);
+		if (former != type.Values.end())
+		{
+			Json now(former->Name);
+			now.SetPlace(value.Line(), value.Column());
+			value = std::move(now);
+		}
+	}
+}
+
+Json WithNewNames(const Type& type, const Json& values)
+{
+	Json out = Json::MakeObject();
+	for (const Json::Member& value : values.AsObject())
+	{
+		const auto [path, there] = PathOfNow(type, value.Name);
+		Json now = value.Value;
+		if (there)
+			RenameWithin(*there, now);
+		out.Set(path, std::move(now));
+	}
+	return out;
+}
+
 Result<Json> UpgradeChanges(const Type& type, int version, const Json& changes, const std::string& name)
 {
 	if (version == type.Version)
-		return changes;
+		return changes.IsObject() ? WithNewNames(type, changes) : changes;
 	if (!changes.IsObject())
 		return changes.ErrorHere(std::format("{} has to be an object, not {}", name, changes.DescribeValue()));
 	Json whole = Json::MakeObject(), paths = Json::MakeObject();
@@ -877,7 +962,7 @@ Result<Json> UpgradeChanges(const Type& type, int version, const Json& changes, 
 			out.Set(change.Name, change.Value);
 	for (const Json::Member& change : paths.AsObject())
 		out.Set(change.Name, change.Value);
-	return out;
+	return WithNewNames(type, out);
 }
 
 bool Counts(const Type& type, const Field& field, const void* value)

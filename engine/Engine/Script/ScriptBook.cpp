@@ -28,7 +28,7 @@ ScriptPage ScriptBook::ReadPage(const std::string* text, const std::string& path
 	catch (const ScriptBroken& broken)
 	{
 		ScriptPage page;
-		page.Problem.push_back({{"Lua gave up: " + broken.Message, path}, {}});
+		page.Problem.push_back({{"Lua failed: " + broken.Message, path}, {}});
 		return page;
 	}
 }
@@ -136,7 +136,7 @@ std::vector<std::string> ScriptBook::Check(const Scripts& scripts)
 		const ScriptUse& use = scripts.List[i];
 		if (!use.Script)
 		{
-			wrong.push_back(std::format("number {} of its Scripts names none", i + 1));
+			wrong.push_back(std::format("number {} in its Scripts is empty", i + 1));
 			continue;
 		}
 		const ScriptPage& page = Read(use.Script);
@@ -149,10 +149,10 @@ std::vector<std::string> ScriptBook::Check(const Scripts& scripts)
 		for (const ScriptValue& value : use.Values)
 			if (const ScriptValueInfo* info = page.Find(value.Name); !info)
 				wrong.push_back(std::format(
-					"{} has no value '{}' any more, so what is set for it does nothing", entry->Path, value.Name));
+					"{} no longer has a value '{}', so its setting has no effect", entry->Path, value.Name));
 			else if (const Result<ScriptValue> good = Make(*info, ReadScriptValue(*info, &value)); !good)
-				wrong.push_back(std::format("{} of {}: {}, so what the script says itself is taken", value.Name,
-					entry->Path, good.GetError().Message));
+				wrong.push_back(std::format(
+					"{} of {}: {}, so the script's default is used", value.Name, entry->Path, good.GetError().Message));
 	}
 	return wrong;
 }
@@ -161,7 +161,7 @@ Result<void> ScriptBook::SetValue(ScriptUse& use, const std::string& name, const
 {
 	const AssetEntry* entry = m_Assets.Find(use.Script);
 	if (!entry)
-		return Error{"no script is named here"};
+		return Error{"no script is selected here"};
 	const auto at = std::ranges::find(use.Values, name, &ScriptValue::Name);
 	if (value.IsNull())
 	{
@@ -184,7 +184,7 @@ Result<void> ScriptBook::SetValue(ScriptUse& use, const std::string& name, const
 		}
 	const ScriptValueInfo* info = page.Find(name);
 	if (!info && !page.Problem.empty())
-		return Error{std::format("what {} wants to be given is not known, because it cannot be used: {}", entry->Path,
+		return Error{std::format("the values of {} are unknown, because the script has an error: {}", entry->Path,
 			page.Problem.front().What.Describe())};
 	if (!info)
 	{
@@ -192,8 +192,8 @@ Result<void> ScriptBook::SetValue(ScriptUse& use, const std::string& name, const
 		for (const ScriptValueInfo& each : page.Values)
 			known.push_back(each.Name);
 		return Error{std::format("{} has no value '{}'.{}{}", entry->Path, name, Suggest(name, known),
-			known.empty() ? " It has none at all: they are what its table Values lists"
-						  : " There are " + JoinWords(known))};
+			known.empty() ? " It has none: a script lists them in its table Values"
+						  : " The values are " + JoinWords(known))};
 	}
 	Result<ScriptValue> made = Make(*info, value);
 	if (!made)

@@ -23,15 +23,15 @@ namespace
 using namespace Engine;
 
 constexpr const char* s_Help =
-	"Without an option it plays the game that lies beside it.\n"
+	"Without options it plays the game in its folder.\n"
 	"\n"
-	"  --check          opens everything the game has and says what is wrong with it\n"
-	"  --replay <file>  plays what was recorded, unseen, unheard and as fast as it can, and says how it went\n"
-	"  --with-others    with one of these two: the game reaches others as it does for a player. A recording is\n"
-	"                   played as fast as the clock goes then\n"
-	"  --hidden         plays without showing its window and without a sound, for --rounds pictures\n"
-	"  --rounds <n>     how many those are; otherwise 60\n"
-	"  --version        says which version of the engine this is\n";
+	"  --check          opens every file of the game and lists the problems\n"
+	"  --replay <file>  plays a recording without window or sound, as fast as possible, and reports the result\n"
+	"  --with-others    with one of these two: the game uses the network as it does for a player. A recording\n"
+	"                   is then played in real time\n"
+	"  --hidden         plays without showing its window and without sound, for --rounds frames\n"
+	"  --rounds <n>     the number of these frames; 60 by default\n"
+	"  --version        shows the version of the engine\n";
 
 struct Options
 {
@@ -75,15 +75,15 @@ Result<Options> ReadOptions(const std::vector<std::string>& arguments)
 		else if (argument == "--with-others")
 			options.ReachesOthers = true;
 		else if (argument.starts_with("--"))
-			return Error{std::format("there is no option {}, or something is missing behind it", argument)};
+			return Error{std::format("there is no option {}, or its value is missing", argument)};
 		else // A file that was dropped onto it, or what a launcher adds. Steam says so where an invitation leads.
 		{
 			options.Others.push_back(argument);
-			Log::Info("Game", "It was started with {}, which means nothing to the engine", argument);
+			Log::Info("Game", "It was started with {}, which is not an option of the engine", argument);
 		}
 	}
 	if (options.ReachesOthers && options.What != Options::Mode::Replay && options.What != Options::Mode::Hidden)
-		return Error{"--with-others goes with --replay or --hidden"};
+		return Error{"--with-others can only be used with --replay or --hidden"};
 	return options;
 }
 
@@ -219,7 +219,7 @@ Result<void> ReplayGame(PackedGame& packed, const std::filesystem::path& file, c
 	log.Listen();
 	for (const RecordedPicture& wanted : recording->Pictures)
 		if (wanted.Step > game.StepCount())
-			log.Problems.Append(std::format("{} was not taken: the game ended itself at step {}, before step {}",
+			log.Problems.Append(std::format("{} was not saved: the game ended itself at step {}, before step {}",
 				wanted.File, game.StepCount(), wanted.Step));
 	Print(Json::MakeObject({{"Steps", game.StepCount()}, {"HasEnded", game.WantsToQuit()},
 		{"Scene", game.Scripts().Scene()}, {"StoppedScripts", game.Scripts().Counts().Stopped},
@@ -266,8 +266,7 @@ Result<void> Run(const Options& options, std::string& name)
 		std::error_code code;
 		const std::filesystem::path among = std::filesystem::temp_directory_path(code);
 		if (code)
-			return Error{"there is no folder for what is only needed for a moment. TEMP says where it is, and there is "
-						 "none: " +
+			return Error{"there is no folder for temporary files. The environment variable TEMP has to name one: " +
 						 code.message()};
 		nobodys.emplace(among);
 	}
@@ -312,7 +311,7 @@ int main(int argc, char** argv)
 		catch (const std::exception& problem) // The graphics driver's library throws them when the card is gone.
 		{
 			outcome = Error{
-				std::format("The graphics driver has stopped, or the memory was not enough. ({})", problem.what())};
+				std::format("The graphics driver has stopped, or there was not enough memory. ({})", problem.what())};
 		}
 	if (outcome)
 		return 0;

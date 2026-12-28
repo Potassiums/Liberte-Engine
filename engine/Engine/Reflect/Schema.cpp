@@ -126,7 +126,7 @@ std::string DescribeConditions(const Field& field)
 	std::string out;
 	for (const FieldCondition& condition : field.GoesWith)
 	{
-		out += (out.empty() ? "Counts only with " : " and with ") + condition.Field;
+		out += (out.empty() ? "Only used with " : " and with ") + condition.Field;
 		for (size_t i = 0; i < condition.Values.size(); i++)
 			out += (i == 0 ? " " : i + 1 == condition.Values.size() ? " or " : ", ") + condition.Values[i];
 	}
@@ -146,7 +146,7 @@ std::string DescribeMeaning(const Type& type, const Field* field)
 											: "The id of an entity");
 	if (type.Kind == TypeKind::Asset && field)
 		add(field->AssetKind == AnyAssetKind ? "The id of an asset"
-											 : std::format("The id of an asset of the kind {}", field->AssetKind));
+											 : std::format("The id of an asset of type {}", field->AssetKind));
 	if (type.Kind == TypeKind::Vector && field && field->IsColor)
 		add(type.Count == 4 ? "Linear red, green, blue and opacity" : "Linear red, green and blue");
 	if (type.Kind == TypeKind::Enum)

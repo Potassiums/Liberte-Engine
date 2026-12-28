@@ -63,7 +63,7 @@ void ExportQuestion::DrawFolder(Workspace& workspace, const std::function<void(s
 		m_FolderSeen.clear(); // Something may have been put there since.
 		ImGui::OpenPopup("export");
 	}
-	if (!BeginQuestion("export", "Export the game", s_Width))
+	if (!BeginQuestion("export", "Export Game", s_Width))
 		return;
 	if (workspace.Edited.ProjectFolder() != m_Project)
 	{
@@ -78,7 +78,7 @@ void ExportQuestion::DrawFolder(Workspace& workspace, const std::function<void(s
 	{
 		ImGui::SameLine(0, Pixels(6));
 		if (Button("##choose folder", Icon::Folder, {.IsFlat = false, .Width = side - Pixels(6)}, "Choose a folder"))
-			if (const auto folder = workspace.Dialogs.AskForFolder("Where the game is to be made"))
+			if (const auto folder = workspace.Dialogs.AskForFolder("The folder that the game is exported to"))
 				m_Folder = PathToUtf8(*folder);
 	}
 	if (m_FolderSeen != m_Folder)
@@ -89,7 +89,7 @@ void ExportQuestion::DrawFolder(Workspace& workspace, const std::function<void(s
 	if (m_IsTaken)
 	{
 		ImGui::PushStyleColor(ImGuiCol_Text, s_Colors.Warning);
-		ImGui::TextUnformatted("There is an exported game already. It will be replaced.");
+		ImGui::TextUnformatted("There is already an exported game here. It will be replaced.");
 		ImGui::PopStyleColor();
 	}
 	const Modeller& tools = workspace.ModelTools();
@@ -139,7 +139,7 @@ void ExportQuestion::DrawOutcome(Workspace& workspace)
 {
 	if (std::exchange(m_Tells, false))
 		ImGui::OpenPopup("exported");
-	const std::string title = std::format("{} is exported", PathToUtf8(PathFromUtf8(m_Program).stem()));
+	const std::string title = std::format("{} has been exported", PathToUtf8(PathFromUtf8(m_Program).stem()));
 	if (!BeginQuestion("exported", title.c_str(), s_Width))
 		return;
 	const float width = ImGui::GetContentRegionAvail().x;

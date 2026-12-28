@@ -106,12 +106,12 @@ Result<HdrImage> DecodeHdr(std::span<const std::byte> bytes)
 {
 	Reader reader(bytes);
 	if (!reader.Line().starts_with("#?"))
-		return Error{"this is not a Radiance picture (.hdr)"};
+		return Error{"this is not a Radiance image (.hdr)"};
 	double exposure = 1;
 	for (std::string_view line = reader.Line(); !line.empty(); line = reader.Line())
 	{
 		if (line.starts_with("FORMAT=") && line != "FORMAT=32-bit_rle_rgbe")
-			return Error{std::format("the picture has the format {}; only 32-bit_rle_rgbe is supported",
+			return Error{std::format("the image has the format {}; only 32-bit_rle_rgbe is supported",
 				FindInvalidUtf8(line) ? "?" : line.substr(7))};
 		if (line.starts_with("EXPOSURE="))
 			if (const std::optional<double> value = ParseReal(line.substr(9)); value && *value > 0)
@@ -126,11 +126,11 @@ Result<HdrImage> DecodeHdr(std::span<const std::byte> bytes)
 											   : std::nullopt;
 	const std::optional<uint32_t> width = height ? ParseSide(size.substr(second + 4)) : std::nullopt;
 	if (!width)
-		return Error{"the picture's size is damaged or not supported: it has to be \"-Y height +X width\", at most "
-					 "16384 pixels a side"};
+		return Error{"the image's size is damaged or not supported: it has to be \"-Y height +X width\", at most 16384 "
+					 "pixels on a side"};
 	// The shortest a row can be: runs of 127 pixels, two bytes for each, or a few bytes that repeat the last pixel.
 	if (!reader.Has(size_t(*height) * 4))
-		return Error{"the picture is cut short"};
+		return Error{"the image is incomplete"};
 
 	HdrImage image(*width, *height);
 	std::vector<Rgbe> row(*width);
@@ -142,7 +142,7 @@ Result<HdrImage> DecodeHdr(std::span<const std::byte> bytes)
 			for (int i = 0; i < 4; i++)
 				reader.Next();
 		if (!(isPacked ? ReadPackedRow(reader, row) : ReadPlainRow(reader, row)))
-			return Error{std::format("the picture is damaged or cut short, in row {} of {}", y + 1, *height)};
+			return Error{std::format("the image is damaged or incomplete, in row {} of {}", y + 1, *height)};
 		for (uint32_t x = 0; x < *width; x++)
 			for (int channel = 0; channel < 3; channel++)
 				image.At(x, y)[channel] =
@@ -150,7 +150,7 @@ Result<HdrImage> DecodeHdr(std::span<const std::byte> bytes)
 	}
 	// An exposure close to nothing would make numbers that are none.
 	if (!std::ranges::all_of(image.Pixels, [](float number) { return std::isfinite(number); }))
-		return Error{"the picture has numbers that are too large"};
+		return Error{"the image contains numbers that are too large"};
 	return image;
 }
 

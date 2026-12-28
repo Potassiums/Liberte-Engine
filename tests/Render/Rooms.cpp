@@ -11,9 +11,9 @@
 namespace Tests
 {
 
-PostEffects Plain()
+PostProcessing Plain()
 {
-	PostEffects effects;
+	PostProcessing effects;
 	effects.Tone = Tonemapper::None;
 	effects.Bloom = 0;
 	effects.Occlusion = 0;
@@ -48,13 +48,13 @@ void SaveOutput(const std::string& name, const Image& image)
 
 void Build(Stage& stage, const TracedRoom& room)
 {
-	stage.Scene->Add<PostEffects>(stage.Scene->Create("Effects"), Plain());
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
 	stage.SetSky({.Color = room.Sky});
 	int number = 0;
 	for (const TracedBox& box : room.Boxes)
 		stage.Put(std::format("Box{}", number++).c_str(), "Cube",
 			{.Color = vec4(box.Color, 1),
-				.Metalness = box.Metal >= 0 ? 1.0f : 0.0f,
+				.Metallic = box.Metal >= 0 ? 1.0f : 0.0f,
 				.Roughness = box.Metal >= 0 ? box.Metal : 1.0f,
 				.Emission = box.Emission},
 			(box.Min + box.Max) * 0.5f, vec3(0), box.Max - box.Min);

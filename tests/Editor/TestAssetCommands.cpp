@@ -87,7 +87,7 @@ TEST_CASE_FIXTURE(AssetFixture, "A model is imported with the files it needs, an
 	CHECK_EQ(First(Run("Asset.Import", ImportArguments("Showcase/Showcase.gltf", "Models/Showcase"))), id);
 	REQUIRE(WriteTextFile(Source / "Showcase/Showcase.bin", "other").IsOk());
 	CHECK_EQ(FailureOf("Asset.Import", ImportArguments("Showcase/Showcase.gltf", "Models/Showcase")),
-		"Models/Showcase/Showcase.bin: is there already and is another file. Overwrite: true replaces it");
+		"Models/Showcase/Showcase.bin: already exists and is a different file. Overwrite: true replaces it");
 	CHECK_EQ(std::filesystem::file_size(Game / "Models/Showcase/Showcase.bin") > 100, true);
 }
 
@@ -95,15 +95,15 @@ TEST_CASE_FIXTURE(AssetFixture, "What cannot be imported is explained, and nothi
 {
 	CHECK_EQ(FailureOf("Asset.Import", R"({"Files": ["C:/no/such.png"]})"), "C:/no/such.png: there is no such file");
 	REQUIRE(WriteTextFile(Source / "Notes.txt", "hello").IsOk());
-	CHECK(FailureOf("Asset.Import", ImportArguments("Notes.txt")).find("it has to end in .gltf, .glb") !=
+	CHECK(FailureOf("Asset.Import", ImportArguments("Notes.txt")).find("its name has to end in .gltf, .glb") !=
 		  std::string::npos);
 	CHECK(FailureOf("Asset.Import", ImportArguments("Red.png", "../Elsewhere")) != "no error");
 	CHECK(
-		FailureOf("Asset.Import", ImportArguments("Red.png", ".Hidden")).find("begin with a dot") != std::string::npos);
+		FailureOf("Asset.Import", ImportArguments("Red.png", ".Hidden")).find("start with a dot") != std::string::npos);
 	CHECK_FALSE(std::filesystem::exists(Game / ".Hidden"));
 	Run("Asset.Import", ImportArguments("Red.png"));
 	CHECK(FailureOf("Asset.Import", Text({{"Files", Json::MakeArray({PathToUtf8(Game / "Red.png")})}}))
-			  .find("is in the project already") != std::string::npos);
+			  .find("is already in the project") != std::string::npos);
 
 	// One that lacks a picture comes nevertheless, and one that is broken as well: both are told.
 	std::filesystem::remove(Source / "Showcase/TileColor.png");
@@ -148,10 +148,10 @@ TEST_CASE_FIXTURE(AssetFixture, "A material is made, changed, undone and moved")
 	CHECK_FALSE(std::filesystem::exists(file));
 	CHECK_EQ(Listed(R"({"Path": "Stone/*"})"), material);
 	CHECK(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Materials/Shiny.material"})", {material}))
-			  .find("is there already") != std::string::npos);
+			  .find("already exists") != std::string::npos);
 	CHECK(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Wall.png"})", {material})).find(".material") !=
 		  std::string::npos);
-	CHECK(FailureOf("Asset.Create", R"({"Path": "Stone/Old wall.material"})").find("is there already") !=
+	CHECK(FailureOf("Asset.Create", R"({"Path": "Stone/Old wall.material"})").find("already exists") !=
 		  std::string::npos);
 	CHECK(FailureOf("Asset.Create", R"({"Path": "Wall.png"})").find("has to end in .material") != std::string::npos);
 	CHECK(FailureOf("Asset.Create", R"({"Path": "New.material", "Values": {"Ruoghness": 1}})").find("Roughness") !=
@@ -170,13 +170,13 @@ TEST_CASE_FIXTURE(AssetFixture, "How a picture is imported can be set, and what 
 	const std::string part = Listed(R"({"Kind": "Material", "Path": "Showcase/*"})");
 	CHECK(Values(part).Find("Roughness"));
 	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 1}})", {part}))
-			  .find("is a part of Showcase/Showcase.gltf") != std::string::npos);
-	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {}})", {model})).find("nothing can be set") !=
-		  std::string::npos);
+			  .find("is part of Showcase/Showcase.gltf") != std::string::npos);
+	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {}})", {model}))
+			  .find("has no settings that can be changed") != std::string::npos);
 	CHECK(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Other/Showcase.gltf"})", {model}))
-			  .find("cannot go to another folder alone") != std::string::npos);
+			  .find("cannot be moved to another folder alone") != std::string::npos);
 	Run("Asset.Move", With(R"({"Asset": $1, "Path": "Showcase/Hall.gltf"})", {model}));
-	CHECK(FailureOf("Asset.List", R"({"Kind": "Smell"})").find("There are") != std::string::npos);
+	CHECK(FailureOf("Asset.List", R"({"Kind": "Smell"})").find("The types are") != std::string::npos);
 }
 
 TEST_CASE_FIXTURE(AssetFixture, "Components name only assets that are there, unless one went missing")
@@ -188,9 +188,9 @@ TEST_CASE_FIXTURE(AssetFixture, "Components name only assets that are there, unl
 			->AsString();
 	CHECK_EQ(FailureOf("Component.Set",
 				 With(R"({"Entities": [$1], "Component": "Sky", "Values": {"Texture": "00000000000000aa"}})", {sky})),
-		"Sky.Texture: there is no asset 00000000000000aa (one of the kind Texture is needed here)");
+		"Sky.Texture: there is no asset 00000000000000aa (type Texture is needed here)");
 	CHECK(FailureOf("Entity.Create", With(R"({"Components": {"MeshRenderer": {"Mesh": $1}}})", {picture}))
-			  .find("is of the kind Texture, but one of the kind Mesh is needed here") != std::string::npos);
+			  .find("is an asset of type Texture, but type Mesh is needed here") != std::string::npos);
 	Run("Scene.Save", R"({"Path": "Main.scene"})");
 
 	std::filesystem::remove(Game / "Red.png");
@@ -213,10 +213,10 @@ TEST_CASE_FIXTURE(AssetFixture, "Undoing leaves alone what another program wrote
 
 	// A group that is cancelled takes its files back as well.
 	Run("Edit.BeginGroup", R"({"Label": "Try"})");
-	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metalness": 1}})", {material}));
-	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metalness": 0.5}})", {material}));
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metallic": 1}})", {material}));
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metallic": 0.5}})", {material}));
 	Run("Edit.CancelGroup");
-	CHECK_EQ(LoadMaterialFile(Game / "A.material")->Metalness, 0);
+	CHECK_EQ(LoadMaterialFile(Game / "A.material")->Metallic, 0);
 }
 
 TEST_SUITE_END();

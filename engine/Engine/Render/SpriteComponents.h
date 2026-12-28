@@ -33,7 +33,7 @@ struct SpriteRenderer
 	int Layer = 0;
 	bool SortsByHeight = false;
 	bool IsLit = false;
-	bool AddsLight = false;
+	bool Additive = false;
 };
 void Describe(StructBuilder<SpriteRenderer>& type);
 

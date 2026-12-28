@@ -39,9 +39,9 @@ struct Placing
 	quat Rotation{1, 0, 0, 0};
 	AssetId Material;
 	FaceKind Faces = FaceKind::Sides;
-	float UvMetres = 1;
+	float UvMeters = 1;
 
-	MakeOptions Options() const { return {.Faces = Faces, .UvMetres = UvMetres}; }
+	MakeOptions Options() const { return {.Faces = Faces, .UvMeters = UvMeters}; }
 };
 
 struct FormArguments : Placing
@@ -107,7 +107,7 @@ void Describe(EnumBuilder<Towards>& type);
 struct Block
 {
 	Cell From, To{1, 1, 1};
-	bool IsTaken = false;
+	bool Subtract = false;
 	Towards Side = Towards::PlusY;
 	std::vector<int> Corners;
 };
@@ -138,7 +138,7 @@ struct FacesArguments
 
 struct UvArguments : FacesArguments
 {
-	float UvMetres = 1;
+	float UvMeters = 1;
 };
 void Describe(StructBuilder<UvArguments>& type);
 

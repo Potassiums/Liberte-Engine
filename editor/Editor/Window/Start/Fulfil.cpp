@@ -35,14 +35,14 @@ Result<size_t> Fulfil(Session& session, const ProjectWish& wish)
 		if (const Result<Json> shown =
 				session.Run("Scene.Open", Json::MakeObject({{"Path", last}, {"DiscardChanges", true}}));
 			!shown)
-			Log::Warning("Project", "The scene of the last time is left out. {}", shown.GetError().Describe());
+			Log::Warning("Project", "The last open scene could not be loaded. {}", shown.GetError().Describe());
 	return count;
 }
 
 std::string ProblemsText(size_t count)
 {
-	return std::format(
-		"{} could not be read. The Output Log says more", count == 1 ? "Something" : std::format("{} items", count));
+	return std::format("{} could not be read. See the Output Log for details",
+		count == 1 ? "Something" : std::format("{} items", count));
 }
 
 void KeepPicture(Session& session)
@@ -63,8 +63,7 @@ void KeepPicture(Session& session)
 		picture ? WriteFile(PictureOfProject(folder, PathToUtf8(session.ProjectFolder())), EncodePng(*picture))
 				: Result<void>(picture.GetError());
 	if (!kept)
-		Log::Warning(
-			"Editor", "The list of projects will show an older picture of this one. {}", kept.GetError().Describe());
+		Log::Warning("Editor", "The project's thumbnail could not be updated. {}", kept.GetError().Describe());
 }
 
 } // namespace Engine::Editor::Ui

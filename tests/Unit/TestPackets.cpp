@@ -35,6 +35,17 @@ void Describe(StructBuilder<Blow>& type)
 	type.Name("Blow").Field("Strength", &Blow::Strength, {.Min = 0, .Max = 100}).Field("Side", &Blow::Side);
 }
 
+struct Narrow // Limits that floats cannot have: 0.01f is less than 0.01, and 0.1f more than 0.1.
+{
+	float Least = 0.01f;
+	vec2 Most{0.1f};
+};
+void Describe(StructBuilder<Narrow>& type)
+{
+	type.Name("Narrow").Field("Least", &Narrow::Least, {.Min = 0.01});
+	type.Field("Most", &Narrow::Most, {.Max = 0.1});
+}
+
 struct Everything
 {
 	bool IsReady = false;
@@ -225,6 +236,9 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	CHECK_MESSAGE(Says(strong, "Strength has to be a number from 0 to 100"), strong);
 	const std::string side = refused([](PacketWriter& to) { to.Float(1), to.Signed(128); }, blow);
 	CHECK_MESSAGE(Says(side, "Side has to be a whole number"), side);
+	const auto narrow = [](PacketReader& reader) { reader.Value<Narrow>(); };
+	CHECK(refused([](PacketWriter& to) { to.Value(Narrow()); }, narrow) == "");
+	CHECK(refused([](PacketWriter& to) { to.Value(Narrow{.Least = 0.0099f}); }, narrow) != "");
 	const float infinite = std::numeric_limits<float>::infinity();
 	CHECK(refused([&](PacketWriter& to) { to.Float(infinite), to.Signed(0); }, blow) != "");
 	CHECK(refused([](PacketWriter& to) { to.Float(std::nanf("")); }, [](PacketReader& from) { from.Float(); }) != "");
@@ -232,7 +246,7 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	CHECK(refused([](PacketWriter& to) { to.Bits(3, 2); }, [](PacketReader& from) { from.Value<Stance>(); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Bits(3, 2); }, [](PacketReader& from) { from.Ranged(0, 2); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Value(Span{2, 1}); }, [](PacketReader& from) { from.Value<Span>(); }) ==
-		  "the packet is wrong: a value of Span is wrong: From has to be at most To");
+		  "the packet is not valid: a value of Span is not valid: From has to be at most To");
 	CHECK(refused([](PacketWriter& to) { to.Value(quat(0, 0, 0, 0)); },
 			  [](PacketReader& from) { from.Value<quat>(); }) != "");
 	CHECK(refused([](PacketWriter& to) { to.Text("\xFF"); }, [](PacketReader& from) { from.Text(); }) != "");
@@ -241,7 +255,7 @@ TEST_CASE("What a type does not allow is refused when it is read")
 	const auto whole = [](PacketReader& from) { from.Unsigned(); };
 	CHECK(refused([](PacketWriter& to) { to.Bits(UINT64_MAX, 64), to.Bits(0x7F'FF, 16); }, whole) != "");
 	CHECK(refused([](PacketWriter& to) { to.Unsigned(1), to.Unsigned(1); }, whole) ==
-		  "the packet is wrong: there is more in it than was read");
+		  "the packet is not valid: it contains more data than expected");
 }
 
 TEST_CASE("A large number in a small packet makes nothing large")

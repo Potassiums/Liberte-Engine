@@ -249,7 +249,7 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	for (RenderBounces& box : scene.Bounces)
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const float pixelsPerMetre =
-		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMetre, 0.0f) : 0;
+		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMeter, 0.0f) : 0;
 	for (RenderFlat& flat : scene.Flats)
 	{
 		const vec3 now(flat.WorldFromLocal[3]);

@@ -200,7 +200,7 @@ std::shared_ptr<const Font> TextBook::FontOf(AssetId id)
 	Result<std::shared_ptr<const Font>> font = m_Assets.Load<Font>(id);
 	if (!font && m_Complained.insert(id).second)
 		Log::Write(LogLevel::Warning, "Interface",
-			std::format("a Font cannot be used, so Inter is taken: {}", font.GetError().Describe()));
+			std::format("a Font cannot be used, so Inter is used instead: {}", font.GetError().Describe()));
 	const std::shared_ptr<const Font> loaded = font ? font.Take() : FontOf({});
 	return m_Fonts[id] = loaded;
 }

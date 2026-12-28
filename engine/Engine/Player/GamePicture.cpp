@@ -63,7 +63,8 @@ Result<Image> GamePicture::Take(GraphicsDevice& card, Simulation& game, uvec2 si
 			.setIsRenderTarget(true)
 			.enableAutomaticStateTracking(nvrhi::ResourceStates::RenderTarget));
 	if (!texture)
-		return Error{std::format("the graphics card has no memory left for a picture of {} x {}", size.x, size.y)};
+		return Error{
+			std::format("the graphics card does not have enough memory for an image of {} x {}", size.x, size.y)};
 	const nvrhi::FramebufferHandle target =
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(texture));
 	m_SceneNumber = ~0ull;

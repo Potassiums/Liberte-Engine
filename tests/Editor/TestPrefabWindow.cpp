@@ -103,8 +103,8 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "A prefab is made by the menu, or by drag
 	Rest();
 	REQUIRE(IsThere("Prefabs/Lamp.prefab"));
 	CHECK(Editor->Scene().LinkOf(Find(Editor->Selected().at(0).ToText())) != nullptr);
-	CHECK(Remark() == "\"Lamp\" is a copy of Prefabs/Lamp.prefab now");
-	CHECK(Editor->GetHistory().Steps().back().Label == "Make prefab");
+	CHECK(Remark() == "\"Lamp\" is now an instance of Prefabs/Lamp.prefab");
+	CHECK(Editor->GetHistory().Steps().back().Label == "Create prefab");
 
 	// One that is called the same gets another file.
 	Create("Lamp");
@@ -234,7 +234,7 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "What is different about a copy is marked
 	SetShine(lamp, 9);
 	Click("Details/Intensity", 1);
 	Rest();
-	Click("Apply to the Prefab");
+	Click("Apply to Prefab");
 	Rest();
 	CHECK(Shine(other) == 9);
 
@@ -303,14 +303,14 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "Values of a script are marked and taken 
 	CHECK(valueOf(other, "Depth") == 3);
 	Click("Details/Depth", 1);
 	Rest();
-	Click("Apply to the Prefab");
+	Click("Apply to Prefab");
 	Rest();
 	CHECK(valueOf(lamp, "Depth") == 3);
 	CHECK(marks() == 1);
 
 	Click("Details/script Flicker", 1);
 	Rest();
-	CHECK_FALSE(Item("Apply to the Prefab").IsEnabled);
+	CHECK_FALSE(Item("Apply to Prefab").IsEnabled);
 	Press(ImGuiKey_Escape);
 	Rest();
 	Click("Details/changes");
@@ -329,13 +329,13 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "Components that a copy has more or less 
 	Run("Component.Remove", With(R"({"Entities": [$1], "Component": "PointLight"})", {bulb}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "SpotLight"})", {bulb}));
 	Choose(bulb);
-	Click("Details/Put It Back");
+	Click("Details/Restore");
 	Rest();
 	CHECK(world.Has<PointLight>(Find(bulb)));
-	CHECK_FALSE(Has("Details/Put It Back"));
+	CHECK_FALSE(Has("Details/Restore"));
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	Rest();
-	Click("Details/Remove from the Prefab");
+	Click("Details/Remove from Prefab");
 	Rest();
 	CHECK_FALSE(world.Has<PointLight>(Find(otherBulb)));
 	CHECK_FALSE(world.Has<SpotLight>(Find(otherBulb)));

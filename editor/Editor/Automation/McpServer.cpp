@@ -26,39 +26,38 @@ constexpr int s_UnsupportedVersion = -32022;
 
 constexpr const char* s_Instructions =
 	"The editor of a game engine for 3D and 2D games. A project is a folder with settings, scenes and assets. A scene "
-	"is a tree of entities; what an entity is comes from its components, and its Transform says where it is relative "
-	"to its parent.\n"
-	"Begin with Editor_State. Project_Create or Project_Open opens a project. Component_Types says which components "
-	"there are and what is valid in them. Entity_Create, Component_Set and the other edits change the open scene, each "
-	"as "
-	"one step that Edit_Undo takes back. Entity_Find and Entity_Read show what is there. Scene_Save writes the scene: "
-	"nothing is saved by itself.\n"
-	"Asset_Import copies models and pictures into the project, Asset_List and Asset_Read tell what there is, "
-	"Asset_Create makes a material, and Model_Place puts a model into the scene. A MeshRenderer with one of the "
-	"engine's own shapes (Asset_List with Kind Mesh) needs no file at all. Render_Screenshot shows the scene: look at "
-	"it after every step that changes how it looks. A scene needs light: an Atmosphere is sun, moon and sky by the "
-	"hour (Atmosphere_SetSun places the sun); or else a DirectionalLight or lamps, and a Sky for what is not lit by "
-	"them.\n"
-	"Shapes can also be built here, without any file: Mesh_PutCubes makes rooms, doorways, ramps and whole levels of "
-	"blocks, Mesh_MakeForm a body by its measures, Mesh_Extrude and Mesh_ExtrudePath floors and walls, and "
-	"Mesh_Combine "
-	"cuts one out of another.\n"
-	"What is solid has a Collider, what falls has a Body beside it, and a steered figure a Character in place of that. "
-	"Collider_Fit gives a collider the size or the mesh of what is drawn, and Render_Screenshot with Colliders shows "
-	"it. A Joint holds one Body to another or to the world: doors, chains, bridges, lifts, wheels.\n"
-	"A 2D game begins with a Scene that is Flat, for Project_Create or Scene_New: pictures are shown by a "
-	"SpriteRenderer or in the cells of a TileMap, and everything collides in one plane.\n"
-	"What nobody has made yet can be made here: Sheet_Draw draws small pictures out of letters, and Sound_Create "
-	"makes sounds and tunes out of tones.\n"
-	"What happens in a game is said by scripts in Lua: Script_Create makes one, Script_Attach puts it on an entity, "
-	"Script_Api tells what scripts can call. Script_Check finds mistakes without playing, and Script_Problems those "
-	"that show only while the game is played.\n"
-	"To try the game: Play_Start with Paused true, then Play_Press and Play_Step, which advances it by an exact number "
-	"of frames, Entity_Read for what has become of it, and Play_Stop, which leaves the scene as it was. Project_Export "
-	"makes a folder with the game that others can play, and tells how to try that one with keys pressed as well.\n"
-	"Lengths are in metres, +Y is up, forward is -Z, angles are in degrees. Entities are named by their ids, 16 "
-	"hexadecimal digits. An error says what was wrong and what would be valid; nothing was changed then. Texts name a "
-	"command as Edit.Undo; its tool is Edit_Undo.";
+	"is a tree of entities; components define what an entity is, and its Transform sets where it is relative to its "
+	"parent.\n"
+	"Start with Editor_State. Project_Create or Project_Open opens a project. Component_Types lists the components and "
+	"their valid values. Entity_Create, Component_Set and the other edits change the open scene, each as one step that "
+	"Edit_Undo undoes. Entity_Find and Entity_Read show the contents of the scene. Scene_Save writes the scene: "
+	"nothing is saved automatically.\n"
+	"Asset_Import copies models and images into the project, Asset_List and Asset_Read describe the assets, "
+	"Asset_Create makes a material, and Model_Place adds a model to the scene. A MeshRenderer with one of the built-in "
+	"shapes (Asset_List with Kind Mesh) needs no file at all. Render_Screenshot shows the scene: look at it after "
+	"every step that changes how the scene looks. A scene needs light: an Atmosphere provides sun, moon and sky for "
+	"the time of day (Atmosphere_SetSun places the sun); alternatively, use a DirectionalLight or other lights, and a "
+	"Sky for ambient light.\n"
+	"Meshes can also be built here, without any file: Mesh_EditCubes makes rooms, doorways, ramps and whole levels out "
+	"of blocks, Mesh_CreateShape makes a shape from its dimensions, Mesh_Extrude and Mesh_ExtrudePath make floors and "
+	"walls, and Mesh_Combine cuts one mesh out of another.\n"
+	"A solid object has a Collider, a falling object also has a RigidBody, and a controlled character has a Character "
+	"instead of a RigidBody. Collider_Fit gives a collider the size or the mesh of the visible object, and "
+	"Render_Screenshot with Colliders shows it. A Joint connects one RigidBody to another or to the world: doors, "
+	"chains, bridges, elevators, wheels.\n"
+	"A 2D game starts with a scene that is Flat, for Project_Create or Scene_New: images are shown by a SpriteRenderer "
+	"or in the cells of a TileMap, and everything collides in one plane.\n"
+	"Missing images and sounds can be made here: Sheet_Draw draws small images from letters, and Sound_Create makes "
+	"sounds and tunes from tones.\n"
+	"Scripts in Lua define what happens in a game: Script_Create creates one, Script_Attach attaches it to an entity, "
+	"and Script_Api lists what scripts can call. Script_Check finds errors without playing, and Script_Problems lists "
+	"those that only occur while the game is running.\n"
+	"To test the game: call Play_Start with Paused true, then Play_Press and Play_Step, which advances it by an exact "
+	"number of frames, Entity_Read to see the results, and Play_Stop, which restores the scene. Project_Export makes a "
+	"folder with the game that others can play, and explains how to test that one with simulated key presses as well.\n"
+	"Lengths are in meters, +Y is up, forward is -Z, angles are in degrees. Entities are identified by their ids, 16 "
+	"hexadecimal digits. An error says what was wrong and what would be valid; in that case nothing was changed. Texts "
+	"refer to a command as Edit.Undo; its tool is Edit_Undo.";
 
 Json AboutServer()
 {
@@ -130,7 +129,7 @@ std::string McpServer::Answer(std::string_view message)
 		if (request->IsObject() && !id)
 			return ""; // A notification. None of them asks for anything here.
 		if (!method || !method->IsString() || !(id->IsString() || id->IsInteger()))
-			answer = MakeRpcError(nullptr, RpcCode::NoRequest, "a request has to have an id and the name of a method");
+			answer = MakeRpcError(nullptr, RpcCode::NoRequest, "a request needs an id and the name of a method");
 		else
 			answer = AnswerRequest(*id, method->AsString(), parameters ? *parameters : Json::MakeObject());
 	}

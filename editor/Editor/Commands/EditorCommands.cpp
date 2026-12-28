@@ -21,7 +21,7 @@ struct QuitArguments
 void Describe(StructBuilder<QuitArguments>& type)
 {
 	type.Name("QuitArguments");
-	type.Field("DiscardChanges", &QuitArguments::DiscardChanges, {.Note = "True: unsaved changes may be lost"});
+	type.Field("DiscardChanges", &QuitArguments::DiscardChanges, {.Note = "True: unsaved changes are discarded"});
 }
 
 struct PreferencesArguments
@@ -52,15 +52,14 @@ struct LogArguments
 {
 	int64_t After = 0;
 	LogLevel Level = LogLevel::Info;
-	int Most = 200;
+	int Max = 200;
 };
 void Describe(StructBuilder<LogArguments>& type)
 {
 	type.Name("LogArguments");
-	type.Field(
-		"After", &LogArguments::After, {.Note = "The Last of an earlier answer: only what came since", .Min = 0});
-	type.Field("Level", &LogArguments::Level, {.Note = "Only lines at least this bad"});
-	type.Field("Most", &LogArguments::Most, {.Note = "At most so many lines are returned", .Min = 1});
+	type.Field("After", &LogArguments::After, {.Note = "The Last of an earlier answer: only newer lines", .Min = 0});
+	type.Field("Level", &LogArguments::Level, {.Note = "Only lines of at least this severity"});
+	type.Field("Max", &LogArguments::Max, {.Note = "The maximum number of lines to return", .Min = 1});
 }
 
 Result<Json> ReadLog(const LogArguments& arguments)
@@ -72,7 +71,7 @@ Result<Json> ReadLog(const LogArguments& arguments)
 	{
 		if (entry.Level >= arguments.Level)
 		{
-			if (lines.AsArray().size() == static_cast<size_t>(arguments.Most))
+			if (lines.AsArray().size() == static_cast<size_t>(arguments.Max))
 			{
 				hasMore = true;
 				break;
@@ -119,16 +118,15 @@ Result<Json> ListCommands(const CommandRegistry& commands)
 void AddEditorCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<NoArguments>(
-		{"Editor.State", "State of the editor",
-			"What is open, whether it is saved, whether a game is played, and what Edit.Undo and Edit.Redo would do. "
-			"CommandsRevision is another number when plugins changed what Editor.Commands lists."},
+		{"Editor.State", "Editor state",
+			"Returns what is open, whether it is saved, whether the game is running, and what Edit.Undo and Edit.Redo "
+			"would do. CommandsRevision changes when plugins have changed the list of Editor.Commands."},
 		[&](const NoArguments&) { return ReadState(session); });
-	commands.AddQuery<NoArguments>(
-		{"Editor.Commands", "Commands there are",
-			"Everything the editor can do, with the arguments of each as a JSON Schema. An Edit can be undone, an "
-			"Action cannot, a Query only tells something."},
+	commands.AddQuery<NoArguments>({"Editor.Commands", "List commands",
+									   "Returns all commands of the editor, with their arguments as a JSON Schema. An "
+									   "Edit can be undone, an Action cannot, and a Query only returns information."},
 		[&](const NoArguments&) { return ListCommands(session.Commands()); });
-	commands.AddAction<QuitArguments>({"Editor.Quit", "Quit", "Ends the editor."},
+	commands.AddAction<QuitArguments>({"Editor.Quit", "Quit", "Closes the editor."},
 		[&](const QuitArguments& arguments) -> Result<Json>
 		{
 			if (const Result<void> good = CheckNothingIsLost(session, arguments.DiscardChanges, "Editor.Quit"); !good)
@@ -137,16 +135,16 @@ void AddEditorCommands(CommandRegistry& commands, Session& session)
 			return Json::MakeObject();
 		});
 	commands.AddQuery<NoArguments>(
-		{"Preferences.Read", "Settings of the editor",
-			"What the user has set for themself, in every project: tools, snapping, what lies over the viewport."},
+		{"Preferences.Read", "Editor preferences",
+			"Returns the user's own settings, which apply to every project: tools, snapping, viewport overlays."},
 		[&](const NoArguments&) -> Result<Json> { return ToJson(session.UserPreferences()); });
 	commands.AddAction<PreferencesArguments>(
-		{"Preferences.Set", "Change settings of the editor",
-			"Changes some of them, all or none, and returns all as Preferences.Read does."},
+		{"Preferences.Set", "Change editor preferences",
+			"Changes some of the preferences, all or none, and returns all of them as Preferences.Read does."},
 		[&](const PreferencesArguments& arguments) { return SetPreferences(session, arguments); });
-	commands.AddQuery<LogArguments>(
-		{"Log.Read", "Read the log",
-			"Lines of the log, the oldest first. Give After the Last of this answer to read on from there."},
+	commands.AddQuery<LogArguments>({"Log.Read", "Read log",
+										"Returns lines of the log, the oldest first. Pass the Last of this answer as "
+										"After to continue from there."},
 		[](const LogArguments& arguments) { return ReadLog(arguments); });
 }
 

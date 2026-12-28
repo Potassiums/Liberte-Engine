@@ -48,7 +48,7 @@ void Interface::Tell(const ImGuiWindow* window, const std::string& what)
 {
 	const std::string mistake = std::format("'{}': {}", window ? window->Name : "no window", what);
 	if (m_Mistakes.insert(mistake).second)
-		Log::Warning("Editor", "A part of the window is not put together well. {}", mistake);
+		Log::Warning("Editor", "Part of the window is built incorrectly. {}", mistake);
 }
 
 void Interface::Begin(float scale)
@@ -67,7 +67,7 @@ void Interface::End()
 {
 	// Of two things with one id only the first can be pressed.
 	if (m_Context->HoveredIdPreviousFrameItemCount > 1)
-		Tell(m_Context->HoveredWindow, "Several things under the mouse have the same id");
+		Tell(m_Context->HoveredWindow, "Several items under the mouse have the same ID");
 	ImGui::Render();
 }
 

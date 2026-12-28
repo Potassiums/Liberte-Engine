@@ -101,7 +101,7 @@ bool CharacterPictures::Prepare()
 	Result<std::unique_ptr<SceneRenderer>> renderer = SceneRenderer::Create(**card, session.Assets());
 	if (!renderer)
 	{
-		Log::Error("Animation", "There are no pictures of characters: {}", renderer.GetError().Describe());
+		Log::Error("Animation", "Character previews are not available: {}", renderer.GetError().Describe());
 		m_IsImpossible = true;
 		return false;
 	}
@@ -191,7 +191,7 @@ void CharacterPictures::Draw(nvrhi::ICommandList* commands)
 							   glm::scale(mat4(1.0f), vec3(farAway * 3)),
 				.Sprite = &m_Wall}};
 		m_Scene.Background.IsVisible = false;
-		m_Scene.Background.Turn = -glm::degrees(std::atan2(picture.Eye.Position.x, picture.Eye.Position.z));
+		m_Scene.Background.Rotation = -glm::degrees(std::atan2(picture.Eye.Position.x, picture.Eye.Position.z));
 		m_Scene.Effects.Occlusion = 0.7f;
 		RenderLight sun;
 		sun.Kind = RenderLight::LightKind::Sun;

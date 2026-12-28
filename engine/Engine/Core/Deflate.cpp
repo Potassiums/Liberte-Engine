@@ -263,7 +263,7 @@ Result<std::vector<std::byte>> ZlibDecompress(std::span<const std::byte> bytes, 
 {
 	const Error damaged{"the compressed data is damaged"};
 	if (bytes.size() < 6)
-		return Error{"the compressed data is cut short"};
+		return Error{"the compressed data is incomplete"};
 	const uint32_t first = uint32_t(bytes[0]), second = uint32_t(bytes[1]);
 	if ((first & 0x0f) != 8 || (first * 256 + second) % 31 != 0 || (second & 0x20))
 		return Error{"this is not zlib data"};
@@ -322,7 +322,7 @@ Result<std::vector<std::byte>> ZlibDecompress(std::span<const std::byte> bytes, 
 			}
 		}
 		if (reader.PastEnd())
-			return Error{"the compressed data is cut short"};
+			return Error{"the compressed data is incomplete"};
 	}
 
 	uint32_t expected = 0;

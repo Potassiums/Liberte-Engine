@@ -24,10 +24,10 @@ Result<void> CheckOutline(std::span<const vec2> points)
 {
 	const size_t count = points.size();
 	if (count < 3 || count > s_MostOutlinePoints)
-		return Error{std::format("needs 3 to {} points and has {}", s_MostOutlinePoints, count)};
+		return Error{std::format("needs 3 to {} points, but has {}", s_MostOutlinePoints, count)};
 	const float area = TwiceTheArea(points);
 	if (std::abs(area) < 1e-8f)
-		return Error{"has no area: its points lie on one line"};
+		return Error{"has no area: its points are on one line"};
 	// Without a dent it turns the same way at every corner, and only once around in all.
 	const float way = area > 0 ? 1.0f : -1.0f;
 	float turned = 0;
@@ -36,10 +36,10 @@ Result<void> CheckOutline(std::span<const vec2> points)
 		const vec2 before = points[(i + 1) % count] - points[i];
 		const vec2 after = points[(i + 2) % count] - points[(i + 1) % count];
 		if (before == vec2(0))
-			return Error{std::format("has the point {}, {} twice", points[i].x, points[i].y)};
+			return Error{std::format("contains the point {}, {} twice", points[i].x, points[i].y)};
 		const float angle = std::atan2(Cross(before, after), glm::dot(before, after)) * way;
 		if (angle < -1e-3f)
-			return Error{std::format("has a dent at {}, {}. Make it of several without dents",
+			return Error{std::format("is not convex at {}, {}. Split it into several convex shapes",
 				points[(i + 1) % count].x, points[(i + 1) % count].y)};
 		turned += angle;
 	}

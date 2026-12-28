@@ -551,14 +551,14 @@ void StatesPanel::DrawHint()
 	if (const GraphTransition* transition = m_Desk.Graph.FindTransition(m_Over.Id))
 	{
 		title = m_Desk.NameOfPart(transition->Id);
-		const std::string from = transition->From ? m_Desk.NameOfPart(transition->From) : "the state it is in";
+		const std::string from = transition->From ? m_Desk.NameOfPart(transition->From) : "the current state";
 		if (transition->Wait == TransitionWait::Finished)
 			text =
 				(transition->When == TransitionMoment::AtTheEnd ? "At the end of " : "Just before the end of ") + from;
 		else
 			text = transition->Condition.empty() ? "It has no condition yet, so it is never taken"
 												 : "When " + transition->Condition;
-		text += std::format("\nIt takes {:.2f} s", transition->Seconds);
+		text += std::format("\nFades for {:.2f} s", transition->Seconds);
 		const std::string* problem = m_Desk.ProblemOf(transition->Id);
 		if (transition->IsOff)
 			last = "Off: it is never taken";
@@ -570,22 +570,22 @@ void StatesPanel::DrawHint()
 		else if (transition->Wait == TransitionWait::Condition && !transition->Condition.empty())
 		{
 			const bool holds = Holds(*transition);
-			last = holds ? "Holds now" : "Does not hold now";
+			last = holds ? "True now" : "False now";
 			ink = holds ? s_Colors.Text : s_Colors.Dim;
 		}
 	}
 	else if (m_Over.Id == s_EntryId)
-		text = m_Over.At == Spot::Part::Middle ? "Where it begins" : "Drag onto another state: it begins there";
+		text = m_Over.At == Spot::Part::Middle ? "The state it starts in" : "Drag onto another state to start there";
 	else if (m_Over.At == Spot::Part::Edge)
-		text = "Drag to another state: a transition\nInto the open: a new state";
+		text = "Drag to another state to add a transition\nDrag into empty space to add a state";
 	else if (m_Over.Id == s_AnyId)
-		text = "Its transitions can be taken from whichever state it is in";
+		text = "Its transitions can be taken from any state";
 	else if (state)
 	{
 		const Playing playing = PlayingOf(state->Id);
 		const std::string* problem = playing.Only ? m_Desk.ProblemOf(playing.Only->Id) : nullptr;
 		if (playing.IsNothing)
-			text = "It plays nothing yet\nDouble-click: its graph";
+			text = "It plays nothing yet\nDouble-click to open its graph";
 		else if (problem)
 		{
 			last = Sentence(*problem);

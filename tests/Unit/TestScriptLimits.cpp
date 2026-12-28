@@ -109,8 +109,8 @@ TEST_CASE("There is a most of entities")
 	while (world.Count() < 249'985)
 		world.Create("Other");
 	CHECK_EQ(stage.Run("World.Find('Some'):Copy().Name"), Json("Some"));
-	CHECK_CONTAINS(stage.Refuse("World.Find('Some'):Copy()"), "249995 entities already");
-	CHECK_CONTAINS(stage.Refuse("for i = 1, 10 do World.Create('a') end"), "250000 entities already");
+	CHECK_CONTAINS(stage.Refuse("World.Find('Some'):Copy()"), "already 249995 entities");
+	CHECK_CONTAINS(stage.Refuse("for i = 1, 10 do World.Create('a') end"), "already 250000 entities");
 	CHECK_EQ(world.Count(), 250'000);
 }
 
@@ -145,7 +145,7 @@ end }))");
 	stage.Put("X", {{.Script = first}, {.Script = second}});
 	stage.Play();
 	stage.Step(4);
-	CHECK_CONTAINS(ProblemOf(stage), "works only while a game is played");
+	CHECK_CONTAINS(ProblemOf(stage), "only works while the game is running");
 	CHECK_EQ(stage.Run("Shared.A"), Json(4));
 	CHECK_EQ(stage.Run("Shared.C"), Json());
 }
@@ -333,7 +333,7 @@ TEST_CASE("One call of Lua's own functions comes to an end as well")
 	const double seconds = SecondsOf([&] { answer = stage.Game->Scripts().Evaluate(line, {}); });
 	REQUIRE_EQ(answer.Problem.empty(), isGood);
 	if (!isGood)
-		CHECK_CONTAINS(answer.Problem[0].What.Message, "does not come to an end");
+		CHECK_CONTAINS(answer.Problem[0].What.Message, "does not end");
 	CHECK_LT(seconds, 30); // Three times what is given, because others work on this computer too.
 	CHECK_EQ(stage.Run("1 + 1"), Json(2));
 	CHECK_EQ(stage.Run("string.find('abc', 'b')"), Json(2));
@@ -345,7 +345,7 @@ TEST_CASE("What scripts write in their files is held to the same limits where no
 	const ScriptPage page =
 		ScriptBook(stage.Assets).Check("table.move({}, 1, 10 ^ 15 // 1 | 0, 2) return {}", "Now.lua");
 	REQUIRE_EQ(page.Problem.size(), 1);
-	CHECK_CONTAINS(page.Problem[0].What.Describe(), "does not come to an end");
+	CHECK_CONTAINS(page.Problem[0].What.Describe(), "does not end");
 }
 
 TEST_SUITE_END();

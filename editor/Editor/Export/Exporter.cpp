@@ -157,10 +157,10 @@ private:
 		const auto found = std::ranges::find(scenes, Pack::KeyOf(PathFromUtf8(start)),
 			[](const std::string& scene) { return Pack::KeyOf(PathFromUtf8(scene)); });
 		if (start.empty())
-			m_Reasons.push_back({"the project has no start scene. Project.Set gives it one: {\"StartScene\": "
-								 "\"Scenes/Main.scene\"}"});
+			m_Reasons.push_back(
+				{"the project has no start scene. Project.Set sets one: {\"StartScene\": \"Scenes/Main.scene\"}"});
 		else if (found == scenes.end())
-			m_Reasons.push_back({"is the start scene, but there is no such scene in the project", start});
+			m_Reasons.push_back({"is the start scene, but the project has no such scene", start});
 		else
 			start = *found; // As scripts are told it in the editor, in whatever letters it was written there.
 		for (const std::string& scene : scenes)
@@ -277,7 +277,7 @@ private:
 			const auto found = std::ranges::find(all, use.Id, &PluginStatus::Id);
 			if (found == all.end() || found->Manifest.Id.empty())
 			{
-				m_Reasons.push_back({std::format("the plugin {} is used but not there", use.Id)});
+				m_Reasons.push_back({std::format("the plugin {} is used but was not found", use.Id)});
 				return true;
 			}
 			if (!found->Problem.empty())
@@ -344,7 +344,7 @@ private:
 		constexpr size_t most = 20;
 		if (m_Reasons.size() == 1)
 			return m_Reasons[0];
-		std::string text = std::format("{} things keep the game from being exported:", m_Reasons.size());
+		std::string text = std::format("{} problems prevent the game from being exported:", m_Reasons.size());
 		for (size_t i = 0; i < std::min(m_Reasons.size(), most); i++)
 			text += "\n" + m_Reasons[i].Describe();
 		if (m_Reasons.size() > most)
@@ -373,7 +373,8 @@ private:
 		const std::string original = std::string(s_PlayerProgram) + s_ProgramEnding;
 		std::error_code code;
 		if (!std::filesystem::is_regular_file(player / original, code))
-			return Error{std::format("the editor misses its folder {}, with what every game needs", s_PlayerFolder),
+			return Error{
+				std::format("the editor's folder {} is missing. Every game needs the files in it", s_PlayerFolder),
 				PathToUtf8(player / original)};
 		m_Program = PathFromUtf8(FileNameFrom(m_Settings.Name, "Game") + s_ProgramEnding);
 		for (const auto& file : std::filesystem::directory_iterator(player, code))
@@ -391,8 +392,7 @@ private:
 			if (!loaded)
 				m_Game.Problems.push_back(loaded.GetError());
 			else if ((*loaded)->IsHdr())
-				m_Game.Problems.push_back({"Window.Icon is a picture with more light than a screen has, which no icon "
-										   "can show"});
+				m_Game.Problems.push_back({"Window.Icon is an HDR image, which cannot be used as an icon"});
 			else
 				icon = loaded.Take();
 		}
@@ -442,25 +442,23 @@ private:
 	{
 		const Result<ProgramEnd> end = RunToEnd(m_Beside.Path() / m_Program, {"--check"}, s_MostSecondsOfCheck);
 		if (!end)
-			return Error{"the exported game cannot be started to check it: " + end.GetError().Message};
+			return Error{"the exported game could not be started for a check: " + end.GetError().Message};
 		const Result<Json> answer = ReadJson(end->Output);
 		const Json* const problems = answer ? answer->Find("Problems") : nullptr;
 		if (end->Code != 0 || !problems || !problems->IsArray())
-			return Error{std::format("the exported game cannot be played (it ended with {}). {}", end->Code,
-				end->Errors.empty() ? "It did not say why" : RepairUtf8(end->Errors))};
+			return Error{std::format("the exported game cannot be played (it ended with exit code {}). {}", end->Code,
+				end->Errors.empty() ? "It gave no reason" : RepairUtf8(end->Errors))};
 		for (const Json& problem : problems->AsArray())
 			if (problem.IsString())
 				m_Game.Problems.push_back({problem.AsString()});
 		for (const auto& [provider, used] : m_Borrowed)
 			m_Game.Problems.push_back({std::format(
-				"{} asset{} of {} {} used, which may not be given away: {}. They are "
-				"not in the game, and are only seen where the plugin finds them on "
-				"the player's computer",
+				"{} asset{} of {} {} used, which may not be redistributed: {}. They are not part of the game, and are "
+				"only shown if the plugin finds them on the player's computer",
 				used.size(), used.size() == 1 ? "" : "s", provider, used.size() == 1 ? "is" : "are", SomeOf(used))});
 #ifdef _DEBUG
-		m_Game.Problems.push_back(
-			{"This editor is a Debug build. Games exported by it are slow, and only start on computers with Visual "
-			 "Studio. Those of a Release build start everywhere"});
+		m_Game.Problems.push_back({"This editor is a Debug build. Games exported by it are slow, and only start on "
+								   "computers with Visual Studio. Games exported by a Release build start everywhere"});
 #endif
 		return {};
 	}
@@ -487,15 +485,15 @@ private:
 		FolderBeside before(m_Target);
 		const bool isThere = std::filesystem::exists(m_Target, code);
 		if (isThere && Rename(m_Target, before.Path()))
-			return Error{"cannot be replaced. It may be open in another program, or the game in it is being played",
+			return Error{"cannot be replaced. It may be open in another program, or the game in it may be running",
 				PathToUtf8(m_Target)};
 		before.Keep(); // Nothing in it is lost, whatever happens.
 		if (const std::error_code problem = Rename(m_Beside.Path(), m_Target))
 		{
 			std::string where;
 			if (isThere && Rename(before.Path(), m_Target))
-				where = ". What was there is now in " + PathToUtf8(before.Path());
-			return Error{"cannot be put into its place: " + problem.message() + where, PathToUtf8(m_Target)};
+				where = ". The previous contents are now in " + PathToUtf8(before.Path());
+			return Error{"cannot be moved to its place: " + problem.message() + where, PathToUtf8(m_Target)};
 		}
 		m_Beside.Keep();
 		if (isThere)
@@ -547,12 +545,10 @@ private:
 		}
 		if (!isMoved)
 			m_Game.Problems.push_back(
-				{"Something was in the folder that could not stay there. It is here now", PathToUtf8(before)});
+				{"The folder contained other files that could not stay there. They are here now", PathToUtf8(before)});
 		else if (RemoveAll(before))
 			m_Game.Problems.push_back(
-				{"The game that was there before could not be deleted. What is left of it is here "
-				 "now",
-					PathToUtf8(before)});
+				{"The previous game could not be deleted. What is left of it is here", PathToUtf8(before)});
 	}
 
 	Session& m_Session;
@@ -577,11 +573,12 @@ Result<void> CheckIsSaved(Session& session)
 	if (const Result<void> good = session.SaveGrounds(); !good)
 		return good;
 	if (session.IsProjectModified())
-		return Error{"the project's settings have unsaved changes, which would not be in the game. Project.Save saves "
-					 "them"};
+		return Error{
+			"the project's settings have unsaved changes, which would be missing in the game. Project.Save saves them"};
 	if (session.IsModified())
-		return Error{std::format("the {} has unsaved changes, which would not be in the game. Scene.Save saves them",
-			session.OpenPrefab() ? "prefab" : "scene")};
+		return Error{
+			std::format("the {} has unsaved changes, which would be missing in the game. Scene.Save saves them",
+				session.OpenPrefab() ? "prefab" : "scene")};
 	return {};
 }
 
@@ -589,23 +586,25 @@ Result<void> CheckTarget(const std::filesystem::path& target, const std::filesys
 {
 	const std::string name = PathToUtf8(target);
 	if (!target.has_parent_path() || target == target.root_path())
-		return Error{"cannot be the folder of a game: it is a whole disk", name};
+		return Error{"cannot be the folder of a game: it is a whole drive", name};
 	if (Holds(project, target) || Holds(target, project))
-		return Error{"cannot be the folder of a game: it and the project's folder have to lie beside each other", name};
+		return Error{
+			"cannot be the folder of a game: neither the game's nor the project's folder can be inside the other",
+			name};
 	std::error_code code;
 	const std::filesystem::path editor = std::filesystem::weakly_canonical(ProgramFolder(), code);
 	if (Holds(editor, target) || Holds(target, editor))
-		return Error{"cannot be the folder of a game: the editor lies there", name};
+		return Error{"cannot be the folder of a game: it overlaps the editor's folder", name};
 	if (!std::filesystem::exists(target, code))
 		return {};
 	if (!std::filesystem::is_directory(target, code))
-		return Error{"is a file, and a game needs a folder", name};
+		return Error{"is a file, but a game needs a folder", name};
 	if (std::filesystem::is_empty(target, code))
 		return {};
 	if (!HoldsExportedGame(target))
-		return Error{"has something else in it already. A game needs a folder of its own", name};
+		return Error{"already contains other files. A game needs a folder of its own", name};
 	if (!mayReplace)
-		return Error{"has an exported game in it already. Overwrite: true puts this one in its place", name};
+		return Error{"already contains an exported game. Overwrite: true replaces it", name};
 	return {};
 }
 
@@ -625,11 +624,11 @@ Result<ExportedGame> ExportProject(Session& session, const std::filesystem::path
 		if (!good)
 			return good.GetError();
 	if (!folder.is_absolute())
-		return Error{"has to be a whole path, as in C:/Games/My Game", PathToUtf8(folder)};
+		return Error{"has to be a full path, such as C:/Games/My Game", PathToUtf8(folder)};
 	std::error_code code;
 	std::filesystem::path target = std::filesystem::weakly_canonical(folder, code);
 	if (code)
-		return Error{"is no folder: " + code.message(), PathToUtf8(folder)};
+		return Error{"is not a folder: " + code.message(), PathToUtf8(folder)};
 	if (!target.has_filename()) // "C:/Games/" is the same as "C:/Games".
 		target = target.parent_path();
 	const std::filesystem::path project = std::filesystem::weakly_canonical(session.ProjectFolder(), code);

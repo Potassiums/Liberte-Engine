@@ -572,7 +572,7 @@ private:
 	}
 	ApiEntry& Add(ApiKind kind, const std::string& name, const std::string& note)
 	{
-		assert(!m_Api.Find(m_Api.Owners.back().Name, name) && "this name is there already");
+		assert(!m_Api.Find(m_Api.Owners.back().Name, name) && "this name already exists");
 		ApiEntry entry;
 		entry.Kind = kind;
 		entry.Owner = m_Api.Owners.back().Name;

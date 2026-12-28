@@ -18,7 +18,7 @@ end
 function Rules:Update(seconds)
 	if not Shared.IsOver then
 		self.Seconds = self.Seconds + seconds
-		World.Find("Time").Label.Text = self:TimeText()
+		World.Find("Time").Text.Text = self:TimeText()
 	end
 end
 
@@ -27,9 +27,9 @@ function Rules:TimeText()
 end
 
 function Rules:Show()
-	World.Find("Found").Label.Text = self.Found .. " / " .. self.All
+	World.Find("Found").Text.Text = self.Found .. " / " .. self.All
 	for i = 1, 3 do
-		World.Find("Heart " .. i).Picture.Texture = i <= self.Hearts and "Pictures/Heart.png" or "Pictures/Lost.png"
+		World.Find("Heart " .. i).Image.Texture = i <= self.Hearts and "Pictures/Heart.png" or "Pictures/Lost.png"
 	end
 end
 
@@ -50,8 +50,8 @@ end
 
 function Rules:Win()
 	print("Home with " .. self.Found .. " acorns after " .. self:TimeText())
-	World.Find("Won Found").Label.Text = self.Found .. " of " .. self.All .. " acorns"
-	World.Find("Won Time").Label.Text = self:TimeText()
+	World.Find("Won Found").Text.Text = self.Found .. " of " .. self.All .. " acorns"
+	World.Find("Won Time").Text.Text = self:TimeText()
 	self:Finish("Won", "Won")
 end
 

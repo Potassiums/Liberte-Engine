@@ -13,29 +13,31 @@ namespace Engine
 void Describe(StructBuilder<RecordedInput>& type)
 {
 	type.Name("RecordedInput");
-	type.Field("Step", &RecordedInput::Step, {.Note = "The one that sees it, from 1", .Min = 1});
-	type.Field("Control", &RecordedInput::Control, {.Note = "Without one the pointer moves"});
-	type.Field("Value", &RecordedInput::Value, {.Note = "As in Play.Press: 1 pressed, 0 let go"});
+	type.Field("Step", &RecordedInput::Step, {.Note = "The step that receives it, from 1", .Min = 1});
+	type.Field("Control", &RecordedInput::Control, {.Note = "Empty: the pointer moves"});
+	type.Field("Value", &RecordedInput::Value, {.Note = "As in Play.Press: 1 pressed, 0 released"});
 	type.Field("Device", &RecordedInput::Device, {.Min = 0});
 	type.Field(
-		"Pointer", &RecordedInput::Pointer, {.Note = "Where it goes to in the game's picture", .Unit = "pixels"});
-	type.Field("Click", &RecordedInput::Click, {.Note = "In place of all that: the button that is clicked"});
+		"Pointer", &RecordedInput::Pointer, {.Note = "The target of the pointer in the game's view", .Unit = "pixels"});
+	type.Field("Click", &RecordedInput::Click, {.Note = "Used instead of all these: the button to click"});
 }
 
 void Describe(StructBuilder<RecordedPicture>& type)
 {
 	type.Name("RecordedPicture");
-	type.Field("Step", &RecordedPicture::Step, {.Note = "After this one", .Min = 1});
+	type.Field("Step", &RecordedPicture::Step, {.Note = "The image is taken after this step", .Min = 1});
 	type.Field("File", &RecordedPicture::File,
-		{.Note = "Its name ends in .png. From the recording's folder", .IsRequired = true});
+		{.Note = "A name that ends in .png, relative to the recording's folder", .IsRequired = true});
 }
 
 void Describe(StructBuilder<Recording>& type)
 {
 	type.Name("Recording");
-	type.Field("Seed", &Recording::Seed, {.Note = "Of all that is random in scripts", .Min = 1});
-	type.Field("Steps", &Recording::Steps, {.Note = "Unless the game ends itself before", .Min = 1});
-	type.Field("Width", &Recording::Width, {.Note = "Of the game's picture", .Unit = "pixels", .Min = 1, .Max = 8192});
+	type.Field("Seed", &Recording::Seed, {.Note = "The seed for all random numbers in scripts", .Min = 1});
+	type.Field(
+		"Steps", &Recording::Steps, {.Note = "The number of steps, unless the game ends itself earlier", .Min = 1});
+	type.Field(
+		"Width", &Recording::Width, {.Note = "The size of the game's view", .Unit = "pixels", .Min = 1, .Max = 8192});
 	type.Field("Height", &Recording::Height, {.Unit = "pixels", .Min = 1, .Max = 8192});
 	type.Field("Input", &Recording::Input, {.Note = "In the order in which it happens"});
 	type.Field("Pictures", &Recording::Pictures);
@@ -54,8 +56,8 @@ Result<Recording> LoadRecording(const std::filesystem::path& path)
 	for (size_t i = 1; i < recording->Input.size(); i++)
 		if (recording->Input[i].Step < recording->Input[i - 1].Step)
 			return Error{
-				std::format("Input[{}] is at step {}, after one at step {}. They go in the order in which they "
-							"happen",
+				std::format(
+					"Input[{}] is at step {}, after one at step {}. They have to be in the order in which they happen",
 					i, recording->Input[i].Step, recording->Input[i - 1].Step),
 				PathToUtf8(path)};
 	// Whoever wrote it would believe that all of it had happened.

@@ -26,9 +26,10 @@ constexpr std::array<const char*, 2> s_PlaceFields = {"Position", "Rotation"};
 
 void Describe(StructBuilder<Prefab>& type)
 {
-	type.Name("Prefab").Note("An entity with everything below it, of which scenes have copies");
-	type.Field("Versions", &Prefab::Versions, {.Note = "Of the components in it"});
-	type.Field("Entities", &Prefab::Entities, {.Note = "As in a scene's file. The first one is above all others"});
+	type.Name("Prefab").Note("An entity with all its children, which scenes can have instances of");
+	type.Field("Versions", &Prefab::Versions, {.Note = "The versions of its components"});
+	type.Field("Entities", &Prefab::Entities,
+		{.Note = "In the same format as in a scene file. The first one is the top entity"});
 }
 
 namespace
@@ -43,15 +44,14 @@ Result<Prefab> ReadPrefab(const std::filesystem::path& path, const FileSource* f
 	{ return at.ErrorHere(std::move(message), PathToUtf8(path)); };
 	const Json* const kind = json->Find("kind");
 	if (!kind || !(*kind == Json(Prefab::s_AssetKind)))
-		return wrong(*json, "this is no prefab: \"kind\" has to be \"Prefab\"");
+		return wrong(*json, "this is not a prefab: \"kind\" has to be \"Prefab\"");
 	const Json* const format = json->Find("format");
 	if (!format || !format->IsInteger() || format->AsInteger() < 1 || format->AsInteger() > s_PrefabFormat)
-		return wrong(
-			*json, std::format("\"format\" has to be {}: this program reads no other prefabs", s_PrefabFormat));
+		return wrong(*json, std::format("\"format\" has to be {}: this program cannot read others", s_PrefabFormat));
 	const Json* const versions = json->Find("versions");
 	const Json* const entities = json->Find("entities");
 	if (!versions || !versions->IsObject() || !entities || !entities->IsArray())
-		return wrong(*json, "a prefab has \"versions\", an object, and \"entities\", a list");
+		return wrong(*json, "a prefab needs \"versions\", an object, and \"entities\", a list");
 	return Prefab{*versions, *entities};
 }
 
@@ -496,8 +496,9 @@ private:
 			const EntityId id = IdInCopy(m_Link, m_RootId, original);
 			const Entity there = m_World.Find(id);
 			if (there != Entity::None && !m_World.IsInside(there, m_Root))
-				return Error{std::format("\"{}\" of the prefab {} has the id {} in this copy, which \"{}\" has already",
-					Original().NameOf(original), m_Link.Content->Name, id.ToText(), m_World.NameOf(there))};
+				return Error{
+					std::format("\"{}\" of the prefab {} has the id {} in this instance, which \"{}\" already has",
+						Original().NameOf(original), m_Link.Content->Name, id.ToText(), m_World.NameOf(there))};
 			m_Originals.push_back(original);
 			m_Ids.insert(id);
 		}

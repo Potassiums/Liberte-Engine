@@ -96,12 +96,13 @@ TEST_CASE("An address says where to listen and where to connect, and what is wro
 		const Result<ConnectionId> good = host.Connect(address);
 		return good ? "" : good.GetError().Message;
 	};
-	CHECK(listen("udp") == "'udp' is no address of a computer. It has to be like 'udp:' or 'udp:7777'");
-	CHECK(listen("udp:127.0.0.1:x") == "'udp:127.0.0.1:x' names no port. They are 1 to 65535");
-	CHECK(listen("udp:300.0.0.1") == "no computer is called '300.0.0.1'");
-	CHECK(connect("udp:") == "'udp:' is no address of a computer. It has to be like 'udp:192.168.0.5:7777'");
-	CHECK(connect("udp:7777") == "'udp:7777' is no address of a computer. It has to be like 'udp:192.168.0.5:7777'");
-	CHECK(connect("udp:127.0.0.1:0") == "'udp:127.0.0.1:0' names no port. They are 1 to 65535");
+	CHECK(listen("udp") == "'udp' is not the address of a computer. It has to look like 'udp:' or 'udp:7777'");
+	CHECK(listen("udp:127.0.0.1:x") == "'udp:127.0.0.1:x' has no valid port. Ports are 1 to 65535");
+	CHECK(listen("udp:300.0.0.1") == "there is no computer with the name '300.0.0.1'");
+	CHECK(connect("udp:") == "'udp:' is not the address of a computer. It has to look like 'udp:192.168.0.5:7777'");
+	CHECK(connect("udp:7777") ==
+		  "'udp:7777' is not the address of a computer. It has to look like 'udp:192.168.0.5:7777'");
+	CHECK(connect("udp:127.0.0.1:0") == "'udp:127.0.0.1:0' has no valid port. Ports are 1 to 65535");
 	// The tests have to stay here.
 	CHECK(connect("udp:192.0.2.1:7777").find(s_OnlyHereVariable) != std::string::npos);
 	CHECK(listen("udp:192.0.2.1:7777").find(s_OnlyHereVariable) != std::string::npos);
@@ -110,11 +111,11 @@ TEST_CASE("An address says where to listen and where to connect, and what is wro
 	CHECK(host.Address() == "udp:127.0.0.1:" + std::to_string(usual));
 	const Result<void> taken = other.Listen("udp:");
 	REQUIRE(!taken.IsOk());
-	CHECK(taken.GetError().Message.find("another one listens at") == 0);
+	CHECK(taken.GetError().Message.find("another one is already listening at") == 0);
 	UdpTransport stranger(Open(), usual); // As another program would.
 	const Result<void> alsoTaken = stranger.Listen("udp:");
 	REQUIRE(!alsoTaken.IsOk());
-	CHECK(alsoTaken.GetError().Message.find("it cannot listen at the port " + std::to_string(usual)) == 0);
+	CHECK(alsoTaken.GetError().Message.find("it cannot listen on port " + std::to_string(usual)) == 0);
 	REQUIRE(other.Listen("udp:0").IsOk());
 	CHECK(PortOf(other.Address()) != 0);
 	CHECK(other.Address() != host.Address());
@@ -168,7 +169,7 @@ TEST_CASE("Large messages arrive whole over UDP, and one that is slower than wha
 		sent++;
 	CHECK(sent == 8);
 	REQUIRE(!good.IsOk());
-	CHECK(good.GetError().Message == "4194304 bytes wait to be sent already");
+	CHECK(good.GetError().Message == "4194304 bytes are already waiting to be sent");
 	CHECK(WaitFor(
 		[&]
 		{
@@ -258,7 +259,7 @@ TEST_CASE("Time that one transport is told does not go by for another one of the
 	for (int i = 0; i < 8; i++)
 		next.Update(0.25, events);
 	REQUIRE_EQ(events.size(), 1);
-	CHECK_EQ(events[0].Reason, "nobody answers at " + nobody);
+	CHECK_EQ(events[0].Reason, "there is no answer from " + nobody);
 	CHECK(others.empty());
 }
 

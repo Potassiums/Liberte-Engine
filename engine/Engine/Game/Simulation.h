@@ -26,6 +26,7 @@ struct StepContext
 {
 	World& Content;
 	AssetDatabase& Assets;
+	PrefabBook& Prefabs;
 	PlayerInput& Input;
 	InterfacePlay& Interface;
 	PhysicsWorld& Physics;
@@ -96,7 +97,7 @@ private:
 
 	std::unique_ptr<World> m_Content;
 	AssetDatabase& m_Assets;
-	PrefabBook m_Prefabs; // For what scripts put into the world.
+	PrefabBook m_Prefabs; // For what scripts and plugins put into the world.
 	PhysicsWorld m_Physics;
 	AudioWorld m_Audio;
 	std::vector<System> m_Systems;

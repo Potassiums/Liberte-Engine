@@ -35,8 +35,8 @@ Result<uint64_t> ReadAddress(const std::string& address)
 	if (address.starts_with(s_AddressStart))
 		if (const std::optional<uint64_t> id = ReadAccount(std::string_view(address).substr(s_AddressStart.size())))
 			return *id;
-	return Error{std::format("'{}' is no address on Steam. That is '{}' and the 17 digits of a player's Steam ID, "
-							 "which begin with 7656119",
+	return Error{std::format("'{}' is not a Steam address. It has to be '{}' and the 17 digits of a player's Steam ID, "
+							 "which start with 7656119",
 		address, s_AddressStart)};
 }
 
@@ -45,14 +45,14 @@ std::string DescribeEnd(int why, bool wasOpen, const std::string& other)
 	switch (why)
 	{
 	case Cause::NobodyHosts:
-		return std::format("nobody hosts a game at {}", other);
+		return std::format("no game is hosted at {}", other);
 	case Cause::Offline:
 		return "Steam is in offline mode on this computer";
 	case Cause::NoRights:
-		return "Steam does not let this account connect to others in this game";
+		return "Steam does not allow this account to connect to others in this game";
 	case Cause::OtherIsSilent:
 	case Cause::NoAnswer:
-		return wasOpen ? "the other side does not answer any more" : std::format("nobody answers at {}", other);
+		return wasOpen ? "the other side no longer answers" : std::format("there is no answer from {}", other);
 	case Cause::NoSteam:
 		return "this computer is not connected to Steam";
 	default:
@@ -61,8 +61,8 @@ std::string DescribeEnd(int why, bool wasOpen, const std::string& other)
 	if (why <= Cause::LastOfPrograms)
 		return wasOpen ? "the other side closed the connection" : std::format("{} refused the connection", other);
 	if (why >= Cause::NoRelay && why <= Cause::LastOfOurSide)
-		return std::format("this computer does not reach Steam's network (Steam's number for it is {})", why);
-	return std::format("the connection to {} failed (Steam's number for it is {})", other, why);
+		return std::format("this computer cannot reach Steam's network (Steam error {})", why);
+	return std::format("the connection to {} failed (Steam error {})", other, why);
 }
 
 std::string DescribeNoLobby(int why)
@@ -72,14 +72,14 @@ std::string DescribeNoLobby(int why)
 	case LobbyCause::Offline:
 		return "this computer is not connected to Steam";
 	case LobbyCause::NoRights:
-		return "Steam does not let this account have lobbies in this game";
+		return "Steam does not allow this account to have lobbies in this game";
 	case LobbyCause::NoAnswer:
 		return "Steam does not answer";
 	case LobbyCause::TooMany:
 	case LobbyCause::TooOften:
-		return "this account has asked Steam for lobbies too often. It helps to wait a few minutes";
+		return "this account has asked Steam for lobbies too often. Wait a few minutes and try again";
 	default:
-		return std::format("Steam has a problem with lobbies (its number for it is {})", why);
+		return std::format("Steam has a problem with lobbies (Steam error {})", why);
 	}
 }
 
@@ -110,15 +110,15 @@ public:
 			if (!id)
 				return id.GetError();
 			if (*id != me)
-				return Error{std::format("others reach this computer at {}, because that is who is signed in to Steam "
+				return Error{std::format("others reach this computer at {}, the account that is signed in to Steam "
 										 "here, and not at {}. '{}' alone is enough",
 					AddressOf(me), address, s_AddressStart)};
 		}
 		if (m_Client->m_Listener)
 			return Error{std::format(
-				"{} listens at {} already", m_Client->m_Listener == this ? "it" : "another one", AddressOf(me))};
+				"{} is already listening at {}", m_Client->m_Listener == this ? "it" : "another one", AddressOf(me))};
 		if (!Port().Listen())
-			return Error{"Steam does not let others connect to this program"};
+			return Error{"Steam does not allow others to connect to this program"};
 		m_Client->m_Listener = this;
 		return {};
 	}
@@ -142,7 +142,7 @@ public:
 			return id.GetError();
 		const SteamConnection steam = Port().Connect(*id);
 		if (steam == 0)
-			return Error{std::format("Steam does not connect to {}", address)};
+			return Error{std::format("Steam could not connect to {}", address)};
 		m_Lines[++m_Last] = {.Steam = steam, .Other = address};
 		return m_Last;
 	}
@@ -162,7 +162,8 @@ public:
 		if (line == m_Lines.end())
 			return {};
 		if (Port().Send(line->second.Steam, channel, way == Delivery::Reliable, bytes) == SendResult::Full)
-			return Error{std::format("the connection to {} is slower than what is sent", line->second.Other)};
+			return Error{std::format(
+				"the connection to {} is too slow for the amount of data that is sent", line->second.Other)};
 		line->second.HasSent = true;
 		return {};
 	}
@@ -238,7 +239,7 @@ private:
 	SteamPort& Port() { return *m_Client->m_Port; }
 	Result<void> CheckIsStarted() const
 	{
-		return m_Client->m_IsStarted ? Result<void>() : Error{"Steam has ended on this computer"};
+		return m_Client->m_IsStarted ? Result<void>() : Error{"Steam was closed on this computer"};
 	}
 	// False: what came is not to be borne, and it was closed.
 	bool Receive(ConnectionId id)
@@ -249,7 +250,7 @@ private:
 		{
 			if (message.Lane >= Channels || message.Bytes.size() > MostBytes)
 			{
-				End(id, "the other side sends what no game of this engine sends");
+				End(id, "the other side sent data that does not come from a game of this engine");
 				return false;
 			}
 			m_Arrived.push_back({.What = TransportEvent::Kind::Message,
@@ -291,18 +292,17 @@ std::unique_ptr<LobbyService> SteamClient::OpenLobbies(const std::shared_ptr<Ste
 Result<void> SteamClient::Start(uint32_t app)
 {
 	if (m_IsStarted && app != m_App)
-		return Error{
-			std::format("Steam runs with the App ID {} in this program, and the project says {} now. It counts "
-						"after a restart of the program",
-				m_App, app)};
+		return Error{std::format("Steam runs with the App ID {} in this program, but the project now has {}. The "
+								 "change takes effect after a restart of the program",
+			m_App, app)};
 	if (m_IsStarted)
 		return {};
 	if (const Result<void> good = m_Port->Start(app); !good)
 		return good;
 	m_IsStarted = true;
 	m_App = app;
-	m_Tell(
-		std::format("Steam was started with the App ID {}. It shows {} as playing now", app, AddressOf(m_Port->Me())));
+	m_Tell(std::format(
+		"Steam was started with the App ID {}. It now shows that {} is being played", app, AddressOf(m_Port->Me())));
 	return {};
 }
 
@@ -316,8 +316,9 @@ void SteamClient::Update()
 		Hand(news);
 	if (isRunning)
 		return;
-	End("Steam has ended on this computer");
-	m_Tell("Steam has ended on this computer. A game that wants to connect to others starts it anew, once it is there");
+	End("Steam was closed on this computer");
+	m_Tell("Steam was closed on this computer. When it is running again, it is used again as soon as a game wants to "
+		   "connect to others");
 }
 
 void SteamClient::Hand(const SteamNews& news)
@@ -374,7 +375,7 @@ void SteamClient::HandLobbies(const SteamNews& news)
 void SteamClient::Stop()
 {
 	if (m_IsStarted)
-		End("Steam was ended in this program");
+		End("Steam was shut down in this program");
 }
 
 void SteamClient::End(const std::string& reason)

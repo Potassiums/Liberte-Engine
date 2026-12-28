@@ -143,10 +143,10 @@ TEST_CASE("an effect is checked when it is read, and says what is wrong")
 	CHECK_EQ(
 		ProblemOf(R"({"Emitters": [{"Name": "A", "Start": [{"Kind": "Life", "Values": {"Seconds": {"Value": 2}}}]}]})"),
 		"");
-	CHECK_NE(ProblemOf(R"({"Emitters": [{"Name": "A"}, {"Name": "A"}]})").find("two Emitters are named \"A\""),
+	CHECK_NE(ProblemOf(R"({"Emitters": [{"Name": "A"}, {"Name": "A"}]})").find("two Emitters have the name \"A\""),
 		std::string::npos);
 	const std::string misplaced = ProblemOf(R"({"Emitters": [{"Name": "A", "Start": [{"Kind": "Force"}]}]})");
-	CHECK_NE(misplaced.find("Emitters[0].Start[0] cannot be a Force: that belongs into Update"), std::string::npos);
+	CHECK_NE(misplaced.find("Emitters[0].Start[0] cannot be Force: that belongs in Update"), std::string::npos);
 	CHECK_NE(misplaced.find("Life"), std::string::npos);
 	const std::string unknown =
 		ProblemOf(R"({"Emitters": [{"Name": "A", "Start": [{"Kind": "Life", "Values": {"Second": 1}}]}]})");
@@ -171,16 +171,16 @@ TEST_CASE("a value can only be taken from a parameter that is there and of its k
 	CHECK_EQ(problem(R"("Rate": {"Kind": "Parameter"})"), ""); // None has been chosen yet.
 	CHECK_EQ(problem(R"("Rate": {"Kind": "Constant", "Parameter": "Gone"})"), "");
 	CHECK_EQ(problem(R"("Rate": {"Kind": "Parameter", "Parameter": "Heatt"})"),
-		"Effect: Emitters[0].Rate is taken from the parameter 'Heatt', which the effect does not have. Did you mean "
-		"'Heat'? It can be taken from Heat or Height");
+		"Effect: Emitters[0].Rate uses the parameter 'Heatt', which the effect does not have. Did you mean 'Heat'? It "
+		"can use Heat or Height");
 	CHECK_EQ(problem(R"("Rate": {"Kind": "Parameter", "Parameter": "Tint"})"),
-		"Effect: Emitters[0].Rate is taken from the parameter 'Tint', which is a Color and not a Number. It can be "
-		"taken from Heat or Height");
+		"Effect: Emitters[0].Rate uses the parameter 'Tint', which is a Color and not a Number. It can use Heat or "
+		"Height");
 	// The same in a module, also in one that is switched off.
 	CHECK_EQ(problem(R"("Update": [{"Kind": "Drag"}, {"Kind": "Force", "IsOn": false,
 			"Values": {"Acceleration": {"Kind": "Parameter", "Parameter": "Heat"}}}])"),
-		"Effect: Emitters[0].Update[1].Values.Acceleration is taken from the parameter 'Heat', which is a Number and "
-		"not a Vector. None of its Parameters is a Vector");
+		"Effect: Emitters[0].Update[1].Values.Acceleration uses the parameter 'Heat', which is a Number and not a "
+		"Vector. None of its Parameters is a Vector");
 }
 
 TEST_CASE("what is taken from a parameter goes on being so when that gets another name")
@@ -211,7 +211,7 @@ TEST_CASE("every module can be made, and only what is not as it comes is written
 		CHECK_EQ(MakeParticleModule(info.Kind).Values, Json::MakeObject());
 	}
 	const ParticleModule life = MakeParticleModule(K::Life, LifeModule{N::Between(1, 3)});
-	CHECK_EQ(life.Values, *ReadJson(R"({"Seconds": {"Kind": "Random", "Value": 1, "Most": 3}})"));
+	CHECK_EQ(life.Values, *ReadJson(R"({"Seconds": {"Kind": "Random", "Value": 1, "Max": 3}})"));
 	LifeModule read;
 	REQUIRE(FromJson(TypeOf<LifeModule>(), &read, life.Values, "Values").IsOk());
 	CHECK_EQ(read.Seconds, N::Between(1, 3));
@@ -296,12 +296,12 @@ TEST_CASE("a source goes when it is over, if it should")
 {
 	ParticleWorld world;
 	ParticleEffect effect{.Emitters = {{.Name = "A", .Duration = 0.2f, .Loops = false}}};
-	world.Put(effect, {.RemovesEntity = true});
+	world.Put(effect, {.DestroyWhenFinished = true});
 	const Entity over = world.At;
-	world.Put(effect, {.IsPlaying = false, .RemovesEntity = true});
+	world.Put(effect, {.IsPlaying = false, .DestroyWhenFinished = true});
 	const Entity waiting = world.At;
 	effect.Emitters[0].Loops = true;
-	world.Put(effect, {.Speed = 10, .RemovesEntity = true});
+	world.Put(effect, {.Speed = 10, .DestroyWhenFinished = true});
 	const Entity endless = world.At;
 	world.Step(60);
 	CHECK(world.Content->IsAlive(over)); // Its last particles live for a second.

@@ -337,7 +337,7 @@ TEST_CASE_FIXTURE(SheetFixture, "Canvases are put into a folder, which moves all
 
 	ClickAt(PlaceOf("Interface/folder Menus"), 1);
 	Rest();
-	Click("Take Apart");
+	Click("Ungroup");
 	Rest();
 	CHECK_EQ(Tree(), "Canvas Other");
 	CHECK_EQ(CornerOf(Top), first + vec2(30, 20));
@@ -364,7 +364,7 @@ TEST_CASE_FIXTURE(SheetFixture, "A Canvas goes from folder to folder with its me
 	choose("Menus");
 	CHECK_EQ(Tree(), "Canvas Menus(Other)");
 	CHECK_EQ(PlaceOf("Interface/sheet Other").x, at.x);
-	choose("Out of the Folder");
+	choose("Move Out of Folder");
 	CHECK_EQ(Tree(), "Canvas Menus Other");
 	CHECK_EQ(PlaceOf("Interface/sheet Other").x, at.x);
 
@@ -399,7 +399,7 @@ TEST_CASE_FIXTURE(SheetFixture, "A folder is taken apart from the Details, and w
 	Pick({folder});
 	const ImVec2 at = PlaceOf("Interface/sheet Other");
 	const size_t steps = Steps();
-	Click("Details/Take Apart");
+	Click("Details/Ungroup");
 	Rest();
 	CHECK_EQ(Tree(), "Canvas Other");
 	CHECK_EQ(Selected(), "Canvas Other");
@@ -589,6 +589,101 @@ TEST_CASE_FIXTURE(SheetFixture, "Names are given in the page's outliner, and wit
 	Press(ImGuiKey_Enter);
 	Rest();
 	CHECK_EQ(Tree(), "Menu(Health)");
+}
+
+TEST_CASE_FIXTURE(SheetFixture, "The page's outliner is as wide as somebody pulls it")
+{
+	const char* edge = "Interface/outliner width";
+	Put("Panel", "Life", {20, 30}, {100, 60});
+	const float& width = Shared().Settings().Interface.OutlinerWidth;
+	const size_t steps = Steps();
+	const std::string selected = Selected();
+	const float usual = width, begin = PlaceOf(edge).x, canvas = PlaceOf("Interface/sheet Canvas").x;
+	for (const float beside : {-2.0f, 2.0f}) // On the list as well as on the paper.
+	{
+		const ImVec2 at = PlaceOf(edge);
+		MoveTo({at.x + beside, at.y});
+		CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeEW);
+		Drag({at.x + beside, at.y}, {at.x + beside + 60, at.y});
+		CHECK_EQ(PlaceOf(edge).x, at.x + 60);
+	}
+	CHECK_EQ(width, usual + 120);
+	CHECK_EQ(PlaceOf(edge).x, begin + 120);
+	CHECK_GT(PlaceOf("Interface/sheet Canvas").x, canvas); // It stays in the middle of what is left of the paper.
+	CHECK_EQ(Steps(), steps);
+	CHECK_EQ(Selected(), selected);
+	REQUIRE(SavePreferences(Folder / "Editor.json", Shared().Settings()).IsOk());
+	CHECK_EQ(LoadPreferences(Folder / "Editor.json").Interface.OutlinerWidth, usual + 120);
+
+	// As far as there is room, on the paper for its tools and in the list for names.
+	Drag(PlaceOf(edge), {Size.x, PlaceOf(edge).y});
+	CHECK_GT(width, usual + 120);
+	CHECK(Has("Interface/page view"));
+	const ImVec2 size = Size;
+	const float widest = width, wide = PlaceOf(edge).x;
+	while (PlaceOf(edge).x == wide) // A list that is wider than usual gives way before it goes.
+	{
+		Size.x -= 100;
+		Rest();
+		REQUIRE(Has(edge));
+	}
+	CHECK_LT(PlaceOf(edge).x, wide);
+	CHECK(Has("Interface/Life"));
+	CHECK_EQ(width, widest);
+	Size = size;
+	Rest();
+	CHECK_EQ(PlaceOf(edge).x, wide);
+	Drag(PlaceOf(edge), {0, PlaceOf(edge).y});
+	CHECK_EQ(width, InterfaceSettings::LeastOutliner);
+	Click("Interface/Life");
+	CHECK_EQ(Selected(), "Life");
+}
+
+TEST_CASE_FIXTURE(SheetFixture, "The outliner is still there when it is pulled as wide as a narrow page allows")
+{
+	const char* edge = "Interface/outliner width";
+	Put("Panel", "Life", {20, 30}, {100, 60});
+	float& width = Shared().Settings().Interface.OutlinerWidth;
+	width = 500;
+	Rest();
+	const float full = Size.x, wide = PlaceOf(edge).x;
+	while (PlaceOf(edge).x > wide - 100)
+	{
+		Size.x -= 100;
+		Rest();
+		REQUIRE(Has(edge));
+	}
+	Click(edge); // It is narrower than its width says, and a click is no wish to have it so.
+	CHECK_EQ(width, 500);
+	width = 150;
+	while (Has(edge))
+	{
+		Size.x -= 8;
+		Rest();
+		REQUIRE(Size.x > 300);
+	}
+	Size.x += 16;
+	Rest();
+	REQUIRE(Has(edge));
+	Drag(PlaceOf(edge), {Size.x, PlaceOf(edge).y});
+	CHECK_GT(width, 150);
+	CHECK(Has(edge));
+	Size.x = full;
+	Rest();
+}
+
+TEST_CASE_FIXTURE(SheetFixture, "The keys go on to work in the outliner after its edge was pulled")
+{
+	Put("Panel", "Life", {20, 30}, {100, 60});
+	Put("Panel", "Mana", {20, 130}, {100, 60});
+	Click("Interface/Life");
+	REQUIRE(Selected() == "Life");
+	const size_t steps = Steps();
+	Drag(PlaceOf("Interface/outliner width"), {PlaceOf("Interface/outliner width").x + 50, 300});
+	Press(ImGuiKey_DownArrow);
+	Rest();
+	CHECK_EQ(Selected(), "Mana");
+	CHECK_EQ(Steps(), steps); // It was not moved by a unit instead.
 }
 
 TEST_CASE_FIXTURE(SheetFixture, "What is hidden in the outliner is not on the paper either")

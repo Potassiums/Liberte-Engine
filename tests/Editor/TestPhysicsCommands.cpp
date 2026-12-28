@@ -43,7 +43,7 @@ struct PhysicsFixture : SessionFixture
 		REQUIRE(SavePng(Folder / "Game/Picture.png", image).IsOk());
 		Run("Asset.Refresh");
 		const std::string id = Editor->Assets().FindFile("Picture.png")->Id.ToText();
-		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.PixelsPerMetre": 8}})", {id}));
+		Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Sheet.PixelsPerMeter": 8}})", {id}));
 		return id;
 	}
 	const Collider& Fit(const std::string& id, const char* shape = "Automatic")
@@ -158,14 +158,14 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A collider is fitted to meshes, also to those
 
 	const std::string empty = Make("Empty", R"({"Transform": {}})");
 	const std::string both = With(R"({"Entities": [$1, $2], "Shape": "Sphere"})", {figure, empty});
-	CHECK_EQ(FailureOf("Collider.Fit", both),
-		"\"Empty\" shows nothing that a Collider could be fitted to. Component.Set gives it any size");
+	CHECK_EQ(FailureOf("Collider.Fit", both), "\"Empty\" has nothing visible that a Collider could be fitted to. "
+											  "Component.Set can give the Collider any size");
 	CHECK_EQ(Get<Collider>(figure).Shape, ColliderShape::Capsule); // All of them or none.
 	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1], "Shape": "Polygon"})", {figure}))
-			  .find("has no sprite that a Polygon could go around") != std::string::npos);
+			  .find("has no sprite for a Polygon") != std::string::npos);
 	Run("Component.Set",
 		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale": [0, 1, 1]}})", {ball}));
-	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {ball})), "\"Ball\" is scaled to nothing");
+	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {ball})), "\"Ball\" has a scale of 0");
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by part, by its meshes")
@@ -212,22 +212,19 @@ TEST_CASE_FIXTURE(PhysicsFixture, "A model becomes solid as a whole or part by p
 	const std::string named = Text();
 	const auto refusal = [&](const std::string& id, const char* shape)
 	{ return FailureOf("Collider.Fit", With(R"({"Entities": [$1], "Shape": ")" + std::string(shape) + "\"}", {id})); };
-	CHECK_EQ(refusal(ground, "Convex"),
-		"\"Ground\" cannot be made solid like this: its mesh is flat, and there is no hull around what has no "
-		"thickness. Take a Mesh or a Box");
+	CHECK_EQ(refusal(ground, "Convex"), "\"Ground\" cannot get this collider: its mesh is flat, and a convex "
+										"hull needs a volume. Use a Mesh or a Box");
 	const std::string bare = Make("Bare", R"({"Transform": {}})");
-	CHECK_EQ(refusal(bare, "Mesh"),
-		"\"Bare\" cannot be made solid like this: its Collider is made from a mesh, but it shows none. Name one in its "
-		"Mesh, or take another Shape");
+	CHECK_EQ(refusal(bare, "Mesh"), "\"Bare\" cannot get this collider: its Collider is made from a mesh, but it "
+									"has no visible mesh. Set its Mesh, or use another Shape");
 	CHECK_EQ(FailureOf("Collider.Fit", With(R"({"Entities": [$1], "EachPart": true})", {bare})),
-		"\"Bare\" has no part that shows anything");
+		"\"Bare\" has no visible parts");
 	Run("Edit.Undo");
 	CHECK_EQ(Text(), named);
-	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {table}));
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "RigidBody"})", {table}));
 	CHECK_EQ(refusal(table, "Mesh"),
-		"\"Table\" cannot be made solid like this: the Body of \"Table\" is Dynamic, and the triangles of a Mesh "
-		"cannot "
-		"fall. Take Convex, with EachPart if it has dents that count, or make the Body Kinematic or Static");
+		"\"Table\" cannot get this collider: the RigidBody of \"Table\" is Dynamic, but the triangles of a Mesh "
+		"cannot fall. Use Convex, with EachPart if the dents matter, or make the RigidBody Kinematic or Static");
 	CHECK_FALSE(Editor->Scene().Has<Collider>(Find(table)));
 }
 
@@ -238,7 +235,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "What is fitted to a group counts the land in 
 	const std::string plain = Editor->Assets().FindFile("Plain.terrain")->Id.ToText();
 	const std::string village = Make("Village", R"({"Transform": {}})");
 	const std::string land =
-		Make("Land", With(R"({"Transform": {}, "Terrain": {"Ground": $1}})", {plain}), With("$1", {village}));
+		Make("Land", With(R"({"Transform": {}, "Terrain": {"TerrainData": $1}})", {plain}), With("$1", {village}));
 	const std::string hut = Make("Hut",
 		With(R"({"Transform": {"Position": [0, 4, 0]}, "MeshRenderer": {"Mesh": $1}})", {BuiltInMesh("Cube").ToText()}),
 		With("$1", {village}));
@@ -262,9 +259,9 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 	REQUIRE(SaveGroundFile(Folder / "Game/Hills.terrain", Ground({3, 1})).IsOk());
 	Run("Asset.Refresh");
 	const std::string hills = Editor->Assets().FindFile("Hills.terrain")->Id.ToText();
-	const std::string cart = Make("Cart", R"({"Transform": {}, "Body": {"Kind": "Kinematic"}})");
+	const std::string cart = Make("Cart", R"({"Transform": {}, "RigidBody": {"Kind": "Kinematic"}})");
 	const std::string land =
-		Make("Land", With(R"({"Transform": {}, "Terrain": {"Ground": $1}})", {hills}), With("$1", {cart}));
+		Make("Land", With(R"({"Transform": {}, "Terrain": {"TerrainData": $1}})", {hills}), With("$1", {cart}));
 	const auto fit = [&] { return Run("Collider.Fit", With(R"({"Entities": [$1]})", {land})); };
 	const auto refusal = [&]
 	{
@@ -288,17 +285,17 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 	CHECK_EQ(solid->Find("Remarks"), nullptr);
 	Run("Edit.Undo");
 
-	set(cart, "Body", R"({"Kind": "Dynamic"})");
-	CHECK_EQ(refusal(),
-		"\"Land\" cannot be made solid like this: the Body of \"Cart\" is Dynamic, and a Terrain cannot fall. Make "
-		"the Body Kinematic or Static, or take it away");
-	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {land}));
-	CHECK(refusal().find("the Body of \"Land\" is Dynamic") != std::string::npos);
+	set(cart, "RigidBody", R"({"Kind": "Dynamic"})");
+	CHECK_EQ(refusal(), "\"Land\" cannot get this collider: the RigidBody of \"Cart\" is Dynamic, but a Terrain "
+						"cannot fall. Make the RigidBody Kinematic or Static, or remove it");
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "RigidBody"})", {land}));
+	CHECK(refusal().find("the RigidBody of \"Land\" is Dynamic") != std::string::npos);
 	Run("Edit.Undo");
-	set(cart, "Body", R"({"Kind": "Static"})");
+	set(cart, "RigidBody", R"({"Kind": "Static"})");
 
 	set(land, "Terrain", R"({"Spacing": 100})");
-	CHECK(refusal().find("its Terrain is 38400 m wide, and it can only be solid up to 32768 m") != std::string::npos);
+	CHECK(
+		refusal().find("its Terrain is 38400 m wide, but a collider can be at most 32768 m wide") != std::string::npos);
 	set(land, "Terrain", R"({"Spacing": 1})");
 	set(cart, "Transform", R"({"Scale": [1, 1, 3]})");
 	set(land, "Transform", R"({"Rotation": [0, 30, 0]})");
@@ -306,13 +303,12 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 	set(land, "Transform", R"({"Rotation": [0, 0, 0]})");
 
 	const std::string rules = Make("Rules", R"({"PhysicsRules": {"IsFlat": true}})");
-	CHECK_EQ(refusal(),
-		"\"Land\" cannot be made solid like this: its Collider is a Terrain, which has no place in a flat scene. Take "
-		"Tiles or a Polygon");
+	CHECK_EQ(refusal(), "\"Land\" cannot get this collider: its Collider is a Terrain, which cannot be used in a "
+						"flat scene. Use Tiles or a Polygon");
 	set(rules, "PhysicsRules", R"({"IsFlat": false})");
 
 	// It may get its ground later.
-	set(land, "Terrain", R"({"Ground": null})");
+	set(land, "Terrain", R"({"TerrainData": null})");
 	told = fit();
 	solid = told.Find("Entities")->AsArray()[0].Find("Solid");
 	REQUIRE(solid);
@@ -322,46 +318,47 @@ TEST_CASE_FIXTURE(PhysicsFixture, "Who makes a terrain solid is told at once whe
 
 	// It has a Collider from now on, and that stays as it is.
 	set(land, "Collider", R"({"IsTrigger": true})");
-	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land})).find("a Terrain has no inside") !=
+	CHECK(FailureOf("Collider.Fit", With(R"({"Entities": [$1]})", {land})).find("a Terrain has no volume") !=
 		  std::string::npos);
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "Copies of what is joined are joined to each other")
 {
 	const std::string frame = Make("Frame", R"({"Transform": {}, "Collider": {}})");
-	const std::string door =
-		Make("Door", With(R"({"Transform": {}, "Collider": {}, "Body": {}, "Joint": {"Other": $1}})", {frame}));
+	const std::string door = Make(
+		"Door", With(R"({"Transform": {}, "Collider": {}, "RigidBody": {}, "Joint": {"ConnectedBody": $1}})", {frame}));
 	const std::string before = Text();
 	const Json copies = Run("Entity.Duplicate", With(R"({"Entities": [$1, $2]})", {door, frame}));
 	const std::string newFrame = copies.Find("Entities")->AsArray()[0].AsString(); // In the scene's order.
 	const std::string newDoor = copies.Find("Entities")->AsArray()[1].AsString();
-	CHECK_EQ(Get<Joint>(newDoor).Other.ToText(), newFrame);
-	CHECK_EQ(Get<Joint>(door).Other.ToText(), frame);
+	CHECK_EQ(Get<Joint>(newDoor).ConnectedBody.ToText(), newFrame);
+	CHECK_EQ(Get<Joint>(door).ConnectedBody.ToText(), frame);
 	Run("Edit.Undo");
 	CHECK_EQ(Text(), before);
 	// The copy of the door alone hangs at the same frame.
 	const Json copy = Run("Entity.Duplicate", With(R"({"Entities": [$1]})", {door}));
-	CHECK_EQ(Get<Joint>(copy.Find("Entities")->AsArray()[0].AsString()).Other.ToText(), frame);
+	CHECK_EQ(Get<Joint>(copy.Find("Entities")->AsArray()[0].AsString()).ConnectedBody.ToText(), frame);
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "What a joint holds can be read, and why it holds nothing")
 {
 	const std::string frame = Make("Frame", R"({"Transform": {}, "Collider": {}})");
 	const std::string door =
-		Make("Door", With(R"({"Transform": {}, "Collider": {}, "Joint": {"Other": $1}})", {frame}));
+		Make("Door", With(R"({"Transform": {}, "Collider": {}, "Joint": {"ConnectedBody": $1}})", {frame}));
 	const auto read = [&] { return *Run("Physics.Read", With(R"({"Entity": $1})", {door})).Find("Joint"); };
 	CHECK_EQ(read().Find("Problem")->AsString(),
-		"its Joint holds nothing, because neither it nor anything above it has a Body");
-	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Body"})", {door}));
+		"its Joint has no effect, because neither it nor any of its parents has a RigidBody");
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "RigidBody"})", {door}));
 	const Json good = read();
 	CHECK_EQ(good.Find("Problem"), nullptr);
 	CHECK_EQ(good.Find("Holds")->Find("Entity")->AsString(), door);
 	CHECK_EQ(good.Find("To")->Find("Entity")->AsString(), frame);
 	CHECK_EQ(Run("Physics.Read").Find("Joints")->AsInteger(), 1);
 	CHECK_EQ(FailureOf("Component.Set", With(R"({"Entities": [$1], "Component": "Joint",
-		"Values": {"HasLimits": true, "Least": 20, "Most": 90}})",
+		"Values": {"HasLimits": true, "Min": 20, "Max": 90}})",
 											{door})),
-		"Joint: Least has to be 0 or below and Most 0 or above, because 0 is how the two stand when the game begins");
+		"Joint: Min has to be 0 or less and Max 0 or more, because 0 is the position of the two at the start of the "
+		"game");
 }
 
 TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then the game")
@@ -369,7 +366,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	Run("Project.Set", R"({"Values": {"CollisionLayers": [{"Name": "Ground"}, {"Name": "Loot"}]}})");
 	const std::string floor = Make(
 		"Floor", R"({"Transform": {"Position": [0, -1, 0]}, "Collider": {"Size": [20, 2, 20], "Layer": "Ground"}})");
-	const std::string crate = Make("Crate", R"({"Transform": {"Position": [0, 1, 0]}, "Body": {}})");
+	const std::string crate = Make("Crate", R"({"Transform": {"Position": [0, 1, 0]}, "RigidBody": {}})");
 	const std::string lid =
 		Make("Lid", R"({"Transform": {"Position": [0, 0.5, 0]}, "Collider": {"Layer": "Loot"}})", With("$1", {crate}));
 	const std::string door = Make("Door", R"({"Transform": {"Position": [0, 4, 0]}, "Collider": {"IsTrigger": true}})");
@@ -391,9 +388,9 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	CHECK_EQ(name(cast(R"(, "SeesTriggers": true)")), "Door");
 	CHECK_EQ(name(Run("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 5, 0]})")), "nothing");
 	CHECK_EQ(FailureOf("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 0, 0], "Layers": ["Sky"]})"),
-		"the project has no CollisionLayer named \"Sky\". It has Ground, Loot");
+		"the project has no CollisionLayer named \"Sky\". The layers are Ground, Loot");
 	CHECK_EQ(FailureOf("Physics.CastRay", R"({"From": [0, 9, 0], "To": [0, 9, 0]})"),
-		"From and To are the same place, so there is no way between them");
+		"From and To are the same position, so there is no ray between them");
 	const auto countAt = [&](const char* at)
 	{
 		return Run("Physics.Overlap", R"({"At": )" + std::string(at) + R"(, "Size": [0.5, 2.5, 0.5]})")
@@ -438,7 +435,7 @@ TEST_CASE_FIXTURE(PhysicsFixture, "The scene is asked what is solid, and then th
 	Run("Play.Stop");
 	const std::string other = Create("Other");
 	CHECK_EQ(FailureOf("Physics.Read", With(R"({"Entity": $1})", {other})),
-		"\"Other\" has no Body, no Character, no Collider, no Joint and no Ragdoll");
+		"\"Other\" has no RigidBody, Character, Collider, Joint or Ragdoll");
 }
 
 // What is drawn must be what one bumps into: a thin plate just beside the lines meets nothing, and a little farther in
@@ -531,7 +528,7 @@ TEST_CASE("The lines of a joint end where it ends")
 		world.Add(house, parent);
 		world.Add(door, Transform{.Position = {0.5f, 0, 0}});
 		world.Add(door, Collider{.Size = {1, 2, 0.1f}});
-		world.Add(door, Body{.GravityScale = 0});
+		world.Add(door, RigidBody{.GravityScale = 0});
 		world.Add(door, joint);
 		if (isFlat)
 			world.Add(world.Create("Physics"), PhysicsRules{.IsFlat = true});
@@ -563,8 +560,8 @@ TEST_CASE("The lines of a joint end where it ends")
 			CAPTURE(place.Scale.x);
 			Joint hinge{.Position = {-0.5f, 0, 0},
 				.HasLimits = true,
-				.Least = -40,
-				.Most = 110,
+				.Min = -40,
+				.Max = 110,
 				.Motor = JointMotor::Speed,
 				.Speed = speed};
 			check(hinge, place, false, 0.9f);
@@ -575,15 +572,15 @@ TEST_CASE("The lines of a joint end where it ends")
 				.Position = {-0.5f, 0, 0},
 				.Axis = {1, 0, 0},
 				.HasLimits = true,
-				.Least = -2,
-				.Most = 3,
+				.Min = -2,
+				.Max = 3,
 				.Motor = JointMotor::Speed,
 				.Speed = speed / 60};
 			World world(registry);
 			const Entity crate = world.Create("Crate");
 			world.Add(crate, place);
 			world.Add(crate, Collider());
-			world.Add(crate, Body{.GravityScale = 0});
+			world.Add(crate, RigidBody{.GravityScale = 0});
 			world.Add(crate, slider);
 			const std::vector<RenderLine> lines = LinesOfColliders(world, shapes, animations);
 			PhysicsWorld physics(world, assets, {});

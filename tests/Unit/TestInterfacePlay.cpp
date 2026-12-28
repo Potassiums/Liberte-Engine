@@ -71,7 +71,7 @@ TEST_CASE_FIXTURE(Used, "Only the pad that pressed a menu button can release it,
 {
 	Settings.Input.Players = 2;
 	const Entity menu = AddCanvas("Menu", {.Size = {1000, 500}, .IsMenu = true});
-	AddButton("Buy", menu, {100, 100}, {.IsFirst = true});
+	AddButton("Buy", menu, {100, 100}, {.SelectedFirst = true});
 	Begin();
 	const std::array<GamepadInfo, 2> pads = {{{3, "One", {}}, {4, "Two", {}}}};
 	Game->SetGamepads(pads);
@@ -94,7 +94,7 @@ TEST_CASE_FIXTURE(Used, "Capture runs before menu navigation, and the game sees 
 		.Bindings = {{InputControl::GamepadWest}},
 		.Rules = {.BlockedCategories = {InputCategory::GamepadDPad}}});
 	const Entity menu = AddCanvas("Menu", {.Size = {1000, 500}, .IsMenu = true});
-	AddButton("First", menu, {100, 100}, {.IsFirst = true});
+	AddButton("First", menu, {100, 100}, {.SelectedFirst = true});
 	AddButton("Second", menu, {500, 100});
 	Begin();
 	Tap(InputControl::Down);
@@ -207,21 +207,21 @@ TEST_CASE_FIXTURE(Used, "What cannot be clicked: hidden, not enabled, covered")
 
 	const auto refused = [&](Entity ofScene) { return Game->Interface().Click(Playing(ofScene)).GetError().Message; };
 	CHECK_EQ(refused(off), "'Off' is not enabled");
-	CHECK_EQ(refused(hidden), "'Hidden' cannot be seen: its Box, or one around it, is not shown");
+	CHECK_EQ(refused(hidden), "'Hidden' is not visible: its Box, or one of its parents, is not shown");
 	CHECK_EQ(refused(window), "'Window' has no Button");
 	CHECK(Game->Interface().Click(Playing(below))); // Who says its name need not reach it.
 	Step();
 	CHECK_EQ(Clicked(), "Below ");
 	Game->Content().TryGet<Canvas>(Playing(hud))->IsShown = false;
 	Step();
-	CHECK_EQ(refused(below), "'Below' cannot be seen: it has no Box, or its Canvas is not shown");
+	CHECK_EQ(refused(below), "'Below' is not visible: it has no Box, or its Canvas is not shown");
 }
 
 TEST_CASE_FIXTURE(Used, "A menu is gone through with keys")
 {
 	const Entity menu = AddCanvas("Menu", {.Size = {1000, 500}, .IsMenu = true});
 	AddButton("Title", menu, {700, 0});
-	AddButton("Start", menu, {100, 100}, {.IsFirst = true, .FadeSeconds = 0});
+	AddButton("Start", menu, {100, 100}, {.SelectedFirst = true, .FadeSeconds = 0});
 	AddButton("Off", menu, {100, 160}, {.IsEnabled = false});
 	AddButton("Quit", menu, {100, 220});
 	AddButton("Help", menu, {300, 230});
@@ -369,7 +369,7 @@ struct Linked : Used
 		return AddCanvas(name, {.Size = {1000, 500}, .IsShown = isShown, .IsMenu = true});
 	}
 	// With a button below those it has.
-	void Link(Entity from, const char* name, Entity to, CanvasOpening opens = CanvasOpening::InItsPlace)
+	void Link(Entity from, const char* name, Entity to, CanvasOpening opens = CanvasOpening::Replace)
 	{
 		const float y = 100 + 100 * float(Scene.ChildrenOf(from).size());
 		const Entity button = AddButton(name, from, {100, y});
@@ -453,8 +453,8 @@ TEST_CASE_FIXTURE(Linked, "Esc and a gamepad go back what links have opened, and
 TEST_CASE_FIXTURE(Linked, "A Canvas opens on top of the one that leads there, wherever they lie in the outliner")
 {
 	Scene.TryGet<Canvas>(Main)->Layer = 3;
-	Scene.TryGet<Canvas>(Main)->Links[0].Opens = CanvasOpening::OnTop;
-	Scene.TryGet<Canvas>(Options)->Links[0].Opens = CanvasOpening::OnTop;
+	Scene.TryGet<Canvas>(Main)->Links[0].Opens = CanvasOpening::Overlay;
+	Scene.TryGet<Canvas>(Options)->Links[0].Opens = CanvasOpening::Overlay;
 	Begin();
 	ClickOn("Options...");
 	CHECK_EQ(Shown(), "Main Options");
@@ -549,7 +549,7 @@ struct Pausing : Linked
 		Link(Pause, "Settings...", Options);
 		Stone = Put("Stone", counts);
 		Scene.Add(Stone, Collider{.Shape = ColliderShape::Sphere});
-		Scene.Add(Stone, Body{});
+		Scene.Add(Stone, RigidBody{});
 	}
 	void Press(InputControl control)
 	{
@@ -791,7 +791,7 @@ TEST_CASE_FIXTURE(Pausing, "What is shown beneath a menu stays when one goes bac
 	const Entity bag = AddMenu("Bag");
 	Scene.TryGet<Canvas>(bag)->Layer = 10;
 	Link(bag, "Close", Hud);
-	Link(Hud, "Open", bag, CanvasOpening::OnTop);
+	Link(Hud, "Open", bag, CanvasOpening::Overlay);
 	Begin();
 	for (int time = 0; time < 2; ++time)
 	{
@@ -1041,7 +1041,7 @@ TEST_CASE_FIXTURE(Used, "What changes within a step counts at once")
 TEST_CASE_FIXTURE(Used, "Buttons fade from one look to another")
 {
 	const Entity hud = AddCanvas("Hud");
-	const Entity button = AddButton("Buy", hud, {100, 100}, {.ChosenColor = {2, 1, 1, 1}, .FadeSeconds = 0.1f});
+	const Entity button = AddButton("Buy", hud, {100, 100}, {.HighlightedColor = {2, 1, 1, 1}, .FadeSeconds = 0.1f});
 	Begin();
 	const auto red = [&] { return Game->Interface().Layout().Find(Playing(button))->Tint.r; };
 	CHECK_EQ(red(), 1.0f);

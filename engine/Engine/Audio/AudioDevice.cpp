@@ -52,7 +52,7 @@ Result<std::unique_ptr<AudioDevice>> AudioDevice::Open(
 	AudioDeviceKind kind, std::function<void(std::span<float> stereo)> fill)
 {
 	if (kind == AudioDeviceKind::Speakers && IsSilenced())
-		return Error{std::format("The environment variable {} is set, so nothing is played", s_SilenceVariable)};
+		return Error{std::format("The environment variable {} is set, so there is no sound", s_SilenceVariable)};
 
 	std::unique_ptr<AudioDevice> device(new AudioDevice);
 	device->m_Parts = std::make_unique<Parts>();
@@ -69,7 +69,7 @@ Result<std::unique_ptr<AudioDevice>> AudioDevice::Open(
 	ma_result result = ma_context_init(
 		isPretended ? &pretended : real, isPretended ? 1 : ma_uint32{std::size(real)}, &contextConfig, &parts.Context);
 	if (result != MA_SUCCESS)
-		return failure("The system's sound cannot be used", result);
+		return failure("The system's audio cannot be used", result);
 	parts.HasContext = true;
 
 	ma_device_config config = ma_device_config_init(ma_device_type_playback);
@@ -81,11 +81,11 @@ Result<std::unique_ptr<AudioDevice>> AudioDevice::Open(
 	config.pUserData = &parts;
 	result = ma_device_init(&parts.Context, &config, &parts.Device);
 	if (result != MA_SUCCESS)
-		return failure("There is nothing to play sounds with", result);
+		return failure("There is no audio output device", result);
 	parts.HasDevice = true;
 	result = ma_device_start(&parts.Device);
 	if (result != MA_SUCCESS)
-		return failure("The speakers do not begin to play", result);
+		return failure("The audio output could not be started", result);
 	device->m_Name = parts.Device.playback.name;
 	return device;
 }

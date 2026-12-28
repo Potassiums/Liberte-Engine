@@ -1,6 +1,7 @@
 #include "Editor/Window/Start/ProjectsWindow.h"
 
 #include "Editor/Desktop.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Core/Product.h"
 #include "Engine/Platform/Folders.h"
 
@@ -30,7 +31,8 @@ constexpr double s_ShowOpeningEvery = 0.05;
 } // namespace
 
 ProjectsWindow::ProjectsWindow(Session& session, std::unique_ptr<Window> window)
-	: m_Window(std::move(window)),
+	: m_Session(session),
+	  m_Window(std::move(window)),
 	  m_Menu({.Settings = session.UserPreferences(),
 		  .Dialogs = m_Dialogs,
 		  .Pictures = nullptr,
@@ -98,6 +100,9 @@ ProjectsWindow::~ProjectsWindow()
 	m_Title.reset();
 	if (ImGui::GetIO().BackendPlatformUserData)
 		ImGui_ImplGlfw_Shutdown();
+	// A project may have been taken off the list, and no window of the editor follows if none was opened.
+	if (const Result<void> saved = m_Session.SavePreferences(); !saved)
+		Log::Warning("Editor", "The list of recent projects was not saved. {}", saved.GetError().Describe());
 }
 
 void ProjectsWindow::Round()

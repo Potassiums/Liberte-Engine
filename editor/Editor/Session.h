@@ -246,6 +246,7 @@ private:
 	ComponentRegistry& m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_ScriptFunctions;
+	std::vector<PluginAction> m_PluginActions;
 	std::vector<TransportKind> m_Transports; // The engine's own come first.
 	std::vector<LobbyKind> m_Lobbies;        // Likewise.
 	CommandRegistry m_Commands;
@@ -283,6 +284,8 @@ private:
 	std::unique_ptr<Simulation> m_Game;
 	bool m_IsPaused = false;
 	bool m_WantsToQuit = false;
+
+	void FollowProjects();
 
 	Preferences m_Preferences;
 	std::filesystem::path m_PreferencesFile;

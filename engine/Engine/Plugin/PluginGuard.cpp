@@ -19,13 +19,14 @@ Result<void> PluginGuard::Run(const std::string& part, const std::function<Resul
 	}
 	catch (...)
 	{
-		return Note(part, "it threw something that is no std::exception");
+		return Note(part, "it threw something that is not a std::exception");
 	}
 }
 
 Error PluginGuard::Note(const std::string& part, const std::string& reason)
 {
-	std::string message = std::format("{} of the plugin {} failed by a mistake in its code: {}", part, m_Id, reason);
+	std::string message =
+		std::format("{} of the plugin {} failed because of an error in its code: {}", part, m_Id, reason);
 	Log::Error("Plugin", "{}", message);
 	{
 		const std::lock_guard lock(m_Mutex);

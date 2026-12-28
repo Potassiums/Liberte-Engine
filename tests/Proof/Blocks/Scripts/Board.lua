@@ -277,8 +277,8 @@ function Board:End()
 	print(string.format("Over with %d points", self.Score))
 	Sound.Play("Sounds/Over.wav", { Group = "Effects" })
 	Sound.SetGroupVolume("Music", 0, 1)
-	World.Find("Final Score").Label.Text = tostring(self.Score)
-	World.Find("Final Best").Label.Text = self.Score > self.Best and "A new best" or "Best " .. self.Best
+	World.Find("Final Score").Text.Text = tostring(self.Score)
+	World.Find("Final Best").Text.Text = self.Score > self.Best and "A new best" or "Best " .. self.Best
 	self:After(0.8, function() World.Find("Over").Canvas.IsShown = true end)
 end
 
@@ -319,11 +319,11 @@ function Board:ShowNext()
 end
 
 function Board:ShowNumbers()
-	World.Find("Score").Label.Text = tostring(self.Score)
-	World.Find("Rows").Label.Text = tostring(self.Lines)
-	World.Find("Level").Label.Text = tostring(self.Level)
+	World.Find("Score").Text.Text = tostring(self.Score)
+	World.Find("Rows").Text.Text = tostring(self.Lines)
+	World.Find("Level").Text.Text = tostring(self.Level)
 	Shared.Best = math.max(self.Best, self.Score) -- Now, because the menu can end the game at any time.
-	World.Find("Best").Label.Text = tostring(Shared.Best)
+	World.Find("Best").Text.Text = tostring(Shared.Best)
 end
 
 return Board

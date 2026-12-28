@@ -48,15 +48,15 @@ std::string Translate(std::string_view name)
 {
 	static constexpr std::array<std::pair<const char*, const char*>, 24> s_Words = {{{"Lerp", "Mix"}, {"Slerp", "Mix"},
 		{"Magnitude", "Length"}, {"Normalize", "Normalized"}, {"Unit", "Normalized"}, {"Translation", "Position"},
-		{"GetComponent", "entity.Body, by the component's name"}, {"AddComponent", "Add"}, {"Instantiate", "Copy"},
+		{"GetComponent", "entity.RigidBody, by the component's name"}, {"AddComponent", "Add"}, {"Instantiate", "Copy"},
 		{"Raycast", "CastRay"}, {"AddForce", "Force"}, {"AddImpulse", "Push"}, {"ApplyImpulse", "Push"},
 		{"ApplyForce", "Force"}, {"Delete", "Destroy"}, {"Clone", "Copy"}, {"GetKeyDown", "WasPressed"},
 		{"GetButtonDown", "WasPressed"}, {"GetKeyUp", "WasReleased"}, {"GetButtonUp", "WasReleased"},
-		{"GetKey", "IsDown, or Control for a key itself"}, {"GetButton", "IsDown"}, {"GetAxis", "Value"},
+		{"GetKey", "IsDown, or Control for a single key"}, {"GetButton", "IsDown"}, {"GetAxis", "Value"},
 		{"MousePosition", "Pointer"}}};
 	for (const auto& [theirs, ours] : s_Words)
 		if (IsSameName(name, theirs))
-			return std::format(" Here that is {}", ours);
+			return std::format(" Here it is called {}", ours);
 	return {};
 }
 
@@ -68,7 +68,7 @@ std::string Translate(std::string_view name)
 	if (hint.empty())
 		hint = Suggest(name, known);
 	if (known.empty())
-		hint = " There is nothing in it";
+		hint = " It is empty";
 	else if (hint.empty() && known.size() <= 40)
 		hint = " It has " + JoinWords(known);
 	FailScript(std::format("{} has no '{}'.{}", owner, name, hint));
@@ -130,13 +130,12 @@ int SetObject(lua_State* L)
 			{
 				lua_rawgeti(L, LUA_REGISTRYINDEX, s_ComponentTypesKey);
 				if (lua_getfield(L, -1, lua_tostring(L, 2)) != LUA_TNIL)
-					FailScript(
-						std::format("a component comes with entity:Add(\"{0}\") and goes with entity:Remove(\"{0}\"). "
-									"What is in it is set as entity.{0}.Name = value",
-							lua_tostring(L, 2)));
+					FailScript(std::format("a component is added with entity:Add(\"{0}\") and removed with "
+										   "entity:Remove(\"{0}\"). Its fields are set as entity.{0}.Name = value",
+						lua_tostring(L, 2)));
 				if (!lua_isnil(L, 3))
-					FailScript(std::format(
-						"an entity has no '{}'. What a script has to remember belongs into self", lua_tostring(L, 2)));
+					FailScript(
+						std::format("an entity has no '{}'. Store the script's own data in self", lua_tostring(L, 2)));
 			}
 			FailUnknown(L, owner, std::move(known));
 		});
@@ -251,7 +250,7 @@ int Calculate(lua_State* L)
 	return Guard(L,
 		[&]() -> int
 		{
-			static constexpr const char* s_Words[] = {"added to", "subtracted from", "multiplied with", "divided by"};
+			static constexpr const char* s_Words[] = {"added to", "subtracted from", "multiplied by", "divided by"};
 			constexpr bool isTurned = O == Operation::Add || O == Operation::Subtract; // "2 cannot be added to 1"
 			FailScript(std::format("{} cannot be {} {}", DescribeAt(L, isTurned ? 2 : 1), s_Words[static_cast<int>(O)],
 				DescribeAt(L, isTurned ? 1 : 2)));
@@ -305,7 +304,7 @@ int DescribeRotation(lua_State* L)
 int DescribeAsset(lua_State* L)
 {
 	const AssetEntry* entry = ScriptState::Of(L).Assets().Find(static_cast<const LuaAsset*>(lua_touserdata(L, 1))->Id);
-	std::string text = "an asset that is gone";
+	std::string text = "an asset that no longer exists";
 	if (entry)
 		text = entry->Path.empty() ? entry->Name : entry->Whole ? entry->Path + "/" + entry->Name : entry->Path;
 	lua_pushlstring(L, text.data(), text.size());
@@ -372,7 +371,8 @@ int DescribeEntity(lua_State* L)
 	{
 		const World& world = state.Game().Content();
 		const Entity entity = EntityAt(L, 1);
-		text = world.IsAlive(entity) ? std::format("entity \"{}\"", world.NameOf(entity)) : "an entity that is gone";
+		text = world.IsAlive(entity) ? std::format("entity \"{}\"", world.NameOf(entity))
+									 : "an entity that no longer exists";
 	}
 	lua_pushlstring(L, text.data(), text.size());
 	return 1;
@@ -401,7 +401,7 @@ void PushPlace(lua_State* L, const LuaPart& part, uint32_t step, const Type& typ
 		return;
 	}
 	if (part.StepCount == LuaPart::MostSteps)
-		FailScript("this lies too deep in the component. component:ToTable() gives a copy of everything");
+		FailScript("this is nested too deeply in the component. component:ToTable() returns a copy of everything");
 	LuaPart inner = part;
 	inner.Steps[inner.StepCount++] = step;
 	NewObject<LuaPart>(L, ObjectKind::Part) = inner;
@@ -442,10 +442,12 @@ void PushTypeMembers(lua_State* L, const Type& type, const LuaPart& part)
 			lua_pop(L, 1);
 		}
 		for (size_t i = 0; i < type.Fields.size(); i++)
-		{
-			lua_pushinteger(L, static_cast<lua_Integer>(i));
-			lua_setfield(L, made, type.Fields[i].Name.c_str());
-		}
+			for (const std::string& name : {type.Fields[i].Name, type.Fields[i].FormerName})
+				if (!name.empty())
+				{
+					lua_pushinteger(L, static_cast<lua_Integer>(i));
+					lua_setfield(L, made, name.c_str());
+				}
 		lua_pushvalue(L, made);
 		lua_rawsetp(L, made - 1, key);
 	}
@@ -584,7 +586,7 @@ int SetPart(lua_State* L)
 					FailScript(
 						std::format("{} has {} elements, so only 1 to {} can be set", NameOf(part), count, count + 1));
 				if (lua_isnil(L, 3))
-					FailScript(std::format("an element goes with {}:Remove({})", NameOf(part), index));
+					FailScript(std::format("remove an element with {}:Remove({})", NameOf(part), index));
 				const bool isNew = static_cast<size_t>(index) == count + 1;
 				if (isNew)
 					place.ValueType->ListResize(place.Value, count + 1);
@@ -645,7 +647,7 @@ int CountPart(lua_State* L)
 			const LuaPart& part = PartAt(L);
 			const ScriptGame::Place place = ScriptState::Of(L).Game().Locate(part);
 			if (place.ValueType->Kind != TypeKind::List)
-				FailScript(NameOf(part) + " is no list");
+				FailScript(NameOf(part) + " is not a list");
 			lua_pushinteger(L, static_cast<lua_Integer>(place.ValueType->ListCount(place.Value)));
 			return 1;
 		});
