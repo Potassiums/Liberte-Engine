@@ -1,4 +1,4 @@
-# UnitTests need no graphics card; RenderTests do (a real one, or lavapipe).
+# UnitTests need no graphics card, except for ProgramsThatDraw; RenderTests do (a real one, or lavapipe).
 file(GLOB unitSources CONFIGURE_DEPENDS Unit/*.cpp Unit/*.h Editor/*.cpp)
 if(WIN32)
 	# Tests::ChildProcess is not written for other systems yet (docs/STATUS.md).
@@ -207,6 +207,9 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/.deps/validation/install/bin)
 	set(renderEnvironment "ENVIRONMENT;VK_ADD_LAYER_PATH=${CMAKE_SOURCE_DIR}/.deps/validation/install/bin")
 elseif(EXISTS ${CMAKE_SOURCE_DIR}/.deps/validation/install/share/vulkan/explicit_layer.d)
 	set(renderEnvironment "ENVIRONMENT;VK_ADD_LAYER_PATH=${CMAKE_SOURCE_DIR}/.deps/validation/install/share/vulkan/explicit_layer.d")
+endif()
+if(WIN32)
+	AddSuite(UnitTests ProgramsThatDraw LABELS gpu ${renderEnvironment})
 endif()
 AddSuite(RenderTests Render LABELS gpu ${renderEnvironment})
 AddSuite(RenderTests GlobalIllumination LABELS gpu ${renderEnvironment})

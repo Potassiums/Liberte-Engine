@@ -347,6 +347,8 @@ struct MatchFixture : ProgramFixture
 	void Make(const std::string& address, const std::string& service, Agent& agent, const std::filesystem::path& game,
 		Json settings);
 	void Play(const std::string& address, const std::string& service, Agent& ann, Agent& ben, const Json& settings);
+	// The program of the game that `agent` makes and exports before it quits.
+	std::filesystem::path Export(const std::string& address, const std::string& service, Agent& agent, Json settings);
 	void PlayExported(
 		const std::string& address, const std::string& service, Agent& agent, Json settings,
 		const std::function<void(const char* name)>& become = [](const char*) {});
@@ -499,18 +501,23 @@ void MatchFixture::Play(
 	}
 }
 
-// The same once more, by two exported games that nobody helps. `become` says who the next program is that starts.
-void MatchFixture::PlayExported(const std::string& address, const std::string& service, Agent& agent, Json settings,
-	const std::function<void(const char* name)>& become)
+std::filesystem::path MatchFixture::Export(
+	const std::string& address, const std::string& service, Agent& agent, Json settings)
 {
 	settings.Set("StartScene", "Main.scene");
 	Make(address, service, agent, Folder / "Table", settings);
 	const Json exported = agent.Use("Project_Export", std::format(R"({{"Folder":{}}})", Quote(Folder / "Game")));
 	REQUIRE_MESSAGE(exported.IsObject(), WriteJson(exported));
-	const std::filesystem::path program = PathFromUtf8(exported.Find("Program")->AsString());
 	agent.Use("Editor_Quit", R"({"DiscardChanges":true})");
 	CHECK_EQ(agent.Program().WaitForEnd(), 0);
+	return PathFromUtf8(exported.Find("Program")->AsString());
+}
 
+// The same once more, by two exported games that nobody helps. `become` says who the next program is that starts.
+void MatchFixture::PlayExported(const std::string& address, const std::string& service, Agent& agent, Json settings,
+	const std::function<void(const char* name)>& become)
+{
+	const std::filesystem::path program = Export(address, service, agent, std::move(settings));
 	const auto start = [&](const char* name, const char* key, bool withOthers)
 	{
 		const std::filesystem::path recording = Folder / (std::string(name) + ".json");
@@ -599,18 +606,6 @@ TEST_CASE_FIXTURE(SteamFixture, "Two exported games play it through the Steam pl
 	const std::unique_ptr<Agent> agent = Start("Ann");
 	PlayExported("steam:", "steam", *agent, Settings, [this](const char* name) { Become(name); });
 	CHECK(std::filesystem::exists(Folder / "Game/Plugins/engine.steam/Plugin.json"));
-
-	// It is there before the window is, whatever the scripts do. Who only tries the game is not seen by their friends.
-	for (const bool withOthers : {true, false})
-	{
-		std::vector<std::string> arguments = {"--hidden", "--rounds", "3"};
-		if (withOthers)
-			arguments.push_back("--with-others");
-		Tests::ChildProcess game(Folder / "Game/Table.exe", arguments);
-		const std::string line = game.ReadLine();
-		CHECK_EQ(game.WaitForEnd(), 0);
-		CHECK_MESSAGE((line.find("Steam was started with the App ID 480") != std::string::npos) == withOthers, line);
-	}
 }
 
 TEST_CASE_FIXTURE(SteamFixture, "One editor asks the other in, through the Steam plugin")
@@ -668,6 +663,27 @@ return Guest
 	{
 		agent->Use("Editor_Quit", R"({"DiscardChanges":true})");
 		CHECK_EQ(agent->Program().WaitForEnd(), 0);
+	}
+}
+
+TEST_SUITE_END();
+
+// Even a hidden window needs a graphics card, which the computers that test every push do not have.
+TEST_SUITE_BEGIN("ProgramsThatDraw");
+
+TEST_CASE_FIXTURE(SteamFixture, "An exported game starts Steam before its window, unless it is only being tested")
+{
+	const std::unique_ptr<Agent> agent = Start("Ann");
+	const std::filesystem::path program = Export("steam:", "steam", *agent, Settings);
+	for (const bool withOthers : {true, false}) // Friends do not see who only tests the game.
+	{
+		std::vector<std::string> arguments = {"--hidden", "--rounds", "3"};
+		if (withOthers)
+			arguments.push_back("--with-others");
+		Tests::ChildProcess game(program, arguments);
+		const std::string line = game.ReadLine();
+		CHECK_EQ(game.WaitForEnd(), 0);
+		CHECK_MESSAGE((line.find("Steam was started with the App ID 480") != std::string::npos) == withOthers, line);
 	}
 }
 
