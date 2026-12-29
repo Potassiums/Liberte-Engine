@@ -16,6 +16,7 @@
 #include "Shaders/CloudMapsSumMain.h"
 #include "Shaders/CloudViewCubeMain.h"
 #include "Shaders/CloudViewLayPixel.h"
+#include "Shaders/CloudViewSeeApartMain.h"
 #include "Shaders/CloudViewSeeMain.h"
 #include "Shaders/FinishScreenMain.h"
 
@@ -71,6 +72,7 @@ Result<void> CloudPainter::Create(nvrhi::IDevice* device)
 			 m_MakeShadow.Create(device, {"ShadowMain", s_CloudMapsShadowMain}),
 			 m_MakeCube.Create(device, {"CubeMain", s_CloudViewCubeMain}),
 			 m_See.Create(device, {"SeeMain", s_CloudViewSeeMain}),
+			 m_SeeApart.Create(device, {"SeeApartMain", s_CloudViewSeeApartMain}),
 			 m_Lay.Create(
 				 device, {"ScreenMain", s_FinishScreenMain}, {"LayPixel", s_CloudViewLayPixel}, ScreenMix::Layered),
 		 })
@@ -341,12 +343,26 @@ void CloudPainter::LayOverCube(nvrhi::ICommandList* commands, const AtmosphereMa
 	m_MakeCube.Run(commands, m_CubeSet.Get(m_MakeCube, seeing), groups, groups);
 }
 
-void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const AtmosphereMaps& air,
+std::optional<uint32_t> CloudPainter::NearestFrom(float height) const
+{
+	static_assert(Shaders::CloudLayers == 2);
+	const auto& layers = m_Now.Layers;
+	for (uint32_t i = 0; i < 2; i++)
+		if (layers[1 - i].Cover <= 0)
+			return i;
+	const uint32_t lower = layers[0].Bottom <= layers[1].Bottom ? 0 : 1, upper = 1 - lower;
+	if (layers[lower].Bottom + layers[lower].Thickness > layers[upper].Bottom)
+		return std::nullopt;
+	return height < layers[upper].Bottom ? lower : upper;
+}
+
+void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const AtmosphereMaps& air, float eyeHeight,
 	nvrhi::IBuffer* frame, nvrhi::ITexture* distances, nvrhi::IBuffer* exposure, nvrhi::IFramebuffer* light)
 {
 	if (!m_HasAny || !pictures.Seen || !pictures.Reaches)
 		return;
-	const Shaders::CloudViewPush push{pictures.PixelsWide};
+	const std::optional<uint32_t> nearest = NearestFrom(eyeHeight);
+	const Shaders::CloudViewPush push{pictures.PixelsWide, nearest.value_or(0)};
 	nvrhi::BindingSetDesc seeing = Look(m_Sky);
 	seeing.addItem(BindingSetItem::ConstantBuffer(0, frame))
 		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
@@ -355,7 +371,9 @@ void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
 	air.AddForClouds(seeing);
 	const nvrhi::TextureDesc& rays = pictures.Seen->getDesc();
-	m_See.Run(commands, pictures.SeeSet.Get(m_See, seeing), push, GroupsOf8(rays.width), GroupsOf8(rays.height));
+	ComputePass& see = nearest ? m_SeeApart : m_See;
+	CachedBindings& seeSet = nearest ? pictures.SeeApartSet : pictures.SeeSet;
+	see.Run(commands, seeSet.Get(see, seeing), push, GroupsOf8(rays.width), GroupsOf8(rays.height));
 	m_Lay.Run(commands,
 		pictures.LaySet.Get(m_Lay, nvrhi::BindingSetDesc()
 									   .addItem(BindingSetItem::ConstantBuffer(0, frame))

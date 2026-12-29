@@ -102,6 +102,7 @@ struct FrameConstants
 struct CloudViewPush
 {
 	uint PixelsWide; // How many of the picture one ray stands for, in both directions.
+	uint Nearest;	 // The layer that all rays meet first, when none reaches into the other one.
 };
 
 struct ShaftLight // That is seen in the air.
@@ -507,7 +508,7 @@ struct OverlayPush // Colours in the screen's numbers.
 	float GlowWidth;   // Pixels beyond the line. 0: it does not glow.
 	float Glow;        // How strongly, 0 to 1.
 	float3 OutlineRun; // Goes around the main line.
-	float Unused0;
+	uint CloudPixels;  // CloudViewPush::PixelsWide. 0: there are no thick clouds in the picture.
 	float2 OutlineMiddle; // Around this pixel.
 	float Unused1;
 	float Unused2;

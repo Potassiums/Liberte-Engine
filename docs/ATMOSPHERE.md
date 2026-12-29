@@ -81,13 +81,23 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
   128 x 128 x 128, add bumps to it, and seven times smaller ones the fine ones. `CloudDetail` says how far they stand out and
   `CloudDetailSize` how large they are. From 2 to 6.5 km of `CloudThickness` heaps turn into the towers of a storm. `CloudAnvil` spreads
   the tops of such towers into a flat sheet that the wind carries ahead of them.
-- **Their light** comes from the sun, or from the moon if it is brighter. How much cloud lies between a place and the light, the sky
-  and the ground is in a table of 256 x 32 x 256 for each layer; the last few hundred meters toward the light are followed for each point.
-  The middle layer dims the light on the low one, at most to a third. Light
-  that bounces around inside is not followed: it fades slower than what comes straight, which makes dark undersides and bright edges.
-- **Drawing.** For every group of 2 x 2 pixels one ray goes through both layers, in long steps to the first cloud and in short ones inside
-  it. The result is laid over the picture by depth, so mountains and towers stand in front of clouds or inside them. A camera may
-  be below, inside or above. The air in front of them dims them like everything else that is far away.
+- **Their light** comes from the sun, or from the moon if it is brighter. How much cloud lies between a place and the light, the sky and
+  the ground is in a table of 256 x 32 x 256 for each layer; the last few hundred meters toward the light are followed for each point. A
+  layer dims the light on the one below it, at most to a third. Where the two reach into each other, each takes light from the other as it
+  does from itself. Light that bounces around inside is not followed: it fades slower than what comes straight, which makes dark
+  undersides and bright edges.
+- **Drawing.** For every group of 2 x 2 pixels one ray goes through the clouds, in long steps to the first one and in short ones inside
+  it. In empty air it skips as far as no cloud can be, and gets slower close to one. It has 512 steps for each layer; when those that are
+  left would not lead to the end, all of them get longer, so that the clouds behind the edge of a near one are not lost. The result is
+  laid over the picture by depth, so mountains and towers stand in front of clouds or inside them. A camera may be below, inside or above.
+  The air in front of them dims them like everything else that is far away.
+- **Layers that reach into each other** are followed at the same time: the next step is always taken in the layer in which the ray has not
+  come as far. So middle clouds can stand among the towers of a storm, in front of one and behind the next. Layers that are apart are
+  followed one after the other, which shows the same and takes less time (`CloudPainter::NearestFrom` decides).
+- **No stripes in their shading.** The short steps begin exactly where the cloud does, so rays beside each other look at the light at
+  the same depth (decision 338). Toward the light there are four looks, or two where little is seen. Each stands for a part of the way, and
+  the edge of a cloud is as wide for it as that part; otherwise every look would draw the outline of the cloud into its shading once
+  more.
 - **For slower graphics cards** the project setting `Graphics.CloudQuality` can be `Low`: one ray for every 4 x 4 pixels, which takes about a
   third of the time. The clouds are the same ones with softer edges. A game can offer it to its players:
   `Graphics.Set{ CloudQuality = "Low" }`.
@@ -146,13 +156,15 @@ work too):
 
 | | GeForce RTX 5070, High | Low | The processor's Radeon, High | Low |
 |---|---|---|---|---|
-| Fair | 1.1 ms | 0.4 ms | 39 ms | 11 ms |
-| Broken | 1.4 ms | 0.4 ms | 55 ms | 14 ms |
-| Storm, and from inside it | 1.2 ms, 1.4 ms | 0.4 ms, 0.4 ms | 50 ms, 49 ms | 11 ms, 12 ms |
-| Seen from above | 0.9 ms | 0.3 ms | 32 ms | 9 ms |
-| Middle clouds alone, Cells | 1.1 ms | 0.4 ms | 43 ms | 13 ms |
-| Fair and Cells at once | 1.6 ms | 0.5 ms | 59 ms | 16 ms |
-| Not in view | 0.05 ms | 0.04 ms | 1.8 ms | 1.6 ms |
+| Fair | 1.3 ms | 0.5 ms | 47 ms | 13 ms |
+| Broken | 1.6 ms | 0.5 ms | 66 ms | 16 ms |
+| Storm, and from inside it | 1.6 ms, 1.8 ms | 0.5 ms, 0.6 ms | 63 ms, 68 ms | 15 ms, 19 ms |
+| Storm with Cells in it | 2.3 ms | 0.7 ms | 98 ms | 26 ms |
+| Between towers close by, and with Cells among them | 2.5 ms, 3.3 ms | 1.2 ms, 1.3 ms | 77 ms, 124 ms | 22 ms, 35 ms |
+| Seen from above | 1.3 ms | 0.4 ms | 49 ms | 13 ms |
+| Middle clouds alone, Cells | 1.3 ms | 0.5 ms | 52 ms | 16 ms |
+| Fair and Cells at once | 1.8 ms | 0.6 ms | 71 ms | 19 ms |
+| Not in view | 0.05 ms | 0.04 ms | 1.9 ms | 1.5 ms |
 | Making the tables again, for one picture | up to 1.0 ms, with both layers 2.0 ms | the same | up to 27 ms | the same |
 
 On a graphics card like that Radeon, High is far too slow for a game, and Low is only for one that draws little else.
@@ -166,5 +178,7 @@ On a graphics card like that Radeon, High is far too slow for a game, and Low is
   its limits; and seven references, from noon to stars.
 - `RenderTests.Clouds`: the share of the sky that is covered, in every pattern and both layers; rows and waves by the wind; anvils; clouds
   that lean; the middle layer above the low one; wind and shadows; the light below a closed layer; what stands in front of
-  them and behind; mirrors with rays and without; every setting at its limits; the low quality against the high one; and eleven references.
+  them and behind; layers that reach into each other; clouds behind the edge of a near one; stripes and holes in smooth ones; the
+  editor's grid behind them; mirrors with rays and without; every setting at its limits; the low quality against the high one; and eleven
+  references.
 - `UnitTests.AtmosphereCommands`: the commands, saving, and the clock in a game.

@@ -474,6 +474,13 @@ static void MeasureClouds(CloudQuality quality)
 	both.CloudCover = 0.35f;
 	Atmosphere gale = fair;
 	gale.WindSpeed = 60;
+	const Atmosphere towers{
+		.Time = 15, .CloudCover = 0.4f, .CloudHeight = 0, .CloudThickness = 5000, .CloudDensity = 1.2f};
+	Atmosphere meeting = towers, stormAndCells = storm;
+	meeting.MidCloudCover = 0.6f;
+	meeting.MidCloudHeight = 1500;
+	stormAndCells.MidCloudCover = 0.6f;
+	stormAndCells.MidCloudHeight = 3000;
 	measure("Without clouds", {.Time = 15});
 	measure("Fair", fair);
 	measure("Fair, looking down", fair, vec3(0, 2, 0), -40);
@@ -484,6 +491,9 @@ static void MeasureClouds(CloudQuality quality)
 	measure("Above them", fair, vec3(0, 3500, 0), -8);
 	measure("Middle cells", cells);
 	measure("Fair and middle cells", both);
+	measure("Between towers", towers);
+	measure("Between towers, with middle cells among them", meeting);
+	measure("Storm, with middle cells in it", stormAndCells);
 }
 
 TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())

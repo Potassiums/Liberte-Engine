@@ -154,7 +154,7 @@ float3 LightOfSky(float3 from, float3 direction, float roughness, float spread, 
 	if (share < 1)
 	{
 		float3 sky = SkySeen(direction, max(PixelAngle(), 1e-5), max(spread, 1e-5), false);
-		const float4 seen = AllCloudsAlong(from, direction, 1e9, 0.5, spread, 64);
+		const float4 seen = AllCloudsAlong(from, direction, 1e9, 0.5, spread, 128);
 		if (seen.a < 1)
 			sky = sky * seen.a + Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a);
 		light += sky * (1 - share);

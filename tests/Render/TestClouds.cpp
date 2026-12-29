@@ -473,7 +473,7 @@ TEST_CASE("Clouds can be drawn at the limits of every setting, from below, insid
 					{64, 36});
 			}
 	outside.Look(vec3(0, 2, 0), 20);
-	const Image thin = outside.Draw({.CloudCover = 1, .CloudDensity = 0, .CloudDetail = 0, .CloudDetailSize = 4});
+	const Image thin = outside.Draw({.CloudCover = 1, .CloudDensity = 1e-6f, .CloudDetail = 0, .CloudDetailSize = 4});
 	CHECK_LT(Apart(thin, outside.Draw({})), 0.5); // Nothing is so thin that it cannot be seen through.
 	CHECK_EQ(outside.On.Errors(), 0);
 }
@@ -505,6 +505,288 @@ TEST_CASE("Clouds of low quality are the same ones, and what stands before them 
 	CHECK_LT(others, 0.03 * masts);
 	for (const uvec2 size : {uvec2(1), uvec2(5, 3), uvec2(67, 41)}) // Not to be divided by four.
 		outside.Draw(cloudy, size);
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
+TEST_CASE("Layers that reach into each other stand before and behind each other cloud by cloud")
+{
+	Outside outside;
+	Stage& on = outside.On;
+	const Atmosphere clear{.Time = 15, .HighClouds = 0};
+	Atmosphere low = clear, middle = clear;
+	low.CloudCover = 0.4f;
+	low.CloudHeight = 0;
+	low.CloudThickness = 5000;
+	low.CloudDensity = 1.2f;
+	middle.MidCloudCover = 0.6f;
+	middle.MidCloudHeight = 1500;
+	Atmosphere both = low;
+	both.MidCloudCover = middle.MidCloudCover;
+	both.MidCloudHeight = middle.MidCloudHeight;
+	const Entity wall =
+		on.Put("Wall", "Cube", {.Color = vec4(0, 0, 0, 1), .Emission = vec3(9, 0, 0)}, vec3(0), vec3(0), vec3(0));
+	int certain = 0, right = 0;
+	for (const float turn : {0.0f, 90.0f, 180.0f, 270.0f})
+	{
+		outside.Look(vec3(0, 2, 0), 14, turn);
+		const auto draw = [&](const Atmosphere& atmosphere, bool hasWall)
+		{
+			Transform& place = *on.Scene->TryGet<Transform>(wall);
+			place.Scale = hasWall ? vec3(40000, 40000, 10) : vec3(0);
+			place.Rotation = FromEulerDegrees({0, turn, 0});
+			place.Position = place.Rotation * vec3(0, 0, -5000);
+			return outside.Draw(atmosphere);
+		};
+		const Image sky = draw(clear, false), onlyLow = draw(low, false), onlyMiddle = draw(middle, false),
+					together = draw(both, false);
+		const Image bare = draw(clear, true), lowBefore = draw(low, true), middleBefore = draw(middle, true);
+		// How much of the red wall is hidden, as clouds are gray.
+		const auto hidden = [&](const Image& image, uint32_t x, uint32_t y)
+		{
+			const auto red = [&](const Image& one) { return double(one.At(x, y)[0]) - one.At(x, y)[2]; };
+			return 1 - red(image) / red(bare);
+		};
+		const auto apart = [](const Image& a, const Image& b, uint32_t x, uint32_t y)
+		{ return std::abs(Bright(a, x, y) - Bright(b, x, y)); };
+		for (uint32_t y = 0; y < sky.Height; y++)
+			for (uint32_t x = 0; x < sky.Width; x++)
+			{
+				// Where the wall says that a middle cloud comes first and one of the low ones only behind it.
+				if (hidden(middleBefore, x, y) < 0.9 || hidden(lowBefore, x, y) > 0.02 ||
+					apart(onlyLow, sky, x, y) < 0.1 || apart(onlyLow, onlyMiddle, x, y) < 0.1)
+					continue;
+				certain++;
+				right += apart(together, onlyMiddle, x, y) < apart(together, onlyLow, x, y);
+			}
+	}
+	INFO(right << " of " << certain);
+	CHECK_GT(certain, 300);
+	CHECK_GT(right, 0.8 * certain);
+
+	// Nothing jumps when the eye or a layer gets past the bottom of the other one.
+	const auto jump = [&](Atmosphere a, Atmosphere b, float from, float to, float up)
+	{
+		outside.Look(vec3(0, from, 0), up);
+		const Image before = outside.Draw(a);
+		outside.Look(vec3(0, to, 0), up);
+		return ShareThatDiffers(outside.Draw(b), before, 0.1);
+	};
+	CHECK_LT(jump(both, both, 1499, 1501, 0), 0.015);
+	Atmosphere below = both, above = both;
+	below.CloudHeight = above.CloudHeight = 1000;
+	below.MidCloudHeight = 999;
+	above.MidCloudHeight = 1001;
+	CHECK_LT(jump(below, above, 2, 2, 14), 0.02);
+	below.CloudHeight = above.CloudHeight = 1200;
+	below.CloudThickness = above.CloudThickness = 1400;
+	below.MidCloudHeight = 2599;
+	above.MidCloudHeight = 2601;
+	CHECK_LT(jump(below, above, 2, 2, 14), 0.01);
+	CHECK_EQ(on.Errors(), 0);
+}
+
+TEST_CASE("Clouds beside the edge of a near one are not lost in large pictures")
+{
+	Outside outside;
+	// Between towers that reach down to the ground rays go along their sides for kilometres before they get to the
+	// next.
+	const Atmosphere clear{.Time = 12, .HighClouds = 0};
+	Atmosphere storm = clear;
+	storm.CloudCover = 0.4f;
+	storm.CloudHeight = 0;
+	storm.CloudThickness = 9000;
+	storm.CloudDensity = 1.5f;
+	storm.CloudDetail = 2;
+	storm.CloudAnvil = 0.7f;
+	const uint32_t times = 5; // A large picture has shorter steps, and needs more of them.
+	const uvec2 size(320, 180);
+	for (const vec3 from : {vec3(-8000, 30, -28000), vec3(24000, 30, 0)})
+	{
+		outside.Look(from, 14, 180);
+		const Image sky = outside.Draw(clear, size), small = outside.Draw(storm, size),
+					large = outside.Draw(storm, size * times);
+		uint32_t lost = 0;
+		for (uint32_t y = 0; y < size.y; y++)
+			for (uint32_t x = 0; x < size.x; x++)
+			{
+				double inSmall = 0, inLarge = 0; // How far from the clear sky, in the color that shows it most.
+				for (size_t i = 0; i < 3; i++)
+				{
+					double sum = 0;
+					for (uint32_t j = 0; j < times * times; j++)
+						sum += large.At(x * times + j % times, y * times + j / times)[i];
+					inSmall = std::max(inSmall, std::abs(double(small.At(x, y)[i]) - sky.At(x, y)[i]));
+					inLarge = std::max(inLarge, std::abs(sum / (times * times) - sky.At(x, y)[i]));
+				}
+				lost += inSmall > 25 && inLarge < 8;
+			}
+		INFO("lost: " << double(lost) / (size.x * size.y));
+		CHECK_LT(lost, size.x * size.y / 100);
+	}
+	CHECK_EQ(outside.On.Errors(), 0);
+}
+
+TEST_CASE("Clouds hide the grid of an editor behind them, and none that is before them")
+{
+	Outside outside;
+	Stage& on = outside.On;
+	on.Scene->TryGet<Transform>(on.Find("Ground"))->Position.y = -500; // At the height of the grid it would hide it.
+	RenderShow show = RenderShow::Picture;
+	// How opaque the grid is on average: how far a white one and a black one are apart.
+	const auto opacity = [&](const Atmosphere& atmosphere)
+	{
+		outside.Draw(atmosphere, {64, 36}); // Puts it into the scene.
+		const RenderScene scene = GatherScene(*on.Scene, on.Renderer->Animations());
+		const auto draw = [&](float shade)
+		{
+			RenderOverlay overlay{.HasGrid = true};
+			overlay.GridColor = vec4(vec3(shade), 1);
+			overlay.AxisX = overlay.AxisZ = vec3(shade);
+			Result<Image> image = on.Renderer->Picture(scene,
+				RenderView{.Eye = on.Eye, .Show = show, .Graphics = on.Graphics, .Overlay = overlay, .Dither = false},
+				{320, 180});
+			REQUIRE(image);
+			return image.Take();
+		};
+		return Apart(draw(1), draw(0));
+	};
+	const Atmosphere clear{.Time = 12, .HighClouds = 0};
+	Atmosphere closed = clear, thin = clear;
+	closed.CloudCover = 1;
+	closed.CloudHeight = 1000;
+	closed.CloudThickness = 800;
+	closed.CloudDensity = 2;
+	thin.MidCloudCover = 1;
+	thin.MidCloudHeight = 1000;
+	thin.MidCloudThickness = 300;
+	thin.MidCloudDensity = 0.1f;
+	outside.Look(vec3(0, 5000, 0), -90);
+	const double whole = opacity(clear);
+	CHECK_GT(whole, 2);
+	for (const CloudQuality quality : {CloudQuality::High, CloudQuality::Low})
+	{
+		on.Graphics.CloudQuality = quality;
+		CHECK_LT(opacity(closed), 0.03 * whole);
+		const double through = opacity(thin);
+		INFO("through thin ones: " << through / whole);
+		CHECK_GT(through, 0.1 * whole);
+		CHECK_LT(through, 0.9 * whole);
+	}
+	const auto isUnchanged = [&](const char* where)
+	{
+		INFO(where);
+		const double without = opacity(clear);
+		CHECK_GT(without, 0.5);
+		CHECK_EQ(opacity(closed), doctest::Approx(without).epsilon(0.02));
+	};
+	outside.Look(vec3(0, 500, 0), -90);
+	isUnchanged("clouds above the eye");
+	outside.Look(vec3(0, -20, 0), 90);
+	isUnchanged("the grid between the eye and the clouds");
+	outside.Look(vec3(0, 5000, 0), -90);
+	show = RenderShow::Wireframe;
+	isUnchanged("wires");
+	show = RenderShow::Picture;
+	on.Eye.Lens.Kind = Projection::Orthographic;
+	on.Eye.Lens.Height = 5000;
+	isUnchanged("without perspective");
+	CHECK_EQ(on.Errors(), 0);
+}
+
+TEST_CASE("The shading of clouds has neither stripes nor holes")
+{
+	Outside outside;
+	Atmosphere atmosphere{.HighClouds = 0};
+	atmosphere.CloudCover = 0.5f;
+	atmosphere.CloudHeight = 100;
+	atmosphere.CloudThickness = 6000;
+
+	// Close by their shading changes little by little, so a line across it that is only a few pixels wide is a fault,
+	// and a dot or a sudden step as well. Counts all calm places in these views, and the uneven ones among them.
+	const auto checkViews = [&](vec3 from, float detail, std::initializer_list<float> sunHeights,
+								std::initializer_list<float> turns, double mostUneven)
+	{
+		atmosphere.CloudDetail = detail;
+		int calm = 0, uneven = 0;
+		for (const float sunHeight : sunHeights)
+			for (const float turn : turns)
+			{
+				atmosphere.Time = TimeOfSun(atmosphere, sunHeight, true);
+				outside.Look(from, 28, turn, 35);
+				const Image image = outside.Draw(atmosphere, {384, 216});
+				// The mean of a pixel and its neighbors, as the brightness of one is rounded.
+				const auto bright = [&](uint32_t x, uint32_t y)
+				{
+					double sum = 0;
+					for (uint32_t i = 0; i < 9; i++)
+						sum += Bright(image, x + i % 3 - 1, y + i / 3 - 1);
+					return sum / 9;
+				};
+				for (uint32_t y = 9; y < image.Height - 9; y++)
+					for (uint32_t x = 9; x < image.Width - 9; x++)
+					{
+						double least = 1, most = 0;
+						for (uint32_t i = 0; i < 9; i++)
+						{
+							const double around = bright(x + 8 * (i % 3) - 8, y + 8 * (i / 3) - 8);
+							least = std::min(least, around);
+							most = std::max(most, around);
+						}
+						if (most - least > 0.06)
+							continue; // Here a cloud ends.
+						calm++;
+						const double beside = bright(x - 4, y) + bright(x + 4, y) + bright(x, y - 4) + bright(x, y + 4);
+						uneven += std::abs(bright(x, y) - beside / 4) > 0.006;
+					}
+			}
+		INFO("detail " << detail << ": " << uneven << " of " << calm);
+		CHECK_GT(calm, 30000 * static_cast<int>(sunHeights.size() * turns.size()));
+		CHECK_LT(uneven, mostUneven * calm);
+	};
+	checkViews(vec3(-3000, 2, -12000), 0, {46.0f, 20.0f}, {150.0f, 180.0f, 210.0f, 240.0f},
+		0.04);                                                            // Sides in the sun, without bumps,
+	checkViews(vec3(3000, 2, -3000), 1, {46.0f}, {120.0f, 150.0f}, 0.02); // and shaded ones with them.
+
+	// A ray that gets near a cloud must not end there, and one that has found a cloud must not lose it.
+	const auto checkHoles = [&](const Atmosphere& clouds)
+	{
+		for (const float turn : {0.0f, 90.0f, 180.0f, 270.0f})
+		{
+			outside.Look(vec3(0, 2, 0), 20, turn);
+			const Image image = outside.Draw(clouds, {320, 180});
+			int holes = 0; // Pixels unlike all that is around them, where that is everywhere the same.
+			for (uint32_t y = 3; y < image.Height - 3; y++)
+				for (uint32_t x = 3; x < image.Width - 3; x++)
+				{
+					double least = 1, most = 0;
+					for (uint32_t i = 0; i < 49; i++)
+						if (i % 7 == 0 || i % 7 == 6 || i / 7 == 0 || i / 7 == 6)
+						{
+							const double around = Bright(image, x + i % 7 - 3, y + i / 7 - 3);
+							least = std::min(least, around);
+							most = std::max(most, around);
+						}
+					const double bright = Bright(image, x, y);
+					holes += most - least < 0.04 && (bright > most + 0.03 || bright < least - 0.03);
+				}
+			INFO("turn " << turn << ": " << holes);
+			CHECK_LT(holes, 60);
+		}
+	};
+	atmosphere.Time = TimeOfSun(atmosphere, 46, true);
+	for (const float detail : {0.0f, 0.05f})
+	{
+		CAPTURE(detail);
+		atmosphere.CloudDetail = detail;
+		checkHoles(atmosphere);
+	}
+	checkHoles({.Time = atmosphere.Time,
+		.HighClouds = 0,
+		.MidCloudCover = 0.5f,
+		.MidCloudHeight = 1500,
+		.MidCloudThickness = 2500,
+		.MidCloudSize = 0.25f,
+		.MidCloudDetail = 0}); // Tall, narrow and smooth.
 	CHECK_EQ(outside.On.Errors(), 0);
 }
 

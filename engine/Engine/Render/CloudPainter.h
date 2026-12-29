@@ -19,7 +19,7 @@ public:
 	{
 		nvrhi::TextureHandle Seen, Reaches; // Reaches: g_ReachOut of Shaders/CloudView.hlsl.
 		uint32_t PixelsWide = 2;            // Of the view, for each of these.
-		CachedBindings SeeSet, LaySet;
+		CachedBindings SeeSet, SeeApartSet, LaySet;
 
 		// `size`: of the view. False: the card has no room for it.
 		bool Make(nvrhi::IDevice* device, uvec2 size, uint32_t pixelsWide);
@@ -36,8 +36,8 @@ public:
 	uint64_t Hash() const; // Another number whenever they cast other shadows, or have moved far.
 
 	// Over what is in `light`. `frame`: a buffer with Shaders::FrameConstants.
-	void Draw(nvrhi::ICommandList* commands, Pictures& pictures, const AtmosphereMaps& air, nvrhi::IBuffer* frame,
-		nvrhi::ITexture* distances, nvrhi::IBuffer* exposure, nvrhi::IFramebuffer* light);
+	void Draw(nvrhi::ICommandList* commands, Pictures& pictures, const AtmosphereMaps& air, float eyeHeight,
+		nvrhi::IBuffer* frame, nvrhi::ITexture* distances, nvrhi::IBuffer* exposure, nvrhi::IFramebuffer* light);
 	// What Shaders/CloudShadow.hlsli needs, with these numbers.
 	void AddShadow(nvrhi::BindingSetDesc& desc, uint32_t constants, uint32_t picture) const;
 	void AddLayer(nvrhi::BindingSetDesc& desc) const; // Shaders/RayMirrors.hlsl.
@@ -47,9 +47,12 @@ private:
 	bool MakeMaps(nvrhi::ICommandList* commands);
 	void SpreadOut(nvrhi::ICommandList* commands, uint32_t layer); // Its clouds over their map.
 	nvrhi::BindingSetDesc Look(nvrhi::IBuffer* sky) const;         // What a view looks clouds up in.
+	// The layer that every ray from such a height meets before the other one. None: they reach into each other.
+	std::optional<uint32_t> NearestFrom(float height) const;
 
 	nvrhi::IDevice* m_Device = nullptr;
-	ComputePass m_Count, m_Sum, m_MakeMap, m_MakeShapes, m_MakeCoarse, m_MakeLight, m_MakeShadow, m_MakeCube, m_See;
+	ComputePass m_Count, m_Sum, m_MakeMap, m_MakeShapes, m_MakeCoarse, m_MakeLight, m_MakeShadow, m_MakeCube, m_See,
+		m_SeeApart;
 	ScreenPass m_Lay;
 	nvrhi::SamplerHandle m_Wrap, m_WrapAcross;
 	nvrhi::BufferHandle m_Sky, m_CalmSky, m_ShadowBuffer, m_Bins;

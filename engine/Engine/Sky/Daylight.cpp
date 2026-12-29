@@ -72,7 +72,7 @@ static Shaders::CloudSky CloudsOf(const Atmosphere& atmosphere)
 	const float usual = Shaders::CloudPeriod;
 	Shaders::CloudLayer& low = clouds.Layers[0];
 	Shaders::CloudLayer& mid = clouds.Layers[1];
-	if (atmosphere.CloudCover > 0)
+	if (atmosphere.CloudCover > 0 && atmosphere.CloudDensity > 0) // Rays would look for what cannot be seen.
 	{
 		low =
 			LayerOf(usual, 24, usual / 12 * atmosphere.CloudDetailSize, atmosphere.CloudSize, atmosphere.CloudPattern);
@@ -85,7 +85,7 @@ static Shaders::CloudSky CloudsOf(const Atmosphere& atmosphere)
 		low.Anvil = atmosphere.CloudAnvil;
 		low.Lift = atmosphere.CloudPattern == CloudPattern::Lenses ? 0.45f : 0;
 	}
-	if (atmosphere.MidCloudCover > 0)
+	if (atmosphere.MidCloudCover > 0 && atmosphere.MidCloudDensity > 0)
 	{
 		mid = LayerOf(usual / 2, 64, usual / 36, atmosphere.MidCloudSize, atmosphere.MidCloudPattern);
 		mid.Cover = atmosphere.MidCloudCover;

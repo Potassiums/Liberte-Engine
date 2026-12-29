@@ -1499,6 +1499,23 @@ of the rays far away from the surface, which lets light creep under everything t
 so much that the sky and the probes look the same, and rays would only add noise. In a reflection, a mirror shows the sky and the probes
 and no further reflection.
 
+## Clouds, seen closely
+
+Read on 28 December 2026, after the user had flown between towers. `ATMOSPHERE.md` says how it works.
+
+**337. A ray follows both layers of clouds at the same time.** One after the other is right only as long as no layer reaches into the
+other one, and the settings allow that: middle clouds were always drawn behind the towers of a storm, wherever they stood. Two walks at
+once take a fifth more time on the card, so layers that are apart are still followed one after the other, by a shader of their own.
+Rejected: keeping the layers apart by limits for their heights, because a cloud in front of a tower is what one sees in nature.
+
+**338. The steps through a cloud begin at its surface and not at the eye.** When they begin anywhere, the brightness depends on how deep
+in the cloud the first look happens to be, and that shows as stripes. The usual remedy, another offset for each pixel, turns them into
+dots that only the memory of earlier pictures would smooth out (345, 350). Finding the surface takes two or three looks and leaves
+neither. Offsets remain for the long steps before a cloud, where thin shreds would otherwise be missed in stripes.
+
+**339. Clouds hide the grid of the editor, but no line around what is selected.** The grid is a thing on the ground, so it belongs behind
+whatever is in front of the ground. Outlines, gizmos and colliders are tools: whoever selects something behind a cloud wants to find it.
+
 ## Rendering extras
 
 Read on 27 December 2026. `RENDERER.md` says how they work.
@@ -1571,11 +1588,12 @@ one lamp would darken a whole street. The dust is the same for the sun and for l
 clouds. Adding beams would brighten a sky that is too bright already; what is wrong is the light in the shadows of the clouds. It never
 takes more than 85 % of the haze, however high the number.
 
-**359. The quality of clouds is a setting of the project, and all else that makes them cheaper is always on.** Where a cloud is far away or
-hides behind itself, longer steps and fewer looks toward the light are enough: a sixth to a third less time, on a fast card and on a slow one,
-and nobody can tell the pictures apart. What does change the picture, one ray for 4 x 4 pixels, is a choice, and it belongs to the computer and not to the
-sky, so it is not in the `Atmosphere`. Tried and rejected: longer steps through empty air and a rougher shape until a cloud is found. Both
-lose parts of clouds and gain little. Still rejected: spreading the work over several frames (345, 350).
+**359. The quality of clouds is a setting of the project, and all else that makes them cheaper is always on.** Where a cloud is far away
+or hides behind itself, longer steps and fewer looks toward the light are enough: a sixth to a third less time, on a fast card and on a
+slow one, and nobody can tell the pictures apart. What does change the picture, one ray for 4 x 4 pixels, is a choice, and it belongs to
+the computer and not to the sky, so it is not in the `Atmosphere`. Tried and rejected: longer steps through all empty air and a rougher
+shape until a cloud is found. Both lose parts of clouds and gain little. A ray does skip as far as its distance to the next possible cloud
+allows. Still rejected: spreading the work over several frames (345, 350).
 
 ## 2D extras
 

@@ -236,7 +236,7 @@ float3 PlaceOfTexel(uint3 at)
 	const float texel = g_Clouds.Period / CloudLightSize.x;
 	float open;
 	g_CoarseOut[at] =
-		g_Clouds.Cover > 0 ? CloudDensity(place, log2(texel / CloudShapePeriod() * 128) - 0.6, false, 0.36 * texel, open) : 0;
+		g_Clouds.Cover > 0 ? CloudDensity(place, log2(texel / CloudShapePeriod() * 128) - 0.6, false, 0.36 * texel, 0, open) : 0;
 }
 
 // How dense all is along a way, in metres of the densest.
@@ -286,6 +286,6 @@ float Dense(float3 from, float3 direction, float end, uint steps)
 	const float length = g_Clouds.Thickness / light.y / steps;
 	float sum = 0, open;
 	for (uint i = 0; i < steps; i++)
-		sum += CloudDensity(float3(from.x, 0, from.y) + toward * length * (i + 0.5), 1.5, false, 60, open);
+		sum += CloudDensity(float3(from.x, 0, from.y) + toward * length * (i + 0.5), 1.5, false, 60, 0, open);
 	g_ShadowOut[at] = exp(-0.5 * sum * length * g_Clouds.Density);
 }

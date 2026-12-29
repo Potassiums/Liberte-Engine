@@ -194,6 +194,21 @@ TEST_CASE("The grid lies where the ground is, a metre apart, and behind what sta
 	CHECK(std::ranges::all_of(up.Pixels, [&](auto value) { return int(value) == 0 || int(value) == 255; }));
 }
 
+TEST_CASE("A floor at the height of the grid hides it, however far from the origin one looks at it")
+{
+	Stage stage;
+	stage.SetSky({.Color = vec3(0)});
+	stage.Put("Floor", "Plane", Black(), vec3(0), vec3(0), vec3(60000));
+	stage.Eye.Position = {1000, 1500, 1000};
+	stage.Eye.Rotation = FromEulerDegrees({-40, 30, 0});
+	const Image without = Draw(stage, {}), with = Draw(stage, {.HasGrid = true});
+	int seen = 0;
+	for (int y = 0; y < 300; y++)
+		for (int x = 0; x < 400; x++)
+			seen += DifferenceAt(without, with, x, y) > 0;
+	CHECK_EQ(seen, 0);
+}
+
 TEST_CASE("From any height the grid has lines, but never too many")
 {
 	Stage stage;

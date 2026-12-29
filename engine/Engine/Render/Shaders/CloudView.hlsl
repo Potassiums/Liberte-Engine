@@ -25,31 +25,49 @@ Texture2DArray<float> g_CloudShadows : register(t9, space0);
 [[vk::push_constant]] ConstantBuffer<CloudViewPush> g_Push;
 #include "CloudMarch.hlsli"
 #include "CubeSides.hlsli"
+#include "SeenClouds.hlsli"
 
-// Another number for each pixel beside others, spread evenly over small groups of them (Jimenez 2014).
+// Another number for each of 8 x 8 pixels, from 1/128 to 127/128 (Bayer 1973). Those side by side are far apart, so that little is
+// left of it when CloudsSeenAt has blended a few.
 float Chance(uint2 at)
 {
-	return frac(52.9829189 * frac(dot(float2(at), float2(0.06711056, 0.00583715))));
+	uint number = 0;
+	for (uint bit = 0; bit < 3; bit++)
+	{
+		const uint2 odd = (at >> bit) & 1;
+		number = number * 4 + 2 * (odd.x ^ odd.y) + odd.y;
+	}
+	return (number + 0.5) / 64;
+}
+
+void See(uint2 at, bool areApart)
+{
+	uint2 size;
+	g_Out.GetDimensions(size.x, size.y);
+	if (any(at >= size))
+		return;
+	const uint wide = g_Push.PixelsWide;
+	const float3 direction = DirectionThrough(g_Frame, (at + 0.5) * wide * g_Frame.PixelSize);
+	float farthest = 0;
+	for (uint i = 0; i < wide * wide; i++)
+		farthest = max(farthest, g_Distances.Load(int3(at * wide + uint2(i % wide, i / wide), 0)));
+	float distance;
+	const float4 seen = AllCloudsAlong(g_Frame.CameraPosition, direction,
+		farthest / max(dot(direction, g_Frame.CameraForward), 1e-3), Chance(at),
+		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 512, areApart, g_Push.Nearest, distance);
+	g_ReachOut[at] = float2(farthest, distance);
+	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
+	g_Out[at] = float4(light * g_Frame.SkyLight, seen.a);
 }
 
 [numthreads(8, 8, 1)] void SeeMain(uint3 at : SV_DispatchThreadID)
 {
-	uint2 size;
-	g_Out.GetDimensions(size.x, size.y);
-	if (any(at.xy >= size))
-		return;
-	const uint wide = g_Push.PixelsWide;
-	const float3 direction = DirectionThrough(g_Frame, (at.xy + 0.5) * wide * g_Frame.PixelSize);
-	float farthest = 0;
-	for (uint i = 0; i < wide * wide; i++)
-		farthest = max(farthest, g_Distances.Load(int3(at.xy * wide + uint2(i % wide, i / wide), 0)));
-	float distance;
-	const float4 seen = AllCloudsAlong(g_Frame.CameraPosition, direction,
-		farthest / max(dot(direction, g_Frame.CameraForward), 1e-3), Chance(at.xy),
-		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 220, distance);
-	g_ReachOut[at.xy] = float2(farthest, distance);
-	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
-	g_Out[at.xy] = float4(light * g_Frame.SkyLight, seen.a);
+	See(at.xy, false);
+}
+
+[numthreads(8, 8, 1)] void SeeApartMain(uint3 at : SV_DispatchThreadID)
+{
+	See(at.xy, true);
 }
 
 float4 LayPixel(ScreenVertex input) : SV_Target
@@ -65,29 +83,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 	}
 	if (isBehind)
 		return float4(0, 0, 0, 1);
-	uint2 size;
-	g_Seen.GetDimensions(size.x, size.y);
-	const float2 at = input.Position.xy / g_Push.PixelsWide;
-	const int2 middle = int2(floor(at));
-	const float2 off = at - middle - 0.5;
-	const float2 shares[3] = {0.5 * (0.5 - off) * (0.5 - off), 0.75 - off * off, 0.5 * (0.5 + off) * (0.5 + off)};
-	float4 sum = 0, near = 0;
-	float all = 0, closest = 1e30;
-	for (int i = 0; i < 9; i++) // Of the nine around it, weighed by a B-spline, those whose rays went about as far.
-	{
-		const int2 texel = clamp(middle + int2(i % 3, i / 3) - 1, 0, int2(size) - 1);
-		const float apart = abs(g_Reaches.Load(int3(texel, 0)).x - distance) / distance;
-		const float4 seen = g_Seen.Load(int3(texel, 0));
-		const float weight = shares[i % 3].x * shares[i / 3].y * saturate(1 - (apart - 0.05) * 10);
-		sum += seen * weight;
-		all += weight;
-		if (apart < closest)
-		{
-			closest = apart;
-			near = seen;
-		}
-	}
-	const float4 seen = all > 1e-3 ? sum / all : near;
+	const float4 seen = CloudsSeenAt(g_Seen, g_Reaches, g_Push.PixelsWide, input.Position.xy, distance, 1e30);
 	return float4(seen.rgb * g_Exposure[0].Used, seen.a);
 }
 
@@ -99,7 +95,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 	const float3 direction = DirectionOf(at, size.x);
 	if (direction.y <= 0)
 		return;
-	const float4 seen = AllCloudsAlong(0, direction, 1e9, Chance(at.xy + at.z * 37), 1.6 / size.x, 64);
+	const float4 seen = AllCloudsAlong(0, direction, 1e9, Chance(at.xy + at.z * 37), 1.6 / size.x, 128);
 	if (seen.a < 1)
 		g_Sides[at] = float4(min(g_Sides[at].rgb * seen.a + seen.rgb * g_Moment.SkyOnThings, 60000), 1);
 }

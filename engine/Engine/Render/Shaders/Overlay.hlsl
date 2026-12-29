@@ -1,5 +1,6 @@
 // What an editor shows over a finished picture: a grid on the ground, lines around what is selected, and any others.
 #include "Scene.hlsli"
+#include "SeenClouds.hlsli"
 
 // --- the mask: which pixels belong to what is outlined ---
 
@@ -39,6 +40,10 @@ float2 MaskPixel(Masked input) : SV_Target
 [[vk::push_constant]] ConstantBuffer<OverlayPush> g_Push;
 Texture2D<float> g_Depth : register(t0, space0);
 Texture2D<float2> g_Mask : register(t1, space0);
+Texture2D<float> g_Distances : register(t2, space0); // Along the view.
+// What is seen of thick clouds. While CloudPixels is 0 something else is bound here.
+Texture2D<float4> g_CloudsSeen : register(t3, space0);
+Texture2D<float2> g_CloudReaches : register(t4, space0);
 
 // How much of a pixel a line covers that lies at zero; both in the same unit.
 float LineOver(float distance, float pixel, float width)
@@ -56,14 +61,18 @@ float GridOver(float2 place, float2 pixel, float step)
 
 float4 GroundGrid(float2 pixel)
 {
-	const float2 clip = pixel * g_Frame.PixelSize * float2(2, -2) + float2(-1, 1);
-	float4 at = mul(g_Frame.WorldFromClip, float4(clip, 1, 1));
-	at /= at.w;
-	const float3 way = g_Frame.IsOrthographic ? g_Frame.CameraForward : normalize(at.xyz - g_Frame.CameraPosition);
-	const float distance = -at.y / way.y;
+	const float3 way = DirectionThrough(g_Frame, pixel * g_Frame.PixelSize);
+	float3 from = g_Frame.CameraPosition;
+	if (g_Frame.IsOrthographic)
+	{
+		const float2 clip = pixel * g_Frame.PixelSize * float2(2, -2) + float2(-1, 1);
+		const float4 at = mul(g_Frame.WorldFromClip, float4(clip, 1, 1));
+		from = at.xyz / at.w;
+	}
+	const float distance = -from.y / way.y;
 	if (!(distance > 0) || abs(way.y) < 1e-5)
 		return 0;
-	const float3 ground = at.xyz + way * distance;
+	const float3 ground = from + way * distance;
 	const float4 hit = mul(g_Frame.ClipFromWorld, float4(ground, 1));
 	// A floor that lies on the ground hides it: lines through each other would flicker.
 	// Where nothing is it goes on beyond the farthest thing, at which a view without perspective ends.
@@ -72,7 +81,7 @@ float4 GroundGrid(float2 pixel)
 		return 0;
 
 	// How much ground a pixel covers, from the ray beside it, so that the horizon breaks no lines.
-	const float away = g_Frame.IsOrthographic ? 1 : distance + g_Frame.Near;
+	const float away = g_Frame.IsOrthographic ? 1 : distance;
 	const float wide = 2 * g_Frame.ViewScale.y * g_Frame.PixelSize.y * away;
 	const float2 toSide = normalize(way.xz + float2(1e-6, 0));
 	const float lengthened = wide / abs(way.y); // Along the way the eye looks; across it a pixel stays as wide as it is.
@@ -90,6 +99,12 @@ float4 GroundGrid(float2 pixel)
 	color = lerp(color, float4(g_Push.AxisX.rgb, 0.9), x);
 	color = lerp(color, float4(g_Push.AxisZ.rgb, 0.9), z);
 	color.a *= saturate(abs(way.y) * 12); // Into the distance it goes out.
+	// Clouds before it hide it as they hide the ground there. From below it lies before them.
+	if (color.a > 0 && g_Push.CloudPixels > 0)
+	{
+		const float thingAway = g_Distances.Load(int3(pixel, 0));
+		color.a *= CloudsSeenAt(g_CloudsSeen, g_CloudReaches, g_Push.CloudPixels, pixel, thingAway, distance).a;
+	}
 	return color;
 }
 

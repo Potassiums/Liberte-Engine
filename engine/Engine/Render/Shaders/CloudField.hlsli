@@ -33,11 +33,16 @@ float CloudShapePeriod()
 }
 
 // Where to look for a place in the tables, in which the layers lie one above the other.
+float3 InTables(CloudLayer clouds, uint layer, float3 place)
+{
+	const float height = clamp(place.y / clouds.Thickness * CloudLightSize.y, 0.5, CloudLightSize.y - 0.5);
+	return float3(place.x / clouds.Period, (height + layer * CloudLightSize.y) / (CloudLightSize.y * CloudLayers),
+		place.z / clouds.Period);
+}
+
 float3 InTables(float3 place)
 {
-	const float height = clamp(place.y / g_Clouds.Thickness * CloudLightSize.y, 0.5, CloudLightSize.y - 0.5);
-	return float3(place.x / g_Clouds.Period, (height + s_Layer * CloudLightSize.y) / (CloudLightSize.y * CloudLayers),
-		place.z / g_Clouds.Period);
+	return InTables(g_Clouds, s_Layer, place);
 }
 
 // 0: heaps a mile wide. 1: the towers of a storm.
@@ -112,13 +117,14 @@ float InsideHeap(float4 map, float height, float towering, float most, out float
 }
 
 // With what InsideHeap says of the place. `mip`: of the noise. `isFine`: with the smallest shapes as well. `soft`: over how
-// many metres an edge fades out. `open`: from 0 deep between two bumps to 1 on top of one.
+// many metres an edge fades out, and `spread` more to both sides of it. `open`: from 0 deep between two bumps to 1 on top of one.
 float DensityWithin(float outline, float sheet, float towering, float most, float3 place, float mip, bool isFine, float soft,
-	out float open)
+	float spread, out float open, out float within, out float edge)
 {
 	open = 1;
+	within = edge = outline;
 	// Whoever calls this looked at the height. Asked here once more, the driver of a Radeon let CloudDensity return 0 everywhere.
-	if (outline < -most)
+	if (outline < -most - spread) // A wide edge begins farther out.
 		return 0;
 	const float3 at = place - float3(0, g_Clouds.Risen, 0);
 	const float4 balls = g_CloudShapes.SampleLevel(g_Wrap, at / CloudShapePeriod(), mip);
@@ -129,10 +135,11 @@ float DensityWithin(float outline, float sheet, float towering, float most, floa
 	const float smooth = 1 - 0.75 * sheet; // Of ice, and drawn out by the wind.
 	round *= smooth;
 	// What rises beyond the layer is rounded off, not cut.
-	float inside = min(outline + round * 2.6 * most, 0.4 * (g_Clouds.Thickness - place.y));
+	float inside = min(outline + round * 2.6 * most, 0.4 * (g_Clouds.Thickness - place.y) - spread);
 	open = 0.5 + 1.5 * round;
 	float above = place.y + min(round, 0) * 0.6 * most;
 	const float finest = min(420 * g_Clouds.Detail, 1.2 * most) * smooth, low = min(400, 0.5 * g_Clouds.Thickness);
+	within = inside + min(0.38 * finest, 150); // As far as the smallest shapes can stick out.
 	if (isFine && ((inside < 300 && inside > -150) || place.y < low))
 	{
 		const float4 small = g_CloudShapes.SampleLevel(g_Wrap, at * 7 / CloudShapePeriod(), mip + 2.8);
@@ -144,12 +151,13 @@ float DensityWithin(float outline, float sheet, float towering, float most, floa
 		open += 0.9 * fine;
 	}
 	open = saturate(open);
+	edge = min(inside, above);
 	// All clouds of a day begin at about the same height, where the air gets cold enough.
 	const float base = min(600, 0.6 * g_Clouds.Thickness);
-	return smoothstep(0, soft, inside) * smoothstep(0, 70, above) * lerp(0.5, 1, smoothstep(0, base, above));
+	return smoothstep(-spread, soft + spread, inside) * smoothstep(0, 70, above) * lerp(0.5, 1, smoothstep(0, base, above));
 }
 
-float CloudDensity(float3 place, float mip, bool isFine, float soft, out float open)
+float CloudDensity(float3 place, float mip, bool isFine, float soft, float spread, out float open)
 {
 	open = 1;
 	if (place.y <= 0 || place.y >= g_Clouds.Thickness)
@@ -157,5 +165,6 @@ float CloudDensity(float3 place, float mip, bool isFine, float soft, out float o
 	const float towering = Towering(), most = MostAdded(towering);
 	float sheet;
 	const float outline = InsideHeap(CloudMapAt(place), place.y, towering, most, sheet);
-	return DensityWithin(outline, sheet, towering, most, place, mip, isFine, soft, open);
+	float within, edge;
+	return DensityWithin(outline, sheet, towering, most, place, mip, isFine, soft, spread, open, within, edge);
 }

@@ -2086,8 +2086,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	if (hasClouds)
 	{
 		buffers.Timer.Begin(commands, "Clouds");
-		parts.Clouds.Draw(
-			commands, buffers.Clouds, parts.Air, parts.Frame, buffers.Distances, buffers.Exposure, buffers.LightTarget);
+		parts.Clouds.Draw(commands, buffers.Clouds, parts.Air, eye.Position.y, parts.Frame, buffers.Distances,
+			buffers.Exposure, buffers.LightTarget);
 		buffers.Timer.End(commands);
 	}
 	if (hasShafts)
@@ -2295,6 +2295,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	push.OutlineTurn = ShareOf(overlay.OutlineClock, s_OutlineTurn);
 	push.GlowWidth = overlay.GlowWidth;
 	push.Glow = 0.12f + 0.06f * std::cos(2 * std::numbers::pi_v<float> * ShareOf(overlay.OutlineClock, s_GlowPulse));
+	push.CloudPixels = hasClouds ? buffers.Clouds.PixelsWide : 0;
 	const vec4 middle = frame.ClipFromWorld * vec4(overlay.OutlineMiddle, 1);
 	push.OutlineMiddle = vec2(size) * 0.5f;
 	if (middle.w > 1e-4f) // Behind the eye it would be anywhere.
@@ -2312,12 +2313,17 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			for (const FlatPainter::Run& run : parts.Flats.Outlined())
 				drawFlat(DrawPass::FlatMask, buffers.MaskTarget, run);
 		}
+		nvrhi::ITexture* cloudsSeen = hasClouds ? buffers.Clouds.Seen : buffers.Mask;
+		nvrhi::ITexture* cloudReaches = hasClouds ? buffers.Clouds.Reaches : buffers.Mask;
 		parts.Overlay.Run(commands,
 			buffers.Overlay.Get(parts.Overlay, nvrhi::BindingSetDesc()
 												   .addItem(overlayFrame)
 												   .addItem(overlayPushed)
 												   .addItem(BindingSetItem::Texture_SRV(0, buffers.Depth))
-												   .addItem(BindingSetItem::Texture_SRV(1, buffers.Mask))),
+												   .addItem(BindingSetItem::Texture_SRV(1, buffers.Mask))
+												   .addItem(BindingSetItem::Texture_SRV(2, buffers.Distances))
+												   .addItem(BindingSetItem::Texture_SRV(3, cloudsSeen))
+												   .addItem(BindingSetItem::Texture_SRV(4, cloudReaches))),
 			target, push);
 		buffers.Timer.End(commands);
 	}

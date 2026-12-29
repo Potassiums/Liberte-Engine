@@ -510,6 +510,11 @@ TEST_CASE("Two layers of clouds go to the card from the lowest up, and their bum
 	atmosphere.CloudPattern = CloudPattern::Rows;
 	CHECK(layers()[0].Lift == 0);
 	CHECK(layers()[0].Pattern == Shaders::CloudRows);
+	atmosphere.CloudDensity = 0; // Nothing would be seen of them, and the card would still look for them.
+	CHECK(layers()[0].Cover == 0);
+	CHECK(layers()[1].Cover == 0.6f);
+	atmosphere.MidCloudDensity = 0;
+	CHECK(layers()[1].Cover == 0);
 }
 
 TEST_SUITE_END();
