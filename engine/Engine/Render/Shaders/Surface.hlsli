@@ -12,3 +12,8 @@ struct Surface
 	float Occlusion;
 	float3 Emission;
 };
+
+float3 MissingPattern(float2 pixel) // In place of a material that is not there.
+{
+	return select((uint(pixel.x) / 8 + uint(pixel.y) / 8) % 2 == 0, float3(1, 0, 1), float3(0.02, 0, 0.02));
+}

@@ -4,6 +4,7 @@
 #include "Engine/Render/SceneRenderer.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <utility>
@@ -83,6 +84,30 @@ mat4 Between(const mat4& from, const mat4& to, float share)
 	return place;
 }
 
+// Where something that is `at` one place was a step ago, if it goes on as it went `from` there `to` here.
+mat4 Earlier(const mat4& at, const mat4& from, const mat4& to)
+{
+	mat4 place = at;
+	place[3] += from[3] - to[3];
+	std::array<vec3, 3> axes;
+	for (int axis = 0; axis < 3; axis++)
+	{
+		const vec3 a(from[axis]), b(to[axis]), now(at[axis]);
+		const float was = glm::length(a), is = glm::length(b);
+		axes[axis] = now + a - b;
+		if (!(was > 0) || !(is > 0))
+			continue;            // It is flat.
+		if (glm::dot(a, b) <= 0) // As in Between.
+			return place;
+		// Round the circle: straight on, a wheel would hardly have turned, and would have been larger.
+		if (const float length = glm::length(now); length > 0)
+			axes[axis] = quat(b / is, a / was) * now * (std::max(length + was - is, 0.0f) / length);
+	}
+	for (int axis = 0; axis < 3; axis++)
+		place[axis] = vec4(axes[axis], 0);
+	return place;
+}
+
 } // namespace
 
 // `last`: the one with the highest slot. What is still in a slot from before does no harm: Find looks whose it is.
@@ -108,6 +133,12 @@ const BetweenSteps::Seen* BetweenSteps::Places::Find(Entity entity) const
 		return nullptr;
 	const Seen& seen = All[Slots[slot] - 1];
 	return seen.Of == entity ? &seen : nullptr; // Else its slot has another one now.
+}
+
+bool BetweenSteps::HasMoved(const Seen& seen, const mat4& place, float steps)
+{
+	return std::memcmp(&seen.Place, &place, sizeof(mat4)) != 0 &&
+		   !HasJumped(seen.Way, WayBetween(seen.Place[3], place[3], steps));
 }
 
 void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, const Moment& moment)
@@ -138,6 +169,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	fill(m_Now.Things, m_Before.Things, scene.Things, placed);
 	fill(m_Now.Flats, m_Before.Flats, scene.Flats, placed);
 	fill(m_Now.Terrains, m_Before.Terrains, scene.Terrains, placed);
+	fill(m_Now.Decals, m_Before.Decals, scene.Decals, placed);
 	fill(m_Now.Bounces, m_Before.Bounces, scene.Bounces, placed);
 	fill(m_Now.Particles, m_Before.Particles, scene.Particles, placed);
 	fill(m_Now.Lights, m_Before.Lights, scene.Lights, [](const RenderLight& light) { return PlaceOf(light); });
@@ -158,6 +190,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	if (m_Before.IsValid && m_Before.Eye == moment.Eye)
 		m_Now.EyeWay = (view.Eye.Position - m_Before.Camera.Position) / steps;
 	m_Now.Clock = view.Clock;
+	m_Now.WindWay = view.WindWay;
 	m_Now.World = moment.World;
 	m_Now.Step = moment.Step;
 	m_Now.IsValid = true;
@@ -177,8 +210,7 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	const auto move = [&](const Places& before, Entity entity, mat4& place)
 	{
 		const Seen* const seen = before.Find(entity);
-		if (!seen || std::memcmp(&seen->Place, &place, sizeof(mat4)) == 0 ||
-			HasJumped(seen->Way, WayBetween(seen->Place[3], place[3], static_cast<float>(steps))))
+		if (!seen || !HasMoved(*seen, place, static_cast<float>(steps)))
 			return false;
 		place = Between(seen->Place, place, share);
 		return true;
@@ -187,6 +219,8 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 		move(m_Before.Things, thing.Source, thing.WorldFromLocal);
 	for (RenderTerrain& terrain : scene.Terrains)
 		move(m_Before.Terrains, terrain.Source, terrain.WorldFromLocal);
+	for (RenderDecal& decal : scene.Decals)
+		move(m_Before.Decals, decal.Source, decal.WorldFromLocal);
 	for (RenderBounces& box : scene.Bounces)
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const float pixelsPerMetre =
@@ -232,6 +266,8 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 			character.Places[i] = Between(pose.Places[i], character.Places[i], share);
 	}
 	view.Clock = glm::mix(m_Before.Clock, view.Clock, exact);
+	if (m_Before.WindWay && view.WindWay)
+		view.WindWay = glm::mix(*m_Before.WindWay, *view.WindWay, exact);
 	const RenderCamera& eye = m_Before.Camera;
 	const auto isTurned = [&](vec3 axis)
 	{ return glm::dot(eye.Rotation * axis, view.Eye.Rotation * axis) <= 0; }; // As for things.
@@ -243,6 +279,64 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	view.Eye.Rotation = glm::slerp(eye.Rotation, view.Eye.Rotation, share);
 	view.Eye.Lens.FieldOfView = glm::mix(eye.Lens.FieldOfView, view.Eye.Lens.FieldOfView, share);
 	view.Eye.Lens.Height = glm::mix(eye.Lens.Height, view.Eye.Lens.Height, share);
+	view.Eye.Lens.FocusDistance = glm::mix(eye.Lens.FocusDistance, view.Eye.Lens.FocusDistance, share);
+	view.Eye.Lens.FocusRange = glm::mix(eye.Lens.FocusRange, view.Eye.Lens.FocusRange, share);
+	if (view.Eye.Lens.MotionBlur > 0)
+		LookBack(scene, view, steps * moment.StepSeconds);
+}
+
+// Things that were put elsewhere have not gone there, so they are where they were.
+void BetweenSteps::LookBack(RenderScene& scene, const RenderView& view, double seconds) const
+{
+	const auto steps = static_cast<float>(m_Now.Step - m_Before.Step);
+	const auto earlier = [&](const Places& before, const Places& now, Entity entity, const mat4& place)
+	{
+		const Seen *const from = before.Find(entity), *const to = now.Find(entity);
+		return from && to && HasMoved(*from, to->Place, steps) ? Earlier(place, from->Place, to->Place) : place;
+	};
+	RenderMotion& motion = scene.Motion.emplace();
+	motion.Seconds = seconds;
+	motion.Eye = view.Eye;
+	motion.Eye.Position += m_Before.Camera.Position - m_Now.Camera.Position;
+	motion.Eye.Rotation =
+		glm::normalize(m_Before.Camera.Rotation * glm::inverse(m_Now.Camera.Rotation) * view.Eye.Rotation);
+	const Camera &before = m_Before.Camera.Lens, &now = m_Now.Camera.Lens;
+	Camera& lens = motion.Eye.Lens;
+	lens.FieldOfView = std::clamp(lens.FieldOfView + before.FieldOfView - now.FieldOfView, 1.0f, 179.0f);
+	lens.Height = std::max(lens.Height + before.Height - now.Height, 0.001f);
+	for (const RenderThing& thing : scene.Things)
+		motion.Things.push_back(earlier(m_Before.Things, m_Now.Things, thing.Source, thing.WorldFromLocal));
+	for (const RenderTerrain& terrain : scene.Terrains)
+		motion.Terrains.push_back(earlier(m_Before.Terrains, m_Now.Terrains, terrain.Source, terrain.WorldFromLocal));
+	for (RenderParticles& source : scene.Particles)
+	{
+		// Its particles fly by its own time, which Speed changes and which stands still behind a Pause Menu.
+		source.Before = {earlier(m_Before.Particles, m_Now.Particles, source.Source, source.WorldFromLocal), 0};
+		const Seen *const from = m_Before.Particles.Find(source.Source), *const to =
+																			 m_Now.Particles.Find(source.Source);
+		if (!from || !to)
+			continue;
+		const Time& was = m_Before.Times[static_cast<size_t>(from - m_Before.Particles.All.data())];
+		const Time& is = m_Now.Times[static_cast<size_t>(to - m_Now.Particles.All.data())];
+		if (was.Round == is.Round && is.Seconds >= 0)
+			source.Before.Seconds = is.Seconds - std::max(was.Seconds, 0.0);
+	}
+	for (const RenderCharacter& character : scene.Characters)
+	{
+		motion.Characters.push_back(
+			earlier(m_Before.Characters, m_Now.Characters, character.Source, character.WorldFromModel));
+		std::vector<mat4>& places = motion.Poses.emplace_back(character.Places);
+		const Seen *const from = m_Before.Characters.Find(character.Source), *const to = m_Now.Characters.Find(
+																				 character.Source);
+		if (!from || !to)
+			continue;
+		const Pose& was = m_Before.Poses[static_cast<size_t>(from - m_Before.Characters.All.data())];
+		const Pose& is = m_Now.Poses[static_cast<size_t>(to - m_Now.Characters.All.data())];
+		if (was.Joints != is.Joints || was.Places.size() != places.size() || is.Places.size() != places.size())
+			continue;
+		for (size_t i = 0; i < places.size(); i++)
+			places[i] = Earlier(places[i], was.Places[i], is.Places[i]);
+	}
 }
 
 } // namespace Engine

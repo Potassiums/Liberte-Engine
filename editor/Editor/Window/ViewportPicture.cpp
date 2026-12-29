@@ -57,6 +57,7 @@ void ViewportPicture::Draw(Session& session, nvrhi::ICommandList* commands, cons
 		m_Steps.Place(m_Scene, View,
 			{.World = game->Content().Number(),
 				.Step = game->StepCount(),
+				.StepSeconds = game->StepSeconds(),
 				.Share = session.IsPaused() ? 1 : game->ShareOfStep(),
 				.Eye = Eye});
 	for (const auto& [entity, seconds] : Particles)
@@ -65,6 +66,7 @@ void ViewportPicture::Draw(Session& session, nvrhi::ICommandList* commands, cons
 				source.Shown = seconds;
 	if (preview)
 	{
+		m_Scene.Motion.reset(); // Its places are in the order of the things.
 		if (const Entity hidden = session.Shown().Find(preview->Hidden); hidden != Entity::None)
 			std::erase_if(m_Scene.Things, [&](const RenderThing& thing) { return thing.Source == hidden; });
 		for (const ToolPreview::Body& body : preview->Bodies)

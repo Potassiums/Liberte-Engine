@@ -55,7 +55,10 @@ static const uint SpriteIsTiled = 2;
 static const uint SpriteIsSliced = 4;
 static const uint SpriteIsLit = 8;
 static const uint SpriteAddsLight = 16;
-static const uint SpriteOutlineShift = 8; // Above that: as in Instance.Outline.
+static const uint SpriteOutlineShift = 8; // Above that: as InstanceOutline.
+
+static const uint InstanceOutline = 3; // Of its flags. 0: none. 1: selected. 2: the main one of what is selected.
+static const uint InstanceTakesNoDecals = 4;
 
 static const uint ShowOcclusion = 1;
 static const uint ShowNormals = 2;
@@ -91,10 +94,59 @@ struct FrameConstants
 	float Clock;	   // Seconds of the game. Shaders made of nodes move by it.
 	uint ProbeVolumes; // Boxes in which light bounces.
 	uint TracesMirrors; // What smooth surfaces mirror is found by rays, so they leave it out and say how much it is.
+	uint HasDecals;		// Some lie on what is solid in this picture.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
+
+struct CloudViewPush
+{
+	uint PixelsWide; // How many of the picture one ray stands for, in both directions.
+};
+
+struct ShaftLight // That is seen in the air.
+{
+	uint Light;	 // Which one of all.
+	float Dust;	 // How much of its light a metre of air scatters.
+	float Reach; // Metres along the view, beyond which there is none. Of a sun only.
+	uint Unused;
+};
+
+struct ShaftPush
+{
+	uint LightCount;
+	float CloudShare; // How clearly the shadows of thick clouds are seen in the haze. 0: there are none.
+	uint IsMoon;	  // It is the moon that shines through them.
+	uint CloudPixels; // CloudViewPush::PixelsWide.
+};
+
+struct FocusPush
+{
+	uint2 WholeSize; // Of the picture.
+	uint2 Size;		 // Of half of it, in which circles are gathered.
+	float SharpFrom; // Metres along the view.
+	float SharpTo;
+	float FarRadius;  // Of the circle that something endlessly far away becomes, in pixels of the whole picture.
+	float MostRadius; // No circle is larger, in front either.
+	uint TileSize;
+	uint Mip;
+};
+static const uint FocusMips = 5; // Enough for the largest circles of a picture 4320 pixels high.
+static const int FocusReach = 3; // So many groups of pixels the largest circle goes beyond its own.
+
+struct MotionConstants
+{
+	float4x4 ClipBefore;		 // From the world to the picture, some time before this one.
+	float4x4 ClipBeforeFromClip; // Of what has not moved since.
+	float2 Size;
+	float Share; // Of the way since then: half of what is seen of it.
+	float Most;	 // So many pixels of it at most.
+	uint2 PixelCount;
+	uint TileSize;
+	uint Unused;
+};
+static const float NotMoved = 32768;	 // In place of a way: it is where it was.
+static const uint MostMotionPairs = 8; // Of places that a pixel looks at, along each of two ways.
 
 static const uint AirVolumeSize = 32;	  // Pixels across, down and into the distance.
 static const float AirVolumeReach = 100; // Kilometres of air.
@@ -144,6 +196,72 @@ struct SkyMoment // The sky at a time of a day.
 	float Unused2;
 };
 
+static const uint CloudLayers = 2; // Low ones, and others in the middle of the sky.
+static const float CloudPeriod = 64000; // After so many metres all of it begins again, times how large they are to be.
+static const uint3 CloudLightSize = uint3(256, 32, 256); // Of the tables of one layer.
+static const uint CloudBins = 2048;
+static const uint CloudScattered = 0; // The patterns that heaps stand in.
+static const uint CloudRows = 1;
+static const uint CloudWaves = 2;
+static const uint CloudCells = 3;
+static const uint CloudLenses = 4;
+
+struct CloudLayer // In metres.
+{
+	float Cover;	 // The share of the sky that they hide. 0: there are none.
+	float Density;	 // How much light they take away in a metre where they are densest.
+	float Bottom;	 // Above the ground,
+	float Thickness; // and from there to the highest tops.
+	float Drift;	 // How far the wind has carried them,
+	float Risen;	 // and how far what they are made of has risen in them meanwhile.
+	float Period;	 // After so many metres they begin again.
+	float Shear;	 // How far they lean forward with each metre of height.
+	float Detail;	 // How far their bumps stand out,
+	float Bumps;	 // and how many of the noise's periods fit into theirs. A whole number.
+	float Anvil;	 // How far the tops of storms spread, from 0 to 1.
+	float Lift;		 // How round they are below. 0: they stand on a flat bottom.
+	uint Pattern;
+	uint Cells; // How many heaps stand beside each other in a period.
+	uint Unused0;
+	uint Unused1;
+};
+
+struct CloudSky // The thick clouds of an atmosphere. Their light is as bright as that of SkyMoment.
+{
+	float3 ToLight; // To what shines on them, the sun or the moon. Along the wind, as TurnToWind makes it.
+	float Unused0;
+	float3 Light; // Above the air.
+	float Unused1;
+	float3 FromSky; // The light around them, as bright as it is on average in all directions.
+	float Unused2;
+	float3 FromGround;
+	float Unused3;
+	float2 Along; // Where the wind blows to.
+	float2 Unused4;
+	CloudLayer Layers[CloudLayers]; // From the lowest up.
+};
+
+struct CloudPush
+{
+	uint Layer;
+};
+
+struct CloudLayerShadow
+{
+	float Drift;
+	float Period;
+	float Bottom;
+	float Top; // No higher than that: there are no clouds.
+};
+
+struct CloudShadow // Of thick clouds, on all that lies below them.
+{
+	float2 Along;
+	int Sun; // The one of all suns that shines on them. -1: there are none.
+	uint Unused0;
+	CloudLayerShadow Layers[CloudLayers];
+};
+
 struct JointMatrix // Leads from a mesh as it was bound to its joints to where the joint takes it.
 {
 	float4 Row0;
@@ -165,7 +283,7 @@ struct Instance
 	float4 WorldRow1;
 	float4 WorldRow2;
 	uint Material;
-	uint Outline;	 // 0: none. 1: selected. 2: the main one of what is selected.
+	uint Flags;
 	uint FirstValue; // Of its shader made of nodes, in the buffer of their values.
 	uint Tint;		 // Its colour is multiplied with it. 0: none. TintOf in Scene.hlsli reads it.
 					 // Lines have no colours: there it is how far apart they are, in metres, as the bits of a float.
@@ -188,6 +306,19 @@ struct MaterialData
 	uint NormalTexture;
 	uint OcclusionTexture;
 	uint EmissionTexture;
+};
+
+struct DecalData
+{
+	float4 BoxRow0; // From the world into its box, which reaches from -0.5 to 0.5.
+	float4 BoxRow1;
+	float4 BoxRow2;
+	float3 Size; // Of the box, in metres before its thing was placed.
+	float Opacity;
+	float FacingScale; // How much of it is seen where a surface leans away from it by an angle: its cosine times this,
+	float FacingOffset; // and this added.
+	uint Instance;		// Where it is, and its material.
+	uint Unused;
 };
 
 struct FrameData // A part of a picture. In pixels, two numbers of 16 bits in each: X or left, and above it Y or top.

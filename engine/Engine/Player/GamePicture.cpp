@@ -46,9 +46,15 @@ void GamePicture::Draw(
 	RenderView view{.Eye = CameraOf(world, camera, m_Renderer.Animations()),
 		.Seconds = seconds,
 		.Clock = game.Seconds(),
+		.WindWay = game.WindWay(),
 		.Graphics = game.Graphics(),
 		.Interface = &over};
-	m_Steps.Place(m_Scene, view, {.World = world.Number(), .Step = game.StepCount(), .Share = share, .Eye = camera});
+	m_Steps.Place(m_Scene, view,
+		{.World = world.Number(),
+			.Step = game.StepCount(),
+			.StepSeconds = game.StepSeconds(),
+			.Share = share,
+			.Eye = camera});
 	m_Renderer.Render(commands, target, m_Scene, view, *m_Buffers);
 }
 

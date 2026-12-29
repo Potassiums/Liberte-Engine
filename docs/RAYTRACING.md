@@ -15,7 +15,8 @@ differently. `DECISIONS.md`, 330 and after, gives the reasons for this design.
 | `PointLight.Size`, `SpotLight.Size` | The width of the lamp, in meters. The larger it is, the softer its shadows |
 
 A script changes both while the game is running: `Graphics.Set{ RayTracedShadows = true }`, and `Graphics.Get()` returns the current values.
-The change lasts until the game ends; the project is not changed. `ShadowSoftness` and `ShadowDistance` only affect shadow maps.
+The change lasts until the game ends; the project is not changed. `ShadowSoftness` and `ShadowDistance` only affect shadow maps, but
+`ShadowDistance` is also how far the light shafts of the sun reach.
 
 ## Parts
 
@@ -76,7 +77,7 @@ meter plus a sixteenth of the distance to the camera is a cellar, and dark. In a
 | Where | One texture as large as the view, after depth and normals. Each pixel has up to eight numbers: how much of a light reaches it |
 | Which lights | The sun that casts shadows, and lamps. Lamps whose ranges do not touch share a number, so eight are enough for many more. Lamps that are left over keep their shadow map |
 | Rays | One for each pixel and light that shines on it. If any of the 24 pixels around it has a different result, as in the soft edge of a shadow, five more, each toward another point on the light |
-| Used by | Everything solid. Transparent objects, sprites and particles are not in that texture and still use the shadow maps, which are only drawn if there are any of these |
+| Used by | Everything solid. Transparent objects, sprites, particles and light shafts (`RENDERER.md`) use the shadow maps instead of that texture. These are only drawn if there are any of them |
 
 **Without noise.** Sixteen neighboring pixels look at sixteen times six different points of the light. An average of 4 x 4 pixels of the same
 surface contains all 96, wherever it is, so it does not matter which pixel had which. Where the edge is sharp, because the object that casts

@@ -83,10 +83,11 @@ struct ParticleEmitterData
 	float2 Proportions;
 	float Stretch;
 	float SoftDistance;
-	float Rest; // Seconds since the last tick.
+	float Rest;			  // Seconds since the last tick.
+	float SecondsBefore; // And of its own time since the step before, for what blurs that moves.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
+	float4 WorldBefore[3]; // World, as it was then.
 };
 
 struct ParticleTick
@@ -130,9 +131,9 @@ struct ParticleMeshPush
 	uint FirstInstance;
 	uint Material;
 	uint FirstValue;
+	uint WantsBefore; // Where they were a step before is wanted as well.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
 
 struct ParticleSortPush

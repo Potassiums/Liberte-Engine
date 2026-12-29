@@ -1499,6 +1499,84 @@ of the rays far away from the surface, which lets light creep under everything t
 so much that the sky and the probes look the same, and rays would only add noise. In a reflection, a mirror shows the sky and the probes
 and no further reflection.
 
+## Rendering extras
+
+Read on 27 December 2026. `RENDERER.md` says how they work.
+
+**340. Decals are mixed into the surface before it is lit.** They could be drawn over the finished image as if they were
+transparent, which needs less memory; but then every decal would have to compute all lights again, and ray-traced shadows, bounced light
+and reflections would not know about them. Mixed in before, a poster is lit exactly like the wall, and only the pixels under decals cost
+anything. The four textures exist only while a scene has a decal in it.
+
+**341. A decal is a box that projects along its own -Z, and uses a material like any other.** So there is no second kind of material to
+learn, and one made of nodes works as well. The alpha of the color is used even if the material is opaque, because a decal without a
+shape is hardly ever wanted. Bumps are only replaced by a material that has some.
+
+**342. Meshes say whether they receive decals; decals do not list what they are visible on.** One switch on a character is enough for all
+decals there will ever be. Other engines have layers for it; nobody has asked for them yet, and a switch can become one later. Particles
+receive none: they would flicker as they move through a decal on the ground.
+
+**343. Depth of field is a strength and a distance, not an aperture.** At the wide angles of games, 60 degrees, a real lens blurs the
+background by about a pixel even at f/2.8, so everybody who wants to see an effect would enter numbers that no lens has. 0 is off, 1 is
+strong, and everything in between looks the same at any field of view and resolution.
+
+**344. Motion blur depends on time and not on the frame rate.** Most engines blur over a fraction of the time between two frames, so the same
+game is smeared at 30 frames a second and sharp at 144. Here the number is a time, and everybody sees what the maker of the game saw.
+
+**345. The renderer does not remember motion from frame to frame.** `BetweenSteps` already knows where everything was one step ago and what has
+been teleported. A second memory in the renderer would have to find out both again, and would blur screenshots, which have to be
+the same every time. If something else needs motion later (temporal anti-aliasing), it can use the same data.
+
+**346. Thick clouds are part of the `Atmosphere` and not a component of their own.** They need its sun, its air and its clock, and
+a sky without clouds is one setting away from one with them. Clouds that are placed by hand would be boxes with a component; nobody has
+asked for them yet, and the way they are drawn would allow it.
+
+**347. The old field `Clouds` is called `HighClouds` now.** With two kinds of clouds the old name would have been wrong for one of them. Scenes that
+have the old name are read as before.
+
+**348. Clouds are computed, not loaded.** No textures of noise or weather are in the repository, and nothing has to be chosen before there are
+clouds. The map has evenly spread numbers, so that the cover is what the setting says and not what the noise happens to give.
+
+**349. Clouds move with the clock of the game and not with `Speed`.** `Speed` makes a day pass in minutes; clouds at that speed would race.
+A game adds up in its steps how far the wind has carried them (`Simulation::WindWay`). Speed times time is only the same as long as the
+wind stays as it is: when it rises from 8 to 20 m/s after half an hour, all clouds would be 21 km farther along in the next frame.
+
+**350. One ray for four pixels, and no memory of earlier pictures.** Many engines spread the work over several frames and add them up.
+Decision 345 rules that out: a single screenshot has to be right. Instead, the light in the clouds is kept in a table, which
+makes the rays cheap enough: about 1 ms.
+
+**351. Two layers of thick clouds, low and middle.** Meteorology divides the sky into three levels, and the third one, ice clouds, is `HighClouds`.
+Many skies are two layers at once, and one layer cannot be both. A list of any number of layers would cost more for every pixel and would
+have to be filled before there are clouds; two sets of fields need neither.
+
+**352. Types have plain names, and their scientific ones as a hint.** Few people who make games know what altocumulus lenticularis is, but everybody
+sees that Lenses are lenses. Whoever knows the real names finds them by pointing at a type.
+
+**353. A type sets fields and is not stored.** The panel shows the type whose values the fields have, and Custom if there is none. So
+there is nothing in a scene that could contradict its own numbers, and scripts can turn one type into another step by step.
+
+**354. How clouds stand beside each other is a choice of five patterns, not a picture that is painted.** Every pattern follows the wind and any
+cover, which a picture would not. Painting where clouds are belongs to clouds that are placed by hand (346).
+
+**355. Light shafts are one number of each light, not a component and not a box of fog.** Whoever wants a beam through a window has the light
+already, so nothing has to be made or placed. Fog that lies in one place would be boxes, and can come later without changing this.
+
+**356. Shafts follow the shadow maps and are not smeared from the bright parts of the picture.** Smearing the sky away from the sun is cheaper, but
+it only works while the sun is in the picture. Beams through the windows of a hall come from a sun that nobody sees.
+
+**357. The dust that makes shafts visible does not dim what is behind it.** The haze of an atmosphere does that. If both did, turning on the shafts of
+one lamp would darken a whole street. The dust is the same for the sun and for lamps, so equal numbers mean equal air.
+
+**358. Between clouds, shafts are made by taking light away.** The haze already has the light of the sun everywhere, as if there were no
+clouds. Adding beams would brighten a sky that is too bright already; what is wrong is the light in the shadows of the clouds. It never
+takes more than 85 % of the haze, however high the number.
+
+**359. The quality of clouds is a setting of the project, and all else that makes them cheaper is always on.** Where a cloud is far away or
+hides behind itself, longer steps and fewer looks toward the light are enough: a sixth to a third less time, on a fast card and on a slow one,
+and nobody can tell the pictures apart. What does change the picture, one ray for 4 x 4 pixels, is a choice, and it belongs to the computer and not to the
+sky, so it is not in the `Atmosphere`. Tried and rejected: longer steps through empty air and a rougher shape until a cloud is found. Both
+lose parts of clouds and gain little. Still rejected: spreading the work over several frames (345, 350).
+
 ## 2D extras
 
 **360. Tiles that find their edges are called auto tiles, and their rules lie with the sheet.** Unity says Rule Tile and Godot Terrain; Terrain

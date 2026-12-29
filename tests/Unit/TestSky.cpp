@@ -402,4 +402,114 @@ TEST_CASE("Days are brighter than nights, and nights with a moon than those with
 	}
 }
 
+TEST_CASE("Thin clouds of an older scene are the high ones, and there are no thick ones in it")
+{
+	Atmosphere atmosphere;
+	CHECK(
+		FromVersionedJson(TypeOf<Atmosphere>(), &atmosphere, 2, *ReadJson(R"({"Clouds": 0.75})"), "Atmosphere").IsOk());
+	CHECK_EQ(atmosphere.HighClouds, 0.75f);
+	CHECK_EQ(atmosphere.CloudCover, 0);
+}
+
+TEST_CASE("Clouds go where the wind blows, and are at the same place at the same moment")
+{
+	Atmosphere atmosphere;
+	atmosphere.WindSpeed = 10;
+	atmosphere.CloudCover = atmosphere.MidCloudCover = 0.5f;
+	DaylightMaker maker;
+	const auto after = [&](double seconds)
+	{
+		Shaders::CloudSky clouds = maker.Of(atmosphere).Clouds;
+		Blow(clouds, atmosphere.WindSpeed * seconds);
+		return clouds;
+	};
+	CHECK(after(0).Layers[0].Drift == 0);
+	CHECK(after(60).Layers[0].Drift == Approx(600));
+	CHECK(after(60).Layers[1].Drift == Approx(600));
+	CHECK(after(60).Layers[0].Risen > 0);
+	CHECK(after(0).Along.x == Approx(0)); // Along -Z.
+	CHECK(after(0).Along.y == Approx(-1));
+	atmosphere.WindDirection = 90; // Counterclockwise from above: along -X.
+	CHECK(after(0).Along.x == Approx(-1));
+	CHECK(after(0).Along.y == Approx(0));
+
+	// After months of a game they still move evenly, and what they are made of repeats with them.
+	const double late = 1e7;
+	for (int i = 0; i < 2; i++)
+	{
+		const Shaders::CloudLayer one = after(late).Layers[i], next = after(late + 1).Layers[i];
+		CHECK(std::abs(std::remainder(double(one.Drift) - next.Drift, double(one.Period))) == Approx(10).epsilon(0.01));
+		CHECK(std::abs(one.Drift) < one.Period);
+	}
+
+	atmosphere.WindSpeed = 0;
+	CHECK(after(1000).Layers[0].Drift == 0);
+	CHECK(after(1000).Layers[0].Risen == 0);
+}
+
+TEST_CASE("The sun shines on clouds after it has set on the ground, and the moon takes over later")
+{
+	DaylightMaker maker;
+	Atmosphere atmosphere = On(2026, 6, 21, 12);
+	atmosphere.CloudCover = 0.5f;
+	const auto at = [&](float height)
+	{
+		atmosphere.Time = TimeOfSun(atmosphere, height, true);
+		return maker.Of(atmosphere);
+	};
+	const Daylight noon = at(50);
+	const auto isTo =
+		[](const Shaders::CloudSky& clouds, vec3 light) // They are lit along the wind, which is another way round.
+	{
+		return clouds.ToLight.y == light.y && clouds.ToLight.x == Approx(-light.z) &&
+			   clouds.ToLight.z == Approx(light.x);
+	};
+	CHECK(noon.IsSunOnClouds);
+	CHECK(isTo(noon.Clouds, noon.At.ToSun));
+	CHECK(Bright(noon.Clouds.Light) >= Bright(noon.Light)); // Above the air there is no less of it.
+	const Daylight dusk = at(-1);
+	CHECK(isTo(dusk.Clouds, dusk.At.ToSun));
+	const Daylight night = at(-15);
+	CHECK(!night.IsSunOnClouds);
+	CHECK(isTo(night.Clouds, night.At.ToMoon));
+	CHECK(noon.Clouds.Layers[0].Bottom == atmosphere.CloudHeight);
+	CHECK(noon.Clouds.Layers[0].Thickness == atmosphere.CloudThickness);
+	CHECK(noon.Clouds.Layers[0].Cover == 0.5f);
+	CHECK(noon.Clouds.Layers[1].Cover == 0);
+}
+
+TEST_CASE("Two layers of clouds go to the card from the lowest up, and their bumps always fit into them")
+{
+	DaylightMaker maker;
+	Atmosphere atmosphere;
+	atmosphere.CloudCover = 0.4f;
+	atmosphere.MidCloudCover = 0.6f;
+	const auto layers = [&] { return maker.Of(atmosphere).Clouds.Layers; };
+	CHECK(layers()[0].Bottom == atmosphere.CloudHeight);
+	CHECK(layers()[1].Bottom == atmosphere.MidCloudHeight);
+	atmosphere.CloudHeight = 5000;
+	CHECK(layers()[0].Bottom == atmosphere.MidCloudHeight);
+	CHECK(layers()[0].Cover == 0.6f);
+	CHECK(layers()[1].Cover == 0.4f);
+	atmosphere.CloudHeight = 1200;
+	for (const float size : {0.25f, 0.7f, 1.0f, 4.0f})
+		for (const float detail : {0.25f, 1.0f, 4.0f})
+		{
+			atmosphere.CloudSize = atmosphere.MidCloudSize = size;
+			atmosphere.CloudDetailSize = detail;
+			for (int i = 0; i < 2; i++)
+			{
+				const Shaders::CloudLayer layer = layers()[i];
+				CHECK(layer.Bumps >= 3);
+				CHECK(std::fmod(layer.Bumps, 3.0f) == 0);
+			}
+			CHECK(layers()[0].Period == Shaders::CloudPeriod * size);
+		}
+	atmosphere.CloudPattern = CloudPattern::Lenses;
+	CHECK(layers()[0].Lift > 0); // Round below as well.
+	atmosphere.CloudPattern = CloudPattern::Rows;
+	CHECK(layers()[0].Lift == 0);
+	CHECK(layers()[0].Pattern == Shaders::CloudRows);
+}
+
 TEST_SUITE_END();

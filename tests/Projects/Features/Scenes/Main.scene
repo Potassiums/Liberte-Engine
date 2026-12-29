@@ -11,6 +11,7 @@
 		"CanvasFolder": 1,
 		"Character": 1,
 		"Collider": 1,
+		"Decal": 1,
 		"EditableMesh": 1,
 		"GlobalIllumination": 1,
 		"Image": 1,
@@ -108,12 +109,32 @@
 					"MoonBehind": 180,
 					"Stars": 1,
 					"MilkyWay": 1,
-					"Clouds": 0.3,
+					"HighClouds": 0.3,
+					"CloudCover": 0.4,
+					"CloudHeight": 1200,
+					"CloudThickness": 1400,
+					"CloudDensity": 1,
+					"CloudSize": 1,
+					"CloudPattern": "Scattered",
+					"CloudDetail": 1,
+					"CloudDetailSize": 1,
+					"CloudAnvil": 0,
+					"MidCloudCover": 0.4,
+					"MidCloudHeight": 4000,
+					"MidCloudThickness": 400,
+					"MidCloudDensity": 1,
+					"MidCloudSize": 1,
+					"MidCloudPattern": "Waves",
+					"MidCloudDetail": 1,
+					"WindSpeed": 8,
+					"WindDirection": 0,
+					"WindShear": 0,
 					"Color": [1, 1, 1],
 					"Adaptation": 1,
 					"CastsShadows": true,
 					"ShadowSoftness": 0.03,
-					"ShadowDistance": 100
+					"ShadowDistance": 100,
+					"LightShafts": 0.5
 				},
 				"Transform": {
 					"Position": [0, 0, 0],
@@ -155,6 +176,10 @@
 					"Height": 10,
 					"PixelsPerMeter": 0,
 					"Near": 0.1,
+					"DepthOfField": 0.3,
+					"FocusDistance": 10,
+					"FocusRange": 3,
+					"MotionBlur": 0.5,
 					"Priority": 0
 				},
 				"SoundListener": {},
@@ -1038,11 +1063,30 @@
 					"OuterAngle": 30,
 					"CastsShadows": true,
 					"ShadowSoftness": 0.03,
-					"Size": 0.1
+					"Size": 0.1,
+					"LightShafts": 1
 				},
 				"Transform": {
 					"Position": [0, 3.6, 1],
 					"Rotation": [-0.70710677, 0, 0, 0.70710677],
+					"Scale": [1, 1, 1]
+				}
+			}
+		},
+		{
+			"id": "5c1e8d2f6ab39074",
+			"name": "Paint",
+			"components": {
+				"Decal": {
+					"Material": "6bde06d81e5155a9",
+					"Size": [1.2, 0.8, 0.5],
+					"Opacity": 0.7,
+					"MaxAngle": 80,
+					"SortOrder": 0
+				},
+				"Transform": {
+					"Position": [-1.6, 0, 2.6],
+					"Rotation": [-0.6830127, 0.1830127, 0.1830127, 0.6830127],
 					"Scale": [1, 1, 1]
 				}
 			}

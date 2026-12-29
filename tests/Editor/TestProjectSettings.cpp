@@ -377,6 +377,7 @@ TEST_CASE_FIXTURE(SettingsWindow, "What is traced is switched here, and by scrip
 	Rest();
 	CHECK(Now().Graphics.RayTracedReflections);
 	CHECK_FALSE(Now().Graphics.RayTracedShadows);
+	CHECK(Has(In("CloudQuality")));
 	CHECK(Editor->Graphics() == Now().Graphics);
 	Run("Play.Start");
 	Run("Script.Run", R"lua({"Text": "Graphics.Set({RayTracedShadows = true})"})lua");

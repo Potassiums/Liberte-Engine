@@ -16,6 +16,7 @@ exactly as before, by the engine's own shader.
 | `CompiledShader` | `Engine/ShaderGraph` | The result as a file: `.Shaders/<id>.spirv` in the project |
 | `GraphShaders` | `Engine/Render` | Uploads shaders and their values to the card |
 | `Surface.hlsli`, `Graph.hlsli`, `Graph.hlsl` | `Render/Shaders` | The surface that is filled, what the nodes are made with, and the entries for each pass |
+| `GraphDecal.hlsl` | the same | The entry for decals whose material is made of nodes (`RENDERER.md`, "Decals") |
 | `NodePicture.hlsl` | the same | What nodes make of a square: the pictures under them, and what a material looks like for rays (`GLOBAL_ILLUMINATION.md`) |
 
 **Numbers, colors and textures are not compiled in.** They lie in a buffer (`g_ShaderValues`), and `Instance.FirstValue`

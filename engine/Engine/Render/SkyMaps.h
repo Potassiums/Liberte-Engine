@@ -4,6 +4,7 @@
 // fraction of one, so that it can change with every picture.
 #include "Engine/Math/Math.h"
 #include "Engine/Render/AtmosphereMaps.h"
+#include "Engine/Render/CloudPainter.h"
 #include "Engine/Render/Passes.h"
 #include "Engine/Render/RenderAssets.h"
 
@@ -16,7 +17,7 @@ public:
 	Result<void> Create(nvrhi::IDevice* device);
 	void Update(
 		nvrhi::ICommandList* commands, const SkyPicture& picture, vec3 color); // The colour of one without a picture.
-	void Update(nvrhi::ICommandList* commands, AtmosphereMaps& atmosphere);
+	void Update(nvrhi::ICommandList* commands, AtmosphereMaps& atmosphere, CloudPainter& clouds);
 
 	nvrhi::ITexture* Picture() const { return m_Picture; }
 	nvrhi::ITexture* Reflection() const { return m_Reflection; }
@@ -46,7 +47,7 @@ private:
 	SourceKind m_Source = SourceKind::None; // And which one of them:
 	nvrhi::TextureHandle m_MadeFrom;
 	vec3 m_MadeOf{0.0f};
-	uint64_t m_MadeAt = 0;
+	uint64_t m_MadeAt = 0, m_MadeUnder = 0;
 };
 
 } // namespace Engine

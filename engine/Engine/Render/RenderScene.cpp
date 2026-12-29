@@ -20,6 +20,16 @@ static vec3 Ahead(const mat4& matrix)
 	return length > 0 ? direction / length : vec3(0, 0, -1);
 }
 
+const RenderMotion* MotionOf(const RenderScene& scene)
+{
+	if (!scene.Motion || !(scene.Motion->Seconds > 0) || scene.Motion->Things.size() != scene.Things.size() ||
+		scene.Motion->Terrains.size() != scene.Terrains.size() ||
+		scene.Motion->Characters.size() != scene.Characters.size() ||
+		scene.Motion->Poses.size() != scene.Characters.size())
+		return nullptr;
+	return &*scene.Motion;
+}
+
 namespace
 {
 
@@ -39,8 +49,8 @@ mat4 PlaceBelow(const mat4& parent, const Transform* transform, uint32_t depth)
 // All that a scene is made of besides places and sprites. What is looked up in here is also found among many sprites.
 using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>, World::Lookup<MeshRenderer>,
 	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
-	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<GlobalIllumination>,
-	World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
+	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<Decal>,
+	World::Lookup<GlobalIllumination>, World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
 
 template <class... Lookups>
 std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
@@ -114,6 +124,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Things.clear();
 	scene.Particles.clear();
 	scene.Terrains.clear();
+	scene.Motion.reset();
+	scene.Decals.clear();
 	scene.Characters.clear();
 	scene.Lights.clear();
 	scene.Bounces.clear();
@@ -126,7 +138,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const Parts parts = LookInto(world, static_cast<const Parts*>(nullptr));
 	const auto& [animators, attachments, renderers, editedMeshes, suns, points, spots, maps, particles, terrains,
-		bounces, skies, atmospheres, allEffects] = parts;
+		decals, bounces, skies, atmospheres, allEffects] = parts;
 	const std::vector<World::OutlineEntry>& outline = world.Outline();
 	scene.Stretches.Follow(world, [&](uint32_t entry) { return !HasAny(parts, outline[entry].At); });
 	auto stretch = scene.Stretches.All().begin();
@@ -201,6 +213,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.ShadowSoftness = sun->ShadowSoftness;
 				light.ShadowDistance = sun->ShadowDistance;
 				light.Size = glm::radians(sun->Size);
+				light.Shafts = sun->LightShafts;
 				scene.Lights.push_back(light);
 			}
 			if (point)
@@ -212,6 +225,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.CastsShadows = point->CastsShadows;
 				light.ShadowSoftness = point->ShadowSoftness;
 				light.Size = point->Size;
+				light.Shafts = point->LightShafts;
 				scene.Lights.push_back(light);
 			}
 			if (spot)
@@ -225,6 +239,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.CastsShadows = spot->CastsShadows;
 				light.ShadowSoftness = spot->ShadowSoftness;
 				light.Size = spot->Size;
+				light.Shafts = spot->LightShafts;
 				scene.Lights.push_back(light);
 			}
 		}
@@ -244,6 +259,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 		if (const auto* terrain = terrains.TryGet(entity))
 			scene.Terrains.push_back(
 				{.Source = entity, .World = world.Number(), .WorldFromLocal = here.Place, .Component = terrain});
+		if (const auto* decal = decals.TryGet(entity))
+			scene.Decals.push_back({entity, here.Place, decal});
 		if (const auto* bounce = bounces.TryGet(entity))
 			scene.Bounces.push_back({entity, world.IdOf(entity), here.Place, bounce});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)
@@ -302,6 +319,25 @@ Entity FindCamera(const World& world)
 		priority = camera->Priority;
 	}
 	return best;
+}
+
+const Atmosphere* FindAtmosphere(const World& world)
+{
+	const Atmosphere* only = nullptr;
+	int count = 0;
+	world.Each<Atmosphere>(
+		[&](Entity, const Atmosphere& atmosphere)
+		{
+			only = &atmosphere;
+			count++;
+		});
+	if (count < 2) // As in nearly every scene, and this is asked in each step of a game.
+		return only;
+	const World::Lookup<Atmosphere> atmospheres(world);
+	for (const auto& [entity, _] : world.Outline())
+		if (const Atmosphere* atmosphere = atmospheres.TryGet(entity))
+			return atmosphere;
+	return only;
 }
 
 RenderCamera CameraAround(const Bounds& bounds, float aspect)

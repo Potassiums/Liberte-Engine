@@ -47,7 +47,8 @@ public:
 	Bounds BoundsOf(const RenderScene& scene, const RenderThing& thing, const mat4& toSpace = mat4(1.0f));
 	Bounds BoundsOf(const RenderFlat& flat);
 	Bounds BoundsOf(const RenderTerrain& terrain, const mat4& toSpace = mat4(1.0f));
-	Bounds BoundsOf(const RenderScene& scene); // Around everything.
+	static Bounds BoundsOf(const RenderDecal& decal);
+	Bounds BoundsOf(const RenderScene& scene); // Around everything but decals, which lie on that.
 	// What of the scene the renderer would show there to an eye with this rotation. `isIn` leaves things out: what is
 	// dragged is not in its own way.
 	std::optional<SurfaceHit> Hit(const RenderScene& scene, const Ray& ray, const quat& eye = quat(1, 0, 0, 0),

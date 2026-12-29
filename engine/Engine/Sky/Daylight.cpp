@@ -50,6 +50,58 @@ float ShownBrightness(float light)
 		   (3 * squared - 2 * cubed) * Points[i + 1][1] + (cubed - squared) * width * slope(i + 1);
 }
 
+// `period`: after so many metres a layer begins again. `cells`: so many clouds stand beside each other in it. `bumps`:
+// how large what they are made of is, in metres.
+static Shaders::CloudLayer LayerOf(float period, uint32_t cells, float bumps, float size, CloudPattern pattern)
+{
+	Shaders::CloudLayer layer{};
+	layer.Period = period * size;
+	layer.Cells = cells;
+	// A multiple of three, because the largest shapes in a storm are as large as three of these.
+	layer.Bumps = 3 * std::max(std::round(layer.Period / (3 * bumps)), 1.0f);
+	layer.Pattern = static_cast<uint32_t>(pattern);
+	return layer;
+}
+
+static Shaders::CloudSky CloudsOf(const Atmosphere& atmosphere)
+{
+	static_assert(static_cast<uint32_t>(CloudPattern::Lenses) == Shaders::CloudLenses);
+	Shaders::CloudSky clouds{};
+	const float turn = glm::radians(atmosphere.WindDirection);
+	clouds.Along = {-std::sin(turn), -std::cos(turn)};
+	const float usual = Shaders::CloudPeriod;
+	Shaders::CloudLayer& low = clouds.Layers[0];
+	Shaders::CloudLayer& mid = clouds.Layers[1];
+	if (atmosphere.CloudCover > 0)
+	{
+		low =
+			LayerOf(usual, 24, usual / 12 * atmosphere.CloudDetailSize, atmosphere.CloudSize, atmosphere.CloudPattern);
+		low.Cover = atmosphere.CloudCover;
+		low.Bottom = atmosphere.CloudHeight;
+		low.Thickness = atmosphere.CloudThickness;
+		low.Density = 0.045f * atmosphere.CloudDensity;
+		low.Detail = atmosphere.CloudDetail;
+		low.Shear = atmosphere.WindShear;
+		low.Anvil = atmosphere.CloudAnvil;
+		low.Lift = atmosphere.CloudPattern == CloudPattern::Lenses ? 0.45f : 0;
+	}
+	if (atmosphere.MidCloudCover > 0)
+	{
+		mid = LayerOf(usual / 2, 64, usual / 36, atmosphere.MidCloudSize, atmosphere.MidCloudPattern);
+		mid.Cover = atmosphere.MidCloudCover;
+		mid.Bottom = atmosphere.MidCloudHeight;
+		mid.Thickness = atmosphere.MidCloudThickness;
+		mid.Density = 0.045f * atmosphere.MidCloudDensity;
+		mid.Detail = atmosphere.MidCloudDetail;
+		mid.Shear = atmosphere.WindShear;
+		mid.Lift = atmosphere.MidCloudPattern == CloudPattern::Lenses ? 0.45f : 0.25f;
+	}
+	// The card takes them from the lowest up.
+	if (low.Cover > 0 && mid.Cover > 0 && mid.Bottom < low.Bottom)
+		std::swap(low, mid);
+	return clouds;
+}
+
 const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 {
 	if (m_IsMade && m_MadeFor == atmosphere)
@@ -118,7 +170,7 @@ const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 	moment.Shown = shown * atmosphere.SunIntensity / 4;
 	const vec3 onGround = fromSky + sunHere * std::max(at.ToSun.y, 0.0f) + moonHere * std::max(at.ToMoon.y, 0.0f);
 	moment.GroundLight = onGround * drawn * atmosphere.GroundColor / s_Pi;
-	moment.Clouds = atmosphere.Clouds;
+	moment.Clouds = atmosphere.HighClouds;
 	moment.CloudLight =
 		(m_Air.Through(9, at.ToSun.y) + m_Air.Through(9, at.ToMoon.y) * moon * s_MoonInAir) * drawn / s_Pi;
 	moment.SkyOnThings =
@@ -135,7 +187,38 @@ const Daylight& DaylightMaker::Of(const Atmosphere& atmosphere)
 	moment.StarsZ = at.StarsZ;
 	// Past white while it stands high, and dim enough low down to be looked at.
 	moment.SunDisc = (3 + 25 * std::clamp(at.ToSun.y * 4, 0.0f, 1.0f)) * moment.Shown;
+
+	Shaders::CloudSky& clouds = light.Clouds;
+	clouds = CloudsOf(atmosphere);
+	// Up there the sun still shines when it is gone from the ground.
+	float top = 0;
+	for (const Shaders::CloudLayer& layer : clouds.Layers)
+		if (layer.Cover > 0)
+			top = std::max(top, layer.Bottom + layer.Thickness);
+	top = std::min(top * 0.001f, 20.0f);
+	const vec3 sunThere = m_Air.Through(top, at.ToSun.y) * moment.SunLight,
+			   moonThere = m_Air.Through(top, at.ToMoon.y) * moment.MoonLight;
+	light.IsSunOnClouds = Luminance(sunThere) >= Luminance(moonThere);
+	const vec3 toLight = light.IsSunOnClouds ? at.ToSun : at.ToMoon;
+	clouds.ToLight = {toLight.x * clouds.Along.x + toLight.z * clouds.Along.y, toLight.y,
+		clouds.Along.x * toLight.z - clouds.Along.y * toLight.x};
+	clouds.Light = light.IsSunOnClouds ? moment.SunLight : moment.MoonLight;
+	clouds.FromSky = (sunInAir + moonInAir * s_MoonInAir + s_NightGlow * (s_GlowInAir * s_Pi)) * drawn / s_Pi;
+	const float open = (1 - 0.7f * clouds.Layers[0].Cover) * (1 - 0.7f * clouds.Layers[1].Cover);
+	clouds.FromGround = moment.GroundLight * open;
 	return m_Light;
+}
+
+void Blow(Shaders::CloudSky& clouds, double way)
+{
+	for (Shaders::CloudLayer& layer : clouds.Layers)
+		if (layer.Cover > 0)
+		{
+			const auto within = [&](double value)
+			{ return static_cast<float>(std::fmod(value, double(layer.Period))); };
+			layer.Drift = within(way);
+			layer.Risen = within(0.1 * way);
+		}
 }
 
 } // namespace Engine

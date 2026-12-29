@@ -99,6 +99,7 @@ Common tasks, and what to write for them:
 | A menu that comes with Esc | A Canvas with the `Purpose` `PauseMenu` (`INTERFACE.md`), and `OnClick` in a script on it |
 | A chat, a name, a password | An `InputField`, and `OnSubmit` in a script on it or above it (`INTERFACE.md`, "Input fields") |
 | A setting for ray-traced shadows or reflections | `Graphics.Set({ RayTracedShadows = true })`, until the game ends (`RAYTRACING.md`) |
+| Clouds for slower computers | `Graphics.Set({ CloudQuality = "Low" })`, until the game ends (`ATMOSPHERE.md`) |
 | Settings and scores that are kept for the next time | `Game.Save("Settings", { Volume = 0.5 })`, `Game.Load("Settings")` |
 | Playing with others | `Network.Host`, `Network.Join`, `Network.Send`, `OnMessage` (`NETWORKING.md`) |
 | Finding others by a code | `Lobbies.Open`, `Lobbies.Find`, `OnLobbies` (`NETWORKING.md`) |

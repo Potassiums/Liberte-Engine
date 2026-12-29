@@ -209,6 +209,33 @@ TEST_CASE("A picture between two steps of a game shows everything halfway")
 	CHECK_EQ(Compare(play(0, 1, 1), play(1, 1, 1), 0).Share, 0);
 }
 
+TEST_CASE("Clouds of a game stay where they are when its wind stops")
+{
+	Tests::Stage stage;
+	stage.Scene->Add<Camera>(stage.Put("Eye", vec3(0, 2, 0), vec3(40, 0, 0)));
+	const Entity sky = stage.Scene->Create("Sky");
+	const EntityId air = stage.Scene->IdOf(sky);
+	stage.Scene->Add<Atmosphere>(sky, {.Time = 12, .HighClouds = 0, .CloudCover = 0.5f});
+	const auto play = [&](float first, float last)
+	{
+		Simulation game(stage.Scene->Copy(), stage.Assets, ProjectSettings(),
+			{{"Wind", "test", [&](StepContext& step)
+				{
+					step.Content.TryGet<Atmosphere>(step.Content.Find(air))->WindSpeed = step.Step < 60 ? first : last;
+				}}});
+		for (int i = 0; i < 60; i++)
+			game.Step();
+		GamePicture picture(*stage.Renderer);
+		Result<Image> taken = picture.Take(*stage.Card, game, {320, 180});
+		REQUIRE_MESSAGE(taken.IsOk(), taken.GetError().Describe());
+		return taken.Take();
+	};
+	const Image blown = play(1000, 1000);
+	CHECK_EQ(Compare(blown, play(1000, 0), 0).Share, 0);
+	CHECK_GT(Compare(blown, play(0, 0), 6).Share, 0.1);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_SUITE_END();
 
 namespace

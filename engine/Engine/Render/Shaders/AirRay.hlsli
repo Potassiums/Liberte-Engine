@@ -13,6 +13,8 @@ struct AirRay
 	float2 RayleighPhases; // Of the sun and of the moon.
 	float2 HazePhases;
 	float3 Light;
+	float3 FromSun; // What the last step added of light that came straight from the sun, and from the moon.
+	float3 FromMoon;
 	float3 Left; // How much of what is behind comes through.
 	float Way;
 };
@@ -27,7 +29,7 @@ AirRay BeginRay(float height, float3 direction)
 	ray.RayleighPhases = float2(RayleighPhase(ray.CosineOfSun), RayleighPhase(ray.CosineOfMoon));
 	const float glow = g_Moment.Air.HazeGlow;
 	ray.HazePhases = float2(HazePhase(ray.CosineOfSun, glow), HazePhase(ray.CosineOfMoon, glow));
-	ray.Light = 0;
+	ray.Light = ray.FromSun = ray.FromMoon = 0;
 	ray.Left = 1;
 	ray.Way = 0;
 	return ray;
@@ -41,15 +43,16 @@ void GoOn(inout AirRay ray, float next)
 	const float3 kept = exp(-air.Loss * (next - ray.Way)), all = air.Rayleigh + air.Haze;
 	const float sunUp = (ray.Radius * g_Moment.ToSun.y + way * ray.CosineOfSun) / there;
 	const float moonUp = (ray.Radius * g_Moment.ToMoon.y + way * ray.CosineOfMoon) / there;
-	const float3 fromSun =
-		LightThrough(g_Through, g_Clamp, height, sunUp) *
-			(air.Rayleigh * ray.RayleighPhases.x + air.Haze * ray.HazePhases.x) +
-		LightScattered(g_Scattered, g_Clamp, height, sunUp) * all;
-	const float3 fromMoon =
-		LightThrough(g_Through, g_Clamp, height, moonUp) *
-			(air.Rayleigh * ray.RayleighPhases.y + air.Haze * ray.HazePhases.y) +
-		LightScattered(g_Scattered, g_Clamp, height, moonUp) * all;
-	ray.Light += ray.Left * (1 - kept) / air.Loss * (g_Moment.SunLight * fromSun + g_Moment.MoonLight * fromMoon);
+	const float3 straightFromSun = LightThrough(g_Through, g_Clamp, height, sunUp) *
+								   (air.Rayleigh * ray.RayleighPhases.x + air.Haze * ray.HazePhases.x);
+	const float3 straightFromMoon = LightThrough(g_Through, g_Clamp, height, moonUp) *
+									(air.Rayleigh * ray.RayleighPhases.y + air.Haze * ray.HazePhases.y);
+	const float3 fromSun = straightFromSun + LightScattered(g_Scattered, g_Clamp, height, sunUp) * all;
+	const float3 fromMoon = straightFromMoon + LightScattered(g_Scattered, g_Clamp, height, moonUp) * all;
+	const float3 share = ray.Left * (1 - kept) / air.Loss;
+	ray.Light += share * (g_Moment.SunLight * fromSun + g_Moment.MoonLight * fromMoon);
+	ray.FromSun = share * g_Moment.SunLight * straightFromSun;
+	ray.FromMoon = share * g_Moment.MoonLight * straightFromMoon;
 	ray.Left *= kept;
 	ray.Way = next;
 }

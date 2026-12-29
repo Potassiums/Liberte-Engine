@@ -1,5 +1,6 @@
 #pragma once
 // The last steps to a pixel, which all surfaces share.
+#include "Decals.hlsli"
 #include "Lighting.hlsli"
 
 // Where the normal changes a lot from one pixel to the next, highlights would flicker: the surface counts as rougher
@@ -10,11 +11,6 @@ float RoughnessAcrossPixel(Surface surface)
 	const float spread = min(0.25 * (dot(acrossX, acrossX) + dot(acrossY, acrossY)) * 2, 0.18);
 	const float alpha = Square(max(surface.Roughness, 0.045));
 	return sqrt(sqrt(saturate(alpha * alpha + spread)));
-}
-
-float3 MissingPattern(float2 pixel)
-{
-	return select((uint(pixel.x) / 8 + uint(pixel.y) / 8) % 2 == 0, float3(1, 0, 1), float3(0.02, 0, 0.02));
 }
 
 float4 ShowSurface(Surface surface, MaterialData material, float3 position, float2 pixel)

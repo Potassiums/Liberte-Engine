@@ -1,5 +1,7 @@
 #include "Engine/Game/Simulation.h"
 
+#include "Engine/Render/RenderScene.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -82,7 +84,11 @@ void Simulation::Step()
 
 	m_StepCount++;
 	if (!isPaused)
+	{
 		m_WorldStep++;
+		if (const Atmosphere* air = FindAtmosphere(*m_Content))
+			m_WindWay += static_cast<double>(air->WindSpeed) * m_StepSeconds;
+	}
 	StepContext context{*m_Content, m_Assets, m_Input, m_Interface, m_Physics, m_Audio, m_Network, m_Scripts,
 		static_cast<float>(m_StepSeconds), m_WorldStep, m_StepCount};
 	for (const System& system : m_Systems)

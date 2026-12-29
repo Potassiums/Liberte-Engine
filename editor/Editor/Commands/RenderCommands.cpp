@@ -163,6 +163,8 @@ Result<Json> TakeScreenshot(Session& session, const ScreenshotArguments& argumen
 	const double clock = (session.Game() ? session.Game()->Seconds() : 0) + static_cast<double>(arguments.Seconds);
 	RenderView view{
 		.Eye = *camera, .Clock = clock, .Show = arguments.Show, .Graphics = session.Graphics(), .Dither = false};
+	if (session.Game() && scene.Air)
+		view.WindWay = session.Game()->WindWay() + static_cast<double>(scene.Air->WindSpeed * arguments.Seconds);
 	if (arguments.Colliders)
 		view.Overlay.Lines = LinesOfColliders(world, session.Shapes(), session.Animations());
 	InterfaceLayout over;

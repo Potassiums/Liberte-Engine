@@ -131,7 +131,7 @@ TEST_CASE("The sky that is drawn is the one whose light was worked out")
 	DaylightMaker maker;
 	for (const float sunHeight : {50.0f, 8.0f, -3.0f})
 	{
-		Atmosphere atmosphere{.MilkyWay = 0, .Clouds = 0};
+		Atmosphere atmosphere{.MilkyWay = 0, .HighClouds = 0};
 		atmosphere.Time = TimeOfSun(atmosphere, sunHeight, true);
 		atmosphere.Stars = 0;
 		SetAtmosphere(stage, atmosphere);
@@ -156,11 +156,33 @@ TEST_CASE("The sky that is drawn is the one whose light was worked out")
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("The sky is as fine seen from twenty kilometres up as from the ground")
+{
+	Stage stage;
+	stage.Eye.Rotation = FromEulerDegrees({30, 20, 0});
+	const auto apart = [&]
+	{
+		stage.Eye.Position = vec3(0);
+		const Image low = stage.Picture({320, 180});
+		stage.Eye.Position = vec3(9000, 20000, 9000);
+		const Image high = stage.Picture({320, 180});
+		int most = 0;
+		for (size_t i = 0; i < low.Pixels.size(); i++)
+			most = std::max(most, std::abs(int(low.Pixels[i]) - int(high.Pixels[i])));
+		return most;
+	};
+	CHECK_LE(apart(), 1); // A sky without an atmosphere.
+	SetAtmosphere(stage, {.Time = 23, .Stars = 5});
+	CHECK_LE(apart(), 2);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_CASE("Sun and moon stand where they are, as large as they are, and lit from the right side")
 {
 	Stage stage;
 	ShowLightAsItIs(stage);
-	Atmosphere atmosphere{.Time = 15, .SunSize = 4, .MoonSize = 4, .MoonFollowsDate = false, .Stars = 0, .Clouds = 0};
+	Atmosphere atmosphere{
+		.Time = 15, .SunSize = 4, .MoonSize = 4, .MoonFollowsDate = false, .Stars = 0, .HighClouds = 0};
 	atmosphere.HazeGlow = 0;
 	const auto bright = [&](vec3 toward, float limit)
 	{
@@ -214,7 +236,7 @@ TEST_CASE("Haze dims what is far away as the air's loss says, and fades it into 
 {
 	Stage stage;
 	ShowLightAsItIs(stage);
-	Atmosphere atmosphere{.Time = 12, .Haze = 3, .SunIntensity = 2, .Clouds = 0};
+	Atmosphere atmosphere{.Time = 12, .Haze = 3, .SunIntensity = 2, .HighClouds = 0};
 	const float loss = Shaders::AirAt(MixOf(atmosphere), Shaders::EyeHeight).Loss.g;
 	stage.Eye.Position = vec3(0);
 	// The left half of the picture black, the right half white: what lies between them is how much comes through.
@@ -259,7 +281,7 @@ TEST_CASE("While the clock runs no picture jumps")
 	Stage stage;
 	SetLandscape(stage);
 	Atmosphere atmosphere{
-		.Speed = 60, .North = -90, .MoonFollowsDate = false, .MoonPhase = 0.45f, .MoonBehind = 162, .Clouds = 0.6f};
+		.Speed = 60, .North = -90, .MoonFollowsDate = false, .MoonPhase = 0.45f, .MoonBehind = 162, .HighClouds = 0.6f};
 	struct Part
 	{
 		const char* Name;
@@ -343,7 +365,7 @@ TEST_CASE("Every setting can be drawn at its limits, and leaves nothing behind")
 	CHECK_EQ(brightnessOf(draw({.Time = 17, .SunIntensity = 0})), 0);
 	CHECK_EQ(brightnessOf(draw({.Time = 17, .Color = vec3(0)})), 0);
 	// Without air the sky is black at noon, and the ground is not.
-	const Image space = draw({.Time = 12, .Air = 0, .Haze = 0, .Ozone = 0, .Clouds = 0});
+	const Image space = draw({.Time = 12, .Air = 0, .Haze = 0, .Ozone = 0, .HighClouds = 0});
 	CHECK_LT(LightAt(space, 10, 5).b, 0.001f);
 	CHECK_GT(LightAt(space, 10, 80).g, 0.1f);
 	for (const double time : {0.0, 12.0, 24.0})
@@ -362,7 +384,7 @@ TEST_CASE("Every setting can be drawn at its limits, and leaves nothing behind")
 				.MoonSize = 50,
 				.Stars = 20,
 				.MilkyWay = 20,
-				.Clouds = 1};
+				.HighClouds = 1};
 			CHECK_GT(brightnessOf(draw(most)), 1);
 			most.Adaptation = 0;
 			draw(most);

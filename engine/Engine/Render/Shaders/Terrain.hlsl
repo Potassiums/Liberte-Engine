@@ -41,8 +41,7 @@ struct Footing // Where a pixel is in the pictures of a material, and how far it
 
 float4 SampleAt(uint texture, Footing at)
 {
-	const uint place = NonUniformResourceIndex(texture & 0xffffff), sampler = NonUniformResourceIndex(texture >> 24);
-	return g_Textures[place].SampleGrad(g_Samplers[sampler], at.Uv, at.AcrossX, at.AcrossY);
+	return SampleTextureAcross(texture, at.Uv, at.AcrossX, at.AcrossY);
 }
 
 struct Ground // What all layers together come to.
@@ -152,9 +151,10 @@ float4 GroundPixel(Drawn input) : SV_Target
 	surface.Roughness = ground.Roughness * part;
 	surface.Occlusion = ground.Occlusion * part;
 	surface.Emission = 0;
-	surface.Roughness = RoughnessAcrossPixel(surface);
 	MaterialData material = (MaterialData)0;
 	material.Flags = ground.Missing * part > 0.5 ? MaterialIsMissing : 0;
+	LayDecals(surface, material, 0, input.Position.xy);
+	surface.Roughness = RoughnessAcrossPixel(surface);
 	return ShowSurface(surface, material, input.World, input.Position.xy);
 }
 

@@ -1,6 +1,7 @@
 #include "Engine/Render/ProbeLight.h"
 
 #include "Engine/Core/Hash.h"
+#include "Engine/Render/CloudPainter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -474,7 +475,9 @@ void ProbeLight::Update(nvrhi::ICommandList* commands, ProbePasses& passes, cons
 		.addItem(BindingSetItem::StructuredBuffer_SRV(12, m_LiveProbes.Get()))
 		.addItem(BindingSetItem::StructuredBuffer_SRV(13, rays->Layers()))
 		.addItem(BindingSetItem::Sampler(18, m_Smooth))
+		.addItem(BindingSetItem::Sampler(19, around.Clouds->Wrap()))
 		.addItem(BindingSetItem::StructuredBuffer_UAV(0, m_Slots));
+	around.Clouds->AddShadow(m_TraceResources, 1, 20);
 	for (const BindingSetItem& item : m_MaterialItems)
 		m_TraceResources.addItem(item);
 	passes.Place.UseTextures(around.Textures);

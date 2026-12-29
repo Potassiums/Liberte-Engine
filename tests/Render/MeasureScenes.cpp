@@ -34,6 +34,29 @@ static float Percentile(std::vector<float> values, float share)
 	return values[static_cast<size_t>(share * static_cast<float>(values.size() - 1))];
 }
 
+// Everything has come from the side, and the camera has turned.
+static void Rush(RenderScene& scene, const RenderCamera& eye)
+{
+	RenderMotion& motion = scene.Motion.emplace();
+	motion.Seconds = 1.0 / 60;
+	motion.Eye = eye;
+	motion.Eye.Rotation = FromEulerDegrees({0, 2, 0}) * eye.Rotation;
+	const auto before = [](mat4 place)
+	{
+		place[3].x -= 0.05f;
+		return place;
+	};
+	for (const RenderThing& thing : scene.Things)
+		motion.Things.push_back(before(thing.WorldFromLocal));
+	for (const RenderTerrain& terrain : scene.Terrains)
+		motion.Terrains.push_back(before(terrain.WorldFromLocal));
+	for (const RenderCharacter& character : scene.Characters)
+	{
+		motion.Characters.push_back(before(character.WorldFromModel));
+		motion.Poses.push_back(character.Places);
+	}
+}
+
 // Pictures as a game draws them: a new one each time, no more than two of them waiting for the card. `change`: what
 // happens in the scene before each.
 static void Measure(Stage& stage, const char* name, uvec2 size, const std::function<void(int)>& change = {})
@@ -57,9 +80,14 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	const RenderCamera start = stage.Eye;
 	RenderScene scene;
 	constexpr int Warmup = 240, Count = 600; // First light that bounces comes to rest.
-	Clock::time_point last = Clock::now();
+	constexpr float Enough = 8000;           // Milliseconds. A slow card has shown by then how slow it is.
+	Clock::time_point last = Clock::now(), first = last;
 	for (int i = 0; i < Warmup + Count; i++)
 	{
+		if (i == Warmup)
+			first = last;
+		else if (i > Warmup + 60 && std::chrono::duration<float, std::milli>(last - first).count() > Enough)
+			break;
 		const float way = std::sin(static_cast<float>(i) * 0.02f);
 		if (start.Lens.Kind == Projection::Orthographic) // A flat scene: along it.
 			stage.Eye.Position = start.Position + vec3(way, 0, 0);
@@ -71,9 +99,11 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 		MoveClocks(*stage.Scene, 1.0 / 60);
 		StepParticles(*stage.Scene, stage.Assets, 1.0 / 60);
 		GatherScene(*stage.Scene, stage.Renderer->Animations(), scene);
+		if (stage.Eye.Lens.MotionBlur > 0)
+			Rush(scene, stage.Eye);
 		const Clock::time_point gathered = Clock::now();
 		commands->open();
-		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Graphics = stage.Graphics};
+		RenderView view{.Eye = stage.Eye, .Seconds = 1.0f / 60, .Clock = i / 60.0, .Graphics = stage.Graphics};
 		InterfaceLayout over;
 		if (stage.Scene->HasAny<Canvas>())
 		{
@@ -133,7 +163,9 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	{
 		times.resize(frames.size()); // It took no time in those pictures that did without it.
 		sum += Percentile(times, 0.5f);
-		std::cout << std::format("    {:<18}{:.3f} ms", pass, Percentile(times, 0.5f)) << '\n';
+		std::cout << std::format(
+						 "    {:<18}{:.3f} ms, longest {:.3f} ms", pass, Percentile(times, 0.5f), Percentile(times, 1))
+				  << '\n';
 	}
 	std::cout << std::format("    {:<18}{:.3f} ms on the card", "together", sum) << '\n';
 }
@@ -319,6 +351,149 @@ TEST_CASE("How long pictures of 1920 x 1080 take" * doctest::skip())
 			{BuiltInMesh("Cube"), {}, true});
 	Measure(stage, "With 20,000 boxes above", {1920, 1080});
 	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("How long decals take at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	const uvec2 size(1920, 1080);
+	Measure(stage, "Showcase without", size);
+	const AssetId sign = stage.Add("Sign",
+		{.ColorTexture = stage.Id("Showcase/TileColor.png"), .NormalTexture = stage.Id("Showcase/TileNormal.png")});
+	int there = 0;
+	for (const int count : {1, 100, 1000})
+	{
+		for (; there < count; there++)
+		{
+			const auto turn = static_cast<float>(there);
+			const Entity decal =
+				stage.Put("Decal", vec3(std::sin(turn * 2.4f), 0, std::cos(turn * 2.4f)) * std::sqrt(turn) * 0.2f,
+					vec3(-90, turn * 40, 0));
+			stage.Scene->Add<Decal>(decal, {.Material = sign, .Size = vec3(0.6f, 0.6f, 1), .Opacity = 0.7f});
+		}
+		Measure(stage, count == 1 ? "One decal" : std::format("{} decals", count).c_str(), size);
+	}
+	const Entity wide = stage.Put("Wide", vec3(0), vec3(-90, 0, 0));
+	stage.Scene->Add<Decal>(wide, {.Material = sign, .Size = vec3(40, 40, 4), .MaxAngle = 180});
+	Measure(stage, "And one over everything", size);
+}
+
+TEST_CASE("How long depth of field takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	for (const float strength : {0.0f, 0.3f, 1.0f})
+		for (const float distance : {1.5f, 20.0f}) // Most of it behind what is sharp, and most of it in front.
+		{
+			stage.Eye.Lens.DepthOfField = strength;
+			stage.Eye.Lens.FocusDistance = distance;
+			Measure(stage, std::format("Strength {}, focused on {} m", strength, distance).c_str(), {1920, 1080});
+		}
+}
+
+TEST_CASE("How long motion blur takes at 1920 x 1080" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.PutModel("Showcase/Showcase.gltf");
+	for (const float amount : {0.0f, 0.5f, 1.0f})
+	{
+		stage.Eye.Lens.MotionBlur = amount;
+		Measure(stage, std::format("Showcase, motion blur {}", amount).c_str(), {1920, 1080});
+	}
+}
+
+TEST_CASE("How long light shafts take at 1920 x 1080" * doctest::skip())
+{
+	Stage stage;
+	MESSAGE(stage.Card->Adapter().Name);
+	const Material stone{.Color = vec4(0.4f, 0.4f, 0.4f, 1), .Roughness = 0.9f};
+	stage.Put("Ground", "Plane", stone, vec3(0), vec3(0), vec3(60000));
+	for (int i = 0; i < 60; i++)
+		stage.Put(("Pillar" + std::to_string(i)).c_str(), "Cylinder", stone,
+			{static_cast<float>(i % 10) * 3 - 13.5f, 3, -4 - 3 * static_cast<float>(i / 10)}, vec3(0), {0.6f, 6, 0.6f});
+	stage.Eye.Position = {0, 2, 0};
+	stage.Eye.Rotation = FromEulerDegrees({5, 0, 0});
+	const Entity sky = stage.Scene->Create("Atmosphere");
+	Atmosphere& air = stage.Scene->Add<Atmosphere>(sky, {.Time = 16});
+	const auto measure = [&](const char* name) { Measure(stage, name, {1920, 1080}); };
+	measure("The sun, without");
+	air.LightShafts = 1;
+	measure("The sun, with light shafts");
+	air.CloudCover = 0.5f;
+	air.LightShafts = 0;
+	measure("Thick clouds, without");
+	air.LightShafts = 1;
+	measure("Thick clouds, with light shafts");
+	stage.Scene->Destroy(sky);
+	for (const float strength : {0.0f, 1.0f})
+	{
+		for (int i = 0; i < 8; i++)
+		{
+			const std::string name = "Lamp" + std::to_string(i);
+			const bool isNew = strength == 0;
+			const Entity lamp =
+				isNew ? stage.Put(name.c_str(), {static_cast<float>(i % 4) * 5 - 7.5f, 6, i < 4 ? -6.0f : -14.0f},
+							{-90, 0, 0})
+					  : stage.Find(name);
+			if (isNew)
+				stage.Scene->Add<SpotLight>(lamp, {.Intensity = 100, .Range = 9, .OuterAngle = 40});
+			stage.Scene->TryGet<SpotLight>(lamp)->LightShafts = strength;
+		}
+		measure(strength == 0 ? "Eight lamps, without" : "Eight lamps, with light shafts");
+	}
+}
+
+static void MeasureClouds(CloudQuality quality)
+{
+	Stage stage;
+	stage.Graphics.CloudQuality = quality;
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.Put("Ground", "Plane", {.Color = vec4(0.16f, 0.18f, 0.10f, 1)}, vec3(0), vec3(0), vec3(60000));
+	Atmosphere& air = stage.Scene->Add<Atmosphere>(stage.Scene->Create("Atmosphere"), {.Time = 15});
+	const auto measure = [&](const char* name, const Atmosphere& clouds, vec3 from = vec3(0, 2, 0), float up = 14)
+	{
+		air = clouds;
+		stage.Eye.Position = from;
+		stage.Eye.Rotation = FromEulerDegrees({up, 60, 0});
+		Measure(stage, name, {1920, 1080});
+	};
+	const Atmosphere fair{.Time = 15, .CloudCover = 0.35f};
+	const Atmosphere storm{.Time = 15,
+		.CloudCover = 0.4f,
+		.CloudHeight = 900,
+		.CloudThickness = 9000,
+		.CloudDensity = 1.5f,
+		.CloudSize = 2,
+		.CloudAnvil = 0.7f};
+	const Atmosphere cells{.Time = 15, .MidCloudCover = 0.75f};
+	Atmosphere both = cells;
+	both.CloudCover = 0.35f;
+	Atmosphere gale = fair;
+	gale.WindSpeed = 60;
+	measure("Without clouds", {.Time = 15});
+	measure("Fair", fair);
+	measure("Fair, looking down", fair, vec3(0, 2, 0), -40);
+	measure("Fair, in a gale", gale);
+	measure("Broken", {.Time = 15, .CloudCover = 0.7f, .CloudHeight = 1000, .CloudThickness = 800});
+	measure("Storm", storm);
+	measure("Storm, inside", storm, vec3(0, 4000, 0));
+	measure("Above them", fair, vec3(0, 3500, 0), -8);
+	measure("Middle cells", cells);
+	measure("Fair and middle cells", both);
+}
+
+TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
+{
+	MeasureClouds(CloudQuality::High);
+}
+
+TEST_CASE("How long thick clouds of low quality take at 1920 x 1080" * doctest::skip())
+{
+	MeasureClouds(CloudQuality::Low);
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())

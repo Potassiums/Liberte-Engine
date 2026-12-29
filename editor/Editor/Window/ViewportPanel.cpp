@@ -67,6 +67,15 @@ const RenderScene& ViewportPanel::SceneNow(Workspace& workspace)
 	return m_Scene;
 }
 
+void ViewportPanel::MoveClock(Workspace& workspace)
+{
+	const double seconds = static_cast<double>(ImGui::GetIO().DeltaTime);
+	m_Clock += seconds;
+	if (const Atmosphere* air = FindAtmosphere(workspace.Edited.Shown()))
+		m_WindWay += static_cast<double>(air->WindSpeed) * seconds;
+	workspace.StayAwake();
+}
+
 // An effect is made while it is seen to work, and nobody wants to play the whole game for that. It begins when it is
 // selected, and again when it is over.
 void ViewportPanel::PlaySelectedParticles(Workspace& workspace)
@@ -230,6 +239,9 @@ Bounds ViewportPanel::BoundsOfAll(Workspace& workspace, std::span<const Entity> 
 	for (const RenderTerrain& terrain : scene.Terrains)
 		if (wanted.contains(terrain.Source))
 			bounds.Add(workspace.Edited.Shapes().BoundsOf(terrain));
+	for (const RenderDecal& decal : scene.Decals)
+		if (wanted.contains(decal.Source))
+			bounds.Add(SceneShapes::BoundsOf(decal));
 	return bounds;
 }
 
@@ -252,7 +264,8 @@ void ViewportPanel::FindMarkers(Workspace& workspace)
 		const bool isSky = world.Has<Atmosphere>(entity), isLamp = isSky || sun || point || spot,
 				   isCamera = world.Has<Camera>(entity);
 		const bool isSound = world.Has<SoundSource>(entity) || world.Has<SoundListener>(entity);
-		const bool isEffect = world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity);
+		const bool isEffect =
+			world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity) || world.Has<Decal>(entity);
 		// Also what is nothing but a place: there is no other way to see it.
 		const bool isPlace = !isLamp && !isCamera && !isSound && !isEffect && world.ComponentsOf(entity).size() == 1 &&
 							 world.ChildrenOf(entity).empty();
@@ -941,15 +954,16 @@ void ViewportPanel::Draw(Workspace& workspace)
 	if (picture != ImTextureID_Invalid)
 	{
 		if (m_Picture.LastCost().Statistics.HasMotion) // Shaders move while a scene is made as well.
-		{
-			m_Clock += static_cast<double>(ImGui::GetIO().DeltaTime);
-			workspace.StayAwake();
-		}
+			MoveClock(workspace);
+		// Without wind they stand where every game and every screenshot has them, however far they have come before.
+		if (const Atmosphere* air = FindAtmosphere(workspace.Edited.Shown()); !air || air->WindSpeed <= 0)
+			m_WindWay = 0;
 		PlaySelectedParticles(workspace);
 		m_Picture.View = {.Eye = m_Seen.Eye,
 			.Seconds = workspace.IsPlaying() ? ImGui::GetIO().DeltaTime : std::numeric_limits<float>::infinity(),
 			.BounceSeconds = ImGui::GetIO().DeltaTime,
 			.Clock = workspace.IsPlaying() ? workspace.Edited.Game()->Seconds() : m_Clock,
+			.WindWay = workspace.IsPlaying() ? workspace.Edited.Game()->WindWay() : m_WindWay,
 			.Show = m_Show,
 			.Overlay = OverlayOf(workspace)};
 		m_Picture.Eye = seesGame ? FindCamera(workspace.Edited.Shown()) : Entity::None;

@@ -585,15 +585,13 @@ void ViewportPanel::DrawCameraPreview(Workspace& workspace)
 		m_CameraPicture.View = {.Eye = eye,
 			.Seconds = m_Picture.View.Seconds,
 			.BounceSeconds = m_Picture.View.BounceSeconds,
-			.Clock = m_Picture.View.Clock};
+			.Clock = m_Picture.View.Clock,
+			.WindWay = m_Picture.View.WindWay};
 		m_CameraPicture.Eye = m_PreviewedCamera;
 		m_CameraPicture.Interface = vec2(pixels);
 		list->AddImage(ImTextureRef(picture), low, high);
 		if (m_CameraPicture.LastCost().Statistics.HasMotion && !m_Picture.LastCost().Statistics.HasMotion)
-		{
-			m_Clock += static_cast<double>(ImGui::GetIO().DeltaTime); // Else the viewport has moved it already.
-			workspace.StayAwake();
-		}
+			MoveClock(workspace); // Else the viewport has moved it already.
 	}
 	else
 		list->AddRectFilled(low, high, s_Colors.Well);

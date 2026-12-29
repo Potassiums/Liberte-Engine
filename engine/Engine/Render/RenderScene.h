@@ -49,6 +49,13 @@ struct RenderTerrain
 	const Terrain* Component = nullptr; // In the world, as above.
 };
 
+struct RenderDecal
+{
+	Entity Source = Entity::None;
+	mat4 WorldFromLocal{1.0f};
+	const Decal* Component = nullptr; // In the world, as above.
+};
+
 struct RenderParticles
 {
 	Entity Source = Entity::None;
@@ -61,6 +68,12 @@ struct RenderParticles
 	uint32_t Order = 0;
 	std::optional<double> Shown; // Seconds after its beginning, whatever the component says: to look at it while no
 								 // game is played.
+	// Only good while the scene has Motion: where it was then, and how much of its own time has gone by since.
+	struct Past
+	{
+		mat4 WorldFromLocal{1.0f};
+		double Seconds = 0;
+	} Before;
 };
 
 struct RenderCharacter
@@ -90,7 +103,8 @@ struct RenderLight
 	bool CastsShadows = false;
 	float ShadowSoftness = 0;
 	float ShadowDistance = 0;
-	float Size = 0; // Its width: of a sun the angle in radians, of a lamp metres.
+	float Size = 0;   // Its width: of a sun the angle in radians, of a lamp metres.
+	float Shafts = 0; // How clearly it is seen in the air.
 };
 
 struct RenderBounces // A box in which light bounces.
@@ -101,6 +115,23 @@ struct RenderBounces // A box in which light bounces.
 	const GlobalIllumination* Component = nullptr; // In the world, as above.
 };
 
+struct RenderCamera
+{
+	vec3 Position{0.0f};
+	quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+	Camera Lens;
+};
+
+// Where everything was a moment before the picture, for a camera that blurs what moves. In the order of the scene's
+// lists.
+struct RenderMotion
+{
+	double Seconds = 0; // So long before.
+	RenderCamera Eye;
+	std::vector<mat4> Things, Terrains, Characters;
+	std::vector<std::vector<mat4>> Poses; // The joints of the characters.
+};
+
 struct RenderScene
 {
 	uint64_t World = 0; // Its number: what light has done there is kept from picture to picture.
@@ -108,6 +139,7 @@ struct RenderScene
 	std::vector<RenderFlat> Flats;          // In their order in the outliner, as the things.
 	std::vector<RenderParticles> Particles; // The same.
 	std::vector<RenderTerrain> Terrains;
+	std::vector<RenderDecal> Decals; // In their order in the outliner.
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	std::vector<RenderBounces> Bounces;
@@ -116,8 +148,11 @@ struct RenderScene
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
 	PostProcessing Effects;
-	SpriteStretches Stretches; // Of the world it was read from, for the next time.
+	std::optional<RenderMotion> Motion; // None: nothing moves, or nobody wants to know.
+	SpriteStretches Stretches;          // Of the world it was read from, for the next time.
 };
+// Null also if it is not of this scene, because something was taken out of that since.
+const RenderMotion* MotionOf(const RenderScene& scene);
 
 // The world must not change while the scene is used.
 RenderScene GatherScene(const World& world, AnimationPlayer& player);
@@ -125,17 +160,13 @@ RenderScene GatherScene(const World& world, AnimationPlayer& player);
 // them.
 void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene);
 
-struct RenderCamera
-{
-	vec3 Position{0.0f};
-	quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-	Camera Lens;
-};
 RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player); // It has to have a Camera.
 // If it has a PixelsPerMeter: moved and widened by as little as it takes for that. `size` is that of the picture.
 RenderCamera AlignToPixels(const RenderCamera& camera, uvec2 size);
 // The one with the highest priority; of several, the first in the outliner.
 Entity FindCamera(const World& world);
+// The first one in the outliner. nullptr: there is none.
+const Atmosphere* FindAtmosphere(const World& world);
 // Everything in the picture, seen from above to the front right: for a scene that has no camera.
 RenderCamera CameraAround(const Bounds& bounds, float aspect);
 // The same for one in which everything is flat: straight from the front and without a perspective.

@@ -507,6 +507,7 @@ How a sound is played, with the same settings as a SoundSource.
 |---|---|---|
 | `RayTracedShadows` | boolean | Shadows are sharp where objects touch and get softer with distance. On graphics cards without ray tracing they stay as they are |
 | `RayTracedReflections` | boolean | Smooth surfaces reflect what is around them, even what is outside the frame. On graphics cards without ray tracing they stay as they are |
+| `CloudQuality` | "High" or "Low" | How finely thick clouds are drawn. Low takes about a third of the time, and their edges are softer |
 
 ### SessionOptions
 
@@ -577,7 +578,7 @@ While the game is running:
 
 ### Atmosphere
 
-A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, and all of their light. It replaces a DirectionalLight and a Sky. A scene only needs one.
+A sky for a place, a date and a time: sun, moon, stars, clouds and haze, and all of their light. It replaces a DirectionalLight and a Sky. A scene only needs one.
 
 | Field | Type | |
 |---|---|---|
@@ -604,12 +605,32 @@ A sky for a place, a date and a time: sun, moon, stars, thin clouds and haze, an
 | `MoonBehind` | number, 0 to 360 degrees | The angle between the sun and the moon. 0: next to the sun, visible by day; 90: visible in the evening; 180: opposite the sun, visible all night; 270: visible in the morning |
 | `Stars` | number, 0 to 20 | The brightness of the stars. 0: none |
 | `MilkyWay` | number, 0 to 20 | The brightness of the Milky Way. 0: none |
-| `Clouds` | number, 0 to 1 | Thin, high clouds: the share of the sky that they cover. They move with the time |
+| `HighClouds` | number, 0 to 1 | Thin, high clouds: the share of the sky that they cover. They move with the time |
+| `CloudCover` | number, 0 to 1 | Thick clouds: the share of the sky that they cover. They cast shadows. 0: none; 0.35: fair weather; 0.7: broken; 1: overcast |
+| `CloudHeight` | number, 0 to 12000 m | The height of the bottom of thick clouds above the origin |
+| `CloudThickness` | number, 100 to 12000 m | The height of the highest thick clouds, from bottom to top. It also decides their kind. 500: a flat layer; 1400: fair-weather clouds; 7000 and more: the towers of a storm |
+| `CloudDensity` | number, 0 to 4 | How much light thick clouds block. Less makes them thin and soft |
+| `CloudSize` | number, 0.25 to 4 | How wide thick clouds are and how far apart they stand, as a multiple of the usual size. Their height stays the same |
+| `CloudPattern` | "Scattered", "Rows", "Waves", "Cells" or "Lenses" | How thick clouds are arranged. Rows: along the wind; Waves: across the wind; Cells: close together with thin gaps; Lenses: smooth ones, as over mountains, best with little CloudDetail. The towers of a storm ignore it |
+| `CloudDetail` | number, 0 to 3 | How far the bumps of thick clouds stand out. 0: smooth |
+| `CloudDetailSize` | number, 0.25 to 4 | The size of these bumps, as a multiple of the usual one |
+| `CloudAnvil` | number, 0 to 1 | How far the tops of storm clouds spread out in the wind. 0: not at all. It needs a CloudThickness above 2500 |
+| `MidCloudCover` | number, 0 to 1 | A second layer of thick clouds, usually thin and in the middle of the sky: the share of the sky that it covers. 0: none |
+| `MidCloudHeight` | number, 0 to 12000 m | The height of its bottom above the origin |
+| `MidCloudThickness` | number, 100 to 2500 m | The height of its highest clouds, from bottom to top |
+| `MidCloudDensity` | number, 0 to 4 | How much light it blocks. 0.1: a veil that the sun shines through |
+| `MidCloudSize` | number, 0.25 to 8 | How wide its clouds are, as a multiple of the usual size, about 500 m |
+| `MidCloudPattern` | "Scattered", "Rows", "Waves", "Cells" or "Lenses" | How its clouds are arranged: the same choices as for CloudPattern |
+| `MidCloudDetail` | number, 0 to 3 | How far its bumps stand out. 0: smooth |
+| `WindSpeed` | number, 0 to 1000 m/s | How fast thick clouds move. It does not depend on Speed |
+| `WindDirection` | number in degrees | Where the wind blows to, around the vertical axis, counterclockwise from above. 0: along -Z |
+| `WindShear` | number, 0 to 2 | How far thick clouds lean in the wind: so many meters forward with each meter of height |
 | `Color` | Vec3, at least 0 | Linear. All light from the sky is multiplied by it |
 | `Adaptation` | number, 0 to 1 | How far the eye has adapted to the light at this time. 1: a moonlit night is dim but visible, so that PostProcessing does not need another Exposure for it, and lamps are brighter than the moon. 0: the real brightness, less than a hundred thousandth of the day |
 | `CastsShadows` | boolean | Shadows from the sun, or from the moon at night |
 | `ShadowSoftness` | number, 0 to 1 m | The blur of a shadow's edge |
 | `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the sky. Less makes the near ones sharper |
+| `LightShafts` | number, 0 to 10 | How clearly the light of the sun and the moon is seen in the air: beams between shadows as far as ShadowDistance, and the shadows of thick clouds in the haze. 0: off; about 1 in the open, 5 to 10 in a room |
 
 ### Box
 
@@ -671,6 +692,10 @@ The game is shown through the camera with the highest Priority. It looks along -
 | `Height` | number, at least 0.001 m | The visible height, for an orthographic camera |
 | `PixelsPerMeter` | number, at least 0 | For pixel art, with an orthographic camera: the value of the images' Sheet. Height and position are then rounded so that each of their pixels covers whole pixels of the screen. 0: off |
 | `Near` | number, at least 0.001 m | Nothing closer than this is visible |
+| `DepthOfField` | number, 0 to 1 | How strongly everything nearer or farther than FocusDistance is blurred. At 1, a point far away becomes a disc with a radius of 4 % of the frame's height. 0: off |
+| `FocusDistance` | number, at least 0.01 m | The distance from the camera at which everything is sharp |
+| `FocusRange` | number, at least 0 m | The depth of the sharp area, half of it in front of FocusDistance and half behind it |
+| `MotionBlur` | number, 0 to 1 | How strongly movement is blurred while the game is running: the exposure time as a fraction of 1/30 s. Movies use about 0.6. 0: off |
 | `Priority` | integer |  |
 
 ### Canvas
@@ -742,6 +767,18 @@ Makes the entity solid. It belongs to the RigidBody on the same entity or on a p
 | `IsOneWay` | boolean | It is only solid from above, in the direction of its Y: for platforms that can be jumped onto from below |
 | `Layer` | string | One of the project's CollisionLayers, which define what collides with what. Empty: it collides with everything |
 
+### Decal
+
+Projects a material onto the surfaces in a box around the entity, along its -Z: dirt, cracks, blood, signs. It is visible on meshes and terrain, but not on transparent materials, sprites or particles.
+
+| Field | Type | |
+|---|---|---|
+| `Material` | Material | The alpha of its color texture is the shape of the decal, whatever its Mode. The surface keeps its own bumps unless the material has a normal texture |
+| `Size` | Vec3, at least 0.001 m | The size of the box: the width and height of the image, and the depth, half of it to each side |
+| `Opacity` | number, 0 to 1 |  |
+| `MaxAngle` | number, 0 to 180 degrees | The decal fades out on surfaces that are tilted away from it by more than this. 180: it is on all of them |
+| `SortOrder` | integer | Higher ones are drawn over lower ones. With the same value, later ones in the Outliner are drawn over earlier ones |
+
 ### DirectionalLight
 
 A sun: shines along -Z with the same strength everywhere.
@@ -754,6 +791,7 @@ A sun: shines along -Z with the same strength everywhere.
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `ShadowDistance` | number, 1 to 10000 m | The maximum distance of shadows from the camera. Shorter distances make them sharper |
 | `Size` | number, 0 to 90 degrees | Its width in the sky. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows, as far as ShadowDistance. 0: off; about 1 in the open, 5 to 10 in a room |
 
 ### EditableMesh
 
@@ -887,6 +925,7 @@ Draws a mesh at the entity's position.
 | `Mesh` | Mesh | Without a mesh it draws the EditableMesh on the same entity, if there is one |
 | `Materials` | list of Material | For the parts of the mesh in their order. Where one is null or missing, the mesh's own material is used |
 | `CastsShadows` | boolean |  |
+| `ReceivesDecals` | boolean | Whether decals are visible on it. Turn this off for objects that move through decals, such as characters |
 
 ### ParticleSource
 
@@ -932,6 +971,7 @@ Shines in all directions.
 | `CastsShadows` | boolean | Costs as much as six spot lights with shadows |
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `Size` | number, 0 to 100 m | Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist |
 
 ### PostProcessing
 
@@ -1074,6 +1114,7 @@ Shines along -Z, in a cone.
 | `CastsShadows` | boolean |  |
 | `ShadowSoftness` | number, 0 to 10 m | The blur of a shadow's edge, to each side |
 | `Size` | number, 0 to 100 m | Its width. The larger it is, the softer are shadows that are traced by rays (project setting Graphics) |
+| `LightShafts` | number, 0 to 10 | How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist |
 
 ### SpriteAnimator
 

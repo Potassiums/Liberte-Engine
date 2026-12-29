@@ -329,12 +329,17 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "Components that a copy has more or less 
 	Run("Component.Remove", With(R"({"Entities": [$1], "Component": "PointLight"})", {bulb}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "SpotLight"})", {bulb}));
 	Choose(bulb);
+	const ImVec2 amongThem = PlaceOf("Details/Range");
+	const auto showLast = [&] { Wheel(amongThem, -50); };
+	showLast();
 	Click("Details/Restore");
 	Rest();
 	CHECK(world.Has<PointLight>(Find(bulb)));
+	showLast();
 	CHECK_FALSE(Has("Details/Restore"));
 	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
 	Rest();
+	showLast();
 	Click("Details/Remove from Prefab");
 	Rest();
 	CHECK_FALSE(world.Has<PointLight>(Find(otherBulb)));

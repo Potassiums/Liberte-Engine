@@ -19,7 +19,8 @@ namespace
 {
 
 constexpr vec4 LampColor(1.0f, 0.86f, 0.45f, 0.75f), CameraColor(0.8f, 0.83f, 0.88f, 0.8f),
-	SoundColor(0.45f, 0.82f, 0.92f, 0.75f), ProbeColor(1.0f, 0.86f, 0.45f, 0.45f);
+	SoundColor(0.45f, 0.82f, 0.92f, 0.75f), ProbeColor(1.0f, 0.86f, 0.45f, 0.45f),
+	DecalColor(0.62f, 0.9f, 0.55f, 0.75f);
 
 struct Pen
 {
@@ -64,6 +65,12 @@ void AddFrustum(const Pen& pen, const Camera& lens, float aspect)
 		pen.Add(last[i], last[(i + 1) % 4]);
 		pen.Add(first[i], last[i]);
 	}
+	if (!isFlat && lens.DepthOfField > 0) // Where the picture is sharp.
+	{
+		const std::array<vec3, 4> sharp = corners(lens.FocusDistance);
+		for (size_t i = 0; i < 4; i++)
+			pen.Add(sharp[i], sharp[(i + 1) % 4]);
+	}
 	// Which side is up.
 	const float width = last[2].x * 0.35f, top = last[2].y * 1.08f;
 	const std::array tip{vec3(-width, top, -to), vec3(width, top, -to), vec3(0, top + width, -to)};
@@ -83,22 +90,38 @@ void AddCone(const Pen& pen, const SpotLight& lamp)
 		pen.Add(vec3(0), way * radius + vec3(0, 0, -ahead));
 }
 
+void AddBox(vec3 low, const std::array<vec3, 3>& sides, vec4 color, std::vector<RenderLine>& lines)
+{
+	for (size_t axis = 0; axis < 3; axis++)
+	{
+		const vec3 next = sides[(axis + 1) % 3], last = sides[(axis + 2) % 3];
+		for (int corner = 0; corner < 4; corner++)
+		{
+			const vec3 from = low + next * (corner & 1 ? 1.0f : 0.0f) + last * (corner & 2 ? 1.0f : 0.0f);
+			lines.push_back({from, from + sides[axis], color});
+		}
+	}
+}
+
+// The box in which it lies on things, and an arrow along which it is thrown there.
+void AddDecalBox(const Decal& decal, const mat4& place, std::vector<RenderLine>& lines)
+{
+	const mat4 box = place * glm::scale(mat4(1.0f), decal.Size);
+	const vec3 x(box[0]), y(box[1]), z(box[2]), middle(box[3]);
+	AddBox(middle - (x + y + z) * 0.5f, {x, y, z}, DecalColor, lines);
+	const vec3 tip = middle - z * 0.5f;
+	lines.push_back({middle + z * 0.5f, tip, DecalColor});
+	for (const vec3 side : {x, -x, y, -y})
+		lines.push_back({tip, tip + z * 0.12f + side * 0.06f, DecalColor});
+}
+
 // The box in which light bounces, and a small cross at each place where it is measured.
 void AddProbes(const GlobalIllumination& light, const mat4& place, std::vector<RenderLine>& lines)
 {
 	const ProbeGrid grid = MakeProbeGrid(place, light.Size, light.Spacing, s_MostProbesInBox);
 	const mat3 axes(grid.WorldFromBox);
 	const vec3 size = grid.Size(), low = vec3(grid.WorldFromBox * vec4(grid.Spacing * -0.5f, 1));
-	for (int axis = 0; axis < 3; axis++)
-	{
-		const int next = (axis + 1) % 3, last = (axis + 2) % 3;
-		for (int corner = 0; corner < 4; corner++)
-		{
-			const vec3 from =
-				low + axes[next] * (corner & 1 ? size[next] : 0.0f) + axes[last] * (corner & 2 ? size[last] : 0.0f);
-			lines.push_back({from, from + axes[axis] * size[axis], LampColor});
-		}
-	}
+	AddBox(low, {axes[0] * size[0], axes[1] * size[1], axes[2] * size[2]}, LampColor, lines);
 	constexpr uint32_t MostShown = 4096; // More would hide everything else.
 	if (grid.Probes() > MostShown)
 		return;
@@ -125,6 +148,8 @@ void AppendHelperLines(
 	const SoundSource* sound = world.TryGet<SoundSource>(entity);
 	if (const GlobalIllumination* light = world.TryGet<GlobalIllumination>(entity))
 		AddProbes(*light, WorldMatrix(world, entity), lines);
+	if (const Decal* decal = world.TryGet<Decal>(entity))
+		AddDecalBox(*decal, WorldMatrix(world, entity, animations), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;
 	const bool isSun = sun || world.Has<Atmosphere>(entity);

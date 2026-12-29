@@ -2,6 +2,7 @@
 #include "Engine/Core/Product.h"
 #include "Engine/Game/EngineTypes.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Scene.h"
 #include "Engine/World/Transform.h"
 #include "TemporaryFolder.h"
@@ -169,10 +170,38 @@ TEST_CASE_FIXTURE(MovingWorld, "Time is made of whole steps, whatever the frames
 	CHECK_LE(Game->StepCount() - before, 16);
 }
 
+TEST_CASE_FIXTURE(MovingWorld, "Clouds go on from where they are when the wind changes")
+{
+	const auto steps = [&](int count)
+	{
+		for (int i = 0; i < count; i++)
+			Game->Step();
+	};
+	steps(60);
+	CHECK_EQ(Game->WindWay(), 0); // There is no air.
+	World& world = Game->Content();
+	const Entity sky = world.Create("Sky");
+	world.Add(sky, Atmosphere{.WindSpeed = 8});
+	steps(60 * 60);
+	CHECK_EQ(Game->WindWay(), doctest::Approx(60 * 8));
+	world.TryGet<Atmosphere>(sky)->WindSpeed = 20;
+	steps(60);
+	CHECK_EQ(Game->WindWay(), doctest::Approx(60 * 8 + 20));
+	world.TryGet<Atmosphere>(sky)->WindSpeed = 0;
+	steps(60);
+	CHECK_EQ(Game->WindWay(), doctest::Approx(60 * 8 + 20));
+	// Of several the first in the outliner counts, as for the picture.
+	const Entity upper = world.Create("Upper", Entity::None, 0);
+	world.Add(upper, Atmosphere{.WindSpeed = 5});
+	steps(60);
+	CHECK_EQ(Game->WindWay(), doctest::Approx(60 * 8 + 25));
+}
+
 TEST_CASE_FIXTURE(MovingWorld, "Systems wait behind a Pause Menu, unless they say otherwise")
 {
 	auto world = std::make_unique<World>(Registry);
 	world->Add(world->Create("Pause"), Canvas{.Purpose = CanvasPurpose::PauseMenu});
+	world->Add(world->Create("Sky"), Atmosphere{.WindSpeed = 60});
 	int waits = 0, goesOn = 0;
 	uint64_t last = 9;
 	const std::vector<System> systems = {
@@ -191,12 +220,14 @@ TEST_CASE_FIXTURE(MovingWorld, "Systems wait behind a Pause Menu, unless they sa
 	CHECK_EQ(last, 0);
 	CHECK_EQ(Game->StepCount(), 3);
 	CHECK_EQ(Game->Seconds(), 0);
+	CHECK_EQ(Game->WindWay(), 0);
 	Game->Push({InputControl::Escape, 1});
 	Game->Step();
 	CHECK_EQ(waits, 1);
 	CHECK_EQ(goesOn, 4);
 	CHECK_EQ(last, 1);
 	CHECK_EQ(Game->StepCount(), 4);
+	CHECK_EQ(Game->WindWay(), doctest::Approx(1));
 }
 
 TEST_SUITE_END();

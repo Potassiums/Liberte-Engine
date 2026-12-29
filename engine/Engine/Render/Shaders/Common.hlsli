@@ -15,6 +15,17 @@ float Square(float value)
 	return value * value;
 }
 
+// Where a camera looks at a place of its picture. Taken from the way it is turned and not from two places, which far from the
+// origin would lie too close together for their numbers.
+float3 DirectionThrough(FrameConstants frame, float2 uv)
+{
+	if (frame.IsOrthographic)
+		return frame.CameraForward;
+	const float2 across = (uv * float2(2, -2) + float2(-1, 1)) * frame.ViewScale;
+	return normalize(
+		frame.CameraForward + frame.ViewFromWorld[0].xyz * across.x + frame.ViewFromWorld[1].xyz * across.y);
+}
+
 float Luminance(float3 color)
 {
 	return dot(color, float3(0.2126, 0.7152, 0.0722));
@@ -28,6 +39,12 @@ float3 FromSrgb(float3 color)
 float3 ToSrgb(float3 color)
 {
 	return select(color <= 0.0031308, color * 12.92, 1.055 * pow(max(color, 0), 1 / 2.4) - 0.055);
+}
+
+float3 NormalOr(float3 direction, float3 otherwise)
+{
+	const float squared = dot(direction, direction);
+	return squared > 1e-12 ? direction / sqrt(squared) : otherwise;
 }
 
 // A direction as two numbers: the sphere folded open into a square.

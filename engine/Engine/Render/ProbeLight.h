@@ -18,6 +18,8 @@ namespace Engine
 
 inline constexpr uint32_t s_MostProbes = 32768; // Of all boxes together.
 
+class CloudPainter;
+
 struct ProbeVolumeSource
 {
 	EntityId Id;
@@ -61,6 +63,7 @@ struct ProbeSurroundings // All that light depends on, apart from what rays meet
 	nvrhi::ITexture* SkyPicture = nullptr;
 	nvrhi::ITexture* SkyDiffuse = nullptr;
 	uint64_t SkyHash = 0;
+	const CloudPainter* Clouds = nullptr; // Their shadows.
 	float SkyLight = 1;
 	vec3 SkyTurnX{1, 0, 0}, SkyTurnZ{0, 0, 1};
 	nvrhi::IBuffer* Materials = nullptr;

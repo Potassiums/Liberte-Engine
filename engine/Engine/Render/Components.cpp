@@ -18,6 +18,36 @@ void Describe(StructBuilder<MeshRenderer>& type)
 				 "used",
 			.AssetKind = "Material"});
 	type.Field("CastsShadows", &MeshRenderer::CastsShadows);
+	type.Field("ReceivesDecals", &MeshRenderer::ReceivesDecals,
+		{.Note = "Whether decals are visible on it. Turn this off for objects that move through decals, such as "
+				 "characters"});
+}
+
+void Describe(StructBuilder<Decal>& type)
+{
+	type.Name("Decal").Note("Projects a material onto the surfaces in a box around the entity, along its -Z: dirt, "
+							"cracks, blood, signs. It is "
+							"visible on meshes and terrain, but not on transparent materials, sprites or particles");
+	type.Field("Material", &Decal::Material,
+		{.Note = "The alpha of its color texture is the shape of the decal, whatever its Mode. The surface keeps its "
+				 "own "
+				 "bumps unless the material has a normal texture",
+			.AssetKind = "Material"});
+	type.Field("Size", &Decal::Size,
+		{.Note = "The size of the box: the width and height of the image, and the depth, half of it to each side",
+			.Unit = "m",
+			.Min = 0.001});
+	type.Field("Opacity", &Decal::Opacity, {.Min = 0, .Max = 1});
+	type.Field("MaxAngle", &Decal::MaxAngle,
+		{.Note = "The decal fades out on surfaces that are tilted away from it by more than this. 180: it is on all of "
+				 "them",
+			.Unit = "degrees",
+			.Min = 0,
+			.Max = 180});
+	type.Field("SortOrder", &Decal::SortOrder,
+		{.Note =
+				"Higher ones are drawn over lower ones. With the same value, later ones in the Outliner are drawn over "
+				"earlier ones"});
 }
 
 void Describe(EnumBuilder<Projection>& type)
@@ -40,6 +70,27 @@ void Describe(StructBuilder<Camera>& type)
 			.Min = 0,
 			.FormerName = "PixelsPerMetre"});
 	type.Field("Near", &Camera::Near, {.Note = "Nothing closer than this is visible", .Unit = "m", .Min = 0.001});
+	type.Field("DepthOfField", &Camera::DepthOfField,
+		{.Note = "How strongly everything nearer or farther than FocusDistance is blurred. At 1, a point far away "
+				 "becomes a disc with a radius of 4 % of the frame's height. 0: off",
+			.Min = 0,
+			.Max = 1,
+			.GoesWith = "Projection: Perspective"});
+	type.Field("FocusDistance", &Camera::FocusDistance,
+		{.Note = "The distance from the camera at which everything is sharp",
+			.Unit = "m",
+			.Min = 0.01,
+			.GoesWith = "Projection: Perspective"});
+	type.Field("FocusRange", &Camera::FocusRange,
+		{.Note = "The depth of the sharp area, half of it in front of FocusDistance and half behind it",
+			.Unit = "m",
+			.Min = 0,
+			.GoesWith = "Projection: Perspective"});
+	type.Field("MotionBlur", &Camera::MotionBlur,
+		{.Note = "How strongly movement is blurred while the game is running: the exposure time as a fraction of "
+				 "1/30 s. Movies use about 0.6. 0: off",
+			.Min = 0,
+			.Max = 1});
 	type.Field("Priority", &Camera::Priority);
 }
 
@@ -56,6 +107,10 @@ constexpr FieldOptions LampSize = {
 	.Unit = "m",
 	.Min = 0,
 	.Max = 100};
+constexpr FieldOptions Shafts = {
+	.Note = "How clearly its light is seen in the air, as beams between shadows. 0: off; about 1 is a lamp in mist",
+	.Min = 0,
+	.Max = 10};
 
 } // namespace
 
@@ -80,6 +135,11 @@ void Describe(StructBuilder<DirectionalLight>& type)
 			.Unit = "degrees",
 			.Min = 0,
 			.Max = 90});
+	type.Field("LightShafts", &DirectionalLight::LightShafts,
+		{.Note = "How clearly its light is seen in the air, as beams between shadows, as far as ShadowDistance. 0: "
+				 "off; about 1 in the open, 5 to 10 in a room",
+			.Min = 0,
+			.Max = 10});
 }
 
 void Describe(StructBuilder<PointLight>& type)
@@ -91,6 +151,7 @@ void Describe(StructBuilder<PointLight>& type)
 	type.Field("CastsShadows", &PointLight::CastsShadows, {.Note = "Costs as much as six spot lights with shadows"});
 	type.Field("ShadowSoftness", &PointLight::ShadowSoftness, Softness);
 	type.Field("Size", &PointLight::Size, LampSize);
+	type.Field("LightShafts", &PointLight::LightShafts, Shafts);
 }
 
 void Describe(StructBuilder<SpotLight>& type)
@@ -106,6 +167,7 @@ void Describe(StructBuilder<SpotLight>& type)
 	type.Field("CastsShadows", &SpotLight::CastsShadows);
 	type.Field("ShadowSoftness", &SpotLight::ShadowSoftness, Softness);
 	type.Field("Size", &SpotLight::Size, LampSize);
+	type.Field("LightShafts", &SpotLight::LightShafts, Shafts);
 	type.Check(
 		[](const SpotLight& light) -> Result<void>
 		{
@@ -181,6 +243,7 @@ static void Add(ComponentRegistry& components)
 void AddRenderComponents(ComponentRegistry& components)
 {
 	Add<MeshRenderer>(components);
+	Add<Decal>(components);
 	Add<Camera>(components);
 	Add<DirectionalLight>(components);
 	Add<PointLight>(components);

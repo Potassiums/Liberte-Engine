@@ -20,8 +20,19 @@ struct MeshRenderer
 	AssetId Mesh;
 	std::vector<AssetId> Materials; // For each part of the mesh; one that is missing or null: the mesh's own.
 	bool CastsShadows = true;
+	bool ReceivesDecals = true;
 };
 void Describe(StructBuilder<MeshRenderer>& type);
+
+struct Decal // Lies on what is solid in its box, as if thrown there along -Z.
+{
+	AssetId Material;
+	vec3 Size{1.0f};
+	float Opacity = 1;
+	float MaxAngle = 80; // Degrees.
+	int SortOrder = 0;
+};
+void Describe(StructBuilder<Decal>& type);
 
 enum class Projection : uint8_t
 {
@@ -37,6 +48,10 @@ struct Camera // Looks along -Z.
 	float Height = 10;
 	float PixelsPerMeter = 0;
 	float Near = 0.1f;
+	float DepthOfField = 0;
+	float FocusDistance = 5;
+	float FocusRange = 0;
+	float MotionBlur = 0;
 	int Priority = 0;
 };
 void Describe(StructBuilder<Camera>& type);
@@ -49,6 +64,7 @@ struct DirectionalLight // Shines along -Z, everywhere.
 	float ShadowSoftness = 0.03f;
 	float ShadowDistance = 100;
 	float Size = 0.53f; // Degrees.
+	float LightShafts = 0;
 };
 void Describe(StructBuilder<DirectionalLight>& type);
 
@@ -60,6 +76,7 @@ struct PointLight
 	bool CastsShadows = false;
 	float ShadowSoftness = 0.03f;
 	float Size = 0.1f; // Metres.
+	float LightShafts = 0;
 };
 void Describe(StructBuilder<PointLight>& type);
 
@@ -73,6 +90,7 @@ struct SpotLight // Shines along -Z.
 	bool CastsShadows = true;
 	float ShadowSoftness = 0.03f;
 	float Size = 0.1f; // Metres.
+	float LightShafts = 0;
 };
 void Describe(StructBuilder<SpotLight>& type);
 

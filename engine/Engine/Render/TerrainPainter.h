@@ -27,7 +27,7 @@ public:
 
 	Result<void> Create(nvrhi::IDevice* device);
 
-	// `outlined` has what Shaders::Instance.Outline should be for some entities. `height`: of the picture, in pixels.
+	// `outlined` has what Shaders::InstanceOutline should be for some entities. `height`: of the picture, in pixels.
 	void Gather(const RenderScene& scene, const std::unordered_map<Entity, uint8_t>& outlined, RenderAssets& assets,
 		const RenderCamera& eye, float height);
 	float Farthest() const { return m_Farthest; } // How far away the farthest corner is, also of what is not seen.
@@ -39,6 +39,7 @@ public:
 	// Lets go of all grounds. What the card still draws with stays until it is done.
 	void Forget();
 
+	bool IsMoving(const Run& run) const { return m_Shown[run.Terrain].IsMoving; } // By itself: see RenderMotion.
 	bool IsMirrored(const Run& run) const { return m_Shown[run.Terrain].IsMirrored; }
 	// What its shaders need. Null: the card has no room for this terrain.
 	nvrhi::IBindingSet* Resources(nvrhi::IDevice* device, const Run& run);
@@ -46,7 +47,8 @@ public:
 	static constexpr uint32_t CornerCount = Shaders::TerrainPatchCells * Shaders::TerrainPatchCells * 6;
 	nvrhi::IBindingLayout* Layout() const { return m_Layout; }
 
-	nvrhi::ShaderHandle ShadowVertex, PrepassVertex, PrepassPixel, WireVertex, SurfaceVertex, SurfacePixel, MaskPixel;
+	nvrhi::ShaderHandle ShadowVertex, PrepassVertex, PrepassPixel, WireVertex, SurfaceVertex, SurfacePixel, MaskPixel,
+		MotionVertex, MotionPixel;
 
 private:
 	struct OnCard // A ground.
@@ -63,6 +65,7 @@ private:
 		std::pair<uint64_t, Entity> User;
 		bool IsMirrored = false;
 		bool IsOutlined = false;
+		bool IsMoving = false;
 		bool IsChosen = false;
 		OnCard* Card = nullptr;
 	};

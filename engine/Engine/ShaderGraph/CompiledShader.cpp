@@ -14,7 +14,7 @@ namespace
 {
 
 constexpr uint32_t s_Mark = 0x52444853; // "SHDR"
-constexpr uint32_t s_Format = 2;        // Of the file, and of how the code is compiled.
+constexpr uint32_t s_Format = 3;        // Of the file, and of how the code is compiled.
 
 struct Header
 {
@@ -29,14 +29,17 @@ struct Header
 
 const char* EntryOf(ShaderStage stage)
 {
-	constexpr const char* entries[] = {"SurfacePixel", "PrepassPixel", "ShadowPixel", "MaskPixel", "LookPixel"};
+	constexpr const char* entries[] = {
+		"SurfacePixel", "PrepassPixel", "ShadowPixel", "MaskPixel", "LookPixel", "DecalPixel"};
 	static_assert(std::size(entries) == static_cast<size_t>(ShaderStage::Count));
 	return entries[static_cast<size_t>(stage)];
 }
 
 const char* FileOf(ShaderStage stage)
 {
-	return stage == ShaderStage::Look ? "NodePicture.hlsl" : "Graph.hlsl";
+	return stage == ShaderStage::Look    ? "NodePicture.hlsl"
+		   : stage == ShaderStage::Decal ? "GraphDecal.hlsl"
+										 : "Graph.hlsl";
 }
 
 uint64_t KeyOf(const WrittenShader& written)

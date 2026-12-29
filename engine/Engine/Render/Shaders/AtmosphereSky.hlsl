@@ -16,12 +16,7 @@ SamplerState g_Wrap : register(s20, space1);
 
 float4 AtmospherePixel(ScreenVertex input) : SV_Target
 {
-	float3 direction = g_Frame.CameraForward;
-	if (!g_Frame.IsOrthographic)
-	{
-		const float4 at = mul(g_Frame.WorldFromClip, float4(input.Uv * float2(2, -2) + float2(-1, 1), 1, 1));
-		direction = normalize(at.xyz / at.w - g_Frame.CameraPosition);
-	}
+	const float3 direction = DirectionThrough(g_Frame, input.Uv);
 	const float pixel = max(2 * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 1e-5); // The angle it spans.
 	const float3 light = SkySeen(direction, pixel, pixel, true);
 	return float4(clamp(light * g_Frame.SkyLight * g_Exposure[0].Used, 0, 60000), 1);

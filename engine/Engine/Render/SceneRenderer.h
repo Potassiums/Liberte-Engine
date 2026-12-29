@@ -76,6 +76,8 @@ struct RenderView
 	static constexpr uint32_t BounceWaits = 8;
 	// The game's own time, by which shaders made of nodes move.
 	double Clock = 0;
+	// How many meters the wind has carried thick clouds. None: as if it had always blown as it does now.
+	std::optional<double> WindWay;
 	RenderShow Show = RenderShow::Picture;
 	GraphicsSettings Graphics; // What the card cannot do of it is left out.
 	RenderOverlay Overlay;
@@ -92,6 +94,7 @@ struct RenderStatistics
 	uint32_t TileSquares = 0; // Of 16 x 16 tiles.
 	uint32_t Particles = 0;
 	uint32_t ParticleEmitters = 0;
+	uint32_t Decals = 0;
 	uint32_t TerrainPatches = 0;  // Squares of 32 x 32 cells, whatever their size.
 	uint32_t TerrainBlocks = 0;   // Of 128 x 128 cells, that were taken to the card for this picture.
 	uint32_t TerrainsLeftOut = 0; // The card had no room for them.

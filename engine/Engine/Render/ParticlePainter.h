@@ -63,7 +63,9 @@ public:
 		nvrhi::ICommandList* commands, nvrhi::IBuffer* frame, nvrhi::ITexture* depth, nvrhi::ITexture* normals);
 	void Sort(nvrhi::ICommandList* commands, nvrhi::IBuffer* frame);
 	// Writes Shaders::Instance for all bodies, from this one on.
-	void PlaceBodies(nvrhi::ICommandList* commands, nvrhi::IBuffer* instances, uint32_t first);
+	// `before`: and there where they were a step before, as JointMatrix, if that is wanted.
+	void PlaceBodies(nvrhi::ICommandList* commands, nvrhi::IBuffer* instances, uint32_t first, nvrhi::IBuffer* before,
+		bool isWanted);
 
 	nvrhi::IShader* VertexShader() const { return m_Vertex; }
 	nvrhi::IShader* PixelShader() const { return m_Pixel; }

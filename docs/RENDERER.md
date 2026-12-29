@@ -20,9 +20,14 @@ one for each viewport.
 | 6 | Ambient occlusion | `Occlusion.hlsl` | GTAO in three planes with six steps, then a blur of 4 x 4 pixels that stops at edges |
 | 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that supports ray tracing: where everything is in this frame, with characters and particles that are meshes in their present shape (`RAYTRACING.md`) |
 | 6b | Ray-traced shadows | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights whose shadows are traced get no map in step 4, unless something is drawn that needs one |
+| 6c | Decals | `DecalPainter`, `Decal.hlsl` | Only with a visible `Decal`: writes what they change in the color, bumps, roughness and glow of solid surfaces into four textures, which step 7 mixes in (see below) |
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
+| 8b | Thick clouds | `CloudPainter`, `CloudView.hlsl` | Only with an `Atmosphere` whose `CloudCover` or `MidCloudCover` is above 0 and a camera with perspective: follows a ray for each group of 2 x 2 pixels, or 4 x 4 with the low `CloudQuality`, and lays the result over the picture, before anything transparent (`ATMOSPHERE.md`) |
+| 8c | Light shafts | `LightShafts` | Only with a light or an `Atmosphere` whose `LightShafts` is above 0 and a camera with perspective: follows a ray through the air for each group of 2 x 2 pixels and adds what the light does there (see below) |
+| 8d | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
+| 8e | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
@@ -48,6 +53,38 @@ is written, nothing hides what the overlay shows either. The lines of the select
 the picture, because they are fine or far away, their lines are weaker (`EdgeGaps` says how wide those of each part are): otherwise a
 ball or a figure would be one bright patch. Each pixel has four samples, in a picture that is made when a view begins to show
 lines and released when it shows something else. Particles are left out, and are afterward where they would have been.
+
+## Light shafts
+
+`LightShafts` on a `DirectionalLight`, `PointLight`, `SpotLight` or `Atmosphere` says how clearly its light is seen in the air. 0, the standard, costs
+nothing. At 1 the air scatters 0.8 % of the light in each meter, which is a misty morning. In a room, where a beam is only a few meters deep,
+it takes 5 to 10 to see it well. The air scatters more light forward than to the side, so shafts are brightest when one looks toward the light.
+
+`LightShafts.hlsl` has three steps. All of them work without anything from earlier pictures, so a screenshot is right at once.
+
+1. **See.** One ray for 2 x 2 pixels, up to the farthest of the four. A sun is asked for 32 times along the ray, closer together near the
+   camera, up to its `ShadowDistance`; the last 40 % of that fade out. Lamps are asked for 16 times, only within their range and their
+   cone, in steps that each span the same angle as seen from the lamp (Kulla and Fajardo 2012), so that the air close to a lamp does not
+   flicker. Each question is one comparison with the shadow map. Every ray of a group of 4 x 4 begins with another part of a step.
+2. **Blur.** The average of just such a group, as far as its rays go about as far.
+3. **Lay.** Added to the picture between the four nearest rays, again of those that go about as far.
+
+With thick clouds an atmosphere's shafts do one thing more: the haze loses the light that the clouds hold back, so beams stand between
+them (`ATMOSPHERE.md`).
+
+Limits:
+
+| | |
+|---|---|
+| The air only adds light | It does not dim what is behind it. That is what the haze of an atmosphere is for |
+| 32 lights | have shafts at once, the suns and then the nearest lamps |
+| Shadows | are those of the shadow maps, also with ray-traced shadows: lights with shafts then get maps in step 4 as well |
+| Lamps that got no shadow map | shine through walls in the air as they do on surfaces |
+| Transparent things and particles | are drawn afterward, without the shafts in front of them. Reflections and light that bounces have none |
+| Orthographic cameras | have none |
+
+At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.28 ms for the sun, 0.25 ms for eight lamps with
+shadows, 0.26 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 18, 24 and 32 ms.
 
 ## Terrain
 
@@ -82,6 +119,57 @@ cell, with mips). One square of 32 x 32 cells is all the geometry there is, a li
   card had no memory. What no terrain of the scene uses any more is released then; one that is only out of sight keeps its memory.
 - **Not there**: holes, a projection from the sides for cliffs, shadows of the sun beyond its `ShadowDistance`.
 
+## Decals
+
+A `Decal` projects a material onto the solid surfaces in its box: posters, dirt, blood, puddles, road markings. It projects along its
+own -Z, so one that was just made with Create points down, and one that is dragged onto a wall has to be rotated toward it.
+
+- **Before the light.** Step 6c draws the boxes from the inside, once the depth is known. Every pixel computes where in the box its
+  surface is and reads the material there. The results are color, normal, metallic with roughness and occlusion,
+  and emission: 20 bytes for each pixel, 41 MB at 1920 x 1080, and only while a scene has decals. Step 7 mixes them into the
+  surface and then lights it as usual. So shadows, bounced light, lamps and ray-traced reflections affect a decal like the surface it is on.
+- **The material.** All of it is used, including a shader made of nodes. The alpha of the color is the shape of the decal, whatever the
+  `Mode`; Cutout cuts at its `AlphaCutoff`, and `Opacity` weakens everything. Bumps replace those of the surface only if the material has
+  some, so paint keeps the bumps of the wall. Without a material a decal is a gray square, so that it is visible while one is chosen.
+- **Which one is on top**: the higher `SortOrder`, then the later one in the Outliner.
+- **Corners.** Surfaces that are tilted away from the decal by more than `MaxAngle` stay free, with a soft edge over the last 15 degrees.
+  At 180 it covers all sides.
+- **What receives decals**: meshes, characters and terrain. `ReceivesDecals` of a `MeshRenderer` turns them off: a character that walks through a puddle of paint would otherwise wear it. A decal that is a child of a moving entity moves along with it.
+- **What does not**: transparent materials, sprites, tile maps, and particles. Rays do not see decals: they are missing in reflections of
+  the scene, and no light bounces off their color.
+
+## Depth of field
+
+A `Camera` in perspective is sharp at its `FocusDistance`, over a depth of `FocusRange`, and `DepthOfField` says how much the rest is
+blurred: at 1 a point that is very far away becomes a disc with a radius of 4 % of the frame's height. It is off by default, and always in
+the editor's own camera. A selected camera shows its sharp plane as a frame.
+
+- **How.** After everything that is lit, and before exposure and bloom, so that a small bright lamp becomes a bright disc. At half
+  the resolution, 49 samples in a circle around each pixel: once behind what is sharp, where nothing sharp may leak in,
+  and once in front of it, where the blur extends past the edges of the object itself. The result is laid over the image, whose
+  sharp pixels stay as they were, bit for bit.
+- **The disc of something nearer** grows as fast as in a lens, up to a maximum size.
+- **What has no depth** is blurred like what is behind it: glass, sprites, particles that are images. A game's interface is never blurred.
+- The focus is interpolated between two steps like the camera itself, so a focus that a script moves changes smoothly.
+
+## Motion blur
+
+`Camera.MotionBlur` is the exposure time as a fraction of 1/30 s: movies use about 0.6. It does not depend on the frame rate, so a game
+looks the same on every computer, and the blur does not get weaker on a faster one.
+
+- **Where everything was** is in `RenderMotion`, which `BetweenSteps` fills in: the position of everything one step before the frame,
+  extrapolated from the last step. The renderer itself remembers nothing. So a single image, a paused game and a step in the editor
+  are sharp, and what is teleported leaves no streak across the screen.
+- **Motion of each pixel.** What does not move by itself moves only because the camera does, and the depth is enough to compute how
+  far. Only objects, characters, particles that are meshes and terrain that do move are drawn once more, into a texture of 16-bit
+  pairs, at the depth that is there already. Skins are moved once more for it, to where their joints were.
+- **The blur.** Each pixel samples along the longest path near it and along its own, to both sides, at up to 32 points. A pixel that is
+  still samples across the longest path instead, or something would leave no streak next to something faster that moves another way.
+  What passed in front of the pixel is included, and what is behind it only as far as the pixel's own streak reveals it, so something
+  sharp behind something fast stays sharp. A streak extends at most 4 % of the frame's height to each side.
+- **What has no depth** moves with what is behind it: glass, sprites, particles that are images.
+- It comes after depth of field and before exposure and bloom.
+
 ## Light
 
 As in glTF: a sun in lux, lamps in candela, one unit is one meter. A white surface that a sun of 3.14 lux hits straight on is
@@ -111,7 +199,7 @@ these by hand and compares.
 | Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Not there: decals, depth of field, motion blur. Haze comes only with an atmosphere. Objects of the scene are only reflected with
+Haze comes only with an atmosphere. Objects of the scene are only reflected with
 ray tracing, where these limits of shadow maps do not apply either (`RAYTRACING.md`).
 
 ## Tests
@@ -123,6 +211,17 @@ ray tracing, where these limits of shadow maps do not apply either (`RAYTRACING.
   invalid numbers do no harm.
 - *Looked at*: `tests/References`, compared pixel by pixel. They are from a GeForce RTX 5070. Cards filter textures seen at a
   flat angle differently, so on others pictures with textures may differ in 5 % of their pixels (`Stage::WithTextures`).
+
+Suite `Decals` compares a decal on a wall with a wall that has the decal's material itself, for each kind of texture and
+for nodes; then where its edges are, which one is on top, and what receives none.
+
+Suite `DepthOfField` measures how large the discs of small lights are, near and far, that no light is lost, and that what is sharp is the
+same picture as without.
+
+Suite `MotionBlur` runs games of two steps: how long a streak is, that it is as bright in total as the object was, and what leaves none.
+
+Suite `LightShafts` compares the light in the air with the formula, for the sun and for a lamp, then looks for a beam under a hole in a roof,
+for the shadow of a ball in a lamp's cone and for the shadows of clouds in the haze. Three pictures are references.
 
 Characters, the atmosphere, light that bounces, rays, sprites, particles and terrain have their own (`ANIMATION.md`, `ATMOSPHERE.md`,
 `GLOBAL_ILLUMINATION.md`, `RAYTRACING.md`, `2D.md`, `PARTICLES.md`, `TERRAIN.md`).
@@ -157,6 +256,23 @@ Terrain with a sun, its shadows and four layers with textures and bumps, on 26 D
 | 4096 x 4096 | 141, 0.8 million | 2.0 ms | 3.2 ms | 0.3 ms | 1.9 ms | 281 ms |
 
 The first picture uploads the whole ground to the card. A stroke of 200 m makes one picture 1 to 4 ms longer.
+
+Decals of 0.6 m with a texture and bumps, in a circle around the showcase, on 27 December 2026 (`--test-case="How long decals take*"`; the processor was busy with other
+work, so only what the card took is given):
+
+| Decals | Step 6c | Step 7 longer by | Together |
+|---|---|---|---|
+| none | | | 1.25 ms |
+| 1 | 0.01 ms | 0.01 ms | 1.27 ms |
+| 100 | 0.07 ms | 0.02 ms | 1.33 ms |
+| 1,000 | 0.28 ms | 0.03 ms | 1.57 ms |
+| 1,000, and one over the whole picture | 0.33 ms | 0.04 ms | 1.62 ms |
+
+A scene without decals takes as long as before there were any.
+
+Depth of field takes 0.18 ms at 1920 x 1080, however strong it is and wherever the camera is focused (27 December 2026,
+`--test-case="How long depth of field*"`). Motion blur takes 0.37 ms, however long the streaks are, when everything in the picture
+moves (`--test-case="How long motion blur*"`). Both are the time on the card, the same in three runs, although other programs were running.
 
 The whole of the editor's window with a project of your own, 3840 x 2160, at rest and while somebody flies through it:
 
@@ -210,7 +326,7 @@ on every screen. The simulation knows nothing of it.
 ## How to add
 
 - **To a material**: a field in `Material` with its line in `Describe`, one in `MaterialData` (`SharedTypes.hlsli`, which C++
-  and HLSL both read), `RenderAssets::AddMaterial`, and `GetSurface` in `Surface.hlsl`. If glTF has it:
+  and HLSL both read), `RenderAssets::AddMaterial`, and `SurfaceOf` in `MaterialSurface.hlsli`. If glTF has it:
   `GltfFile::ReadMaterial` and the showcase. For nodes: an input of the Output (`ShaderNodes.cpp`, `Writer::WriteOutput`) and
   what `ShaderGraphOf` makes of it.
 - **A step**: a shader with a line `AddShader` in `engine/CMakeLists.txt`, a `ComputePass` or `ScreenPass`, and its place in

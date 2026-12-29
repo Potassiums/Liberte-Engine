@@ -63,6 +63,7 @@ public:
 	void Advance(double seconds);
 	// How long it is until the next step is due, for whoever has nothing else to do until then.
 	double SecondsToNextStep() const { return m_StepSeconds - m_Left; }
+	double StepSeconds() const { return m_StepSeconds; }
 	double ShareOfStep() const { return m_Left / m_StepSeconds; } // How much of that time is over: BetweenSteps.
 
 	const World& Content() const { return *m_Content; }
@@ -90,6 +91,9 @@ public:
 	uint64_t StepCount() const { return m_StepCount; } // All that were taken.
 	// Of the game's own time, which stands still behind a Pause Menu.
 	double Seconds() const { return static_cast<double>(m_WorldStep) * m_StepSeconds; }
+	// How many meters the wind of the Atmosphere has gone in that time. Added up step by step, so that clouds do not
+	// jump when it gets stronger.
+	double WindWay() const { return m_WindWay; }
 
 private:
 	// After a longer pause (a breakpoint, a computer that slept) the rest is let go, not made up for in one go.
@@ -110,6 +114,7 @@ private:
 	double m_Left = 0;
 	uint64_t m_StepCount = 0;
 	uint64_t m_WorldStep = 0; // Without those in which the game stood still.
+	double m_WindWay = 0;
 };
 
 } // namespace Engine

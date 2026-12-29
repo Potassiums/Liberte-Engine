@@ -18,9 +18,13 @@
 #endif
 #include <dxcapi.h>
 
+#include <Embedded/CloudShadow.h>
 #include <Embedded/Clusters.h>
 #include <Embedded/Common.h>
+#include <Embedded/DecalBox.h>
+#include <Embedded/Decals.h>
 #include <Embedded/Graph.h>
+#include <Embedded/GraphDecal.h>
 #include <Embedded/GraphParts.h>
 #include <Embedded/Lighting.h>
 #include <Embedded/NodePicture.h>
@@ -28,9 +32,11 @@
 #include <Embedded/Probes.h>
 #include <Embedded/Reflect.h>
 #include <Embedded/Scene.h>
+#include <Embedded/SeenPlace.h>
 #include <Embedded/SharedTypes.h>
 #include <Embedded/ShownSurface.h>
 #include <Embedded/Surface.h>
+#include <Embedded/UvTurn.h>
 #endif
 
 namespace Engine::Editor
@@ -115,6 +121,12 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"ShownSurface.hlsli", Embedded::s_ShownSurface},
 		{"Graph.hlsli", Embedded::s_GraphParts},
 		{"Graph.hlsl", Embedded::s_Graph},
+		{"Decals.hlsli", Embedded::s_Decals},
+		{"DecalBox.hlsli", Embedded::s_DecalBox},
+		{"SeenPlace.hlsli", Embedded::s_SeenPlace},
+		{"UvTurn.hlsli", Embedded::s_UvTurn},
+		{"CloudShadow.hlsli", Embedded::s_CloudShadow},
+		{"GraphDecal.hlsl", Embedded::s_GraphDecal},
 		{"NodePicture.hlsl", Embedded::s_NodePicture},
 	};
 	for (const auto& [file, bytes] : sources)

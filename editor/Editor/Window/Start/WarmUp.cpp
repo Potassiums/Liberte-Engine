@@ -31,6 +31,9 @@ Entity PutShapes(World& world)
 	const Entity ground = world.Create("Ground");
 	world.Add<Transform>(ground, {.Position = vec3(0, -1, 0)});
 	world.Add<Terrain>(ground).Dug = std::make_shared<const Ground>(ivec2(1));
+	const Entity decal = world.Create("Decal");
+	world.Add<Transform>(decal, {.Rotation = FromEulerDegrees(vec3(-90, 0, 0))});
+	world.Add<Decal>(decal);
 	Entity shape = Entity::None;
 	for (const char* name : {"Plane", "Cube", "Sphere"})
 	{

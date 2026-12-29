@@ -554,6 +554,8 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 		flat.WorldFromLocal = toBall * flat.WorldFromLocal;
 	for (RenderTerrain& terrain : scene.Terrains)
 		terrain.WorldFromLocal = toBall * terrain.WorldFromLocal;
+	for (RenderDecal& decal : scene.Decals)
+		decal.WorldFromLocal = toBall * decal.WorldFromLocal;
 	for (RenderCharacter& character : scene.Characters)
 		character.WorldFromModel = toBall * character.WorldFromModel;
 

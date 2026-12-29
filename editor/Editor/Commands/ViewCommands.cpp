@@ -201,6 +201,9 @@ Result<Json> FrameEntities(Session& session, const FrameArguments& arguments)
 		if (wanted.contains(terrain.Source))
 			if (const Bounds box = session.Shapes().BoundsOf(terrain); !box.IsEmpty())
 				bounds.Add(box);
+	for (const RenderDecal& decal : scene.Decals)
+		if (wanted.contains(decal.Source))
+			bounds.Add(SceneShapes::BoundsOf(decal));
 	for (const Entity entity : wanted)
 		if (const Bounds box = BoundsOfSplines(world, entity); !box.IsEmpty())
 			bounds.Add(box);

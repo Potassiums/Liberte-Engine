@@ -22,7 +22,7 @@ Masked MaskVertex(VertexInput input, uint index : SV_InstanceID)
 	output.Uv = PlaceUv(g_Materials[instance.Material], input.Uv);
 	output.Opacity = input.Color.a * g_Materials[instance.Material].Color.a;
 	output.Material = instance.Material;
-	output.Strength = instance.Outline * 0.5;
+	output.Strength = OutlineOf(instance);
 	return output;
 }
 

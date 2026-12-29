@@ -114,13 +114,7 @@ SamplerState g_Wrap : register(s2, space0);
 // behind it comes through.
 [numthreads(8, 8, 1)] void VolumeMain(uint3 at : SV_DispatchThreadID)
 {
-	float3 direction = g_Frame.CameraForward;
-	if (!g_Frame.IsOrthographic)
-	{
-		const float2 uv = (at.xy + 0.5) / AirVolumeSize;
-		const float4 there = mul(g_Frame.WorldFromClip, float4(uv * float2(2, -2) + float2(-1, 1), 1, 1));
-		direction = normalize(there.xyz / there.w - g_Frame.CameraPosition);
-	}
+	const float3 direction = DirectionThrough(g_Frame, (at.xy + 0.5) / AirVolumeSize);
 	AirRay ray = BeginRay(EyeHeight + clamp(g_Frame.CameraPosition.y * 0.001, 0.0, 20.0), AsHazeIsSeen(direction));
 	const uint steps = 2;
 	for (uint slice = 0; slice < AirVolumeSize; slice++)

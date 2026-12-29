@@ -106,17 +106,19 @@ void SkyMaps::Update(nvrhi::ICommandList* commands, const SkyPicture& picture, v
 	Finish(commands, 256);
 }
 
-void SkyMaps::Update(nvrhi::ICommandList* commands, AtmosphereMaps& atmosphere)
+void SkyMaps::Update(nvrhi::ICommandList* commands, AtmosphereMaps& atmosphere, CloudPainter& clouds)
 {
-	if (m_Source == SourceKind::Atmosphere && m_MadeAt == atmosphere.Version())
+	if (m_Source == SourceKind::Atmosphere && m_MadeAt == atmosphere.Version() && m_MadeUnder == clouds.Version())
 		return;
 	m_Source = SourceKind::Atmosphere;
 	m_MadeFrom = nullptr;
 	m_MadeAt = atmosphere.Version();
+	m_MadeUnder = clouds.Version();
 
 	MakeTable(commands);
 	SetSize(s_AtmosphereSize);
 	atmosphere.FillCube(commands, m_Picture);
+	clouds.LayOverCube(commands, atmosphere, m_Picture);
 	Finish(commands, s_AtmosphereSamples);
 }
 

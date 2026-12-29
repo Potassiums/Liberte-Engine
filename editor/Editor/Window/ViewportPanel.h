@@ -56,6 +56,7 @@ private:
 	RenderOverlay OverlayOf(Workspace& workspace);
 	void FindMarkers(Workspace& workspace);
 	bool IsCovered(ImVec2 at, float reach) const; // By a button. `at`: from the picture's corner.
+	void MoveClock(Workspace& workspace);
 	void PlaySelectedParticles(Workspace& workspace);
 	void DrawMarkers(ImDrawList* list) const;
 
@@ -106,7 +107,8 @@ private:
 	ImVec2 SizeOfTools() const;
 
 	ViewportPicture m_Picture, m_CameraPicture;
-	double m_Clock = 0;           // Of shaders, as long as nothing is played.
+	double m_Clock = 0;           // Of shaders, as long as nothing is played,
+	double m_WindWay = 0;         // and how far the wind has carried clouds.
 	std::vector<Entity> m_Played; // The selected ones that are sources of particles,
 	double m_PlayedFor = 0;       // and for how long.
 	NavigationGizmo m_Navigation;

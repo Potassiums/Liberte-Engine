@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace Engine::Editor::Ui
 {
@@ -69,9 +70,13 @@ void InterfacePictures::DrawGame(Session& session, nvrhi::ICommandList* commands
 		game.Left = 0;
 		return;
 	}
-	// Its light goes on with the viewport's pictures. If it asked for all at once, both would begin anew each time.
+	// Its light goes on with the viewport's pictures. If it asked for all at once, both would begin anew each time. The
+	// same goes for clouds that stand elsewhere than those of the viewport.
+	const Simulation* const played = session.Game();
 	game.Picture.View = {.Eye = AlignToPixels(CameraOf(world, FindCamera(world), session.Animations()), size),
-		.BounceSeconds = ImGui::GetIO().DeltaTime};
+		.BounceSeconds = ImGui::GetIO().DeltaTime,
+		.Clock = played ? played->Seconds() : 0,
+		.WindWay = played ? std::optional(played->WindWay()) : std::nullopt};
 	game.Picture.Draw(session, commands, nullptr);
 	game.Left = game.Left > 0 && game.Picture.LastCost().Statistics.ProbeVolumes > 0 ? game.Left - 1 : 0;
 }

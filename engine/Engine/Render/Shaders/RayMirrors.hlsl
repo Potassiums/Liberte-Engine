@@ -29,6 +29,14 @@ SamplerState g_Smooth : register(s18, space0);
 SamplerState g_Clamp : register(s19, space0);
 SamplerState g_Turning : register(s20, space0);
 SamplerState g_Wrap : register(s21, space0);
+ConstantBuffer<CloudShadow> g_CloudShadow : register(b3, space0);
+Texture2DArray<float> g_CloudShadows : register(t25, space0);
+#define g_CloudWrap g_Wrap
+ConstantBuffer<CloudSky> g_CloudSky : register(b4, space0);
+Texture2DArray<float4> g_CloudMaps : register(t26, space0);
+Texture3D<float4> g_CloudShapes : register(t27, space0);
+Texture3D<float4> g_CloudLight : register(t28, space0);
+SamplerState g_WrapAcross : register(s22, space0);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
 
 // The ground that probes know is not the one that these rays meet, and what lies below it is black for them.
@@ -37,6 +45,7 @@ static float s_LiftForProbes;
 #include "AirRay.hlsli"
 #include "Reflect.hlsli"
 #include "SkySeen.hlsli"
+#include "CloudMarch.hlsli"
 
 static Surface s_Surface; // What the ray has hit.
 static Reflection s_Reflection;
@@ -131,7 +140,7 @@ float3 MirrorWay(SeenPoint seen, float3 facet)
 }
 
 // All light is multiplied with the exposure here, as in the picture. `spread`: how much wider the ray gets with each metre.
-float3 LightOfSky(float3 direction, float roughness, float spread, float exposure)
+float3 LightOfSky(float3 from, float3 direction, float roughness, float spread, float exposure)
 {
 	const float3 toSky = TurnToSky(direction);
 	uint2 size;
@@ -143,7 +152,13 @@ float3 LightOfSky(float3 direction, float roughness, float spread, float exposur
 	if (share > 0)
 		light = g_SkyPicture.SampleLevel(g_Smooth, toSky, mip).rgb * share;
 	if (share < 1)
-		light += SkySeen(direction, max(PixelAngle(), 1e-5), max(spread, 1e-5), false) * (1 - share);
+	{
+		float3 sky = SkySeen(direction, max(PixelAngle(), 1e-5), max(spread, 1e-5), false);
+		const float4 seen = AllCloudsAlong(from, direction, 1e9, 0.5, spread, 64);
+		if (seen.a < 1)
+			sky = sky * seen.a + Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a);
+		light += sky * (1 - share);
+	}
 	return light * g_Frame.SkyLight * exposure;
 }
 
@@ -220,7 +235,7 @@ float3 ThroughHaze(float3 light, float3 from, float3 direction, float distance, 
 		light = ThroughHaze(light, from, direction, hit.Distance, exposure);
 	}
 	else
-		light = LightOfSky(direction, mirrored.a, spread, exposure);
+		light = LightOfSky(from, direction, mirrored.a, spread, exposure);
 	g_Out[at.xy] = float4(clamp(light, 0, Brightest), distance);
 }
 

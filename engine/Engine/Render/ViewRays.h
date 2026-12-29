@@ -110,6 +110,7 @@ public:
 		vec3 Eye{0.0f};
 		const SkyMaps* Sky = nullptr;
 		const AtmosphereMaps* Air = nullptr;
+		const CloudPainter* Clouds = nullptr;
 		bool HasAtmosphere = false;
 		const BouncedLight* Bounces = nullptr;
 		nvrhi::IBuffer* Exposure = nullptr;
