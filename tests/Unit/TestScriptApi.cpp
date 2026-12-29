@@ -641,6 +641,160 @@ return Thing)");
 		stage.Game->Scripts().Problems().at(0).What.Describe(), "Plugins has no 'example.wind'. It is empty");
 }
 
+TEST_CASE("Scripts wait for what plugins have begun")
+{
+	int asked = 0, most = 3;
+	const std::vector<ScriptFunction> functions = {{"WaitForWind", "example.wind", "", nullptr, nullptr,
+		[&](const ScriptParts&, float, uint64_t, const void*, void* answer) -> Result<void>
+		{
+			if (most < 0)
+				return Error{"there is no wind"};
+			if (most > 0)
+				*static_cast<ScriptWait*>(answer) = [&] { return ++asked > most; };
+			return {};
+		},
+		true}};
+	Scripted stage;
+	const Entity thing = stage.PutText(R"(
+local Thing = {}
+function Thing:Sail()
+	self:Run(function()
+		Shared.Begun = Game.Step()
+		Shared.Answer = Plugins["example.wind"].WaitForWind()
+		Shared.Over = Game.Step()
+	end)
+end
+return Thing)");
+	stage.Play({.Functions = functions});
+	stage.Step();
+	const auto over = [&] { return stage.Run("return Shared.Over and Shared.Over - Shared.Begun or -1").AsReal(); };
+	stage.Run("self:Sail()", thing);
+	CHECK_EQ(asked, 1); // At once: it may be over already.
+	stage.Step(2);
+	CHECK_EQ(asked, 3);
+	CHECK_EQ(over(), -1);
+	stage.Step(3);
+	CHECK_EQ(asked, 4); // And not any more.
+	CHECK_EQ(over(), 3);
+	CHECK(stage.Run("return Shared.Answer == nil").AsBool());
+
+	// Nothing to wait for.
+	most = 0;
+	stage.Run("Shared.Over = nil; self:Sail()", thing);
+	CHECK_EQ(over(), 0);
+	CHECK_CONTAINS(stage.Refuse("Plugins['example.wind'].WaitForWind()"), "only works in a function that was started");
+	stage.ExpectNoProblems();
+	most = -1;
+	stage.Run("self:Sail()", thing);
+	CHECK_CONTAINS(stage.Game->Scripts().Problems().at(0).What.Describe(), "there is no wind");
+}
+
+TEST_CASE("Plugins begin what scripts have")
+{
+	Scripted stage;
+	uint64_t mine = 0;
+	const std::vector<ScriptFunction> functions = {{"StopMe", "example.wind", "", nullptr, nullptr,
+		[&](const ScriptParts& parts, float, uint64_t, const void*, void*) -> Result<void>
+		{
+			parts.Scripts->Stop(mine);
+			return {};
+		}}};
+	const AssetId other =
+		stage.Write("Other", "local Other = {} function Other:Ring() Shared.Rung = 'Other' end return Other");
+	const AssetId door = stage.Write("Door", R"(
+local Door = {}
+Door.Values = { {"Seconds", 0.1} }
+Door.Color = "red"
+function Door:Open()
+	Shared.State = "opens"
+	Wait(self.Seconds)
+	Shared.State = "is open"
+end
+function Door:Ring() Shared.Rung = "Door" end
+function Door:Break() error("it is stuck") end
+function Door:Leave()
+	Shared.State = "leaves"
+	Plugins["example.wind"].StopMe()
+	Shared.State = "has said so"
+	Wait(0)
+	Shared.State = "is still there"
+end
+return Door)");
+	const Entity house = stage.Put("House", {{.Script = other}, {.Script = door}}), empty = stage.Put("Empty", {});
+	const EntityId id = stage.Scene.IdOf(house), emptyId = stage.Scene.IdOf(empty);
+	stage.Play({.Functions = functions});
+	ScriptAccess& scripts = stage.Game->Scripts();
+	const Entity owner = stage.Game->Content().Find(id), nobody = stage.Game->Content().Find(emptyId);
+	const auto state = [&] { return stage.Run("return Shared.State or ''").AsString(); };
+
+	// Also before the first step.
+	const uint64_t opens = scripts.Run(owner, "Open");
+	CHECK_NE(opens, 0);
+	CHECK(scripts.IsRunning(opens));
+	CHECK_EQ(state(), "opens");
+	stage.Step(4);
+	CHECK(scripts.IsRunning(opens));
+	stage.Step(4);
+	CHECK_FALSE(scripts.IsRunning(opens));
+	CHECK_EQ(state(), "is open");
+
+	CHECK(scripts.Has(owner, "Open"));
+	CHECK_FALSE(scripts.Has(owner, "Close"));
+	CHECK_FALSE(scripts.Has(owner, "Color"));
+	CHECK_FALSE(scripts.Has(owner, "Entity"));
+	CHECK_FALSE(scripts.Has(nobody, "Open"));
+	CHECK_EQ(scripts.Run(owner, "Close"), 0);
+	CHECK_EQ(scripts.Run(nobody, "Open"), 0);
+	CHECK_FALSE(scripts.IsRunning(0));
+	// The first that has it, and what does not wait is over at once.
+	const uint64_t rings = scripts.Run(owner, "Ring");
+	CHECK_GT(rings, opens);
+	CHECK_FALSE(scripts.IsRunning(rings));
+	CHECK_EQ(stage.Run("return Shared.Rung").AsString(), "Other");
+
+	// Stopped from outside, and by what it calls itself.
+	const uint64_t second = scripts.Run(owner, "Open");
+	scripts.Stop(second);
+	CHECK_FALSE(scripts.IsRunning(second));
+	stage.Step(10);
+	CHECK_EQ(state(), "opens");
+	scripts.Stop(second);
+	scripts.Stop(0);
+	mine = second + 1;
+	CHECK_EQ(scripts.Run(owner, "Leave"), mine);
+	CHECK_FALSE(scripts.IsRunning(mine));
+	stage.Step(3);
+	CHECK_EQ(state(), "has said so");
+	stage.ExpectNoProblems();
+
+	// A mistake is told as every other one, and nothing of that script runs any more.
+	const uint64_t waits = scripts.Run(owner, "Open"), breaks = scripts.Run(owner, "Break");
+	CHECK_NE(breaks, 0);
+	CHECK_FALSE(scripts.IsRunning(breaks));
+	CHECK_FALSE(scripts.IsRunning(waits));
+	CHECK_EQ(scripts.Run(owner, "Open"), 0);
+	CHECK_CONTAINS(stage.Game->Scripts().Problems().at(0).What.Describe(), "it is stuck");
+
+	// It is over with its entity.
+	stage.Play({.Functions = functions});
+	ScriptAccess& again = stage.Game->Scripts();
+	stage.Step();
+	const Entity last = stage.Game->Content().Find(id);
+	const uint64_t run = again.Run(last, "Open");
+	CHECK(again.IsRunning(run));
+	stage.Game->Content().Destroy(last);
+	stage.Step();
+	CHECK_FALSE(again.IsRunning(run));
+	CHECK_EQ(again.Run(last, "Open"), 0);
+	stage.ExpectNoProblems();
+
+	Scripted bare; // Without a script there is no Lua.
+	const Entity alone = bare.Put("Alone", {});
+	bare.Play();
+	CHECK_EQ(bare.Game->Scripts().Run(bare.Game->Content().Find(bare.Scene.IdOf(alone)), "Open"), 0);
+	CHECK_FALSE(bare.Game->Scripts().Has(alone, "Open"));
+}
+
 TEST_CASE("Everything that scripts can do is described")
 {
 	const ScriptApi& api = GetScriptApi();

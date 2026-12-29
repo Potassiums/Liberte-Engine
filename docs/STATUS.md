@@ -55,6 +55,10 @@ out because it has no graphics card.
 Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one edit costs 3 microseconds.
 
 **Renderer** (`RENDERER.md` says how it works, what its limits are and how fast it is)
+- Any asset can be replaced by another one everywhere, and what comes from outside the project can be copied into it as a file to edit:
+  materials, clips, graphs, shaders, scripts and effects as the editor's own files, textures as `.png` or `.hdr`, models and meshes
+  as `.glb`. What is written as `.glb` comes back the same, with its skeleton, skin and materials. Each material of a model file
+  can be exchanged for one of the project.
 - glTF 2.0 files with meshes, nodes, materials, textures, lights and cameras, as text or binary; PNG, JPEG and `.hdr`
   pictures; materials made in the editor. Assets keep their ids when files are renamed or moved. Damaged files give a
   message.

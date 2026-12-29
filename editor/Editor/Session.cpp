@@ -155,7 +155,10 @@ Result<Json> Session::Run(const Command& command, const AnyValue& arguments, con
 															: RunGuarded(command, nullptr, arguments.Data());
 	// After a plugin's command whoever ran it still holds the arguments, which need its code: Poll comes later.
 	if (!m_IsEditing)
+	{
+		SyncReplacements();
 		FollowPrefabs();
+	}
 	if (--m_RunDepth > 0)
 		return result;
 	m_RunKey.clear();
@@ -300,6 +303,14 @@ std::vector<Error> Session::ExchangePlugins(const std::string& reloaded)
 	return problems;
 }
 
+void Session::SyncReplacements()
+{
+	static const std::vector<AssetReplacement> s_None;
+	const std::vector<AssetReplacement>& wanted = m_Project ? m_Project->Replacements : s_None;
+	if (wanted != m_Assets.Replacements())
+		m_Assets.SetReplacements(wanted);
+}
+
 void Session::FollowPrefabs()
 {
 	if (m_SeenAssets == m_Assets.Revision())
@@ -342,7 +353,10 @@ void Session::Poll()
 	m_Assets.FollowChanges(Prefab::s_AssetKind, 8);
 	m_Grounds.WriteWhenQuiet();
 	if (!m_IsEditing)
+	{
+		SyncReplacements();
 		FollowPrefabs();
+	}
 	if (m_RunDepth == 0)
 		static_cast<void>(SyncPlugins()); // What went wrong is in the log.
 }
@@ -422,6 +436,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 	std::vector<Error> all = SyncPlugins();
 	m_LoadFollower({.Step = LoadStep::Assets});
 	const std::vector<Error> files = m_Assets.Open(folder);
+	SyncReplacements(); // Before the scene, which would read the originals.
 	for (const Error& problem : files)
 		Log::Warning("Assets", "{}", problem.Describe());
 	all.insert(all.end(), files.begin(), files.end());

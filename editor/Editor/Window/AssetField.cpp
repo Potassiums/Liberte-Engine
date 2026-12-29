@@ -12,9 +12,18 @@ namespace Engine::Editor::Ui
 namespace
 {
 
-bool Fits(const AssetEntry& entry, std::string_view kind)
+bool Fits(const AssetEntry& entry, std::string_view kinds)
 {
-	return kind.empty() || kind == AnyAssetKind || entry.Kind == kind;
+	if (kinds.empty() || kinds == AnyAssetKind)
+		return true;
+	for (size_t from = 0; from < kinds.size();)
+	{
+		const size_t end = std::min(kinds.find('|', from), kinds.size());
+		if (kinds.substr(from, end - from) == entry.Kind)
+			return true;
+		from = end + 1;
+	}
+	return false;
 }
 
 } // namespace

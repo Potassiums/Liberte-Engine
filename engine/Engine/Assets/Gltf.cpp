@@ -235,6 +235,16 @@ AssetId GltfFile::IdOf(const char* list, const char* kind, int64_t index) const
 			   : AssetId();
 }
 
+AssetId GltfFile::MaterialOf(int64_t index) const
+{
+	const std::vector<std::string>& names = m_Names.at("materials");
+	if (index >= 0 && static_cast<size_t>(index) < names.size())
+		if (const auto slot = std::ranges::find(m_Slots, names[static_cast<size_t>(index)], &MaterialSlot::Name);
+			slot != m_Slots.end() && slot->Material)
+			return slot->Material;
+	return IdOf("materials", Material::s_AssetKind, index);
+}
+
 namespace
 {
 
@@ -599,8 +609,7 @@ std::shared_ptr<const Mesh> GltfFile::ReadMesh(const Json& json, const std::stri
 		const int64_t material = Integer(primitive, "material", -1);
 		if (material >= 0 && !At(primitive, material, "materials"))
 			return {};
-		part.Parts.push_back(
-			{0, static_cast<uint32_t>(part.Indices.size()), IdOf("materials", Material::s_AssetKind, material), {}});
+		part.Parts.push_back({0, static_cast<uint32_t>(part.Indices.size()), MaterialOf(material), {}});
 		part.Complete();
 
 		const uint32_t firstVertex = static_cast<uint32_t>(mesh->Positions.size());
@@ -751,11 +760,29 @@ static Result<std::vector<std::string>> ListCompanions(const std::filesystem::pa
 namespace Engine
 {
 
+void Describe(StructBuilder<MaterialSlot>& type)
+{
+	type.Name("MaterialSlot");
+	type.Field("Name", &MaterialSlot::Name, {.Note = "The material's name in the file", .IsRequired = true});
+	type.Field("Material", &MaterialSlot::Material,
+		{.Note = "Used in its place. None: the file's own", .AssetKind = Material::s_AssetKind});
+}
+
+void Describe(StructBuilder<ModelSettings>& type)
+{
+	type.Name("ModelSettings");
+	type.Field("Materials", &ModelSettings::Materials,
+		{.Note = "Other materials for the model, by their names in the file. They stay when the file is saved again by "
+				 "another program",
+			.KeyedBy = "Name"});
+}
+
 AssetImporter MakeGltfImporter()
 {
 	using namespace Gltf;
 	return {.Kind = Model::s_AssetKind,
 		.Extensions = {".gltf", ".glb"},
+		.Settings = &TypeOf<ModelSettings>(),
 		.Open = [](const AssetSource& source) -> Result<std::unique_ptr<AssetFile>>
 		{
 			Result<Container> content = ReadContainer(source.Path, source.Files);

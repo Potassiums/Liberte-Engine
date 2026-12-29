@@ -1,6 +1,8 @@
+#include "Editor/CountedAssets.h"
 #include "Editor/SessionFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Material.h"
+#include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
 #include "Engine/Render/Components.h"
 #include "TemporaryFolder.h"
@@ -171,7 +173,10 @@ TEST_CASE_FIXTURE(AssetFixture, "How a picture is imported can be set, and what 
 	CHECK(Values(part).Find("Roughness"));
 	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 1}})", {part}))
 			  .find("is part of Showcase/Showcase.gltf") != std::string::npos);
-	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {}})", {model}))
+	Run("Asset.Set",
+		With(R"({"Asset": $1, "Values": {"Materials": [{"Name": "Tile", "Material": $2}]}})", {model, part}));
+	CHECK_EQ(Values(model).Find("Materials")->AsArray()[0].Find("Material")->AsString(), part);
+	CHECK(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {}})", {BuiltInMesh("Cube").ToText()}))
 			  .find("has no settings that can be changed") != std::string::npos);
 	CHECK(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Other/Showcase.gltf"})", {model}))
 			  .find("cannot be moved to another folder alone") != std::string::npos);
@@ -217,6 +222,89 @@ TEST_CASE_FIXTURE(AssetFixture, "Undoing leaves alone what another program wrote
 	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Metallic": 0.5}})", {material}));
 	Run("Edit.CancelGroup");
 	CHECK_EQ(LoadMaterialFile(Game / "A.material")->Metallic, 0);
+}
+
+TEST_CASE_FIXTURE(AssetFixture, "What comes from outside is copied into the project and replaced by the copy")
+{
+	using Tests::CountedAssets;
+	AssetDatabase& assets = Editor->Assets();
+	Tests::CountedAssets::AddTo(assets);
+	const std::string paint = CountedAssets::Paint().ToText(), cube = CountedAssets::Mesh().ToText(),
+					  tone = CountedAssets::Tone().ToText();
+	const auto roughness = [&] { return (*assets.Load<Material>(CountedAssets::Paint()))->Roughness; };
+	const auto before = *assets.Load<Mesh>(CountedAssets::Mesh());
+
+	const Json made = Run("Asset.MakeEditable", With(R"({"Assets": [$1, $2]})", {paint, cube}));
+	const Json::Array& copies = made.Find("Assets")->AsArray();
+	REQUIRE_EQ(copies.size(), 2);
+	CHECK_EQ(copies[0].Find("Path")->AsString(), "Materials/Paint.material");
+	CHECK_EQ(copies[0].Find("Original")->AsString(), paint);
+	CHECK_EQ(copies[1].Find("Path")->AsString(), "Models/Cube.glb");
+	const std::string copy = copies[0].Find("Asset")->AsString(), model = copies[1].Find("Asset")->AsString();
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 0.25}})", {copy}));
+	CHECK_EQ(roughness(), 0.25f);
+	CHECK_EQ(Run("Asset.Read", With(R"({"Assets": [$1]})", {paint}))
+				 .Find("Assets")
+				 ->AsArray()[0]
+				 .Find("ReplacedBy")
+				 ->AsString(),
+		copy);
+	// The mesh comes from the new file now, and is still drawn with the material it had.
+	const auto after = *assets.Load<Mesh>(CountedAssets::Mesh());
+	CHECK_NE(after, before);
+	CHECK_EQ(after->Indices.size(), before->Indices.size());
+	CHECK_EQ(after->Parts[0].Material, CountedAssets::Paint());
+
+	// There is one copy, however often somebody asks for it.
+	CHECK_EQ(First(Run("Asset.MakeEditable", With(R"({"Assets": [$1]})", {paint}))), copy);
+	CHECK_EQ(FailureOf("Asset.MakeEditable", With(R"({"Assets": [$1]})", {copy})),
+		"Materials/Paint.material is a file of the project and can be changed itself");
+	CHECK_EQ(FailureOf("Asset.MakeEditable", With(R"({"Assets": [$1]})", {tone})),
+		"there is no file that an asset of type Sound could be copied into");
+
+	Run("Edit.Undo"); // Of what is in the material.
+	CHECK_EQ(roughness(), 0.5f);
+	Run("Edit.Undo");
+	CHECK_FALSE(assets.Find(CountedAssets::Paint())->ReplacedBy);
+	CHECK(std::filesystem::exists(Game / "Materials/Paint.material"));
+	Run("Edit.Redo");
+	CHECK_EQ(assets.Find(CountedAssets::Paint())->ReplacedBy.ToText(), copy);
+
+	// It is saved with the project, and in effect before a scene is read.
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 0.75}})", {copy}));
+	Run("Project.Save");
+	Run("Project.Open", Text({{"Folder", PathToUtf8(Game)}}));
+	CHECK_EQ(roughness(), 0.75f);
+
+	// Both may not be given away: the original, and what was made of it.
+	CHECK_FALSE(assets.MayExport(CountedAssets::Paint()));
+	CHECK_FALSE(assets.MayExport(*AssetId::Parse(copy)));
+	CHECK_FALSE(assets.MayExport(PartId(*AssetId::Parse(model), "Mesh", "Cube")));
+	CHECK_EQ(assets.OriginOf(*AssetId::Parse(copy))->Provider, "Tests/Counted");
+
+	Run("Asset.Replace", With(R"({"Assets": [$1, $2]})", {paint, cube}));
+	CHECK_EQ(roughness(), 0.5f);
+	CHECK(Editor->Project()->Replacements.empty());
+
+	const Json loose =
+		Run("Asset.MakeEditable", With(R"({"Assets": [$1], "Folder": "Mine", "Replaces": false})", {paint}));
+	CHECK_EQ(loose.Find("Assets")->AsArray()[0].Find("Path")->AsString(), "Mine/Paint.material");
+	CHECK(Editor->Project()->Replacements.empty());
+}
+
+TEST_CASE_FIXTURE(AssetFixture, "Replacements that cannot work are refused")
+{
+	const auto make = [&](const char* path)
+	{ return Run("Asset.Create", Text({{"Path", path}})).Find("Asset")->AsString(); };
+	const std::string a = make("A.material"), b = make("B.material"), clip = make("Walk.animation");
+	const auto replace = [&](const std::string& asset, const std::string& by)
+	{ return FailureOf("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {asset, by})); };
+	CHECK_EQ(replace(a, a), "'A' cannot replace itself");
+	CHECK_EQ(
+		replace(a, clip), "'Walk' is an asset of type Animation and cannot replace 'A', which is of type Material");
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {a, b}));
+	CHECK_EQ(replace(b, a), "'A' cannot replace 'B', because that already replaces it");
+	CHECK_EQ(Editor->Project()->Replacements.size(), 1);
 }
 
 TEST_SUITE_END();

@@ -62,7 +62,7 @@ struct GuardedSystem
 		WorldPort world(context.Content, &context.Prefabs, context.Step);
 		GameTerrains terrains(context.Content, context.Assets);
 		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, context.Network, terrains,
-			context.Seconds, context.Step};
+			context.Scripts, context.Seconds, context.Step};
 		HasFailed = !From.Guard->Run(From.Part,
 			[&]() -> Result<void>
 			{
@@ -474,6 +474,9 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 			return Error{std::format(
 				"the function {} takes or returns {}, but only a described struct has names that scripts can use",
 				function.Name, type->Name)};
+	if (function.Waits)
+		function.Note += std::format("{}Only in a function started with self:Run, which waits until it is over.",
+			function.Note.empty() ? "" : " ");
 	if (std::ranges::any_of(m_Targets.Functions,
 			[&](const ScriptFunction& other) { return other.Owner == m_Plugin.Id && other.Name == function.Name; }))
 		return Error{std::format("the plugin {} already has a function {}", m_Plugin.Id, function.Name)};
@@ -485,15 +488,32 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 		.Answer = function.Answer,
 		.Run =
 			[from = FromPlugin{m_Module, m_Plugin.Guard, PartName("function", function.Name)},
-				run = std::move(function.Run)](
+				run = std::move(function.Run), waits = function.Waits](
 				const ScriptParts& parts, float seconds, uint64_t number, const void* arguments, void* answer)
 		{
 			WorldPort world(parts.Content, &parts.Prefabs, number);
 			GameTerrains terrains(parts.Content, parts.Assets);
-			PluginStep step{
-				world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains, seconds, number};
-			return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
+			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains,
+				*parts.Scripts, seconds, number};
+			if (!waits)
+				return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
+			ScriptWait wait;
+			const Result<void> good = from.Guard->Run(from.Part, [&] { return run(step, arguments, &wait); });
+			if (good && wait)
+				*static_cast<ScriptWait*>(answer) = [from, wait = std::move(wait)]
+				{
+					bool isOver = true; // Also if it throws.
+					(void)from.Guard->Run(from.Part,
+						[&]() -> Result<void>
+						{
+							isOver = wait();
+							return {};
+						});
+					return isOver;
+				};
+			return good;
 		},
+		.Waits = function.Waits,
 	});
 	return {};
 }

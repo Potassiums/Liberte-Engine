@@ -255,6 +255,11 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 		at.y = ImGui::GetCursorScreenPos().y + Pixels(4);
 	}
 	ImGui::SetCursorScreenPos(at);
+	const AssetId id = entry.Id;
+	const bool canReplace = m_Replacing.Draw(workspace, entry);
+	if (assets.Find(id) != &entry)
+		return; // Its place is taken: there is another picture in a moment.
+	at.y = ImGui::GetCursorScreenPos().y;
 	if (entry.Kind == Script::s_AssetKind && entry.Problem.empty())
 	{
 		m_Script.Draw(workspace, entry, m_Sections.Rows());
@@ -297,9 +302,13 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	{
 		if (problem.empty() && PluginDetails::HasAnyFor(workspace, entry))
 			DrawPluginRows(workspace, entry);
-		else if (problem.empty())
-			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here",
-				entry.Whole ? "This is part of a file. The settings are on the file itself" : nullptr);
+		else if (problem.empty() && !canReplace)
+			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here");
+		return;
+	}
+	if (ModelMaterials::Fits(workspace, entry))
+	{
+		DrawModel(workspace, entry);
 		return;
 	}
 	if (entry.Kind == Texture::s_AssetKind && SheetCutter::Fits(workspace, entry.Id))
@@ -358,6 +367,22 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	ImGui::Dummy({1, Pixels(12)});
 	if (listed)
 		DragNamesWidth(workspace.Settings().NamesWidth);
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
+}
+
+void DetailsPanel::DrawModel(Workspace& workspace, const AssetEntry& entry)
+{
+	ImGui::SetCursorScreenPos({ImGui::GetCurrentWindow()->InnerRect.Min.x, ImGui::GetCursorScreenPos().y});
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+	ImGui::BeginChild("rows", {0, 0}, 0, ImGuiWindowFlags_NoNavInputs);
+	ImGui::BeginDisabled(!workspace.IsEditing());
+	const AssetId id = entry.Id;
+	m_Materials.Draw(workspace, entry);
+	if (workspace.Edited.Assets().Find(id) == &entry)
+		m_OfPlugins.DrawBelow(workspace, entry);
+	ImGui::EndDisabled();
+	ImGui::Dummy({1, Pixels(12)});
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 }

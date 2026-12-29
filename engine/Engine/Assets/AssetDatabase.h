@@ -6,6 +6,7 @@
 // content.
 #include "Engine/Assets/Asset.h"
 #include "Engine/Assets/Pack.h"
+#include "Engine/Assets/Replacement.h"
 #include "Engine/Reflect/Value.h"
 
 #include <functional>
@@ -75,8 +76,24 @@ public:
 
 	const AssetEntry* Find(AssetId id) const override;
 	const AssetEntry* FindFile(std::string_view path) const; // From the project's folder.
-	// What a provider has may belong to somebody else. All other assets are the project's or the engine's own.
+	// What a provider has may belong to somebody else, and so do copies of it. All other assets are the project's or
+	// the engine's own.
 	bool MayExport(AssetId id) const;
+	// What a file of the project was copied from, if that may not be given away.
+	struct Origin
+	{
+		AssetId Asset;
+		std::string Provider; // "example.other/Library", since that may not be there later.
+	};
+	std::optional<Origin> OriginOf(AssetId file) const;
+	Result<void> NoteOrigin(AssetId file, AssetId copied); // Does nothing if the other one may be given away.
+
+	// From now on these take the place of others, and all that did before no longer do. What does not fit, or is not
+	// there, has no effect until it is: an original stays itself without what replaces it. A model that replaces
+	// another one replaces what belongs to that as well: its skeleton, and each mesh by the one of the same name. If no
+	// name fits, the first mesh is replaced by all meshes of the other model.
+	void SetReplacements(std::vector<AssetReplacement> replacements);
+	const std::vector<AssetReplacement>& Replacements() const { return m_Replacements; }
 	// By path, each file followed by its parts; then what providers have, and what the engine brings.
 	std::vector<const AssetEntry*> All() const override;
 	// Whether it is there and of this kind; the message says what is wrong otherwise.
@@ -139,6 +156,7 @@ private:
 		uintmax_t Size = 0;
 		uint64_t Hash = 0;
 		std::optional<AnyValue> Settings;
+		std::optional<Origin> CopiedFrom;
 		std::vector<std::string> Companions; // By their paths from the file's folder.
 		uint64_t CompanionStamp = 0;         // Another one when they changed.
 	};
@@ -159,6 +177,9 @@ private:
 	// See FollowFile. `mayWait`: it can be asked again later.
 	bool Follow(File& file, bool mayWait, bool mayTrustTime = false);
 	void Renew(AssetId file); // It and its parts have to be read again.
+	// By original. Of a chain only its end counts, and of a ring nothing.
+	std::unordered_map<AssetId, AssetId> FindReplacements() const;
+	void ApplyReplacements(); // To be called when entries were made anew or have got another version.
 
 	std::list<AssetImporter> m_Importers; // Files point at them.
 	std::filesystem::path m_Folder;
@@ -171,6 +192,20 @@ private:
 	std::unordered_map<AssetId, AssetEntry> m_Entries;
 	std::unordered_map<AssetId, std::vector<AssetId>> m_Parts;
 	std::unordered_map<AssetId, std::string> m_Missing; // Labels without an asset, and what became of their file.
+	std::vector<AssetReplacement> m_Replacements;       // As they are wanted.
+	struct Replaced
+	{
+		AssetId By;
+		uint32_t Seen = 0;    // The version of that one.
+		uint32_t Version = 0; // Of the original since then.
+	};
+	std::unordered_map<AssetId, Replaced> m_Replaced; // By original, as they are in effect.
+	struct Made
+	{
+		uint64_t Seen = 0; // Says which versions of the others it was made from. 0: of the originals.
+		uint32_t Version = 0;
+	};
+	std::unordered_map<AssetId, Made> m_Made; // Of those with ProvidedAsset::MadeFrom, once an original was replaced.
 	struct Loaded
 	{
 		std::weak_ptr<const void> Data;

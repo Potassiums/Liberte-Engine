@@ -1,15 +1,19 @@
 #include "Editor/Commands/AssetCommands.h"
 
 #include "Editor/Commands/Answers.h"
+#include "Editor/Commands/Names.h"
 #include "Editor/Commands/SoundCommands.h"
 #include "Editor/Session.h"
 #include "Engine/Animation/Animation.h"
+#include "Engine/Animation/AnimationGraph.h"
+#include "Engine/Assets/GltfWriter.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Assets/Model.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Text.h"
+#include "Engine/Particles/ParticleEffect.h"
 #include "Engine/Reflect/Schema.h"
 #include "Engine/Render/PlaceModel.h"
 #include "Engine/World/Prefab.h"
@@ -117,6 +121,38 @@ void Describe(StructBuilder<MoveArguments>& type)
 		{.Note = "The new path with the file's name, relative to the project's folder", .IsRequired = true});
 }
 
+struct ReplaceArguments
+{
+	std::vector<AssetId> Assets;
+	AssetId By;
+};
+void Describe(StructBuilder<ReplaceArguments>& type)
+{
+	type.Name("ReplaceArguments");
+	type.Field("Assets", &ReplaceArguments::Assets, {.IsRequired = true, .AssetKind = AnyAssetKind});
+	type.Field("By", &ReplaceArguments::By,
+		{.Note = "An asset of the same type; for a mesh also a model. Null: the originals are used again",
+			.AssetKind = AnyAssetKind});
+}
+
+struct MakeEditableArguments
+{
+	std::vector<AssetId> Assets;
+	std::string Folder;
+	bool Replaces = true;
+};
+void Describe(StructBuilder<MakeEditableArguments>& type)
+{
+	type.Name("MakeEditableArguments");
+	type.Field("Assets", &MakeEditableArguments::Assets,
+		{.Note = "Assets from outside the project, or parts of a file", .IsRequired = true, .AssetKind = AnyAssetKind});
+	type.Field("Folder", &MakeEditableArguments::Folder,
+		{.Note = "Where the copies go, relative to the project's folder. Empty: a folder for each type, such as "
+				 "Materials"});
+	type.Field("Replaces", &MakeEditableArguments::Replaces,
+		{.Note = "True: the copies take the place of the originals wherever they are used"});
+}
+
 struct PlaceArguments
 {
 	AssetId Model;
@@ -147,6 +183,8 @@ Json DescribeAsset(const AssetEntry& entry)
 		out.Set("PartOf", entry.Whole.ToText());
 	if (!entry.Provider.empty())
 		out.Set("Provider", entry.Provider);
+	if (entry.ReplacedBy)
+		out.Set("ReplacedBy", entry.ReplacedBy.ToText());
 	if (!entry.Problem.empty())
 		out.Set("Problem", entry.Problem);
 	return out;
@@ -493,6 +531,22 @@ Result<Json> Import(Session& session, const ImportArguments& arguments)
 	return Json::MakeObject({{"Assets", std::move(list)}, {"Problems", ToAnswer(copies.Problems)}});
 }
 
+// What a new file has in it that begins as a copy.
+Result<AnyValue> CopyContent(AssetDatabase& assets, const AssetImporter& importer, AssetId original)
+{
+	const Type& type = *importer.Content;
+	const Result<std::shared_ptr<const void>> from = assets.Load(original, importer.Kind);
+	if (!from)
+		return from.GetError();
+	if (!importer.MakeContent)
+		return AnyValue(type, from->get());
+	if (assets.EditableTypeOf(original) == &type) // As it was made, not as it was loaded.
+		return assets.ReadValues(original);
+	AnyValue content(type);
+	importer.MakeContent(from->get(), content.Data());
+	return content;
+}
+
 Result<Json> Create(Session& session, const CreateArguments& arguments)
 {
 	AssetDatabase& assets = session.Assets();
@@ -507,20 +561,10 @@ Result<Json> Create(Session& session, const CreateArguments& arguments)
 	AnyValue content(type);
 	if (arguments.From)
 	{
-		const Result<std::shared_ptr<const void>> from = assets.Load(arguments.From, importer->Kind);
-		if (!from)
-			return from.GetError();
-		if (!importer->MakeContent)
-			content = AnyValue(type, from->get());
-		else if (assets.EditableTypeOf(arguments.From) == &type) // As it was made, not as it was loaded.
-		{
-			Result<AnyValue> made = assets.ReadValues(arguments.From);
-			if (!made)
-				return made.GetError();
-			content = made.Take();
-		}
-		else
-			importer->MakeContent(from->get(), content.Data());
+		Result<AnyValue> copy = CopyContent(assets, *importer, arguments.From);
+		if (!copy)
+			return copy.GetError();
+		content = copy.Take();
 	}
 	else if (importer->StartContent)
 		importer->StartContent(PathToUtf8(PathFromUtf8(arguments.Path).stem()), content.Data());
@@ -531,7 +575,197 @@ Result<Json> Create(Session& session, const CreateArguments& arguments)
 	const Result<AssetId> made = assets.Create(arguments.Path, content);
 	if (!made)
 		return made.GetError();
+	if (arguments.From)
+		if (const Result<void> good = assets.NoteOrigin(*made, arguments.From); !good)
+			return good.GetError();
 	return Json::MakeObject({{"Asset", made->ToText()}});
+}
+
+// --- taking the place of others ---
+
+// Of an importer that writes this kind in the editor; null: there is none.
+const AssetImporter* MakerOf(const AssetDatabase& assets, std::string_view kind)
+{
+	const auto found = std::ranges::find_if(
+		assets.Importers(), [&](const AssetImporter& importer) { return importer.Content && importer.Kind == kind; });
+	return found == assets.Importers().end() ? nullptr : &*found;
+}
+
+// "Materials/Stone.material". With a number if there is such a file already.
+std::string FreePathFor(const Session& session, std::string folder, const AssetEntry& entry, std::string_view ending)
+{
+	if (folder.empty())
+		folder = entry.Kind == Mesh::s_AssetKind             ? "Models"
+				 : entry.Kind == AnimationGraph::s_AssetKind ? "Animations"
+				 : entry.Kind == ParticleEffect::s_AssetKind ? "Effects"
+															 : entry.Kind + "s";
+	return FreePath(session.ProjectFolder(), folder, FileNameFrom(entry.Name, entry.Kind) + std::string(ending));
+}
+
+template <class T>
+AnyValue ValueOf(const T& value)
+{
+	return AnyValue(TypeOf<T>(), &value);
+}
+
+Result<AssetId> CopyModel(Session& session, const AssetEntry& entry, const std::string& folder)
+{
+	AssetDatabase& assets = session.Assets();
+	Model model;
+	if (entry.Kind == Model::s_AssetKind)
+	{
+		const Result<std::shared_ptr<const Model>> loaded = assets.Load<Model>(entry.Id);
+		if (!loaded)
+			return loaded.GetError();
+		model = **loaded;
+	}
+	else
+	{
+		model.Nodes.push_back({.Name = entry.Name, .Mesh = entry.Id});
+		const Result<std::shared_ptr<const Mesh>> mesh = assets.Load<Mesh>(entry.Id);
+		if (!mesh)
+			return mesh.GetError();
+		if (const AssetEntry* const whole = assets.Find(entry.Whole);
+			whole && whole->Kind == Model::s_AssetKind && !(*mesh)->Skin.empty())
+		{
+			const Result<std::shared_ptr<const Model>> loaded = assets.Load<Model>(whole->Id);
+			if (!loaded)
+				return loaded.GetError();
+			model.Skeleton = (*loaded)->Skeleton;
+		}
+	}
+	const Result<GltfScene> scene = ToGltfScene(assets, model);
+	if (!scene)
+		return scene.GetError();
+	Result<WrittenGltf> written = WriteGlb(assets, *scene);
+	if (!written)
+		return written.GetError();
+	const Result<AssetId> made = assets.Create(FreePathFor(session, folder, entry, ".glb"), written->Bytes);
+	if (made)
+		if (const Result<void> good =
+				assets.WriteValues(*made, ValueOf(ModelSettings{.Materials = std::move(written->Materials)}));
+			!good)
+			return good.GetError();
+	return made;
+}
+
+Result<AssetId> CopyTexture(Session& session, const AssetEntry& entry, const std::string& folder)
+{
+	AssetDatabase& assets = session.Assets();
+	const Result<std::shared_ptr<const Texture>> loaded = assets.Load<Texture>(entry.Id);
+	if (!loaded)
+		return loaded.GetError();
+	const Texture& texture = **loaded;
+	const Result<AssetId> made = assets.Create(FreePathFor(session, folder, entry, texture.IsHdr() ? ".hdr" : ".png"),
+		texture.IsHdr() ? EncodeHdr(texture.Light) : EncodePng(texture.Picture));
+	if (made)
+		if (const Result<void> good = assets.WriteValues(*made, ValueOf(texture.Settings)); !good)
+			return good.GetError();
+	return made;
+}
+
+Result<AssetId> CopyIntoProject(Session& session, const AssetEntry& entry, const std::string& folder)
+{
+	AssetDatabase& assets = session.Assets();
+	if (const Result<void> good = CanMakeEditable(assets, entry); !good)
+		return good.GetError();
+	const AssetId original = entry.Id; // The entry goes when the new file is listed.
+	const auto copy = [&]() -> Result<AssetId>
+	{
+		if (entry.Kind == Texture::s_AssetKind)
+			return CopyTexture(session, entry, folder);
+		if (entry.Kind == Model::s_AssetKind || entry.Kind == Mesh::s_AssetKind)
+			return CopyModel(session, entry, folder);
+		const AssetImporter& maker = *MakerOf(assets, entry.Kind);
+		const Result<AnyValue> content = CopyContent(assets, maker, original);
+		if (!content)
+			return content.GetError();
+		return assets.Create(FreePathFor(session, folder, entry, maker.Extensions.front()), *content);
+	};
+	const Result<AssetId> made = copy();
+	if (made)
+		if (const Result<void> good = assets.NoteOrigin(*made, original); !good)
+			return good.GetError();
+	return made;
+}
+
+Result<void> SetReplacements(const Session& session, EditContext& edit, const std::vector<AssetReplacement>& changes)
+{
+	if (!session.Project())
+		return Error{std::string(NoProjectIsOpen)};
+	const AssetDatabase& assets = edit.Assets();
+	std::vector<AssetReplacement> all = session.Project()->Replacements;
+	for (const AssetReplacement& change : changes)
+	{
+		std::erase_if(all, [&](const AssetReplacement& one) { return one.Asset == change.Asset; });
+		if (!change.By)
+			continue;
+		const Result<const AssetEntry*> asset = FindAsset(assets, change.Asset), by = FindAsset(assets, change.By);
+		if (!asset || !by)
+			return !asset ? asset.GetError() : by.GetError();
+		if (const std::optional<std::string> reason = WhyNotReplace(**asset, **by))
+			return Error{*reason};
+		all.push_back(change);
+		// Somebody who goes from one to the next must not come back.
+		AssetId at = change.By;
+		for (size_t steps = 0; steps < all.size() && at; steps++)
+		{
+			const auto next = std::ranges::find(all, at, &AssetReplacement::Asset);
+			at = next == all.end() ? AssetId() : next->By;
+			if (at == change.Asset)
+				return Error{std::format(
+					"'{}' cannot replace '{}', because that already replaces it", (*by)->Name, (*asset)->Name)};
+		}
+	}
+	Json list = Json::MakeArray();
+	for (const AssetReplacement& one : all)
+		list.Append(ToJson(one));
+	return edit.SetProject(Json::MakeObject({{"Replacements", std::move(list)}}));
+}
+
+Result<Json> Replace(const Session& session, EditContext& edit, const ReplaceArguments& arguments)
+{
+	std::vector<AssetReplacement> changes;
+	for (const AssetId asset : arguments.Assets)
+		changes.push_back({asset, arguments.By});
+	return EmptyOr(SetReplacements(session, edit, changes));
+}
+
+Result<Json> MakeEditable(Session& session, EditContext& edit, const MakeEditableArguments& arguments)
+{
+	if (!session.Project())
+		return Error{std::string(NoProjectIsOpen)};
+	AssetDatabase& assets = session.Assets();
+	// Nothing is written before it is certain that all can be.
+	for (const AssetId id : arguments.Assets)
+	{
+		const Result<const AssetEntry*> entry = FindAsset(assets, id);
+		if (!entry)
+			return entry.GetError();
+		if (const Result<void> good = CanMakeEditable(assets, **entry); !good)
+			return good.GetError();
+	}
+	Json list = Json::MakeArray();
+	std::vector<AssetReplacement> changes;
+	for (const AssetId id : arguments.Assets)
+	{
+		const AssetEntry entry = *assets.Find(id);
+		const AssetEntry* const there = arguments.Replaces ? assets.Find(entry.ReplacedBy) : nullptr;
+		const bool isMade = there && there->Provider.empty() && !there->Whole && !there->Path.empty();
+		const Result<AssetId> made = isMade ? there->Id : CopyIntoProject(session, entry, arguments.Folder);
+		if (!made)
+			return made.GetError();
+		if (arguments.Replaces && !isMade)
+			changes.push_back({id, *made});
+		Json out = DescribeAsset(*assets.Find(*made));
+		out.Set("Original", id.ToText());
+		list.Append(std::move(out));
+	}
+	assets.CloseFiles();
+	if (!changes.empty())
+		if (const Result<void> good = SetReplacements(session, edit, changes); !good)
+			return good.GetError();
+	return Json::MakeObject({{"Assets", std::move(list)}});
 }
 
 Result<Json> Move(Session& session, const MoveArguments& arguments)
@@ -577,6 +811,16 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments)
 
 } // namespace
 
+Result<void> CanMakeEditable(const AssetDatabase& assets, const AssetEntry& entry)
+{
+	if (entry.Provider.empty() && !entry.Whole && !entry.Path.empty())
+		return Error{std::format("{} is a file of the project and can be changed itself", entry.Path)};
+	if (MakerOf(assets, entry.Kind) || entry.Kind == Texture::s_AssetKind || entry.Kind == Model::s_AssetKind ||
+		entry.Kind == Mesh::s_AssetKind)
+		return {};
+	return Error{std::format("there is no file that an asset of type {} could be copied into", entry.Kind)};
+}
+
 void AddAssetCommands(CommandRegistry& commands, Session& session)
 {
 	commands.AddQuery<ListArguments>(
@@ -619,6 +863,22 @@ void AddAssetCommands(CommandRegistry& commands, Session& session)
 		{"Asset.Move", "Move or rename asset",
 			"Moves a file inside the project or renames it. All references to it stay valid."},
 		[&](const MoveArguments& arguments) { return Move(session, arguments); });
+	commands.AddEdit<ReplaceArguments>(
+		{"Asset.Replace", "Replace asset",
+			"Puts an asset in the place of others, wherever scenes, materials, models and scripts use them. This is "
+			"how "
+			"assets from outside the project are exchanged. A model that replaces another one also replaces its "
+			"meshes, by their names, and its skeleton. Project.Save saves it."},
+		[&session](EditContext& edit, const ReplaceArguments& arguments) { return Replace(session, edit, arguments); });
+	commands.AddEdit<MakeEditableArguments>(
+		{"Asset.MakeEditable", "Make editable",
+			"Copies assets that cannot be changed into files of the project: a model or a mesh into a .glb for "
+			"programs "
+			"such as Blender, a texture into a .png, others into files that Asset.Set and the commands for their type "
+			"change. The copies replace the originals everywhere. Undoing this brings back the originals, but the "
+			"files stay."},
+		[&session](EditContext& edit, const MakeEditableArguments& arguments)
+		{ return MakeEditable(session, edit, arguments); });
 	commands.AddEdit<PlaceArguments>(
 		{"Model.Place", "Place model",
 			"Adds a model to the scene: an entity with the model's name and a child for each of its nodes, with their "

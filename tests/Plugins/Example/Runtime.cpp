@@ -12,6 +12,7 @@
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Script/Script.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/World/PrefabAsset.h"
 #include "Engine/World/Transform.h"
@@ -115,6 +116,11 @@ BakedLight MakeDusk()
 	return light;
 }
 
+constexpr const char* s_Nod = R"(local Nod = {}
+function Nod:Create() Shared.Nods = 1 end
+return Nod
+)";
+
 // Cones with three sides, four sides, ... some of them as a prefab, and one as a model that has its mesh and its paint
 // as parts. None of them is in a file: they are calculated when somebody wants one.
 class Cones final : public AssetProvider
@@ -129,7 +135,7 @@ public:
 	Result<std::vector<ProvidedAsset>> List() override
 	{
 		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}, {"Stripes", "Shader", "Cones/Stripes"},
-			{"Dusk", "BakedLight", "Cones/Dusk"},
+			{"Dusk", "BakedLight", "Cones/Dusk"}, {"Nod", "Script", "Cones/Nod"},
 			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}}};
 		for (int sides = 3; sides <= m_Most(); sides++)
 			all.push_back({std::to_string(sides), "Mesh", std::format("Cones/With {} sides", sides)});
@@ -143,6 +149,8 @@ public:
 			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(MakeStripes()));
 		if (asset.Kind == BakedLight::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<BakedLight>(MakeDusk()));
+		if (asset.Kind == Script::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<Script>(Script{.Text = s_Nod, .Code = {}}));
 		const auto id = [](const char* kind, const char* key)
 		{ return ProvidedId("example.buoys", "Cones", kind, key); };
 		if (asset.Kind == Model::s_AssetKind)
@@ -255,6 +263,15 @@ public:
 			return good;
 		if (const Result<void> good = registrar.AddFunction<Lift, Lifted>(
 				"Raise", "Lifts a buoy at once, and tells where it is then.", Raise);
+			!good)
+			return good;
+		if (const Result<void> good = registrar.AddFunction<Waves, ScriptWait>("WaitForWaves",
+				"Waits until so many more waves have come to the shore.",
+				[this](PluginStep&, const Waves& waves) -> Result<ScriptWait>
+				{
+					return ScriptWait(
+						[this, end = m_Waves + static_cast<uint64_t>(waves.Count)] { return m_Waves >= end; });
+				});
 			!good)
 			return good;
 		// A bottle reaches only who swims in the same water: another game in this program.
@@ -389,9 +406,13 @@ private:
 					buoy.Splashing = step.Audio.Play({.Sound = buoy.Splash, .At = transform.Position, .Volume = 0.5f});
 				step.Audio.Move(buoy.Splashing, transform.Position);
 			});
-		// What falls onto one that is solid is thrown up again at 4 m/s, unless it would hit its head.
+		// What falls onto one that is solid is thrown up again at 4 m/s, unless it would hit its head. If the buoy has
+		// a script with OnHit, that is called.
 		for (const Touch& touch : step.Physics.Touches())
 		{
+			if (touch.Phase == TouchPhase::Begins && step.World.TryGet<Buoy>(touch.Thing) &&
+				step.Scripts.Has(touch.Thing, "OnHit"))
+				step.Scripts.Run(touch.Thing, "OnHit");
 			RigidBody* body = step.World.TryGet<RigidBody>(touch.Other);
 			if (body && touch.Phase == TouchPhase::Begins && step.World.TryGet<Buoy>(touch.Thing) &&
 				!step.Physics.CastRay(touch.Position, {0, 1, 0}, 3, {.Except = touch.Other}))

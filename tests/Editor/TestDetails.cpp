@@ -1,6 +1,8 @@
 // The values of what is selected, in the panel Details: what is one step of the history there.
+#include "Editor/CountedAssets.h"
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/Material.h"
+#include "Engine/Assets/Mesh.h"
 #include "Engine/Render/Components.h"
 
 #include <doctest/doctest.h>
@@ -96,6 +98,89 @@ TEST_CASE_FIXTURE(DetailsFixture, "A light's colour that Esc leaves in the middl
 	Undo();
 	CHECK(Get<PointLight>(lamp).Intensity == PointLight().Intensity);
 	CHECK(Get<PointLight>(lamp).Color == color);
+}
+
+TEST_CASE_FIXTURE(DetailsFixture, "What comes from outside is copied, replaced and restored with a click each")
+{
+	const auto counted = Tests::CountedAssets::AddTo(Editor->Assets());
+	const AssetId paint = Tests::CountedAssets::Paint(), cube = Tests::CountedAssets::Mesh();
+	const auto show = [&](AssetId asset)
+	{
+		Shared().SelectedAssets = {asset};
+		Shared().IsAssetInDetails = true;
+		Rest();
+	};
+	const auto replacing = [&](AssetId asset) { return Editor->Assets().Find(asset)->ReplacedBy; };
+	show(paint);
+	Click("Details/Make Editable");
+	Rest();
+	const AssetId copy = replacing(paint);
+	REQUIRE(copy);
+	CHECK_EQ(Editor->Assets().Find(copy)->Path, "Materials/Paint.material");
+	CHECK_EQ(Shared().SelectedAssets, std::vector{copy}); // And what can be set of it is there.
+	CHECK(Has("Details/Roughness"));
+	CHECK_FALSE(Has("Details/Replaced By"));
+
+	show(paint);
+	CHECK_FALSE(Has("Details/Make Editable"));
+	Click("Details/##reset");
+	Rest();
+	CHECK_FALSE(replacing(paint));
+	CHECK(Has("Details/Make Editable"));
+	Undo();
+	CHECK_EQ(replacing(paint), copy);
+
+	show(cube);
+	Click("Details/Make Editable");
+	Rest();
+	const AssetId model = replacing(cube);
+	CHECK_EQ(Editor->Assets().Find(model)->Kind, "Model");
+	CHECK(Has("Details/Paint")); // The material of the file.
+	Click("Details/##reset");
+	Rest();
+	CHECK_NE((*Editor->Assets().Load<Mesh>(cube))->Parts[0].Material, paint);
+	Undo();
+	CHECK_EQ((*Editor->Assets().Load<Mesh>(cube))->Parts[0].Material, paint);
+}
+
+TEST_CASE_FIXTURE(DetailsFixture, "The menu of the Content Browser copies and restores several assets at once")
+{
+	const auto counted = Tests::CountedAssets::AddTo(Editor->Assets());
+	const AssetId paint = Tests::CountedAssets::Paint(), cube = Tests::CountedAssets::Mesh();
+	const auto replacing = [&](AssetId asset) { return Editor->Assets().Find(asset)->ReplacedBy; };
+	const auto open = [&]
+	{
+		Shared().ShowAsset(paint);
+		Rest();
+		Hold(ImGuiMod_Ctrl, true);
+		Click("Content Browser/Cube");
+		Hold(ImGuiMod_Ctrl, false);
+		Rest();
+		Click("Content Browser/Paint", 1);
+		Rest();
+	};
+	const auto item = [&](const char* name)
+	{
+		for (const Ui::ItemBook::Item& each : Book.Items())
+			if (each.Label == name && each.Window != "Details")
+				return std::optional(each.Place.GetCenter());
+		return std::optional<ImVec2>();
+	};
+	open();
+	CHECK_FALSE(item("Restore Original"));
+	CHECK(item("Copy to Project"));
+	REQUIRE(item("Make Editable"));
+	ClickAt(*item("Make Editable"));
+	Rest();
+	CHECK(replacing(paint));
+	CHECK(replacing(cube));
+	open();
+	CHECK_FALSE(item("Make Editable"));
+	REQUIRE(item("Restore Original"));
+	ClickAt(*item("Restore Original"));
+	Rest();
+	CHECK_FALSE(replacing(paint));
+	CHECK_FALSE(replacing(cube));
 }
 
 TEST_SUITE_END();

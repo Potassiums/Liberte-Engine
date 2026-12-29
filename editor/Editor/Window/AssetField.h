@@ -22,7 +22,7 @@ bool PickAsset(Workspace& workspace, AssetId& asset, std::string_view kind, bool
 class AssetField
 {
 public:
-	// True: another one was chosen. `kind`: empty for any.
+	// True: another one was chosen. `kind`: empty for any, "Mesh|Model" for one of these.
 	bool Draw(
 		Workspace& workspace, AssetId& asset, std::string_view kind, float width, const AssetFieldLook& look = {});
 

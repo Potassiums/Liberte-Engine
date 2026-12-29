@@ -34,6 +34,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `SettingRows` | The look of `PropertyRows` for values that belong to no component: the settings of a tool |
 | `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, graphics, network, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
+| `AssetReplacing` | "Make Editable", "Replaced By" and the materials of a model, in Details and in the Content Browser's menu |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `PluginPanels`, `PanelParts` | The panels of plugins (`PLUGIN.md`): where they are and what happens when one throws; and `PanelView`, what they are made of. `PanelPictures` keeps their pictures on the card |
 | `ViewportParts`, `PluginDetails` | What plugins show in the viewport, with its icons and handles, and their rows in Details |

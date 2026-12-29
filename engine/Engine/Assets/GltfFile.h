@@ -1,6 +1,7 @@
 #pragma once
 // How a glTF file is read. Only for Gltf.cpp and GltfScene.cpp.
 #include "Engine/Animation/Animation.h"
+#include "Engine/Assets/Gltf.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Assets/Model.h"
@@ -46,6 +47,8 @@ public:
 		  m_Binary(std::move(content.Binary)),
 		  m_IsText(content.IsText)
 	{
+		if (source.Settings)
+			m_Slots = static_cast<const ModelSettings*>(source.Settings)->Materials;
 	}
 
 	Result<void> Check();
@@ -86,6 +89,7 @@ private:
 	// --- names of the parts ---
 	void NameAll(const char* list, const char* kind);
 	AssetId IdOf(const char* list, const char* kind, int64_t index) const;
+	AssetId MaterialOf(int64_t index) const; // The one from elsewhere, if it has a slot.
 
 	// --- buffers ---
 	std::span<const std::byte> Buffer(const Json& from, int64_t index);
@@ -143,6 +147,7 @@ private:
 	Json m_Document;
 	Bytes m_Binary;
 	bool m_IsText;
+	std::vector<MaterialSlot> m_Slots;
 	std::map<int64_t, Bytes> m_Buffers;
 	std::map<std::string, std::vector<std::string>> m_Names; // By list.
 	std::optional<std::vector<Node>> m_Tree;

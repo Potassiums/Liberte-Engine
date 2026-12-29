@@ -199,6 +199,8 @@ private:
 				m_Reasons.push_back({entry->Problem, entry->Path});
 				continue;
 			}
+			if (const std::optional<AssetDatabase::Origin> origin = assets.OriginOf(entry->Id))
+				m_Copied[origin->Provider].insert(entry->Id);
 			m_Assets.Append(assets.NotesOf(entry->Id));
 			if (entry->Kind == Script::s_AssetKind)
 			{
@@ -266,9 +268,12 @@ private:
 	}
 	void NoteUse(AssetId id)
 	{
-		const AssetEntry* const entry = m_Session.Assets().Find(id);
-		if (entry && !m_Session.Assets().MayExport(id))
-			m_Borrowed[entry->Provider].insert(id);
+		const AssetDatabase& assets = m_Session.Assets();
+		const AssetEntry* entry = assets.Find(id);
+		if (entry && entry->ReplacedBy)
+			entry = assets.Find(entry->ReplacedBy);
+		if (entry && !entry->Provider.empty() && !assets.MayExport(entry->Id))
+			m_Borrowed[entry->Provider].insert(entry->Id);
 	}
 
 	void FindPluginsToTake()
@@ -459,6 +464,12 @@ private:
 				"{} asset{} of {} {} used, which may not be redistributed: {}. They are not part of the game, and are "
 				"only shown if the plugin finds them on the player's computer",
 				used.size(), used.size() == 1 ? "" : "s", provider, used.size() == 1 ? "is" : "are", SomeOf(used))});
+		for (const auto& [provider, copies] : m_Copied)
+			m_Game.Problems.push_back(
+				{std::format("{} asset{} of the project {} copied from {}, which may not be redistributed: {}. They "
+							 "are part of the game",
+					copies.size(), copies.size() == 1 ? "" : "s", copies.size() == 1 ? "is" : "are", provider,
+					SomeOf(copies))});
 #ifdef _DEBUG
 		m_Game.Problems.push_back({"This editor is a Debug build. Games exported by it are slow, and only start on "
 								   "computers with Visual Studio. Games exported by a Release build start everywhere"});
@@ -565,6 +576,7 @@ private:
 	Json m_Assets = Json::MakeArray();
 	std::map<std::filesystem::path, std::filesystem::path> m_PluginFiles; // Where they go, and where they lie.
 	std::map<std::string, std::set<AssetId>> m_Borrowed;                  // By provider: what may not be given away.
+	std::map<std::string, std::set<AssetId>> m_Copied;                    // The same of files of the project.
 
 	std::set<std::string> m_Files; // Of the exported folder.
 	std::filesystem::path m_Program;

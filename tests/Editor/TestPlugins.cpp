@@ -523,7 +523,7 @@ return Lifter)"));
 	Use(s_Buoys);
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no"));
 	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("ForScripts"), JsonStyle::Compact),
-		R"(["Raise"])");
+		R"(["Raise","WaitForWaves"])");
 
 	const Json row = Run("example.buoys/PlaceRow", R"({"Count": 1})");
 	const std::string buoy = row.Find("Entities")->AsArray()[0].AsString();
@@ -549,6 +549,33 @@ return Lifter)"));
 	Use(s_Buoys, false);
 	CHECK(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no 'example.buoys'"));
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "example.buoys"));
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a script, and a copy of it takes its place")
+{
+	Use(s_Buoys);
+	const AssetId nod = FindAsset("Script", "Nod");
+	REQUIRE(nod);
+	const std::string entity = Run("Entity.Create", R"({"Name": "Mast"})").Find("Entity")->AsString();
+	Run("Script.Attach", With(R"({"Entities": [$1], "Script": $2})", {entity, nod.ToText()}));
+	const auto nods = [&]
+	{
+		Run("Play.Start", R"({"Paused": true})");
+		Run("Play.Step", R"({"Frames": 1})");
+		const std::string said = WriteJson(Run("Script.Run", R"({"Text": "Shared.Nods"})"), JsonStyle::Compact);
+		Run("Play.Stop");
+		return said;
+	};
+	CHECK_EQ(nods(), R"({"Value":1})");
+
+	Run("Asset.MakeEditable", With(R"({"Assets": [$1]})", {nod.ToText()}));
+	const std::filesystem::path file = Project / "Scripts/Nod.lua";
+	std::string text = *ReadTextFile(file);
+	const size_t one = text.find("= 1");
+	REQUIRE_NE(one, std::string::npos);
+	REQUIRE(WriteTextFile(file, text.replace(one, 3, "= 2")));
+	Run("Asset.Refresh");
+	CHECK_EQ(nods(), R"({"Value":2})");
 }
 
 TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")

@@ -678,6 +678,7 @@ void ScriptGame::Remove(Instance& instance, bool isAlive)
 	if (isAlive)
 		CallBack(instance, ScriptCallback::Destroy);
 	instance.IsGone = true;
+	std::erase_if(m_Runs, [&](const auto& run) { return run.second == &instance; });
 	m_ByAddress.erase(instance.Address);
 	m_HasGone = true;
 }
@@ -1029,7 +1030,13 @@ void ScriptGame::RunTimers()
 					continue;
 				}
 			}
-			Continue(owner, std::move(timer.Thread));
+			if (timer.Until && !timer.Until())
+			{
+				timer.At += m_SecondsPerStep;
+				Schedule(number, std::move(timer));
+				continue;
+			}
+			Continue(owner, std::move(timer.Thread), timer.Run);
 			continue;
 		}
 		timer.Function.Push(L);
@@ -1058,20 +1065,105 @@ void ScriptGame::RunThread(lua_State* L, int self, int function)
 	Continue(owner, std::move(kept));
 }
 
-void ScriptGame::Wait(lua_State* L, double seconds, int until)
+void ScriptGame::ExpectToWait(lua_State* L) const
 {
 	if (L != m_Thread)
 		FailScript("only works in a function that was started with self:Run(function() ... end)");
 	if (!lua_isyieldable(L))
 		FailScript("cannot wait inside a function that was called by one of Lua's own functions, such as table.sort "
 				   "and string.gsub");
+}
+
+void ScriptGame::Wait(lua_State* L, double seconds, int until)
+{
+	ExpectToWait(L);
 	m_Waiting = {};
 	m_Waiting.At = static_cast<double>(m_Step) * m_SecondsPerStep + std::clamp(seconds, 0.0, 1e9);
 	if (until > 0)
 		m_Waiting.Function = LuaReference(L, until);
 }
 
-void ScriptGame::Continue(Instance& instance, LuaReference kept)
+void ScriptGame::Wait(lua_State* L, ScriptWait until)
+{
+	Wait(L, 0, 0);
+	m_Waiting.Until = std::move(until);
+}
+
+ScriptGame::Instance* ScriptGame::WithFunction(lua_State* L, Entity entity, std::string_view name) const
+{
+	const auto found = m_ByEntity.find(entity);
+	if (found == m_ByEntity.end())
+		return nullptr;
+	lua_State* state = L ? L : m_State->Current();
+	lua_checkstack(state, 5);
+	for (Instance* instance : found->second)
+	{
+		if (instance->IsGone || !instance->Of->Table)
+			continue;
+		instance->Of->Table.Push(state);
+		lua_pushlstring(state, name.data(), name.size());
+		const bool isFunction = lua_rawget(state, -2) == LUA_TFUNCTION;
+		if (isFunction && L)
+			lua_remove(state, -2);
+		else
+			lua_pop(state, 2);
+		if (isFunction)
+			return instance;
+	}
+	return nullptr;
+}
+
+bool ScriptGame::HasFunction(Entity entity, std::string_view name) const
+{
+	return !m_IsBroken && WithFunction(nullptr, entity, name);
+}
+
+uint64_t ScriptGame::RunFunction(Entity entity, std::string_view name)
+{
+	uint64_t run = 0;
+	(void)Try(
+		[&]
+		{
+			if (m_Running == 0)
+				Sync(); // What a plugin has just made may have one.
+			lua_State* L = m_State->Current();
+			Instance* owner = WithFunction(L, entity, name);
+			if (!owner)
+				return;
+			if (owner->IsStopped || IsGoing(entity))
+			{
+				lua_pop(L, 1);
+				return;
+			}
+			lua_State* thread = lua_newthread(L);
+			LuaReference kept(L, -1);
+			lua_pop(L, 1);
+			lua_xmove(L, thread, 1);
+			run = ++m_LastRun;
+			m_Runs.emplace(run, owner);
+			Continue(*owner, std::move(kept), run);
+		});
+	return run;
+}
+
+bool ScriptGame::IsRunning(uint64_t run) const
+{
+	const auto found = m_Runs.find(run);
+	return found != m_Runs.end() && !found->second->IsStopped;
+}
+
+void ScriptGame::StopRun(uint64_t run)
+{
+	if (run == 0 || m_Runs.erase(run) == 0)
+		return;
+	const auto found = std::ranges::find_if(m_Timers, [&](const auto& timer) { return timer.second.Run == run; });
+	if (found == m_Timers.end())
+		return;
+	m_TimerSteps.erase(found->first.second);
+	m_Timers.erase(found);
+}
+
+void ScriptGame::Continue(Instance& instance, LuaReference kept, uint64_t run)
 {
 	lua_State* L = m_State->Current();
 	kept.Push(L);
@@ -1092,16 +1184,23 @@ void ScriptGame::Continue(Instance& instance, LuaReference kept)
 	m_Thread = threadBefore;
 	if (!isGood)
 	{
+		m_Runs.erase(run);
 		Stop(instance, m_State->TakeError(), "Run");
 		return;
 	}
 	lua_pop(thread, count);
 	if (lua_status(thread) != LUA_YIELD || instance.IsGone)
+	{
+		m_Runs.erase(run);
+		return;
+	}
+	if (run != 0 && !m_Runs.contains(run)) // It was stopped by what it called.
 		return;
 	Timer waiting = std::move(m_Waiting); // Nothing in it: a plain coroutine.yield(), which waits for the next step.
 	m_Waiting = {};
 	waiting.Owner = &instance;
 	waiting.Thread = std::move(kept);
+	waiting.Run = run;
 	Schedule(++m_LastTimer, std::move(waiting));
 }
 

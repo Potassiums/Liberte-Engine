@@ -96,6 +96,7 @@ Result<void> PackedGame::Read(const std::filesystem::path& folder, const std::fi
 				return Error{std::format("the settings of {} cannot be read: {}", use.Id, settings->second.Problem)};
 	for (const Error& problem : m_Assets.OpenPack(m_Pack, notes->Assets))
 		Log::Warning("Assets", "{}", problem.Describe());
+	m_Assets.SetReplacements(m_Settings.Replacements);
 	return {};
 }
 

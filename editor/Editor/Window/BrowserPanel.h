@@ -42,6 +42,7 @@ private:
 		int In = 0;
 		int Inside = -1; // The folder with its parts.
 		bool HasProblem = false;
+		bool IsReplaced = false;
 	};
 	struct Entry
 	{

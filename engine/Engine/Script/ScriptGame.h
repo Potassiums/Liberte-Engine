@@ -90,8 +90,16 @@ public:
 	void StopTimer(LuaTimer timer);
 	bool IsWaiting(LuaTimer timer) const { return m_TimerSteps.contains(timer.Number); }
 	void RunThread(lua_State* L, int self, int function);
-	// Lets the thread wait, if it is one of RunThread. `until`: a function on the stack, or 0.
+	// Lets the thread wait, if it is one of RunThread or RunFunction. `until`: a function on the stack, or 0.
 	void Wait(lua_State* L, double seconds, int until);
+	void Wait(lua_State* L, ScriptWait until);
+	void ExpectToWait(lua_State* L) const; // Fails if it cannot.
+
+	// --- for plugins: ScriptAccess ---
+	bool HasFunction(Entity entity, std::string_view name) const;
+	uint64_t RunFunction(Entity entity, std::string_view name);
+	bool IsRunning(uint64_t run) const;
+	void StopRun(uint64_t run);
 
 	// At the end of the step. An empty path: the scene that is played, from its beginning.
 	void LoadScene(const std::string& path);
@@ -144,6 +152,8 @@ private:
 		Instance* Owner = nullptr;
 		LuaReference Function; // Of a thread that waits: what it waits for, if anything.
 		LuaReference Thread;
+		ScriptWait Until; // Likewise, of a plugin.
+		uint64_t Run = 0; // Of a thread that a plugin has begun: its number in m_Runs.
 		double At = 0;
 		double Every = 0; // 0: once.
 	};
@@ -185,7 +195,9 @@ private:
 	void CallAll(ScriptCallback callback, Push&& push);
 	void RunTimers();
 	void Schedule(uint64_t number, Timer timer);
-	void Continue(Instance& instance, LuaReference thread);
+	void Continue(Instance& instance, LuaReference thread, uint64_t run = 0);
+	// Its first script that has such a function. That is put on the stack if `L` is given.
+	Instance* WithFunction(lua_State* L, Entity entity, std::string_view name) const;
 	void DestroyGoing();
 	void DestroyNow(Entity entity);
 	void Tidy(); // Lets go of instances that are gone, when none of them can be running.
@@ -213,6 +225,8 @@ private:
 	std::map<TimerKey, Timer> m_Timers;
 	std::unordered_map<uint64_t, uint64_t> m_TimerSteps;
 	uint64_t m_LastTimer = 0;
+	std::map<uint64_t, const Instance*> m_Runs; // What plugins have begun and is not over.
+	uint64_t m_LastRun = 0;
 	Instance* m_ThreadOwner = nullptr; // Of the thread that Continue is running,
 	lua_State* m_Thread = nullptr;     // and that one,
 	Timer m_Waiting;                   // and what it said it waits for.

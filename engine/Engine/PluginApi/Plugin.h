@@ -11,6 +11,7 @@
 #include "Engine/PluginApi/AudioView.h"
 #include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/PluginApi/PhysicsView.h"
+#include "Engine/PluginApi/ScriptAccess.h"
 #include "Engine/PluginApi/TerrainView.h"
 #include "Engine/PluginApi/WorldAccess.h"
 #include "Engine/Reflect/Type.h"
@@ -36,6 +37,7 @@ struct PluginStep
 	AudioAccess& Audio;
 	NetworkAccess& Network;
 	TerrainAccess& Terrain;
+	ScriptAccess& Scripts;
 	float Seconds = 0; // How long the step is. Never ask a clock instead: the same input has to give the same game.
 	uint64_t Step = 0; // From 1.
 };
@@ -59,6 +61,7 @@ struct PluginFunction
 	std::string Note;                // Is shown to whoever writes a script.
 	const Type* Arguments = nullptr; // Null: it takes nothing.
 	const Type* Answer = nullptr;    // Null: it gives nothing back.
+	bool Waits = false;              // Its answer is a ScriptWait, and there is no type for it.
 	std::function<Result<void>(PluginStep& step, const void* arguments, void* answer)> Run;
 };
 
@@ -113,13 +116,17 @@ public:
 	//     registrar.AddFunction<Gust, Damage>("Blow", "Blows once", [](PluginStep& step, const Gust& gust) { ... });
 	// A script writes Plugins["<plugin>"].Blow{ Strength = 3 }, may leave out any field, and gets a table with those of
 	// the answer. An error from here (`run` gives back a Result<Damage>) stops that script and tells its author.
+	// With ScriptWait in place of the answer the script waits, as with WaitUntil, until what `run` gives back says
+	// true. Nothing at all, or a true at once: it goes on without waiting.
 	template <class Arguments, class Answer, class Run>
 	Result<void> AddFunction(std::string name, std::string note, Run run)
 	{
 		PluginFunction function{.Name = std::move(name), .Note = std::move(note)};
 		if constexpr (!std::is_void_v<Arguments>)
 			function.Arguments = &TypeOf<Arguments>();
-		if constexpr (!std::is_void_v<Answer>)
+		if constexpr (std::is_same_v<Answer, ScriptWait>)
+			function.Waits = true;
+		else if constexpr (!std::is_void_v<Answer>)
 			function.Answer = &TypeOf<Answer>();
 		function.Run = [run = std::move(run)](PluginStep& step, [[maybe_unused]] const void* arguments,
 						   [[maybe_unused]] void* answer) -> Result<void>

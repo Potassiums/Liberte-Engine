@@ -77,6 +77,7 @@ struct AssetDatabase::Label
 	uintmax_t Size = 0;
 	uint64_t Hash = 0;
 	std::optional<AnyValue> Settings;
+	std::optional<Origin> CopiedFrom;
 };
 
 std::filesystem::path AssetDatabase::LabelOf(std::filesystem::path path)
@@ -148,6 +149,7 @@ void AssetDatabase::RemoveOwner(std::string_view owner)
 			return true;
 		});
 	std::erase_if(m_Importers, [&](const AssetImporter& importer) { return importer.Owner == owner; });
+	ApplyReplacements();
 }
 
 Result<void> AssetDatabase::RenewProviders(std::string_view owner)
@@ -163,6 +165,7 @@ Result<void> AssetDatabase::RenewProviders(std::string_view owner)
 			if (const Result<void> good = ListProvided(provided); !good)
 				all = good;
 		}
+	ApplyReplacements();
 	return all;
 }
 
@@ -197,6 +200,14 @@ Result<AssetDatabase::Label> AssetDatabase::ReadLabel(const std::filesystem::pat
 	// Only needed to find the file again: without them it still works.
 	label.Size = size.IsInteger() && size.AsInteger() >= 0 ? static_cast<uintmax_t>(size.AsInteger()) : 0;
 	label.Hash = hash.IsString() ? ParseId(hash.AsString()).value_or(0) : 0;
+	if (const Json copied = member("copiedFrom"); copied.IsObject())
+	{
+		const Json *const from = copied.Find("asset"), *const provider = copied.Find("provider");
+		const std::optional<AssetId> asset = from && from->IsString() ? AssetId::Parse(from->AsString()) : std::nullopt;
+		if (!asset || !provider || !provider->IsString())
+			return copied.ErrorHere("\"copiedFrom\" needs an \"asset\" and its \"provider\"", file);
+		label.CopiedFrom = {*asset, provider->AsString()};
+	}
 	if (!settings)
 		return label;
 	label.Settings.emplace(*settings);
@@ -220,6 +231,9 @@ Result<void> AssetDatabase::WriteLabel(const File& file)
 {
 	Json json = Json::MakeObject({{"format", s_LabelFormat}, {"kind", "Asset"}, {"id", file.Id.ToText()},
 		{"size", static_cast<int64_t>(file.Size)}, {"hash", IdToText(file.Hash)}});
+	if (file.CopiedFrom)
+		json.Set("copiedFrom",
+			Json::MakeObject({{"asset", file.CopiedFrom->Asset.ToText()}, {"provider", file.CopiedFrom->Provider}}));
 	if (file.Settings)
 	{
 		json.Set("version", file.Settings->GetType().Version);
@@ -275,6 +289,9 @@ void AssetDatabase::Close()
 	m_Entries.clear();
 	m_Parts.clear();
 	m_Missing.clear();
+	m_Replacements.clear();
+	m_Replaced.clear();
+	m_Made.clear();
 	for (Provided& provided : m_Providers)
 	{
 		provided.Assets.clear();
@@ -365,6 +382,7 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 		file.Id = read->Id;
 		file.Hash = read->Hash;
 		file.Settings = std::move(read->Settings);
+		file.CopiedFrom = std::move(read->CopiedFrom);
 		const auto before = m_Files.find(relative);
 		const bool isTouched =
 			before != m_Files.end() &&
@@ -404,6 +422,7 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 			Log::Info("Assets", "{} was moved to {}", from->first, relative);
 			file.Id = from->second.Id;
 			file.Settings = std::move(from->second.Settings);
+			file.CopiedFrom = std::move(from->second.CopiedFrom);
 			std::filesystem::remove(labels.at(from->first), code);
 			orphans.erase(from);
 		}
@@ -510,6 +529,7 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 	for (Provided& provided : m_Providers)
 		if (const Result<void> good = ListProvided(provided); !good)
 			problems.push_back({provided.Name + " cannot be listed: " + good.GetError().Describe()});
+	ApplyReplacements();
 	return problems;
 }
 
@@ -692,6 +712,7 @@ std::vector<Error> AssetDatabase::OpenPack(std::shared_ptr<const Pack> pack, con
 	for (Provided& provided : m_Providers)
 		if (const Result<void> good = ListProvided(provided); !good)
 			problems.push_back({provided.Name + " cannot be listed: " + good.GetError().Describe()});
+	ApplyReplacements();
 	return problems;
 }
 
@@ -718,8 +739,32 @@ const AssetEntry* AssetDatabase::FindFile(std::string_view path) const
 bool AssetDatabase::MayExport(AssetId id) const
 {
 	const AssetEntry* const entry = Find(id);
-	const auto from = entry ? std::ranges::find(m_Providers, entry->Provider, &Provided::Name) : m_Providers.end();
+	if (!entry)
+		return true;
+	if (entry->Provider.empty())
+		return !OriginOf(entry->Whole ? entry->Whole : id);
+	const auto from = std::ranges::find(m_Providers, entry->Provider, &Provided::Name);
 	return from == m_Providers.end() || from->Source->MayExport();
+}
+
+std::optional<AssetDatabase::Origin> AssetDatabase::OriginOf(AssetId id) const
+{
+	const File* const file = FindWhole(id);
+	return file ? file->CopiedFrom : std::nullopt;
+}
+
+Result<void> AssetDatabase::NoteOrigin(AssetId id, AssetId copied)
+{
+	assert(FileToChange(id));
+	const AssetEntry* const from = Find(copied);
+	std::optional<Origin> origin = OriginOf(copied);
+	if (from && !from->Provider.empty() && !MayExport(copied))
+		origin = {copied, from->Provider};
+	if (!origin)
+		return {};
+	File& file = m_Files.at(Find(id)->Path);
+	file.CopiedFrom = std::move(origin);
+	return WriteLabel(file);
 }
 
 std::vector<const AssetEntry*> AssetDatabase::All() const
@@ -789,10 +834,29 @@ Result<std::shared_ptr<const void>> AssetDatabase::Load(AssetId id, std::string_
 	if (std::shared_ptr<const void> data = loaded.Data.lock(); data && loaded.Version == entry.Version)
 		return data;
 
+	if (entry.ReplacedBy)
+	{
+		const AssetEntry& by = *Find(entry.ReplacedBy);
+		Result<std::shared_ptr<const void>> data = [&]() -> Result<std::shared_ptr<const void>>
+		{
+			if (by.Kind == entry.Kind)
+				return Load(by.Id, by.Kind);
+			const Result<std::shared_ptr<const Model>> model = AssetView::Load<Model>(by.Id);
+			if (!model)
+				return model.GetError();
+			Result<std::shared_ptr<const Mesh>> mesh = ToOneMesh(*this, **model);
+			if (!mesh)
+				return mesh.GetError();
+			return std::shared_ptr<const void>(mesh.Take());
+		}();
+		if (data)
+			loaded = {*data, entry.Version};
+		return data;
+	}
 	if (!entry.Provider.empty())
 	{
 		const auto from = std::ranges::find(m_Providers, entry.Provider, &Provided::Name);
-		Result<std::shared_ptr<const void>> data = from->Source->Read(from->Assets.at(id));
+		Result<std::shared_ptr<const void>> data = from->Source->Read(from->Assets.at(id), *this);
 		if (data)
 			m_Loaded[id] = {*data, entry.Version};
 		return data;
@@ -836,7 +900,9 @@ bool AssetDatabase::WasRead(AssetId id) const
 
 uintmax_t AssetDatabase::SizeOf(AssetId id) const
 {
-	if (const AssetEntry* const entry = Find(id); entry && !entry->Provider.empty())
+	if (const AssetEntry* const entry = Find(id); entry && entry->ReplacedBy)
+		return SizeOf(entry->ReplacedBy);
+	else if (entry && !entry->Provider.empty())
 		return std::ranges::find(m_Providers, entry->Provider, &Provided::Name)->Assets.at(id).Size;
 	const File* file = FindWhole(id);
 	if (!file)
@@ -855,6 +921,11 @@ std::unique_ptr<AssetFile> AssetDatabase::FileForThread(AssetId id) const
 {
 	const File* file = FindWhole(id);
 	if (!file || m_Pack || !file->Importer->Owner.empty())
+		return nullptr;
+	// It knows nothing of what replaces it or a part of it.
+	const auto parts = m_Parts.find(id);
+	const auto isReplaced = [&](AssetId one) { return m_Replaced.contains(one); };
+	if (isReplaced(id) || (parts != m_Parts.end() && std::ranges::any_of(parts->second, isReplaced)))
 		return nullptr;
 	return std::make_unique<LateFile>(*file->Importer, AssetSource{file->Path, file->Id}, file->Settings);
 }
@@ -934,6 +1005,125 @@ void AssetDatabase::Renew(AssetId id)
 	if (const auto parts = m_Parts.find(id); parts != m_Parts.end())
 		for (const AssetId part : parts->second)
 			m_Entries.at(part).Version = entry.Version;
+	ApplyReplacements();
+}
+
+void AssetDatabase::SetReplacements(std::vector<AssetReplacement> replacements)
+{
+	if (replacements == m_Replacements)
+		return;
+	m_Replacements = std::move(replacements);
+	ApplyReplacements();
+}
+
+std::unordered_map<AssetId, AssetId> AssetDatabase::FindReplacements() const
+{
+	std::unordered_map<AssetId, AssetId> all;
+	if (m_Replacements.empty())
+		return all;
+	std::unordered_map<AssetId, std::vector<const AssetEntry*>> partsOf; // Of the models among them.
+	const auto isModel = [](const AssetEntry* entry) { return entry && entry->Kind == Model::s_AssetKind; };
+	for (const AssetReplacement& one : m_Replacements)
+	{
+		const AssetEntry *const asset = Find(one.Asset), *const by = Find(one.By);
+		if (!asset || !by || WhyNotReplace(*asset, *by))
+			continue;
+		all[one.Asset] = one.By;
+		if (isModel(asset) && isModel(by))
+		{
+			partsOf[one.Asset];
+			partsOf[one.By];
+		}
+	}
+	if (!partsOf.empty())
+		for (const AssetEntry* const entry : All())
+			if (const auto whole = partsOf.find(entry->Whole); whole != partsOf.end())
+				whole->second.push_back(entry);
+	for (const AssetReplacement& one : m_Replacements)
+	{
+		if (!all.contains(one.Asset) || !isModel(Find(one.Asset)))
+			continue;
+		const std::vector<const AssetEntry*>&from = partsOf.at(one.Asset), &to = partsOf.at(one.By);
+		// What somebody has replaced by itself stays that way.
+		const auto pair = [&](const AssetEntry& part, AssetId by) { all.try_emplace(part.Id, by); };
+		bool isNamed = false;
+		for (const AssetEntry* const part : from)
+			for (const AssetEntry* const other : to)
+				if (part->Kind == other->Kind && part->Name == other->Name && part->Kind == Mesh::s_AssetKind)
+				{
+					pair(*part, other->Id);
+					isNamed = true;
+				}
+		const auto first = [](const std::vector<const AssetEntry*>& parts, std::string_view kind)
+		{
+			const auto found = std::ranges::find_if(parts, [&](const AssetEntry* part) { return part->Kind == kind; });
+			return found == parts.end() ? nullptr : *found;
+		};
+		if (const AssetEntry* const mesh = first(from, Mesh::s_AssetKind); mesh && !isNamed)
+			pair(*mesh, one.By);
+		if (const AssetEntry *const old = first(from, Skeleton::s_AssetKind), *const other =
+																				  first(to, Skeleton::s_AssetKind);
+			old && other)
+			pair(*old, other->Id);
+	}
+	std::unordered_map<AssetId, AssetId> ends;
+	for (const auto& [asset, by] : all)
+	{
+		AssetId end = by;
+		size_t steps = 0;
+		for (auto next = all.find(end); next != all.end() && steps <= all.size(); next = all.find(end), steps++)
+			end = next->second;
+		if (steps <= all.size() && end != asset)
+			ends.emplace(asset, end);
+	}
+	return ends;
+}
+
+void AssetDatabase::ApplyReplacements()
+{
+	const std::unordered_map<AssetId, AssetId> wanted = FindReplacements();
+	if (wanted.empty() && m_Replaced.empty() && m_Made.empty())
+		return;
+	const auto next = [&] { return static_cast<uint32_t>(++m_Revision); };
+	std::erase_if(m_Replaced,
+		[&](const auto& old)
+		{
+			if (wanted.contains(old.first))
+				return false;
+			if (const auto entry = m_Entries.find(old.first); entry != m_Entries.end())
+			{
+				entry->second.ReplacedBy = {};
+				entry->second.Version = next();
+			}
+			return true;
+		});
+	for (const auto& [asset, by] : wanted)
+	{
+		Replaced& replaced = m_Replaced[asset];
+		if (const uint32_t seen = m_Entries.at(by).Version; replaced.By != by || replaced.Seen != seen)
+			replaced = {by, seen, next()};
+		AssetEntry& entry = m_Entries.at(asset);
+		entry.ReplacedBy = by;
+		entry.Version = replaced.Version;
+	}
+	for (const Provided& provided : m_Providers)
+		for (const auto& [id, asset] : provided.Assets)
+		{
+			if (asset.MadeFrom.empty() || wanted.contains(id))
+				continue;
+			uint64_t seen = 0;
+			for (const AssetId from : asset.MadeFrom)
+				if (const auto replaced = m_Replaced.find(from); replaced != m_Replaced.end())
+					seen = HashText(std::format("{} {}", from.Value, replaced->second.Version), seen);
+			const auto known = m_Made.find(id);
+			if (seen == 0 && known == m_Made.end())
+				continue;
+			Made& made = known == m_Made.end() ? m_Made[id] : known->second;
+			if (made.Seen != seen)
+				made = {seen, next()};
+			AssetEntry& entry = m_Entries.at(id);
+			entry.Version = std::max(entry.Version, made.Version); // It may have been listed anew since then.
+		}
 }
 
 bool AssetDatabase::FollowChanges(std::string_view kind, size_t most)

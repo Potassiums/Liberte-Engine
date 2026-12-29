@@ -228,6 +228,7 @@ private:
 	void Reset(std::unique_ptr<World> world);
 	// To where one looks at a scene from first: at a flat one as its camera does.
 	void ResetView();
+	void SyncReplacements(); // With those that the project names now.
 	// Has the plugins loaded that the project names now. Returns what went wrong.
 	std::vector<Error> SyncPlugins();
 	// Lets components come and go in all that is made of prefabs, too. One that is reloaded goes even if it is still

@@ -209,7 +209,8 @@ void BrowserPanel::Gather(Workspace& workspace)
 			.Name = entry->Name,
 			.Path = isOwn ? entry->Path : "",
 			.In = in,
-			.HasProblem = !entry->Problem.empty()});
+			.HasProblem = !entry->Problem.empty(),
+			.IsReplaced = static_cast<bool>(entry->ReplacedBy)});
 		wholes[entry->Id] = index;
 	}
 	if (m_Unmade)
@@ -689,6 +690,9 @@ void BrowserPanel::DrawFacts(const Workspace& workspace, const File& file) const
 	if (file.Inside >= 0)
 		text += std::format(
 			"\n{} parts. Double-click to show them", m_Folders[static_cast<size_t>(file.Inside)].Files.size());
+	if (entry && entry->ReplacedBy)
+		if (const AssetEntry* const by = workspace.Edited.Assets().Find(entry->ReplacedBy))
+			text += "\nReplaced by " + (by->Path.empty() ? by->Name : by->Path);
 	if (entry && !entry->Problem.empty())
 		text += "\n" + entry->Problem;
 	Hint(text);
@@ -854,6 +858,8 @@ void BrowserPanel::DrawTile(Workspace& workspace, size_t index, ImVec2 at, float
 		const KnownProject* known = workspace.Known();
 		if (known && file.Asset && std::ranges::find(known->Favorites, file.Asset) != known->Favorites.end())
 			mark(Icon::Star, {middle.x - Pixels(18), at.y + Pixels(4)}, Pixels(14), s_Colors.Warning);
+		if (file.IsReplaced)
+			mark(Icon::Rename, {middle.x - Pixels(18), middle.y - Pixels(20)}, Pixels(13), s_Colors.AccentHot);
 		if (file.Inside >= 0) // There is more in it.
 			mark(Icon::Layers, {at.x + Pixels(4), middle.y - Pixels(20)}, Pixels(13),
 				picture ? s_Colors.Text : s_Colors.Faint);

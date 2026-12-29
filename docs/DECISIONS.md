@@ -1589,3 +1589,28 @@ the box has another.
 
 **378. The place of the camera decides, for all of the picture.** As in Unity and Unreal: values that change from pixel to pixel would
 show a wall of other fog in the middle of a street.
+
+**379. Assets are replaced in one list of the project, which the asset database applies.** Whoever loads the original gets the other
+one, with a new version, so scenes, materials, thumbnails, scripts and exported games follow without knowing of it. Rejected:
+changing every reference, as Unreal's Replace References does. That does not reach what a plugin makes from another program's
+files, it changes many files for one decision, and nothing says later what was there before.
+
+**380. A copy that can be edited is an ordinary file of the project, and the replacement is a step of its own.** A material is a
+`.material`, a texture a `.png`, a model a `.glb`, so every program can work on them, and the commands that were there change them.
+Undo brings back the original and leaves the file, because undo never deletes files. The label notes what a file was
+copied from if that may not be redistributed, since the export has to say so, even after it was moved or renamed.
+
+**381. Models are written as glTF by our own code, and what glTF cannot say stays in the label.** The materials in the file are
+an approximation for the other program. Each has a slot that names the original material, so a model that comes back from Blender
+is drawn as before, as long as its materials keep their names. The list of slots is there for every model: a material of a file
+could not be exchanged before without changing the file.
+
+**382. A model replaces the meshes of another one by their names, and a single mesh as a whole.** Programs that write models change
+how they are divided. If no name fits, everything in the new model together takes the place of the first mesh, placed
+as in the model, which is right for the usual case of one mesh that was cut into several objects.
+
+**383. A plugin starts functions of scripts by their names, and a script waits in functions of plugins.** What decides that
+something happens (an area, a quest, a cutscene) is often a plugin, and what happens is what level designers write. Rejected: a
+queue that every script has to ask in its `Update`, which is the same lines in every script, and callbacks that are given
+to a plugin as Lua functions, which would have to be kept alive across reloads. A name survives a reload, can be saved in a scene, and
+a misspelled one can be found before the game is running.
