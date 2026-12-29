@@ -291,6 +291,8 @@ void ScriptState::OpenLibraries(uint64_t seed, const std::vector<ScriptFunction>
 
 bool ScriptState::Count(int64_t steps)
 {
+	if (m_Depth == 0) // The engine is at work between two calls, for instance on a thread for the next one.
+		return false;
 	m_Steps += steps;
 	if (m_IsOver)
 		return true;

@@ -339,6 +339,23 @@ TEST_CASE("One call of Lua's own functions comes to an end as well")
 	CHECK_EQ(stage.Run("string.find('abc', 'b')"), Json(2));
 }
 
+TEST_CASE("What the engine does between two calls counts for none of them")
+{
+	Scripted stage;
+	const std::vector<ScriptFunction> none;
+	ScriptState state(stage.Assets, nullptr, 1, none);
+	REQUIRE(state.Load("for i = 1, 100000 do end", "Loop"));
+	// A plugin runs functions of scripts on threads that the engine makes for them, now and then: together these are
+	// more than one call may do, and the first of them was made long ago.
+	for (int i = 0; i < 110000; i++)
+	{
+		lua_newthread(state.Lua());
+		lua_pop(state.Lua(), 1);
+	}
+	const bool isGood = state.Call(0, 0);
+	CHECK_MESSAGE(isGood, state.TakeError().What.Describe());
+}
+
 TEST_CASE("What scripts write in their files is held to the same limits where nothing is played")
 {
 	Scripted stage;
