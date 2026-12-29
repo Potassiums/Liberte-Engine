@@ -13,7 +13,8 @@ names the one that overrules it.
 - *Milestone 0 asks for CI on Windows, section 7 for three systems.* Milestone 0 needs Windows. The workflow describes all
   three from the start. Linux and macOS are postponed: the user said on 22 December 2026 that Linux is not needed for now, and
   macOS lacks a shader compiler. Their jobs are only started by hand. The code stays free of Windows outside the few
-  places that need it, so that porting stays easy; how well that works is only known once it runs there.
+  places that need it, so that porting stays easy; how well that works is only known once it runs there. The job for Windows
+  runs once a week and by hand, not on every push (the user, 29 December 2026).
 - *"Finish each milestone before the next" against work that only waits for an answer.* A milestone that lacks nothing but an
   outside step (a repository, a payment) is called "done but for ..." in `STATUS.md`, and work continues.
 

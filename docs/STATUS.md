@@ -15,7 +15,7 @@ with lobbies, friends and invitations, which has not been tried with Steam itsel
 All of this was run on the development machine (Windows 11, Ryzen 7 7800X3D, GeForce RTX 5070 and the processor's Radeon).
 The library, the two programs and the tests build without warnings in debug, in release and with
 AddressSanitizer, and all tests pass in all three. A fresh clone builds and
-passes with the README's commands, and so it does on GitHub's Windows machine on every push, where the suites that draw are left
+passes with the README's commands, and so it does on GitHub's Windows machine once a week, where the suites that draw are left
 out because it has no graphics card.
 
 **Foundations**

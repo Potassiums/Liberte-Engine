@@ -2,9 +2,10 @@
 # nothing is ever charged without the user having agreed to it.
 name: CI
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Once a week, what is on main then: Mondays at 12:17 UTC. GitHub delays or drops runs at the start of an hour.
+  schedule:
+    - cron: '17 12 * * 1'
+  # And whenever somebody starts it by hand.
   workflow_dispatch:
     inputs:
       linux:
