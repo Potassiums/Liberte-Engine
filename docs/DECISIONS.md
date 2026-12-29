@@ -1756,3 +1756,7 @@ and not at a sample, and one hears that.
 one.** A film is decoded by whoever knows its format; the engine only has to show it. A number is compared for each frame, where
 comparing the pixels would cost as much as sending them. Rejected: a texture asset that can be written to, because assets are shared, are kept
 by caches and thumbnails, and would remain in the editor when the game has stopped.
+
+**387. Scripts and plugins ask the same code where things are on the screen.** `GameInterface` has what `Interface` did for scripts, and
+`InterfaceAccess` gives it to plugins. Otherwise a name over a head would be in one place if a script puts it there and in another
+if a plugin does.

@@ -9,6 +9,7 @@
 #include "Engine/Network/LobbyService.h"
 #include "Engine/Network/Transport.h"
 #include "Engine/PluginApi/AudioView.h"
+#include "Engine/PluginApi/InterfaceView.h"
 #include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/PluginApi/PhysicsView.h"
 #include "Engine/PluginApi/ScriptAccess.h"
@@ -38,6 +39,7 @@ struct PluginStep
 	NetworkAccess& Network;
 	TerrainAccess& Terrain;
 	ScriptAccess& Scripts;
+	InterfaceAccess& Interface;
 	float Seconds = 0; // How long the step is. Never ask a clock instead: the same input has to give the same game.
 	uint64_t Step = 0; // From 1.
 };

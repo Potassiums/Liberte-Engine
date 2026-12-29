@@ -3,6 +3,7 @@
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Text.h"
+#include "Engine/Interface/GameInterface.h"
 #include "Engine/Platform/Processes.h"
 #include "Engine/Plugin/WorldPort.h"
 #include "Engine/Reflect/Value.h"
@@ -21,7 +22,7 @@ namespace
 constexpr int s_SettingsFormat = 1;
 
 constexpr std::string_view s_EngineKinds[] = {"Mesh", "Material", "Texture", "Shader", "Model", "Skeleton", "Animation",
-	"Sound", "Script", "Prefab", "BakedLight"};
+	"Sound", "Script", "Prefab", "BakedLight", "ParticleEffect", "Font"};
 
 // "system Wind": for the guard's messages.
 std::string PartName(std::string_view what, std::string_view name)
@@ -61,8 +62,9 @@ struct GuardedSystem
 			return;
 		WorldPort world(context.Content, &context.Prefabs, context.Step);
 		GameTerrains terrains(context.Content, context.Assets);
+		GameInterface screen(context.Content, context.Interface);
 		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, context.Network, terrains,
-			context.Scripts, context.Seconds, context.Step};
+			context.Scripts, screen, context.Seconds, context.Step};
 		HasFailed = !From.Guard->Run(From.Part,
 			[&]() -> Result<void>
 			{
@@ -502,8 +504,9 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 		{
 			WorldPort world(parts.Content, &parts.Prefabs, number);
 			GameTerrains terrains(parts.Content, parts.Assets);
+			GameInterface screen(parts.Content, parts.Interface);
 			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains,
-				*parts.Scripts, seconds, number};
+				*parts.Scripts, screen, seconds, number};
 			if (!waits)
 				return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
 			ScriptWait wait;

@@ -6,7 +6,9 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Interface/Font.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Particles/ParticleEffect.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
 #include "Engine/PluginApi/NetworkAccess.h"
@@ -396,6 +398,15 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	REQUIRE(dusk);
 	CHECK_EQ((*dusk)->Probes(), 4);
 	CHECK(ReadBakedLight(WriteBakedLight(**dusk)));
+	const Result<std::shared_ptr<const ParticleEffect>> sprayed =
+		Editor->Assets().Load<ParticleEffect>(FindAsset("ParticleEffect", "Spray"));
+	REQUIRE(sprayed);
+	CHECK(CheckParticleEffect(**sprayed));
+	CHECK_EQ(
+		(*sprayed)->Emitters.at(0).Update.at(0).Values.Find("Acceleration")->Find("Parameter")->AsString(), "Weight");
+	const Result<std::shared_ptr<const Font>> letters = Editor->Assets().Load<Font>(FindAsset("Font", "Letters"));
+	REQUIRE(letters);
+	CHECK_NE((*letters)->GlyphOf('A'), 0);
 	Run("Model.Place", With(R"({"Model": $1})", {hat.ToText()}));
 	CHECK(Contains(Tree(), "Hat(Felt)"));
 	Run("Edit.Undo");
@@ -811,6 +822,29 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin brings actions for its keys, and puts
 	Use(s_Buoys, false);
 	Run("Play.Start", R"({"Paused": true})");
 	CHECK(Run("Play.Read").Find("Players")->AsArray()[0].Find("Actions")->AsObject().empty());
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin knows where something is seen on the screen, and what was clicked there")
+{
+	Use(s_Buoys);
+	Run("Entity.Create", R"({"Name": "Eye", "Components": {"Transform": {"Position": [0, 0, 10]}, "Camera": {}}})");
+	Run("Entity.Create", R"({"Name": "One", "Components": {"Transform": {}, "example.buoys/Buoy": {"Height": 0}}})");
+	const std::string canvas =
+		Run("Entity.Create", R"({"Name": "Signs", "Components": {"Canvas": {}}})").Find("Entity")->AsString();
+	const std::string sign = Run("Entity.Create",
+		With(R"({"Name": "Sign", "Parent": $1, "Components": {"Box": {"Position": [5, 5]}, "Button": {},
+			"example.buoys/Buoy": {}}})",
+			{canvas}))
+								 .Find("Entity")
+								 ->AsString();
+	const auto box = [&] { return Editor->Shown().TryGet<Box>(Editor->Shown().Find(*EntityId::Parse(sign))); };
+	Run("Play.Start", R"({"Paused": true})");
+	Run("Play.Step", R"({"Frames": 2})");
+	CHECK(box()->IsShown);
+	CHECK_LT(glm::distance(box()->Position, vec2(960, 540)), 0.01f); // The camera looks right at the buoy.
+	Run("Play.Click", With(R"({"Entity": $1})", {sign}));
+	Run("Play.Step", R"({"Frames": 2})");
+	CHECK_FALSE(box()->IsShown);
 }
 
 TEST_CASE("What the project says about an action counts more than what a plugin says")

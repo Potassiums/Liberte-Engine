@@ -3,8 +3,11 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Assets/Model.h"
 #include "Engine/Core/File.h"
+#include "Engine/Interface/Font.h"
 #include "Engine/Interface/InterfaceComponents.h"
 #include "Engine/Network/MemoryTransport.h"
+#include "Engine/Particles/EmitterStarters.h"
+#include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
@@ -116,6 +119,17 @@ BakedLight MakeDusk()
 	return light;
 }
 
+// A fountain whose drops fall slowly, as fast as the source says.
+ParticleEffect MakeSpray()
+{
+	ParticleEffect spray;
+	spray.Parameters.push_back({.Name = "Weight", .Kind = ParticleParameterKind::Vector, .Vector = {0, -2, 0}});
+	ParticleEmitter& drops = spray.Emitters.emplace_back(MakeEmitter(EmitterStart::Fountain));
+	drops.Update.front() = MakeParticleModule(
+		ParticleModuleKind::Force, ForceModule{{.Kind = ParticleValueKind::Parameter, .Parameter = "Weight"}});
+	return spray;
+}
+
 constexpr const char* s_Nod = R"(local Nod = {}
 function Nod:Create() Shared.Nods = 1 end
 return Nod
@@ -136,6 +150,7 @@ public:
 	{
 		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}, {"Stripes", "Shader", "Cones/Stripes"},
 			{"Dusk", "BakedLight", "Cones/Dusk"}, {"Nod", "Script", "Cones/Nod"},
+			{"Spray", "ParticleEffect", "Cones/Spray"}, {"Letters", "Font", "Cones/Letters"},
 			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}},
 			{.Key = "Shade",
 				.Kind = "Material",
@@ -165,6 +180,17 @@ public:
 			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(MakeStripes()));
 		if (asset.Kind == BakedLight::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<BakedLight>(MakeDusk()));
+		if (asset.Kind == ParticleEffect::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<ParticleEffect>(MakeSpray()));
+		if (asset.Kind == Font::s_AssetKind)
+		{
+			Result<std::vector<std::byte>> bytes = ReadFile(PathFromUtf8(EXAMPLE_FONT));
+			if (!bytes)
+				return bytes.GetError();
+			Result<Font> letters = Font::Parse(bytes.Take());
+			return letters ? Result(std::shared_ptr<const void>(std::make_shared<Font>(letters.Take())))
+						   : letters.GetError();
+		}
 		if (asset.Kind == Script::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<Script>(Script{.Text = s_Nod, .Code = {}}));
 		const auto id = [](const char* kind, const char* key)
@@ -367,6 +393,25 @@ private:
 					ahead = tide->Seconds - own;
 		return ahead;
 	}
+	// A sign on a Canvas is seen where the first buoy of the world is, until somebody clicks it.
+	static void HangSigns(PluginStep& step)
+	{
+		std::optional<vec3> buoy;
+		step.World.Each<Buoy, Transform>(
+			[&](Entity entity, const Buoy&, const Transform&)
+			{
+				if (!buoy)
+					buoy = vec3(step.World.PlaceOf(entity)[3]);
+			});
+		step.World.Each<Buoy, Box>(
+			[&](Entity sign, const Buoy&, Box& box)
+			{
+				const std::optional<vec2> at =
+					buoy ? step.Interface.FromWorld(*buoy, step.World.ParentOf(sign)) : std::nullopt;
+				box.IsShown = box.IsShown && at && !step.Interface.WasClicked(sign);
+				box.Position = at.value_or(box.Position);
+			});
+	}
 	// Another ring of cones, 2 m over every buoy that is a root.
 	static void DropRings(PluginStep& step)
 	{
@@ -447,6 +492,7 @@ private:
 		// One that is a text on the screen counts the waves.
 		step.World.Each<Buoy, Label>(
 			[&](Entity, const Buoy&, Label& label) { label.Text = std::format("{:.1f} waves", time / usual); });
+		HangSigns(step);
 		// One with an effect sprays the more, the faster the water carries it.
 		step.World.Each<Buoy, ParticleSource>([&](Entity, const Buoy&, ParticleSource& spray)
 			{ spray.Set("Speed", std::abs(std::cos(s_Circle * time / usual))); });

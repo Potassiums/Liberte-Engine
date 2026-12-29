@@ -145,7 +145,12 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
   game. Until then the game is paused, and of all scripts only those on the menu that is shown keep running (`LUA.md`, "A step").
   Sounds that are already playing continue. It is the same if a script shows it, or if it is shown when the game starts.
 
-## Pictures that move
+## Plugins
+
+The entities of an interface are changed through `PluginStep::World` like all others. `PluginStep::Interface`
+(`InterfaceAccess` in `Engine/PluginApi/InterfaceView.h`) answers the same questions as the table `Interface` does for scripts: how
+large something is, where on a Canvas a pixel or a place in the world is, which button is chosen, held or was clicked. A system that
+uses `FromWorld` has to come after whatever moves the camera, or what it places lags one step behind.
 
 **Pictures that are made while the game is running**, such as a film, are put into `Picture::Pixels` with another `PixelsNumber` each
 time: they are drawn in place of the `Texture`. They are not saved, and gone when the game stops. Only what has a new number is sent to
@@ -222,6 +227,7 @@ Whoever publishes a game has to name Twemoji (CC BY 4.0). `Licenses.txt` beside 
 | `Font`, `GlyphPicture`, `TextLines` | the same | Reads TrueType, draws one letter, breaks a text into lines |
 | `Emojis` | the same | Which characters stand for an emoji, and its picture |
 | `InterfaceLayout` | the same | `LayOut`: where everything lies on a display of a given size. It stores nothing. Drawing, clicking, the commands and the page all ask this |
+| `GameInterface` | the same | Where something is on the screen, for scripts and plugins |
 | `InterfacePlay` | the same | Which button is chosen, held or was clicked while the game is running, which menus that opened, and the pause. `InterfaceTyping.cpp` is the part of it for input fields |
 | `TextEditing` | the same | What typing does to a text and its caret, without a screen: where characters and words begin, what a field accepts |
 | `InterfacePainter`, `GlyphStore` | `Engine/Render` | Draw a layout, after everything else and in the display's own colors |

@@ -1,5 +1,5 @@
 // An interface that somebody uses, with scripts that hear of it.
-#include "Engine/Interface/InterfacePlay.h"
+#include "Engine/Interface/GameInterface.h"
 #include "Engine/Render/Components.h"
 #include "ScriptFixture.h"
 
@@ -1137,6 +1137,53 @@ TEST_CASE_FIXTURE(Used, "What scripts can ask")
 	CHECK_EQ(asked("Interface.IsPointerOver()"), "false");
 	CHECK_CONTAINS(Refuse("Interface.SizeOf(World.Find('Camera'))"), "'Camera' has neither a Canvas nor a Box");
 	static_cast<void>(slider);
+}
+
+TEST_CASE_FIXTURE(Used, "What plugins can ask")
+{
+	const Entity hud = AddCanvas("Hud"), hidden = AddCanvas("Hidden", {.Size = {500, 500}, .IsShown = false});
+	const Entity slider = AddBox("Slider", hud, {200, 100}, {400, 20}), inHidden = AddBox("Late", hidden, {10, 10});
+	const Entity buy = AddButton("Buy", hud, {100, 300});
+	const Entity camera = Put("Camera", {});
+	Scene.Add(camera, Camera());
+	Scene.TryGet<Transform>(camera)->Position = {0, 0, 10};
+	Begin();
+	GameInterface screen(Game->Content(), Game->Interface());
+	Game->Interface().SetPixels({2000, 1000});
+	CHECK_EQ(screen.Pixels(), vec2(2000, 1000));
+	CHECK_EQ(*screen.SizeOf(Playing(slider)), vec2(400, 20));
+	CHECK_EQ(*screen.SizeOf(Playing(hud)), vec2(1000, 500));
+	CHECK_EQ(*screen.SizeOf(Playing(hidden)), vec2(1000, 500)); // As it would be.
+	CHECK_EQ(*screen.FromPixels({600, 220}, Playing(slider)), vec2(100, 10));
+	CHECK_EQ(*screen.FromPixels({600, 220}, Playing(hidden)), vec2(300, 110));
+	CHECK_LT(glm::distance(*screen.FromWorld({0, 0, 0}, Playing(hud)), vec2(500, 250)), 0.01f);
+	CHECK_FALSE(screen.FromWorld({0, 0, 20}, Playing(hud))); // It is behind the camera.
+	for (const Entity none : {Entity::None, Playing(camera), Playing(inHidden)})
+	{
+		CHECK_FALSE(screen.SizeOf(none));
+		CHECK_FALSE(screen.FromPixels({0, 0}, none));
+		CHECK_FALSE(screen.FromWorld({0, 0, 0}, none));
+		CHECK_FALSE(screen.WasClicked(none));
+		CHECK_FALSE(screen.IsHeld(none));
+	}
+	CHECK_EQ(screen.Chosen(), Entity::None);
+	CHECK(screen.Choose(Playing(buy)));
+	CHECK_EQ(screen.Chosen(), Playing(buy));
+	CHECK_FALSE(screen.Choose(Playing(slider)));
+	CHECK_FALSE(screen.IsMenuOpen());
+	Point({250, 650});
+	Send(InputControl::MouseLeft, 1);
+	Step();
+	CHECK(screen.IsHeld(Playing(buy)));
+	CHECK_FALSE(screen.WasClicked(Playing(buy)));
+	Send(InputControl::MouseLeft, 0);
+	Step();
+	CHECK(screen.WasClicked(Playing(buy)));
+	CHECK_FALSE(screen.IsHeld(Playing(buy)));
+	// It is gone while somebody still asks for it.
+	Run("World.Find('Camera'):Destroy()");
+	Step();
+	CHECK_FALSE(screen.FromWorld({0, 0, 0}, Playing(hud)));
 }
 
 TEST_CASE_FIXTURE(Used, "The same clicks give the same game")
