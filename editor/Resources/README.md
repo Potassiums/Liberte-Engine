@@ -4,7 +4,8 @@ The build copies this folder to `Resources` next to the program, deletes files t
 compile the shaders of the starters into their `.Shaders` folders.
 
 - `Start`: the images of the splash screen and the projects menu. **The artwork and the logo belong to Liberté Engine.**
-  Everybody may look at them here. Using them elsewhere needs the owner's permission.
+  Everybody may look at them here. Using them elsewhere needs the owner's permission: the MIT license of the engine does not
+  cover them. The editor also runs without them, with plain backgrounds.
   - `Splash.jpg`: the artwork without its wireframe. `Wireframe.png`: only the lines. `WireframeLight.png`: the same lines,
     glowing. `EyeGlow.png`: the light of the iris on black, which is blended additively
   - `Glass.jpg`: a part of the artwork, for the strip on the left of the projects menu

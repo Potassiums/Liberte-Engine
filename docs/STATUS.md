@@ -515,15 +515,14 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 ## Questions for the user
 
-| Question | Until then |
-|---|---|
-| The license. Without one others may read the public code but not use it | None is given |
+None at the moment.
 
 Answered on 22 December 2026: the engine is called Liberté Engine. The repository is public and Dioinecail is invited to it,
 nobody else. CI may run as long as it is free. ImGuizmo is left out (`DECISIONS.md`, 13), `stb_image` is in (22). The editor
 ships with the font Inter (SIL Open Font License), from milestone 4. On 23 December 2026: full 2D games are to be possible, and
 Dear ImGui and Inter may go in now; the splash screen and the projects menu are approved as they were drawn, and
-their artwork and the logo may be in the public repository.
+their artwork and the logo may be in the public repository. On 29 December 2026: the engine is under the MIT license
+(`DECISIONS.md`, 303).
 
 ## Known problems
 

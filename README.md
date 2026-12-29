@@ -122,4 +122,11 @@ token. `Editor.Quit` closes it.
 - [AGENTS.md](AGENTS.md): rules for working on the code
 - [THIRD_PARTY.md](THIRD_PARTY.md): libraries and their licenses
 
-No license has been chosen for this project yet, so all rights are reserved.
+## License
+
+The engine is under the [MIT license](LICENSE): use it, change it, and make and sell games with it. Every exported game contains the
+text of the license in its `Licenses.txt`, and that is all it asks for.
+
+The license does not cover the logo and the artwork in `editor/Resources/Start`
+([whose they are](editor/Resources/README.md)), nor the libraries, fonts and pictures by others, which have their own
+([THIRD_PARTY.md](THIRD_PARTY.md)).

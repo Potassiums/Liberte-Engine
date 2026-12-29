@@ -466,7 +466,11 @@ the user's project as it is, and can be opened and changed like any other projec
 backgrounds in place of pictures.
 
 **86. The logo and the artwork are the engine's own** (the user, 23 December 2026: they may be in the public repository). The license
-that is still open is about the code; `editor/Resources/README.md` says whose the pictures are.
+of the engine does not cover them; `editor/Resources/README.md` says whose the pictures are.
+
+**303. The engine is under the MIT license** (the user, 29 December 2026). Whoever wants to can make closed games with it and sell them.
+Rejected: MPL 2.0, under which changes to the engine would have to stay open, and the GPL, under which every game would have
+to be as well, since the engine is part of it. An exported game brings the text along in `Licenses.txt`, like those of the libraries.
 
 ## Shaders made of nodes
 

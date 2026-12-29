@@ -261,7 +261,8 @@ TEST_CASE("An exported game lies in a folder of its own and is the same game")
 	CHECK_EQ(FilesIn(stage.Target()), FilesOfPlayer("Lanterns"));
 	const Result<std::string> licenses = ReadTextFile(stage.Target() / "Licenses.txt");
 	REQUIRE(licenses);
-	for (const char* const name : {"Inter", "Lua", "Twemoji", "https://creativecommons.org/licenses/by/4.0/"})
+	for (const char* const name :
+		{ProductName, "Inter", "Lua", "Twemoji", "https://creativecommons.org/licenses/by/4.0/"})
 		CHECK_MESSAGE(licenses->find(name) != std::string::npos, name);
 	CHECK_EQ(exported.Find("Files")->AsInteger(), static_cast<int64_t>(FilesOfPlayer("Lanterns").size()));
 	CHECK_GT(exported.Find("Bytes")->AsInteger(), 1'000'000);
