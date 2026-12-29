@@ -321,7 +321,8 @@ void Describe(EnumBuilder<TextPlace>& type)
 void Describe(StructBuilder<Label>& type)
 {
 	type.Name("Text").FormerName("Label").Note("Writes a text into its Box, over its Image if it has one");
-	type.Field("Text", &Label::Text);
+	type.Field("Text", &Label::Text,
+		{.Note = "Emojis are written like letters and keep their own colors: only the opacity of Color changes them"});
 	type.Field("Font", &Label::Font, {.Note = "None: Inter, the built-in font", .AssetKind = "Font"});
 	type.Field("Size", &Label::Size, {.Note = "The font size", .Min = 1, .Max = 2000});
 	type.Field("Color", &Label::Color, s_Color);

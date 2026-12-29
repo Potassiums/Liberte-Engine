@@ -1,0 +1,13 @@
+The pictures of the emojis are those of Twemoji 17.0.3
+https://github.com/jdecked/twemoji
+
+Copyright (c) 2022-present Jason Sofonia & Justine De Caires
+Copyright (c) 2014-2021 Twitter
+
+They are licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0). To view a copy of this
+license, visit
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: they are packed into the program, and are drawn in other sizes than their own.
+
+They come without warranties of any kind, as section 5 of the license says in full.

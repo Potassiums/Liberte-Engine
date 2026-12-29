@@ -7,7 +7,9 @@
 StructuredBuffer<InterfaceItem> g_Items : register(t1, space0);
 StructuredBuffer<FrameData> g_Frames : register(t2, space0);
 StructuredBuffer<InterfaceClip> g_Clips : register(t3, space0);
-StructuredBuffer<uint> g_Letters : register(t4, space0); // A byte for each of their pixels.
+// A byte for each of their pixels. An emoji is a letter that also has ItemHasPicture: with four for each, its colors and
+// alpha. If it has ItemIsShadow as well, only its shape is taken.
+StructuredBuffer<uint> g_Letters : register(t4, space0);
 SamplerState g_Samplers[SamplerCount] : register(s0, space0);
 [[vk::binding(0, 1)]] Texture2D g_Textures[] : register(t0, space1);
 #include "Frames.hlsli"
@@ -143,16 +145,23 @@ float Blurred(float2 at, float2 size, float radius, float width)
 	return sum;
 }
 
-float LetterPixel(InterfaceItem item, int2 at)
+float4 LetterPixel(InterfaceItem item, int2 at) // Colors times alpha, or how much of it there is in all four.
 {
 	const int2 size = (int2)item.Size;
 	if (any(at < 0) || any(at >= size))
 		return 0;
-	const uint byte = item.Frame + at.y * size.x + at.x;
+	const uint place = at.y * size.x + at.x;
+	if (item.Flags & ItemHasPicture)
+	{
+		const uint pixel = g_Letters[(item.Frame >> 2) + place];
+		const float4 color = float4(pixel & 0xff, pixel >> 8 & 0xff, pixel >> 16 & 0xff, pixel >> 24) / 255.0;
+		return float4(color.rgb * color.a, color.a);
+	}
+	const uint byte = item.Frame + place;
 	return (g_Letters[byte >> 2] >> (byte & 3) * 8 & 0xff) / 255.0;
 }
 
-float CoverOfLetter(InterfaceItem item, float2 at)
+float4 LetterAt(InterfaceItem item, float2 at)
 {
 	if (!(item.Flags & ItemIsSmooth))
 		return LetterPixel(item, (int2)floor(at));
@@ -231,8 +240,12 @@ float4 ItemPixel(ItemCorner input) : SV_Target
 	float4 color;
 	if (item.Flags & ItemIsLetter)
 	{
-		color = saturate(Unhalf(item.Color));
-		cover *= CoverOfLetter(item, at);
+		color = Unhalf(item.Color);
+		const float4 letter = LetterAt(item, at);
+		if ((item.Flags & ItemHasPicture) && !(item.Flags & ItemIsShadow))
+			color.rgb = ToSrgb(FromSrgb(color.rgb) * FromSrgb(letter.rgb / max(letter.a, 1e-5)));
+		color = saturate(color);
+		cover *= letter.a;
 	}
 	else if (item.Flags & ItemIsShadow)
 	{

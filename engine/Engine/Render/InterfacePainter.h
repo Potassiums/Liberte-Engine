@@ -28,6 +28,12 @@ private:
 		vec2 High{0.0f};
 		bool Touches(const Area& other) const;
 	};
+	enum class LetterPass : uint8_t // The shadow of a text lies below its outline, and that below its letters.
+	{
+		Shadow,
+		Outline,
+		Fill
+	};
 	struct Run // The items of one interface, which end at the edges of its Canvases.
 	{
 		uint32_t First = 0;
@@ -44,7 +50,7 @@ private:
 		Shaders::InterfaceItem& item, const BoxPlace& box, const Picture& picture, RenderAssets& assets);
 	void AddLabel(const BoxPlace& box);
 	void AddField(const BoxPlace& box, RenderAssets& assets); // What is written in it, what is selected, the caret.
-	void AddLetters(const BoxPlace& box, vec2 offset, float outline, const vec4& color);
+	void AddLetters(const BoxPlace& box, LetterPass pass, vec2 offset, float outline, const vec4& color);
 	const Area& SeenOf(const BoxPlace& box) const; // Outside of it nothing of it can be seen.
 
 	nvrhi::IDevice* m_Device = nullptr;

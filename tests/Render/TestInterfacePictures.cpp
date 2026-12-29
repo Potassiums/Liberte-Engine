@@ -1,6 +1,7 @@
 // The interface inside a game as it is drawn. What the editor's own window looks like is in TestInterface.cpp.
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/Image.h"
+#include "Engine/Interface/Emojis.h"
 #include "Engine/Interface/InterfaceLayout.h"
 #include "Engine/Reflect/Value.h"
 #include "Render/ReferenceImage.h"
@@ -358,6 +359,167 @@ TEST_CASE("A lot of letters in many sizes, and those that nobody needs any more"
 	}
 	sheet.Scene->TryGet<Label>(text)->Size = 32;
 	CHECK(sheet.Seen({400, 300}).Pixels == before.Pixels);
+}
+
+TEST_CASE("Letters and emojis that are still needed stay as they are when others are forgotten")
+{
+	const Label words{
+		.Text = "Whoever \U0001F980 goes \U0001F468\u200D\U0001F469\u200D\U0001F467 down", .Size = 32, .Wraps = true};
+	Sheet sheet({400, 300});
+	const Entity others = sheet.Draw({.Size = {400, 300}}, sheet.Top, Label{.Size = 20, .Wraps = true});
+	sheet.Draw({.Size = {400, 300}}, sheet.Top, words);
+	// These lie in front of the ones of the words, which move when they are forgotten: after 100 pictures, once there
+	// are more than eight megabytes. The sizes are never the same, so that this happens only then.
+	Label& label = *sheet.Scene->TryGet<Label>(others);
+	label.Text = EmojiText(20) + EmojiText(40) + EmojiText(60);
+	for (int i = 0; i < 124; i++)
+	{
+		label.Size = 20 + float(i);
+		sheet.Seen({400, 300});
+	}
+	label.Text.clear();
+	const Image after = sheet.Seen({400, 300});
+	Sheet anew({400, 300});
+	anew.Draw({.Size = {400, 300}}, anew.Top, words);
+	CHECK(after.Pixels == anew.Seen({400, 300}).Pixels);
+}
+
+TEST_CASE("An emoji is seen as it was drawn, whatever color its text has")
+{
+	constexpr const char* crab = "\U0001F980";
+	const Image drawn = EmojiPicture(FindEmoji(crab, false)->Number);
+	Sheet sheet({240, 100});
+	const Entity text =
+		sheet.Draw({.Position = {10, 5}, .Size = {220, 90}}, sheet.Top, Label{.Text = crab, .Size = 72});
+	const auto label = [&]() -> Label& { return *sheet.Scene->TryGet<Label>(text); };
+	const auto place = [&] // Of its left upper corner.
+	{
+		const InterfaceLayout layout = LayOut(*sheet.Scene, sheet.Assets.Kept<TextBook>(), {240, 100});
+		const BoxPlace& box = layout.Boxes.front();
+		const vec2 at = box.Place(box.BeginOf(*box.Text, box.Text->Lines.front()));
+		return vec2(std::floor(at.x + 5.4f + 0.5f), std::floor(at.y + 0.5f) + 7 - 72);
+	};
+	const auto isIt = [&](const Image& image, vec2 at, float share) // How far it is from what it should be.
+	{
+		int worst = 0;
+		for (uint32_t y = 0; y < 72; y++)
+			for (uint32_t x = 0; x < 72; x++)
+				for (int i = 0; i < 3; i++)
+				{
+					const uint8_t* const from = drawn.At(x, y);
+					const float want = float(from[i]) * float(from[3]) / 255 * share;
+					const int found = image.At(uint32_t(at.x) + x, uint32_t(at.y) + y)[i];
+					worst = std::max(worst, int(std::abs(float(found) - want) + 0.49f));
+				}
+		return worst;
+	};
+	const Image plain = sheet.Seen({240, 100});
+	CHECK_LE(isIt(plain, place(), 1), 1);
+	sheet.Scene->TryGet<Box>(text)->Position = {10.3f, 5.4f};
+	CHECK_LE(isIt(sheet.Seen({240, 100}), place(), 1), 1); // As sharp there.
+	sheet.Scene->TryGet<Box>(text)->Position = {10, 5};
+	label().Color = {0, 1, 0, 1};
+	CHECK(sheet.Seen({240, 100}).Pixels == plain.Pixels);
+	label().Color.a = 0.5f;
+	CHECK_LE(isIt(sheet.Seen({240, 100}), place(), 0.5f), 1);
+	label().Color.a = 1;
+	label().Outline = 4;
+	label().OutlineColor = White;
+	CHECK(sheet.Seen({240, 100}).Pixels == plain.Pixels);
+	label().Outline = 0;
+
+	// The shadow has its shape and nothing else of it.
+	label().ShadowOffset = {90, 0};
+	label().ShadowColor = {0, 0, 1, 1};
+	const Image shadowed = sheet.Seen({240, 100});
+	CHECK_LE(isIt(shadowed, place(), 1), 1);
+	int blue = 0, others = 0, wrong = 0;
+	for (uint32_t y = 0; y < 72; y++)
+		for (uint32_t x = 0; x < 72; x++)
+		{
+			const uint8_t* const pixel = shadowed.At(uint32_t(place().x) + 90 + x, uint32_t(place().y) + y);
+			blue += pixel[2] > 250;
+			others += pixel[0] + pixel[1];
+			wrong = std::max(wrong, std::abs(pixel[2] - drawn.At(x, y)[3]));
+		}
+	CHECK_GT(blue, 1000);
+	CHECK_EQ(others, 0);
+	CHECK_LE(wrong, 1);
+}
+
+TEST_CASE("An emoji has no dark edge when it is turned or enlarged, and ends where its Box does")
+{
+	// A square that is nearly white, over white: every pixel is one of the two or between them.
+	Sheet sheet({200, 200}, vec3(1));
+	const Entity text = sheet.Draw({.Position = {50, 50}, .Size = {100, 100}, .Rotation = 30}, sheet.Top,
+		Label{.Text = "\u2B1C", .Size = 80, .Align = TextAlign::Middle, .Place = TextPlace::Middle});
+	const Image drawn = EmojiPicture(FindEmoji("\u2B1C", false)->Number);
+	int darkest = 255;
+	for (size_t i = 0; i < drawn.Pixels.size(); i += 4)
+		if (drawn.Pixels[i + 3] == 255)
+			darkest = std::min(darkest, int(drawn.Pixels[i]));
+	REQUIRE(darkest > 200);
+	const auto check = [&]
+	{
+		const Image image = sheet.Seen({200, 200});
+		int found = 255;
+		for (size_t i = 0; i < image.Pixels.size(); i += 4)
+			found = std::min(found, int(image.Pixels[i]));
+		CHECK_GE(found, darkest - 2);
+		CHECK_LE(found, darkest + 2); // It is there.
+	};
+	check();
+	sheet.Scene->TryGet<Label>(text)->Size = 190;
+	check();
+	sheet.Scene->TryGet<Box>(text)->Rotation = 0;
+	check();
+
+	Sheet round({100, 100});
+	const Entity window = round.Draw(
+		{.Position = {30, 30}, .Size = {40, 40}, .Clips = true}, round.Top, Picture{.Color = vec4(0), .Radius = 20});
+	round.Draw({.Anchor = BoxAnchor::Everything}, window,
+		Label{.Text = "\u2B1C", .Size = 80, .Align = TextAlign::Middle, .Place = TextPlace::Middle});
+	const Image image = round.Seen({100, 100});
+	CHECK_GT(Red(image, 50, 50), 200);
+	for (const uvec2 at : {uvec2(28, 50), uvec2(72, 50), uvec2(33, 33), uvec2(50, 27)})
+		CHECK_EQ(Red(image, at.x, at.y), 0);
+}
+
+TEST_CASE("Emojis look right between letters, in every size and in an input field")
+{
+	Sheet sheet({960, 540}, vec3(0.05f, 0.09f, 0.14f));
+	const auto draw = [&](vec2 at, vec2 size, const std::string& text, Label label)
+	{
+		label.Text = text;
+		return sheet.Draw({.Position = at, .Size = size}, sheet.Top, label);
+	};
+	const std::string crab = "\U0001F980", family = "\U0001F468\u200D\U0001F469\u200D\U0001F467",
+					  thumbs = "\U0001F44D\U0001F44D\U0001F3FB\U0001F44D\U0001F3FF", heart = "\u2764\uFE0F";
+	float y = 20;
+	for (const float size : {14.0f, 20.0f, 32.0f, 48.0f, 72.0f})
+	{
+		draw({30, y}, {500, size * 1.2f}, "Crab " + crab + thumbs + heart, {.Size = size});
+		y += size * 1.2f + 8;
+	}
+	draw({520, 10}, {200, 180}, crab, {.Size = 144});
+	draw({700, 0}, {240, 240}, crab, {.Size = 200});
+	draw({30, 290}, {420, 100},
+		"A family " + family +
+			", flags \U0001F1E9\U0001F1EA\U0001F1EF\U0001F1F5, keys 1\uFE0F\u20E3#\uFE0F\u20E3, and " +
+			"\u2764 \u00A9 as letters. \U0001F7E5\U0001F7E9\U0001F7E6\U0001F389\U0001F389\U0001F389!",
+		{.Size = 24, .Wraps = true});
+	draw({30, 440}, {240, 60}, "Shadow" + crab, {.Size = 36, .Outline = 3, .ShadowOffset = {4, 5}});
+	draw({270, 440}, {200, 60}, "Half" + crab, {.Size = 36, .Color = {1, 1, 1, 0.5f}});
+	sheet.Scene->TryGet<Box>(draw({520, 430}, {180, 60}, "Turned" + crab, {.Size = 36}))->Rotation = -20;
+	const Entity field = sheet.Draw({.Position = {500, 280}, .Size = {420, 64}}, sheet.Top,
+		Picture{.Color = {0.005f, 0.008f, 0.013f, 0.92f}, .Radius = 10, .Border = 2},
+		Label{.Text = "Hi " + crab + family + "!", .Size = 28, .Place = TextPlace::Middle},
+		InputField{.Padding = {16, 10}});
+	const std::unordered_map<Entity, ButtonLook> looks = {{field, {.Pressed = 1}}};
+	const FieldEdit edit{.Field = field, .Caret = 7 + family.size(), .Anchor = 3, .ShowsCaret = true};
+	CHECK_EQ(Tests::CheckAgainstReference(
+				 "InterfaceEmojis", sheet.Seen({960, 540}, {.Looks = &looks, .Edit = &edit}), sheet.WithTextures()),
+		"");
 }
 
 TEST_CASE("Panels, bars and texts look right")

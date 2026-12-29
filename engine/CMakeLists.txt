@@ -12,6 +12,7 @@ target_link_libraries(engine PUBLIC engine_base engine_plugin_api entt_headers n
 # What the interface of a game is written in when it says nothing else.
 EmbedFile(engine Fonts/Inter-Regular.ttf InterRegular)
 EmbedFile(engine Fonts/Inter-SemiBold.ttf InterSemiBold)
+EmbedEmojis(engine ${DEPENDENCY_DOWNLOADS}/twemoji.tar.gz)
 
 set(shaders Engine/Render/Shaders)
 AddShader(engine ${shaders}/Depth.hlsl vs ShadowVertex)

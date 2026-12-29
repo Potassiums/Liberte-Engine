@@ -28,7 +28,7 @@ struct Image // Eight bits each of red, green, blue and alpha; the top row first
 };
 
 std::vector<std::byte> EncodePng(const Image& image);
-// Any PNG but interlaced ones. Sixteen bits become eight.
+// Any PNG. Sixteen bits become eight.
 Result<Image> DecodePng(std::span<const std::byte> bytes);
 
 struct GreyImage // Sixteen bits for each pixel, the top row first: for pictures that mean something else than light.

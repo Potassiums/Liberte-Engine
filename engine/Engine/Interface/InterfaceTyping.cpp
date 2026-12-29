@@ -472,8 +472,8 @@ void InterfacePlay::TakeWritten()
 		return;
 	if (m_Typing.Before == m_Typing.Known) // Else Esc would bring back what a player has sent and a script removed.
 		m_Typing.Before = *text;
+	FollowChange(m_Typing.Caret, m_Typing.Known, *text);
 	m_Typing.Known = *text;
-	KeepWithin(m_Typing.Caret, *text);
 	HaveMoved();
 }
 

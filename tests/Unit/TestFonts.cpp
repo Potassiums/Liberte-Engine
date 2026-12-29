@@ -1,6 +1,7 @@
 #include "Engine/Assets/AssetDatabase.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/File.h"
+#include "Engine/Interface/Emojis.h"
 #include "Engine/Interface/GlyphPicture.h"
 #include "Engine/Interface/TextLines.h"
 #include "TemporaryFolder.h"
@@ -358,6 +359,14 @@ TEST_CASE("How long text takes" * doctest::skip())
 	};
 	measure(
 		"86 letters into lines", 2000, [&](int) { static_cast<void>(SetText(text, {.Size = 20}, {Inter()}, 300)); });
+	std::string emojis;
+	for (uint32_t i = 0; i < 20; i++)
+		emojis += EmojiText(i * 100) + " and ";
+	measure("20 emojis with words between them", 2000,
+		[&](int) { static_cast<void>(SetText(emojis, {.Size = 20}, {Inter()}, 300)); });
+	for (const uint32_t side : {16u, 32u, 72u, 144u})
+		measure(std::format("an emoji of {} pixels", side).c_str(), 300,
+			[&](int i) { static_cast<void>(Scaled(EmojiPicture(uint32_t(i) * 10), side, side)); });
 	for (const float size : {16.0f, 48.0f, 200.0f})
 	{
 		measure(std::format("a letter of {} pixels", size).c_str(), 1000,

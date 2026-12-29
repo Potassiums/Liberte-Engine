@@ -208,6 +208,23 @@ void KeepWithin(TextCaret& caret, std::string_view text)
 	}
 }
 
+void FollowChange(TextCaret& caret, std::string_view old, std::string_view text)
+{
+	// While somebody types a family of emojis in front of a letter, it is inside of a sign for a moment.
+	const auto isWhole = [](std::string_view in, size_t at)
+	{ return at >= in.size() || PreviousPlace(in, at + 1) == at; };
+	for (size_t* const place : {&caret.At, &caret.Anchor})
+	{
+		const size_t at = std::min(*place, old.size());
+		const std::string_view after = old.substr(at);
+		if (!text.starts_with(old.substr(0, at)) && text.ends_with(after))
+			*place = text.size() - after.size();
+		if (isWhole(old, at) && !isWhole(text, *place))
+			*place = NextPlace(text, PreviousPlace(text, *place + 1));
+	}
+	KeepWithin(caret, text);
+}
+
 bool Insert(std::string& text, TextCaret& caret, std::string_view typed, const InputField& field)
 {
 	KeepWithin(caret, text);

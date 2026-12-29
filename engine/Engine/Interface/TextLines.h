@@ -16,11 +16,17 @@ namespace Engine
 
 struct TextGlyph
 {
+	static constexpr uint32_t s_Emojis = ~0u; // In place of a Font: Glyph is the number of an emoji (Emojis.h).
+
 	uint32_t Glyph = 0;
 	uint32_t Font = 0; // In TextLines.Fonts.
 	float X = 0;       // Where it begins, from the beginning of its line.
 	uint32_t Byte = 0; // Which character of the text it is, by its first byte.
 };
+
+// Of the size of a text: an emoji is that large, with so much room at its left and right, and begins so far below the
+// line that the letters stand on.
+inline constexpr float s_EmojiMargin = 0.075f, s_EmojiDrop = 0.1f;
 
 struct TextLine
 {

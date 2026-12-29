@@ -62,7 +62,7 @@ InterfaceLayout InterfacePlay::LayOutFor(vec2 pixels) const
 	{
 		const InputField& field = *m_World.TryGet<InputField>(m_Typing.Field);
 		TextCaret caret = m_Typing.Caret;
-		KeepWithin(caret, *text);
+		FollowChange(caret, m_Typing.Known, *text); // A script may have changed it in this very step.
 		edit = {m_Typing.Field, ToShown(field, *text, caret.At), ToShown(field, *text, caret.Anchor),
 			m_Typing.IsAtLineEnd, m_Typing.Scroll, std::fmod(m_Typing.Rested, BlinkSeconds) < BlinkSeconds / 2};
 	}

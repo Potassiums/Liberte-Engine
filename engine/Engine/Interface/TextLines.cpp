@@ -3,6 +3,7 @@
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Text.h"
+#include "Engine/Interface/Emojis.h"
 #include "Engine/Interface/TextEditing.h"
 
 #include <algorithm>
@@ -34,7 +35,18 @@ bool IsUnseen(char32_t character)
 {
 	return (character < 32 && character != U'\t') || (character >= 0x7f && character < 0xa0) || character == 0xad ||
 		   (character >= 0x200b && character <= 0x200f) || (character >= 0x202a && character <= 0x202e) ||
-		   (character >= 0xfe00 && character <= 0xfe0f) || character == 0xfeff;
+		   (character >= 0xfe00 && character <= 0xfe0f) || character == 0xfeff ||
+		   (character >= 0xe0020 && character < 0xe0080);
+}
+
+// It does not leave the emoji beside it at the end of a line: marks, quotes and the spaces that are for that.
+bool IsMark(char32_t character)
+{
+	constexpr char32_t Others[] = {0xa0, 0xa1, 0xab, 0xbb, 0xbf, 0x2026, 0x202f, 0x2039, 0x203a};
+	const bool isLetter = (character >= U'0' && character <= U'9') || (character >= U'A' && character <= U'Z') ||
+						  (character >= U'a' && character <= U'z');
+	return (character > U' ' && character < 0x7f && !isLetter) || (character >= 0x2018 && character < 0x2020) ||
+		   std::ranges::find(Others, character) != std::end(Others);
 }
 
 // Chinese and Japanese are written without spaces, and a line may end after nearly every sign.
@@ -48,7 +60,7 @@ struct Letter
 {
 	TextGlyph Glyph;
 	uint32_t Sign = 0; // Where what is seen as one begins: a letter with its accents, a flag. No line is broken in it.
-	char32_t Character = 0;
+	char32_t Character = 0; // 0: an emoji.
 	float Advance = 0;
 	bool IsSpace = false;
 	bool MayEndAfter = false;
@@ -170,6 +182,24 @@ TextLines SetText(std::string_view text, const TextLook& look, std::vector<std::
 				letter.Glyph.Glyph = glyph;
 				letter.Glyph.Font = i;
 			}
+		const std::optional<FoundEmoji> emoji =
+			signEnd - byte > 1 ? FindEmoji(text.substr(byte, signEnd - byte), letter.Glyph.Glyph != 0) : std::nullopt;
+		if (emoji)
+		{
+			at = byte + emoji->Length;
+			letter.Glyph.Glyph = emoji->Number;
+			letter.Glyph.Font = TextGlyph::s_Emojis;
+			letter.Character = 0;
+			letter.Advance = (1 + s_EmojiMargin * 2) * look.Size + spacing;
+			letter.MayEndAfter = true;
+			if (!letters.empty())
+			{
+				Letter& before = letters.back();
+				before.MayEndAfter = before.Sign != letter.Sign && (before.MayEndAfter || !IsMark(before.Character));
+			}
+			letters.push_back(letter);
+			continue;
+		}
 		const Font& font = *out.Fonts[letter.Glyph.Font];
 		letter.Advance = character == 0x200b ? 0 : font.AdvanceOf(letter.Glyph.Glyph) * look.Size + spacing;
 		if (look.HasEvenDigits && character >= U'0' && character <= U'9')
@@ -184,6 +214,8 @@ TextLines SetText(std::string_view text, const TextLook& look, std::vector<std::
 			Letter& before = letters.back();
 			if (IsLikeAWord(character))
 				before.MayEndAfter = before.Character != 0xa0;
+			else if (before.Character == 0 && IsMark(character))
+				before.MayEndAfter = false;
 			if (before.Sign == letter.Sign)
 				before.MayEndAfter = false;
 			if (before.Glyph.Font == letter.Glyph.Font)

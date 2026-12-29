@@ -348,6 +348,9 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Panels with rounded corners, gradients, strokes inside, across or outside the edge, shadows, glow and inner shadows. Text
   in Inter or in the project's own TrueType fonts, sharp at every size and angle. A damaged font gives a message.
 - Buttons work with the mouse, the keys and a gamepad. A click on one does not also shoot, and a menu keeps the mouse for itself.
+- Input fields, for names, chats and passwords: with a caret, a selection, copy and paste, one line or several, and a limit
+  of characters. While somebody types, the game hears no keys but `F1` to `F12`.
+- Emojis in every text and input field, all of Unicode 17, from Twemoji. They are inside the program and look the same everywhere.
 - A Canvas can be linked to others: a click on a button opens one, `Esc` leads back. It can say what it is for, such as a Main
   Menu or a Heads-Up Display, and behaves accordingly. A Pause Menu opens with `Esc` or the gamepad's menu button and the game
   is paused behind it. None of that needs a script.
@@ -461,7 +464,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
 - **Of 2D**: normal maps on sprites and shadows from them are limits, not plans, as are isometric and hexagonal grids.
-- **Of a game's interface**: scrolling lists, emojis, ready-made sliders, words in another color within a text,
+- **Of a game's interface**: scrolling lists, ready-made sliders, a project's own emotes (`:name:`), words in another color within a text,
   right-to-left writing (`INTERFACE.md`). The brief asks for none of them.
 - **Of particles**: ribbons, particles that are lights, emitters that follow others, the user's own modules (`PARTICLES.md`).
   The brief asks for none of them.

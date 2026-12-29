@@ -1423,6 +1423,17 @@ and its placeholder, as in Unity: three objects for one thing, of which two may 
 forward, to the left and back. If each action of a script had to ask about that itself, one would be forgotten. In a menu that opens, a field is
 only highlighted: if typing began by itself, the first key that was meant for the menu would be written into it.
 
+**300. The emojis are Twemoji, inside of the program.** The newer copy by its former makers, which is kept up to date; the one of Twitter
+ended in 2022. All 4,008 pictures are packed into one header while building, which takes a compiler a second and a game 4 MB. Rejected: a
+file beside each program, which can be missing or be of another version; and the emojis of the system, which look different on every
+computer and may not be given away.
+
+**301. An emoji is a letter with colored pixels.** It goes the whole way of a letter: into lines, into the store on the graphics card, into the one
+draw call. So it is turned, clipped and faded like the letters beside it. Rejected: a texture for each, or an Image between two Texts.
+
+**302. A character that a font has stays a letter, unless Unicode or the text says that it is a picture.** So © and ❤ in the texts that exist
+keep their color. Emojis such as 🦀 are pictures even if a font of symbols has a letter for them: U+FE0E behind one takes the letter.
+
 ## The grid of the play area
 
 **316. The grid is calculated, by a node that everybody can use.** It was an image of 512 x 512 pixels on UVs that a script

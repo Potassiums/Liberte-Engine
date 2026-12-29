@@ -4,7 +4,9 @@
 #include "Engine/Player/Recording.h"
 #include "ScriptFixture.h"
 
+#include <algorithm>
 #include <format>
+#include <random>
 
 using namespace Engine;
 
@@ -272,6 +274,48 @@ TEST_CASE("Every place between letters has its stop, in the line where it is see
 	CHECK_EQ(cut->StopFor(3, true).Line, 0);
 	CHECK(cut->StopFor(3, true).X == doctest::Approx(cut->Lines[0].Width));
 	CHECK_EQ(cut->StopFor(2, true).X, cut->StopFor(2).X);
+}
+
+TEST_CASE("A place in a text stays beside the same letters when somebody else changes the text")
+{
+	const auto follow = [](std::string_view old, TextCaret caret, const std::string& text)
+	{
+		FollowChange(caret, old, text);
+		return Tell(text, caret);
+	};
+	const std::string smile = "\U0001F642", man = "\U0001F468\u200D", family = man + "\U0001F469\u200D\U0001F467";
+	CHECK_EQ(follow("abc", {3, 3}, "abcdef"), "abc|def");
+	CHECK_EQ(follow("abc", {1, 1}, "xabc"), "xa|bc");
+	CHECK_EQ(follow("Hi!", {3, 3}, ""), "|");
+	CHECK_EQ(follow("abcdef", {4, 4}, "xyz"), "xyz|");
+	CHECK_EQ(follow("Hi :)", {5, 5}, "Hi " + smile), "Hi " + smile + "|");
+	CHECK_EQ(follow("a:)b", {3, 1}, "a" + smile + "b"), "a[" + smile + "|b");
+	CHECK_EQ(follow(":family: b", {8, 8}, family + " b"), family + "| b");
+	CHECK_EQ(follow("\u2764", {3, 3}, "\u2764\uFE0F"), "\u2764\uFE0F|"); // Never inside of a sign,
+	TextCaret inside{man.size(), man.size()};
+	FollowChange(inside, man + "x", man + "X"); // but where the rest of one is still to come.
+	CHECK_EQ(inside.At, man.size());
+
+	const char* const parts[] = {"a", "b", " ", "\u0301", "\u200D", "\U0001F468", "\U0001F1E9", "\u2764", "\uFE0F"};
+	std::mt19937 random(5);
+	const auto make = [&]
+	{
+		std::string text;
+		for (uint32_t i = random() % 9; i > 0; i--)
+			text += parts[random() % std::size(parts)];
+		return text;
+	};
+	for (int run = 0; run < 2000; run++)
+	{
+		const std::string old = make(), text = make();
+		CAPTURE(old);
+		CAPTURE(text);
+		const std::vector<size_t> before = PlacesIn(old), after = PlacesIn(text);
+		TextCaret caret{before[random() % before.size()], before[random() % before.size()]};
+		FollowChange(caret, old, text);
+		CHECK(std::ranges::find(after, caret.At) != after.end());
+		CHECK(std::ranges::find(after, caret.Anchor) != after.end());
+	}
 }
 
 TEST_CASE("No place and no end of a line is inside of what is seen as one sign")
@@ -892,6 +936,34 @@ TEST_CASE_FIXTURE(Written, "Scripts hear what is typed, and can write into the f
 	ExpectNoProblems();
 }
 
+TEST_CASE_FIXTURE(Written, "A script can make emojis of what is typed, and the caret stays behind them")
+{
+	const Entity chat = AddField("Chat", Hud, {100, 100});
+	Scene.Add(Hud, Scripts{{{.Script = Write("Chat", R"lua(
+		local Chat = {}
+		function Chat:OnTextChanged(field, text)
+			field.Text.Text = text:gsub(":%)", "\u{1F642}"):gsub(":two:", "\u{1F468}\u{200D}\u{1F469}")
+		end
+		return Chat)lua")}}});
+	Begin();
+	REQUIRE(Ui().Focus(Playing(chat)));
+	const std::string smile = "\U0001F642", two = "\U0001F468\u200D\U0001F469";
+	Write("Hi :)");
+	Step();
+	CHECK_EQ(Seen(), "Hi " + smile + "|"); // At once, not only a step later.
+	Write("!");
+	Step();
+	CHECK_EQ(Seen(), "Hi " + smile + "!|");
+	Tap(InputControl::Home);
+	Write(":two:");
+	Step();
+	CHECK_EQ(Seen(), two + "|Hi " + smile + "!");
+	Tap(InputControl::Backspace);
+	Step();
+	CHECK_EQ(Seen(), "|Hi " + smile + "!");
+	ExpectNoProblems();
+}
+
 TEST_CASE_FIXTURE(Written, "What the commands and recordings do: click it, and type")
 {
 	const Entity code = AddField("Code", Hud, {100, 100}, {.ContentType = InputContent::Integer, .MaxLength = 4}),
@@ -982,7 +1054,8 @@ TEST_CASE_FIXTURE(Written, "Two clicks select the word under the mouse, also at 
 	CHECK_EQ(twice(name, 0, 1), "[one| two");
 	CHECK_EQ(twice(name, 7, 20), "one [two|");
 	CHECK_EQ(twice(note, 9, -2), "[mmmmmmmmm|-mmmmmmmmm");
-	twice(note, 10, 10); // Behind the end of the first line: its last sign, and not the word that begins the next one.
+	twice(note, 10,
+		10); // Behind the end of the first line: its last sign, and not the word that begins the next one.
 	Write("+");
 	CHECK_EQ(TextOf(note), "mmmmmmmmm+mmmmmmmmm");
 }

@@ -132,6 +132,93 @@ TEST_CASE("PNG pictures of other kinds are read")
 	}
 }
 
+TEST_CASE("An interlaced PNG is the same picture")
+{
+	struct Kind
+	{
+		uint32_t Depth = 0, Color = 0, Bits = 0; // Of a number, as in the file, and of a pixel.
+	};
+	struct Part
+	{
+		uint32_t X = 0, Y = 0, StepX = 1, StepY = 1;
+	};
+	const auto big = [](std::vector<std::byte>& out, uint32_t value)
+	{
+		for (int shift = 24; shift >= 0; shift -= 8)
+			out.push_back(std::byte(value >> shift & 0xff));
+	};
+	const auto make = [&](const Kind& kind, uint32_t width, uint32_t height, bool isInterlaced)
+	{
+		const std::vector<Part> parts = !isInterlaced ? std::vector<Part>{{}}
+													  : std::vector<Part>{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8},
+															{2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}};
+		std::vector<std::byte> rows;
+		for (const Part& part : parts)
+		{
+			std::vector<uint8_t> above;
+			for (uint32_t y = part.Y; y < height; y += part.StepY)
+			{
+				std::vector<uint8_t> row;
+				uint32_t bit = 0;
+				for (uint32_t x = part.X; x < width; x += part.StepX)
+					for (uint32_t i = 0; i < kind.Bits; i++, bit++)
+					{
+						if (bit % 8 == 0)
+							row.push_back(0);
+						row.back() |= uint8_t(((x * 31 + y * 17 + i * 7) * 2654435761u >> 27 & 1) << (7 - bit % 8));
+					}
+				if (row.empty())
+					break;
+				above.resize(row.size());
+				rows.push_back(std::byte{2}); // As the difference to the row above, which is the one of the same part.
+				for (size_t i = 0; i < row.size(); i++)
+					rows.push_back(std::byte(uint8_t(row[i] - above[i])));
+				above = row;
+			}
+		}
+		std::vector<std::byte> file = FromHex("89504e470d0a1a0a"), header, colors;
+		const auto chunk = [&](std::string_view name, const std::vector<std::byte>& data)
+		{
+			std::vector<std::byte> all = Bytes(name);
+			all.insert(all.end(), data.begin(), data.end());
+			big(file, uint32_t(data.size()));
+			file.insert(file.end(), all.begin(), all.end());
+			big(file, Crc32(all));
+		};
+		big(header, width);
+		big(header, height);
+		for (const uint32_t value : {kind.Depth, kind.Color, 0u, 0u, isInterlaced ? 1u : 0u})
+			header.push_back(std::byte(value));
+		for (int i = 0; i < 48; i++)
+			colors.push_back(std::byte(i * 5));
+		chunk("IHDR", header);
+		if (kind.Color == 3)
+			chunk("PLTE", colors);
+		chunk("IDAT", ZlibCompress(rows));
+		chunk("IEND", {});
+		return file;
+	};
+	for (const Kind& kind :
+		{Kind{8, 6, 32}, Kind{16, 2, 48}, Kind{1, 0, 1}, Kind{4, 3, 4}, Kind{2, 0, 2}, Kind{8, 4, 16}})
+		for (const auto& [width, height] :
+			{std::pair(1u, 1u), std::pair(3u, 2u), std::pair(5u, 5u), std::pair(29u, 19u)})
+		{
+			CAPTURE(kind.Bits);
+			CAPTURE(width);
+			const auto whole = DecodePng(make(kind, width, height, false)),
+					   parts = DecodePng(make(kind, width, height, true));
+			REQUIRE_MESSAGE(whole.IsOk(), whole.GetError().Describe());
+			REQUIRE_MESSAGE(parts.IsOk(), parts.GetError().Describe());
+			CHECK(whole->Pixels == parts->Pixels);
+		}
+	std::vector<std::byte> cut = make({8, 6, 32}, 9, 9, false);
+	cut[28] = std::byte{1}; // Says that it is interlaced, and is not as long as that.
+	const uint32_t sum = Crc32(std::span(cut).subspan(12, 17));
+	for (int i = 0; i < 4; i++)
+		cut[size_t(29 + i)] = std::byte(sum >> (24 - 8 * i) & 0xff);
+	CHECK_FALSE(DecodePng(cut).IsOk());
+}
+
 TEST_CASE("A grey picture has sixteen bits, whatever the PNG has")
 {
 	for (const Tests::PngSample& sample : Tests::PngSamples)

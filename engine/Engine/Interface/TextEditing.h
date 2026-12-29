@@ -34,7 +34,9 @@ size_t NextWord(std::string_view text, size_t at); // To where that begins.
 size_t PreviousWord(std::string_view text, size_t at);
 std::pair<size_t, size_t> WordAt(std::string_view text, size_t at); // From where to where.
 size_t CountSigns(std::string_view text);
-void KeepWithin(TextCaret& caret, std::string_view text); // After somebody else has changed the text.
+void KeepWithin(TextCaret& caret, std::string_view text); // In front of a whole character, or at the end.
+// Somebody else has made `text` of `old`: it stays behind or in front of the letters that were beside it.
+void FollowChange(TextCaret& caret, std::string_view old, std::string_view text);
 
 // Puts it in place of what is selected, or as much of it as the field takes. False: it takes nothing of it.
 bool Insert(std::string& text, TextCaret& caret, std::string_view typed, const InputField& field);

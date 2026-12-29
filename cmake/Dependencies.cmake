@@ -75,6 +75,12 @@ DeclareDependency(enet # main, 23 June 2026: what a stranger can send is checked
 	https://github.com/lsalzman/enet/archive/5a9c537fd464b3c6d3c55e1d3bd47588faf71b42.tar.gz
 	537d42f31b0c0d27f5a9635f6c224f2451c1c1484bfde50e94c884e96181c290 NO_BUILD_SCRIPT)
 
+# --- emojis ---
+# Only fetched: cmake/EmbedEmojis.cmake takes its pictures out of the archive.
+DeclareDependency(twemoji # 17.0.3
+	https://github.com/jdecked/twemoji/archive/b6b55fef1e8636b540a6d016a4729ca8cdf2e60b.tar.gz
+	705d79de1460e5e775f362f0d0f01fbe3ef8d65bf4648c490e4649704584f747 NO_BUILD_SCRIPT)
+
 # --- tests ---
 DeclareDependency(doctest # 2.5.3
 	https://github.com/doctest/doctest/archive/2d0a9359a60c51affe2a9bebb1be1dca47868151.tar.gz
@@ -88,8 +94,9 @@ add_library(imgui STATIC EXCLUDE_FROM_ALL
 	${imgui_SOURCE_DIR}/imgui_widgets.cpp ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
 	${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp)
 target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/misc/cpp ${imgui_SOURCE_DIR}/backends)
-# The hooks for a test engine tell the tests where everything is by its name, so that they can click it.
-target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE IMGUI_DEFINE_MATH_OPERATORS
+# The hooks for a test engine tell the tests where everything is by its name, so that they can click it. Characters of 32
+# bits, because most emojis do not fit into 16.
+target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE IMGUI_USE_WCHAR32 IMGUI_DEFINE_MATH_OPERATORS
 	IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEFAULT_FONT)
 target_link_libraries(imgui PUBLIC glfw)
 if(MSVC)

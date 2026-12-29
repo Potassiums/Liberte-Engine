@@ -7,7 +7,7 @@ It is at an early stage: [docs/STATUS.md](docs/STATUS.md) says what works.
 ## Build
 
 You need git, [CMake](https://cmake.org) 3.28 or newer and a C++20 compiler. The first configure downloads the libraries
-(about 40 MB) into `.deps/`; after that no network is needed.
+(about 90 MB) into `.deps/`; after that no network is needed.
 
 **Windows 10/11**: tested with MSVC 14.51 and Visual Studio 2026. In the Visual Studio Installer, choose "Desktop development
 with C++".

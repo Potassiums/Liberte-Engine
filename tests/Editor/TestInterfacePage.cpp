@@ -1,11 +1,14 @@
 // The Interface page, used with the mouse and the keys.
 #include "Editor/InterfacePageFixture.h"
 #include "Engine/Core/Image.h"
+#include "Engine/Interface/Emojis.h"
 #include "Engine/Interface/Font.h"
 #include "Engine/Interface/InterfaceComponents.h"
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <cstring>
 #include <format>
 
 using namespace Engine;
@@ -869,6 +872,50 @@ TEST_CASE_FIXTURE(PageFixture, "A double click on a text or a button edits its w
 	Rest();
 	CHECK_EQ(Get<Label>(Named("Label")).Text, "Begin");
 	CHECK_EQ(Steps(), steps + 1);
+}
+
+TEST_CASE_FIXTURE(PageFixture, "Emojis are typed and pasted into a text, and seen in the boxes of the editor")
+{
+	MakeCanvas();
+	const std::string text = Put("Text", "Words", {40, 40}, {200, 40});
+	const std::string crab = "\U0001F980", family = "\U0001F468\u200D\U0001F469\u200D\U0001F467";
+	ClickAt(PlaceOf("Interface/box Words"));
+	Rest();
+	CHECK_EQ(Selected(), "Words");
+	Press(ImGuiKey_Enter);
+	Rest();
+	REQUIRE(Has("Interface/##words"));
+	Type(("Hi " + crab).c_str());
+	Clipboard = family + "!";
+	Press(ImGuiMod_Ctrl | ImGuiKey_V);
+	Press(ImGuiKey_Enter);
+	Rest();
+	CHECK_EQ(Get<Label>(text).Text, "Hi " + crab + family + "!");
+
+	Interface.MakeCurrent();
+	ImFontBaked* const font = ImGui::GetIO().FontDefault->GetFontBaked(ImGui::GetFontSize());
+	const ImFontGlyph* const glyph = font->FindGlyph(0x1f980);
+	CHECK_EQ(glyph->Codepoint, 0x1f980u);
+	CHECK(glyph->Colored);
+	CHECK(glyph->Visible);
+	CHECK(glyph->AdvanceX > glyph->X1 - glyph->X0);
+	CHECK(glyph->X1 - glyph->X0 == glyph->Y1 - glyph->Y0);
+	ImTextureData* const letters = font->OwnerFont->OwnerAtlas->TexData;
+	REQUIRE_EQ(letters->Format, ImTextureFormat_RGBA32);
+	const int left = int(std::lround(glyph->U0 * float(letters->Width))),
+			  top = int(std::lround(glyph->V0 * float(letters->Height))),
+			  side = int(std::lround(glyph->U1 * float(letters->Width))) - left;
+	REQUIRE(side > 8);
+	const Image picture = Scaled(EmojiPicture(FindEmoji(crab, false)->Number), uint32_t(side), uint32_t(side));
+	bool isIt = true;
+	for (int y = 0; y < side; y++)
+		isIt =
+			isIt && std::memcmp(letters->GetPixelsAt(left, top + y), picture.At(0, uint32_t(y)), size_t(side) * 4) == 0;
+	CHECK(isIt);
+	const ImFontGlyph* const joiner = font->FindGlyph(0x200d);
+	CHECK_FALSE(joiner->Visible); // And no question mark.
+	CHECK_EQ(joiner->AdvanceX, 0);
+	CHECK_FALSE(font->FindGlyph(U'a')->Colored);
 }
 
 TEST_CASE_FIXTURE(PageFixture, "An input field has its tool, and a double click edits what is seen of it")

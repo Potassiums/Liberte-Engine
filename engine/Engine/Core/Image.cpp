@@ -48,7 +48,7 @@ int Paeth(int left, int up, int corner)
 }
 
 // Each row says in its first byte how it was made from its neighbours; this takes that back.
-bool Unfilter(std::vector<std::byte>& rows, size_t rowBytes, size_t height, size_t pixelBytes)
+bool Unfilter(std::span<std::byte> rows, size_t rowBytes, size_t height, size_t pixelBytes)
 {
 	const std::vector<std::byte> nothing(rowBytes);
 	const std::byte* above = nothing.data();
@@ -112,12 +112,52 @@ struct PngRows
 	}
 };
 
+// Which pixels of a PNG come one after the other. An interlaced one is seven pictures, each of which has more of them.
+struct PngPass
+{
+	uint32_t X = 0, Y = 0;          // The first one,
+	uint32_t StepX = 1, StepY = 1;  // and from there to the next.
+	uint32_t Width = 0, Height = 0; // How many there are.
+	size_t RowBytes = 0;
+};
+constexpr PngPass Whole[] = {{}};
+constexpr PngPass Interlaced[] = {
+	{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}};
+
+std::vector<std::byte> PutTogether(std::span<const std::byte> parts, std::span<const PngPass> passes, size_t rowBytes,
+	uint32_t height, size_t pixelBits)
+{
+	std::vector<std::byte> rows((rowBytes + 1) * height);
+	const std::byte* from = parts.data();
+	for (const PngPass& pass : passes)
+		for (uint32_t y = 0; y < pass.Height; y++)
+		{
+			from++; // What said how it was filtered.
+			std::byte* to = &rows[size_t(pass.Y + y * pass.StepY) * (rowBytes + 1) + 1];
+			for (uint32_t x = 0; x < pass.Width; x++)
+			{
+				const size_t source = x * pixelBits, target = size_t(pass.X + x * pass.StepX) * pixelBits;
+				if (pixelBits >= 8)
+					std::copy_n(from + source / 8, pixelBits / 8, to + target / 8);
+				else
+				{
+					const uint32_t pixel =
+						uint32_t(from[source / 8]) >> (8 - pixelBits - source % 8) & ((1u << pixelBits) - 1);
+					to[target / 8] |= std::byte(pixel << (8 - pixelBits - target % 8));
+				}
+			}
+			from += pass.RowBytes;
+		}
+	return rows;
+}
+
 Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 {
 	if (!IsPng(bytes))
 		return Error{"this is not a PNG image"};
 
 	uint32_t width = 0, height = 0, depth = 0, kind = 0;
+	bool isInterlaced = false;
 	std::vector<std::byte> packed;
 	std::span<const std::byte> palette, transparency;
 	bool ended = false;
@@ -140,8 +180,7 @@ Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 			height = GetBig(data.subspan(4));
 			depth = uint32_t(data[8]);
 			kind = uint32_t(data[9]);
-			if (data[12] != std::byte{0})
-				return Error{"interlaced PNG images are not supported: save it without interlacing"};
+			isInterlaced = data[12] != std::byte{0};
 		}
 		else if (name == "PLTE")
 			palette = data;
@@ -164,13 +203,35 @@ Result<PngRows> ReadPng(std::span<const std::byte> bytes)
 	if (channels == 0 || !depthFits || (kind == 3 && (palette.empty() || palette.size() % 3 != 0)))
 		return Error{"the image is damaged"};
 
-	const size_t rowBytes = (size_t(width) * channels * depth + 7) / 8;
-	Result<std::vector<std::byte>> rows = ZlibDecompress(packed, (rowBytes + 1) * height);
+	const size_t pixelBits = size_t(channels) * depth;
+	std::vector<PngPass> passes;
+	size_t size = 0;
+	for (const PngPass& pass : isInterlaced ? std::span<const PngPass>(Interlaced) : std::span<const PngPass>(Whole))
+		if (pass.X < width && pass.Y < height) // The others have nothing of a small one.
+		{
+			passes.push_back(pass);
+			PngPass& part = passes.back();
+			part.Width = (width - pass.X + pass.StepX - 1) / pass.StepX;
+			part.Height = (height - pass.Y + pass.StepY - 1) / pass.StepY;
+			part.RowBytes = (part.Width * pixelBits + 7) / 8;
+			size += (part.RowBytes + 1) * part.Height;
+		}
+	Result<std::vector<std::byte>> rows = ZlibDecompress(packed, size);
 	if (!rows)
 		return rows.GetError();
-	if (rows->size() != (rowBytes + 1) * height ||
-		!Unfilter(*rows, rowBytes, height, std::max<size_t>(1, size_t(channels) * depth / 8)))
+	if (rows->size() != size)
 		return Error{"the image is damaged"};
+	size_t first = 0;
+	for (const PngPass& pass : passes)
+	{
+		const std::span<std::byte> part = std::span(*rows).subspan(first, (pass.RowBytes + 1) * pass.Height);
+		if (!Unfilter(part, pass.RowBytes, pass.Height, std::max<size_t>(1, pixelBits / 8)))
+			return Error{"the image is damaged"};
+		first += part.size();
+	}
+	const size_t rowBytes = (width * pixelBits + 7) / 8;
+	if (isInterlaced)
+		rows = PutTogether(*rows, passes, rowBytes, height, pixelBits);
 	return PngRows{width, height, depth, kind, channels, rowBytes, rows.Take(), palette, transparency};
 }
 
@@ -377,13 +438,22 @@ Image Scaled(const Image& image, uint32_t width, uint32_t height, float left, fl
 		}
 		float* to = &rows[size_t(y) * width * 4];
 		for (size_t x = 0, k = 0; x < width; x++, to += 4)
+		{
+			float red = 0, green = 0, blue = 0, alpha = 0; // Summed up in `to`, it takes twice as long.
 			for (size_t end = k + across.Count; k < end; k++)
 			{
 				const float* pixel = &row[size_t(across.From[k]) * 4];
 				const float weight = across.Weights[k];
-				for (size_t c = 0; c < 4; c++)
-					to[c] += pixel[c] * weight;
+				red += pixel[0] * weight;
+				green += pixel[1] * weight;
+				blue += pixel[2] * weight;
+				alpha += pixel[3] * weight;
 			}
+			to[0] = red;
+			to[1] = green;
+			to[2] = blue;
+			to[3] = alpha;
+		}
 	}
 	row.resize(size_t(width) * 4);
 	for (uint32_t y = 0; y < height; y++)
@@ -391,10 +461,12 @@ Image Scaled(const Image& image, uint32_t width, uint32_t height, float left, fl
 		std::fill(row.begin(), row.end(), 0.0f);
 		for (size_t k = y * down.Count; k < (y + 1) * down.Count; k++)
 		{
-			const float* from = &rows[size_t(down.From[k]) * width * 4];
+			const float* const from = &rows[size_t(down.From[k]) * width * 4];
 			const float weight = down.Weights[k];
-			for (size_t x = 0; x < row.size(); x++)
-				row[x] += from[x] * weight;
+			float* const sums = row.data();
+			const size_t count = row.size();
+			for (size_t x = 0; x < count; x++)
+				sums[x] += from[x] * weight;
 		}
 		uint8_t* to = scaled.At(0, y);
 		for (size_t x = 0; x < row.size(); x += 4)

@@ -1,5 +1,6 @@
 #include "Engine/Render/GlyphStore.h"
 
+#include "Engine/Interface/Emojis.h"
 #include "Engine/Interface/GlyphPicture.h"
 
 #include <algorithm>
@@ -7,6 +8,16 @@
 
 namespace Engine
 {
+
+namespace
+{
+
+size_t ToMultipleOf4(size_t number)
+{
+	return (number + 3) / 4 * 4;
+}
+
+} // namespace
 
 size_t GlyphStore::HashKey::operator()(const Key& key) const
 {
@@ -31,10 +42,10 @@ void GlyphStore::Begin()
 	size_t end = 0;
 	for (Entry* entry : kept)
 	{
-		const size_t size = size_t(entry->Glyph.Size.x) * entry->Glyph.Size.y;
-		std::copy_n(m_Pixels.begin() + entry->Glyph.First, size, m_Pixels.begin() + static_cast<ptrdiff_t>(end));
+		std::copy_n(
+			m_Pixels.begin() + entry->Glyph.First, entry->Bytes, m_Pixels.begin() + static_cast<ptrdiff_t>(end));
 		entry->Glyph.First = static_cast<uint32_t>(end);
-		end += size;
+		end = ToMultipleOf4(end + entry->Bytes);
 	}
 	m_Pixels.resize(end);
 	m_Written = 0;
@@ -45,6 +56,17 @@ void GlyphStore::Begin()
 			return std::ranges::none_of(
 				m_Glyphs, [&](const auto& glyph) { return glyph.first.Font == font.second.Number; });
 		});
+}
+
+void GlyphStore::Keep(Entry& entry, ivec2 corner, uvec2 size, std::span<const uint8_t> pixels)
+{
+	const size_t first = ToMultipleOf4(m_Pixels.size());
+	if (first + pixels.size() >= size_t(1) << 30) // More than any card would take.
+		return;
+	m_Pixels.resize(first);
+	m_Pixels.insert(m_Pixels.end(), pixels.begin(), pixels.end());
+	entry.Glyph = {corner, size, static_cast<uint32_t>(first)};
+	entry.Bytes = pixels.size();
 }
 
 GlyphOnCard GlyphStore::Get(
@@ -58,12 +80,17 @@ GlyphOnCard GlyphStore::Get(
 	{
 		const GlyphPicture picture =
 			DrawGlyph(font->OutlineOf(glyph), size, vec2(static_cast<float>(quarter) / 4, 0), outline);
-		if (m_Pixels.size() + picture.Pixels.size() < size_t(1) << 30) // More than any card would take.
-		{
-			entry.Glyph = {picture.Corner, picture.Size, static_cast<uint32_t>(m_Pixels.size())};
-			m_Pixels.insert(m_Pixels.end(), picture.Pixels.begin(), picture.Pixels.end());
-		}
+		Keep(entry, picture.Corner, picture.Size, picture.Pixels);
 	}
+	entry.LastUse = m_Picture;
+	return entry.Glyph;
+}
+
+GlyphOnCard GlyphStore::GetEmoji(uint32_t number, uint32_t side)
+{
+	Entry& entry = m_Glyphs[{.Font = Key::s_Emojis, .Glyph = number, .Size = static_cast<float>(side)}];
+	if (entry.LastUse == 0)
+		Keep(entry, ivec2(0), uvec2(side), Scaled(EmojiPicture(number), side, side).Pixels);
 	entry.LastUse = m_Picture;
 	return entry.Glyph;
 }
@@ -85,7 +112,7 @@ void GlyphStore::Write(nvrhi::IDevice* device, nvrhi::ICommandList* commands)
 	// In whole numbers of four bytes, of which the first and the last may be there in part.
 	const size_t first = m_Written / 4 * 4;
 	std::vector<uint8_t> bytes(m_Pixels.begin() + static_cast<ptrdiff_t>(first), m_Pixels.end());
-	bytes.resize((bytes.size() + 3) / 4 * 4);
+	bytes.resize(ToMultipleOf4(bytes.size()));
 	commands->writeBuffer(m_Buffer, bytes.data(), bytes.size(), first);
 	m_Written = m_Pixels.size();
 }

@@ -27,6 +27,13 @@ the engine, so the license goes along with every exported game:
 |---|---|---|---|
 | [Inter](https://github.com/rsms/inter), Regular, Medium and SemiBold | 4.1 | The Inter Project Authors | SIL Open Font License 1.1, `Inter-LICENSE.txt` beside it |
 
+Fetched like the libraries, and packed into the program (`cmake/EmbedEmojis.cmake`). None of them is in this repository, only
+the credit that goes along with every exported game:
+
+| Pictures | Version | Commit | By | License |
+|---|---|---|---|---|
+| [Twemoji](https://github.com/jdecked/twemoji), only `assets/72x72` | 17.0.3 | `b6b55fef1e86` | Jason Sofonia, Justine De Caires and other contributors; until 2021 Twitter | CC BY 4.0, `Twemoji-LICENSE.txt` in `engine/Fonts` |
+
 The licenses of all that goes along with a game are written into its `Licenses.txt` by `runtime/CMakeLists.txt`. On Windows a
 game also takes Microsoft's C++ runtime with it (`msvcp140.dll` and three more, from the Visual Studio that built the engine),
 which its terms allow for programs that were built with it. The ones of Debug builds may not be given away and are left out.

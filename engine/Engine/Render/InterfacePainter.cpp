@@ -292,7 +292,7 @@ void InterfacePainter::AddField(const BoxPlace& box, RenderAssets& assets)
 	for (const FieldPlace::Part& part : field.Selected)
 		fill(part, OnWholePixels(placeOf(part), part.Size), field.Component->SelectionColor);
 	if (field.IsPlaceholder)
-		AddLetters(box, vec2(0), 0, field.Component->PlaceholderColor);
+		AddLetters(box, LetterPass::Fill, vec2(0), 0, field.Component->PlaceholderColor);
 	else
 		AddLabel(box);
 	if (field.Caret && field.ShowsCaret)
@@ -314,14 +314,14 @@ void InterfacePainter::AddLabel(const BoxPlace& box)
 	const Label& label = *box.Writing;
 	const float outline = std::max(label.Outline, 0.0f);
 	if (label.ShadowOffset != vec2(0) && label.ShadowColor.a > 0)
-		AddLetters(box, label.ShadowOffset, outline, label.ShadowColor);
+		AddLetters(box, LetterPass::Shadow, label.ShadowOffset, outline, label.ShadowColor);
 	if (outline > 0 && label.OutlineColor.a > 0)
-		AddLetters(box, vec2(0), outline, label.OutlineColor);
+		AddLetters(box, LetterPass::Outline, vec2(0), outline, label.OutlineColor);
 	if (label.Color.a > 0)
-		AddLetters(box, vec2(0), 0, label.Color);
+		AddLetters(box, LetterPass::Fill, vec2(0), 0, label.Color);
 }
 
-void InterfacePainter::AddLetters(const BoxPlace& box, vec2 offset, float outline, const vec4& color)
+void InterfacePainter::AddLetters(const BoxPlace& box, LetterPass pass, vec2 offset, float outline, const vec4& color)
 {
 	const Label& label = *box.Writing;
 	const TextLines& text = *box.Text;
@@ -347,6 +347,24 @@ void InterfacePainter::AddLetters(const BoxPlace& box, vec2 offset, float outlin
 	item.Part = 1;
 	item.Clip = ClipFor(box);
 
+	// An emoji has its own colors, of which its shadow is only the shape. In a size of its own, because one of a letter
+	// may end at a quarter of a pixel.
+	const float wanted = std::max(std::floor(label.Size * scale + 0.5f), 1.0f);
+	const float side = std::min(wanted, static_cast<float>(GlyphStore::s_LargestEmoji));
+	const bool isSharp = isExact && side == wanted;
+	Shaders::InterfaceItem emoji = item;
+	emoji.Size = vec2(side);
+	emoji.Flags = Shaders::ItemIsLetter | Shaders::ItemHasPicture | (isSharp ? 0u : Shaders::ItemIsSmooth);
+	if (pass == LetterPass::Shadow)
+		emoji.Flags |= Shaders::ItemIsShadow;
+	else
+		emoji.Color = PackForScreen(vec4(vec3(1), color.a) * box.Tint);
+	if (!isSharp)
+	{
+		emoji.X = place.X * (label.Size / side);
+		emoji.Y = place.Y * (label.Size / side);
+	}
+
 	const Area& seen = SeenOf(box);
 	const float reach = (label.Size * 2 + outline) * scale; // No letter is farther from where it begins.
 	vec2 moved(0);
@@ -365,6 +383,21 @@ void InterfacePainter::AddLetters(const BoxPlace& box, vec2 offset, float outlin
 			vec2 at = isExact ? place(begin + vec2(glyph.X, 0)) + moved : place(begin + vec2(glyph.X, 0) + offset);
 			if (!seen.Touches({at - reach, at + reach}))
 				continue;
+			if (glyph.Font == TextGlyph::s_Emojis)
+			{
+				if (pass == LetterPass::Outline)
+					continue;
+				const vec2 corner = vec2(s_EmojiMargin, s_EmojiDrop - 1) * label.Size;
+				emoji.At = at + place.X * corner.x + place.Y * corner.y;
+				if (isSharp) // Its lower edge by the same line as the letters, so that they move together.
+					emoji.At = {std::floor(emoji.At.x + 0.5f),
+						std::floor(at.y + 0.5f) + std::floor(s_EmojiDrop * side + 0.5f) - side};
+				const GlyphOnCard picture = m_Glyphs.GetEmoji(glyph.Glyph, static_cast<uint32_t>(side));
+				emoji.Frame = picture.First;
+				if (picture.Size.x > 0)
+					m_Items.push_back(emoji);
+				continue;
+			}
 			uint32_t quarter = 0;
 			if (isExact)
 			{

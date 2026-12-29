@@ -1,5 +1,7 @@
 #include "Editor/Window/Theme.h"
 
+#include "Editor/Window/EmojiFont.h"
+
 #include "Embedded/InterMedium.h"
 #include "Embedded/InterRegular.h"
 #include "Embedded/InterSemiBold.h"
@@ -23,8 +25,14 @@ ImFont* AddFont(std::span<const unsigned char> bytes)
 	config.FontDataOwnedByAtlas = false;
 	config.OversampleH = 2;
 	// The library takes the bytes as they are and only wants to be able to free them.
-	return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
+	ImFont* const font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
 		const_cast<unsigned char*>(bytes.data()), int(bytes.size()), s_TextSize, &config);
+	ImFontConfig emojis;
+	emojis.MergeMode = true;
+	emojis.DstFont = font;
+	emojis.FontLoader = EmojiFontLoader();
+	ImGui::GetIO().Fonts->AddFont(&emojis);
+	return font;
 }
 
 } // namespace

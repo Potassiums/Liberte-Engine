@@ -159,7 +159,8 @@ end
 ```
 
 `OnTextChanged(field, text)` is called when the player has changed the text, `OnSubmit` when they press `Enter`. Like `OnClick`,
-both are called on the scripts of the field and of all that it lies in.
+both are called on the scripts of the field and of all that it lies in. If a script changes the text there, the caret stays beside
+the same letters: behind the emoji that was made of `:)`, for example.
 
 - **What it accepts** is set by `ContentType`: any text, whole or decimal numbers, letters and digits, or a password, which is
   shown as dots and cannot be copied. `MaxLength` limits the number of characters. An accent, a skin tone or a flag is one character
@@ -196,7 +197,16 @@ Everything else is `Component.Set`, `Entity.Reparent` and so on.
 TrueType files (`.ttf`, and `.otf` with outlines of that kind) are assets. Without one a Text is written in Inter, which
 comes with the engine in two weights. Letters are drawn from their outlines at the size at which they are seen, and kerned in
 pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, letters whose shape depends on their neighbors
-(Arabic, Devanagari), and colored glyphs.
+(Arabic, Devanagari), and the colored glyphs of a font.
+
+**Emojis** are written like letters, in every Text and input field, and are seen the same on every computer, because the engine
+brings their pictures: [Twemoji](https://github.com/jdecked/twemoji) 17.0.3, with all of Unicode 17. A family, a flag or a thumb
+with a skin tone is one sign, which the arrows and `Backspace` take as a whole. An emoji is as large as the text, and has its own colors:
+of `Color` only the opacity counts for it. It throws the shadow of its text, but has no outline. Some characters are letters in
+one text and pictures in another, as ❤ or ©: they are letters if a font has them, and pictures with U+FE0F behind them, which is
+what a phone or `Win` and `.` write. U+FE0E makes letters of others.
+
+Whoever publishes a game has to name Twemoji (CC BY 4.0). `Licenses.txt` beside the game does that.
 
 ## In code
 
@@ -204,6 +214,7 @@ pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, l
 |---|---|---|
 | `InterfaceComponents` | `Engine/Interface` | The components and their descriptions |
 | `Font`, `GlyphPicture`, `TextLines` | the same | Reads TrueType, draws one letter, breaks a text into lines |
+| `Emojis` | the same | Which characters stand for an emoji, and its picture |
 | `InterfaceLayout` | the same | `LayOut`: where everything lies on a display of a given size. It stores nothing. Drawing, clicking, the commands and the page all ask this |
 | `InterfacePlay` | the same | Which button is chosen, held or was clicked while the game is running, which menus that opened, and the pause. `InterfaceTyping.cpp` is the part of it for input fields |
 | `TextEditing` | the same | What typing does to a text and its caret, without a screen: where characters and words begin, what a field accepts |
@@ -220,14 +231,14 @@ pairs as the font says (`kern`, `GPOS`). Not supported: right-to-left writing, l
 **How it is drawn.** A layout becomes one list of areas and letters, in the order in which they cover each other, and is one draw
 call. The pixel shader works out how much of a pixel each of them covers, so edges, round corners, borders, shadows and what a
 Box clips are smooth at every size and angle. Each letter is drawn once on the processor, from its outline and at the exact size
-at which it is seen, and kept in a texture for as long as it is used. Colors are blended in the display's own values, after
+at which it is seen, and kept in a buffer for as long as it is used. An emoji is a letter there that has colors. Colors are blended in the display's own values, after
 exposure and glow, so half-transparent white over black is the gray that drawing programs show (178).
 
 **A section of the design in Details** is a method in `InterfaceStyle.cpp` that draws with `Rows` and says with `NumberOf`,
 `ChoiceOf` or `DrawPaint` which field of which component it means. Multiple selection, `Esc` and the history come with those.
 A field that is in the design is also named in `InterfaceDetails::FieldsOf`; any other gets a row below it by itself.
 
-Tests: `Fonts`, `InterfaceLayout`, `InterfacePlay`, `InputField`, `InterfaceCommands`, `CanvasPaper`, `BoxTools`, `InterfacePage`, `InterfaceSheets`,
+Tests: `Fonts`, `Emojis`, `InterfaceLayout`, `InterfacePlay`, `InputField`, `InterfaceCommands`, `CanvasPaper`, `BoxTools`, `InterfacePage`, `InterfaceSheets`,
 `InterfaceLinks` and `InterfaceLooks` (the page with a mouse and keys), and with a graphics card `InterfacePictures` and the page's pictures in `Interface`.
 
 ## Speed
@@ -244,16 +255,18 @@ Release, 1920 x 1080, on 24 December 2026, on a GeForce RTX 5070 and a Ryzen 7 7
 | To break a text of 86 letters into lines, once | 0.013 ms | |
 | To draw a letter from its outline, once: 16, 48, 200 pixels high | 0.002, 0.005, 0.04 ms | |
 | The same with a line around it | 0.006, 0.02, 0.3 ms | |
+| To bring an emoji to its size, once: 16 to 72, 144 pixels high (28 December, while the computer had other work) | 0.14, 0.4 ms | |
 
 A text that grows or shrinks smoothly has a new size in every frame, so all its letters are drawn again. For something that
-pulses, that is only a few letters.
+pulses, that is only a few letters. An emoji takes as long as twenty of them.
 
 ## Limits
 
 - No scrolling lists, no ready-made sliders. A slider is a Box, an Image and `Interface.FromPixels`.
 - Input fields: no undo while typing, no keyboard on the screen for a gamepad, and what is composed with an input method, as for
-  Chinese or Japanese, is seen only once it is finished. The arrows on the keypad do nothing in them. Emojis are kept and
-  counted, but no font draws them yet.
+  Chinese or Japanese, is seen only once it is finished. The arrows on the keypad do nothing in them.
+- The pictures of the emojis have 72 pixels, and look soft where they are much larger. The editor's own text boxes show each part of a
+  family beside the other, and hearts as letters; the page shows what the game does.
 - One text has one font, one size and one color.
 - The game is seen behind Canvases of three different sizes at once; those of a fourth have a plain background.
 - One fill, one stroke, one shadow and one inner shadow for each Box. For more, lay Boxes over each other. No blur of what is behind.

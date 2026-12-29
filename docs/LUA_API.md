@@ -1144,7 +1144,7 @@ Writes a text into its Box, over its Image if it has one.
 
 | Field | Type | |
 |---|---|---|
-| `Text` | string |  |
+| `Text` | string | Emojis are written like letters and keep their own colors: only the opacity of Color changes them |
 | `Font` | Font | None: Inter, the built-in font |
 | `Size` | number, 1 to 2000 | The font size |
 | `Color` | Vec4, at least 0 | Linear, with the opacity last |

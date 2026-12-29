@@ -420,6 +420,7 @@ void Shell::DrawAbout()
 	ImGui::TextUnformatted("An engine and an editor for games in 2D and 3D.");
 	ImGui::TextDisabled("%s", std::format("Version {}", ProductVersion).c_str());
 	ImGui::TextDisabled("The window uses Dear ImGui %s and the font Inter.", IMGUI_VERSION);
+	ImGui::TextDisabled("The emojis are Twemoji, by its authors, under CC BY 4.0.");
 	constexpr const char* answers[] = {"Close"};
 	if (Answers(answers) >= 0)
 		ImGui::CloseCurrentPopup();

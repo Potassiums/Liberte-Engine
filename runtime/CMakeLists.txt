@@ -15,7 +15,7 @@ set(folder ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}$<$<BOOL:${hasConfigurations}>:/$<CO
 set_target_properties(runtime PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${folder})
 
 # --- the licences that ask for it ---
-set(licences "This game contains the following software and fonts.\n")
+set(licences "This game contains the following software, fonts and pictures.\n")
 function(AddLicence name file)
 	file(READ ${file} text)
 	if(ARGN) # Only what this matches of it, which is a comment.
@@ -44,6 +44,7 @@ AddLicence("Lua" ${lua_SOURCE_DIR}/lua.h "\\* Copyright \\(C\\) 1994.*SOFTWARE\\
 AddLicence("sol2" ${sol2_SOURCE_DIR}/LICENSE.txt)
 AddLicence("miniaudio" ${miniaudio_SOURCE_DIR}/LICENSE)
 AddLicence("Inter" ${PROJECT_SOURCE_DIR}/engine/Fonts/Inter-LICENSE.txt)
+AddLicence("Twemoji" ${PROJECT_SOURCE_DIR}/engine/Fonts/Twemoji-LICENSE.txt)
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/Licenses.txt "${licences}")
 set(files ${CMAKE_CURRENT_BINARY_DIR}/Licenses.txt)
 
