@@ -21,6 +21,9 @@ endif()
 add_executable(RenderTests TestMain.cpp ${renderSources})
 ApplyProjectOptions(RenderTests)
 target_link_libraries(RenderTests PRIVATE editor_core doctest_headers Vulkan::Headers glfw imgui)
+if(WIN32)
+	target_link_libraries(RenderTests PRIVATE powrprof) # Says whether the monitor is off.
+endif()
 target_include_directories(RenderTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # New pictures go to a folder of this build's own, because the tests of two builds may run at the same time.
 get_filename_component(buildName ${CMAKE_BINARY_DIR} NAME)

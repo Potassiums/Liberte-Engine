@@ -13,9 +13,54 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <future>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+
+#include <powrprof.h>
+#endif
+
 using namespace Engine;
+
+namespace
+{
+
+// It is after a while without anybody at the computer, and then nothing that is shown is ever seen.
+bool IsMonitorOff()
+{
+#ifdef _WIN32
+	constexpr GUID DisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
+	std::promise<DWORD> state;
+	DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS whom{};
+	whom.Context = &state;
+	whom.Callback = [](void* context, ULONG, void* setting) -> ULONG
+	{
+		try
+		{
+			static_cast<std::promise<DWORD>*>(context)->set_value(
+				*reinterpret_cast<const DWORD*>(static_cast<const POWERBROADCAST_SETTING*>(setting)->Data));
+		}
+		catch (const std::future_error&) // It has changed meanwhile; the first answer counts.
+		{
+		}
+		return ERROR_SUCCESS;
+	};
+	HPOWERNOTIFY registration = nullptr;
+	std::future<DWORD> answer = state.get_future();
+	if (PowerSettingRegisterNotification(&DisplayState, DEVICE_NOTIFY_CALLBACK, &whom, &registration) != ERROR_SUCCESS)
+		return false;
+	// Windows tells how it is now without being asked again.
+	const bool isOff = answer.wait_for(std::chrono::seconds(2)) == std::future_status::ready && answer.get() == 0;
+	PowerSettingUnregisterNotification(registration);
+	return isOff;
+#else
+	return false;
+#endif
+}
+
+} // namespace
 
 TEST_SUITE_BEGIN("Render");
 
@@ -149,6 +194,11 @@ TEST_CASE("The triangle goes to a window's pictures")
 
 TEST_CASE("Whoever waits for the screen first shows where the mouse is, not where it was")
 {
+	if (IsMonitorOff())
+	{
+		MESSAGE("not measured: the monitor is off");
+		return;
+	}
 	Result<std::unique_ptr<Window>> window =
 		Window::Create({.Title = "Test", .Width = 640, .Height = 360, .Visible = false});
 	REQUIRE_MESSAGE(window.IsOk(), window.GetError().Describe());

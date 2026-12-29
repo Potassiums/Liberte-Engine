@@ -128,8 +128,16 @@ TEST_CASE_FIXTURE(TitleFixture, "The window is drawn on while the user moves it"
 	const int before = pictures();
 	SendMessageW(Native(), WM_ENTERSIZEMOVE, 0, 0);
 	const double end = glfwGetTime() + 5;
+	// One message at a time, as the system does it while a window is moved. GLFW would go on until there are no more,
+	// and where a picture takes longer than the timer, as while the monitor is off, there may always be one.
 	while (pictures() < before + 3 && glfwGetTime() < end)
-		glfwWaitEventsTimeout(0.05);
+	{
+		MSG message{};
+		if (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+			DispatchMessageW(&message);
+		else
+			Sleep(1);
+	}
 	CHECK(pictures() >= before + 3);
 	SendMessageW(Native(), WM_EXITSIZEMOVE, 0, 0);
 	Engine::Window::PollEvents();
