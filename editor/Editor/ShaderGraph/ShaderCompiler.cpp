@@ -23,6 +23,7 @@
 #include <Embedded/Common.h>
 #include <Embedded/DecalBox.h>
 #include <Embedded/Decals.h>
+#include <Embedded/Fog.h>
 #include <Embedded/Graph.h>
 #include <Embedded/GraphDecal.h>
 #include <Embedded/GraphParts.h>
@@ -119,6 +120,7 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"Probes.hlsli", Embedded::s_Probes},
 		{"Lighting.hlsli", Embedded::s_Lighting},
 		{"ShownSurface.hlsli", Embedded::s_ShownSurface},
+		{"Fog.hlsli", Embedded::s_Fog},
 		{"Graph.hlsli", Embedded::s_GraphParts},
 		{"Graph.hlsl", Embedded::s_Graph},
 		{"Decals.hlsli", Embedded::s_Decals},

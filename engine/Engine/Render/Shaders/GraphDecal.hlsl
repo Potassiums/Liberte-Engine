@@ -49,5 +49,5 @@ DecalLaid DecalPixel(DecalDrawn input)
 	FillSurface(at, surface);
 	if (place.Opacity <= 0) // Not before: the pixels beside this one needed it.
 		discard;
-	return LayDown(surface, material, place.Opacity, SetsNormal, input.Position.xy);
+	return LayDown(surface, material, place.Opacity, SetsNormal(material), input.Position.xy);
 }

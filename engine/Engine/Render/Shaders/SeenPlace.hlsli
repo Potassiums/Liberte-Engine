@@ -1,8 +1,6 @@
 #pragma once
 // Where what a pixel shows is, and which way it faces. Whoever includes this has declared g_Frame and g_Normals before.
 
-static const float Nothing = 1e6; // The distance of the sky.
-
 // In view space with depth going forward: right, down, ahead. That is how the picture lies.
 float3 PlaceAt(float2 pixel, float distance)
 {

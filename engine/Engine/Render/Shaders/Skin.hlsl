@@ -1,5 +1,5 @@
-// Moves the vertices of meshes that are bound to joints, once for each picture: whatever draws them then finds them as
-// it finds those of any other mesh.
+// Moves the vertices of meshes that are bound to joints, or that somebody has set (MeshShape), once for each picture:
+// whatever draws them then finds them as it finds those of any other mesh.
 #include "SharedTypes.hlsli"
 
 [[vk::push_constant]] ConstantBuffer<SkinPush> g_Push;
@@ -7,6 +7,7 @@ ByteAddressBuffer g_Positions : register(t0);
 ByteAddressBuffer g_Attributes : register(t1);
 ByteAddressBuffer g_Weights : register(t2); // For each vertex four numbers of joints and four weights, 16 bits each.
 StructuredBuffer<JointMatrix> g_Joints : register(t3);
+StructuredBuffer<ShapeVertex> g_Shape : register(t4);
 RWByteAddressBuffer g_MovedPositions : register(u0);
 RWByteAddressBuffer g_MovedAttributes : register(u1);
 
@@ -27,7 +28,7 @@ uint2 PackUnit(float3 value, uint last) // `last` is the fourth, in the upper ha
 float3 Direct(float3 v, float3 otherwise)
 {
 	const float squared = dot(v, v);
-	return squared > 1e-20 ? v / sqrt(squared) : otherwise;
+	return squared > 1e-20 && squared < 1e30 ? v / sqrt(squared) : otherwise; // Also for what is no number.
 }
 
 struct Moved // From where a vertex is in its mesh to where it is in the model.
@@ -91,4 +92,25 @@ Moved Move(uint vertex, uint character)
 		return;
 	const Moved moved = Move(id.x, id.y);
 	g_MovedPositions.Store3(moved.To * 12, asuint(moved.Place));
+}
+
+// The vertices are given, and all else is that of the mesh.
+[numthreads(64, 1, 1)] void ShapeMain(uint3 id : SV_DispatchThreadID)
+{
+	const uint vertex = id.x;
+	if (vertex >= g_Push.VertexCount)
+		return;
+	const ShapeVertex shape = g_Shape[g_Push.FirstJoint + vertex];
+	const uint from = vertex * AttributesSize, to = g_Push.FirstVertex + vertex;
+	const uint4 directions = g_Attributes.Load4(from);
+	const float3 ownNormal = UnpackUnit(directions.xy), ownTangent = UnpackUnit(directions.zw);
+	const float3 normal = Direct(shape.Normal.xyz, ownNormal), tangent = Direct(shape.Tangent.xyz, ownTangent);
+	const uint side = shape.Tangent.w == 0 ? directions.w : shape.Tangent.w < 0 ? 0x80010000 : 0x7fff0000;
+	// At right angles to each other, whichever of them is new.
+	const float3 along = Direct(tangent - normal * dot(normal, tangent), tangent);
+	g_MovedPositions.Store3(to * 12, asuint(shape.Position));
+	g_MovedAttributes.Store4(
+		to * AttributesSize, uint4(PackUnit(normal, directions.y), PackUnit(along, side)));
+	g_MovedAttributes.Store4(to * AttributesSize + 16, g_Attributes.Load4(from + 16));
+	g_MovedAttributes.Store(to * AttributesSize + 32, g_Attributes.Load(from + 32));
 }

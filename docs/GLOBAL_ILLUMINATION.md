@@ -103,7 +103,7 @@ would change whenever somebody looks around. So for rays it has triangles of its
 - **Materials made of nodes** are drawn once, on a square of a meter at the time 0, into pictures of 64 x 64 for their color,
   metalness and roughness, and glow. Rays read those. So what depends on the place in the world is right on average, and what moves
   with the clock bounces light as it looks at the time 0.
-- **Characters, sprites and particles** receive this light and reflect none. Glass lets rays through.
+- **Characters, meshes with vertices set by plugins, sprites and particles** receive this light and reflect none. Glass lets rays through.
 - **Unlit materials** do not glow for rays, because how bright they are depends on the exposure. They reflect light as if they
   were painted in their color. What is to light a room needs an `Emission`.
 - **Two-sided surfaces**, and ground, stop the light of lamps from both sides, as in shadow maps; everything else only where its
@@ -125,6 +125,9 @@ needs a computer whose card traces rays. The file works on every other.
 - A copy of a box shows the same file, until it is baked itself: then it gets one of its own.
 - `GlobalIllumination.Read` says what is shown and how far a bake is, `.StopBaking` ends one or all. With `Waits` a bake answers when
   it is done, for callers without a window.
+- Light that is known from somewhere else needs no baking: `SetProbe` puts it into probes one by one, and a plugin can provide the
+  result (`PLUGIN.md`). Such probes know of no walls. Baking a box that shows provided light puts the new light into a file of
+  its own.
 - Terrain that is shaped while a bake is running stays in it as it was when the bake started.
 
 ## Shapes of another kind

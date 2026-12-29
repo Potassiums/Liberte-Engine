@@ -276,6 +276,20 @@ TEST_CASE("Behind glass and a sprite in one prefab is the same dark wall as behi
 	CHECK(Differences(alone, both) > 300); // The sign.
 }
 
+TEST_CASE("Fog and volumes of a prefab do not get into its picture")
+{
+	PictureStage stage;
+	const std::string cube = std::format(R"("MeshRenderer": {{"Mesh": "{}"}})", BuiltInMesh("Cube").ToText());
+	const auto pictureOf = [&](const char* path, const std::string& more)
+	{ return stage.PictureOf(stage.MakePrefab(path, "{" + cube + more + "}")); };
+	const Image plain = pictureOf("Plain.prefab", "");
+	REQUIRE_FALSE(plain.Pixels.empty());
+	const std::string fog = R"(, "Fog": {"Density": 1, "Color": [1, 0, 0]})";
+	CHECK_EQ(Differences(plain, pictureOf("Misty.prefab", fog)), 0);
+	CHECK_EQ(Differences(plain, pictureOf("Hall.prefab", fog + R"(, "Volume": {"Size": [40, 40, 40]})")), 0);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("A mesh with very many corners has the picture of one with fewer")
 {
 	PictureStage stage;

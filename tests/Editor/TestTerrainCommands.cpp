@@ -4,6 +4,7 @@
 #include "Engine/Core/Deflate.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Image.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
 #include "TemporaryFolder.h"
@@ -843,6 +844,82 @@ TEST_CASE_FIXTURE(TerrainFixture, "Mirrored and stretched things are turned no m
 			CHECK_EQ(glm::determinant(mat3(now[i])), doctest::Approx(glm::determinant(mat3(before[i]))).epsilon(1e-3));
 		}
 	}
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "Ground that is replaced is not overwritten with what replaces it")
+{
+	const std::string one = MakeTerrain(R"(, "Path": "One.terrain")"),
+					  other = MakeTerrain(R"(, "Path": "Other.terrain")");
+	const auto dataOf = [&](const std::string& entity) { return Get<Terrain>(entity).TerrainData; };
+	const char* const raise = R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]]})";
+	Run("Project.Save");
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {dataOf(one).ToText(), dataOf(other).ToText()});
+	CHECK_EQ(Refusal("Terrain.Sculpt", raise, {one}),
+		"'One' is replaced by 'Other.terrain' and cannot be changed. Change that one, or remove the replacement");
+	// What becomes of that one is seen wherever the first one is.
+	const double before = HeightAt(one, 0, 0);
+	Do("Terrain.Sculpt", raise, {other});
+	CHECK_GT(HeightAt(one, 0, 0), before);
+	CHECK_EQ(GroundOf(one), GroundOf(other));
+	Run("Edit.Undo");
+	CHECK_EQ(HeightAt(one, 0, 0), before);
+	Run("Edit.Redo");
+	CHECK_GT(HeightAt(one, 0, 0), before);
+	Do("Asset.Replace", R"({"Assets": [$1]})", {dataOf(one).ToText()});
+	CHECK_EQ(HeightAt(one, 0, 0), before);
+	Do("Terrain.Sculpt", raise, {one});
+}
+
+TEST_CASE_FIXTURE(TerrainFixture, "Ground that is replaced right after it was changed keeps the change")
+{
+	const std::string one = MakeTerrain(R"(, "Path": "One.terrain")"),
+					  other = MakeTerrain(R"(, "Path": "Other.terrain")");
+	const std::string id = Get<Terrain>(one).TerrainData.ToText(), by = Get<Terrain>(other).TerrainData.ToText();
+	const char* const raise = R"({"Entity": $1, "Tool": "Raise", "Points": [[0, 0, 0]]})";
+	const double before = HeightAt(one, 0, 0);
+	const uint64_t last = Log::LastNumber();
+	const auto problems = [&]
+	{
+		std::string all;
+		for (const LogEntry& entry : Log::ReadAfter(last))
+			if (entry.Level >= LogLevel::Warning)
+				all += entry.Message + "\n";
+		return all;
+	};
+	Do("Terrain.Sculpt", raise, {one}); // Not written yet.
+	const double after = HeightAt(one, 0, 0);
+	REQUIRE_GT(after, before);
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {id, by});
+	CHECK_EQ(HeightAt(one, 0, 0), before);
+	Do("Asset.Replace", R"({"Assets": [$1]})", {id});
+	CHECK_EQ(HeightAt(one, 0, 0), after);
+	for (int i = 0; i < 3; i++)
+		Run("Edit.Undo");
+	CHECK_EQ(HeightAt(one, 0, 0), before);
+	CHECK_EQ(problems(), "");
+
+	// Both in one step, in whichever order.
+	Run("Edit.BeginGroup", R"({"Label": "Both"})");
+	Do("Terrain.Sculpt", raise, {one});
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {id, by});
+	Run("Edit.EndGroup");
+	Run("Edit.BeginGroup", R"({"Label": "Back"})");
+	Do("Asset.Replace", R"({"Assets": [$1]})", {id});
+	Do("Terrain.Sculpt", raise, {one});
+	Run("Edit.EndGroup");
+	const double twice = HeightAt(one, 0, 0);
+	CHECK_GT(twice, after);
+	for (int i = 0; i < 2; i++)
+	{
+		CAPTURE(i);
+		Run("Edit.Undo");
+		Run("Edit.Undo");
+		CHECK_EQ(HeightAt(one, 0, 0), before);
+		Run("Edit.Redo");
+		Run("Edit.Redo");
+		CHECK_EQ(HeightAt(one, 0, 0), twice);
+	}
+	CHECK_EQ(problems(), "");
 }
 
 TEST_SUITE_END();

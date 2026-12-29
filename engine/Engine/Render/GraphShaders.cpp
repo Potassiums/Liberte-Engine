@@ -56,6 +56,7 @@ GraphShaders::Answer GraphShaders::Renew(AssetId id, Known& known, const PlaceOf
 			known.Key = found.Shader->Key;
 			known.OnCard.Number = ++m_Count;
 			known.OnCard.HasMotion = known.NewestWritten.HasMotion;
+			known.OnCard.MaterialTextures = known.NewestWritten.MaterialTextures;
 			for (size_t i = 0; i < found.Shader->Stages.size(); i++)
 			{
 				const std::vector<std::byte>& code = found.Shader->Stages[i];

@@ -215,6 +215,8 @@ print(lifted.Position)
 ```
 
 It takes one table with names, checked like the fields of a component, and any may be left out; it gives back one or nothing.
+Some wait until something is over: they work like `WaitUntil`, only in a function that was started with `self:Run`. A plugin can
+also call the functions of a script itself, and those may wait.
 An error in the plugin counts as an error of the script that called it. The components of a plugin are there without any of this:
 `self.Entity["example.buoys/Buoy"].Height = 1`, in brackets, because their names have a slash.
 

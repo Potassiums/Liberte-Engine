@@ -36,7 +36,8 @@ float CaretWidth(const Label& label)
 float NeededWidth(const InputField& field, const Label& label, TextBook& texts)
 {
 	float width = 0;
-	for (const TextStop& stop : SeenIn(field, label, Endless, texts, true)->Stops)
+	const std::shared_ptr<const TextLines> lines = SeenIn(field, label, Endless, texts, true);
+	for (const TextStop& stop : lines->Stops)
 		width = std::max(width, stop.X);
 	return width + CaretWidth(label) + 2 * field.Padding.x;
 }

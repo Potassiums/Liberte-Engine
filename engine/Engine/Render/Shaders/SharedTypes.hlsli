@@ -34,6 +34,8 @@ static const uint MaterialIsTransparent = 2;
 static const uint MaterialIsUnlit = 4;
 static const uint MaterialUsesSecondUv = 8; // For the occlusion.
 static const uint MaterialIsMissing = 16;
+static const uint DetailOnSecondUv = 32;
+static const uint DetailUsesVertexAlpha = 64;
 
 static const uint SmoothClampedSampler = 8; // Of the samplers: it goes on at the edges with what is there.
 static const uint TilesAcross = 16;			// Of a square of a map.
@@ -97,6 +99,14 @@ struct FrameConstants
 	uint HasDecals;		// Some lie on what is solid in this picture.
 	uint Unused0;
 	uint Unused1;
+	float3 FogLight; // Its color with the intensity.
+	float FogDensity; // For each metre. 0: there is none.
+	float FogStart;
+	float FogHeight;
+	float FogFalloff;
+	float FogMost;
+	float FogOnSky;
+	uint3 Unused2;
 };
 
 struct CloudViewPush
@@ -274,8 +284,16 @@ struct SkinPush
 {
 	uint VertexCount;
 	uint JointCount;
-	uint FirstJoint;  // Of the first character. Those of the next follow.
+	uint FirstJoint;  // Of the first character. Those of the next follow. Without joints: the first of the ShapeVertices.
 	uint FirstVertex; // Where to write them.
+};
+
+struct ShapeVertex // Of a mesh whose vertices somebody has set.
+{
+	float3 Position;
+	float Unused;
+	float4 Normal;  // All 0: that of the mesh.
+	float4 Tangent; // The same.
 };
 
 struct Instance
@@ -307,6 +325,12 @@ struct MaterialData
 	uint NormalTexture;
 	uint OcclusionTexture;
 	uint EmissionTexture;
+	uint Detail; // One of those below: how a second layer is put over the color.
+	uint DetailTexture;
+	uint DetailMask;
+	float DetailStrength;
+	float2 DetailTiling;
+	uint2 Unused;
 };
 
 struct DecalData
@@ -321,6 +345,14 @@ struct DecalData
 	uint Instance;		// Where it is, and its material.
 	uint Unused;
 };
+
+static const uint DetailIsNone = 0; // As MaterialDetail.
+static const uint DetailIsMixed = 1;
+static const uint DetailIsMultiplied = 2;
+static const uint DetailIsMultipliedTwice = 3;
+static const uint DetailIsAdded = 4;
+static const uint DetailIsSubtracted = 5;
+static const uint DetailIsSoftLight = 6;
 
 struct FrameData // A part of a picture. In pixels, two numbers of 16 bits in each: X or left, and above it Y or top.
 {

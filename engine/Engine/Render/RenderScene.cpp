@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <tuple>
 
 namespace Engine
@@ -30,6 +31,26 @@ const RenderMotion* MotionOf(const RenderScene& scene)
 	return &*scene.Motion;
 }
 
+// Empty if one of them is nowhere, or so far away that nobody can reckon with it.
+static Bounds BoxAround(std::span<const vec3> places)
+{
+	Bounds box;
+	bool isGood = true;
+	for (const vec3 place : places)
+	{
+		box.Add(place);
+		isGood &= std::abs(place.x) < 1e9f && std::abs(place.y) < 1e9f && std::abs(place.z) < 1e9f;
+	}
+	return isGood ? box : Bounds();
+}
+
+bool HasShape(const RenderThing& thing, size_t vertexCount)
+{
+	const auto fits = [&](const auto& list) { return list.empty() || list.size() == vertexCount; };
+	return thing.Shape && thing.Shape->Positions.size() == vertexCount && fits(thing.Shape->Normals) &&
+		   fits(thing.Shape->Tangents) && !thing.ShapeBox.IsEmpty();
+}
+
 namespace
 {
 
@@ -38,6 +59,7 @@ struct Above
 {
 	mat4 Place{1.0f};
 	int Character = -1;
+	int Volume = -1; // In RenderScene::Volumes.
 };
 
 // Of an entity that hangs on nothing but its parent.
@@ -50,7 +72,8 @@ mat4 PlaceBelow(const mat4& parent, const Transform* transform, uint32_t depth)
 using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>, World::Lookup<MeshRenderer>,
 	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
 	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<Decal>,
-	World::Lookup<GlobalIllumination>, World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>>;
+	World::Lookup<GlobalIllumination>, World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>,
+	World::Lookup<Fog>, World::Lookup<Volume>>;
 
 template <class... Lookups>
 std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
@@ -76,7 +99,8 @@ void PlaceAbove(const World& world, const World::Lookup<Transform>& transforms, 
 	for (uint32_t depth = known; depth < entry.Depth; depth++)
 	{
 		const Entity above = chain[entry.Depth - 1 - depth];
-		path[depth + 1] = {PlaceBelow(path[depth].Place, transforms.TryGet(above), depth), path[depth].Character};
+		path[depth + 1] = path[depth];
+		path[depth + 1].Place = PlaceBelow(path[depth].Place, transforms.TryGet(above), depth);
 	}
 }
 
@@ -129,16 +153,18 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Characters.clear();
 	scene.Lights.clear();
 	scene.Bounces.clear();
+	scene.Volumes.clear();
 	scene.World = world.Number();
 	scene.Background = {};
 	scene.Air.reset();
 	scene.Effects = {};
+	scene.Mist.reset();
 	std::vector<Above> path(1);
 	const World::Lookup<Transform> transforms(world);
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const Parts parts = LookInto(world, static_cast<const Parts*>(nullptr));
 	const auto& [animators, attachments, renderers, editedMeshes, suns, points, spots, maps, particles, terrains,
-		decals, bounces, skies, atmospheres, allEffects] = parts;
+		decals, bounces, skies, atmospheres, allEffects, fogs, volumes] = parts;
 	const std::vector<World::OutlineEntry>& outline = world.Outline();
 	scene.Stretches.Follow(world, [&](uint32_t entry) { return !HasAny(parts, outline[entry].At); });
 	auto stretch = scene.Stretches.All().begin();
@@ -192,6 +218,13 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				scene.Characters.push_back(std::move(character));
 		}
 
+		if (const auto* box = volumes.TryGet(entity))
+		{
+			here.Volume = static_cast<int>(scene.Volumes.size());
+			scene.Volumes.push_back({.Source = entity, .WorldFromLocal = here.Place, .Box = *box});
+		}
+		// What is on it or below it counts only in there.
+		RenderVolume* const volume = here.Volume < 0 ? nullptr : &scene.Volumes[static_cast<size_t>(here.Volume)];
 		const auto* renderer = renderers.TryGet(entity);
 		const auto* sun = suns.TryGet(entity);
 		const auto* point = points.TryGet(entity);
@@ -204,7 +237,14 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 			const RenderLight lamp{.Source = entity, .Position = vec3(place[3]), .Direction = Ahead(place)};
 			const EditableMesh* edited = renderer && !renderer->Mesh ? editedMeshes.TryGet(entity) : nullptr;
 			if (renderer && (renderer->Mesh || (edited && !edited->Content->IsEmpty())))
+			{
 				scene.Things.push_back({entity, place, renderer, edited, here.Character, order++});
+				if (!renderer->Shape.Positions.empty())
+				{
+					scene.Things.back().Shape = &renderer->Shape;
+					scene.Things.back().ShapeBox = BoxAround(renderer->Shape.Positions);
+				}
+			}
 			if (sun)
 			{
 				RenderLight light = lamp;
@@ -214,7 +254,10 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				light.ShadowDistance = sun->ShadowDistance;
 				light.Size = glm::radians(sun->Size);
 				light.Shafts = sun->LightShafts;
-				scene.Lights.push_back(light);
+				if (volume)
+					volume->Sun = light;
+				else
+					scene.Lights.push_back(light);
 			}
 			if (point)
 			{
@@ -270,7 +313,15 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 		}
 		if (const auto* atmosphere = atmospheres.TryGet(entity); atmosphere && !scene.Air)
 			scene.Air = *atmosphere;
-		if (const auto* effects = allEffects.TryGet(entity); effects && !hasEffects)
+		const auto* fog = fogs.TryGet(entity);
+		if (fog && volume)
+			volume->Mist = *fog;
+		else if (fog && !scene.Mist)
+			scene.Mist = *fog;
+		const auto* effects = allEffects.TryGet(entity);
+		if (effects && volume)
+			volume->Effects = *effects;
+		else if (effects && !hasEffects)
 		{
 			scene.Effects = *effects;
 			hasEffects = true;

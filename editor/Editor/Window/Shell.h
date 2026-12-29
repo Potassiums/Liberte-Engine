@@ -54,6 +54,7 @@ private:
 	void AddActions();
 	void AddPanelActions();
 	void UpdateActions(); // Keys.
+	bool DoesGameHoldPointer() const;
 	void SetMode(EditMode mode);
 	void DrawTitle();
 	void DrawTitleButtons(float left);
@@ -70,8 +71,14 @@ private:
 	bool IsSettling() const { return m_Settling > 0 || !m_ToFrontLater.empty(); }
 	void FollowUse();
 
-	// Runs it at once, or after the question whether what is not saved may be lost.
-	void WhenSaved(std::function<void()> run);
+	// Runs it at once, or after the question whether what is not saved may be lost. With another scene of the same
+	// project its settings stay as they are, saved or not.
+	enum class Leaves
+	{
+		Scene,
+		Project,
+	};
+	void WhenSaved(std::function<void()> run, Leaves leaves = Leaves::Project);
 	void DrawUnsavedQuestion();
 	void Save(std::function<void()> then = {});
 	void AskForSceneName();
@@ -80,7 +87,8 @@ private:
 	void Follow(const ProjectWish& wish);
 	void DrawOpening();
 	void OpenProject(const std::filesystem::path& folder); // Without the menu, which is shown only if it fails.
-	void OpenScene(const std::string& path);               // From the project's folder.
+	// From the project's folder. `then` is run once it is open.
+	void OpenScene(const std::string& path, std::vector<Workspace::AskedCommand> then = {});
 	void FollowProject();
 	void DrawKeysWindow();
 	void DrawAbout();

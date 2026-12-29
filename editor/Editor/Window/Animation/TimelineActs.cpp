@@ -552,6 +552,16 @@ bool TimelinePanel::CanEdit(AssetId clip)
 	return false;
 }
 
+bool TimelinePanel::CanEdit()
+{
+	if (!CanEdit(m_Desk.Clip()))
+		return false;
+	const Result<void> good = m_Desk.ExpectOwn();
+	if (!good)
+		m_Workspace.Say(good.GetError().Describe(), LogLevel::Warning);
+	return good.IsOk();
+}
+
 void TimelinePanel::AnswerClick()
 {
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -1133,7 +1143,7 @@ void TimelinePanel::DrawEditMenu()
 	ImGui::SetCursorScreenPos({at.x, at.y + Pixels(5)});
 	if (isDone)
 	{
-		m_AsksForName = !CanEdit() || !m_Desk.Rename(m_NewName); // For another one, then.
+		m_AsksForName = !CanEdit(m_Desk.Clip()) || !m_Desk.Rename(m_NewName); // For another one, then.
 		if (!m_AsksForName)
 			m_NewName = m_Desk.NameOfClip();
 	}

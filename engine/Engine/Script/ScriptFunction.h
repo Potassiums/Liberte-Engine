@@ -1,6 +1,7 @@
 #pragma once
 // What plugins let scripts call: Plugins["example.wind"].Blow{ Strength = 3 }.
 #include "Engine/Core/Result.h"
+#include "Engine/PluginApi/ScriptAccess.h"
 
 #include <cstdint>
 #include <functional>
@@ -34,6 +35,7 @@ struct ScriptParts // Of a game. They have to be there for as long as its script
 	PrefabBook& Prefabs;
 	GameNetwork& Network;
 	GraphicsSettings& Graphics;
+	ScriptAccess* Scripts = nullptr; // The ScriptWorld puts itself here.
 };
 
 struct ScriptFunction
@@ -46,6 +48,7 @@ struct ScriptFunction
 	std::function<Result<void>(
 		const ScriptParts& parts, float seconds, uint64_t step, const void* arguments, void* answer)>
 		Run;
+	bool Waits = false; // Then `answer` is a ScriptWait.
 
 	std::string Describe() const; // Plugins["example.wind"].Blow
 };

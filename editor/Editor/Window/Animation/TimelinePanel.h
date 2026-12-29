@@ -163,7 +163,7 @@ private:
 	std::string WhyItStays(AssetId clip) const; // Why it cannot be deleted. Empty: it can.
 	// Both say why not.
 	bool CanEdit(AssetId clip);
-	bool CanEdit() { return CanEdit(m_Desk.Clip()); }
+	bool CanEdit();     // Also what is in it, which is not its own if it is replaced.
 	void AnswerClick(); // On the last item, in case it is off because the clip cannot be changed.
 	void Commit(ClipDoc doc, const std::string& label, const std::string& remark = {});
 	void SetKeys(Insert what);

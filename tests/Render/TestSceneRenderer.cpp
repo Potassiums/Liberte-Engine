@@ -3,9 +3,11 @@
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Render/Passes.h"
+#include "Engine/Render/RenderAssets.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Render/ReferenceImage.h"
 #include "Render/Stage.h"
+#include "Unit/GltfMaker.h"
 
 #include <doctest/doctest.h>
 
@@ -302,12 +304,78 @@ TEST_CASE("What is missing is drawn so that nobody overlooks it")
 	material.ColorTexture = AssetId{0x1234}; // No such texture.
 	stage.Scene->TryGet<MeshRenderer>(thing)->Materials = {stage.Add("Broken", material)};
 	CHECK(isMagenta());
+	material = {.Detail = MaterialDetail::Multiply, .DetailTexture = AssetId{0x1234}}; // Nor for its second layer.
+	stage.Scene->TryGet<MeshRenderer>(thing)->Materials = {stage.Add("BrokenDetail", material)};
+	CHECK(isMagenta());
 	stage.Scene->TryGet<MeshRenderer>(thing)->Materials = {};
 	CHECK_FALSE(isMagenta());
 
 	stage.SetSky({.Texture = AssetId{0x1234}});
 	CHECK_GT(int(stage.Picture({64, 64}).At(1, 1)[0]), 200);
 	Log::SetEcho(true);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("A second layer whose texture is missing is none, so that no shader looks for that")
+{
+	Stage stage;
+	Material material{.Detail = MaterialDetail::Multiply, .DetailTexture = AssetId{0x1234}};
+	const AssetId broken = stage.Add("Broken", material);
+	nvrhi::IDevice* const device = stage.Card->Nvrhi();
+	RenderAssets assets(device, stage.Assets);
+	assets.IsQuiet = true;
+	const nvrhi::CommandListHandle commands = device->createCommandList();
+	commands->open();
+	assets.Begin(commands);
+	const uint32_t index = assets.GetMaterial(broken).Index;
+	assets.End();
+	const nvrhi::BufferHandle read = device->createBuffer(nvrhi::BufferDesc()
+			.setDebugName("MaterialRead")
+			.setByteSize(sizeof(Shaders::MaterialData))
+			.setCpuAccess(nvrhi::CpuAccessMode::Read)
+			.enableAutomaticStateTracking(nvrhi::ResourceStates::CopyDest));
+	commands->copyBuffer(read, 0, assets.Materials(), index * sizeof(Shaders::MaterialData), read->getDesc().byteSize);
+	commands->close();
+	device->executeCommandList(commands);
+	device->waitForIdle();
+	const void* const bytes = device->mapBuffer(read, nvrhi::CpuAccessMode::Read);
+	REQUIRE(bytes);
+	const Shaders::MaterialData data = *static_cast<const Shaders::MaterialData*>(bytes);
+	device->unmapBuffer(read);
+	CHECK_EQ(data.DetailTexture, Shaders::NoTexture);
+	CHECK_EQ(data.Detail, Shaders::DetailIsNone);
+	CHECK_NE(data.Flags & Shaders::MaterialIsMissing, 0);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("What is shown for a mesh that is missing is seen to be that in all of its parts")
+{
+	Stage stage;
+	Tests::GltfMaker maker;
+	maker.Add(std::vector<vec3>{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, "VEC3", 5126);
+	maker.Set("materials", R"([{"name": "Wood"}, {"name": "Iron"}])");
+	maker.Set("meshes", R"([{"primitives": [{"attributes": {"POSITION": 0}, "material": 0},
+		{"attributes": {"POSITION": 0}, "material": 1}]}])");
+	maker.Set("nodes", R"([{"mesh": 0}])");
+	maker.Set("scenes", R"([{"nodes": [0]}])");
+	const Result<AssetId> model = stage.Assets.Create("Crate.glb", maker.AsBinary());
+	REQUIRE(model.IsOk());
+	stage.Assets.SetReplacements({{BuiltInMesh("Cube"), *model}});
+	nvrhi::IDevice* const device = stage.Card->Nvrhi();
+	RenderAssets assets(device, stage.Assets);
+	assets.IsQuiet = true;
+	const nvrhi::CommandListHandle commands = device->createCommandList();
+	commands->open();
+	assets.Begin(commands);
+	const AssetId missing{0x1234};
+	const MeshOnCard& mesh = assets.GetMesh(missing);
+	CHECK_EQ(mesh.Parts.size(), 2);
+	for (const MeshPart& part : mesh.Parts)
+		CHECK_EQ(part.Material, missing);
+	assets.End();
+	commands->close();
+	device->executeCommandList(commands);
+	device->waitForIdle();
 	CHECK_EQ(stage.Errors(), 0);
 }
 

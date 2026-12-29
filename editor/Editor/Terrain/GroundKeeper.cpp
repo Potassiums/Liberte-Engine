@@ -18,6 +18,8 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 			std::format("the terrain '{}' {}. Terrain.MakeUnique makes a copy that can be edited", (*entry)->Name,
 				(*entry)->Provider.empty() ? "belongs to the engine"
 										   : "comes from " + (*entry)->Provider + ", outside the project")};
+	if (const Result<void> good = m_Assets.ExpectNotReplaced(id); !good)
+		return good.GetError();
 	// Each dab of a brush asks for it, and a large one takes long to read. Write looks more closely.
 	constexpr bool MayTrustTime = true;
 	const auto unwritten = m_Unwritten.find(id);
@@ -40,18 +42,24 @@ Result<std::shared_ptr<const Ground>> GroundKeeper::Read(AssetId id)
 
 void GroundKeeper::Set(AssetId id, std::shared_ptr<const Ground> ground)
 {
-	const AssetEntry* entry = m_Assets.Find(id);
-	if (!entry)
+	if (!m_Assets.Find(id))
 		return;
 	Writer& writer = m_Writers[id];
-	if (!writer.Last || writer.Version != entry->Version)
-		writer = {.Last = m_Assets.Kept<GroundBook>().Find(id), .Version = entry->Version};
-	m_Assets.Kept<GroundBook>().Put(id, ground);
-	m_Unwritten[id] = {std::move(ground), entry->Version};
+	const uint64_t hash = m_Assets.HashOf(id);
+	if (!writer.Last || writer.Hash != hash)
+		writer = {.Last = m_Assets.Kept<GroundBook>().Find(id), .Hash = hash};
+	Unwritten& unwritten = m_Unwritten[id] = {.Content = std::move(ground), .Hash = hash};
+	Show(id, unwritten);
 	m_WriteAt = Clock::now() + s_Quiet;
 }
 
-bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change, bool mayTrustTime)
+void GroundKeeper::Show(AssetId id, Unwritten& change)
+{
+	change.Version = m_Assets.Find(id)->Version;
+	m_Assets.Kept<GroundBook>().Put(id, change.Content);
+}
+
+bool GroundKeeper::IsCurrent(AssetId id, Unwritten& change, bool mayTrustTime)
 {
 	const AssetEntry* entry = m_Assets.Find(id);
 	const std::optional<std::filesystem::path> file = entry ? m_Assets.FileToChange(id) : std::nullopt;
@@ -63,8 +71,13 @@ bool GroundKeeper::IsCurrent(AssetId id, const Unwritten& change, bool mayTrustT
 		return false;
 	}
 	m_Assets.FollowFile(id, mayTrustTime);
-	if (entry->Version == change.Version)
+	if (m_Assets.HashOf(id) == change.Hash)
+	{
+		// Else everybody would read the file for the new version, which does not have this yet.
+		if (entry->Version != change.Version && !entry->ReplacedBy)
+			Show(id, change);
 		return true;
+	}
 	Log::Warning("Terrain",
 		"{} was also changed by another program. That version is used, and the last changes made here are lost",
 		entry->Path);
@@ -76,7 +89,7 @@ Result<void> GroundKeeper::Write()
 	Result<void> result;
 	for (auto change = m_Unwritten.begin(); change != m_Unwritten.end();)
 	{
-		const auto& [id, unwritten] = *change;
+		auto& [id, unwritten] = *change;
 		if (IsCurrent(id, unwritten, false))
 		{
 			Writer& writer = m_Writers[id];
@@ -90,6 +103,7 @@ Result<void> GroundKeeper::Write()
 					continue;
 				}
 				writer.Last = content;
+				writer.Hash = m_Assets.HashOf(id);
 			}
 		}
 		change = m_Unwritten.erase(change);
@@ -106,6 +120,19 @@ void GroundKeeper::WriteWhenQuiet(Clock::time_point now)
 		m_WriteAt = now + s_NextAttempt;
 		Log::Error("Terrain", "{}. The editor will try again soon", good.GetError().Describe());
 	}
+}
+
+void GroundKeeper::SetReplacements(const std::vector<AssetReplacement>& replacements)
+{
+	if (replacements == m_Assets.Replacements())
+		return;
+	if (const Result<void> good = Write(); !good)
+		Log::Error("Terrain", "{}. The editor will try again soon", good.GetError().Describe());
+	m_Assets.SetReplacements(replacements);
+	// What could not be written stays to be written, and is shown wherever nothing replaces it.
+	for (auto& [id, unwritten] : m_Unwritten)
+		if (const AssetEntry* const entry = m_Assets.Find(id); entry && !entry->ReplacedBy)
+			Show(id, unwritten);
 }
 
 void GroundKeeper::Forget()

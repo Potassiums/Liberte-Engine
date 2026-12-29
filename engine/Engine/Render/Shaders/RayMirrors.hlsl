@@ -43,6 +43,7 @@ SamplerState g_WrapAcross : register(s22, space0);
 static float s_LiftForProbes;
 #define PlaceForProbes(volume, position) (position + float3(0, s_LiftForProbes * volume.GroundWidth, 0))
 #include "AirRay.hlsli"
+#include "Fog.hlsli"
 #include "Reflect.hlsli"
 #include "SkySeen.hlsli"
 #include "CloudMarch.hlsli"
@@ -221,21 +222,22 @@ float3 ThroughHaze(float3 light, float3 from, float3 direction, float distance, 
 	const float3 direction = MirrorWay(seen, FacetOf(seen, mirror, at.xy));
 	const float3 from = StartOfRays(seen, g_Push.HasGround);
 	const float spread = PixelAngle() + alpha * 0.5; // Of a rough one, a sixteenth of all that it mirrors.
+	const float before = length(seen.Position - g_Frame.CameraPosition), clear = max(g_Frame.FogStart - before, 0);
 	const RayHit hit = TraceSight(from, direction, Farthest);
 	float3 light;
 	float distance = 1e4;
 	if (hit.IsHit)
 	{
 		distance = min(hit.Distance, distance);
-		const float before = length(seen.Position - g_Frame.CameraPosition);
 		RayPoint found = ReadPoint(hit, from, direction, WidthOfPixel(before) + hit.Distance * spread);
 		found.Roughness = RoughnessWithin(found, hit.Distance, alpha);
 		light = LightOfPoint(found, g_RaySurfaces[hit.Surface].Flags & RaySurfaceIsGround, direction,
 			SpreadOver(at.xy, 1).x, exposure);
 		light = ThroughHaze(light, from, direction, hit.Distance, exposure);
+		light = lerp(light, g_Frame.FogLight * exposure, FogBefore(from, direction, hit.Distance, clear));
 	}
 	else
-		light = LightOfSky(from, direction, mirrored.a, spread, exposure);
+		light = SkyThroughFog(LightOfSky(from, direction, mirrored.a, spread, 1), from, direction, clear) * exposure;
 	g_Out[at.xy] = float4(clamp(light, 0, Brightest), distance);
 }
 

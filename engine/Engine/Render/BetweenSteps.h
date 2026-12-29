@@ -23,7 +23,8 @@ public:
 		Entity Eye = Entity::None; // Whose the view's is. None: nobody's, so it stays where it is.
 	};
 	// Moves what is in the scene and the view's Eye, Clock and WindWay. It is called for each picture, before that is
-	// drawn. For a camera with MotionBlur it also says where everything was one step before that.
+	// drawn. For a camera with MotionBlur it also says where everything was one step before that. The scene holds on to
+	// what is in here, so it is only good until the next call.
 	void Place(RenderScene& scene, RenderView& view, const Moment& moment);
 
 private:
@@ -53,13 +54,24 @@ private:
 		const Skeleton* Joints = nullptr;
 		std::vector<mat4> Places;
 	};
+	struct Form // Of a thing whose vertices somebody sets.
+	{
+		Entity Source = Entity::None;
+		AssetId Mesh;
+		MeshShape Shape;
+		Bounds Box;
+		vec3 Middle{0.0f}; // Of its vertices, in the world.
+	};
 	struct State // After one step.
 	{
 		uint64_t World = 0;
 		uint64_t Step = 0;
 		bool IsValid = false;
-		Places Things, Flats, Terrains, Decals, Bounces, Particles, Lights, Characters;
+		Places Things, Flats, Terrains, Decals, Bounces, Volumes, Particles, Characters;
+		Places Lights;           // Also those of volumes, behind all others.
 		std::vector<Pose> Poses; // Of the Characters.
+		Places Middles;          // Of the things with a Shape: where that is as a whole.
+		std::vector<Form> Forms; // Of the Middles.
 		std::vector<Time> Times; // Of the Particles.
 		Entity Eye = Entity::None;
 		RenderCamera Camera;
@@ -73,7 +85,10 @@ private:
 	void Remember(const RenderScene& scene, const RenderView& view, const Moment& moment);
 	void LookBack(RenderScene& scene, const RenderView& view, double seconds) const;
 
+	void PlaceShapes(RenderScene& scene, float share, float steps);
+
 	State m_Before, m_Now;
+	std::vector<MeshShape> m_Shapes; // That the picture shows, for each of m_Before.Forms.
 };
 
 } // namespace Engine

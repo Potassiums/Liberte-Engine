@@ -65,6 +65,7 @@ private:
 	ComponentRegistry m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_Functions;
+	std::vector<PluginAction> m_Actions;
 	std::vector<TransportKind> m_Transports;
 	std::vector<LobbyKind> m_Lobbies;
 	AssetDatabase m_Assets;

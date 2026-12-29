@@ -188,7 +188,18 @@ public:
 			return good;
 		if (const Result<void> good = registrar.AddSystem({"Fail", [](PluginStep&) { ThrowIn("System"); }}); !good)
 			return good;
+		InputAction action{.Name = "Break", .Bindings = {{.Control = InputControl::Pause}}};
+		if (IsChosen("NoControls"))
+			action.Bindings.clear();
+		if (const Result<void> good = registrar.AddInputAction(action); !good)
+			return good;
+		if (IsChosen("SameAction"))
+			if (const Result<void> good = registrar.AddInputAction(action); !good)
+				return good;
 		if (!IsChosen("NoProvider"))
+			if (const Result<void> good = registrar.AddProvider(std::make_unique<Things>()); !good)
+				return good;
+		if (IsChosen("SameProvider"))
 			if (const Result<void> good = registrar.AddProvider(std::make_unique<Things>()); !good)
 				return good;
 		if (const Result<void> good = registrar.AddFunction<void, void>("Fail", "Throws.",

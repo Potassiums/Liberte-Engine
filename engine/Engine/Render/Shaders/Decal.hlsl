@@ -3,6 +3,7 @@
 
 static float2 s_AcrossX, s_AcrossY; // As in DecalPlace, of this pixel.
 #define SampleOnSurface(texture, uv) SampleTextureAcross(texture, uv, s_AcrossX, s_AcrossY)
+#define SampleDetail(texture, uv, tiling) SampleTextureAcross(texture, uv, s_AcrossX * tiling, s_AcrossY * tiling)
 #include "MaterialSurface.hlsli"
 
 DecalDrawn DecalVertex(uint vertex : SV_VertexID, uint index : SV_InstanceID)
@@ -35,6 +36,6 @@ DecalLaid DecalPixel(DecalDrawn input)
 		discard;
 	s_AcrossX = at.AcrossX;
 	s_AcrossY = at.AcrossY;
-	const Surface surface = SurfaceOf(material, material.Color, at.Normal, at.Tangent, at.Uv, at.Uv, true);
+	const Surface surface = SurfaceOf(material, material.Color, 1, at.Normal, at.Tangent, at.Uv, at.Uv, true);
 	return LayDown(surface, material, at.Opacity, material.NormalTexture != NoTexture, input.Position.xy);
 }

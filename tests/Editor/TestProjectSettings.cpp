@@ -426,6 +426,11 @@ TEST_CASE("Plugins are used, set up and done without")
 	window.WriteRow("WaveSeconds", "2.5");
 	CHECK_EQ(window.Editor->GetHistory().Steps().size(), steps + 1);
 	CHECK_EQ(window.Now().Plugins[0].Settings.Find("WaveSeconds")->AsReal(), 2.5);
+	// What is the user's own is there too, and is no change of the project.
+	window.WriteRow("Greeting", "good day");
+	CHECK_EQ(window.Editor->GetHistory().Steps().size(), steps + 1);
+	const Json about = window.Run("Plugin.Read", R"({"Plugin": "example.buoys"})");
+	CHECK_EQ(about.Find("ForUser")->Find("Values")->Find("Greeting")->AsString(), "good day");
 	window.Click(use);
 	window.Rest();
 	CHECK(window.Now().Plugins.empty());

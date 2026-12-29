@@ -145,6 +145,15 @@ TEST_CASE("What is all covered by a decal looks as if it were made of its materi
 			.Tiling = vec2(3, 2),
 			.Offset = vec2(0.2f, 0.1f),
 			.Rotation = 35},
+		{.Color = vec4(0.8f, 0.9f, 1, 1),
+			.ColorTexture = file("TileColor.png"),
+			.NormalTexture = file("TileNormal.png"),
+			.NormalStrength = 2,
+			.Detail = MaterialDetail::Multiply,
+			.DetailTexture = file("SignColor.png"),
+			.DetailStrength = 0.8f,
+			.DetailTiling = vec2(1.5f, 3),
+			.Tiling = vec2(2)},
 		{.IsUnlit = true, .Color = vec4(0.3f, 0.8f, 0.5f, 1)},
 	};
 	const bool canTrace = stage.Card->Adapter().RayTracing;

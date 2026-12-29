@@ -163,7 +163,7 @@ struct Lender : AssetProvider
 	std::string Name() const override { return "Lender"; }
 	Result<std::vector<ProvidedAsset>> List() override
 	{
-		return std::vector<ProvidedAsset>{{"Leaf", Texture::s_AssetKind, "Leaf"}};
+		return std::vector<ProvidedAsset>{{.Key = "Leaf", .Kind = Texture::s_AssetKind, .Path = "Leaf", .Size = Size}};
 	}
 	Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
 	{
@@ -172,6 +172,7 @@ struct Lender : AssetProvider
 	static AssetId Id() { return ProvidedId("Tests", "Lender", Texture::s_AssetKind, "Leaf"); }
 
 	std::shared_ptr<const Texture> Leaf;
+	uintmax_t Size = 0;
 };
 
 } // namespace
@@ -506,6 +507,21 @@ TEST_CASE("The parts of a model come together, a few at a time")
 		CHECK(project.Shelf.Load(part, project.Assets.Find(part)->Kind).IsOk());
 }
 
+TEST_CASE("A part of a model that is replaced is shown as what replaces it, also while the model is read")
+{
+	ShelfFixture project;
+	project.Assets.AddImporter(Album::Importer({}));
+	REQUIRE(WriteTextFile(project.At("Holidays.album"), "3 Mesh").IsOk());
+	project.Assets.Open(project.Folder.Path());
+	const std::vector<AssetId> parts = project.PartsOf(project.IdOf("Holidays.album"));
+	REQUIRE_EQ(parts.size(), 4);
+	project.Round({parts[1]}); // The file is open for a moment longer.
+	project.Assets.SetReplacements({{parts[2], BuiltInMesh("Cube")}});
+	project.Bring({parts[3], parts[2]});
+	CHECK_EQ((*project.Shelf.Load<Mesh>(parts[3]))->Positions[0].x, 2);
+	CHECK_EQ(*project.Shelf.Load<Mesh>(parts[2]), *project.Assets.Load<Mesh>(BuiltInMesh("Cube")));
+}
+
 TEST_CASE("What is needed for the present pictures stays, however large it is, and is let go after that")
 {
 	ShelfFixture project(128 << 20, 1 << 20);
@@ -533,6 +549,28 @@ TEST_CASE("What is needed for the present pictures stays, however large it is, a
 	project.Round({});
 	project.Shelf.Tidy();
 	CHECK_EQ(count(), 0);
+}
+
+TEST_CASE("What a provider calls large is not read for a small picture, unless somebody has read it anyway")
+{
+	ShelfFixture project(1 << 20);
+	project.Assets.Open(project.Folder.Path());
+	const auto lender = std::make_shared<Lender>();
+	const auto leaf = std::make_shared<Texture>();
+	leaf->Picture = Plain({16, 16}, {20, 200, 50, 255});
+	lender->Leaf = leaf;
+	lender->Size = (1 << 20) + 1;
+	project.Assets.AddProvider(lender, "Tests");
+	REQUIRE(project.Assets.RenewProviders("Tests").IsOk());
+	CHECK_EQ(project.Assets.SizeOf(Lender::Id()), lender->Size);
+	project.Bring({Lender::Id()});
+	CHECK(project.Shelf.IsTooLarge(Lender::Id()));
+	CHECK_FALSE(project.Assets.WasRead(Lender::Id()));
+	const auto shown = project.Assets.Load<Texture>(Lender::Id());
+	REQUIRE(shown);
+	project.Bring({Lender::Id()});
+	CHECK_FALSE(project.Shelf.IsTooLarge(Lender::Id()));
+	CHECK(project.Shelf.PictureOf(Lender::Id()));
 }
 
 TEST_CASE("A model whose folder is moved while it is read is read where it is now")

@@ -25,6 +25,7 @@ Texture2DArray<float> g_CloudShadows : register(t9, space0);
 [[vk::push_constant]] ConstantBuffer<CloudViewPush> g_Push;
 #include "CloudMarch.hlsli"
 #include "CubeSides.hlsli"
+#include "Fog.hlsli"
 #include "SeenClouds.hlsli"
 
 // Another number for each of 8 x 8 pixels, from 1/128 to 127/128 (Bayer 1973). Those side by side are far apart, so that little is
@@ -56,8 +57,15 @@ void See(uint2 at, bool areApart)
 		farthest / max(dot(direction, g_Frame.CameraForward), 1e-3), Chance(at),
 		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 512, areApart, g_Push.Nearest, distance);
 	g_ReachOut[at] = float2(farthest, distance);
-	const float3 light = seen.a < 1 ? Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * (1 - seen.a) : 0;
-	g_Out[at] = float4(light * g_Frame.SkyLight, seen.a);
+	float3 light = 0;
+	if (seen.a < 1)
+	{
+		light = Soften(seen.rgb / (1 - seen.a), g_Moment.Brightest) * g_Frame.SkyLight;
+		// They belong to the sky, so as much of the fog is before them as before that.
+		const float hidden = FogBefore(g_Frame.CameraPosition, direction, distance, g_Frame.FogStart) * g_Frame.FogOnSky;
+		light = lerp(light, g_Frame.FogLight, hidden) * (1 - seen.a);
+	}
+	g_Out[at] = float4(light, seen.a);
 }
 
 [numthreads(8, 8, 1)] void SeeMain(uint3 at : SV_DispatchThreadID)

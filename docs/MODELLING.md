@@ -96,7 +96,8 @@ for being closed, for its volume and for how its texture lies. Suite `ModellingM
 
 ## Limits
 
-- Imported meshes cannot be changed. Something that makes an editable copy of one would be a small addition.
+- Imported meshes cannot be changed here. `Asset.MakeEditable` makes a `.glb` of one from outside the project, for programs such as
+  Blender.
 - Single points and edges of a finished mesh cannot be moved; only what the CubeGrid can choose.
 - A mesh is stored in the scene's file. If two entities have the same one, it is stored twice.
 - The CubeGrid works on 512 cells each way at once, and on closed bodies only.

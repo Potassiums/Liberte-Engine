@@ -73,6 +73,21 @@ float OutlineOf(Instance instance) // As the masks of what is outlined take it.
 	return (instance.Flags & InstanceOutline) * 0.5;
 }
 
+// What a normal texture says, along its U, V and outwards. The strength is that of the slopes, as in glTF: any is good, also
+// one that makes them steeper than they were painted. Not of length 1.
+float3 UnpackNormal(float2 packed, float strength)
+{
+	const float2 bent = packed * 2 - 1;
+	return float3(bent * strength, max(sqrt(saturate(1 - dot(bent, bent))), 0.05));
+}
+
+// The opacity that is painted on a mesh, which makes nothing transparent where it says how much there is of a second layer.
+// Also if that is missing: such a material has to be seen.
+float PaintedOpacity(MaterialData material, float painted)
+{
+	return material.Flags & DetailUsesVertexAlpha ? 1 : painted;
+}
+
 // Leaves would get thinner with distance, since the smaller pictures of a texture are averages: the edge is moved to make up
 // for it.
 void CutOut(MaterialData material, float2 uv, float opacity)

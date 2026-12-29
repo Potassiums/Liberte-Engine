@@ -141,7 +141,7 @@ Result<Json> ReadAnimation(AssetDatabase& assets, const ReadArguments& arguments
 	if (!clip)
 		return clip.GetError();
 	AnimationCurves curves;
-	const bool canBeChanged = assets.EditableTypeOf(arguments.Animation) != nullptr;
+	const bool canBeChanged = assets.CanChange(arguments.Animation);
 	if (canBeChanged)
 	{
 		Result<AnyValue> values = assets.ReadValues(arguments.Animation);
@@ -150,7 +150,12 @@ Result<Json> ReadAnimation(AssetDatabase& assets, const ReadArguments& arguments
 		curves = *static_cast<const AnimationCurves*>(values->Data());
 	}
 	else
+	{
 		curves = ToCurves(**clip);
+		if (assets.EditableTypeOf(arguments.Animation)) // Its own file is locked, whatever is played.
+			if (const Result<AnyValue> values = assets.ReadValues(arguments.Animation))
+				curves.IsLocked = static_cast<const AnimationCurves*>(values->Data())->IsLocked;
+	}
 
 	Json joints = Json::MakeArray();
 	int count = 0;

@@ -33,11 +33,11 @@ NodeShape ShapeOf(const ShaderGraph& graph, const ShaderNode& node)
 	const auto addGroup = [&](size_t group) // 0: what is always there.
 	{
 		for (size_t i = 0; i < info.Choices.size(); i++)
-			if (info.Choices[i].Group == group)
+			if (info.Choices[i].Group == group && UsesChoice(node, i))
 				add(Choice, i, 28);
 		if (group == 0)
 		{
-			if (info.HasImage)
+			if (info.HasImage && !MaterialTextureOf(node))
 				add(Image, 0, 28 + 116);
 			if (info.HasStops)
 				add(Ramp, 0, 76);

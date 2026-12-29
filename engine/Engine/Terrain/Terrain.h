@@ -71,6 +71,10 @@ private:
 		std::shared_ptr<const Ground> Loaded;
 		Error Problem;
 	};
+	// What replaces it, so that both change together: the editor puts a changed ground only where it belongs. None if
+	// nothing does, or if somebody has put a ground here for this one.
+	AssetId ShownInstead(AssetId id) const;
+
 	AssetView& m_Assets;
 	std::unordered_map<AssetId, Entry> m_Entries;
 	uint64_t m_SeenAssets = 0;

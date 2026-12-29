@@ -799,6 +799,40 @@ TEST_CASE("Baked light looks as the live one does, also on a card that traces no
 	CHECK_EQ(other.Errors(), 0);
 }
 
+TEST_CASE("Light that was put into probes shows on everything as it is, whichever way the box is turned")
+{
+	Stage stage({}, true, false); // It needs no rays.
+	stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
+	stage.Put("Ball", "Sphere", {.Color = vec4(1), .Roughness = 1}, vec3(0), vec3(0), vec3(1.5f));
+	BakedLight light{.Count = uvec3(2), .Spacing = vec3(1.5f)};
+	MakeRoom(light);
+	std::vector<vec4> around(s_ProbeDirections);
+	for (uint32_t i = 0; i < s_ProbeDirections; i++)
+		around[i] = vec4(glm::max(ProbeDirection(i), vec3(0)) * 0.5f, 0);
+	for (uint32_t i = 0; i < light.Probes(); i++)
+		SetProbe(light, {i & 1, i >> 1 & 1, i >> 2}, around);
+	REQUIRE(WriteFile(stage.Assets.Folder() / "Put.bakedlight", WriteBakedLight(light)).IsOk());
+	CHECK(stage.Assets.Refresh().empty());
+	const Entity box = AddLight(stage, vec3(0), vec3(3));
+	stage.Scene->TryGet<GlobalIllumination>(box)->Baked = stage.Id("Put.bakedlight");
+	// Straight at the side that faces the eye.
+	const auto seenFrom = [&](vec3 eye)
+	{
+		stage.Look(eye, vec3(0), 40);
+		return LightAt(stage.Picture({64, 64}), 32, 32);
+	};
+	const auto isAbout = [](vec3 seen, vec3 wanted)
+	{ return glm::all(glm::lessThan(glm::abs(seen - wanted), vec3(0.04f))); };
+	CHECK(isAbout(seenFrom(vec3(4, 0, 0)), vec3(0.5f, 0, 0)));
+	CHECK(isAbout(seenFrom(vec3(0, 0, 4)), vec3(0, 0, 0.5f)));
+	CHECK(isAbout(seenFrom(vec3(-4, 0, 0)), vec3(0)));
+	// A quarter turn to the left takes what faced X to -Z.
+	stage.Scene->TryGet<Transform>(box)->Rotation = FromEulerDegrees({0, 90, 0});
+	CHECK(isAbout(seenFrom(vec3(0, 0, -4)), vec3(0.5f, 0, 0)));
+	CHECK(isAbout(seenFrom(vec3(4, 0, 0)), vec3(0, 0, 0.5f)));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_CASE("Light in a very large box is computed in several goes, and baked beside a box that is baked already")
 {
 	Stage stage;

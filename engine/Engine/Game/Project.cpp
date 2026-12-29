@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <format>
+#include <unordered_set>
 
 namespace Engine
 {
@@ -58,6 +59,8 @@ void Describe(StructBuilder<ProjectSettings>& type)
 	type.Field("Graphics", &ProjectSettings::Graphics,
 		{.Note = "The graphics settings. Scripts can change them with Graphics.Set while the game is running"});
 	type.Field("Network", &ProjectSettings::Network, {.Note = "Settings for playing together over the network"});
+	type.Field("Replacements", &ProjectSettings::Replacements,
+		{.Note = "Assets that others take the place of, wherever they are used. Asset.Replace changes them"});
 	type.Field("Plugins", &ProjectSettings::Plugins, {.Note = "The plugins that it needs. Plugin.Use changes them"});
 	type.Check(
 		[](const ProjectSettings& settings) -> Result<void>
@@ -68,6 +71,10 @@ void Describe(StructBuilder<ProjectSettings>& type)
 				if (std::find_if(
 						settings.Plugins.begin(), at, [&](const PluginUse& use) { return use.Id == at->Id; }) != at)
 					return Error{std::format("Plugins contains '{}' twice", at->Id)};
+			std::unordered_set<AssetId> replaced;
+			for (const AssetReplacement& one : settings.Replacements)
+				if (!replaced.insert(one.Asset).second)
+					return Error{std::format("Replacements contains the asset {} twice", one.Asset.ToText())};
 			return CheckLayers(settings.CollisionLayers);
 		});
 }

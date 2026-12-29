@@ -4,6 +4,7 @@
 #include "Engine/Assets/Model.h"
 #include "Engine/Core/Hash.h"
 #include "Engine/Core/Log.h"
+#include "Engine/ShaderGraph/ShaderNodes.h"
 
 #include <glm/gtc/packing.hpp>
 
@@ -221,12 +222,13 @@ MeshOnCard RenderAssets::Upload(const Mesh& mesh)
 			m_Commands->setPermanentBufferState(
 				buffer, state | nvrhi::ResourceStates::ShaderResource | nvrhi::ResourceStates::AccelStructBuildInput);
 	};
-	nvrhi::BufferDesc vertices = nvrhi::BufferDesc().setIsVertexBuffer(true).setDebugName("Vertices");
+	// Skin.hlsl reads them too, if the mesh is bound to joints or somebody sets its vertices.
+	nvrhi::BufferDesc vertices =
+		nvrhi::BufferDesc().setIsVertexBuffer(true).setCanHaveRawViews(true).setDebugName("Vertices");
 	out.VertexCount = static_cast<uint32_t>(mesh.Positions.size());
 	if (!mesh.Skin.empty())
 	{
 		static_assert(sizeof(VertexSkin) == 16); // Skin.hlsl reads them.
-		vertices.setCanHaveRawViews(true);
 		out.SkinJoints = mesh.SkinJoints;
 		fill(out.Weights, mesh.Skin, nvrhi::BufferDesc().setCanHaveRawViews(true).setDebugName("Weights"),
 			nvrhi::ResourceStates::ShaderResource);
@@ -250,7 +252,8 @@ const MeshOnCard& RenderAssets::GetMesh(AssetId id)
 	{
 		Complain(id, mesh.GetError());
 		out = Upload(**m_Source->Load<Mesh>(BuiltInMesh("Cube")));
-		out.Parts[0].Material = id; // Which is no material: so it gets the one that nobody overlooks.
+		for (MeshPart& part : out.Parts)
+			part.Material = id; // Which is no material: so it gets the one that nobody overlooks.
 	}
 	const AssetEntry* entry = m_Source->Find(id);
 	out.Version = entry ? entry->Version : 0;
@@ -361,6 +364,7 @@ uint32_t RenderAssets::AddPlainMaterial(uint32_t like, uint32_t color, uint32_t 
 	data.MetalRoughTexture = metalRough;
 	data.EmissionTexture = emission;
 	data.NormalTexture = data.OcclusionTexture = Shaders::NoTexture;
+	data.Detail = Shaders::DetailIsNone;
 	m_MaterialData.push_back(data);
 	m_MaterialsChanged = true;
 	return static_cast<uint32_t>(m_MaterialData.size()) - 1;
@@ -386,10 +390,25 @@ uint32_t RenderAssets::AddMaterial(const Material& material)
 	data.NormalTexture = GetTexture(material.NormalTexture, TextureUse::Normal, hasFailed);
 	data.OcclusionTexture = GetTexture(material.OcclusionTexture, TextureUse::Data, hasFailed);
 	data.EmissionTexture = GetTexture(material.EmissionTexture, TextureUse::Color, hasFailed);
+	data.DetailTexture = data.DetailMask = Shaders::NoTexture;
+	const bool isLayer = material.Detail != MaterialDetail::None && material.DetailTexture;
+	if (isLayer || material.Shader) // Its nodes may read them.
+	{
+		data.Detail = isLayer ? static_cast<uint32_t>(material.Detail) : Shaders::DetailIsNone;
+		data.DetailTexture = GetTexture(material.DetailTexture, TextureUse::Color, hasFailed);
+		// If it cannot be read there is no layer: shaders do not ask for the texture.
+		if (data.DetailTexture == Shaders::NoTexture)
+			data.Detail = Shaders::DetailIsNone;
+		data.DetailMask = GetTexture(material.DetailMask, TextureUse::Data, hasFailed);
+		data.DetailStrength = material.DetailStrength;
+		data.DetailTiling = material.DetailTiling;
+	}
 	data.Flags = (material.Mode == MaterialMode::Cutout ? Shaders::MaterialIsCutout : 0u) |
 				 (material.Mode == MaterialMode::Transparent ? Shaders::MaterialIsTransparent : 0u) |
 				 (material.IsUnlit ? Shaders::MaterialIsUnlit : 0u) |
 				 (material.OcclusionOnSecondUv ? Shaders::MaterialUsesSecondUv : 0u) |
+				 (material.DetailOnSecondUv ? Shaders::DetailOnSecondUv : 0u) |
+				 (isLayer && material.DetailUsesVertexAlpha ? Shaders::DetailUsesVertexAlpha : 0u) |
 				 (hasFailed ? Shaders::MaterialIsMissing : 0u);
 	m_MaterialData.push_back(data);
 	m_MaterialsChanged = true;
@@ -402,8 +421,17 @@ MaterialOnCard RenderAssets::AddWithShader(const Material& material)
 		[this](AssetId image, TextureUse use, bool& hasFailed) { return GetTexture(image, use, hasFailed); });
 	Material used = material;
 	if (shader.Shader) // What it says in place of these would load them for nothing.
-		used.ColorTexture = used.MetalRoughTexture = used.NormalTexture = used.OcclusionTexture = used.EmissionTexture =
-			AssetId();
+	{
+		const std::pair<MaterialTexture, AssetId*> textures[] = {{MaterialTexture::Color, &used.ColorTexture},
+			{MaterialTexture::MetalRough, &used.MetalRoughTexture}, {MaterialTexture::Normal, &used.NormalTexture},
+			{MaterialTexture::Occlusion, &used.OcclusionTexture}, {MaterialTexture::Emission, &used.EmissionTexture},
+			{MaterialTexture::Detail, &used.DetailTexture}, {MaterialTexture::DetailMask, &used.DetailMask}};
+		static_assert(std::size(textures) == static_cast<size_t>(MaterialTexture::Count));
+		for (const auto& [which, texture] : textures)
+			if (!(shader.Shader->MaterialTextures >> static_cast<uint32_t>(which) & 1))
+				*texture = AssetId();
+		used.Detail = MaterialDetail::None;
+	}
 	const MaterialOnCard out{AddMaterial(used), material.Mode, material.IsTwoSided, shader.Shader};
 	if (!shader.Problem.empty())
 		Complain(material.Shader, {shader.Problem});

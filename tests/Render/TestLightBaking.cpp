@@ -193,6 +193,36 @@ TEST_CASE_FIXTURE(BakingFixture, "A copy of a box gets a file of its own, and no
 	Wait();
 }
 
+TEST_CASE_FIXTURE(BakingFixture, "A box that shows light from a plugin gets a file of its own when it is baked")
+{
+	if (!CanTrace)
+		return;
+	struct Lights : AssetProvider
+	{
+		std::string Name() const override { return "Lights"; }
+		Result<std::vector<ProvidedAsset>> List() override
+		{
+			return std::vector<ProvidedAsset>{{"Hall", BakedLight::s_AssetKind, "Lights/Hall"}};
+		}
+		Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
+		{
+			const auto light = std::make_shared<BakedLight>(BakedLight{.Count = uvec3(1), .Spacing = vec3(6)});
+			MakeRoom(*light);
+			return std::shared_ptr<const void>(light);
+		}
+	};
+	Editor->Assets().AddProvider(std::make_shared<Lights>(), "Tests");
+	Editor->Assets().Refresh();
+	const AssetId provided = ProvidedId("Tests", "Lights", BakedLight::s_AssetKind, "Hall");
+	REQUIRE(Editor->Assets().Find(provided));
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "GlobalIllumination", "Values": {"Baked": $2}})",
+							 {Box, provided.ToText()}));
+	Run("GlobalIllumination.Bake", R"({"Waits": true})");
+	CHECK_EQ(BakedBy(Box), "Scenes/Hall Box.bakedlight");
+	Run("Edit.Undo");
+	CHECK_EQ(Get<GlobalIllumination>(Box).Baked, provided);
+}
+
 TEST_CASE_FIXTURE(BakingFixture, "A file that gets another name while it is baked anew stays the same asset")
 {
 	if (!CanTrace)

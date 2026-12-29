@@ -89,7 +89,7 @@ void Simulation::Step()
 		if (const Atmosphere* air = FindAtmosphere(*m_Content))
 			m_WindWay += static_cast<double>(air->WindSpeed) * m_StepSeconds;
 	}
-	StepContext context{*m_Content, m_Assets, m_Input, m_Interface, m_Physics, m_Audio, m_Network, m_Scripts,
+	StepContext context{*m_Content, m_Assets, m_Prefabs, m_Input, m_Interface, m_Physics, m_Audio, m_Network, m_Scripts,
 		static_cast<float>(m_StepSeconds), m_WorldStep, m_StepCount};
 	for (const System& system : m_Systems)
 		if (!isPaused || system.GoesOnInPause)

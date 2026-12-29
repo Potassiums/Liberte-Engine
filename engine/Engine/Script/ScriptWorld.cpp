@@ -10,6 +10,7 @@ ScriptWorld::ScriptWorld(const ScriptParts& parts, double secondsPerStep, Script
 	  m_SecondsPerStep(secondsPerStep),
 	  m_Options(std::move(options))
 {
+	m_Parts.Scripts = this;
 }
 
 ScriptWorld::~ScriptWorld() = default;
@@ -39,6 +40,27 @@ void ScriptWorld::StepAfter(uint64_t step)
 {
 	if (m_Game)
 		m_Game->StepAfter(step);
+}
+
+bool ScriptWorld::Has(Entity entity, std::string_view function) const
+{
+	return m_Game && m_Game->HasFunction(entity, function);
+}
+
+uint64_t ScriptWorld::Run(Entity entity, std::string_view function)
+{
+	return m_Game || m_Parts.Content.HasAny<Scripts>() ? Wake().RunFunction(entity, function) : 0;
+}
+
+bool ScriptWorld::IsRunning(uint64_t run) const
+{
+	return m_Game && m_Game->IsRunning(run);
+}
+
+void ScriptWorld::Stop(uint64_t run)
+{
+	if (m_Game)
+		m_Game->StopRun(run);
 }
 
 const std::vector<ScriptProblem>& ScriptWorld::Problems() const

@@ -61,6 +61,8 @@ Result<std::shared_ptr<const Ground>> GroundBook::Load(AssetId id)
 		const Result<std::shared_ptr<const Ground>> none = m_Assets.Load<Ground>(id); // It says best what is wrong.
 		return none ? Result<std::shared_ptr<const Ground>>(Error{"is not a terrain"}) : none.GetError();
 	}
+	if (const AssetId other = ShownInstead(id))
+		return Load(other);
 	Entry& entry = m_Entries[id];
 	if (entry.Version == asset->Version)
 	{
@@ -92,8 +94,19 @@ std::shared_ptr<const Ground> GroundBook::Find(AssetId id)
 	return ground && !(*ground)->IsEmpty() ? *ground : nullptr;
 }
 
+AssetId GroundBook::ShownInstead(AssetId id) const
+{
+	const AssetEntry* const asset = m_Assets.Find(id);
+	if (!asset || !asset->ReplacedBy || !m_Assets.Find(asset->ReplacedBy))
+		return {};
+	const auto own = m_Entries.find(id);
+	return own != m_Entries.end() && own->second.Version == asset->Version ? AssetId() : asset->ReplacedBy;
+}
+
 std::shared_ptr<const Ground> GroundBook::Held(AssetId id) const
 {
+	if (const AssetId other = ShownInstead(id))
+		return Held(other);
 	const AssetEntry* asset = m_Assets.Find(id);
 	const auto found = m_Entries.find(id);
 	return asset && found != m_Entries.end() && found->second.Version == asset->Version ? found->second.Loaded

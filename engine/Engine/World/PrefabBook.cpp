@@ -91,6 +91,7 @@ Result<std::shared_ptr<const PrefabContent>> PrefabBook::Get(AssetId id)
 		return close(Answer(scene.GetError()));
 	auto content = std::make_shared<PrefabContent>();
 	content->Id = id;
+	content->Source = entry.ReplacedBy ? entry.ReplacedBy : id;
 	content->Name = entry.Name;
 	content->Root = scene->Content->ChildrenOf(Entity::None).front();
 	content->Entities = std::move(scene->Content);

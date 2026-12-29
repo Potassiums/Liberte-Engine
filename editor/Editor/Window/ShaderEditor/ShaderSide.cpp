@@ -206,7 +206,7 @@ size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 	const Engine::Material* material = m_Desk.MaterialShown();
 	if (!material || m_Desk.IsDraft())
 		return 0;
-	const bool isLent = !m_Workspace.Edited.Assets().EditableTypeOf(m_Desk.Material()); // By a plugin.
+	const bool isFixed = !m_Workspace.Edited.Assets().CanChange(m_Desk.Material()); // As those of a plugin are.
 	// Two such nodes give the same, so any of them will do.
 	const auto user = [&](std::string_view output) -> uint32_t
 	{
@@ -234,7 +234,7 @@ size_t ShaderPanel::DrawOwnValues(float width, bool& isAnyShown)
 			{title, sort == ShaderSort::Color ? Icon::Drop : Icon::Ruler, sort, node}, at, {width, line}, words);
 		ImGui::SetCursorScreenPos({at.x + padding + words, at.y + std::floor((line - FieldHeight()) / 2)});
 		Json value;
-		ImGui::BeginDisabled(isLent);
+		ImGui::BeginDisabled(isFixed);
 		const Edit edit = draw((std::string("##parameter ") + title).c_str(), inside - words, value);
 		ImGui::EndDisabled();
 		if (edit.IsChanged || edit.IsTakenBack)

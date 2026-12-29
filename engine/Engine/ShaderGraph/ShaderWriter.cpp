@@ -72,8 +72,10 @@ public:
 		for (const auto& [node, text] : m_Body)
 			put(text, node);
 		put("}\n", 0);
-		const ShaderNode& output = m_Graph.Output(); // A decal without it leaves the bumps of what is below.
-		put(std::format("static const bool SetsNormal = {};\n", !only && HasWire(output, 4)), 0);
+		// A decal without bumps leaves those of what is below.
+		put(std::format("bool SetsNormal(MaterialData material)\n{{\n\treturn {};\n}}\n",
+				only ? "false" : WhetherItSetsNormal()),
+			0);
 		m_Out.Key = HashText(m_Out.Code);
 		return std::move(m_Out);
 	}
@@ -127,6 +129,38 @@ private:
 	{
 		return m_Graph.WireInto(node.Id, InfoOf(node.Kind).Inputs[input].Name) != nullptr;
 	}
+	static const char* InMaterial(MaterialTexture texture)
+	{
+		constexpr const char* names[] = {"ColorTexture", "MetalRoughTexture", "NormalTexture", "OcclusionTexture",
+			"EmissionTexture", "DetailTexture", "DetailMask"};
+		static_assert(std::size(names) == static_cast<size_t>(MaterialTexture::Count));
+		return names[static_cast<size_t>(texture)];
+	}
+	std::string WhetherItSetsNormal() const
+	{
+		const ShaderNode* node = &m_Graph.Output();
+		size_t input = 4;
+		while (true)
+		{
+			const ShaderSocket& socket = InfoOf(node->Kind).Inputs[input];
+			const ShaderWire* const wire = m_Graph.WireInto(node->Id, socket.Name);
+			if (!wire)
+				return socket.Otherwise == ShaderSocket::Source::Surface ? "false" : "true";
+			node = m_Graph.Find(wire->From);
+			if (!node->IsMuted)
+				break;
+			// What is muted hands on what comes into it. If nothing does, the surface keeps its own.
+			const std::optional<size_t> instead =
+				InputInstead(m_Graph, *node, *InfoOf(node->Kind).FindOutput(wire->Output));
+			if (!instead)
+				return "false";
+			input = *instead;
+		}
+		const std::optional<MaterialTexture> lent = MaterialTextureOf(*node);
+		if (node->Kind != ShaderNodeKind::NormalMap || !lent)
+			return "true";
+		return std::format("material.{} != NoTexture", InMaterial(*lent)); // Not every material has one.
+	}
 	std::string Input(const ShaderNode& node, size_t input)
 	{
 		return InputAs(node, input, InfoOf(node.Kind).Inputs[input].Sort);
@@ -135,6 +169,16 @@ private:
 	std::string ImageOf(const ShaderNode& node, TextureUse use)
 	{
 		return std::format("ImageAt(at, {})", Place({ShaderFill::What::Image, node.Id, 0, use}));
+	}
+
+	// The place of what a node shows, whether it is its own or the material's.
+	std::string PictureOf(const ShaderNode& node, TextureUse use)
+	{
+		const std::optional<MaterialTexture> lent = MaterialTextureOf(node);
+		if (!lent)
+			return ImageOf(node, use);
+		m_Out.MaterialTextures |= 1u << static_cast<uint32_t>(*lent);
+		return std::format("at.Material.{}", InMaterial(*lent));
 	}
 
 	void Visit(const ShaderNode& node)
@@ -269,15 +313,16 @@ void Writer::Emit(const ShaderNode& node)
 	}
 	case K::ImageTexture:
 	{
-		if (!node.Image)
+		if (!node.Image && !MaterialTextureOf(node))
 		{
 			say(std::format("const float3 {} = float3(1, 0, 1); // No picture is chosen.", out(0)));
 			say(std::format("const float {} = 1;", out(1)));
 			break;
 		}
 		const std::string along = in(0);
-		const TextureUse use = ChosenOf(node, 0) == "Data" ? TextureUse::Data : TextureUse::Color;
-		say(std::format("const float4 {}_All = SampleImage(at, {}, {}.xy);", NameIn(node), ImageOf(node, use), along));
+		const TextureUse use = ChosenOf(node, 1) == "Data" ? TextureUse::Data : TextureUse::Color;
+		say(std::format(
+			"const float4 {}_All = SampleImage(at, {}, {}.xy);", NameIn(node), PictureOf(node, use), along));
 		say(std::format("const float3 {} = {}_All.rgb;", out(0), NameIn(node)));
 		say(std::format("const float {} = {}_All.a;", out(1), NameIn(node)));
 		break;
@@ -374,14 +419,16 @@ void Writer::Emit(const ShaderNode& node)
 	}
 	case K::NormalMap:
 	{
-		if (!node.Image)
+		if (!node.Image && !MaterialTextureOf(node))
 		{
 			say(std::format("const float3 {} = at.Normal; // No picture is chosen.", out(0)));
 			break;
 		}
-		const std::string strength = in(0), along = in(1);
+		// The material says how strong its own is.
+		const std::string strength = in(0) + (MaterialTextureOf(node) ? " * at.Material.NormalStrength" : "");
+		const std::string along = in(1);
 		say(std::format("const float3 {} = NormalMap(at, {}, {}.xy, {}, {});", out(0),
-			ImageOf(node, TextureUse::Normal), along, strength, yes(IsSwitchedOn(node, 0))));
+			PictureOf(node, TextureUse::Normal), along, strength, yes(IsSwitchedOn(node, 0))));
 		break;
 	}
 	case K::Bump:
@@ -484,6 +531,8 @@ void Writer::Mix(const ShaderNode& node)
 		mixed = std::format("abs({} - {})", a, b);
 	else if (how == "Divide")
 		mixed = std::format("Divide({}, {})", a, b);
+	else if (how == "Multiply2x")
+		mixed = std::format("2 * {} * {}", a, b);
 	else
 		assert(how == "Mix");
 	std::string whole = std::format("lerp({}, {}, {})", a, mixed, factor);

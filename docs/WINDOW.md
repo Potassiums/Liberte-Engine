@@ -34,6 +34,7 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 | `SettingRows` | The look of `PropertyRows` for values that belong to no component: the settings of a tool |
 | `Settings/` | Project Settings, a window over the panels (menu Edit): the game's name, start scene and steps, the game's window, `InputPage`, `LayersPage`, audio, graphics, network, plugins, and the user's script editor. `ListRow` is a line of such a list |
 | `ExportQuestion` | **File > Export Game...** (`EXPORT.md`) |
+| `AssetReplacing` | "Make Editable", "Replaced By" and the materials of a model, in Details and in the Content Browser's menu |
 | `BrowserPanel`, `LogPanels` | Content Browser; Output Log and History |
 | `PluginPanels`, `PanelParts` | The panels of plugins (`PLUGIN.md`): where they are and what happens when one throws; and `PanelView`, what they are made of. `PanelPictures` keeps their pictures on the card |
 | `ViewportParts`, `PluginDetails` | What plugins show in the viewport, with its icons and handles, and their rows in Details |
@@ -119,7 +120,8 @@ closed from within such a call.
 The user plays in one of three ways (`PlayMode`), and the button plays the way that was chosen last. It is the same game each
 time, the `Simulation` of the session, so the panels, pause, single steps and the automation interface keep working.
 
-- **In the viewport** it is seen through its own camera, and has the keys and the mouse until Esc.
+- **In the viewport** it is seen through its own camera, and has the keys and the mouse until Esc. While it holds the pointer
+  (`Simulation::HoldsPointer`), the editor's interface has no mouse at all, so a shot cannot press a button of the editor.
 - **In a new window** it is as a player gets it. The project's settings say how large the window is, whether it starts in
   full screen and what its icon is; it is never larger than the screen that the editor is on. The viewport keeps the editor's
   camera, and one can fly around in it. `PlayWindow` holds the `GameWindow` that an exported game has too (`EXPORT.md`), so

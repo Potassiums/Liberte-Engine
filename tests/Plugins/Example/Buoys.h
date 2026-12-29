@@ -75,6 +75,15 @@ inline void Describe(StructBuilder<Lift>& type)
 	type.Name("Lift").Field("Which", &Lift::Which, {.Note = "An entity with a Buoy"});
 	type.Field("Height", &Lift::Height, {.Unit = "m", .Min = -10, .Max = 10});
 }
+// Plugins["example.buoys"].WaitForWaves{ Count = 3 }
+struct Waves
+{
+	int Count = 1;
+};
+inline void Describe(StructBuilder<Waves>& type)
+{
+	type.Name("Waves").Field("Count", &Waves::Count, {.Min = 0, .Max = 1000});
+}
 struct Lifted
 {
 	vec3 Position{0.0f}; // Where it is now.

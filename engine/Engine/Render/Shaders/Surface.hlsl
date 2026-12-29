@@ -12,6 +12,7 @@ struct Drawn
 	float2 Uv : TEXCOORD0;
 	float2 SecondUv : TEXCOORD1;
 	float4 Color : COLOR;
+	float Painted : PAINTED; // The opacity that is painted on the mesh alone.
 	nointerpolation uint Material : MATERIAL;
 	nointerpolation uint Flags : FLAGS;
 };
@@ -31,7 +32,9 @@ Drawn SurfaceVertex(VertexInput input, uint index : SV_InstanceID)
 	output.Tangent = TurnTangent(material, output.Normal, output.Tangent);
 	output.Uv = PlaceUv(material, input.Uv);
 	output.SecondUv = PlaceUv(material, input.SecondUv);
-	output.Color = input.Color * material.Color * TintOf(instance);
+	output.Color =
+		float4(input.Color.rgb, PaintedOpacity(material, input.Color.a)) * material.Color * TintOf(instance);
+	output.Painted = input.Color.a;
 	output.Material = instance.Material;
 	output.Flags = instance.Flags;
 	return output;
@@ -42,7 +45,7 @@ float4 SurfacePixel(Drawn input, bool isFront : SV_IsFrontFace) : SV_Target
 {
 	const MaterialData material = g_Materials[input.Material];
 	Surface surface =
-		SurfaceOf(material, input.Color, input.Normal, input.Tangent, input.Uv, input.SecondUv, isFront);
+		SurfaceOf(material, input.Color, input.Painted, input.Normal, input.Tangent, input.Uv, input.SecondUv, isFront);
 	LayDecals(surface, material, input.Flags, input.Position.xy);
 	surface.Roughness = RoughnessAcrossPixel(surface);
 	return ShowSurface(surface, material, input.World, input.Position.xy);
@@ -61,6 +64,7 @@ ScreenVertex SkyVertex(uint index : SV_VertexID)
 float4 SkyPixel(ScreenVertex input) : SV_Target
 {
 	const float3 direction = DirectionThrough(g_Frame, input.Uv);
-	const float3 light = g_SkyPicture.SampleLevel(g_Smooth, TurnToSky(direction), 0).rgb;
-	return float4(clamp(light * g_Frame.SkyLight * g_Exposure[0].Used, 0, 60000), 1);
+	const float3 light = SkyThroughFog(g_SkyPicture.SampleLevel(g_Smooth, TurnToSky(direction), 0).rgb * g_Frame.SkyLight,
+		g_Frame.CameraPosition, direction, g_Frame.FogStart);
+	return float4(clamp(light * g_Exposure[0].Used, 0, 60000), 1);
 }

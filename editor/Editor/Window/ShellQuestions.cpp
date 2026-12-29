@@ -18,12 +18,12 @@ namespace Engine::Editor::Ui
 
 // --- saving ---
 
-void Shell::WhenSaved(std::function<void()> run)
+void Shell::WhenSaved(std::function<void()> run, Leaves leaves)
 {
 	const Result<void> hasGrounds = m_Workspace.Edited.SaveGrounds();
 	m_Problem = hasGrounds ? "" : hasGrounds.GetError().Describe();
-	if (hasGrounds && !m_Workspace.Edited.IsModified() && !m_Workspace.Edited.IsProjectModified() &&
-		!m_Workspace.ModelTools().IsReady())
+	const bool isProjectLost = leaves == Leaves::Project && m_Workspace.Edited.IsProjectModified();
+	if (hasGrounds && !m_Workspace.Edited.IsModified() && !isProjectLost && !m_Workspace.ModelTools().IsReady())
 	{
 		run();
 		return;
@@ -161,10 +161,10 @@ void Shell::DrawSaveAs()
 
 // --- projects ---
 
-void Shell::OpenScene(const std::string& path)
+void Shell::OpenScene(const std::string& path, std::vector<Workspace::AskedCommand> then)
 {
 	WhenSaved(
-		[this, path]
+		[this, path, then = std::move(then)]
 		{
 			Session& session = m_Workspace.Edited;
 			const bool isBack = session.OpenPrefab() && m_SceneSeen.Path == path;
@@ -174,7 +174,12 @@ void Shell::OpenScene(const std::string& path)
 				session.View() = m_SceneSeen.From;
 			else
 				m_WantsToFrame = true;
-		});
+			if (then.empty())
+				return;
+			m_Workspace.Asked.insert(m_Workspace.Asked.end(), then.begin(), then.end());
+			m_Workspace.StayAwake();
+		},
+		Leaves::Scene);
 }
 
 void Shell::BeginWith(size_t problems)
@@ -233,7 +238,7 @@ void Shell::FollowProject()
 	if (known)
 		known->Name = session.Project()->Name;
 	if (!m_Workspace.SceneToOpen.empty())
-		OpenScene(std::exchange(m_Workspace.SceneToOpen, {}));
+		OpenScene(std::exchange(m_Workspace.SceneToOpen, {}), std::exchange(m_Workspace.AfterScene, {}));
 	if (std::exchange(m_WantsToFrame, false))
 		m_Viewport->Frame(m_Workspace, {});
 }

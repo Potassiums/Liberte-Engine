@@ -29,4 +29,16 @@ std::vector<std::byte> WriteBakedLight(const BakedLight& light);
 Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes);
 AssetImporter MakeBakedLightImporter();
 
+// --- to make one of light that is known already, without baking ---
+
+inline constexpr uint32_t s_ProbeDirections = Shaders::ProbeTexels * Shaders::ProbeTexels;
+// A probe keeps the light for a surface that faces each of these ways: of the box, not of the world.
+vec3 ProbeDirection(uint32_t number);
+// With `Count` and `Spacing` set and nothing in it yet: makes room, for probes that know no light.
+void MakeRoom(BakedLight& light);
+// `around`: for each direction what a white surface that faces there sends back, and in w how much of that is the
+// sky's, from 0 to 1. The probe stands in the middle of its cell, and no wall is known of between it and the next ones.
+void SetProbe(BakedLight& light, uvec3 cell, std::span<const vec4> around);
+vec4 LightOfProbe(const BakedLight& light, uvec3 cell, uint32_t direction);
+
 } // namespace Engine

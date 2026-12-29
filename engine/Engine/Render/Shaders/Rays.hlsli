@@ -1,6 +1,7 @@
 #pragma once
 // Sends rays through a scene and says what is where they hit. Knows nothing of what they are for. Whoever includes it binds
 // what a RayScene holds, and the materials and textures of Scene.hlsli.
+#include "Detail.hlsli"
 #include "RayTypes.hlsli"
 #include "Scene.hlsli"
 #include "TerrainTypes.hlsli"
@@ -62,6 +63,11 @@ float2 UvOf(RaySurface surface, uint vertex)
 	return vk::RawBufferLoad<float2>(AddressOf(surface.Attributes, vertex * AttributesSize + 16), 4);
 }
 
+float2 SecondUvOf(RaySurface surface, uint vertex)
+{
+	return vk::RawBufferLoad<float2>(AddressOf(surface.Attributes, vertex * AttributesSize + 24), 4);
+}
+
 float3 NormalOf(RaySurface surface, uint vertex)
 {
 	const uint2 packed = vk::RawBufferLoad<uint2>(AddressOf(surface.Attributes, vertex * AttributesSize), 4);
@@ -121,7 +127,7 @@ bool IsSolid(uint number, uint which, float2 corners)
 	const float3 share = float3(1 - corners.x - corners.y, corners);
 	const MaterialData material = g_Materials[surface.Material];
 	const float2 uv = UvOf(surface, at.x) * share.x + UvOf(surface, at.y) * share.y + UvOf(surface, at.z) * share.z;
-	float opacity = material.Color.a * PaintOf(surface, at, share).a;
+	float opacity = material.Color.a * PaintedOpacity(material, PaintOf(surface, at, share).a);
 	if (material.ColorTexture != NoTexture)
 		opacity *= SampleTextureAt(material.ColorTexture, PlaceUv(material, uv), 0).a;
 	return opacity >= material.CutoutLevel;
@@ -255,15 +261,32 @@ bool IsTwoSided(RayHit hit)
 	return g_RaySurfaces[hit.Surface].Flags & RaySurfaceIsTwoSided;
 }
 
-// `width`: how wide the ray is there, in texture coordinates.
-void AddMaterial(inout RayPoint sum, MaterialData material, float share, float2 uv, float width)
+// What the second layer of a material makes of the color of the first, as Surface.hlsl draws it. The places are those
+// of the material's textures, and `width` how wide the ray is there.
+float3 WithDetail(MaterialData material, float3 color, float2 uv, float2 secondUv, float width, float painted)
+{
+	const float tiles = sqrt(abs(material.DetailTiling.x * material.DetailTiling.y));
+	const float4 detail = SampleTextureAt(material.DetailTexture, PlaceDetail(material, uv, secondUv),
+		MipOf(material.DetailTexture, width * tiles));
+	float mask = 1;
+	if (material.DetailMask != NoTexture)
+		mask = SampleTextureAt(material.DetailMask, uv, MipOf(material.DetailMask, width)).a;
+	return AddDetail(material, color, detail, mask, painted);
+}
+
+// `width`: how wide the ray is there, in texture coordinates. `painted` is the opacity that is painted on the mesh.
+void AddMaterial(inout RayPoint sum, MaterialData material, float share, float2 uv, float2 secondUv, float width,
+	float painted)
 {
 	const float2 placed = PlaceUv(material, uv);
 	const float tiles = sqrt(abs(material.UvTurn.x * material.UvTurn.w - material.UvTurn.y * material.UvTurn.z));
 	const float placedWidth = width * tiles;
-	float3 color = material.Color.rgb;
+	float3 color = 1;
 	if (material.ColorTexture != NoTexture)
-		color *= SampleTextureAt(material.ColorTexture, placed, MipOf(material.ColorTexture, placedWidth)).rgb;
+		color = SampleTextureAt(material.ColorTexture, placed, MipOf(material.ColorTexture, placedWidth)).rgb;
+	if (material.Detail != DetailIsNone)
+		color = WithDetail(material, color, placed, PlaceUv(material, secondUv), placedWidth, painted);
+	color *= material.Color.rgb;
 	float2 metalRough = float2(material.Metalness, material.Roughness);
 	if (material.MetalRoughTexture != NoTexture)
 		metalRough *=
@@ -284,7 +307,9 @@ void AddLayer(inout RayPoint sum, TerrainLayerData layer, float share, float2 pl
 		return;
 	if (layer.Material != NoMaterial)
 	{
-		AddMaterial(sum, g_Materials[layer.Material], share, place * layer.Repeats, width * layer.Repeats);
+		MaterialData material = g_Materials[layer.Material];
+		material.Detail = DetailIsNone;
+		AddMaterial(sum, material, share, place * layer.Repeats, 0, width * layer.Repeats, 1);
 		sum.Emission = 0; // Ground does not glow.
 		return;
 	}
@@ -350,9 +375,15 @@ RayPoint ReadPoint(RayHit hit, float3 from, float3 direction, float width)
 	const float2 uv = uvA * share.x + uvB * share.y + uvC * share.z;
 	const float2 alongB = uvB - uvA, alongC = uvC - uvA;
 	const float uvWidth = width * sqrt(abs(alongB.x * alongC.y - alongB.y * alongC.x) / max(metres, 1e-12));
-	AddMaterial(result, g_Materials[surface.Material], 1, uv, uvWidth);
-	result.Flags = g_Materials[surface.Material].Flags;
-	result.Color *= PaintOf(surface, at, share).rgb;
+	const MaterialData material = g_Materials[surface.Material];
+	const float4 paint = PaintOf(surface, at, share);
+	float2 secondUv = 0;
+	if (material.Detail != DetailIsNone && material.Flags & DetailOnSecondUv)
+		secondUv = SecondUvOf(surface, at.x) * share.x + SecondUvOf(surface, at.y) * share.y +
+				   SecondUvOf(surface, at.z) * share.z;
+	AddMaterial(result, material, 1, uv, secondUv, uvWidth, paint.a);
+	result.Flags = material.Flags;
+	result.Color *= paint.rgb;
 	if (hit.Tint != 0)
 		result.Color *= ColorOfTint(hit.Tint);
 	return result;

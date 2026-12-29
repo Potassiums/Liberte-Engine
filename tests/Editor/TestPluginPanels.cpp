@@ -280,6 +280,105 @@ TEST_CASE_FIXTURE(PanelWindow, "What a panel runs waits until all panels are dra
 	CHECK(Has("test/Thrown/Try Again"));
 }
 
+TEST_CASE_FIXTURE(PanelWindow, "A panel that opens a scene does not lose what has not been saved")
+{
+	Run("Scene.Create", R"({"Path": "Scenes/Hall.scene"})");
+	Add("Scenes",
+		[](PanelView& view)
+		{
+			if (view.Button("Open", "Open"))
+				view.Run("Scene.Open", Json::MakeObject({{"Path", "Scenes/Hall.scene"}}));
+			if (view.Button("Fill", "Fill"))
+			{
+				view.Run("Entity.Create", Json::MakeObject({{"Name", "before"}}));
+				view.Run("Scene.Open", Json::MakeObject({{"Path", "Scenes/Hall.scene"}}));
+				view.Run("Entity.Create", Json::MakeObject({{"Name", "after"}}));
+			}
+			for (const char* const path : {"", "Scenes/Gone.scene"})
+				if (view.Button(*path ? "Gone" : "Nowhere", *path ? "Gone" : "Nowhere"))
+				{
+					view.Run("Scene.Open", Json::MakeObject({{"Path", path}}));
+					view.Run("Entity.Create", Json::MakeObject({{"Name", "lost"}}));
+				}
+		});
+	Run("Project.Set", R"({"Values": {"StartScene": "Scenes/Hall.scene"}})");
+	// The settings of the project stay, also those that are not saved: there is nothing to ask.
+	CHECK(Editor->IsProjectModified());
+	ClickOn("test/Scenes", "Open");
+	CHECK_FALSE(Has("unsaved/Don't Save"));
+	CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+	CHECK(Editor->IsProjectModified());
+	Run("Scene.New");
+
+	Run("Entity.Create", R"({"Name": "a"})");
+	ClickOn("test/Scenes", "Open");
+	REQUIRE(Has("unsaved/Don't Save"));
+	CHECK_EQ(Tree(), "a");
+	Click("unsaved/Don't Save");
+	Rest();
+	CHECK_EQ(Tree(), "");
+	CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+
+	// What it runs after that is meant for the scene that it opens, and only for that.
+	Run("Scene.New");
+	ClickOn("test/Scenes", "Fill");
+	REQUIRE(Has("unsaved/Cancel"));
+	CHECK_EQ(Tree(), "before");
+	Click("unsaved/Cancel");
+	Rest();
+	CHECK_EQ(Tree(), "before");
+	ClickOn("test/Scenes", "Open");
+	Click("unsaved/Don't Save");
+	Rest();
+	CHECK_EQ(Tree(), "");
+	Run("Scene.New");
+	ClickOn("test/Scenes", "Fill");
+	Click("unsaved/Don't Save");
+	Rest();
+	CHECK_EQ(Tree(), "after");
+	CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+
+	// If there is no such scene it is meant for none, neither for this one nor for the next.
+	for (const std::string button : {"Nowhere", "Gone"})
+	{
+		CAPTURE(button);
+		Run("Scene.New", R"({"DiscardChanges": true})");
+		ClickOn("test/Scenes", button);
+		Rest();
+		CHECK_EQ(Tree(), "");
+		Shared().SceneToOpen = "Scenes/Hall.scene"; // As the Content Browser does.
+		Rest();
+		CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+		CHECK_EQ(Tree(), "");
+	}
+}
+
+TEST_CASE_FIXTURE(PanelWindow, "What a panel runs after it opens something is not done where that is refused")
+{
+	std::string command;
+	Add("Opener",
+		[&](PanelView& view)
+		{
+			if (!view.Button("Go", "Go"))
+				return;
+			view.Run(command,
+				command.starts_with("Project") ? Json::MakeObject({{"Folder", "nowhere/at all"}}) : Json::MakeObject());
+			view.Run("Entity.Create", Json::MakeObject({{"Name", "b"}}));
+		});
+	Run("Entity.Create", R"({"Name": "a"})"); // Which is not saved, so all of these are refused.
+	for (const char* const each : {"Scene.New", "Project.Open", "Project.Create"})
+	{
+		command = each;
+		CAPTURE(command);
+		ClickOn("test/Opener", "Go");
+		CHECK_EQ(Tree(), "a");
+	}
+	// What only fails for itself does not stop the others.
+	command = "Entity.Nothing";
+	ClickOn("test/Opener", "Go");
+	CHECK_EQ(Tree(), "a b");
+}
+
 TEST_CASE_FIXTURE(PanelWindow, "A value that is typed and finished by the press on a button is a step of its own")
 {
 	int number = 1;

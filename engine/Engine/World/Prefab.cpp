@@ -789,7 +789,8 @@ bool Uses(const World& world, AssetId prefab)
 		[&](const auto& entry)
 		{
 			const PrefabLink& link = *entry.second;
-			return link.Prefab == prefab || (link.Content && Uses(*link.Content->Entities, prefab));
+			return link.Prefab == prefab ||
+				   (link.Content && (link.Content->Source == prefab || Uses(*link.Content->Entities, prefab)));
 		});
 }
 

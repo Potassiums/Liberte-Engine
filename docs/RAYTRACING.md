@@ -59,6 +59,7 @@ The change lasts until the game ends; the project is not changed. `ShadowSoftnes
 **Characters.** The card already moves the vertices for drawing (`Skin.hlsl`). With rays, this is done for all characters that may matter and
 not only for the visible ones: those near the image, or between it and a light. The structure of each is then adapted to the new positions
 of its triangles, which costs a tenth of building it. A character that does not move costs nothing.
+Meshes with vertices set by plugins (`RENDERER.md`) are treated like characters.
 
 **Terrain.** `GroundCut` makes triangles around the camera as it does around the boxes of the probes, but smaller ones: a cell wide up to a
 distance of 64 cells, and a 64th of the distance beyond that. For most lenses this is as detailed as the ground is drawn, or half as

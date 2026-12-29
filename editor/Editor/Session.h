@@ -230,6 +230,7 @@ private:
 	void Reset(std::unique_ptr<World> world);
 	// To where one looks at a scene from first: at a flat one as its camera does.
 	void ResetView();
+	void SyncReplacements(); // With those that the project names now.
 	// Has the plugins loaded that the project names now. Returns what went wrong.
 	std::vector<Error> SyncPlugins();
 	// Lets components come and go in all that is made of prefabs, too. One that is reloaded goes even if it is still
@@ -243,11 +244,13 @@ private:
 	Document Edited() { return {*m_World, m_Assets, m_Prefabs, m_Grounds, m_Project ? &*m_Project : nullptr}; }
 	Result<void> CheckPlaying() const;
 	ScriptOptions OptionsOfScripts(uint64_t seed);
+	ProjectSettings SettingsToPlay() const;
 	void FollowSounds() { m_Sounds.Follow(m_Game.get(), m_IsPaused, m_Preferences.MutesGames); }
 
 	ComponentRegistry& m_Components;
 	std::vector<System> m_Systems;
 	std::vector<ScriptFunction> m_ScriptFunctions;
+	std::vector<PluginAction> m_PluginActions;
 	std::vector<TransportKind> m_Transports; // The engine's own come first.
 	std::vector<LobbyKind> m_Lobbies;        // Likewise.
 	CommandRegistry m_Commands;

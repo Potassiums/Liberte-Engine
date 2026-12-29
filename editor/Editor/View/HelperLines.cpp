@@ -4,6 +4,7 @@
 #include "Engine/Audio/AudioComponents.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/ProbeGrid.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/World/Transform.h"
 #include "Engine/World/World.h"
 
@@ -115,6 +116,13 @@ void AddDecalBox(const Decal& decal, const mat4& place, std::vector<RenderLine>&
 		lines.push_back({tip, tip + z * 0.12f + side * 0.06f, DecalColor});
 }
 
+void AddVolumeBox(const Volume& volume, const mat4& place, std::vector<RenderLine>& lines)
+{
+	const mat4 box = place * glm::scale(mat4(1.0f), volume.Size);
+	const vec3 x(box[0]), y(box[1]), z(box[2]);
+	AddBox(vec3(box[3]) - (x + y + z) * 0.5f, {x, y, z}, LampColor, lines);
+}
+
 // The box in which light bounces, and a small cross at each place where it is measured.
 void AddProbes(const GlobalIllumination& light, const mat4& place, std::vector<RenderLine>& lines)
 {
@@ -150,6 +158,8 @@ void AppendHelperLines(
 		AddProbes(*light, WorldMatrix(world, entity), lines);
 	if (const Decal* decal = world.TryGet<Decal>(entity))
 		AddDecalBox(*decal, WorldMatrix(world, entity, animations), lines);
+	if (const Volume* volume = world.TryGet<Volume>(entity))
+		AddVolumeBox(*volume, WorldMatrix(world, entity), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;
 	const bool isSun = sun || world.Has<Atmosphere>(entity);

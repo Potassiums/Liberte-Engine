@@ -1,13 +1,19 @@
 #include "Buoys.h"
+#include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Core/File.h"
 #include "Engine/Interface/InterfaceComponents.h"
 #include "Engine/Network/MemoryTransport.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
+#include "Engine/Render/BakedLight.h"
+#include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/Script/Script.h"
+#include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/World/PrefabAsset.h"
 #include "Engine/World/Transform.h"
 
@@ -82,8 +88,41 @@ Prefab MakeRing()
 	return prefab;
 }
 
-// Cones with three sides, four sides, ... and some of them as a prefab. None of them is in a file: they are calculated
-// when somebody wants one.
+// Waves of light and dark, put together from nodes.
+ShaderGraph MakeStripes()
+{
+	ShaderGraph graph;
+	ShaderNode wave = MakeShaderNode(ShaderNodeKind::WaveTexture, {-240, 0});
+	wave.Id = graph.FreeId();
+	const ShaderWire wire{wave.Id, "Factor", graph.Output().Id, "BaseColor"};
+	graph.Nodes.push_back(std::move(wave));
+	[[maybe_unused]] const Result<void> good = graph.Connect(wire); // The test looks at it.
+	return graph;
+}
+
+// Red light from the left and blue light from above, as if somebody had baked it.
+BakedLight MakeDusk()
+{
+	BakedLight light{.Count = {2, 1, 2}, .Spacing = vec3(2)};
+	MakeRoom(light);
+	std::vector<vec4> around(s_ProbeDirections);
+	for (uint32_t i = 0; i < s_ProbeDirections; i++)
+	{
+		const vec3 direction = ProbeDirection(i);
+		around[i] = {std::max(-direction.x, 0.0f), 0, std::max(direction.y, 0.0f), 0};
+	}
+	for (uint32_t probe = 0; probe < light.Probes(); probe++)
+		SetProbe(light, {probe % 2, 0, probe / 2}, around);
+	return light;
+}
+
+constexpr const char* s_Nod = R"(local Nod = {}
+function Nod:Create() Shared.Nods = 1 end
+return Nod
+)";
+
+// Cones with three sides, four sides, ... some of them as a prefab, and one as a model that has its mesh and its paint
+// as parts. None of them is in a file: they are calculated when somebody wants one.
 class Cones final : public AssetProvider
 {
 public:
@@ -95,17 +134,56 @@ public:
 	bool MayExport() const override { return true; }
 	Result<std::vector<ProvidedAsset>> List() override
 	{
-		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}};
+		std::vector<ProvidedAsset> all = {{"Ring", "Prefab", "Cones/Ring"}, {"Stripes", "Shader", "Cones/Stripes"},
+			{"Dusk", "BakedLight", "Cones/Dusk"}, {"Nod", "Script", "Cones/Nod"},
+			{"Hat", "Model", "Cones/Hat", {{"HatMesh", "Mesh", "Felt"}, {"HatPaint", "Material", "Paint"}}},
+			{.Key = "Shade",
+				.Kind = "Material",
+				.Path = "Cones/Shade",
+				.MadeFrom = {ProvidedId("example.buoys", "Cones", "Material", "HatPaint")}}};
 		for (int sides = 3; sides <= m_Most(); sides++)
 			all.push_back({std::to_string(sides), "Mesh", std::format("Cones/With {} sides", sides)});
 		return all;
+	}
+	// The shade is the paint, half as bright, also when the user has put another one in the place of that.
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset, AssetView& assets) override
+	{
+		if (asset.MadeFrom.empty())
+			return Read(asset);
+		const Result<std::shared_ptr<const Material>> paint = assets.Load<Material>(asset.MadeFrom.front());
+		if (!paint)
+			return paint.GetError();
+		const auto shade = std::make_shared<Material>(**paint);
+		shade->Color = {vec3(shade->Color) / 2.0f, shade->Color.a};
+		return std::shared_ptr<const void>(shade);
 	}
 	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) override
 	{
 		if (asset.Kind == Prefab::s_AssetKind)
 			return std::shared_ptr<const void>(std::make_shared<Prefab>(MakeRing()));
+		if (asset.Kind == ShaderGraph::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>(MakeStripes()));
+		if (asset.Kind == BakedLight::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<BakedLight>(MakeDusk()));
+		if (asset.Kind == Script::s_AssetKind)
+			return std::shared_ptr<const void>(std::make_shared<Script>(Script{.Text = s_Nod, .Code = {}}));
+		const auto id = [](const char* kind, const char* key)
+		{ return ProvidedId("example.buoys", "Cones", kind, key); };
+		if (asset.Kind == Model::s_AssetKind)
+		{
+			const auto hat = std::make_shared<Model>();
+			hat->Nodes.push_back({.Name = "Felt", .Mesh = id("Mesh", "HatMesh")});
+			return std::shared_ptr<const void>(hat);
+		}
+		if (asset.Kind == Material::s_AssetKind)
+		{
+			const auto paint = std::make_shared<Material>();
+			paint->Color = {0.1f, 0.2f, 0.6f, 1};
+			return std::shared_ptr<const void>(paint);
+		}
+		const bool isHat = asset.Key == "HatMesh";
 		const auto mesh = std::make_shared<Mesh>();
-		const uint32_t sides = static_cast<uint32_t>(std::stoi(asset.Key));
+		const uint32_t sides = isHat ? 12 : static_cast<uint32_t>(std::stoi(asset.Key));
 		mesh->Positions = {{0, 1, 0}, {0, 0, 0}};
 		for (uint32_t i = 0; i < sides; i++)
 		{
@@ -114,7 +192,10 @@ public:
 			const uint32_t here = 2 + i, next = 2 + (i + 1) % sides;
 			mesh->Indices.insert(mesh->Indices.end(), {0, here, next, 1, next, here});
 		}
-		mesh->Parts.push_back({.FirstIndex = 0, .IndexCount = sides * 6, .Material = {}, .Box = {}});
+		mesh->Parts.push_back({.FirstIndex = 0,
+			.IndexCount = sides * 6,
+			.Material = isHat ? id("Material", "HatPaint") : AssetId(),
+			.Box = {}});
 		mesh->Complete();
 		return std::shared_ptr<const void>(mesh);
 	}
@@ -200,6 +281,15 @@ public:
 				"Raise", "Lifts a buoy at once, and tells where it is then.", Raise);
 			!good)
 			return good;
+		if (const Result<void> good = registrar.AddFunction<Waves, ScriptWait>("WaitForWaves",
+				"Waits until so many more waves have come to the shore.",
+				[this](PluginStep&, const Waves& waves) -> Result<ScriptWait>
+				{
+					return ScriptWait(
+						[this, end = m_Waves + static_cast<uint64_t>(waves.Count)] { return m_Waves >= end; });
+				});
+			!good)
+			return good;
 		// A bottle reaches only who swims in the same water: another game in this program.
 		if (const Result<void> good = registrar.AddTransport({
 				.Name = "bottle",
@@ -219,6 +309,10 @@ public:
 				.Open = [mast = std::make_shared<Flags::Mast>()]
 				{ return Result(std::unique_ptr<LobbyService>(std::make_unique<Flags>(mast))); },
 			});
+			!good)
+			return good;
+		if (const Result<void> good = registrar.AddInputAction(
+				{.Name = "DropRing", .Bindings = {{.Control = InputControl::Insert}, {.Control = InputControl::F9}}});
 			!good)
 			return good;
 		// After what came from other players, which decides about this very step.
@@ -273,8 +367,42 @@ private:
 					ahead = tide->Seconds - own;
 		return ahead;
 	}
+	// Another ring of cones, 2 m over every buoy that is a root.
+	static void DropRings(PluginStep& step)
+	{
+		std::vector<vec3> places; // Nothing may be put into the world while it is looked through.
+		step.World.Each<Buoy, Transform>(
+			[&](Entity entity, const Buoy&, const Transform& transform)
+			{
+				if (step.World.ParentOf(entity) == Entity::None)
+					places.push_back(transform.Position);
+			});
+		for (const vec3& place : places)
+			if (const Result<Entity> ring = step.World.Spawn(
+					ProvidedId("example.buoys", "Cones", "Prefab", "Ring"), {.Position = place + vec3(0, 2, 0)}))
+				if (Buoy* buoy = step.World.TryGet<Buoy>(step.World.ChildrenOf(*ring).front()))
+					buoy->Height = 0; // A ring lies still.
+	}
+
+	// By setting where all of its vertices are, as cloth, hair or whatever else a plugin works out itself does.
+	static void Squeeze(MeshRenderer& renderer, float much, AssetView& assets)
+	{
+		const Result<std::shared_ptr<const Mesh>> mesh = assets.Load<Mesh>(renderer.Mesh);
+		if (!mesh)
+			return;
+		const vec3 scale(1 + much, 1 - much, 1 + much);
+		MeshShape& shape = renderer.Shape; // As large as in the step before, so it need not be made anew.
+		shape.Positions = (*mesh)->Positions;
+		shape.Normals = (*mesh)->Normals;
+		for (vec3& position : shape.Positions)
+			position *= scale;
+		for (vec3& normal : shape.Normals)
+			normal /= scale;
+	}
 	void Float(PluginStep& step, float& ahead)
 	{
+		if (const ActionState* drop = step.Input.Find("DropRing"); drop && drop->WasPressed)
+			DropRings(step);
 		if (const auto* second = step.Input.ForPlayer(2); second && second->ValueOf(InputControl::GamepadStart) > 0)
 			return; // The second player can hold the buoys still.
 		const float usual = Choices().WaveSeconds;
@@ -294,9 +422,13 @@ private:
 					buoy.Splashing = step.Audio.Play({.Sound = buoy.Splash, .At = transform.Position, .Volume = 0.5f});
 				step.Audio.Move(buoy.Splashing, transform.Position);
 			});
-		// What falls onto one that is solid is thrown up again at 4 m/s, unless it would hit its head.
+		// What falls onto one that is solid is thrown up again at 4 m/s, unless it would hit its head. If the buoy has
+		// a script with OnHit, that is called.
 		for (const Touch& touch : step.Physics.Touches())
 		{
+			if (touch.Phase == TouchPhase::Begins && step.World.TryGet<Buoy>(touch.Thing) &&
+				step.Scripts.Has(touch.Thing, "OnHit"))
+				step.Scripts.Run(touch.Thing, "OnHit");
 			RigidBody* body = step.World.TryGet<RigidBody>(touch.Other);
 			if (body && touch.Phase == TouchPhase::Begins && step.World.TryGet<Buoy>(touch.Thing) &&
 				!step.Physics.CastRay(touch.Position, {0, 1, 0}, 3, {.Except = touch.Other}))
@@ -318,6 +450,9 @@ private:
 		// One with an effect sprays the more, the faster the water carries it.
 		step.World.Each<Buoy, ParticleSource>([&](Entity, const Buoy&, ParticleSource& spray)
 			{ spray.Set("Speed", std::abs(std::cos(s_Circle * time / usual))); });
+		// One with a mesh is squeezed by the waves, whatever that mesh is, and gets the wider for it.
+		step.World.Each<Buoy, MeshRenderer>([&](Entity, const Buoy&, MeshRenderer& renderer)
+			{ Squeeze(renderer, 0.3f * std::sin(s_Circle * time / usual), step.Assets); });
 		// One with a box in which light bounces throws back as much of it as the waves let it.
 		step.World.Each<Buoy, GlobalIllumination>([&](Entity, const Buoy&, GlobalIllumination& light)
 			{ light.Intensity = std::abs(std::cos(s_Circle * time / usual)); });

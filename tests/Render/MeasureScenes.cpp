@@ -7,11 +7,13 @@
 #include "Engine/Interface/InterfaceLayout.h"
 #include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Render/BetweenSteps.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/ShaderGraph/ShaderNodes.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Scene.h"
 #include "Render/Stage.h"
+#include "Unit/GltfMaker.h"
 
 #include <doctest/doctest.h>
 
@@ -718,6 +720,85 @@ TEST_CASE("How long a hundred characters take" * doctest::skip())
 		Percentile(steps, 0.5f), Percentile(steps, 0.99f), Percentile(steps, 0.05f));
 	Measure(stage, "A hundred characters", {1920, 1080});
 	CHECK_EQ(stage.Renderer->Statistics().Skinned, 100);
+	CHECK_EQ(stage.Errors(), 0);
+}
+
+TEST_CASE("How long meshes take whose vertices somebody sets" * doctest::skip())
+{
+	Stage stage({"Showcase"}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	constexpr uint16_t Side = 128;
+	Tests::GltfMaker cloth;
+	std::vector<vec3> places;
+	std::vector<uint16_t> corners;
+	for (uint16_t y = 0; y < Side; y++)
+		for (uint16_t x = 0; x < Side; x++)
+		{
+			places.emplace_back(float(x) / (Side - 1) * 2 - 1, float(y) / (Side - 1) * 2, 0);
+			const auto at = static_cast<uint16_t>(y * Side + x);
+			if (x + 1 < Side && y + 1 < Side)
+				for (const int corner : {0, 1, Side + 1, 0, Side + 1, int(Side)})
+					corners.push_back(static_cast<uint16_t>(at + corner));
+		}
+	cloth.Document.Set("extensionsUsed", Json::MakeArray({}));
+	cloth.Add(places, "VEC3", 5126);
+	cloth.Add(std::vector<vec3>(places.size(), vec3(0, 0, 1)), "VEC3", 5126);
+	cloth.Add(corners, "SCALAR", 5123);
+	cloth.Set(
+		"meshes", R"([{"name": "Cloth", "primitives": [{"indices": 2, "attributes": {"POSITION": 0, "NORMAL": 1}}]}])");
+	cloth.Set("nodes", R"([{"name": "Cloth", "mesh": 0}])");
+	cloth.Set("scenes", R"([{"nodes": [0]}])");
+	REQUIRE(WriteFile(stage.Folder / "Showcase/Cloth.glb", cloth.AsBinary()).IsOk());
+	stage.Assets.Refresh();
+	const AssetId id = stage.Id("Showcase/Cloth.glb", "Mesh", "Cloth");
+	const std::shared_ptr<const Mesh> mesh = *stage.Assets.Load<Mesh>(id);
+
+	stage.Put("Floor", "Plane", {.Color = vec4(0.5f, 0.5f, 0.5f, 1), .Roughness = 0.9f}, vec3(0), vec3(0), vec3(60));
+	stage.Scene->Add<DirectionalLight>(stage.Put("Sun", vec3(0), vec3(-45, 40, 0)));
+	stage.Look(vec3(0, 2, 7), vec3(0, 1, 0), 60);
+	std::vector<Entity> all;
+	const auto wave = [&](int picture)
+	{
+		for (const Entity entity : all)
+		{
+			MeshShape& shape = stage.Scene->TryGet<MeshRenderer>(entity)->Shape;
+			shape.Positions = mesh->Positions;
+			shape.Normals = mesh->Normals;
+			for (vec3& position : shape.Positions)
+				position.z = 0.1f * std::sin(position.x * 9 + float(picture) * 0.1f);
+		}
+	};
+	for (const int count : {1, 4})
+	{
+		while (all.size() < size_t(count))
+		{
+			all.push_back(stage.Put("Cloth", vec3(float(all.size()) * 2.2f - 3.3f, 0, 0)));
+			stage.Scene->Add<MeshRenderer>(all.back(), {id, {}, true});
+		}
+		for (const Entity entity : all)
+			stage.Scene->TryGet<MeshRenderer>(entity)->Shape = {};
+		const std::string name = std::format("{} meshes of {} vertices", count, mesh->Positions.size());
+		Measure(stage, (name + ", as they are").c_str(), {1920, 1080});
+		Measure(stage, (name + ", set for every picture").c_str(), {1920, 1080}, wave);
+		CHECK_EQ(stage.Renderer->Statistics().Skinned, count);
+	}
+
+	// What it costs besides to see them between two steps.
+	BetweenSteps steps;
+	RenderScene scene;
+	RenderView view;
+	std::vector<float> times;
+	for (int i = 0; i < 300; i++)
+	{
+		wave(i / 2);
+		GatherScene(*stage.Scene, stage.Renderer->Animations(), scene);
+		const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+		steps.Place(scene, view,
+			{.World = stage.Scene->Number(), .Step = uint64_t(i / 2), .Share = i % 2 ? 0.7 : 0.2, .Eye = Entity::None});
+		times.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - begin).count());
+	}
+	std::cout << std::format("Four of them between two steps: {:.2f} ms, 99 of 100 within {:.2f} ms\n",
+		Percentile(times, 0.5f), Percentile(times, 0.99f));
 	CHECK_EQ(stage.Errors(), 0);
 }
 

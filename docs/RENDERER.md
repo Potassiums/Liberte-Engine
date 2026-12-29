@@ -12,7 +12,7 @@ one for each viewport.
 | 1 | Assets | `RenderAssets` | Uploads meshes, materials and textures to the card when something first needs them, and again when their file changed. What cannot be loaded gets a magenta checkerboard and is reported once in the log |
 | 2 | Sky maps | `SkyMaps`, `SkyMaps.hlsl` | Only when the sky has changed: a cube, six blurred ones for rough reflections, one for matte surfaces. An atmosphere makes its own cube, when its sun or moon have moved (`ATMOSPHERE.md`) |
 | 2a | Light that bounces | `BouncedLight`, `Probe….hlsl` | Only with a `GlobalIllumination`: builds the scene for rays and measures the light around each probe (`GLOBAL_ILLUMINATION.md`). Step 7 looks it up |
-| 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from |
+| 3 | Skins | `Skin.hlsl` | Moves the vertices of all characters that the camera or a light sees, once for all later steps. `ANIMATION.md` says where the joints come from. Meshes with vertices set by plugins are handled the same way (below) |
 | 3a | Terrain | `TerrainPainter`, `TerrainLevels` | Chooses which squares each view and each shadow sees, and uploads the blocks of the ground that are new (see below). Its squares are then part of steps 4, 5, 7 and 13 |
 | 4 | Shadow maps | `Cascades`, `Depth.hlsl` | Four for the brightest sun that casts shadows, 2048 pixels a side; one for each spot light, six for each point light, 1024 pixels a side |
 | 5 | Depth and normals | `Depth.hlsl` | Everything solid, so that step 7 colors each pixel once |
@@ -21,7 +21,7 @@ one for each viewport.
 | 6a | The scene for rays | `ViewRays`, `RayScene` | Only with `RenderView::Graphics` and a card that supports ray tracing: where everything is in this frame, with characters and particles that are meshes in their present shape (`RAYTRACING.md`) |
 | 6b | Ray-traced shadows | `RayTracer`, `RayShadows.hlsl` | Only with them. The lights whose shadows are traced get no map in step 4, unless something is drawn that needs one |
 | 6c | Decals | `DecalPainter`, `Decal.hlsl` | Only with a visible `Decal`: writes what they change in the color, bumps, roughness and glow of solid surfaces into four textures, which step 7 mixes in (see below) |
-| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before |
+| 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before, and `Fog` |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
 | 8b | Thick clouds | `CloudPainter`, `CloudView.hlsl` | Only with an `Atmosphere` whose `CloudCover` or `MidCloudCover` is above 0 and a camera with perspective: follows a ray for each group of 2 x 2 pixels, or 4 x 4 with the low `CloudQuality`, and lays the result over the picture, before anything transparent (`ATMOSPHERE.md`) |
@@ -162,7 +162,8 @@ looks the same on every computer, and the blur does not get weaker on a faster o
   are sharp, and what is teleported leaves no streak across the screen.
 - **Motion of each pixel.** What does not move by itself moves only because the camera does, and the depth is enough to compute how
   far. Only objects, characters, particles that are meshes and terrain that do move are drawn once more, into a texture of 16-bit
-  pairs, at the depth that is there already. Skins are moved once more for it, to where their joints were.
+  pairs, at the depth that is there already. Skins are moved once more for it, to where their joints were, and vertices that a plugin
+  sets (`MeshRenderer::Shape`) are written once more, where they were.
 - **The blur.** Each pixel samples along the longest path near it and along its own, to both sides, at up to 32 points. A pixel that is
   still samples across the longest path instead, or something would leave no streak next to something faster that moves another way.
   What passed in front of the pixel is included, and what is behind it only as far as the pixel's own streak reveals it, so something
@@ -178,6 +179,8 @@ these by hand and compares.
 
 - Surfaces: metallic-roughness with GGX. Light that bounces between microfacets more than once is not lost: a white surface
   in a white world disappears, whatever its roughness (the "white furnace", which is a test).
+- `NormalStrength` multiplies the slopes of a normal texture, as in glTF: 3 makes them three times as steep, however steep they
+  are already (`UnpackNormal`).
 - A lamp fades to nothing at its `Range`. glTF lamps without one get the distance where 0.005 lux are left.
 - Shadows are blurred by `ShadowSoftness` meters, everywhere the same, by 32 comparisons, up to 8 texels of the map. The
   cascades move in whole texels and keep their size when the camera turns, so that edges stand still. What stands between
@@ -187,6 +190,37 @@ these by hand and compares.
 - An `Atmosphere` takes the place of that sky and of all suns.
 - In the box of a `GlobalIllumination` probes take the place of the sky's light, and what bounces is in it too. Without one
   every number is computed exactly as before.
+
+## Fog
+
+A `Fog` is a color that hides what is far away: `Density` for each meter behind `StartDistance`, as dense everywhere up to `Height`
+and thinner above it by `HeightFalloff`. How much of it lies before a point has an exact answer (`Fog.hlsli`), so it costs almost
+nothing and has no noise. It is before solid and transparent things, sprites, particles, the sky with its thick clouds (as far as
+`SkyAffect` says) and what rays see in mirrors, and comes after the haze of an atmosphere. It has light of its own and is not lit by
+the scene: no lamp shines into it, and probes and the pictures of a bake do not know it. The beams of `LightShafts` get weaker by as
+much fog as there is before each part of them.
+
+## Volumes
+
+A `Volume` is a box in which the scene looks different: the `Fog`, `PostProcessing` and `DirectionalLight` on its entity, or on one
+below it, count only while the camera is in the box, and there in place of those of the scene. `LookFrom` works out what
+counts for a camera, for each view of its own.
+
+- Around the box the values pass into those outside over `BlendDistance`. Fog without any other around it gets thinner; a sun turns
+  into the other one, because only one of them can have shadows.
+- Where boxes overlap they are applied one after the other by `Priority`, the highest last. Of the same priority the later one in
+  the outliner wins.
+- It is about the camera, not about what it looks at: a room that is seen through a door from outside has the light of outside.
+- Light that bounces is worked out with the sun of the camera's place, a bake with that of the scene.
+
+## A second layer
+
+`Detail` puts another texture over the color of a material: moss on a wall, dirt along the edge of a road, fine grain on something
+large. It is `Mix`, `Multiply`, `Multiply2x`, `Add`, `Subtract` or `SoftLight`, as in an image editor, and is computed in the
+colors of a screen as there, not in amounts of light. How much of it there is at a place is the texture's own opacity times
+`DetailStrength`, times the opacity of `DetailMask` and, with `DetailUsesVertexAlpha`, of the vertices, which then no longer make
+anything transparent. The layer has a tiling of its own and can follow the second UVs. `Detail.hlsli` is the one place for it;
+pictures, rays and the nodes of `ShaderGraphOf` use the same formulas. A terrain draws its layers without it.
 
 ## Limits
 
@@ -199,7 +233,7 @@ these by hand and compares.
 | Shadows | are redrawn for each picture, also those of lamps that never move |
 | Objects | the processor's time grows with their number, see below. Culling and drawing by the card are for the finish (milestone 12) |
 
-Haze comes only with an atmosphere. Objects of the scene are only reflected with
+Not there: `Fog` that suns and lamps light. Objects of the scene are only reflected with
 ray tracing, where these limits of shadow maps do not apply either (`RAYTRACING.md`).
 
 ## Tests
@@ -280,6 +314,8 @@ The whole of the editor's window with a project of your own, 3840 x 2160, at res
 MEASURE_PROJECT=<folder of a copy> TestStarter RenderTests --test-case="How long the window takes*" --no-skip
 ```
 
+If it uses plugins, `MEASURE_PLUGINS=<the folder they lie in>` goes with it.
+
 On 24 December 2026, with a scene of 60 entities, clouds, shadows and three lamps, flying:
 
 | Build | A picture | 99 of 100 within | Of that the interface | The most on the card |
@@ -307,7 +343,7 @@ screen would otherwise show some twice, and tries again with fewer after a rest.
 A game moves in steps of 1/60 s, unless its project says otherwise, and few screens show their pictures exactly then: on one with
 144 a second most objects would stand still for two pictures and jump in the third. `BetweenSteps` therefore remembers where
 everything was after the last two steps that were drawn, and moves objects, sprites, terrain, lights and the boxes they bounce
-in, particle sources, joints and the camera to where they are in between. That makes a picture up to a step late, and smooth
+in, particle sources, joints, vertices set by plugins and the camera to where they are in between. That makes a picture up to a step late, and smooth
 on every screen. The simulation knows nothing of it.
 
 - What is teleported is not shown in between. That is what goes more than a quarter of a meter in a step and more
@@ -322,6 +358,44 @@ on every screen. The simulation knows nothing of it.
   game show the last step as it is.
 - The game's interface is not smoothed: bars and numbers change with the steps.
 - Where something is drawn between two steps, the editor's markers and the mouse still see it where the last step left it.
+
+## Vertices set by plugins
+
+Cloth, hair, a flag in the wind: joints cannot describe what is simulated for each vertex. A system, of a plugin for example, fills
+`MeshRenderer::Shape` in a step, and the mesh is drawn like that until it is changed again.
+
+```cpp
+const std::shared_ptr<const Mesh> mesh = *step.Assets.Load<Mesh>(renderer.Mesh);
+renderer.Shape.Positions = mesh->Positions; // As many, and in the same order.
+for (vec3& position : renderer.Shape.Positions)
+	position.z += 0.1f * std::sin(position.x * 9 + time);
+```
+
+- `Positions` are in the space of the mesh's own entity, even if the mesh is bound to joints and there is an Animator: the Shape
+  replaces the joints. With an empty Shape, the mesh follows its joints again.
+- There must be as many as the mesh has vertices once it is loaded. That can be more than it was created with: `Mesh::Complete` splits
+  vertices at hard edges. For an edited mesh, it is the number that `ToMesh` creates.
+- Without `Normals` or `Tangents`, the mesh keeps its own. They may have any length. Tangents are made perpendicular to the
+  normals. UVs, colors, triangles and materials stay those of the mesh.
+- If the lists have another length, or positions are not finite numbers, the mesh is drawn without the Shape. The log says so once for each entity and mesh.
+- Shadows, outlines, rays and the mouse in the editor use the new positions. Physics does not. Like characters,
+  such a mesh receives indirect light and does not reflect any (`GLOBAL_ILLUMINATION.md`).
+- Between two steps, each vertex moves in a straight line from its last position, if the mesh is the same and has as many vertices. If
+  their center jumps, so do they.
+- The Shape is not saved, not shown in Details, and removed when the game stops.
+
+`RenderThing::Shape` passes it on, `HasShape` checks whether it fits, and `ShapeMain` in `Skin.hlsl` writes the vertices to the same buffer
+as those of characters, so that all later steps treat both the same way.
+
+On 27 December 2026, on a GeForce RTX 5070 and a Ryzen 7 7800X3D, Release, 1920 x 1080, with every vertex set anew for every picture:
+
+| | Processor | Card, `Skins` |
+|---|---|---|
+| 1 mesh of 16,384 vertices | 0.2 ms more | 0.02 ms |
+| 4 meshes of 16,384 vertices | 0.9 ms more | 0.08 ms |
+
+In a game, mixing the four between two steps takes 0.4 ms more. In Debug that is 20 ms.
+`TestStarter RenderTests --test-case="*vertices somebody sets*" --no-skip` measures it.
 
 ## How to add
 

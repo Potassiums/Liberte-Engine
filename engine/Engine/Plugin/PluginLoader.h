@@ -19,11 +19,21 @@ namespace Engine
 {
 
 // Where what plugins bring goes to.
+struct PluginAction // That the project has unless it has one of that name itself.
+{
+	std::string Owner; // The plugin's id.
+	InputAction Action;
+};
+// The project's input settings with those of plugins that are missing there. Of two with one name the first counts, so
+// that plugins can share them.
+InputMap WithActions(InputMap map, std::span<const PluginAction> actions);
+
 struct PluginTargets
 {
 	ComponentRegistry& Components;
 	std::vector<System>& Systems;           // Of the games that begin from now on.
 	std::vector<ScriptFunction>& Functions; // Likewise: for their scripts.
+	std::vector<PluginAction>& Actions;     // Likewise.
 	std::vector<TransportKind>& Transports;
 	std::vector<LobbyKind>& Lobbies;
 	AssetDatabase& Assets;
@@ -173,6 +183,7 @@ public:
 	}
 	Result<void> AddComponent(const Type& type);
 	Result<void> AddSystem(PluginSystem system);
+	Result<void> AddInputAction(InputAction action);
 	Result<void> AddFunction(PluginFunction function);
 	Result<void> AddImporter(AssetImporter importer);
 	Result<void> AddProvider(std::unique_ptr<AssetProvider> provider);
@@ -196,6 +207,7 @@ public:
 	{
 	}
 	Result<void> AddSystem(PluginSystem system) override { return m_Intake.AddSystem(std::move(system)); }
+	Result<void> AddInputAction(InputAction action) override { return m_Intake.AddInputAction(std::move(action)); }
 	Result<void> AddImporter(AssetImporter importer) override { return m_Intake.AddImporter(std::move(importer)); }
 	Result<void> AddProvider(std::unique_ptr<AssetProvider> provider) override
 	{

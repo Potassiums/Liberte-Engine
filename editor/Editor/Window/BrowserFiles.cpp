@@ -1,4 +1,5 @@
 // What is done with files in the Content Browser: selecting, opening, naming, moving, copying and deleting them.
+#include "Editor/Window/AssetReplacing.h"
 #include "Editor/Window/BrowserPanel.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/ScriptEditorMenu.h"
@@ -524,6 +525,12 @@ void BrowserPanel::DrawEntryMenu(Workspace& workspace)
 		if (file->In != m_Here && MenuItem("Show in Folder", Icon::Folder))
 			m_Later.push_back([this, key = file->Key] { ShowEntry(key); });
 	}
+	std::vector<AssetId> assets;
+	for (const std::string& key : keys)
+		if (const Entry each = FindEntry(key); each && !each.IsFolder)
+			if (const AssetId asset = m_Files[static_cast<size_t>(each.Index)].Asset)
+				assets.push_back(asset);
+	ReplacingItems(workspace, assets, [this](std::function<void()> run) { m_Later.push_back(std::move(run)); });
 	const bool isOwn = !PathOf(entry).empty() || (folder && folder->IsProject);
 	if (isOwn)
 	{

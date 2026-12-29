@@ -161,7 +161,7 @@ TEST_CASE_FIXTURE(QueryFixture, "A query changes nothing")
 			// terrain, a plugin or a game that runs.
 			const std::set<std::string> failing{"Project.Read", "Animation.Read", "AnimationGraph.Read", "Sheet.Read",
 				"Shader.Read", "Prefab.Changes", "Terrain.Read", "Plugin.Read", "Sound.Levels", "Script.Read",
-				"Script.Problems", "Network.ReadFriends", "Ragdoll.Read"};
+				"Script.Problems", "Network.ReadFriends", "Ragdoll.Read", "Scene.List"};
 			CHECK_EQ(result.IsOk(), !failing.contains(command->Id));
 			count++;
 		}

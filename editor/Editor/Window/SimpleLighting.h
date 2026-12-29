@@ -32,6 +32,7 @@ private:
 	void DrawSun(const DirectionalLight& light, Entity entity);
 	void DrawPlainSky();
 	void DrawBounces();
+	void DrawFog();
 	void DrawPicture();
 	Edit Moons(double& phase);
 

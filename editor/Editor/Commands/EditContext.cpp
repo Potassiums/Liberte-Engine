@@ -424,15 +424,17 @@ Result<void> EditContext::ChangeAsset(
 	if (!type && isMadeHere)
 		return Error{std::format("the {} '{}' {}. Asset.Create makes one that can be changed, for example a copy of it",
 			entry->Kind, entry->Name,
-			entry->Whole               ? "is part of " + entry->Path + " and can only be changed through that file"
-			: !entry->Provider.empty() ? "comes from " + entry->Provider + ", outside the project"
-									   : "is built into the engine")};
+			!entry->Provider.empty() ? "comes from " + entry->Provider + ", outside the project"
+			: entry->Whole           ? "is part of " + entry->Path + " and can only be changed through that file"
+									 : "is built into the engine")};
 	if (!type && !entry->Provider.empty())
 		return Error{std::format("'{}' comes from {}, outside the project, and has no settings that can be changed",
 			entry->Name, entry->Provider)};
 	if (!type)
 		return Error{
 			std::format("'{}' is part of {}, and has no settings that can be changed", entry->Name, entry->Path)};
+	if (const Result<void> good = m_Assets.ExpectNotReplaced(id); !good)
+		return good;
 	const Result<AnyValue> before = m_Assets.ReadValues(id);
 	if (!before)
 		return before.GetError();

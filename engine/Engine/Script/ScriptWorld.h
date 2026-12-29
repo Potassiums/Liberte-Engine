@@ -55,16 +55,23 @@ struct ScriptOptions
 	std::filesystem::path Saves;           // Where Game.Save keeps what belongs to the player. Empty: nothing is kept.
 };
 
-class ScriptWorld
+class ScriptWorld final : public ScriptAccess
 {
 public:
 	ScriptWorld(const ScriptParts& parts, double secondsPerStep, ScriptOptions options);
-	~ScriptWorld();
+	~ScriptWorld() override;
+	ScriptWorld(const ScriptWorld&) = delete;
+	ScriptWorld& operator=(const ScriptWorld&) = delete;
 
 	// The two halves of a step: before characters and bodies are moved, and after. While the game is paused `step` is
 	// that of the last one before it again and again.
 	void StepBefore(uint64_t step);
 	void StepAfter(uint64_t step);
+
+	bool Has(Entity entity, std::string_view function) const override;
+	uint64_t Run(Entity entity, std::string_view function) override;
+	bool IsRunning(uint64_t run) const override;
+	void Stop(uint64_t run) override;
 
 	const std::vector<ScriptProblem>& Problems() const;
 	ScriptCounts Counts() const;

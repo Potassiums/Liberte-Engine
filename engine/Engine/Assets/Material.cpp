@@ -13,6 +13,18 @@ void Describe(EnumBuilder<MaterialMode>& type)
 	type.Value("Transparent", MaterialMode::Transparent);
 }
 
+void Describe(EnumBuilder<MaterialDetail>& type)
+{
+	type.Name("MaterialDetail");
+	type.Value("None", MaterialDetail::None);
+	type.Value("Mix", MaterialDetail::Mix);
+	type.Value("Multiply", MaterialDetail::Multiply);
+	type.Value("Multiply2x", MaterialDetail::MultiplyTwice);
+	type.Value("Add", MaterialDetail::Add);
+	type.Value("Subtract", MaterialDetail::Subtract);
+	type.Value("SoftLight", MaterialDetail::SoftLight);
+}
+
 void Describe(StructBuilder<Material>& type)
 {
 	constexpr FieldOptions share = {.Min = 0, .Max = 1};
@@ -52,6 +64,26 @@ void Describe(StructBuilder<Material>& type)
 		{.Note = "Light that it emits itself. Multiplied by the texture and the strength", .Min = 0, .IsColor = true});
 	type.Field("EmissionStrength", &Material::EmissionStrength, {.Min = 0});
 	type.Field("EmissionTexture", &Material::EmissionTexture, texture(""));
+	constexpr std::string_view withDetail = "Detail: Mix, Multiply, Multiply2x, Add, Subtract, SoftLight";
+	type.Field("Detail", &Material::Detail,
+		{.Note = "How a second texture is blended over the color, as in an image editor: dirt, moss, a fine pattern"});
+	type.Field("DetailTexture", &Material::DetailTexture,
+		{.Note = "The second layer of color. Its alpha channel says where it is",
+			.AssetKind = "Texture",
+			.GoesWith = withDetail});
+	type.Field("DetailStrength", &Material::DetailStrength, {.Min = 0, .Max = 1, .GoesWith = withDetail});
+	type.Field("DetailMask", &Material::DetailMask,
+		{.Note = "Where the second layer is visible, in the alpha channel. It is placed like the color texture",
+			.AssetKind = "Texture",
+			.GoesWith = withDetail});
+	type.Field("DetailUsesVertexAlpha", &Material::DetailUsesVertexAlpha,
+		{.Note = "Whether the second layer is visible only as far as the alpha painted on the mesh's vertices says",
+			.GoesWith = withDetail});
+	type.Field("DetailOnSecondUv", &Material::DetailOnSecondUv,
+		{.Note = "Whether the second layer uses the mesh's second UV channel", .GoesWith = withDetail});
+	type.Field("DetailTiling", &Material::DetailTiling,
+		{.Note = "How often the second layer repeats for each time that the other textures do",
+			.GoesWith = withDetail});
 	type.Field("Tiling", &Material::Tiling, {.Note = "How often the textures repeat"});
 	type.Field("Offset", &Material::Offset);
 	type.Field("Rotation", &Material::Rotation,

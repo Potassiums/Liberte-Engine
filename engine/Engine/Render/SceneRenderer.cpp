@@ -31,6 +31,8 @@
 #include <iterator>
 #include <map>
 #include <numbers>
+#include <set>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -67,6 +69,7 @@
 #include "Shaders/OverlayMaskVertex.h"
 #include "Shaders/OverlayOverlayPixel.h"
 #include "Shaders/SkinPlaceMain.h"
+#include "Shaders/SkinShapeMain.h"
 #include "Shaders/SkinSkinMain.h"
 #include "Shaders/SurfaceSkyPixel.h"
 #include "Shaders/SurfaceSkyVertex.h"
@@ -88,7 +91,7 @@ static_assert(Shaders::CascadeCount == s_CascadeCount);
 static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterRows == LightGrid::Rows &&
 			  Shaders::ClusterSlices == LightGrid::Slices);
 static_assert(
-	sizeof(Shaders::FrameConstants) == 352 && sizeof(Shaders::Instance) == 64 && sizeof(Shaders::MaterialData) == 96 &&
+	sizeof(Shaders::FrameConstants) == 400 && sizeof(Shaders::Instance) == 64 && sizeof(Shaders::MaterialData) == 128 &&
 	sizeof(Shaders::LightData) == 64 && sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
 	sizeof(Shaders::SkyMoment) == 272 && sizeof(Shaders::CloudSky) == 208 && sizeof(Shaders::CloudShadow) == 48);
 
@@ -261,7 +264,7 @@ struct DrawItem // A part of a mesh somewhere in the scene.
 	bool CastsShadows = false;
 	bool IsMoving = false; // By itself, and somebody wants to know: see RenderMotion.
 	uint32_t Rank = 0;     // In the outliner, as RenderThing.Order.
-	int Skin = -1;         // Its vertices are moved by joints: which of the skins.
+	int Skin = -1;         // Its vertices are moved: which of the skins.
 	uint8_t Outline = 0;   // As Shaders::InstanceOutline.
 	uint64_t Order = 0;    // The same for all that can be drawn at once.
 	Bounds Box;
@@ -269,12 +272,14 @@ struct DrawItem // A part of a mesh somewhere in the scene.
 	uint32_t FirstDrawn = 0; // from here on.
 };
 
-struct Skin // A mesh that follows the joints of a character.
+struct Skin // A mesh that follows the joints of a character, or whose vertices somebody has set.
 {
 	const MeshOnCard* Mesh = nullptr;
-	const RenderCharacter* Character = nullptr;
-	size_t Thing = 0;  // In the scene.
-	size_t Number = 0; // Of the character.
+	const RenderCharacter* Character = nullptr; // One of the two is there.
+	const MeshShape* Shape = nullptr;
+	const mat4* World = nullptr; // In the scene, from where its moved vertices are.
+	size_t Thing = 0;            // In the scene.
+	size_t Number = 0;           // Of the character.
 	Bounds Box;
 	bool IsSeen = false;      // By the camera or a light, or rays may meet it.
 	uint32_t FirstVertex = 0; // Where its moved vertices are.
@@ -488,8 +493,8 @@ struct SceneRenderer::Parts
 	nvrhi::BindingLayoutHandle SceneLayout, ShadowLayout, LightingLayout, MaskLayout;
 	std::map<PipelineKey, nvrhi::GraphicsPipelineHandle> Pipelines;
 
-	ComputePass MoveSkins, MoveSkinsBack, MakeDistances, ShrinkDistances, ComputeOcclusion, BlurOcclusion, BloomDown,
-		BloomUp, BeginExposure, CountLight, ChooseExposure;
+	ComputePass MoveSkins, MoveSkinsBack, SetShapes, MakeDistances, ShrinkDistances, ComputeOcclusion, BlurOcclusion,
+		BloomDown, BloomUp, BeginExposure, CountLight, ChooseExposure;
 	ScreenPass Tone, SmoothEdges, Copy, Overlay, Faces, Lines;
 
 	nvrhi::SamplerHandle Smooth, Compare;
@@ -497,12 +502,13 @@ struct SceneRenderer::Parts
 	GrowingBuffer Instances{"Instances", sizeof(Shaders::Instance), true};
 	GrowingBuffer Drawn{"DrawnInstances", sizeof(uint32_t)};
 	GrowingBuffer Joints{"Joints", sizeof(Shaders::JointMatrix)};
+	GrowingBuffer ShapesOnCard{"ShapeVertices", sizeof(Shaders::ShapeVertex)};
 	nvrhi::BufferHandle MovedPositions, MovedAttributes; // The vertices of all skins that are seen.
 	uint32_t MovedCapacity = 0;
 	GrowingBuffer PlacesBefore{"PlacesBefore", sizeof(Shaders::JointMatrix), true}; // Of the instances: RenderMotion.
 	nvrhi::BufferHandle PositionsBefore;                                            // Of the vertices of skins.
 	uint32_t PositionsBeforeCapacity = 0;
-	std::unordered_map<uint32_t, CachedBindings> SkinSets, SkinSetsBack; // By the number of the mesh.
+	std::unordered_map<uint32_t, CachedBindings> SkinSets, SkinSetsBack, ShapeSets; // By the number of the mesh.
 	GrowingBuffer Lights{"Lights", sizeof(Shaders::LightData)};
 	GrowingBuffer Clusters{"Clusters", sizeof(Shaders::ClusterRange)};
 	GrowingBuffer ClusterLights{"ClusterLights", sizeof(uint32_t)};
@@ -538,6 +544,9 @@ struct SceneRenderer::Parts
 	const std::vector<int>& JointsOf(const MeshOnCard& mesh, const std::shared_ptr<const Skeleton>& skeleton);
 	// `motion`: also to where they were then.
 	void MoveSeenSkins(nvrhi::ICommandList* commands, const RenderMotion* motion);
+	void FillShape(Skin& skin);
+	// Says so, once for each thing and mesh, if it has a Shape that cannot be used.
+	bool IsShaped(const RenderThing& thing, const MeshOnCard& mesh);
 
 	// Kept from picture to picture for their memory alone: asking the system for megabytes takes longer than filling
 	// them.
@@ -547,12 +556,14 @@ struct SceneRenderer::Parts
 	std::vector<Skin> Skins;
 	std::vector<Shaders::JointMatrix> JointMatrices;
 	std::vector<Shaders::JointMatrix> BeforePlaces; // As Places, and empty when nobody asks for them.
+	std::vector<Shaders::ShapeVertex> ShapeVertices;
 	struct Binding
 	{
 		std::weak_ptr<const Skeleton> Joints;
 		std::vector<int> Numbers;
 	};
 	std::map<std::pair<uint32_t, const Skeleton*>, Binding> Bindings; // By the number of the mesh.
+	std::set<std::pair<Entity, uint32_t>> BadShapes;                  // The same. Of these the log has spoken.
 	std::vector<uint32_t> DrawnPlaces;
 	std::vector<Shaders::OverlayFace> FaceData;
 	std::vector<Shaders::OverlayLine> LineData;
@@ -614,6 +625,7 @@ Result<void> SceneRenderer::Parts::Create()
 			 Rays.Create(Device, Assets.TextureLayout()),
 			 MoveSkins.Create(Device, {"SkinMain", s_SkinSkinMain}),
 			 MoveSkinsBack.Create(Device, {"PlaceMain", s_SkinPlaceMain}),
+			 SetShapes.Create(Device, {"ShapeMain", s_SkinShapeMain}),
 			 MakeDistances.Create(Device, {"DistanceMain", s_OcclusionDistanceMain}),
 			 ShrinkDistances.Create(Device, {"ShrinkMain", s_OcclusionShrinkMain}),
 			 ComputeOcclusion.Create(Device, {"OcclusionMain", s_OcclusionOcclusionMain}),
@@ -874,10 +886,12 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		const RenderThing& thing = scene.Things[number];
 		const MeshOnCard& mesh =
 			thing.Edited ? Assets.GetMesh(thing.Edited->Content) : Assets.GetMesh(thing.Renderer->Mesh);
-		const bool isSkin = mesh.Weights && thing.Character >= 0;
-		const RenderCharacter* character = isSkin ? &scene.Characters[static_cast<size_t>(thing.Character)] : nullptr;
+		const bool isShaped = thing.Shape && IsShaped(thing, mesh), hasJoints = mesh.Weights && thing.Character >= 0;
+		const bool isSkin = isShaped || hasJoints;
+		const RenderCharacter* character =
+			hasJoints && !isShaped ? &scene.Characters[static_cast<size_t>(thing.Character)] : nullptr;
 		// Where its own entity is does not matter for a mesh that follows joints: they say where it is in the model.
-		const mat4& world = isSkin ? character->WorldFromModel : thing.WorldFromLocal;
+		const mat4& world = character ? character->WorldFromModel : thing.WorldFromLocal;
 		const mat4 rows = glm::transpose(world);
 		const float turned = glm::determinant(mat3(world));
 		if (!std::isfinite(turned)) // Nothing sensible can be drawn, and one such number would reach every pixel.
@@ -886,8 +900,11 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 		if (isSkin)
 		{
 			moved = Transformed(
-				BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box), world);
-			Skins.push_back({&mesh, character, number, static_cast<size_t>(thing.Character), moved});
+				character ? BoxOf(mesh.SkinJoints, JointsOf(mesh, character->Joints), character->Places, mesh.Box)
+						  : thing.ShapeBox,
+				world);
+			Skins.push_back({&mesh, character, isShaped ? thing.Shape : nullptr, &world, number,
+				character ? static_cast<size_t>(thing.Character) : 0, moved});
 		}
 		float scale = 1; // In a view of lines: how much larger it is in the world than as a mesh.
 		if (isWireframe)
@@ -920,8 +937,8 @@ void SceneRenderer::Parts::Gather(const RenderScene& scene, const RenderOverlay&
 			if (motion)
 			{
 				const mat4& before =
-					isSkin ? motion->Characters[static_cast<size_t>(thing.Character)] : motion->Things[number];
-				item.IsMoving = isSkin || before != world;
+					character ? motion->Characters[static_cast<size_t>(thing.Character)] : motion->Things[number];
+				item.IsMoving = character || motion->Shapes.contains(number) || before != world;
 				const mat4 was = glm::transpose(before);
 				BeforePlaces.push_back({was[0], was[1], was[2]});
 			}
@@ -982,14 +999,51 @@ const std::vector<int>& SceneRenderer::Parts::JointsOf(
 	return binding.Numbers;
 }
 
+bool SceneRenderer::Parts::IsShaped(const RenderThing& thing, const MeshOnCard& mesh)
+{
+	if (HasShape(thing, mesh.VertexCount))
+		return true;
+	if (mesh.VertexCount == 0 || Assets.IsQuiet || !BadShapes.emplace(thing.Source, mesh.Number).second)
+		return false;
+	const AssetEntry* entry = thing.Edited ? nullptr : Assets.Source().Find(thing.Renderer->Mesh);
+	if (!thing.Edited && !Assets.Source().Load<Mesh>(thing.Renderer->Mesh))
+		return false; // What is drawn only stands in for it, and that has been said.
+	const std::string name = entry ? std::format("The mesh '{}'", entry->Name) : "An edited mesh";
+	const MeshShape& shape = *thing.Shape;
+	if (thing.ShapeBox.IsEmpty())
+		Log::Warning("Render",
+			"{} is drawn without its Shape: some of its Positions are not finite numbers or are too large", name);
+	else
+		Log::Warning("Render",
+			"{} is drawn without its Shape: the mesh has {} vertices, but the Shape has {} Positions, {} Normals and "
+			"{} Tangents",
+			name, mesh.VertexCount, shape.Positions.size(), shape.Normals.size(), shape.Tangents.size());
+	return false;
+}
+
+void SceneRenderer::Parts::FillShape(Skin& skin)
+{
+	const MeshShape& shape = *skin.Shape;
+	const size_t first = ShapeVertices.size(), count = shape.Positions.size();
+	ShapeVertices.resize(first + count); // All 0.
+	const std::span<Shaders::ShapeVertex> out = std::span(ShapeVertices).subspan(first);
+	for (size_t i = 0; i < count; i++)
+		out[i].Position = shape.Positions[i];
+	for (size_t i = 0; i < shape.Normals.size(); i++)
+		out[i].Normal = vec4(shape.Normals[i], 0);
+	for (size_t i = 0; i < shape.Tangents.size(); i++)
+		out[i].Tangent = shape.Tangents[i];
+	skin.Form = HashBytes(std::as_bytes(out));
+}
+
 void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands, const RenderMotion* motion)
 {
 	// Mesh by mesh, so that all characters with the same one are moved at once.
-	std::vector<Skin*> seen;
+	std::vector<Skin*> seen, shaped;
 	uint32_t vertices = 0;
 	for (Skin& skin : Skins)
 		if (skin.IsSeen)
-			seen.push_back(&skin);
+			(skin.Shape ? shaped : seen).push_back(&skin);
 	std::ranges::stable_sort(seen, {}, [](const Skin* skin) { return skin->Mesh->Number; });
 	JointMatrices.clear();
 	for (Skin* skin : seen)
@@ -1004,7 +1058,14 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands, const Re
 		}
 		skin->Form = HashBytes(std::as_bytes(std::span(JointMatrices).last(joints.size())));
 	}
-	if (seen.empty())
+	ShapeVertices.clear();
+	for (Skin* skin : shaped)
+	{
+		skin->FirstVertex = vertices;
+		vertices += skin->Mesh->VertexCount;
+		FillShape(*skin);
+	}
+	if (vertices == 0)
 		return;
 	const auto jointCount = static_cast<uint32_t>(JointMatrices.size());
 	for (size_t i = 0; motion && i < seen.size(); i++)
@@ -1045,7 +1106,10 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands, const Re
 		MovedPositions = make("MovedPositions", sizeof(vec3));
 		MovedAttributes = make("MovedAttributes", s_VertexAttributesSize);
 	}
-	Joints.Write(Device, commands, JointMatrices.data(), JointMatrices.size());
+	if (!seen.empty())
+		Joints.Write(Device, commands, JointMatrices.data(), JointMatrices.size());
+	if (!shaped.empty())
+		ShapesOnCard.Write(Device, commands, ShapeVertices.data(), ShapeVertices.size());
 	// None writes where another does, so they need not wait for each other.
 	commands->setEnableUavBarriersForBuffer(MovedPositions, false);
 	commands->setEnableUavBarriersForBuffer(MovedAttributes, false);
@@ -1083,6 +1147,31 @@ void SceneRenderer::Parts::MoveSeenSkins(nvrhi::ICommandList* commands, const Re
 		}
 		firstJoint += joints * count;
 		i = end;
+	}
+	uint32_t firstShape = 0;
+	for (const Skin* skin : shaped)
+	{
+		const MeshOnCard& mesh = *skin->Mesh;
+		if (motion)
+		{
+			const auto found = motion->Shapes.find(skin->Thing);
+			const std::vector<vec3>& now = skin->Shape->Positions;
+			const std::vector<vec3>& before =
+				found != motion->Shapes.end() && found->second.size() == now.size() ? found->second : now;
+			commands->writeBuffer(PositionsBefore, before.data(), before.size() * sizeof(vec3),
+				uint64_t(skin->FirstVertex) * sizeof(vec3));
+		}
+		const Shaders::SkinPush push{mesh.VertexCount, 0, firstShape, skin->FirstVertex};
+		SetShapes.Run(commands,
+			ShapeSets[mesh.Number].Get(
+				SetShapes, nvrhi::BindingSetDesc()
+							   .addItem(BindingSetItem::PushConstants(0, sizeof(push)))
+							   .addItem(BindingSetItem::RawBuffer_SRV(1, mesh.Attributes))
+							   .addItem(BindingSetItem::StructuredBuffer_SRV(4, ShapesOnCard.Get()))
+							   .addItem(BindingSetItem::RawBuffer_UAV(0, MovedPositions))
+							   .addItem(BindingSetItem::RawBuffer_UAV(1, MovedAttributes))),
+			push, (mesh.VertexCount + 63) / 64, 1);
+		firstShape += mesh.VertexCount;
 	}
 	commands->setEnableUavBarriersForBuffer(MovedPositions, true);
 	commands->setEnableUavBarriersForBuffer(MovedAttributes, true);
@@ -1146,6 +1235,7 @@ void SceneRenderer::Parts::BeginAssets(nvrhi::ICommandList* commands)
 		[&](const auto& pipeline) { return std::ranges::find(dropped, pipeline.first.Shader) != dropped.end(); });
 	SkinSets.clear();
 	SkinSetsBack.clear();
+	ShapeSets.clear();
 	Bindings.clear();
 }
 
@@ -1183,8 +1273,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const nvrhi::FramebufferInfoEx& info = target->getFramebufferInfo();
 	const uvec2 size(info.width, info.height);
 	const bool isPicture = view.Show == RenderShow::Picture, isWireframe = view.Show == RenderShow::Wireframe;
-	const PostProcessing& effects = scene.Effects;
 	const RenderCamera eye = AlignToPixels(view.Eye, size);
+	// What is baked is the same for whoever comes near it.
+	const RenderLook look = LookFrom(scene, view.Bake ? std::nullopt : std::optional(eye.Position));
+	const PostProcessing& effects = look.Effects;
 	const float aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
 	m_Statistics = {};
 	if (!buffers.Resize(device, size, view.Show))
@@ -1260,16 +1352,14 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	// --- lights and where their shadows are drawn from ---
 
 	std::vector<const RenderLight*> suns;
+	if (!day) // An atmosphere has a sun of its own.
+		for (const RenderLight& sun : look.Suns)
+			suns.push_back(&sun);
 	std::vector<RenderLight> lamps;
 	for (const RenderLight& light : scene.Lights)
 	{
 		const Bounds reach{light.Position - light.Range, light.Position + light.Range};
-		if (light.Kind == RenderLight::LightKind::Sun)
-		{
-			if (!day) // An atmosphere has a sun of its own.
-				suns.push_back(&light);
-		}
-		else if (seen.Touches(reach))
+		if (light.Kind != RenderLight::LightKind::Sun && seen.Touches(reach))
 			lamps.push_back(light);
 	}
 	RenderLight fromSky; // The sun or the moon of the atmosphere.
@@ -1284,9 +1374,6 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		fromSky.Shafts = scene.Air->LightShafts;
 		suns.push_back(&fromSky);
 	}
-	const auto brightness = [](const RenderLight* light)
-	{ return glm::dot(light->Color, vec3(0.2126f, 0.7152f, 0.0722f)); };
-	std::ranges::stable_sort(suns, std::greater(), brightness);
 	suns.resize(std::min<size_t>(suns.size(), Shaders::MostSuns));
 	// Late in the evening the sun may still shine on the clouds, but the moon on the ground.
 	const bool isSameLight = day && day->ToLight == (day->IsSunOnClouds ? day->At.ToSun : day->At.ToMoon);
@@ -1617,6 +1704,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
 	frame.Clock = static_cast<float>(view.Clock);
+	if (isPicture && look.Mist)
+		SetFog(frame, *look.Mist);
 	if (isPicture)
 	{
 		BouncedLight::Sky around{&parts.Sky, 0, frame.SkyLight, frame.SkyTurnX, frame.SkyTurnZ};
@@ -1936,7 +2025,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			const Skin& skin = parts.Skins[number];
 			const RaySkin& mesh = rays->Skins[own];
 			const RenderThing& thing = scene.Things[skin.Thing];
-			if (!HasPlaceForRays(skin.Character->WorldFromModel))
+			if (!HasPlaceForRays(*skin.World))
 				continue;
 			const uint64_t who = HashOf(uvec2(skin.Mesh->Number, skin.Mesh->Version), HashOf(thing.Source, 0));
 			const RayShape shape{.Positions = parts.MovedPositions,
@@ -1945,8 +2034,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 				.VertexCount = skin.Mesh->VertexCount,
 				.FirstVertex = skin.FirstVertex,
 				.Parts = skin.Mesh->Parts};
-			rays->Scene.AddMoving(who, skin.Form, shape, skin.Character->WorldFromModel, mesh.Surfaces,
-				thing.Renderer->CastsShadows, skin.Box);
+			rays->Scene.AddMoving(
+				who, skin.Form, shape, *skin.World, mesh.Surfaces, thing.Renderer->CastsShadows, skin.Box);
 		}
 		parts.Rays.Finish(commands, *rays, parts.Particles.Emitters() > 0 ? parts.Instances.Get() : nullptr,
 			static_cast<uint32_t>(parts.Places.size()));
@@ -2376,7 +2465,7 @@ Result<Image> SceneRenderer::Picture(const RenderScene& scene, const RenderView&
 		device->createFramebuffer(nvrhi::FramebufferDesc().addColorAttachment(picture));
 	// How bright a scene is only shows once it was drawn; and how exactly depends on that as well.
 	// Light that bounces between very many probes takes several as well, each short enough for a slow card.
-	const int rounds = scene.Effects.AutoExposure ? 3 : 1;
+	const int rounds = LookFrom(scene, view.Eye.Position).Effects.AutoExposure ? 3 : 1;
 	constexpr int Most = 1000;
 	for (int i = 0; i < rounds || (m_Statistics.HasUnsettledLight && i < Most); i++)
 	{

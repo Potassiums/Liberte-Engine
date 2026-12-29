@@ -3,6 +3,7 @@
 #include "Editor/WindowFixture.h"
 #include "Engine/Animation/AnimationCurves.h"
 #include "Engine/Animation/Animator.h"
+#include "Engine/Core/File.h"
 
 #include <doctest/doctest.h>
 
@@ -759,6 +760,110 @@ TEST_CASE_FIXTURE(TimelineFixture, "A locked clip stays as it is until it is unl
 	Rest();
 	CHECK_EQ(Steps(), after + 1);
 	CHECK(IsThere("Animations/Walk.animation"));
+}
+
+TEST_CASE_FIXTURE(TimelineFixture, "A clip that is replaced is shown as it is played, and is not changed")
+{
+	const std::string other =
+		Run("Asset.Create", With(R"({"Path": "Other.animation", "From": $1})", {Nod})).Find("Asset")->AsString();
+	Run("Animation.SetKeys", With(R"({"Animation": $1, "Keys": [["Head", "Rotation.X", 0.2, 5]]})", {other}));
+	OpenNod();
+	Click("joint Head");
+	Rest();
+	CHECK_FALSE(Has("mark Head 6"));
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {Nod, other}));
+	Rest();
+	CHECK(Has("mark Head 6"));
+	const size_t before = Steps();
+	const auto isRefused = [&]
+	{
+		Rest();
+		return std::exchange(Shared().LastRemark, {}).Text.starts_with("'Nod' is replaced by 'Other.animation'");
+	};
+	const ImVec2 at = PlaceOf("mark Head 15");
+	Drag(at, {at.x + 60, at.y});
+	CHECK(isRefused());
+	Press(ImGuiKey_A);
+	Press(ImGuiKey_Delete);
+	CHECK(isRefused());
+	Click("value Rotation X");
+	CHECK(isRefused());
+	CHECK_EQ(Steps(), before);
+	CHECK(Has("mark Head 15"));
+	// Its file may still get another name.
+	Click("##edit clip");
+	Rest();
+	CHECK(Has("##name of clip"));
+	Press(ImGuiKey_Escape);
+	Rest();
+
+	Run("Asset.Replace", With(R"({"Assets": [$1]})", {Nod}));
+	Rest();
+	CHECK_FALSE(Has("mark Head 6"));
+	Press(ImGuiKey_A);
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK(FramesOf("Head").empty());
+}
+
+TEST_CASE_FIXTURE(TimelineFixture, "A clip stays locked while it is replaced")
+{
+	const std::string other =
+		Run("Asset.Create", With(R"({"Path": "Other.animation", "From": $1})", {Nod})).Find("Asset")->AsString();
+	OpenNod();
+	Click("##lock clip");
+	Rest();
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {Nod, other}));
+	Rest();
+	for (const char* const button : {"##edit clip", "##delete clip"})
+	{
+		CAPTURE(std::string(button));
+		Shared().LastRemark = {};
+		Click(button);
+		Rest();
+		CHECK_EQ(Shared().LastRemark.Text, "Nod is locked");
+	}
+	CHECK_FALSE(Has("##name of clip"));
+
+	// Also if another program unlocks its file.
+	Run("Asset.Replace", With(R"({"Assets": [$1]})", {Nod}));
+	const std::filesystem::path file = *Editor->Assets().FileToChange(*AssetId::Parse(Nod));
+	const std::string locked = *ReadTextFile(file);
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"IsLocked": false}})", {Nod}));
+	const std::string unlocked = *ReadTextFile(file);
+	REQUIRE(WriteTextFile(file, locked).IsOk());
+	Run("Asset.Refresh");
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {Nod, other}));
+	Click("##edit clip");
+	Rest();
+	CHECK_FALSE(Has("##name of clip"));
+	REQUIRE(WriteTextFile(file, unlocked).IsOk());
+	Run("Asset.Refresh");
+	Click("##edit clip");
+	Rest();
+	CHECK(Has("##name of clip"));
+}
+
+TEST_CASE_FIXTURE(TimelineFixture, "A clip of a model that a locked one replaces gets a file that is not locked")
+{
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"IsLocked": true}})", {Nod}));
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {Walk, Nod}));
+	Click("clip Walk");
+	Rest();
+	Click("joint Head");
+	Rest();
+	const size_t before = Steps();
+	Press(ImGuiKey_A);
+	Press(ImGuiKey_Delete);
+	Rest();
+	CHECK_EQ(Steps(), before + 1);
+	REQUIRE(IsThere("Animations/Walk.animation"));
+	const std::string made = Editor->Assets().FindFile("Animations/Walk.animation")->Id.ToText();
+	const Json read = Run("Animation.Read", With(R"({"Animation": $1})", {made}));
+	CHECK_FALSE(read.Find("IsLocked")->AsBool());
+	CHECK_EQ(read.Find("Count")->AsInteger(), 0);
+	CHECK_EQ(FramesOf("Head"), std::vector{0, 15, 30});
+	CHECK_EQ(Played(), made);
 }
 
 TEST_CASE_FIXTURE(TimelineFixture, "A clip is locked in its project, and not in a copy of that")

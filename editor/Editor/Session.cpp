@@ -59,8 +59,8 @@ Session::Session(ComponentRegistry& components, std::vector<System> systems, Plu
 	m_Lobbies = MakeEngineLobbies();
 	if (plugins.User.empty())
 		plugins.User = UserFolder();
-	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_Transports, m_Lobbies, m_Assets,
-		[this](const std::function<void(World&)>& run) { run(*m_World); }};
+	const PluginTargets targets{m_Components, m_Systems, m_ScriptFunctions, m_PluginActions, m_Transports, m_Lobbies,
+		m_Assets, [this](const std::function<void(World&)>& run) { run(*m_World); }};
 	m_Plugins = std::make_unique<EditorPlugins>(*this, targets, std::move(plugins));
 	AddEntityCommands(m_Commands, m_Animations);
 	AddEntityQueries(m_Commands, *this);
@@ -155,7 +155,10 @@ Result<Json> Session::Run(const Command& command, const AnyValue& arguments, con
 															: RunGuarded(command, nullptr, arguments.Data());
 	// After a plugin's command whoever ran it still holds the arguments, which need its code: Poll comes later.
 	if (!m_IsEditing)
+	{
+		SyncReplacements();
 		FollowPrefabs();
+	}
 	if (--m_RunDepth > 0)
 		return result;
 	m_RunKey.clear();
@@ -300,6 +303,12 @@ std::vector<Error> Session::ExchangePlugins(const std::string& reloaded)
 	return problems;
 }
 
+void Session::SyncReplacements()
+{
+	static const std::vector<AssetReplacement> s_None;
+	m_Grounds.SetReplacements(m_Project ? m_Project->Replacements : s_None);
+}
+
 void Session::FollowPrefabs()
 {
 	if (m_SeenAssets == m_Assets.Revision())
@@ -342,7 +351,10 @@ void Session::Poll()
 	m_Assets.FollowChanges(Prefab::s_AssetKind, 8);
 	m_Grounds.WriteWhenQuiet();
 	if (!m_IsEditing)
+	{
+		SyncReplacements();
 		FollowPrefabs();
+	}
 	if (m_RunDepth == 0)
 		static_cast<void>(SyncPlugins()); // What went wrong is in the log.
 }
@@ -422,6 +434,7 @@ Result<std::vector<Error>> Session::OpenProject(const std::filesystem::path& pat
 	std::vector<Error> all = SyncPlugins();
 	m_LoadFollower({.Step = LoadStep::Assets});
 	const std::vector<Error> files = m_Assets.Open(folder);
+	SyncReplacements(); // Before the scene, which would read the originals.
 	for (const Error& problem : files)
 		Log::Warning("Assets", "{}", problem.Describe());
 	all.insert(all.end(), files.begin(), files.end());
@@ -624,6 +637,8 @@ Result<std::vector<Error>> Session::OpenScene(const std::filesystem::path& path)
 	const AssetEntry* const entry = m_Assets.FindFile(NameFile(path));
 	if (!entry)
 		return Error{"there is no such prefab in the project", PathToUtf8(path)};
+	if (const Result<void> good = m_Assets.ExpectNotReplaced(entry->Id); !good)
+		return good.GetError();
 	const Result<std::shared_ptr<const Prefab>> prefab = m_Assets.Load<Prefab>(entry->Id);
 	if (!prefab)
 		return prefab.GetError();
@@ -827,6 +842,7 @@ void Session::GatherShown(RenderScene& scene)
 	std::erase_if(scene.Terrains, [&](const RenderTerrain& terrain) { return IsHidden(terrain.Source); });
 	std::erase_if(scene.Decals, [&](const RenderDecal& decal) { return IsHidden(decal.Source); });
 	std::erase_if(scene.Bounces, [&](const RenderBounces& box) { return IsHidden(box.Source); });
+	std::erase_if(scene.Volumes, [&](const RenderVolume& volume) { return IsHidden(volume.Source); });
 	std::erase_if(scene.Particles, [&](const RenderParticles& source) { return IsHidden(source.Source); });
 	std::erase_if(scene.Lights, [&](const RenderLight& light) { return IsHidden(light.Source); });
 }
@@ -868,13 +884,21 @@ ScriptOptions Session::OptionsOfScripts(uint64_t seed)
 		.Functions = m_ScriptFunctions};
 }
 
+// With what plugins add to them.
+ProjectSettings Session::SettingsToPlay() const
+{
+	ProjectSettings settings = m_Project.value_or(ProjectSettings());
+	settings.Input = WithActions(std::move(settings.Input), m_PluginActions);
+	return settings;
+}
+
 Result<void> Session::StartGame(bool isPaused, uint64_t seed)
 {
 	if (m_Game)
 		return Error{"the game is already running. Play.Stop stops it"};
 	if (const Result<void> good = CheckNoGroupIsOpen("playing"); !good)
 		return good;
-	const ProjectSettings settings = m_Project.value_or(ProjectSettings());
+	const ProjectSettings settings = SettingsToPlay();
 	ScriptOptions options = OptionsOfScripts(seed);
 	std::filesystem::path inputFile;
 	if (!m_PreferencesFile.empty() && !m_ProjectFolder.empty())
@@ -930,7 +954,7 @@ Result<void> Session::PlayAside(int steps, const std::function<void(Simulation& 
 {
 	if (m_IsStepping)
 		return Error{"a step of the game is being simulated right now"};
-	Simulation game(m_World->Copy(), m_Assets, m_Project.value_or(ProjectSettings()), m_Systems, OptionsOfScripts(1));
+	Simulation game(m_World->Copy(), m_Assets, SettingsToPlay(), m_Systems, OptionsOfScripts(1));
 	begin(game);
 	m_IsStepping = true;
 	for (int step = 0; step < steps && !game.WantsToQuit(); ++step)

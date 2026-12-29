@@ -115,6 +115,24 @@ TEST_CASE_FIXTURE(FigureFixture, "A locked clip refuses every change until it is
 	CHECK_EQ(Joint(walk, "Head"), "none");
 }
 
+TEST_CASE_FIXTURE(FigureFixture, "Of a clip that is replaced one reads what is played, and that it cannot be changed")
+{
+	const std::string walk = MakeClip("Walk.animation", Parts.at("Animation Walk")),
+					  other = MakeClip("Other.animation", walk);
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"Seconds": 3}})", {other}));
+	const auto read = [&] { return Run("Animation.Read", With(R"({"Animation": $1, "Max": 0})", {walk})); };
+	CHECK(read().Find("CanBeChanged")->AsBool());
+	Run("Asset.Set", With(R"({"Asset": $1, "Values": {"IsLocked": true}})", {walk}));
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {walk, other}));
+	const Json replaced = read();
+	CHECK_FALSE(replaced.Find("CanBeChanged")->AsBool());
+	CHECK(replaced.Find("IsLocked")->AsBool()); // Its own file is.
+	CHECK_EQ(replaced.Find("Seconds")->AsReal(), doctest::Approx(3));
+	Run("Asset.Replace", With(R"({"Assets": [$1]})", {walk}));
+	CHECK(read().Find("CanBeChanged")->AsBool());
+	CHECK_EQ(read().Find("Seconds")->AsReal(), doctest::Approx(1));
+}
+
 TEST_CASE_FIXTURE(FigureFixture, "A copy of a clip that was made here has the same keys, not what is played of them")
 {
 	const std::string walk = MakeClip("Walk.animation", Parts.at("Animation Walk"));

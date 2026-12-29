@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <span>
 #include <utility>
 
 namespace Engine
@@ -108,6 +109,16 @@ mat4 Earlier(const mat4& at, const mat4& from, const mat4& to)
 	return place;
 }
 
+// Lists of the same length. Another one: `to`, because nobody knows which belongs to which.
+template <class T>
+void MixInto(std::vector<T>& out, const std::vector<T>& from, const std::vector<T>& to, float share)
+{
+	out = to;
+	if (from.size() == to.size())
+		for (size_t i = 0; i < out.size(); i++)
+			out[i] = glm::mix(from[i], to[i], share);
+}
+
 } // namespace
 
 // `last`: the one with the highest slot. What is still in a slot from before does no harm: Find looks whose it is.
@@ -146,7 +157,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	std::swap(m_Before, m_Now);
 	m_Before.IsValid = m_Before.IsValid && m_Before.World == moment.World && m_Before.Step < moment.Step;
 	const float steps = m_Before.IsValid ? static_cast<float>(moment.Step - m_Before.Step) : 1;
-	const auto fill = [&](Places& now, const Places& before, const auto& all, const auto& placeOf)
+	const auto fill = [&](Places& now, const Places& before, auto&& all, const auto& placeOf)
 	{
 		Entity last = Entity::None;
 		for (const auto& one : all)
@@ -171,8 +182,13 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	fill(m_Now.Terrains, m_Before.Terrains, scene.Terrains, placed);
 	fill(m_Now.Decals, m_Before.Decals, scene.Decals, placed);
 	fill(m_Now.Bounces, m_Before.Bounces, scene.Bounces, placed);
+	fill(m_Now.Volumes, m_Before.Volumes, scene.Volumes, placed);
 	fill(m_Now.Particles, m_Before.Particles, scene.Particles, placed);
-	fill(m_Now.Lights, m_Before.Lights, scene.Lights, [](const RenderLight& light) { return PlaceOf(light); });
+	std::vector<RenderLight> lights = scene.Lights;
+	for (const RenderVolume& volume : scene.Volumes)
+		if (volume.Sun)
+			lights.push_back(*volume.Sun);
+	fill(m_Now.Lights, m_Before.Lights, lights, [](const RenderLight& light) { return PlaceOf(light); });
 	fill(m_Now.Characters, m_Before.Characters, scene.Characters,
 		[](const RenderCharacter& character) { return character.WorldFromModel; });
 	m_Now.Poses.resize(scene.Characters.size());
@@ -181,6 +197,25 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 		m_Now.Poses[i].Joints = scene.Characters[i].Joints.get();
 		m_Now.Poses[i].Places = scene.Characters[i].Places;
 	}
+	size_t forms = 0;
+	for (const RenderThing& thing : scene.Things)
+	{
+		if (!thing.Shape || thing.ShapeBox.IsEmpty())
+			continue;
+		if (forms == m_Now.Forms.size())
+			m_Now.Forms.emplace_back();
+		Form& form = m_Now.Forms[forms++];
+		form.Source = thing.Source;
+		form.Mesh = thing.Renderer->Mesh;
+		form.Shape = *thing.Shape; // Into the memory that it has already.
+		form.Box = thing.ShapeBox;
+		vec3 middle(0.0f);
+		for (const vec3 place : form.Shape.Positions)
+			middle += place / static_cast<float>(form.Shape.Positions.size());
+		form.Middle = vec3(thing.WorldFromLocal * vec4(middle, 1));
+	}
+	fill(m_Now.Middles, m_Before.Middles, std::span(m_Now.Forms).first(forms),
+		[](const Form& form) { return glm::translate(mat4(1.0f), form.Middle); });
 	m_Now.Times.clear();
 	for (const RenderParticles& source : scene.Particles)
 		m_Now.Times.push_back({source.Seconds, source.Component->Round});
@@ -194,6 +229,41 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	m_Now.World = moment.World;
 	m_Now.Step = moment.Step;
 	m_Now.IsValid = true;
+}
+
+// What somebody works out moves in each step, as joints do.
+void BetweenSteps::PlaceShapes(RenderScene& scene, float share, float steps)
+{
+	m_Shapes.resize(std::max(m_Shapes.size(), m_Before.Middles.All.size())); // Before anything points into it.
+	const auto hasJumped = [&](const Places& before, const Places& now, Entity entity)
+	{
+		const Seen *const was = before.Find(entity), *const is = now.Find(entity);
+		return !was || !is || HasJumped(was->Way, WayBetween(was->Place[3], is->Place[3], steps));
+	};
+	for (RenderThing& thing : scene.Things)
+	{
+		const Seen* const seen = thing.Shape ? m_Before.Middles.Find(thing.Source) : nullptr;
+		// The thing may be elsewhere at once, or stay where it is and only its vertices are.
+		if (!seen || hasJumped(m_Before.Things, m_Now.Things, thing.Source) ||
+			hasJumped(m_Before.Middles, m_Now.Middles, thing.Source))
+			continue;
+		const size_t number = static_cast<size_t>(seen - m_Before.Middles.All.data());
+		const Form& before = m_Before.Forms[number];
+		const MeshShape& now = *thing.Shape;
+		if (before.Mesh != thing.Renderer->Mesh || before.Shape.Positions.size() != now.Positions.size() ||
+			thing.ShapeBox.IsEmpty() ||
+			(before.Shape.Positions == now.Positions && before.Shape.Normals == now.Normals &&
+				before.Shape.Tangents == now.Tangents)) // At rest it stays exactly as it is.
+			continue;
+		MeshShape& shown = m_Shapes[number];
+		MixInto(shown.Positions, before.Shape.Positions, now.Positions, share);
+		MixInto(shown.Normals, before.Shape.Normals, now.Normals, share);
+		MixInto(shown.Tangents, before.Shape.Tangents, now.Tangents, share);
+		for (size_t i = 0; i < shown.Tangents.size(); i++)
+			shown.Tangents[i].w = now.Tangents[i].w; // Which way round, not how far.
+		thing.Shape = &shown;
+		thing.ShapeBox.Add(before.Box); // On the way between the two it leaves neither.
+	}
 }
 
 void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& moment)
@@ -217,12 +287,29 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 	};
 	for (RenderThing& thing : scene.Things)
 		move(m_Before.Things, thing.Source, thing.WorldFromLocal);
+	PlaceShapes(scene, share, static_cast<float>(steps));
 	for (RenderTerrain& terrain : scene.Terrains)
 		move(m_Before.Terrains, terrain.Source, terrain.WorldFromLocal);
 	for (RenderDecal& decal : scene.Decals)
 		move(m_Before.Decals, decal.Source, decal.WorldFromLocal);
 	for (RenderBounces& box : scene.Bounces)
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
+	const auto moveLight = [&](RenderLight& light)
+	{
+		if (mat4 place = PlaceOf(light); move(m_Before.Lights, light.Source, place))
+		{
+			light.Position = vec3(place[3]);
+			light.Direction = glm::normalize(vec3(place[2]));
+		}
+	};
+	for (RenderLight& light : scene.Lights)
+		moveLight(light);
+	for (RenderVolume& volume : scene.Volumes)
+	{
+		move(m_Before.Volumes, volume.Source, volume.WorldFromLocal);
+		if (volume.Sun)
+			moveLight(*volume.Sun);
+	}
 	const float pixelsPerMetre =
 		view.Eye.Lens.Kind == Projection::Orthographic ? std::max(view.Eye.Lens.PixelsPerMeter, 0.0f) : 0;
 	ForEachBatchInParallel(scene.Flats.size(), BatchSize,
@@ -247,12 +334,6 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 		if (time.Seconds >= 0 && source.Seconds >= 0 && time.Round == source.Component->Round)
 			source.Seconds = glm::mix(time.Seconds, source.Seconds, exact);
 	}
-	for (RenderLight& light : scene.Lights)
-		if (mat4 place = PlaceOf(light); move(m_Before.Lights, light.Source, place))
-		{
-			light.Position = vec3(place[3]);
-			light.Direction = glm::normalize(vec3(place[2]));
-		}
 	for (RenderCharacter& character : scene.Characters)
 	{
 		move(m_Before.Characters, character.Source, character.WorldFromModel);
@@ -306,6 +387,22 @@ void BetweenSteps::LookBack(RenderScene& scene, const RenderView& view, double s
 	lens.Height = std::max(lens.Height + before.Height - now.Height, 0.001f);
 	for (const RenderThing& thing : scene.Things)
 		motion.Things.push_back(earlier(m_Before.Things, m_Now.Things, thing.Source, thing.WorldFromLocal));
+	for (size_t number = 0; number < scene.Things.size(); number++)
+	{
+		const RenderThing& thing = scene.Things[number];
+		const Seen* const from = thing.Shape ? m_Before.Middles.Find(thing.Source) : nullptr;
+		const Seen* const to = from ? m_Now.Middles.Find(thing.Source) : nullptr;
+		if (!to)
+			continue;
+		const auto form = static_cast<size_t>(from - m_Before.Middles.All.data());
+		if (thing.Shape != &m_Shapes[form]) // PlaceShapes has left it as it is.
+			continue;
+		const std::vector<vec3>& was = m_Before.Forms[form].Shape.Positions;
+		const std::vector<vec3>& is = m_Now.Forms[static_cast<size_t>(to - m_Now.Middles.All.data())].Shape.Positions;
+		std::vector<vec3>& places = motion.Shapes[number] = thing.Shape->Positions;
+		for (size_t i = 0; i < places.size(); i++)
+			places[i] += was[i] - is[i];
+	}
 	for (const RenderTerrain& terrain : scene.Terrains)
 		motion.Terrains.push_back(earlier(m_Before.Terrains, m_Now.Terrains, terrain.Source, terrain.WorldFromLocal));
 	for (RenderParticles& source : scene.Particles)

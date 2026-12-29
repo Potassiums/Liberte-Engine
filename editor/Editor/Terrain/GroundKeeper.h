@@ -33,21 +33,25 @@ public:
 	Result<void> Write();
 	void WriteWhenQuiet(Clock::time_point now = Clock::now());
 	void Forget(); // Without writing anything.
+	// Only in this way: the grounds have to be written before that.
+	void SetReplacements(const std::vector<AssetReplacement>& replacements);
 
 private:
 	struct Unwritten
 	{
 		std::shared_ptr<const Ground> Content;
-		uint32_t Version = 0; // Of the asset when it was changed.
+		uint64_t Hash = 0;    // Of the file when it was changed.
+		uint32_t Version = 0; // Of the asset when the content was put where everybody finds it.
 	};
 	struct Writer
 	{
 		GroundPacker Packer;
 		std::shared_ptr<const Ground> Last; // What is in the file
-		uint32_t Version = 0;               // while the asset has this one.
+		uint64_t Hash = 0;                  // while that has this one.
 	};
 	// Whether what is unwritten may still be written over its file. `mayTrustTime`: see AssetDatabase::FollowFile.
-	bool IsCurrent(AssetId id, const Unwritten& change, bool mayTrustTime);
+	bool IsCurrent(AssetId id, Unwritten& change, bool mayTrustTime);
+	void Show(AssetId id, Unwritten& change);
 
 	AssetDatabase& m_Assets;
 	std::map<AssetId, Unwritten> m_Unwritten;

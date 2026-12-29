@@ -147,6 +147,41 @@ void CheckStreak(const Streak& streak, float middle)
 
 } // namespace
 
+TEST_CASE("Vertices that somebody sets leave the same streak as a thing that moves")
+{
+	Dark game;
+	const Entity square = game.Square("Square", 4, 8, vec3(1));
+	const auto renderer = [&]() -> MeshRenderer& { return *game.Scene->TryGet<MeshRenderer>(square); };
+	const std::vector<vec3> own = (*game.Assets.Load<Mesh>(renderer().Mesh))->Positions;
+	renderer().Shape.Positions = own;
+	const float way = 16 * Dark::PixelAt(4);
+	const auto shift = [&](float pixels) // The square is a meter wide as a mesh, and 8 pixels in the picture.
+	{
+		for (size_t i = 0; i < own.size(); i++)
+			renderer().Shape.Positions[i] = own[i] + vec3(pixels / 8, 0, 0);
+	};
+	const Image image = game.After([&] { shift(16); });
+	CHECK(game.HasMotion);
+	CheckStreak(Along(image), 128 + 8);
+	CHECK_EQ(Along(image, true).Length, 8);
+
+	// Vertices that rest go along with their thing.
+	game.Steps = {};
+	shift(0);
+	CheckStreak(Along(game.After([&] { game.PlaceOf(square).Position.x += way; })), 128 + 8);
+	// And both at once: here they keep it where it is.
+	game.Steps = {};
+	game.PlaceOf(square).Position.x = 0;
+	const Streak still = Along(game.After(
+		[&]
+		{
+			game.PlaceOf(square).Position.x += way;
+			shift(-16);
+		}));
+	CHECK_EQ(still.Length, 8);
+	CHECK(still.Highest == doctest::Approx(1).epsilon(0.02));
+}
+
 TEST_CASE("What moves leaves a streak that is as long as its way, and as bright in all as it was")
 {
 	Dark game;

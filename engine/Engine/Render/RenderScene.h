@@ -5,13 +5,16 @@
 #include "Engine/Math/Bounds.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Render/SpriteStretches.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/Sky/Atmosphere.h"
 #include "Engine/World/Entity.h"
 
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace Engine
@@ -30,7 +33,12 @@ struct RenderThing
 	const EditableMesh* Edited = nullptr;   // The same. If there is one, it is drawn in place of the renderer's Mesh.
 	int Character = -1;                     // The one it belongs to: it follows its joints if it is bound to any.
 	uint32_t Order = 0;                     // In the outliner, counted together with what is flat.
+	// The renderer's, if it has one, or one between those of two steps. Whether it is drawn: HasShape.
+	const MeshShape* Shape = nullptr;
+	Bounds ShapeBox = {}; // Around its vertices. Empty: among them are numbers that nothing can be drawn with.
 };
+// Whether it is drawn with the vertices of its Shape. For that they have to be as many as those of its mesh.
+bool HasShape(const RenderThing& thing, size_t vertexCount);
 
 struct RenderFlat // One of the two.
 {
@@ -129,7 +137,18 @@ struct RenderMotion
 	double Seconds = 0; // So long before.
 	RenderCamera Eye;
 	std::vector<mat4> Things, Terrains, Characters;
-	std::vector<std::vector<mat4>> Poses; // The joints of the characters.
+	std::vector<std::vector<mat4>> Poses;                 // The joints of the characters.
+	std::unordered_map<size_t, std::vector<vec3>> Shapes; // The vertices of things that are changing theirs.
+};
+
+struct RenderVolume // A box in which the scene looks different.
+{
+	Entity Source = Entity::None;
+	mat4 WorldFromLocal{1.0f};
+	Volume Box;
+	std::optional<Fog> Mist;
+	std::optional<PostProcessing> Effects;
+	std::optional<RenderLight> Sun; // It shines as this one, however dark it is.
 };
 
 struct RenderScene
@@ -143,10 +162,12 @@ struct RenderScene
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	std::vector<RenderBounces> Bounces;
+	std::vector<RenderVolume> Volumes;
 	Sky Background;
 	// In place of the background's Texture: one that is no asset, for a picture that belongs to no scene.
 	std::shared_ptr<const Texture> Surroundings;
 	std::optional<Atmosphere> Air; // In place of the background and of all suns.
+	std::optional<Fog> Mist;
 	PostProcessing Effects;
 	std::optional<RenderMotion> Motion; // None: nothing moves, or nobody wants to know.
 	SpriteStretches Stretches;          // Of the world it was read from, for the next time.
@@ -159,6 +180,15 @@ RenderScene GatherScene(const World& world, AnimationPlayer& player);
 // The same into one that is used again for every picture: asking the system for megabytes takes longer than filling
 // them.
 void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene);
+
+struct RenderLook // What a scene is seen with from one place.
+{
+	std::optional<Fog> Mist;
+	PostProcessing Effects;
+	std::vector<RenderLight> Suns; // The brightest first.
+};
+// With the volumes that are around `eye`. Without one, that of the scene outside of all of them.
+RenderLook LookFrom(const RenderScene& scene, std::optional<vec3> eye);
 
 RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player); // It has to have a Camera.
 // If it has a PixelsPerMeter: moved and widened by as little as it takes for that. `size` is that of the picture.

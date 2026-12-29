@@ -23,6 +23,13 @@ exactly as before, by the engine's own shader.
 says where those of a shader begin. So a number that is dragged shows at once; only changed nodes, wires, choices and code are
 compiled.
 
+**One shader for many materials.** Material Values gives the nodes the colors and numbers of the material that is drawn, and with
+its `Source` an Image Texture or a Normal Map shows that material's own texture instead of one that is chosen in the node. So
+all water of a game can be one shader. A texture of a material that no node reads is not loaded.
+
+**A shader from a plugin** (`AssetProvider`) is compiled by the editor like one of the project, and an exported game takes the
+result along.
+
 **A game has no compiler.** It takes the file in `.Shaders`, which the editor writes for every shader of the project, used or
 not. In the file is a key made of the written HLSL and of the engine's own shader files. If it no longer matches, the
 file is stale and the editor makes it again. The folder can be deleted, and need not be kept under version control, unless

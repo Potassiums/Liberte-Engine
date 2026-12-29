@@ -280,7 +280,12 @@ std::string AnimationDesk::NameOfClip() const
 
 bool AnimationDesk::CanChange() const
 {
-	return m_IsLoaded && m_Workspace.IsEditing() && !IsLocked(m_Clip);
+	return m_IsLoaded && m_Workspace.IsEditing() && !IsLocked(m_Clip) && ExpectOwn();
+}
+
+Result<void> AnimationDesk::ExpectOwn() const
+{
+	return IsPart(m_Clip) ? Result<void>() : m_Workspace.Edited.Assets().ExpectNotReplaced(m_Clip);
 }
 
 bool AnimationDesk::IsPart(AssetId clip) const
@@ -304,7 +309,7 @@ bool AnimationDesk::IsLocked(AssetId clip) const
 		const std::vector<LockedClip>& locked = m_Workspace.Settings().LockedClips;
 		return std::ranges::find(locked, LockOf(clip)) != locked.end();
 	}
-	if (clip == m_Clip && entry->Version == m_Version)
+	if (clip == m_Clip && entry->Version == m_Version && !entry->ReplacedBy) // That says nothing of its own file.
 		return m_Saved.Curves().IsLocked;
 	return ReadFacts(clip).IsLocked;
 }
@@ -314,20 +319,20 @@ const AnimationDesk::ClipFacts& AnimationDesk::ReadFacts(AssetId clip) const
 	AssetDatabase& assets = m_Workspace.Edited.Assets();
 	const AssetEntry* entry = assets.Find(clip);
 	ClipFacts& facts = m_Facts[clip];
-	if (!entry || facts.Version == entry->Version)
+	const uint64_t hash = assets.HashOf(clip);
+	if (!entry || (facts.Version == entry->Version && facts.Hash == hash))
 		return facts;
-	facts = {.Version = entry->Version};
-	if (IsPart(clip)) // Also of what a plugin brings: that has no file to read values from.
-	{
+	facts = {.Version = entry->Version, .Hash = hash};
+	if (assets.EditableTypeOf(clip))
+		if (const Result<AnyValue> values = assets.ReadValues(clip))
+		{
+			const auto& curves = *static_cast<const AnimationCurves*>(values->Data());
+			facts.IsLocked = curves.IsLocked;
+			facts.Skeleton = curves.Skeleton;
+		}
+	if (!assets.CanChange(clip)) // Also of what a plugin brings: that has no file to read values from.
 		if (const auto played = assets.Load<Animation>(clip))
 			facts.Skeleton = (*played)->Skeleton;
-	}
-	else if (const Result<AnyValue> values = assets.ReadValues(clip))
-	{
-		const auto& curves = *static_cast<const AnimationCurves*>(values->Data());
-		facts.IsLocked = curves.IsLocked;
-		facts.Skeleton = curves.Skeleton;
-	}
 	return facts;
 }
 
@@ -464,7 +469,7 @@ void AnimationDesk::Load()
 	if (!played)
 		return fail(played.GetError());
 	AnimationCurves curves;
-	if (assets.EditableTypeOf(m_Clip))
+	if (assets.CanChange(m_Clip))
 	{
 		const Result<AnyValue> values = assets.ReadValues(m_Clip);
 		if (!values)
@@ -591,7 +596,9 @@ void AnimationDesk::FollowHistory()
 AssetId AnimationDesk::MakeOwn(const std::string& name)
 {
 	const AssetId made = MadeBy(m_Workspace.Run(
-		"Asset.Create", Json::MakeObject({{"Path", FreePath(name, ".animation")}, {"From", m_Clip.ToText()}})));
+		"Asset.Create", Json::MakeObject({{"Path", FreePath(name, ".animation")}, {"From", m_Clip.ToText()},
+							// What replaces the open one may be locked.
+							{"Values", Json::MakeObject({{"IsLocked", false}})}})));
 	const Animator* animator = made ? AnimatorNow() : nullptr;
 	if (!animator)
 		return made;

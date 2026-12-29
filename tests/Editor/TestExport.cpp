@@ -625,6 +625,61 @@ TEST_CASE("Whoever exports a game learns which of its assets may not be given aw
 		"Walls/Rust, Walls/Sand and 2 more");
 }
 
+TEST_CASE("A copy of what may not be given away is told by what it was copied from, and replaces it in the game")
+{
+	ExportFixture stage("Lanterns");
+	stage.Editor->Assets().AddProvider(std::make_shared<Borrowed>(), "Tests");
+	REQUIRE(stage.Editor->Assets().Refresh().empty());
+	const std::string moss = ProvidedId("Tests", "Library", Material::s_AssetKind, "Moss").ToText();
+	stage.Run("Entity.Create",
+		stage.With(R"({"Name": "Wall", "Components": {"MeshRenderer": {"Materials": [$1]}}})", {moss}));
+	const std::string copy = stage.Run("Asset.MakeEditable", stage.With(R"({"Assets": [$1]})", {moss}))
+								 .Find("Assets")
+								 ->AsArray()[0]
+								 .Find("Asset")
+								 ->AsString();
+	stage.Run("Asset.Set", stage.With(R"({"Asset": $1, "Values": {"Roughness": 0.125}})", {copy}));
+	stage.Run("Scene.Save");
+	stage.Run("Project.Save");
+	// Nothing else: the game does without the library, since it has the copy.
+	CHECK_EQ(ProblemsOf(stage.Export()),
+		std::vector<std::string>{"1 asset of the project is copied from Tests/Library, which may not be "
+								 "redistributed: Materials/Moss.material. They are part of the game"});
+	{
+		const Result<std::unique_ptr<PackedGame>> game = PackedGame::Open(stage.Target(), stage.Temporary / "User");
+		REQUIRE_MESSAGE(game.IsOk(), game.GetError().Describe());
+		const auto material = (*game)->Assets().Load<Material>(*AssetId::Parse(moss));
+		REQUIRE_MESSAGE(material.IsOk(), material.GetError().Describe());
+		CHECK_EQ((*material)->Roughness, 0.125f);
+	}
+	stage.Run("Asset.Replace", stage.With(R"({"Assets": [$1]})", {moss}));
+	CHECK_EQ(stage.Editor->Assets().Find(*AssetId::Parse(copy))->Path, "Materials/Moss.material");
+}
+
+TEST_CASE("The shaders that a plugin provides go along compiled")
+{
+	struct Shaders : AssetProvider
+	{
+		std::string Name() const override { return "Shaders"; }
+		Result<std::vector<ProvidedAsset>> List() override
+		{
+			return std::vector<ProvidedAsset>{{"Plain", ShaderGraph::s_AssetKind, "Plain"}};
+		}
+		Result<std::shared_ptr<const void>> Read(const ProvidedAsset&) override
+		{
+			return std::shared_ptr<const void>(std::make_shared<ShaderGraph>());
+		}
+	};
+	ExportFixture stage("Lanterns");
+	stage.Editor->Assets().AddProvider(std::make_shared<Shaders>(), "Tests");
+	REQUIRE(stage.Editor->Assets().Refresh().empty());
+	CHECK_EQ(ProblemsOf(stage.Export()), std::vector<std::string>());
+	const Result<std::shared_ptr<const Pack>> pack = Pack::Open(stage.Target() / s_GamePackName);
+	REQUIRE(pack.IsOk());
+	const AssetId id = ProvidedId("Tests", "Shaders", ShaderGraph::s_AssetKind, "Plain");
+	CHECK((*pack)->Has(PathToUtf8(CompiledShaderPath({}, id))));
+}
+
 TEST_CASE("Whoever exports a game learns which of its assets cannot be read")
 {
 	ExportFixture stage("Lanterns");

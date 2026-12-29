@@ -29,8 +29,9 @@ struct WrittenShader
 	std::string Code;
 	std::vector<uint32_t> NodeOfLine; // For each line of the code. 0: it belongs to none.
 	std::vector<ShaderFill> Fills;
-	bool HasMotion = false; // It changes with the time, so what shows it has to be drawn again and again.
-	uint64_t Key = 0;       // Equal for equal code, whatever the numbers in the nodes are.
+	bool HasMotion = false;        // It changes with the time, so what shows it has to be drawn again and again.
+	uint32_t MaterialTextures = 0; // A bit for each MaterialTexture that it reads.
+	uint64_t Key = 0;              // Equal for equal code, whatever the numbers in the nodes are.
 };
 
 // With `shown` not the surface, but only what comes out of that node, as a colour: for the small picture under it.

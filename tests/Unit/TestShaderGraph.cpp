@@ -358,13 +358,32 @@ TEST_CASE("One output alone can be written, to be looked at")
 TEST_CASE("The code says whether the nodes make bumps, for decals")
 {
 	Drawing flat;
-	CHECK(Has(flat.Code(), "static const bool SetsNormal = false;"));
+	const auto says = [&](const char* what)
+	{ return Has(flat.Code(), std::format("bool SetsNormal(MaterialData material)\n{{\n\treturn {};\n}}", what)); };
+	CHECK(says("false"));
 	const uint32_t normal = flat.Add(ShaderNodeKind::NormalMap);
-	CHECK(Has(flat.Code(), "static const bool SetsNormal = false;")); // It leads nowhere.
+	CHECK(says("false")); // It leads nowhere.
 	const uint64_t before = flat.Key();
 	flat.Wire(normal, "Normal", 1, "Normal");
-	CHECK(Has(flat.Code(), "static const bool SetsNormal = true;"));
+	CHECK(says("true"));
 	CHECK_NE(flat.Key(), before);
+	// With the texture of the material that uses it only that knows.
+	flat.Graph.Find(normal)->Values.Set("Source", "NormalTexture");
+	CHECK(says("material.NormalTexture != NoTexture"));
+	// What is muted hands on what comes into it. A picture is no normal, so nothing comes from there.
+	const uint32_t bump = flat.Add(ShaderNodeKind::Bump);
+	flat.Wire(normal, "Normal", bump, "Normal");
+	flat.Wire(bump, "Normal", 1, "Normal");
+	CHECK(says("true"));
+	flat.Graph.Find(bump)->IsMuted = true;
+	CHECK(says("material.NormalTexture != NoTexture"));
+	flat.Graph.Find(normal)->IsMuted = true;
+	CHECK(says("false"));
+	std::erase_if(flat.Graph.Wires, [&](const ShaderWire& wire) { return wire.To == bump; });
+	CHECK(says("false"));
+	const uint32_t place = flat.Add(ShaderNodeKind::Geometry);
+	flat.Wire(place, "Tangent", bump, "Normal");
+	CHECK(says("true"));
 }
 
 TEST_CASE("The nodes of a material say what it said")
@@ -399,6 +418,33 @@ TEST_CASE("The nodes of a material say what it said")
 		{"BaseColor", "Alpha", "Metallic", "Roughness", "Normal", "AmbientOcclusion", "EmissionColor"})
 		CHECK_MESSAGE(graph.WireInto(graph.Output().Id, input), input);
 	CHECK(InputOf(graph.Output(), 7).x == 12);
+
+	// A second layer is a picture that is mixed over the first, as far as four things together say.
+	material.Detail = MaterialDetail::MultiplyTwice;
+	CHECK(ShaderGraphOf(material) == graph); // Without a picture there is none.
+	material.DetailTexture = {6};
+	material.DetailMask = {7};
+	material.DetailStrength = 0.5f;
+	material.DetailUsesVertexAlpha = true;
+	material.DetailOnSecondUv = true;
+	material.DetailTiling = vec2(4, 2);
+	const ShaderGraph layered = ShaderGraphOf(material);
+	const Result<void> right = CheckShaderGraph(layered);
+	REQUIRE_MESSAGE(right.IsOk(), right.GetError().Describe());
+	int products = 0;
+	for (const ShaderNode& node : layered.Nodes)
+	{
+		if (node.Image)
+			images.insert(node.Image.Value);
+		if (node.Kind == ShaderNodeKind::Mix && ChosenOf(node, 0) == "Multiply2x")
+			for (const char* input : {"Factor", "A", "B"})
+				CHECK_MESSAGE(layered.WireInto(node.Id, input), input);
+		if (node.Kind == ShaderNodeKind::Mapping)
+			CHECK(InputOf(node, 3) == vec3(4, 2, 1));
+		products += node.Kind == ShaderNodeKind::Math && ChosenOf(node, 0) == "Multiply" ? 1 : 0;
+	}
+	CHECK(images == std::set<uint64_t>{1, 2, 3, 4, 5, 6, 7});
+	CHECK(products == 5); // Three of them for the layer, one for the opacity and one for the roughness.
 }
 
 TEST_CASE("Compiled shaders are kept in the project")

@@ -1816,7 +1816,10 @@ TEST_CASE("How long the window takes while somebody flies through a project" * d
 	const char* folder = std::getenv("MEASURE_PROJECT");
 	REQUIRE_MESSAGE(
 		folder, "MEASURE_PROJECT has to be the folder of a project: a copy, because files are written into it");
-	WindowStage stage({3840, 2160}, 1.5f);
+	const char* extra = std::getenv("MEASURE_PLUGINS"); // The folder with those that the project uses, if it uses any.
+	const Tests::TemporaryFolder user;
+	WindowStage stage({3840, 2160}, 1.5f, {WindowStage::MakeMover()},
+		extra ? PluginFolders{.Places = {PathFromUtf8(extra)}, .User = user.Path()} : PluginFolders{});
 	stage.Run("Project.Open", WriteJson(Json::MakeObject({{"Folder", std::string(folder)}})));
 	stage.FinishShaders();
 	stage.Rest();

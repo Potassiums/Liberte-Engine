@@ -13,7 +13,7 @@ namespace Engine
 
 bool HasPlaceForRays(const mat4& worldFromLocal); // Whether what is put there can be met at all.
 
-struct RaySkin // A mesh that follows the joints of a character.
+struct RaySkin // A mesh that follows the joints of a character, or has a MeshShape.
 {
 	size_t Thing = 0; // In the scene.
 	const MeshOnCard* Mesh = nullptr;

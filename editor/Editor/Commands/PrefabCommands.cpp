@@ -214,7 +214,7 @@ Result<Json> Create(EditContext& edit, const CreateArguments& arguments)
 		return prefab.GetError();
 
 	const auto same = std::make_shared<PrefabContent>();
-	same->Id = *prefab;
+	same->Id = same->Source = *prefab;
 	same->Root = root;
 	same->Entities = std::move(entities);
 	PrefabLink link{*prefab, rootId, same, {}};
@@ -236,7 +236,7 @@ Result<Json> Place(EditContext& edit, const PlaceArguments& arguments, AssetId o
 	const Result<std::shared_ptr<const PrefabContent>> content = edit.Prefabs().Get(arguments.Prefab);
 	if (!content)
 		return content.GetError();
-	if (open && (arguments.Prefab == open || Uses(*(*content)->Entities, open)))
+	if (open && (arguments.Prefab == open || (*content)->Source == open || Uses(*(*content)->Entities, open)))
 		return Error{std::format("the prefab {} would contain itself", edit.Assets().Find(open)->Name)};
 	Entity parent = Entity::None;
 	if (arguments.Parent)
@@ -593,6 +593,8 @@ Result<Json> ApplyChanges(EditContext& edit, const ChooseArguments& arguments)
 	const World& world = edit.Scene();
 	const Entity copy = choice->Copy;
 	const PrefabLink link = *world.LinkOf(copy);
+	if (const Result<void> good = edit.Assets().ExpectNotReplaced(link.Prefab); !good)
+		return good.GetError();
 	std::unique_ptr<World> content = link.Content->Entities->Copy();
 	const Entity root = content->ChildrenOf(Entity::None).front();
 	ChangeOriginal(*content, root, choice->Taken.Root, choice->Kept.Root);
@@ -611,7 +613,7 @@ Result<Json> ApplyChanges(EditContext& edit, const ChooseArguments& arguments)
 	// How the copy is different from what the prefab will be. That has to be known before anything changes.
 	const Prefab file = SavePrefab(*content);
 	const auto now = std::make_shared<PrefabContent>();
-	now->Id = link.Prefab;
+	now->Id = now->Source = link.Prefab;
 	now->Name = link.Content->Name;
 	now->Root = root;
 	now->Entities = std::move(content);

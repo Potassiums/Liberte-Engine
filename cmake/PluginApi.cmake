@@ -16,9 +16,13 @@ foreach(name World/Entity World/PrefabAsset World/Transform Assets/Asset Assets/
 	Physics/PhysicsComponents Physics/RagdollValues Audio/AudioComponents Audio/Sound Interface/InterfaceComponents
 	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush
 	Network/Packet Network/SessionTypes Network/Transport Network/MemoryTransport
-	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer)
+	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer
+	Render/BakedLight Render/Fog Render/Volume ShaderGraph/ShaderGraph ShaderGraph/ShaderNodes Script/Script)
 	list(APPEND pluginHeaders ${engineRoot}/engine/Engine/${name}.h)
 endforeach()
+# BakedLight.h needs them.
+list(APPEND pluginHeaders ${engineRoot}/engine/Engine/Render/Shaders/ProbeTypes.hlsli
+	${engineRoot}/engine/Engine/Render/Shaders/SharedTypes.hlsli)
 
 set(pluginKeyHeader ${CMAKE_CURRENT_BINARY_DIR}/PluginKey/Engine/PluginApi/Key.h)
 add_custom_command(OUTPUT ${pluginKeyHeader}

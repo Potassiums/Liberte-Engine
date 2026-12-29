@@ -2,6 +2,7 @@
 #include "Editor/PluginFault.h"
 #include "Editor/SessionFixture.h"
 
+#include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
 #include "Engine/Core/Log.h"
@@ -9,8 +10,10 @@
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/PluginApi/Key.h"
 #include "Engine/PluginApi/NetworkAccess.h"
+#include "Engine/Render/BakedLight.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
+#include "Engine/ShaderGraph/ShaderGraph.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/World/Transform.h"
@@ -258,7 +261,20 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	REQUIRE_EQ(spray.Parameters.size(), 1);
 	CHECK_EQ(spray.Parameters[0].X, doctest::Approx(std::sqrt(0.5)));
 	CHECK_EQ(Editor->Shown().TryGet<GlobalIllumination>(flat)->Intensity, doctest::Approx(std::sqrt(0.5)));
+	// Its mesh is lower and wider for the moment, in the game only.
+	const MeshRenderer& squeezedCone = *Editor->Shown().TryGet<MeshRenderer>(flat);
+	const std::shared_ptr<const Mesh> plain = *Editor->Assets().Load<Mesh>(squeezedCone.Mesh);
+	REQUIRE_EQ(squeezedCone.Shape.Positions.size(), plain->Positions.size());
+	CHECK_EQ(squeezedCone.Shape.Normals.size(), plain->Positions.size());
+	const float squeezed = 0.3f * std::sqrt(0.5f);
+	const RenderScene seen = GatherScene(Editor->Shown(), Editor->Animations());
+	const auto drawn = std::ranges::find(seen.Things, flat, &RenderThing::Source);
+	REQUIRE_NE(drawn, seen.Things.end());
+	CHECK(HasShape(*drawn, plain->Positions.size()));
+	CHECK_EQ(drawn->ShapeBox.Max.y, doctest::Approx(plain->Box.Max.y * (1 - squeezed)));
+	CHECK_EQ(drawn->ShapeBox.Max.x, doctest::Approx(plain->Box.Max.x * (1 + squeezed)));
 	Run("Play.Stop");
+	CHECK(Editor->Shown().TryGet<MeshRenderer>(Editor->Shown().Find(*EntityId::Parse(first)))->Shape.Positions.empty());
 	CHECK_EQ(Get<Transform>(first).Position.y, 0);
 
 	// It asks what touches its buoys, and pushes that.
@@ -343,6 +359,46 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	CHECK(Contains(FailureOf("Asset.Move", With(R"({"Asset": $1, "Path": "Cone.glb"})", {cone.ToText()})),
 		"comes from example.buoys/Cones"));
 	CHECK(Contains(WriteJson(Run("Asset.List", R"({"Kind": "Mesh"})")), "example.buoys/Cones"));
+	// One that has parts, as a glTF file has.
+	const AssetId hat = FindAsset("Model", "Hat"), felt = FindAsset("Mesh", "Felt"),
+				  paint = FindAsset("Material", "Paint");
+	REQUIRE(hat);
+	CHECK_EQ(felt, ProvidedId(s_Buoys, "Cones", "Mesh", "HatMesh"));
+	CHECK_EQ(paint, ProvidedId(s_Buoys, "Cones", "Material", "HatPaint"));
+	const Json hats = Run("Asset.Read", With(R"({"Assets": [$1, $2]})", {hat.ToText(), felt.ToText()}));
+	const Json &whole = hats.Find("Assets")->AsArray()[0], &part = hats.Find("Assets")->AsArray()[1];
+	CHECK_EQ(WriteJson(*whole.Find("Parts"), JsonStyle::Compact),
+		With(R"([{"Asset":$1,"Kind":"Mesh","Name":"Felt"},{"Asset":$2,"Kind":"Material","Name":"Paint"}])",
+			{felt.ToText(), paint.ToText()}));
+	CHECK_FALSE(whole.Find("PartOf"));
+	CHECK_EQ(part.Find("PartOf")->AsString(), hat.ToText());
+	CHECK_EQ(part.Find("Path")->AsString(), "Cones/Hat");
+	CHECK_EQ((*Editor->Assets().Load<Mesh>(felt))->Parts[0].Material, paint);
+	CHECK(Contains(FailureOf("Asset.Set", With(R"({"Asset": $1, "Values": {"Roughness": 1}})", {paint.ToText()})),
+		"comes from example.buoys/Cones"));
+	// One that is made from another one, and follows it.
+	const auto redOf = [&](AssetId id) { return (*Editor->Assets().Load<Material>(id))->Color.r; };
+	const AssetId shade = FindAsset("Material", "Shade");
+	CHECK_EQ(redOf(shade), 0.05f);
+	const std::string red =
+		Run("Asset.Create", R"({"Path": "Red.material", "Values": {"Color": [1, 0, 0, 1]}})").Find("Asset")->AsString();
+	Run("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {paint.ToText(), red}));
+	CHECK_EQ(redOf(shade), 0.5f);
+	Run("Edit.Undo");
+	CHECK_EQ(redOf(shade), 0.05f);
+	const Result<std::shared_ptr<const ShaderGraph>> stripes =
+		Editor->Assets().Load<ShaderGraph>(FindAsset("Shader", "Stripes"));
+	REQUIRE(stripes);
+	CHECK(CheckShaderGraph(**stripes));
+	CHECK_EQ((*stripes)->Wires.size(), 1);
+	const Result<std::shared_ptr<const BakedLight>> dusk =
+		Editor->Assets().Load<BakedLight>(FindAsset("BakedLight", "Dusk"));
+	REQUIRE(dusk);
+	CHECK_EQ((*dusk)->Probes(), 4);
+	CHECK(ReadBakedLight(WriteBakedLight(**dusk)));
+	Run("Model.Place", With(R"({"Model": $1})", {hat.ToText()}));
+	CHECK(Contains(Tree(), "Hat(Felt)"));
+	Run("Edit.Undo");
 
 	// Settings.
 	CHECK_FALSE(FindAsset("Mesh", "With 6 sides"));
@@ -478,7 +534,7 @@ return Lifter)"));
 	Use(s_Buoys);
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no"));
 	CHECK_EQ(WriteJson(*Run("Plugin.Read", R"({"Plugin": "example.buoys"})").Find("ForScripts"), JsonStyle::Compact),
-		R"(["Raise"])");
+		R"(["Raise","WaitForWaves"])");
 
 	const Json row = Run("example.buoys/PlaceRow", R"({"Count": 1})");
 	const std::string buoy = row.Find("Entities")->AsArray()[0].AsString();
@@ -504,6 +560,33 @@ return Lifter)"));
 	Use(s_Buoys, false);
 	CHECK(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no 'example.buoys'"));
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "example.buoys"));
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a script, and a copy of it takes its place")
+{
+	Use(s_Buoys);
+	const AssetId nod = FindAsset("Script", "Nod");
+	REQUIRE(nod);
+	const std::string entity = Run("Entity.Create", R"({"Name": "Mast"})").Find("Entity")->AsString();
+	Run("Script.Attach", With(R"({"Entities": [$1], "Script": $2})", {entity, nod.ToText()}));
+	const auto nods = [&]
+	{
+		Run("Play.Start", R"({"Paused": true})");
+		Run("Play.Step", R"({"Frames": 1})");
+		const std::string said = WriteJson(Run("Script.Run", R"({"Text": "Shared.Nods"})"), JsonStyle::Compact);
+		Run("Play.Stop");
+		return said;
+	};
+	CHECK_EQ(nods(), R"({"Value":1})");
+
+	Run("Asset.MakeEditable", With(R"({"Assets": [$1]})", {nod.ToText()}));
+	const std::filesystem::path file = Project / "Scripts/Nod.lua";
+	std::string text = *ReadTextFile(file);
+	const size_t one = text.find("= 1");
+	REQUIRE_NE(one, std::string::npos);
+	REQUIRE(WriteTextFile(file, text.replace(one, 3, "= 2")));
+	Run("Asset.Refresh");
+	CHECK_EQ(nods(), R"({"Value":2})");
 }
 
 TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a way to other games")
@@ -665,6 +748,84 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin plays sounds, and asks whether they a
 	const Json check = Run("Sound.Check", R"({"Seconds": 1.4})");
 	CHECK_EQ(check.Find("Count")->AsInteger(), 3);
 	CHECK(check.Find("Sounds")->AsArray()[0].Find("Entity")->IsNull());
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin brings actions for its keys, and puts prefabs into a game")
+{
+	Use(s_Buoys);
+	// They are there too when the sounds of a scene are checked. Without them the script makes a mistake.
+	Run("Script.Create",
+		R"({"Path": "Ask.lua", "Text": "return { Update = function(self) Input.IsDown('DropRing') end }"})");
+	const std::string asks = Run("Entity.Create", R"({"Name": "Asks"})").Find("Entity")->AsString();
+	Run("Script.Attach", With(R"({"Entities": [$1], "Script": $2})", {asks, FindAsset("Script", "Ask").ToText()}));
+	const uint64_t before = Log::LastNumber();
+	Run("Sound.Check", R"({"Seconds": 0.1})");
+	for (const LogEntry& entry : Log::ReadAfter(before))
+		CHECK_FALSE(Contains(entry.Message, "DropRing"));
+	Run("Entity.Delete", With(R"({"Entities": [$1]})", {asks}));
+	Run("Entity.Create", R"({"Name": "One", "Components": {"Transform": {}, "example.buoys/Buoy": {"Height": 0}}})");
+	const auto press = [&](const char* control)
+	{
+		for (const char* value : {"1", "0"})
+		{
+			Run("Play.Press", std::format(R"({{"Controls": [{{"Control": "{}", "Value": {}}}]}})", control, value));
+			Run("Play.Step");
+		}
+	};
+	const auto ids = [&]
+	{
+		std::vector<EntityId> all;
+		for (const Entity entity : Editor->Shown().InOrder())
+			all.push_back(Editor->Shown().IdOf(entity));
+		return all;
+	};
+	const auto play = [&](const char* control)
+	{
+		Run("Play.Start", R"({"Paused": true})");
+		press(control);
+	};
+	play("Insert");
+	press("F9");
+	const World& game = Editor->Shown();
+	REQUIRE_EQ(game.InOrder().size(), 13);
+	const Entity ring = game.ChildrenOf(Entity::None)[1];
+	CHECK_EQ(game.NameOf(ring), "Ring");
+	CHECK_EQ(game.TryGet<Transform>(ring)->Position, vec3(0, 2, 0));
+	const std::vector<EntityId> first = ids();
+	Run("Play.Stop");
+	CHECK_EQ(Editor->Scene().Count(), 1);
+	// The same input gives the same game, down to the ids of what was put into it.
+	play("Insert");
+	press("F9");
+	CHECK(ids() == first);
+	Run("Play.Stop");
+
+	// The project has the last word about the keys, and may leave the action without any.
+	Run("Project.Set", R"({"Values": {"Input": {"Actions": [{"Name": "DropRing", "Bindings": [{"Control": "K"}]}]}}})");
+	play("Insert");
+	CHECK_EQ(Editor->Shown().Count(), 1);
+	press("K");
+	CHECK_EQ(Editor->Shown().Count(), 7);
+	Run("Play.Stop");
+	Run("Project.Set", R"({"Values": {"Input": {"Actions": []}}})");
+	Use(s_Buoys, false);
+	Run("Play.Start", R"({"Paused": true})");
+	CHECK(Run("Play.Read").Find("Players")->AsArray()[0].Find("Actions")->AsObject().empty());
+}
+
+TEST_CASE("What the project says about an action counts more than what a plugin says")
+{
+	InputMap map;
+	map.Actions = {{.Name = "Jump", .Bindings = {{.Control = InputControl::Up}}}};
+	const std::vector<PluginAction> actions = {
+		{"one", {.Name = "Jump", .Bindings = {{.Control = InputControl::Space}}}},
+		{"one", {.Name = "Fire", .Bindings = {{.Control = InputControl::MouseLeft}}}},
+		{"two", {.Name = "Fire", .Bindings = {{.Control = InputControl::F}}}}};
+	const InputMap both = WithActions(map, actions);
+	REQUIRE_EQ(both.Actions.size(), 2);
+	CHECK_EQ(both.Actions[0].Bindings[0].Control, InputControl::Up);
+	CHECK_EQ(both.Actions[1].Name, "Fire");
+	CHECK_EQ(both.Actions[1].Bindings[0].Control, InputControl::MouseLeft);
 }
 
 TEST_CASE_FIXTURE(PluginFixture, "What a plugin's command does is one step, whichever way it does it")
@@ -889,7 +1050,10 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 	}
 	SUBCASE("in its assets")
 	{
-		Use(s_Faulty);
+		SetFault("SameProvider"); // Their assets would have the same ids.
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "there is already an asset provider 'Things' in this plugin"));
+		SetFault("");
+		Reload(s_Faulty);
 		REQUIRE(WriteTextFile(Project / "A.thing", "x"));
 		for (const char* place : {"ListCompanions", "Open", "Parts", "List"})
 		{
@@ -1011,6 +1175,13 @@ TEST_CASE_FIXTURE(PluginFixture, "Whatever throws in a plugin, the editor goes o
 					 [](const LogEntry& entry) { return Contains(entry.Message, "thrown in Update"); }),
 			1);
 		CHECK_EQ(StatusOf(s_Faulty).Failures.size(), 1);
+	}
+	SUBCASE("in its actions")
+	{
+		SetFault("NoControls");
+		CHECK(Contains(WriteJson(Use(s_Faulty)), "the action Break has no default controls"));
+		SetFault("SameAction");
+		CHECK(Contains(WriteJson(Reload(s_Faulty)), "example.faulty already has an action Break"));
 	}
 	SUBCASE("in its transport")
 	{

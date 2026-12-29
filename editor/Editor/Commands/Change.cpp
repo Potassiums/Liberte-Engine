@@ -147,11 +147,16 @@ bool IsBefore(const TileChange& a, const TileChange& b)
 	return std::pair(a.Cell.y, a.Cell.x) < std::pair(b.Cell.y, b.Cell.x);
 }
 
-void SetProject(ProjectSettings* project, const Json& settings)
+void SetProject(const Document& document, const Json& settings)
 {
-	assert(project);
-	[[maybe_unused]] const Result<void> good = FromJson(TypeOf<ProjectSettings>(), project, settings, "settings");
+	assert(document.Project);
+	[[maybe_unused]] const Result<void> good =
+		FromJson(TypeOf<ProjectSettings>(), document.Project, settings, "settings");
 	assert(good.IsOk());
+	if (document.Project->Replacements == document.Assets.Replacements())
+		return;
+	document.Grounds.SetReplacements(document.Project->Replacements); // The next change may be to one of these,
+	RefreshCopies(document.Scene, document.Prefabs);                  // or to a part of an instance.
 }
 
 void SetAsset(const Document& document, AssetId id, const Json& from, const Json& to)
@@ -207,7 +212,7 @@ struct Redoer
 	void operator()(const TilesChanged& change) const { SetTiles(To.Scene, change, &TileChange::After); }
 	void operator()(const MeshChanged& change) const { SetMesh(To.Scene, change.Id, change.After); }
 	void operator()(const CopyChanged& change) const { SetCopy(To, change.Id, change.After); }
-	void operator()(const ProjectChanged& change) const { SetProject(To.Project, change.After); }
+	void operator()(const ProjectChanged& change) const { SetProject(To, change.After); }
 	void operator()(const AssetChanged& change) const { SetAsset(To, change.Id, change.Before, change.After); }
 	void operator()(const TerrainChanged& change) const { SetGround(To, change.Id, *change.Before, change.After); }
 };
@@ -226,7 +231,7 @@ struct Undoer
 	void operator()(const TilesChanged& change) const { SetTiles(To.Scene, change, &TileChange::Before); }
 	void operator()(const MeshChanged& change) const { SetMesh(To.Scene, change.Id, change.Before); }
 	void operator()(const CopyChanged& change) const { SetCopy(To, change.Id, change.Before); }
-	void operator()(const ProjectChanged& change) const { SetProject(To.Project, change.Before); }
+	void operator()(const ProjectChanged& change) const { SetProject(To, change.Before); }
 	void operator()(const AssetChanged& change) const { SetAsset(To, change.Id, change.After, change.Before); }
 	void operator()(const TerrainChanged& change) const { SetGround(To, change.Id, *change.After, change.Before); }
 };
@@ -288,6 +293,7 @@ void ChangeList::Add(Change change)
 			last->After = std::move(project->After);
 			return;
 		}
+		m_LatestOfComponent.clear(); // Prefabs may be replaced by it, and with them what belongs to their copies.
 	}
 	else if (std::holds_alternative<CopyChanged>(change))
 		m_LatestOfComponent.clear(); // It touches all that belong to the copy.
@@ -448,7 +454,8 @@ void ChangeList::FindLatest()
 		else if (const auto* mesh = std::get_if<MeshChanged>(&m_Changes[i]))
 			m_LatestOfComponent.erase({mesh->Id, s_EditableMesh});
 		else if (std::holds_alternative<CopyChanged>(m_Changes[i]) ||
-				 std::holds_alternative<AssetChanged>(m_Changes[i]))
+				 std::holds_alternative<AssetChanged>(m_Changes[i]) ||
+				 std::holds_alternative<ProjectChanged>(m_Changes[i]))
 			m_LatestOfComponent.clear();
 	}
 }

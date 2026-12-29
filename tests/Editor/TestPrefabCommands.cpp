@@ -68,6 +68,12 @@ struct PrefabFixture : SessionFixture
 		FAIL("there is no " << name);
 		return {};
 	}
+	std::string PrefabOf(const std::string& name) const // The id of the file.
+	{
+		const AssetEntry* const entry = Editor->Assets().FindFile("Prefabs/" + name + ".prefab");
+		REQUIRE(entry);
+		return entry->Id.ToText();
+	}
 	void SetText(const std::string& entity, const std::string& text)
 	{
 		Do("Component.Set", R"({"Entities": [$1], "Component": "Everything", "Values": {"Text": ")" + text + "\"}}",
@@ -121,6 +127,180 @@ struct PrefabFixture : SessionFixture
 } // namespace
 
 TEST_SUITE_BEGIN("PrefabCommands");
+
+TEST_CASE_FIXTURE(PrefabFixture, "A scene file is made of prefabs while another scene stays open")
+{
+	const std::string lamp = MakePrefab(MakeLamp(), "Lamp");
+	const std::string before = Text();
+	const Json made = Run("Scene.Create", With(R"({"Path": "Scenes/Hall.scene", "Prefabs": [$1, $1]})", {lamp}));
+	CHECK_EQ(made.Find("Path")->AsString(), "Scenes/Hall.scene");
+	CHECK(made.Find("Problems")->AsArray().empty());
+	CHECK_EQ(Text(), before);
+	CHECK(Editor->IsModified());
+	CHECK_EQ(WriteJson(*Run("Scene.List").Find("Scenes"), JsonStyle::Compact), R"(["Scenes/Hall.scene"])");
+
+	CHECK_EQ(FailureOf("Scene.Create", R"({"Path": "Scenes/Hall.scene"})"), "Scenes/Hall.scene: already exists");
+	CHECK_EQ(FailureOf("Scene.Create", R"({"Path": "Hall.prefab"})"),
+		"Hall.prefab: the name of a scene file has to end in .scene");
+	Run("Scene.Open", R"({"Path": "Scenes/Hall.scene", "DiscardChanges": true})");
+	CHECK_EQ(Tree(), "Lamp(Bulb Shade(Screw)) Lamp(Bulb Shade(Screw))");
+	CHECK(Editor->Scene().LinkOf(Editor->Scene().ChildrenOf(Entity::None)[1]));
+}
+
+TEST_CASE_FIXTURE(PrefabFixture, "The prefabs of a new scene file are in its middle, wherever they were made")
+{
+	const std::string table = Create("Table");
+	Do("Entity.Place", R"({"Entities": [{"Entity": $1, "Position": [7, 8, 9], "Scale": [2, 2, 2]}]})", {table});
+	const std::string prefab = MakePrefab(table, "Table");
+	// The file has no place of its own until somebody moves it there.
+	Run("Scene.Open", R"({"Path": "Prefabs/Table.prefab", "DiscardChanges": true})");
+	const std::string root = Editor->Scene().IdOf(Editor->Scene().ChildrenOf(Entity::None)[0]).ToText();
+	Do("Entity.Place", R"({"Entities": [{"Entity": $1, "Position": [7, 8, 9]}]})", {root});
+	Run("Scene.Save");
+	REQUIRE_NE(FileOf("Table").find("Position"), std::string::npos);
+	Run("Scene.Create", With(R"({"Path": "Scenes/Hall.scene", "Prefabs": [$1]})", {prefab}));
+	Run("Scene.Open", R"({"Path": "Scenes/Hall.scene", "DiscardChanges": true})");
+	const Entity placed = Editor->Scene().ChildrenOf(Entity::None)[0];
+	const Transform place = *Editor->Scene().TryGet<Transform>(placed);
+	CHECK_EQ(place.Position, vec3(0));
+	CHECK_EQ(place.Scale, vec3(2));
+	CHECK_EQ(Changes(Editor->Scene().IdOf(placed).ToText()), "");
+}
+
+TEST_CASE_FIXTURE(PrefabFixture, "A prefab that is replaced is not overwritten with what replaces it")
+{
+	const std::string lamp = MakeLamp(), table = Create("Table");
+	const std::string lamps = MakePrefab(lamp, "Lamp"), tables = MakePrefab(table, "Table");
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lamps, tables});
+	const std::string file = FileOf("Lamp"), said = "'Lamp' is replaced by 'Prefabs/Table.prefab' and cannot be "
+													"changed. Change that one, or remove the replacement";
+	const std::string copy = Place(lamps, "Copy");
+	Do("Component.Add", R"({"Entities": [$1], "Component": "Health"})", {copy});
+	CHECK_EQ(FailureOf("Prefab.Apply", With(R"({"Entity": $1})", {copy})), said);
+	CHECK_EQ(FailureOf("Scene.Open", R"({"Path": "Prefabs/Lamp.prefab", "DiscardChanges": true})"), said);
+	CHECK_EQ(FileOf("Lamp"), file);
+	Do("Asset.Replace", R"({"Assets": [$1]})", {lamps});
+	Run("Scene.Open", R"({"Path": "Prefabs/Lamp.prefab", "DiscardChanges": true})");
+	CHECK_EQ(Tree(), "Lamp(Bulb Shade(Screw))");
+}
+
+TEST_CASE_FIXTURE(PrefabFixture, "A prefab is not replaced by one that contains it")
+{
+	const std::string lamps = MakePrefab(MakeLamp(), "Lamp"), bulbs = MakePrefab(Create("Bulb"), "Bulb");
+	const auto hold = [&](const std::string& prefab, const char* name)
+	{
+		const std::string outer = Create(name);
+		Place(prefab, "Inner", outer);
+		return MakePrefab(outer, name);
+	};
+	const std::string fancy = hold(lamps, "Fancy"), street = hold(fancy, "Street");
+	const auto replace = [&](const std::string& prefab, const std::string& by)
+	{ return FailureOf("Asset.Replace", With(R"({"Assets": [$1], "By": $2})", {prefab, by})); };
+	CHECK_EQ(replace(lamps, fancy), "'Fancy' cannot replace 'Lamp', because it contains 'Lamp' or is made from it");
+	CHECK_EQ(replace(lamps, street), "'Street' cannot replace 'Lamp', because it contains 'Lamp' or is made from it");
+	// Nor if only what is replaced already leads there.
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {bulbs, lamps});
+	CHECK_EQ(replace(lamps, street), "'Street' cannot replace 'Lamp', because it contains 'Lamp' or is made from it");
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lamps, MakePrefab(Create("Candle"), "Candle")});
+	CHECK_EQ(replace(PrefabOf("Candle"), hold(bulbs, "Box")),
+		"'Box' cannot replace 'Candle', because it contains 'Candle' or is made from it");
+
+	// One that is open does not get a copy of what it replaces either.
+	Do("Asset.Replace", R"({"Assets": [$1]})", {lamps});
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {bulbs, fancy});
+	Run("Scene.Open", R"({"Path": "Prefabs/Fancy.prefab", "DiscardChanges": true})");
+	const std::string root = Editor->Scene().IdOf(Editor->Scene().ChildrenOf(Entity::None)[0]).ToText();
+	CHECK_EQ(FailureOf("Prefab.Place", With(R"({"Prefab": $1, "Parent": $2})", {bulbs, root})),
+		"the prefab Fancy would contain itself");
+	// One of its copies that was there before is found when it is saved.
+	Do("Asset.Replace", R"({"Assets": [$1]})", {bulbs});
+	Place(bulbs, "Bulb", root);
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {bulbs, fancy});
+	CHECK_NE(FailureOf("Scene.Save", "{}").find("the prefab Fancy would contain itself"), std::string::npos);
+}
+
+TEST_CASE_FIXTURE(PrefabFixture, "A prefab is not restored while it takes the place of something in it")
+{
+	const std::string bulbs = MakePrefab(Create("Bulb"), "Bulb"), candles = MakePrefab(Create("Candle"), "Candle");
+	const std::string outer = Create("Lantern");
+	Place(bulbs, "Inner", outer);
+	const std::string lanterns = MakePrefab(outer, "Lantern");
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lanterns, candles});
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {bulbs, lanterns}); // Which is a candle now.
+	CHECK_EQ(FailureOf("Asset.Replace", With(R"({"Assets": [$1]})", {lanterns})),
+		"'Lantern' cannot be restored while it replaces 'Bulb', because it contains 'Bulb'");
+	Do("Asset.Replace", R"({"Assets": [$1, $2]})", {lanterns, bulbs});
+	Run("Edit.Undo");
+	Do("Asset.Replace", R"({"Assets": [$1]})", {bulbs});
+	Do("Asset.Replace", R"({"Assets": [$1]})", {lanterns});
+	CHECK(Editor->Project()->Replacements.empty());
+
+	// By way of one that has a copy of it.
+	const std::string around = Create("Shelf");
+	Place(lanterns, "Inner", around);
+	const std::string shelves = MakePrefab(around, "Shelf");
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lanterns, candles});
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {bulbs, shelves});
+	CHECK_EQ(FailureOf("Asset.Replace", With(R"({"Assets": [$1]})", {lanterns})),
+		"'Lantern' cannot be restored, because it would contain itself with the other replacements");
+	Do("Asset.Replace", R"({"Assets": [$1, $2]})", {lanterns, bulbs});
+
+	// One whose file is wrong by itself is no reason to keep what replaces it.
+	Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lanterns, candles});
+	const std::filesystem::path file = *Editor->Assets().FileToChange(*AssetId::Parse(lanterns));
+	std::string text = *ReadTextFile(file);
+	const size_t bulb = text.find(bulbs);
+	REQUIRE_NE(bulb, std::string::npos);
+	REQUIRE(WriteTextFile(file, text.replace(bulb, bulbs.size(), lanterns)).IsOk());
+	Editor->Assets().Refresh();
+	Do("Asset.Replace", R"({"Assets": [$1]})", {lanterns});
+	CHECK(Editor->Project()->Replacements.empty());
+}
+
+TEST_CASE_FIXTURE(PrefabFixture, "What is changed about a copy and what replaces its prefab can be one step")
+{
+	const std::string lamps = MakePrefab(MakeLamp(), "Lamp");
+	Run("Scene.New", R"({"DiscardChanges": true})");
+	Run("Asset.Create", With(R"({"Path": "Prefabs/Other.prefab", "From": $1})", {lamps}));
+	Run("Scene.Open", R"({"Path": "Prefabs/Other.prefab"})");
+	Do("Component.Set", R"({"Entities": [$1], "Component": "Everything", "Values": {"Text": "cold"}})",
+		{Part(Editor->Scene().IdOf(Editor->Scene().ChildrenOf(Entity::None)[0]).ToText(), "Bulb")});
+	Run("Scene.Save");
+	Run("Scene.New");
+	const std::string copy = Place(lamps, "Copy");
+	const auto change = [&](const char* text) { SetText(Part(copy, "Bulb"), text); };
+	const auto replace = [&] { Do("Asset.Replace", R"({"Assets": [$1], "By": $2})", {lamps, PrefabOf("Other")}); };
+	const std::string before = All();
+	for (const bool isFirst : {true, false})
+	{
+		CAPTURE(isFirst);
+		for (const bool isKept : {false, true})
+		{
+			CAPTURE(isKept);
+			Run("Edit.BeginGroup", R"({"Label": "Both"})");
+			if (isFirst)
+				replace();
+			change("red");
+			if (!isFirst)
+				replace();
+			change("blue");
+			const std::string after = All();
+			CHECK_EQ(TextOf(Part(copy, "Bulb")), "blue");
+			Run(isKept ? "Edit.EndGroup" : "Edit.CancelGroup");
+			if (isKept)
+			{
+				CHECK_EQ(All(), after);
+				Run("Edit.Undo");
+				CHECK_EQ(All(), before);
+				Run("Edit.Redo");
+				CHECK_EQ(All(), after);
+				Run("Edit.Undo");
+			}
+			CHECK_EQ(All(), before);
+			CHECK_EQ(Changes(copy), "");
+		}
+	}
+}
 
 TEST_CASE_FIXTURE(PrefabFixture, "An entity becomes a prefab, and the first copy of it")
 {

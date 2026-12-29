@@ -181,6 +181,7 @@ public:
 	AssetId AssetToShow;
 	AssetId AssetToPlace;    // Into the middle of what the viewport shows.
 	std::string SceneToOpen; // From the project's folder; first it is asked whether the open one is to be saved.
+	std::vector<AskedCommand> AfterScene;            // Meant for that scene: they wait until it is open.
 	std::vector<std::filesystem::path> DroppedFiles; // From other programs, to be brought into the project.
 	std::vector<AssetId> SelectedAssets;             // In the Content Browser.
 	bool IsAssetInDetails = false;                   // What was clicked last was an asset, not an entity.

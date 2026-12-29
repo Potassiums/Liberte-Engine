@@ -20,8 +20,8 @@ namespace
 
 constexpr int s_SettingsFormat = 1;
 
-constexpr std::string_view s_EngineKinds[] = {
-	"Mesh", "Material", "Texture", "Model", "Skeleton", "Animation", "Sound", "Script", "Prefab"};
+constexpr std::string_view s_EngineKinds[] = {"Mesh", "Material", "Texture", "Shader", "Model", "Skeleton", "Animation",
+	"Sound", "Script", "Prefab", "BakedLight"};
 
 // "system Wind": for the guard's messages.
 std::string PartName(std::string_view what, std::string_view name)
@@ -59,10 +59,10 @@ struct GuardedSystem
 	{
 		if (HasFailed)
 			return;
-		WorldPort world(context.Content);
+		WorldPort world(context.Content, &context.Prefabs, context.Step);
 		GameTerrains terrains(context.Content, context.Assets);
 		PluginStep step{world, context.Assets, context.Input, context.Physics, context.Audio, context.Network, terrains,
-			context.Seconds, context.Step};
+			context.Scripts, context.Seconds, context.Step};
 		HasFailed = !From.Guard->Run(From.Part,
 			[&]() -> Result<void>
 			{
@@ -118,20 +118,29 @@ public:
 			m_From.Guard->Get<std::vector<ProvidedAsset>>(m_From.Part, [&] { return m_Provider->List(); });
 		if (all)
 			for (const ProvidedAsset& asset : *all)
+			{
 				if (asset.Key.empty() || asset.Path.empty() || asset.Path.ends_with('/') ||
 					!IsKind(asset.Kind, m_Plugin))
 					return Error{std::format("'{}' of the type '{}' at '{}': an asset needs a key, a path that ends in "
 											 "its name, and a type that is one of the engine's or starts with '{}/'",
 						asset.Key, asset.Kind, asset.Path, m_Plugin)};
+				for (const ProvidedAsset& part : asset.Parts)
+					if (part.Key.empty() || part.Path.empty() || part.Path.find('/') != std::string::npos ||
+						!IsKind(part.Kind, m_Plugin) || !part.Parts.empty())
+						return Error{std::format("'{}' of type '{}', a part of '{}' named '{}': a part needs a key, "
+												 "a name without slashes, and a type that is one of the engine's or "
+												 "starts with '{}/', and cannot have parts itself",
+							part.Key, part.Kind, asset.Path, part.Path, m_Plugin)};
+			}
 		return all;
 	}
 	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) override
 	{
-		Result<std::shared_ptr<const void>> data =
-			m_From.Guard->Get<std::shared_ptr<const void>>(m_From.Part, [&] { return m_Provider->Read(asset); });
-		if (data && !*data)
-			return Error{std::format("{} returned nothing for '{}'", m_From.Part, asset.Key)};
-		return data ? Result(Hold(m_From.Module, data.Take())) : data;
+		return Get(asset, [&] { return m_Provider->Read(asset); });
+	}
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset, AssetView& assets) override
+	{
+		return Get(asset, [&] { return m_Provider->Read(asset, assets); });
 	}
 	static bool IsKind(std::string_view kind, const std::string& plugin)
 	{
@@ -140,6 +149,15 @@ public:
 	}
 
 private:
+	template <class Reader>
+	Result<std::shared_ptr<const void>> Get(const ProvidedAsset& asset, const Reader& read)
+	{
+		Result<std::shared_ptr<const void>> data = m_From.Guard->Get<std::shared_ptr<const void>>(m_From.Part, read);
+		if (data && !*data)
+			return Error{std::format("{} returned nothing for '{}'", m_From.Part, asset.Key)};
+		return data ? Result(Hold(m_From.Module, data.Take())) : data;
+	}
+
 	FromPlugin m_From;
 	std::string m_Plugin, m_Name;
 	bool m_MayExport;
@@ -438,6 +456,22 @@ Result<void> PluginIntake::AddSystem(PluginSystem system)
 	return {};
 }
 
+Result<void> PluginIntake::AddInputAction(InputAction action)
+{
+	// The checks are those of the project's own.
+	InputMap alone;
+	alone.Actions.push_back(action);
+	if (const Result<void> good = TypeOf<InputMap>().Check(&alone); !good)
+		return good;
+	if (action.Bindings.empty())
+		return Error{std::format("the action {} has no default controls", action.Name)};
+	if (std::ranges::any_of(m_Targets.Actions,
+			[&](const PluginAction& other) { return other.Owner == m_Plugin.Id && other.Action.Name == action.Name; }))
+		return Error{std::format("the plugin {} already has an action {}", m_Plugin.Id, action.Name)};
+	m_Targets.Actions.push_back({m_Plugin.Id, std::move(action)});
+	return {};
+}
+
 Result<void> PluginIntake::AddFunction(PluginFunction function)
 {
 	if (!IsGoodName(function.Name) || !function.Run)
@@ -449,6 +483,9 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 			return Error{std::format(
 				"the function {} takes or returns {}, but only a described struct has names that scripts can use",
 				function.Name, type->Name)};
+	if (function.Waits)
+		function.Note += std::format("{}Only in a function started with self:Run, which waits until it is over.",
+			function.Note.empty() ? "" : " ");
 	if (std::ranges::any_of(m_Targets.Functions,
 			[&](const ScriptFunction& other) { return other.Owner == m_Plugin.Id && other.Name == function.Name; }))
 		return Error{std::format("the plugin {} already has a function {}", m_Plugin.Id, function.Name)};
@@ -460,15 +497,32 @@ Result<void> PluginIntake::AddFunction(PluginFunction function)
 		.Answer = function.Answer,
 		.Run =
 			[from = FromPlugin{m_Module, m_Plugin.Guard, PartName("function", function.Name)},
-				run = std::move(function.Run)](
+				run = std::move(function.Run), waits = function.Waits](
 				const ScriptParts& parts, float seconds, uint64_t number, const void* arguments, void* answer)
 		{
-			WorldPort world(parts.Content);
+			WorldPort world(parts.Content, &parts.Prefabs, number);
 			GameTerrains terrains(parts.Content, parts.Assets);
-			PluginStep step{
-				world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains, seconds, number};
-			return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
+			PluginStep step{world, parts.Assets, parts.Input, parts.Physics, parts.Audio, parts.Network, terrains,
+				*parts.Scripts, seconds, number};
+			if (!waits)
+				return from.Guard->Run(from.Part, [&] { return run(step, arguments, answer); });
+			ScriptWait wait;
+			const Result<void> good = from.Guard->Run(from.Part, [&] { return run(step, arguments, &wait); });
+			if (good && wait)
+				*static_cast<ScriptWait*>(answer) = [from, wait = std::move(wait)]
+				{
+					bool isOver = true; // Also if it throws.
+					(void)from.Guard->Run(from.Part,
+						[&]() -> Result<void>
+						{
+							isOver = wait();
+							return {};
+						});
+					return isOver;
+				};
+			return good;
 		},
+		.Waits = function.Waits,
 	});
 	return {};
 }
@@ -547,6 +601,8 @@ Result<void> PluginIntake::AddProvider(std::unique_ptr<AssetProvider> provider)
 	if (!IsGoodName(name))
 		return Error{std::format(
 			"'{}' is not a valid name for an asset provider: use letters and digits, starting with a letter", name)};
+	if (m_Targets.Assets.HasProvider(m_Plugin.Id, name))
+		return Error{std::format("there is already an asset provider '{}' in this plugin", name)};
 	const bool mayExport = provider->MayExport();
 	m_Targets.Assets.AddProvider(
 		std::make_shared<GuardedProvider>(FromPlugin{m_Module, m_Plugin.Guard, PartName("provider", name)}, m_Plugin.Id,
@@ -630,6 +686,14 @@ void LogForPlugin(const LoadedPlugin& plugin, PluginHost::Level level, std::stri
 }
 
 // --- the loader ------------------------------------------------------------------------------------------------------
+
+InputMap WithActions(InputMap map, std::span<const PluginAction> actions)
+{
+	for (const PluginAction& each : actions)
+		if (std::ranges::find(map.Actions, each.Action.Name, &InputAction::Name) == map.Actions.end())
+			map.Actions.push_back(each.Action);
+	return map;
+}
 
 PluginLoader::PluginLoader(PluginTargets targets, PluginFolders folders)
 	: m_Targets(std::move(targets)),
@@ -864,6 +928,7 @@ void PluginLoader::UnloadLast()
 	RemoveMore(*plugin);
 	std::erase_if(m_Targets.Systems, [&](const System& system) { return system.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Functions, [&](const ScriptFunction& function) { return function.Owner == plugin->Id; });
+	std::erase_if(m_Targets.Actions, [&](const PluginAction& action) { return action.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Transports, [&](const TransportKind& kind) { return kind.Owner == plugin->Id; });
 	std::erase_if(m_Targets.Lobbies, [&](const LobbyKind& kind) { return kind.Owner == plugin->Id; });
 	for (const ComponentType* type : m_Targets.Components.All())

@@ -2,6 +2,7 @@
 #include "SharedTypes.hlsli"
 
 static const float Pi = 3.14159265;
+static const float Nothing = 1e6; // How far away the sky is, where a picture says how far away everything is.
 
 // Lies over the whole screen: a triangle twice as large.
 struct ScreenVertex

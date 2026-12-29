@@ -10,6 +10,7 @@
 
 #include <doctest/doctest.h>
 
+#include <limits>
 #include <unordered_set>
 
 using namespace Engine;
@@ -120,12 +121,30 @@ TEST_CASE("A box of light goes along with the walls of the lift that it is in")
 	Stage stage;
 	const Entity lift = stage.Add("Lift", Stage::At({0, 0, 0}));
 	stage.Content.Add<GlobalIllumination>(lift);
+	stage.Content.Add<Volume>(lift);
 	stage.See(1, 0.5);
 	stage.Put(lift, Stage::At({0, 0.4f, 0}));
 	const RenderScene& scene = stage.See(2, 0.25);
 	REQUIRE_EQ(scene.Bounces.size(), 1);
 	CHECK_EQ(scene.Bounces[0].WorldFromLocal[3].y, doctest::Approx(0.1f));
 	CHECK_EQ(scene.Bounces[0].WorldFromLocal, stage.PlaceOf(lift));
+	REQUIRE_EQ(scene.Volumes.size(), 1);
+	CHECK_EQ(scene.Volumes[0].WorldFromLocal, stage.PlaceOf(lift));
+}
+
+TEST_CASE("The sun of a volume turns between two steps as every other light does")
+{
+	Stage stage;
+	const Entity hall = stage.Add("Hall", Stage::At(vec3(0))), sun = stage.Content.Create("Sun", hall);
+	stage.Content.Add<Volume>(hall);
+	stage.Content.Add<Transform>(sun);
+	stage.Content.Add<DirectionalLight>(sun);
+	stage.See(1, 0.5);
+	stage.Put(sun, Stage::At(vec3(0), {0, 20, 0}));
+	const RenderScene& scene = stage.See(2, 0.5);
+	REQUIRE_EQ(scene.Volumes.size(), 1);
+	REQUIRE(scene.Volumes[0].Sun);
+	CHECK_LT(glm::distance(scene.Volumes[0].Sun->Direction, FromEulerDegrees({0, 10, 0}) * vec3(0, 0, -1)), 1e-4f);
 }
 
 TEST_CASE("A decal goes along with what it is hung on, on its way too")
@@ -440,6 +459,147 @@ TEST_CASE("A camera that blurs what moves is told where everything was a step be
 	stage.Content.TryGet<Camera>(eye)->MotionBlur = 0.5f;
 	stage.Put(eye, Stage::At({0, 1.2f, 0}, {0, 150, 0}));
 	CHECK_FALSE(stage.See(7, 0.5, eye).Motion); // Another view at once.
+}
+
+TEST_CASE("Vertices that somebody sets in every step are on their way from one to the next")
+{
+	Stage stage;
+	const Entity flag = stage.Add("Flag", Stage::At({0, 0, 0})), rock = stage.Add("Rock", Stage::At({7, 0, 0}));
+	MeshShape& shape = stage.Content.TryGet<MeshRenderer>(flag)->Shape;
+	const auto see = [&](uint64_t step, double share) -> const RenderThing&
+	{
+		const RenderScene& scene = stage.See(step, share);
+		REQUIRE_EQ(scene.Things.size(), 2);
+		CHECK_EQ(scene.Things[1].Source, rock);
+		CHECK_EQ(scene.Things[1].Shape, nullptr);
+		return scene.Things[0];
+	};
+	CHECK_EQ(see(1, 0.5).Shape, nullptr);
+	shape = {.Positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}},
+		.Normals = std::vector(3, vec3(0, 0, 1)),
+		.Tangents = std::vector(3, vec4(1, 0, 0, 1))};
+	CHECK_EQ(see(2, 0.25).Shape, &shape); // It had none before.
+	shape.Positions[2] = {0, 1, 0.4f};
+	shape.Normals[2] = {0, 1, 0};
+	shape.Tangents[2] = {0, 1, 0, -1};
+	stage.Put(flag, Stage::At({0.2f, 0, 0})); // From rest: farther at once would be a jump.
+	{
+		const RenderThing& seen = see(3, 0.25);
+		REQUIRE(HasShape(seen, 3));
+		CHECK_EQ(seen.Shape->Positions[1], vec3(1, 0, 0));
+		CHECK_LT(glm::distance(seen.Shape->Positions[2], vec3(0, 1, 0.1f)), 1e-6f);
+		CHECK_LT(glm::distance(seen.Shape->Normals[2], vec3(0, 0.25f, 0.75f)), 1e-6f);
+		CHECK_LT(glm::distance(seen.Shape->Tangents[2], vec4(0.75f, 0.25f, 0, -1)), 1e-6f);
+		CHECK_EQ(seen.WorldFromLocal[3].x, doctest::Approx(0.05f));
+		CHECK_EQ(seen.ShapeBox.Min, vec3(0)); // Around both, so also around whatever lies between them.
+		CHECK_EQ(seen.ShapeBox.Max, vec3(1, 1, 0.4f));
+	}
+	CHECK_LT(glm::distance(see(3, 0.75).Shape->Positions[2], vec3(0, 1, 0.3f)), 1e-6f); // On a faster screen.
+	CHECK_EQ(see(3, 1).Shape, &shape);
+	CHECK_EQ(see(4, 0.5).Shape, &shape); // At rest it is exactly what was set.
+
+	// Nobody knows which vertex belongs to which of another mesh, or where there are more of them.
+	shape.Positions[0].x = 0.1f;
+	stage.Content.TryGet<MeshRenderer>(flag)->Mesh = AssetId{6};
+	CHECK_EQ(see(5, 0.5).Shape, &shape);
+	shape = {.Positions = std::vector(4, vec3(0.1f, 0, 0))};
+	CHECK_EQ(see(6, 0.5).Shape, &shape);
+	// Without normals before there is no way to those of now.
+	shape.Positions[3].x = 0.3f;
+	shape.Normals = std::vector(4, vec3(0, 1, 0));
+	{
+		const RenderThing& seen = see(7, 0.5);
+		CHECK_EQ(seen.Shape->Positions[3].x, doctest::Approx(0.2f));
+		CHECK_EQ(seen.Shape->Normals, shape.Normals);
+	}
+	shape = {};
+	CHECK_EQ(see(8, 0.5).Shape, nullptr);
+}
+
+TEST_CASE("A camera that blurs what moves is told where vertices that somebody sets were a step before the picture")
+{
+	Stage stage;
+	const Entity eye = stage.Content.Create("Eye");
+	stage.Content.Add<Transform>(eye);
+	stage.Content.Add<Camera>(eye, {.MotionBlur = 0.5f});
+	stage.Add("Rock", Stage::At({7, 0, 0}));
+	const Entity flag = stage.Add("Flag", Stage::At({0, 0, 0}));
+	MeshShape& shape = stage.Content.TryGet<MeshRenderer>(flag)->Shape;
+	shape.Positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+	const auto see = [&](uint64_t step) -> const RenderMotion&
+	{
+		const RenderScene& scene = stage.See(step, 0.25, eye);
+		REQUIRE(scene.Motion);
+		return *scene.Motion;
+	};
+	stage.See(1, 0.5, eye);
+	CHECK(see(2).Shapes.empty()); // It is at rest.
+	shape.Positions[2].z = 0.1f;
+	{
+		const RenderMotion& motion = see(3);
+		REQUIRE_EQ(motion.Shapes.size(), 1);
+		const size_t number = motion.Shapes.begin()->first;
+		CHECK_EQ(stage.Scene.Things[number].Source, flag);
+		CHECK_EQ(stage.Scene.Things[number].Shape->Positions[2].z, doctest::Approx(0.025f));
+		const std::vector<vec3>& before = motion.Shapes.at(number);
+		REQUIRE_EQ(before.size(), 3);
+		CHECK_EQ(before[1], vec3(1, 0, 0));
+		CHECK_LT(glm::distance(before[2], vec3(0, 1, 0.025f - 0.1f)), 1e-6f); // It goes on as it went.
+	}
+	for (vec3& position : shape.Positions)
+		position.x += 40;
+	CHECK(see(4).Shapes.empty()); // Put elsewhere.
+	shape.Positions.push_back({40, 0, 1});
+	CHECK(see(5).Shapes.empty()); // Others than before.
+}
+
+TEST_CASE("Vertices that are put elsewhere are not seen on the way, whether with their entity or without it")
+{
+	Stage stage;
+	const Entity flag = stage.Add("Flag", Stage::At({0, 0, 0}));
+	MeshShape& shape = stage.Content.TryGet<MeshRenderer>(flag)->Shape;
+	const auto put = [&](uint64_t step, float entity, float vertices)
+	{
+		stage.Put(flag, Stage::At({entity, 0, 0}));
+		shape.Positions = {{vertices, 0, 0}, {vertices + 1, 0, 0}, {vertices, 1, 0}};
+		return stage.See(step, 0.5).Things[0].Shape->Positions[0].x;
+	};
+	put(1, 0, 0);
+	CHECK_EQ(put(2, 0, 0.1f), doctest::Approx(0.05f));
+	CHECK_EQ(put(3, 0.1f, 0.2f), doctest::Approx(0.15f));
+	CHECK_EQ(put(4, 0.2f, 30), 30);
+	CHECK_EQ(put(5, 0.3f, 30.1f), doctest::Approx(30.05f));
+	// Somebody holds the vertices where they are in the world, while the entity is put elsewhere.
+	CHECK_EQ(put(6, 60, -29.5f), -29.5f);
+	CHECK_EQ(put(7, 60, -29.4f), doctest::Approx(-29.45f));
+}
+
+TEST_CASE("Vertices that are nowhere are not drawn, and there is no way from them")
+{
+	Stage stage;
+	const Entity flag = stage.Add("Flag", Stage::At({0, 0, 0}));
+	MeshShape& shape = stage.Content.TryGet<MeshRenderer>(flag)->Shape;
+	const std::vector<vec3> good{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+	shape.Positions = good;
+	uint64_t step = 1;
+	CHECK(HasShape(stage.See(step++, 0.5).Things[0], 3));
+	CHECK_FALSE(HasShape(stage.Scene.Things[0], 4));
+	for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+			 -std::numeric_limits<float>::infinity(), 1e30f})
+	{
+		CAPTURE(bad);
+		shape.Positions[1].y = bad;
+		CHECK_FALSE(HasShape(stage.See(step++, 0.5).Things[0], 3));
+		shape.Positions = good;
+		const RenderThing& seen = stage.See(step++, 0.5).Things[0];
+		CHECK(HasShape(seen, 3));
+		CHECK_EQ(seen.Shape->Positions, good);
+	}
+	shape.Normals = {{0, 0, 1}};
+	CHECK_FALSE(HasShape(stage.See(step++, 0.5).Things[0], 3));
+	shape.Normals = {};
+	shape.Tangents.resize(4);
+	CHECK_FALSE(HasShape(stage.See(step++, 0.5).Things[0], 3));
 }
 
 TEST_CASE("Of thousands of sprites each is on its own way, also when others come and go")

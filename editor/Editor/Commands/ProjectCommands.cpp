@@ -4,6 +4,8 @@
 #include "Editor/Session.h"
 #include "Engine/Core/File.h"
 #include "Engine/Reflect/Schema.h"
+#include "Engine/World/Prefab.h"
+#include "Engine/World/Scene.h"
 
 #include <format>
 
@@ -70,6 +72,21 @@ void Describe(StructBuilder<NewSceneArguments>& type)
 	type.Name("NewSceneArguments");
 	type.Field("Start", &NewSceneArguments::Start, {.Note = "The initial contents"});
 	type.Field("DiscardChanges", &NewSceneArguments::DiscardChanges, {.Note = s_DiscardNote});
+}
+
+struct CreateSceneArguments
+{
+	std::string Path;
+	SceneStart Start = SceneStart::Empty;
+	std::vector<AssetId> Prefabs;
+};
+void Describe(StructBuilder<CreateSceneArguments>& type)
+{
+	type.Name("CreateSceneArguments");
+	type.Field("Path", &CreateSceneArguments::Path, {.Note = s_PathNote, .IsRequired = true});
+	type.Field("Start", &CreateSceneArguments::Start, {.Note = "The initial contents"});
+	type.Field("Prefabs", &CreateSceneArguments::Prefabs,
+		{.Note = "One of each is placed in it, at the origin", .AssetKind = Prefab::s_AssetKind});
 }
 
 struct OpenSceneArguments
@@ -150,6 +167,48 @@ Result<Json> OpenScene(Session& session, const OpenSceneArguments& arguments)
 	return Json::MakeObject({{"Problems", ToAnswer(*problems)}});
 }
 
+Result<Json> CreateScene(Session& session, const CreateSceneArguments& arguments)
+{
+	const Result<std::filesystem::path> path = session.FindFile(arguments.Path);
+	if (!path)
+		return path.GetError();
+	if (path->extension() != ".scene")
+		return Error{"the name of a scene file has to end in .scene", session.NameFile(*path)};
+	if (std::error_code code; std::filesystem::exists(*path, code))
+		return Error{"already exists", session.NameFile(*path)};
+	World world(session.Scene().Registry());
+	Begin(world, arguments.Start);
+	std::vector<Error> problems;
+	for (const AssetId prefab : arguments.Prefabs)
+	{
+		const Result<std::shared_ptr<const PrefabContent>> content = session.Prefabs().Get(prefab);
+		if (!content)
+			return content.GetError();
+		const Entity root = world.Create((*content)->Name);
+		PrefabLink link{prefab, world.IdOf(root), nullptr, {}};
+		link.Kept.Place =
+			Json::MakeObject({{"Position", ToJson(Transform().Position)}, {"Rotation", ToJson(Transform().Rotation)}});
+		const Result<std::vector<Error>> made = MakeCopy(world, root, link, *content);
+		if (!made)
+			return made.GetError();
+		problems.insert(problems.end(), (*content)->Problems.begin(), (*content)->Problems.end());
+		problems.insert(problems.end(), made->begin(), made->end());
+	}
+	if (const Result<void> good = SaveSceneFile(*path, world); !good)
+		return good.GetError();
+	return Json::MakeObject({{"Path", session.NameFile(*path)}, {"Problems", ToAnswer(problems)}});
+}
+
+Result<Json> ListScenes(const Session& session)
+{
+	if (!session.Project())
+		return Error{std::string(NoProjectIsOpen)};
+	Json scenes = Json::MakeArray();
+	for (const std::string& scene : FindScenes(session.ProjectFolder()))
+		scenes.Append(scene);
+	return Json::MakeObject({{"Scenes", std::move(scenes)}});
+}
+
 Result<Json> SaveScene(Session& session, const SaveSceneArguments& arguments)
 {
 	std::filesystem::path path = session.ScenePath();
@@ -219,6 +278,12 @@ void AddProjectCommands(CommandRegistry& commands, Session& session)
 				return good.GetError();
 			return EmptyOr(session.NewScene(arguments.Start));
 		});
+	commands.AddAction<CreateSceneArguments>(
+		{"Scene.Create", "Create scene file",
+			"Creates a scene file with these prefabs in it. The open scene stays open, and this cannot be undone."},
+		[&](const CreateSceneArguments& arguments) { return CreateScene(session, arguments); });
+	commands.AddQuery<NoArguments>({"Scene.List", "List scenes", "The Path of every scene file of the project."},
+		[&](const NoArguments&) { return ListScenes(session); });
 	commands.AddAction<OpenSceneArguments>(
 		{"Scene.Open", "Open scene",
 			"Opens a scene file, or a prefab for editing: this works like a scene, but needs a single top entity. "

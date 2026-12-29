@@ -312,7 +312,8 @@ would save 0.13 ms and need a rule for what can be seen. The card's tables are s
 
 **55. Haze goes no further than mist.** The method adds up light that was scattered many times as if it came from all sides, which
 is wrong in fog, where it sinks down from above: the horizon gets darker than the ground. `Distance` makes fog out of mist by
-bringing it closer. Rejected for now: a component for fog in hollows and rooms. The brief does not ask for one.
+bringing it closer. Rejected for now: a component for fog in hollows and rooms. The brief does not ask for one. It came with
+376 and 377.
 
 ## Plugins, as they were built
 
@@ -1378,6 +1379,37 @@ follow the same rule.
 was read for that, by the same rules as all others. One is painted at a time between two frames of the window, as for prefabs.
 Types that the engine draws itself are refused, so a plugin cannot change how a texture looks in a user's project.
 
+**324. A provider says which assets are parts of another one.** The engine does not guess it from their paths: a level in a folder
+"Harbor" next to a prefab "Harbor" is not a part of it. Parts are listed with the asset and have their own ids, made from their
+keys like all others. So an asset can become a part, or stop being one, and references to it stay valid.
+
+**325. A provider says how large an asset is**, because only the provider knows what has to be read for it. The limits are the same
+as for files: a prefab that needs more than 2 MB, or anything over 128 MB, keeps its icon. Without this, opening a folder with
+ten levels would load all ten of them for their thumbnails.
+
+**326. The user settings of a plugin are next to its project settings, in Project Settings > Plugins.** The window has no page of its
+own for the user yet, and "Open Scripts In" is in the same window. The headings "Project" and "User" appear only if a plugin has
+both.
+
+**327. Whoever moves single vertices sets them in the MeshRenderer, as plain lists.** Joints cannot say where cloth or hair is. The
+lists are run-time fields like `Animator::Held`: not described, so neither saved nor shown. They hold vectors and no shared pointer,
+because that would leave something behind that only the plugin's code can free. A Shape counts more than joints, since whoever sets it has
+seen the joints already. The card gets the vertices once for each picture and writes them to where those of characters are, so shadows,
+rays and materials did not have to learn anything. One that does not fit is refused as a whole and said once: half a cloth would look
+like a mistake of the renderer. Rejected: a component of its own, which could be there without a mesh; a mesh asset that is written anew in
+every step, which would be sent to the card with all its triangles, and leave `BetweenSteps` nothing to compare; a joint for each vertex.
+
+**328. A plugin's system puts prefabs into a game with `World.Spawn`, and the ids in the copy follow from the step.** Before, only scripts
+could do that, so a plugin that brings a level and a player had to build the player entity by entity, and whatever the user had changed about
+the prefab was lost. The ids come from the prefab, the number of the step and how many entities there are, because the same input has
+to give the same game. The scripts in the copy begin with the next step, as those of all entities that a system makes.
+
+**329. A plugin brings the actions that its systems ask for, and the project has the last word.** Without this, whoever uses a plugin with a
+player in it would have to make ten actions by hand before anything moves. An action of the project takes the place of the plugin's
+as a whole: a mixture of both would leave keys that nobody can find in the settings. Rejected: writing the actions into the project when the plugin is
+switched on, which would leave them behind when it goes, and keep old keys when a newer version of the plugin has better ones. Not done yet:
+Project Settings > Input does not list the actions of plugins.
+
 ## Ragdolls
 
 How they work is in `RAGDOLLS.md`.
@@ -1647,3 +1679,65 @@ and Lua functions would need one more argument.
 **371. A hidden layer is still solid.** `TileMap.IsVisible` is about the picture alone, as that of a `MeshRenderer`. So a layer
 that only says where the walls are, which many games have, needs no transparent tiles. The brushes refuse to paint on a hidden
 layer and say so.
+
+**372. The strength of a normal texture multiplies its slopes.** Before, its two numbers were multiplied and the third one was worked
+out from them, which has no answer for a strength above 1: steep places all became the same wall. glTF defines it as it is now.
+A strength of 1 looks exactly as before, and others below 1 nearly so.
+
+**373. The second layer of a material is mixed as an image editor does it.** Whoever paints one looks at a screen, and old games did
+it that way as well, so in amounts of light it would look different from what was painted. Rejected: only nodes for this, because
+a shader of its own for each such wall is a lot of pipelines for one line of arithmetic, and rays only see one small picture of nodes.
+
+**374. What the vertices say about the layer is their opacity, and only on request.** It is what is painted most, and a mesh that uses
+it for its layer is almost never transparent by it as well. A mask as a texture is there for all others.
+
+**375. A node shows a texture of the material by a choice in the node, not by a node of its own.** An image that is loaded and one that is
+lent are used in the same way, with the same wires, so switching between them costs one click and no wires. Rejected: exposed
+parameters with names, as Unreal has them. They are more powerful, but the material already has a place for each texture, and
+whatever does not know the shader (rays, a terrain, a Lua script) finds them there.
+
+**376. Fog is a component of its own and not a value of the atmosphere.** Most levels have a painted sky or none, and what an artist
+sets is how far one can see and in which color, not what the air is made of. The haze of an atmosphere stays what it is, and both
+together work. Thick clouds belong to the sky, so `SkyAffect` counts for them as well, however far away they are. Rejected for now:
+fog that lamps shine into, which needs a picture in depth for each view. A beam of light comes from `LightShafts` (355), and fog
+only weakens it.
+
+**377. A volume has no values of its own: components on it and below it count only inside.** So whatever a scene can have, an area can
+have, with the same rows in Details, the same commands and the same functions for scripts, and nothing is described twice. Unreal's
+volumes repeat every value with a check box beside it. They may be below it as well as on it, because a sun has a direction and
+the box has another.
+
+**378. The place of the camera decides, for all of the picture.** As in Unity and Unreal: values that change from pixel to pixel would
+show a wall of other fog in the middle of a street.
+
+**379. Assets are replaced in one list of the project, which the asset database applies.** Whoever loads the original gets the other
+one, with a new version, so scenes, materials, thumbnails, scripts and exported games follow without knowing of it. Rejected:
+changing every reference, as Unreal's Replace References does. That does not reach what a plugin makes from another program's
+files, it changes many files for one decision, and nothing says later what was there before. What is replaced cannot be edited:
+one would see the other one and write into this one's file. What contains an asset or is made from it cannot replace it. The
+engine's own assets are what is shown in place of all that cannot be read, so each stays as it is if what replaces it cannot be read.
+
+**380. A copy that can be edited is an ordinary file of the project, and the replacement is a step of its own.** A material is a
+`.material`, a texture a `.png`, a model a `.glb`, so every program can work on them, and the commands that were there change them.
+Undo brings back the original and leaves the file, because undo never deletes files. The label notes what a file was
+copied from if that may not be redistributed, since the export has to say so, even after it was moved or renamed.
+
+**381. Models are written as glTF by our own code, and what glTF cannot say stays in the label.** The materials in the file are
+an approximation for the other program. Each has a slot that names the original material, so a model that comes back from Blender
+is drawn as before, as long as its materials keep their names. The list of slots is there for every model: a material of a file
+could not be exchanged before without changing the file.
+
+**382. A model replaces the meshes of another one by their names, and a single mesh as a whole.** Programs that write models change
+how they are divided. If no name fits, everything in the new model together takes the place of the first mesh, placed
+as in the model, which is right for the usual case of one mesh that was cut into several objects.
+
+**383. A plugin starts functions of scripts by their names, and a script waits in functions of plugins.** What decides that
+something happens (an area, a quest, a cutscene) is often a plugin, and what happens is what level designers write. Rejected: a
+queue that every script has to ask in its `Update`, which is the same lines in every script, and callbacks that are given
+to a plugin as Lua functions, which would have to be kept alive across reloads. A name survives a reload, can be saved in a scene, and
+a misspelled one can be found before the game is running.
+
+**384. A scene file can be made of prefabs without opening it.** A plugin that knows a whole game's levels can lay them all out with
+one press, and what is being edited stays as it is. The file is new or the command fails, so there is nothing to undo.
+If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
+asked. It only asks about what would be lost: the project's settings stay as they are, saved or not, while another scene of it opens.

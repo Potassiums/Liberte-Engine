@@ -105,12 +105,39 @@ void PluginPanels::DrawPanel(const PluginPanel& panel, bool isWanted)
 		m_Workspace.OpenPluginPanel(panel.Id, false);
 }
 
+namespace
+{
+
+// What follows one of these is meant for the scene that it opens.
+bool OpensScene(std::string_view command)
+{
+	return command == "Scene.Open" || command == "Scene.New" || command == "Project.Open" ||
+		   command == "Project.Create";
+}
+
+} // namespace
+
 void PluginPanels::RunAsked()
 {
-	for (const Workspace::AskedCommand& asked : std::exchange(m_Workspace.Asked, {}))
+	std::vector<Workspace::AskedCommand> all = std::exchange(m_Workspace.Asked, {});
+	for (auto at = all.begin(); at != all.end(); ++at)
 	{
-		m_Workspace.Run(asked.Command, asked.Arguments, {.MergeKey = asked.Part + " " + m_Workspace.DragKey()});
+		const Workspace::AskedCommand& asked = *at;
+		// The window asks first what to do with unsaved changes, as it does wherever somebody opens a scene in it.
+		if (const Json* path = asked.Arguments.Find("Path"); asked.Command == "Scene.Open" && path &&
+															 path->IsString() && !path->AsString().empty() &&
+															 !asked.Arguments.Find("DiscardChanges"))
+		{
+			m_Workspace.SceneToOpen = path->AsString();
+			m_Workspace.AfterScene.assign(at + 1, all.end());
+			break;
+		}
+		const bool isGood =
+			m_Workspace.Run(asked.Command, asked.Arguments, {.MergeKey = asked.Part + " " + m_Workspace.DragKey()})
+				.has_value();
 		m_IsRunning = true;
+		if (!isGood && OpensScene(asked.Command))
+			break;
 	}
 	// The place from before is not enough: from there a part may calculate a number that is a little different.
 	if (const std::optional<Workspace::GivenUpDrag> drag = std::exchange(m_Workspace.GivenUp, {}))

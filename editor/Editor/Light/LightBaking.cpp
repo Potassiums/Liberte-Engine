@@ -42,8 +42,9 @@ Result<LightBaking::Job> LightBaking::Plan(EntityId box, const std::string& path
 						(job == before.end() || job->Shown == light->Baked); // Else it is about to get another one.
 		});
 	std::string wanted = path;
+	// What a plugin provides lies in no file that could be written.
 	if (const AssetEntry* entry = light->Baked && !isShared ? m_Session.Assets().Find(light->Baked) : nullptr;
-		wanted.empty() && entry)
+		wanted.empty() && entry && entry->Provider.empty())
 		wanted = entry->Path;
 	std::filesystem::path file;
 	if (wanted.empty())

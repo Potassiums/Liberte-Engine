@@ -2,6 +2,7 @@
 #include "Editor/View/HelperLines.h"
 #include "Engine/Animation/Animator.h"
 #include "Engine/Assets/BuiltIn.h"
+#include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
@@ -568,10 +569,30 @@ TEST_CASE_FIXTURE(ViewFixture, "A character is hit where it stands at the moment
 		"\"Sword\" is attached to a joint, which decides its position regardless of its Transform. With SkipRotation "
 		"its Rotation and Scale can be set, but not its Position");
 
-	const RenderScene scene = GatherScene(Editor->Scene(), Editor->Animations());
+	RenderScene scene = GatherScene(Editor->Scene(), Editor->Animations());
 	const Bounds box = Editor->Shapes().BoundsOf(scene);
 	CHECK_GT(box.Max.y, waving.y);
 	CHECK_LT(glm::abs(box.Center().x - 5), 0.6f);
+
+	// Vertices that somebody sets count more than the joints.
+	const auto body = std::ranges::find_if(scene.Things, [](const RenderThing& thing) { return thing.Character >= 0; });
+	REQUIRE_NE(body, scene.Things.end());
+	const std::shared_ptr<const Mesh> mesh = *Editor->Assets().Load<Mesh>(body->Renderer->Mesh);
+	MeshShape shape{.Positions = mesh->Positions};
+	for (vec3& position : shape.Positions)
+		position = position * 0.5f + vec3(0, 7, 0);
+	body->Shape = &shape;
+	body->ShapeBox = {mesh->Box.Min * 0.5f + vec3(0, 7, 0), mesh->Box.Max * 0.5f + vec3(0, 7, 0)};
+	CheckNear(Editor->Shapes().BoundsOf(scene, *body).Center(), body->ShapeBox.Center() + vec3(5, 0, 0));
+	const vec3 middle = body->ShapeBox.Center() + vec3(5, 0, 0);
+	const auto hit = [&](vec3 place) { return Editor->Shapes().Hit(scene, {place + vec3(0, 0, 5), {0, 0, -1}}); };
+	REQUIRE(hit(middle));
+	CHECK_EQ(hit(middle)->Thing, body->Source);
+	CHECK_LT(glm::distance(hit(middle)->Position, middle), 0.4f);
+	CHECK_FALSE(hit(waving));
+	shape.Positions.pop_back(); // They do not fit any more.
+	CHECK(hit(waving));
+	CHECK_FALSE(hit(middle));
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "Entities are placed in the world, each in its own way")

@@ -8,6 +8,7 @@
 #include "Engine/Core/Id.h"
 #include "Engine/Core/Result.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -67,6 +68,7 @@ struct AssetEntry
 	uint32_t Version = 1; // Another one, never used before, when the file, its settings or a file it needs changed.
 	std::string Problem;  // Why the file cannot be opened, if it cannot.
 	std::string Provider; // Not in the project but from this AssetProvider: "example.other/Library".
+	AssetId ReplacedBy;   // Whoever loads this asset gets that one: see Replacement.h. Null: itself.
 };
 
 // To look and to load only.
@@ -114,6 +116,15 @@ struct ProvidedAsset
 	std::string Key;  // What the provider calls it. It must stay the same, because the asset's id is made from it.
 	std::string Kind; // "Mesh"
 	std::string Path; // Where lists show it: "Models/Soldier". What follows the last slash is its name.
+	// What it is made of, as the meshes and materials of a glTF file are: lists show them inside of it. Of these Path
+	// is only a name, once for each kind, and they have no parts themselves.
+	std::vector<ProvidedAsset> Parts = {};
+	// About how much has to be read for it and all that it needs, in bytes, if that is a lot: a whole level. The editor
+	// does not read what is large only to show a small picture of it.
+	uintmax_t Size = 0;
+	// Others that it is worked out from, and for a model the meshes that it names without having them as parts. When
+	// one of these is replaced, or changes after that, this is read again. None of them can be replaced by it.
+	std::vector<AssetId> MadeFrom = {};
 };
 
 // Assets that lie outside of the project, in another program's files or an archive, say, and are not copied into it.
@@ -131,6 +142,13 @@ public:
 	virtual Result<std::vector<ProvidedAsset>> List() = 0;
 	// A std::shared_ptr<const T> of the type that belongs to the kind.
 	virtual Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) = 0;
+	// This is what is called, always on the main thread. For assets with MadeFrom: `assets` has those as they are in
+	// this project, where others may have taken their place.
+	virtual Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset, AssetView& assets)
+	{
+		static_cast<void>(assets);
+		return Read(asset);
+	}
 };
 
 // The id of an asset from a provider, for one that names another: a mesh its materials.

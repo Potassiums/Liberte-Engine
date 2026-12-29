@@ -543,6 +543,17 @@ private:
 
 } // namespace
 
+std::vector<AssetId> PrefabsIn(const Prefab& prefab)
+{
+	std::vector<AssetId> all;
+	if (prefab.Entities.IsArray())
+		for (const Json& entity : prefab.Entities.AsArray())
+			if (const Json* const name = entity.Find("prefab"); name && name->IsString())
+				if (const std::optional<AssetId> id = AssetId::Parse(name->AsString()))
+					all.push_back(*id);
+	return all;
+}
+
 Result<LoadedScene> LoadScene(
 	const ComponentRegistry& registry, const Json& json, const std::string& file, PrefabBook* prefabs)
 {

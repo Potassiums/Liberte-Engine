@@ -61,6 +61,7 @@ public:
 	// Now. A clip that is a part of a model's file gets a file of its own by the first change, in the same step of the
 	// history, and the character plays that one from then on.
 	bool CanChange() const;
+	Result<void> ExpectOwn() const;  // An error if the open one is a file whose place another clip has taken.
 	bool IsPart(AssetId clip) const; // Of a model's file or of what a plugin brings: neither is changed here.
 	bool IsLocked(AssetId clip) const;
 	void SetLocked(AssetId clip, bool isLocked);
@@ -97,9 +98,10 @@ public:
 
 private:
 	LockedClip LockOf(AssetId clip) const;
-	struct ClipFacts // As they were read, with the version of its file then.
+	struct ClipFacts // As they were read.
 	{
-		uint32_t Version = 0;
+		uint32_t Version = 0; // Of the asset then,
+		uint64_t Hash = 0;    // and of its file, which alone is another one if that changes while the clip is replaced.
 		bool IsLocked = false;
 		AssetId Skeleton; // That it was made for.
 	};

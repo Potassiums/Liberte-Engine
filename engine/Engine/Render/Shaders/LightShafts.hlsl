@@ -28,6 +28,7 @@ SamplerState g_Wrap : register(s2, space0);
 [[vk::image_format("r32f")]] RWTexture2D<float> g_ReachOut : register(u1, space0); // How far each ray goes.
 #include "AirRay.hlsli"
 #include "CloudShadow.hlsli"
+#include "Fog.hlsli"
 
 static const float DustGlow = 0.3; // How far forward it scatters light. With more, beams would hardly be seen from the side.
 
@@ -66,6 +67,12 @@ float LitByLamp(LightData lamp, float3 place)
 	return g_LampShadows.SampleCmpLevelZero(g_Compare, float3(at.xy / at.w, slice - CascadeCount), at.z / at.w);
 }
 
+// How much light that air sends from there comes through the fog before it.
+float LeftByFog(float3 from, float3 direction, float way)
+{
+	return 1 - FogBefore(from, direction, way, g_Frame.FogStart);
+}
+
 // Dust is only there as far as it is known what lies in shadow. `along`: metres along the view for each metre of the ray.
 float3 FromSun(LightData sun, ShaftLight shaft, float3 from, float3 direction, float end, float along, float chance)
 {
@@ -79,7 +86,8 @@ float3 FromSun(LightData sun, ShaftLight shaft, float3 from, float3 direction, f
 	for (uint i = 0; i < steps; i++)
 	{
 		const float share = float(i + 1) / steps, next = end * share * sqrt(share), way = lerp(last, next, chance);
-		sum += (next - last) * exp(-dust * way) * saturate((reach - way) / (0.4 * reach)) * (isShadowed ? LitBySun(from + direction * max(way, nearest)) : 1);
+		sum += (next - last) * exp(-dust * way) * LeftByFog(from, direction, way) * saturate((reach - way) / (0.4 * reach)) *
+			   (isShadowed ? LitBySun(from + direction * max(way, nearest)) : 1);
 		last = next;
 	}
 	return sun.Color * (sum * dust * HazePhase(dot(sun.Direction, -direction), DustGlow));
@@ -143,7 +151,8 @@ float3 FromLamp(LightData lamp, float dust, float3 from, float3 direction, float
 		if (lamp.Kind == LightIsSpot)
 			strength *= Square(saturate(dot(away, lamp.Direction) * lamp.ConeScale + lamp.ConeOffset));
 		if (strength > 0)
-			sum += strength * HazePhase(dot(away, -direction), DustGlow) * LitByLamp(lamp, place);
+			sum += strength * HazePhase(dot(away, -direction), DustGlow) * LitByLamp(lamp, place) *
+				   LeftByFog(from, direction, way);
 	}
 	return lamp.Color * (dust * sum * all / (steps * nearest));
 }
@@ -226,7 +235,12 @@ float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint
 		}
 	}
 	if (g_Push.CloudShare > 0)
-		light -= HazeInShadow(from, direction, end, chance, at.xy) * g_Frame.SkyLight;
+	{
+		// Fog lies over all of the haze, and there may be less of it before the sky.
+		const float fog = FogBefore(from, direction, min(end, FogToSky), g_Frame.FogStart);
+		light -= HazeInShadow(from, direction, end, chance, at.xy) * g_Frame.SkyLight *
+				 (1 - fog * (farthest < Nothing ? 1 : g_Frame.FogOnSky));
+	}
 	g_Out[at.xy] = float4(light, 1);
 }
 

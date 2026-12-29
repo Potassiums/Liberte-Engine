@@ -24,6 +24,7 @@ AssetImporter MakePrefabImporter();
 struct PrefabContent
 {
 	AssetId Id;
+	AssetId Source;   // What it was read from: something else if the prefab is replaced.
 	std::string Name; // Of the file.
 	std::unique_ptr<const World> Entities;
 	Entity Root = Entity::None;
@@ -103,7 +104,9 @@ Result<std::vector<Error>> MakeCopy(
 Json SetWhatFits(
 	const Type& type, void* value, const Json& changes, const std::string& name, std::vector<Error>& problems);
 
-// Whether a copy of this prefab is anywhere in it, also inside of others.
+// Whether a copy of this prefab, or of one that it replaces, is anywhere in it, also inside of others.
 bool Uses(const World& world, AssetId prefab);
+// Of which prefabs one has copies, as its file says. Not what is inside of these.
+std::vector<AssetId> PrefabsIn(const Prefab& prefab);
 
 } // namespace Engine

@@ -14,6 +14,19 @@ enum class MaterialMode : uint8_t
 };
 void Describe(EnumBuilder<MaterialMode>& type);
 
+// How a second layer of color is put over the first, as image editors do it.
+enum class MaterialDetail : uint8_t
+{
+	None, // There is no second layer.
+	Mix,
+	Multiply,
+	MultiplyTwice, // Half gray changes nothing.
+	Add,
+	Subtract,
+	SoftLight,
+};
+void Describe(EnumBuilder<MaterialDetail>& type);
+
 struct Material
 {
 	static constexpr const char* s_AssetKind = "Material";
@@ -37,6 +50,14 @@ struct Material
 	vec3 Emission{0.0f};
 	float EmissionStrength = 1;
 	AssetId EmissionTexture;
+
+	MaterialDetail Detail = MaterialDetail::None;
+	AssetId DetailTexture;
+	float DetailStrength = 1;
+	AssetId DetailMask;
+	bool DetailUsesVertexAlpha = false;
+	bool DetailOnSecondUv = false;
+	vec2 DetailTiling{1.0f};
 
 	vec2 Tiling{1.0f};
 	vec2 Offset{0.0f};

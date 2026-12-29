@@ -16,11 +16,15 @@ std::string ScriptFunction::Describe() const
 	return std::format("Plugins[\"{}\"].{}", Owner, Name);
 }
 
-// Leaves the answer on the stack and returns how many values that is.
+constexpr int s_HasToWait = -1;
+
+// Leaves the answer on the stack and returns how many values that is, or s_HasToWait.
 static int RunFunction(lua_State* L, const ScriptFunction& function)
 {
 	const ScriptState::Calling calling(L);
-	const ScriptGame& game = ScriptState::Of(L).Game();
+	ScriptGame& game = ScriptState::Of(L).Game();
+	if (function.Waits)
+		game.ExpectToWait(L); // Before it does anything.
 	std::optional<AnyValue> arguments, answer;
 	const int count = lua_gettop(L);
 	if (!function.Arguments && count > 0)
@@ -37,10 +41,19 @@ static int RunFunction(lua_State* L, const ScriptFunction& function)
 	}
 	if (function.Answer)
 		answer.emplace(*function.Answer);
+	ScriptWait wait;
 	const Result<void> good = function.Run(game.Parts(), static_cast<float>(game.SecondsPerStep()), game.StepNumber(),
-		arguments ? arguments->Data() : nullptr, answer ? answer->Data() : nullptr);
+		arguments ? arguments->Data() : nullptr,
+		function.Waits ? &wait
+		: answer       ? answer->Data()
+					   : nullptr);
 	if (!good)
 		FailScript(good.GetError().Message);
+	if (wait && !wait())
+	{
+		game.Wait(L, std::move(wait));
+		return s_HasToWait;
+	}
 	if (!answer)
 		return 0;
 	PushValue(L, *function.Answer, answer->Data());
@@ -51,15 +64,18 @@ static int CallFunction(lua_State* L) // Upvalue: the ScriptFunction.
 {
 	const auto& function = *static_cast<const ScriptFunction*>(lua_touserdata(L, lua_upvalueindex(1)));
 	std::string problem;
+	int count = 0;
 	try
 	{
-		return RunFunction(L, function);
+		count = RunFunction(L, function);
 	}
 	catch (const ScriptFailure& failure)
 	{
 		problem = function.Describe() + ": " + failure.Message;
 	}
-	return luaL_error(L, "%s", problem.c_str()); // Lua's own error must not leave from inside of a catch.
+	if (!problem.empty())
+		return luaL_error(L, "%s", problem.c_str()); // Lua's own error must not leave from inside of a catch.
+	return count == s_HasToWait ? lua_yield(L, 0) : count;
 }
 
 void OpenPluginFunctions(lua_State* L, const std::vector<ScriptFunction>& functions)

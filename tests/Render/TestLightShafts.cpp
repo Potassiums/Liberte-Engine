@@ -92,6 +92,38 @@ TEST_CASE("Air in the light of the sun shines as brightly as the formula says, a
 	CHECK_EQ(dark.On.Errors(), 0);
 }
 
+TEST_CASE("Fog hides the air that is lit behind it, as much as the formula says")
+{
+	Dark dark;
+	dark.On.Scene->Add<Fog>(dark.On.Scene->Create("Fog"), {.Color = vec3(0), .Density = 0.05f, .StartDistance = 5});
+	const auto left = [](double way) { return std::exp(-0.05 * std::max(way - 5, 0.0)); };
+	const Entity sun =
+		dark.Lamp(vec3(0), {-90, 0, 0}, DirectionalLight{.Intensity = 30, .ShadowDistance = 50, .LightShafts = 1});
+	dark.On.Look(vec3(0, 1, 0), vec3(0, 1, -10), 30);
+	const int steps = 10000;
+	double sum = 0;
+	for (int i = 0; i < steps; i++)
+	{
+		const double way = 50 * (i + 0.5) / steps;
+		sum += 50.0 / steps * 0.008 * std::exp(-0.008 * way) * std::clamp((50 - way) / 20, 0.0, 1.0) * left(way);
+	}
+	CHECK_EQ(LightAt(dark.On.Picture({160, 90}), 80, 45), doctest::Approx(30 * Phase(0) * sum).epsilon(0.04));
+
+	// A lamp far ahead, seen 3 m beside it.
+	dark.On.Scene->Destroy(sun);
+	dark.Lamp(vec3(3, 1, -30), vec3(0), PointLight{.Intensity = 2000, .Range = 10, .LightShafts = 1});
+	sum = 0;
+	for (int i = 0; i < steps; i++)
+	{
+		const double way = 20 + 20.0 * (i + 0.5) / steps, before = 30 - way, squared = 9 + before * before;
+		if (squared < 100)
+			sum += 20.0 / steps * 0.008 * (1 - std::pow(squared / 100, 2)) / squared *
+				   Phase(before / std::sqrt(squared)) * left(way);
+	}
+	CHECK_EQ(LightAt(dark.On.Picture({160, 90}), 80, 45), doctest::Approx(2000 * sum).epsilon(0.06));
+	CHECK_EQ(dark.On.Errors(), 0);
+}
+
 TEST_CASE("In a closed room the sun lights no air, not even between the camera and what it sees first")
 {
 	Dark dark;

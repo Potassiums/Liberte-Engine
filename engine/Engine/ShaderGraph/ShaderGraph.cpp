@@ -308,6 +308,33 @@ Result<void> CheckShaderGraph(const ShaderGraph& graph)
 	return {};
 }
 
+namespace
+{
+
+// The blend of the Mix node that does the same.
+const char* NameOfDetail(MaterialDetail detail)
+{
+	switch (detail)
+	{
+	case MaterialDetail::Multiply:
+		return "Multiply";
+	case MaterialDetail::MultiplyTwice:
+		return "Multiply2x";
+	case MaterialDetail::Add:
+		return "Add";
+	case MaterialDetail::Subtract:
+		return "Subtract";
+	case MaterialDetail::SoftLight:
+		return "SoftLight";
+	case MaterialDetail::None:
+	case MaterialDetail::Mix:
+		break;
+	}
+	return "Mix";
+}
+
+} // namespace
+
 ShaderGraph ShaderGraphOf(const Material& material)
 {
 	ShaderGraph graph;
@@ -365,13 +392,66 @@ ShaderGraph ShaderGraphOf(const Material& material)
 		wire(from, "Color", mix, "A");
 		wire(mix, "Color", output, input);
 	};
+	uint32_t below = 0; // Gives the color before it is tinted.
 	if (material.ColorTexture)
 	{
-		const uint32_t picture = image(material.ColorTexture, "Color");
-		tinted(picture, base, "BaseColor", -140);
+		below = image(material.ColorTexture, "Color");
 		if (material.Mode != MaterialMode::Opaque)
-			times(picture, "Alpha", material.Color.a, "Alpha", 60);
+			times(below, "Alpha", material.Color.a, "Alpha", 60);
 	}
+	if (material.Detail != MaterialDetail::None && material.DetailTexture)
+	{
+		const uint32_t mix = add(ShaderNodeKind::Mix, vec2(left + 210, y - 260));
+		set(mix, "Blend", std::string(NameOfDetail(material.Detail)));
+		set(mix, "Clamp", true);
+		set(mix, "AsOnScreen", true);
+		set(mix, "A", color(vec3(1)));
+		if (below)
+			wire(below, "Color", mix, "A");
+		below = mix;
+		const uint32_t detail = image(material.DetailTexture, "Color");
+		wire(detail, "Color", mix, "B");
+		if (material.DetailOnSecondUv || material.DetailTiling != vec2(1))
+		{
+			const uint32_t along = add(ShaderNodeKind::TextureCoordinate, vec2(left - 440, y - 260));
+			const char* channel = material.DetailOnSecondUv ? "SecondUV" : "UV";
+			if (material.DetailTiling == vec2(1))
+				wire(along, channel, detail, "Vector");
+			else
+			{
+				const uint32_t mapping = add(ShaderNodeKind::Mapping, vec2(left - 220, y - 260));
+				set(mapping, "Scale", color(vec3(material.DetailTiling, 1)));
+				wire(along, channel, mapping, "Vector");
+				wire(mapping, "Vector", detail, "Vector");
+			}
+		}
+		// How much of it there is: what its alpha channel, the strength, the mask and the mesh say, multiplied.
+		uint32_t share = detail;
+		const char* socket = "Alpha";
+		float across = left + 210;
+		const auto less = [&]
+		{
+			const uint32_t math = add(ShaderNodeKind::Math, vec2(across, y - 40));
+			across += 40;
+			set(math, "Operation", "Multiply");
+			wire(share, socket, math, "A");
+			share = math;
+			socket = "Value";
+			return math;
+		};
+		if (material.DetailStrength != 1)
+			set(less(), "B", material.DetailStrength);
+		if (material.DetailMask)
+		{
+			const uint32_t mask = image(material.DetailMask, "Data");
+			wire(mask, "Alpha", less(), "B");
+		}
+		if (material.DetailUsesVertexAlpha)
+			wire(add(ShaderNodeKind::VertexColor, vec2(left - 220, y)), "Alpha", less(), "B");
+		wire(share, socket, mix, "Factor");
+	}
+	if (below)
+		tinted(below, base, "BaseColor", -140);
 	if (material.MetalRoughTexture)
 	{
 		const uint32_t parts = add(ShaderNodeKind::SeparateColor, vec2(left + 210, y));

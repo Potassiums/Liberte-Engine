@@ -278,6 +278,93 @@ TEST_CASE_FIXTURE(GroundsFixture, "A terrain whose file cannot be written is not
 	CHECK_EQ(AtInFile(20), 6);
 }
 
+TEST_CASE_FIXTURE(GroundsFixture, "Changes that cannot be written yet outlast what replaces the terrain")
+{
+	const Result<AssetId> other = Editor->Assets().Create("Terrains/Plain.terrain", PackGround(Ground({2, 1}, 100)));
+	REQUIRE(other.IsOk());
+	const auto pair = [&] { return Json::MakeObject({{"Asset", Id.ToText()}, {"By", other->ToText()}}); };
+	const auto set = [&](const Json& all) // What undoing does as well: it asks nobody.
+	{ Run("Project.Set", WriteJson(Json::MakeObject({{"Values", Json::MakeObject({{"Replacements", all}})}}))); };
+	Lift(20, 1);
+	Protect(true);
+	if (!Editor->SaveGrounds()) // Not where a file can be replaced though it is protected.
+	{
+		const Result<Json> refused = Editor->Run(
+			"Asset.Replace", Json::MakeObject({{"Assets", Json::MakeArray({Id.ToText()})}, {"By", other->ToText()}}));
+		REQUIRE_FALSE(refused.IsOk());
+		CHECK_NE(refused.GetError().Describe().find("Hills.terrain"), std::string::npos);
+		CHECK(Editor->Project()->Replacements.empty());
+	}
+	CHECK_EQ(At(20), 6);
+	set(Json::MakeArray({pair()}));
+	CHECK_EQ(At(20), 100);
+	set(Json::MakeArray());
+	CHECK_EQ(At(20), 6);
+	// What comes back to that is still not what is in the file.
+	Protect(false);
+	Lift(21, 1);
+	Protect(true);
+	Run("Edit.Undo");
+	CHECK_EQ(At(21), 5);
+	set(Json::MakeArray({pair()}));
+	Protect(false);
+	REQUIRE(Editor->SaveGrounds());
+	CHECK_EQ(AtInFile(20), 6);
+	set(Json::MakeArray());
+	Lift(20, 1);
+	Lift(21, 1);
+	Lift(20, -1);
+	REQUIRE(Editor->SaveGrounds());
+	CHECK_EQ(AtInFile(20), 6);
+	CHECK_EQ(AtInFile(21), 6);
+}
+
+TEST_CASE_FIXTURE(
+	GroundsFixture, "Whether somebody else has saved a terrain is asked of its file, also while it is replaced")
+{
+	const Result<AssetId> other = Editor->Assets().Create("Terrains/Plain.terrain", PackGround(Ground({2, 1}, 100)));
+	REQUIRE(other.IsOk());
+	const std::filesystem::path plain = *Editor->Assets().FileToChange(*other);
+	const auto replaceBy = [&](const Json& all)
+	{ Run("Project.Set", WriteJson(Json::MakeObject({{"Values", Json::MakeObject({{"Replacements", all}})}}))); };
+	Lift(20, 1);
+	Protect(true);
+	static_cast<void>(Editor->SaveGrounds()); // Which fails, unless a file can be replaced though it is protected.
+	replaceBy(Json::MakeArray({Json::MakeObject({{"Asset", Id.ToText()}, {"By", other->ToText()}})}));
+	CHECK_EQ(At(20), 100);
+	SUBCASE("What replaces it is changed")
+	{
+		REQUIRE(WriteFile(plain, PackGround(Ground({2, 1}, 50))).IsOk());
+		Editor->Assets().Refresh();
+		CHECK_EQ(At(20), 50);
+		Protect(false);
+		REQUIRE(Editor->SaveGrounds());
+		CHECK_EQ(AtInFile(20), 6);
+		CHECK_EQ(At(20), 50);
+		replaceBy(Json::MakeArray());
+		CHECK_EQ(At(20), 6);
+	}
+	SUBCASE("What replaces it is gone")
+	{
+		std::filesystem::remove(plain);
+		Editor->Assets().Refresh();
+		CHECK_EQ(At(20), 5); // From its file, until the keeper of what is not in that looks again.
+		Protect(false);
+		REQUIRE(Editor->SaveGrounds());
+		CHECK_EQ(AtInFile(20), 6);
+		CHECK_EQ(At(20), 6);
+	}
+	SUBCASE("It is changed itself")
+	{
+		Protect(false);
+		REQUIRE(WriteFile(File, PackGround(Ground({2, 1}, 70))).IsOk());
+		REQUIRE(Editor->SaveGrounds());
+		CHECK_EQ(AtInFile(20), 70);
+		replaceBy(Json::MakeArray());
+		CHECK_EQ(At(20), 70);
+	}
+}
+
 TEST_CASE("The history forgets the oldest steps when terrains take too much memory")
 {
 	History history;

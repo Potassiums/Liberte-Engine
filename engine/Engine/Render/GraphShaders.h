@@ -12,9 +12,10 @@ namespace Engine
 
 struct GraphOnCard
 {
-	uint32_t Number = 0;     // From 1, and never used again: pipelines are kept by it.
-	uint32_t FirstValue = 0; // In the buffer.
-	bool HasMotion = false;  // It changes with the clock.
+	uint32_t Number = 0;           // From 1, and never used again: pipelines are kept by it.
+	uint32_t FirstValue = 0;       // In the buffer.
+	bool HasMotion = false;        // It changes with the clock.
+	uint32_t MaterialTextures = 0; // As in WrittenShader.
 	std::array<nvrhi::ShaderHandle, static_cast<size_t>(ShaderStage::Count)> Stages;
 };
 

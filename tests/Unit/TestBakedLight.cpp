@@ -5,8 +5,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
+#include <limits>
 
 using namespace Engine;
 
@@ -48,6 +50,37 @@ TEST_CASE("Baked light comes back from its file as it was")
 	const Result<std::shared_ptr<const BakedLight>> loaded = assets.Load<BakedLight>(entry->Id);
 	REQUIRE_MESSAGE(loaded.IsOk(), loaded.GetError().Describe());
 	CHECK(**loaded == light);
+}
+
+TEST_CASE("Light that is known already is put into probes without baking")
+{
+	BakedLight light{.Count = {2, 3, 2}, .Spacing = {1, 2, 3}};
+	MakeRoom(light);
+	std::vector<vec4> around(s_ProbeDirections);
+	for (uint32_t i = 0; i < s_ProbeDirections; i++)
+	{
+		const vec3 direction = ProbeDirection(i);
+		CHECK_EQ(length(direction), doctest::Approx(1));
+		around[i] = vec4(direction * 0.5f + 0.5f, 0.25f) * vec4(vec3(300), 1);
+	}
+	CHECK_EQ(ProbeDirection(s_ProbeDirections / 2), vec3(0, 0, 1)); // In the middle of the square, and at its corners:
+	CHECK_EQ(ProbeDirection(0).z, doctest::Approx(-1));
+	SetProbe(light, {1, 2, 0}, around);
+	for (uint32_t i = 0; i < s_ProbeDirections; i++)
+	{
+		const vec4 known = LightOfProbe(light, {1, 2, 0}, i);
+		for (int channel = 0; channel < 4; channel++)
+			CHECK_EQ(known[channel], doctest::Approx(around[i][channel]).epsilon(0.001));
+		CHECK_EQ(LightOfProbe(light, {0, 2, 0}, i), vec4(0));
+	}
+	// Whatever it is given, the file can be read.
+	std::ranges::fill(around, vec4(1e30f, -1, std::numeric_limits<float>::quiet_NaN(), 7));
+	SetProbe(light, {0, 0, 1}, around);
+	CHECK_EQ(LightOfProbe(light, {0, 0, 1}, 3).y, 0);
+	CHECK_EQ(LightOfProbe(light, {0, 0, 1}, 3).w, 1);
+	const Result<BakedLight> read = ReadBakedLight(WriteBakedLight(light));
+	REQUIRE_MESSAGE(read.IsOk(), read.GetError().Describe());
+	CHECK(*read == light);
 }
 
 TEST_CASE("Damaged baked light is refused with what is wrong with it")

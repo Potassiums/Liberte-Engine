@@ -215,7 +215,7 @@ void EffectsPanel::ChooseShown(Choice choice)
 
 bool EffectsPanel::CanEdit() const
 {
-	return m_Workspace.IsEditing() && m_Asset && m_Workspace.Edited.Assets().EditableTypeOf(m_Asset);
+	return m_Workspace.IsEditing() && m_Asset && m_Workspace.Edited.Assets().CanChange(m_Asset);
 }
 
 bool EffectsPanel::CanAdd() const

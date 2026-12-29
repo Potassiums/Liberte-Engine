@@ -326,10 +326,10 @@ void AssetShelf::Open(Source& source)
 	const auto unread = std::ranges::find_if(source.Wishes, isUnread);
 	const AssetEntry* whole = m_Assets.Find(source.Whole);
 	assert(whole);
-	if (unread == source.Wishes.end() ||
-		(source.File && source.Version == unread->Version && source.Path == whole->Path))
+	if (unread == source.Wishes.end() || (source.File && source.Version == whole->Version &&
+											 source.Path == whole->Path && !m_Assets.IsReplacedIn(source.Whole)))
 		return;
-	source.Version = unread->Version;
+	source.Version = whole->Version;
 	source.Path = whole->Path;
 	source.File.reset();
 	if (m_Assets.SizeOf(source.Whole) > m_LargestFile)

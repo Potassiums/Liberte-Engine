@@ -50,6 +50,32 @@ void SortBack(std::span<const std::byte> from, std::byte* to)
 			to[i * 4 + part] = from[part * words + i];
 }
 
+constexpr size_t s_PlaceWords = 4, s_LightWords = size_t(s_ProbeDirections) * 2;
+
+// As in ProbeTypes.hlsli.
+uvec2 PackLight(vec4 light)
+{
+	vec3 color(0);
+	for (int channel = 0; channel < 3; channel++)
+		if (light[channel] > 0) // Which what is no number is not either.
+			color[channel] = std::min(light[channel], 4e9f);
+	const uint32_t size = (std::bit_cast<uint32_t>(std::max({color.r, color.g, color.b})) >> 23) + 1;
+	const uvec3 parts(glm::round(color / std::bit_cast<float>(size << 23) * 16383.0f));
+	const auto share = static_cast<uint32_t>(std::round(glm::clamp(light.a, 0.0f, 1.0f) * 16383));
+	return {parts.r | parts.g << 14 | parts.b << 28, parts.b >> 4 | share << 10 | size << 24};
+}
+vec4 UnpackLight(uvec2 packed)
+{
+	const uvec3 parts = uvec3(packed.x, packed.x >> 14, packed.x >> 28 | packed.y << 4) & 16383u;
+	return {vec3(parts) * (std::bit_cast<float>(packed.y >> 24 << 23) / 16383),
+		static_cast<float>(packed.y >> 10 & 16383) / 16383};
+}
+
+size_t FirstWord(const BakedLight& light, uvec3 cell)
+{
+	return ((size_t(cell.z) * light.Count.y + cell.y) * light.Count.x + cell.x) * Shaders::ProbeWords;
+}
+
 class BakedLightFile : public AssetFile
 {
 public:
@@ -126,17 +152,54 @@ Result<BakedLight> ReadBakedLight(std::span<const std::byte> bytes)
 			"is damaged: it has {} bytes of light, but its probes need {}", sorted->size(), light.Words.size() * 4)};
 	SortBack(*sorted, std::as_writable_bytes(std::span(light.Words)).data());
 	// A single number that is none would spread over the whole picture.
-	constexpr uint32_t PlaceWords = 4, LightWords = Shaders::ProbeTexels * Shaders::ProbeTexels * 2;
 	for (size_t probe = 0; probe < probes; probe++)
 	{
-		const std::span words = std::span(light.Words).subspan(probe * Shaders::ProbeWords, PlaceWords + LightWords);
+		const std::span words =
+			std::span(light.Words).subspan(probe * Shaders::ProbeWords, s_PlaceWords + s_LightWords);
 		if (!std::ranges::all_of(
-				words.first(PlaceWords), [](uint32_t word) { return std::abs(std::bit_cast<float>(word)) <= 1; }) ||
-			!std::ranges::all_of(std::views::iota(size_t(0), LightWords / 2),
-				[&](size_t texel) { return words[PlaceWords + texel * 2 + 1] >> 24 <= 160; })) // PackLight: below 2^33.
+				words.first(s_PlaceWords), [](uint32_t word) { return std::abs(std::bit_cast<float>(word)) <= 1; }) ||
+			!std::ranges::all_of(std::views::iota(size_t(0), s_LightWords / 2), [&](size_t texel)
+				{ return words[s_PlaceWords + texel * 2 + 1] >> 24 <= 160; })) // PackLight: below 2^33.
 			return Error{std::format("is damaged: probe {} has an invalid position or light", probe)};
 	}
 	return light;
+}
+
+vec3 ProbeDirection(uint32_t number)
+{
+	// UnpackNormal in Common.hlsli.
+	const vec2 packed = vec2(number % Shaders::ProbeTexels, number / Shaders::ProbeTexels) *
+							(2.0f / static_cast<float>(Shaders::ProbeTexels - 1)) -
+						1.0f;
+	vec3 normal(packed, 1 - std::abs(packed.x) - std::abs(packed.y));
+	const float under = std::max(-normal.z, 0.0f);
+	normal.x += normal.x >= 0 ? -under : under;
+	normal.y += normal.y >= 0 ? -under : under;
+	return normalize(normal);
+}
+
+void MakeRoom(BakedLight& light)
+{
+	light.Words.assign(size_t(light.Probes()) * Shaders::ProbeWords, 0);
+}
+
+void SetProbe(BakedLight& light, uvec3 cell, std::span<const vec4> around)
+{
+	const std::span words = std::span(light.Words).subspan(FirstWord(light, cell), Shaders::ProbeWords);
+	std::ranges::fill(words, 0u); // It was not moved, and every place around it lies well before what it sees.
+	words[3] = std::bit_cast<uint32_t>(1.0f);
+	for (size_t i = 0; i < std::min<size_t>(around.size(), s_ProbeDirections); i++)
+	{
+		const uvec2 packed = PackLight(around[i]);
+		words[s_PlaceWords + i * 2] = packed.x;
+		words[s_PlaceWords + i * 2 + 1] = packed.y;
+	}
+}
+
+vec4 LightOfProbe(const BakedLight& light, uvec3 cell, uint32_t direction)
+{
+	const size_t at = FirstWord(light, cell) + s_PlaceWords + size_t(direction) * 2;
+	return UnpackLight({light.Words[at], light.Words[at + 1]});
 }
 
 AssetImporter MakeBakedLightImporter()

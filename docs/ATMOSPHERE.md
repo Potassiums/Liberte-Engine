@@ -128,7 +128,7 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
 | | |
 |---|---|
 | Atmospheres | One. Of several the first one in the outliner is used |
-| Haze | Up to mist, 3 km. The method becomes too dark in thicker air. For fog raise `Distance`, which brings the haze closer |
+| Haze | Up to mist, 3 km. The method becomes too dark in thicker air. For fog raise `Distance`, which brings the haze closer, or add a `Fog` (`RENDERER.md`) |
 | Height | Everything is seen from the ground. A camera may go up 20 km: its haze gets thinner, its sky stays the same |
 | Shadows | Mountains and towers beyond `ShadowDistance` cast none through the haze. Thick clouds only do so with `LightShafts` |
 | High clouds | One thin layer. They cast no shadows and do not dim the sun |

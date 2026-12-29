@@ -55,12 +55,18 @@ out because it has no graphics card.
 Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one edit costs 3 microseconds.
 
 **Renderer** (`RENDERER.md` says how it works, what its limits are and how fast it is)
+- Any asset can be replaced by another one everywhere, and what comes from outside the project can be copied into it as a file to edit:
+  materials, clips, graphs, shaders, scripts and effects as the editor's own files, textures as `.png` or `.hdr`, models and meshes
+  as `.glb`. What is written as `.glb` comes back the same, with its skeleton, skin and materials. Each material of a model file
+  can be exchanged for one of the project.
 - glTF 2.0 files with meshes, nodes, materials, textures, lights and cameras, as text or binary; PNG, JPEG and `.hdr`
   pictures; materials made in the editor. Assets keep their ids when files are renamed or moved. Damaged files give a
   message.
 - Metallic-roughness materials, opaque, cut out and transparent, with normal, occlusion and emission textures. Suns, point
   and spot lights. Soft shadows from all of them, stable while the camera moves. Light and reflections from an image of
   the sky.
+- A material can have a second layer of texture over its color, mixed as image editors do it. The strength of a normal texture can
+  be above 1.
 - Ambient occlusion, bloom, manual or automatic exposure, two tone curves, anti-aliasing.
 - Decals: dirt, blood, posters and road markings of any material on walls, ground and moving objects, lit like the surface they are on. They
   are made with Create, framed and hidden like everything else, and can be turned off for a character.
@@ -70,6 +76,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   a slow computer as on a fast one. What is teleported leaves none, and single images stay sharp.
 - Light shafts: suns, spot lights, point lights and the atmosphere have one number for how clearly their light is seen in the air, as beams
   through windows, between trees, under lamps and between thick clouds. They take 0.3 to 0.6 ms on the RTX 5070 at 1920 x 1080.
+- Fog that thins out above a height, and volumes: boxes in which fog, sun and post processing are different. Tested against
+  calculations by hand and without a window. **Nobody has used them with a real mouse yet.**
 - A test scene with each of these is drawn and compared, on the GeForce RTX 5070 and on the processor's Radeon. All ten new
   reference pictures were looked at before they were accepted; what can be computed is checked without a picture.
 - A frame of 1920 x 1080 with 1,100 parts, 3.6 million triangles and 314 lights takes 1.6 ms, one with 11,400 parts 7.7 ms.
@@ -152,6 +160,10 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - A plugin can also have pages of its own in the bottom bar, which open its types of assets; lines, icons, texts and draggable handles
   in the viewport; rows in Details; and thumbnails and icons for its components and assets. The example plugin uses all of
   them. **Nobody has used them with a real mouse yet.**
+- Its systems can set where each vertex of a mesh is, in every step, as cloth and hair need it (`RENDERER.md`, "Vertices set by
+  plugins"). Such a mesh casts shadows, can be hit by rays and selected with the mouse, and moves smoothly between steps.
+- Its systems can add prefab instances to a running game, and it can add input actions with default keys, which the project can change.
+- It can provide light for global illumination that it has from elsewhere, so that nobody has to bake it.
 - Plugins are loaded and unloaded with the project, and can be rebuilt and reloaded while it is open. Nothing is lost without
   them.
 - One that does not fit is refused with the reason. One that throws, wherever it does, leaves the editor and the scene as they
@@ -225,6 +237,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   there.
 - Changed numbers, colors and textures show at once. An error is shown at its node; until it is fixed, the last shader that
   worked stays.
+- One shader can serve many materials: its nodes can show the textures of the material that uses it.
 - The nodes of a material are shown as soon as anything that has one is clicked; the first change writes them into its file.
 - The page: canvas with search, wires, copy and paste, muting, collapsing, cutting, minimap; previews of nodes; the material on
   a ball, a cube, a plane or its own mesh, imported or modeled; the parameters as a list; the HLSL. All of it can be
@@ -472,8 +485,7 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   systems.
 - **Of animation**: additive clips, inverse kinematics with more than two bones,
   morph targets. The brief asks for none of them; `ANIMATION.md` lists them as limits.
-- **Of the atmosphere**: fog in hollows, rain. The brief asks for neither; `ATMOSPHERE.md` lists
-  them as limits.
+- **Of the atmosphere**: rain. The brief does not ask for it; `ATMOSPHERE.md` lists it as a limit.
 - **Of global illumination**: characters that reflect light, glass that colors the light going through it. The brief asks for
   neither; `GLOBAL_ILLUMINATION.md` lists them as limits.
 - **Of 2D**: normal maps on sprites and shadows from them are limits, not plans, as are isometric and hexagonal grids.

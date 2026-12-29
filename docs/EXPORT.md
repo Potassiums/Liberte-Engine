@@ -30,9 +30,13 @@ editor, or a whole disk. Then the following keep a project from being exported, 
 - a plugin that is used but does not work, or is not built for this system.
 
 What is wrong but keeps nobody from playing comes back as `Problems`: something that a scene names but that is missing, an
-asset that nothing reads because its plugin is no longer used, a picture or a sound that is damaged, or a plugin's assets
-that may not be redistributed. The exported program finds most of that itself: before the folder is moved into place, it opens
-every scene and every asset of the pack once (`--check`).
+asset that nothing reads because its plugin is no longer used, a picture or a sound that is damaged, a plugin's assets
+that may not be redistributed, or files of the project that were copied from such assets (`Asset.MakeEditable`). The exported
+program finds most of that itself: before the folder is moved into place, it opens every scene and every asset of the pack once
+(`--check`).
+
+A plugin's asset that the user has replaced is in the pack by its id only, together with what replaces it. The game therefore
+does not need the plugin's library for it, which the player may not have. If the replacement is missing as well, `Problems` says so.
 
 The folder is there as a whole or not at all: it is made beside its final place and moved there at the end. If a game was
 exported to the same folder before, the new one replaces it, and what somebody else put there stays: the pack has a list of the

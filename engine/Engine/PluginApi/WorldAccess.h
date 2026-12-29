@@ -5,6 +5,7 @@
 #include "Engine/Math/Math.h"
 #include "Engine/Reflect/Type.h"
 #include "Engine/World/Entity.h"
+#include "Engine/World/Transform.h"
 
 #include <array>
 #include <functional>
@@ -69,6 +70,9 @@ public:
 
 	virtual Entity Create(std::string name, Entity parent = Entity::None) = 0;
 	virtual void Destroy(Entity entity) = 0; // With everything below it.
+	// A copy of a prefab with all that is in it, at this place in its parent's space. Its scripts begin with the next
+	// step. Not to be called inside of Each.
+	virtual Result<Entity> Spawn(AssetId prefab, const Transform& place, Entity parent = Entity::None) = 0;
 
 	template <class T>
 	T* TryGet(Entity entity)

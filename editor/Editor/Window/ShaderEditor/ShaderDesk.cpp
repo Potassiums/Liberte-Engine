@@ -297,6 +297,11 @@ bool ShaderDesk::CommitDraft(const std::string& label)
 bool ShaderDesk::MakeFiles(const std::string& label)
 {
 	const AssetDatabase& assets = m_Workspace.Edited.Assets();
+	if (const Result<void> good = assets.ExpectNotReplaced(m_Material); !good)
+	{
+		m_Workspace.Say(good.GetError().Describe(), LogLevel::Warning);
+		return false;
+	}
 	const AssetEntry* entry = assets.Find(m_Material);
 	const std::string name = entry ? entry->Name : "New Material";
 	const bool isNew = !entry, isOwn = !isNew && assets.EditableTypeOf(m_Material) != nullptr;

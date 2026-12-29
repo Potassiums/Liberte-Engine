@@ -15,12 +15,26 @@ namespace Engine
 
 class ComponentRegistry;
 
+// Where the vertices of a mesh are for the moment, in the space of the entity: cloth, hair, whatever is worked out
+// while a game runs. As many as the mesh has, in its order. Without Normals or Tangents it keeps its own.
+struct MeshShape
+{
+	std::vector<vec3> Positions;
+	std::vector<vec3> Normals;
+	std::vector<vec4> Tangents; // As in Mesh.
+};
+
 struct MeshRenderer
 {
 	AssetId Mesh;
 	std::vector<AssetId> Materials; // For each part of the mesh; one that is missing or null: the mesh's own.
 	bool CastsShadows = true;
 	bool ReceivesDecals = true;
+
+	// --- while a game is played; not saved ---
+	// Whoever fills it in a step has the mesh drawn like this until it is changed again. It counts more than the joints
+	// that the mesh may be bound to. Empty: the mesh as it is.
+	MeshShape Shape = {};
 };
 void Describe(StructBuilder<MeshRenderer>& type);
 

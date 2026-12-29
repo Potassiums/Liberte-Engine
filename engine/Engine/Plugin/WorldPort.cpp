@@ -1,7 +1,10 @@
 #include "Engine/Plugin/WorldPort.h"
 
+#include "Engine/Core/Hash.h"
+#include "Engine/Core/Log.h"
 #include "Engine/World/Transform.h"
 
+#include <format>
 #include <stdexcept>
 
 namespace Engine
@@ -17,6 +20,31 @@ Entity WorldPort::Checked(Entity entity) const
 mat4 WorldPort::PlaceOf(Entity entity) const
 {
 	return WorldMatrix(m_World, Checked(entity));
+}
+
+Result<Entity> WorldPort::Spawn(AssetId prefab, const Transform& place, Entity parent)
+{
+	if (!m_Prefabs)
+		return Error{"prefabs can only be added to a running game"};
+	const Result<std::shared_ptr<const PrefabContent>> content = m_Prefabs->Get(prefab);
+	if (!content)
+		return content.GetError();
+	for (const Error& problem : (*content)->Problems)
+		Log::Warning("Plugin", "{}", problem.Describe());
+	// The same in every run, so that the same input gives the same game.
+	uint64_t seed = HashText(std::format("{} {} {}", prefab.ToText(), m_Step, m_World.Count()));
+	const Entity made = m_World.CopyFrom(*(*content)->Entities, (*content)->Root, CheckedOrNone(parent),
+		[&](EntityId original)
+		{
+			EntityId id;
+			do
+				id.Value = seed = HashText(original.ToText(), seed);
+			while (!id || m_World.Find(id) != Entity::None);
+			return id;
+		});
+	Transform* transform = m_World.TryGet<Transform>(made);
+	(transform ? *transform : m_World.Add<Transform>(made)) = place;
+	return made;
 }
 
 const void* WorldPort::TryGetComponent(Entity entity, uint64_t key) const
