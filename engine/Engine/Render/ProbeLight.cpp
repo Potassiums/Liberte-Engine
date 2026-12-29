@@ -477,7 +477,7 @@ void ProbeLight::Update(nvrhi::ICommandList* commands, ProbePasses& passes, cons
 		.addItem(BindingSetItem::Sampler(18, m_Smooth))
 		.addItem(BindingSetItem::Sampler(19, around.Clouds->Wrap()))
 		.addItem(BindingSetItem::StructuredBuffer_UAV(0, m_Slots));
-	around.Clouds->AddShadow(m_TraceResources, 1, 20);
+	around.Clouds->AddShadow(m_TraceResources, 1, 20, 21);
 	for (const BindingSetItem& item : m_MaterialItems)
 		m_TraceResources.addItem(item);
 	passes.Place.UseTextures(around.Textures);

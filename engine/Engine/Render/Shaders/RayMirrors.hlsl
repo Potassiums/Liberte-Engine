@@ -37,6 +37,11 @@ Texture2DArray<float4> g_CloudMaps : register(t26, space0);
 Texture3D<float4> g_CloudShapes : register(t27, space0);
 Texture3D<float4> g_CloudLight : register(t28, space0);
 SamplerState g_WrapAcross : register(s22, space0);
+StructuredBuffer<PlacedCloud> g_PlacedClouds : register(t29, space0);
+StructuredBuffer<uint4> g_PlacedCells : register(t30, space0);
+Texture3D<float4> g_PlacedLight : register(t31, space0);
+Texture3D<float> g_PlacedShapes : register(t32, space0);
+Texture3D<float> g_PlacedOthers : register(t33, space0);
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
 
 // The ground that probes know is not the one that these rays meet, and what lies below it is black for them.
@@ -46,7 +51,7 @@ static float s_LiftForProbes;
 #include "Fog.hlsli"
 #include "Reflect.hlsli"
 #include "SkySeen.hlsli"
-#include "CloudMarch.hlsli"
+#include "PlacedMarch.hlsli"
 
 static Surface s_Surface; // What the ray has hit.
 static Reflection s_Reflection;
@@ -208,6 +213,26 @@ float3 ThroughHaze(float3 light, float3 from, float3 direction, float distance, 
 	return light * ray.Left + added * g_Frame.SkyLight * exposure;
 }
 
+// The same with the clouds before it that somebody has put somewhere. Those of the sky are behind them here, wherever they are.
+float3 BehindPlaced(float3 light, float3 from, float3 direction, float distance, float spread, float clear, float exposure)
+{
+	uint4 all = 0;
+	for (uint i = 0; i < 4; i++)
+	{
+		const uint count = clamp(int(g_CloudShadow.PlacedCount) - int(i * 32), 0, 32);
+		all[i] = count == 32 ? 0xffffffff : (1u << count) - 1;
+	}
+	const SeenOfClouds seen =
+		CloudsAlong(all, false, g_Smooth, from, direction, distance, 0.5, spread, 96, g_Push.HasAtmosphere);
+	if (seen.Left >= 1)
+		return light;
+	float3 theirs = seen.Light / (1 - seen.Left);
+	if (g_Push.HasAtmosphere)
+		theirs = Soften(theirs, g_Moment.Brightest) * g_Frame.SkyLight;
+	theirs = lerp(theirs, g_Frame.FogLight, FogBefore(from, direction, seen.PlacedWay, clear));
+	return light * seen.Left + theirs * ((1 - seen.Left) * exposure);
+}
+
 [numthreads(8, 8, 1)] void TraceMain(uint3 at : SV_DispatchThreadID)
 {
 	const float4 mirrored = g_Mirrored.Load(int3(at.xy, 0));
@@ -238,6 +263,8 @@ float3 ThroughHaze(float3 light, float3 from, float3 direction, float distance, 
 	}
 	else
 		light = SkyThroughFog(LightOfSky(from, direction, mirrored.a, spread, 1), from, direction, clear) * exposure;
+	if (g_CloudShadow.PlacedCount > 0)
+		light = BehindPlaced(light, from, direction, hit.IsHit ? hit.Distance : 1e9, spread, clear, exposure);
 	g_Out[at.xy] = float4(clamp(light, 0, Brightest), distance);
 }
 

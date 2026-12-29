@@ -34,7 +34,7 @@ public:
 	// What Shaders/RayMirrors.hlsl reads of it. `none`: in place of what was not made yet, as long as there was no
 	// atmosphere.
 	void AddTables(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const;
-	void AddForClouds(nvrhi::BindingSetDesc& desc) const;                        // Shaders/CloudView.hlsl.
+	void AddForClouds(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const; // Shaders/CloudView.hlsl.
 	void AddForShafts(nvrhi::BindingSetDesc& desc, nvrhi::ITexture* none) const; // Shaders/LightShafts.hlsl.
 
 private:

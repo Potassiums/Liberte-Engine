@@ -2,6 +2,7 @@
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Components.h"
 
 #include <doctest/doctest.h>
@@ -477,6 +478,57 @@ TEST_CASE_FIXTURE(UseFixture, "The viewport selects what is clicked and pulls it
 	Rest();
 	CHECK(PositionOf("Crate") == vec3(0));
 	CHECK(SelectedNames() == "Crate");
+}
+
+TEST_CASE_FIXTURE(UseFixture,
+	"A new cloud can be seen as a whole, over the ground or far away in the sky, and is clicked like a thing")
+{
+	MakeProject();
+	const auto make = [&]
+	{
+		MoveTo(PlaceOf("Viewport/picture"));
+		Press(ImGuiMod_Shift | ImGuiKey_A);
+		Rest();
+		Type("cloud");
+		Press(ImGuiKey_Enter);
+		Rest();
+		return Named("Cloud");
+	};
+	const auto sizeOf = [&](Entity cloud) { return Editor->Scene().TryGet<Cloud>(cloud)->Size; };
+	const auto shareSeen = [&](Entity cloud) // Of the height of the picture, by its width.
+	{
+		const float far = glm::distance(PositionOf("Cloud"), Editor->View().Eye(Bounds()).Position);
+		return sizeOf(cloud).x / (2 * far * std::tan(glm::radians(Editor->View().FieldOfView) / 2));
+	};
+
+	Run("View.Set", R"({"From": [0, 10, 20], "At": [0, 0, 0]})");
+	Rest();
+	const Entity low = make();
+	CHECK(SelectedNames() == "Cloud");
+	CHECK(Shared().Settings().Tool == GizmoTool::Move);
+	CHECK_GT(PositionOf("Cloud").y - sizeOf(low).y / 2, 0); // It lies on nothing.
+	CHECK_LT(std::abs(PositionOf("Cloud").z), 1);
+	CHECK_GT(shareSeen(low), 0.35);
+	CHECK_LT(shareSeen(low), 0.8);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+
+	Run("View.Set", R"({"From": [0, 2, 0], "At": [0, 6, -10]})");
+	Rest();
+	const Entity high = make();
+	CHECK_EQ(Editor->Scene().TryGet<Cloud>(high)->Seed, 0);
+	CHECK_GT(PositionOf("Cloud").y, 40);
+	CHECK_GT(sizeOf(high).x, 50);
+	CHECK_GT(shareSeen(high), 0.35);
+	CHECK_LT(shareSeen(high), 0.8);
+	Run("Selection.Set", R"({"Entities": []})");
+	Rest();
+	ClickAt(PlaceOf("Viewport/picture"));
+	CHECK(SelectedNames() == "Cloud");
+
+	make(); // It does not look like the first one.
+	CHECK(SelectedNames() == "Cloud 2");
+	CHECK_EQ(Editor->Scene().TryGet<Cloud>(Named("Cloud 2"))->Seed, 1);
 }
 
 TEST_CASE_FIXTURE(UseFixture, "What the selected camera sees is shown in a corner of the viewport")

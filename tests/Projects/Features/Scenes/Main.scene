@@ -10,6 +10,7 @@
 		"Canvas": 1,
 		"CanvasFolder": 1,
 		"Character": 1,
+		"Cloud": 1,
 		"Collider": 1,
 		"Decal": 1,
 		"EditableMesh": 1,
@@ -2238,6 +2239,25 @@
 					"Size": [40, 10, 40],
 					"BlendDistance": 5,
 					"Priority": 0
+				}
+			}
+		},
+		{
+			"id": "7a41d09be3c652f8",
+			"name": "Cloud",
+			"components": {
+				"Cloud": {
+					"Type": "Cumulus",
+					"Size": [40, 18, 40],
+					"Density": 1,
+					"Detail": 1,
+					"Color": [1, 1, 1],
+					"Seed": 4
+				},
+				"Transform": {
+					"Position": [500, 60, 0],
+					"Rotation": [0, 0, 0, 1],
+					"Scale": [1, 1, 1]
 				}
 			}
 		}

@@ -44,7 +44,7 @@ Texture2D<float2> g_Mask : register(t1, space0);
 Texture2D<float> g_Distances : register(t2, space0); // Along the view.
 // What is seen of thick clouds. While CloudPixels is 0 something else is bound here.
 Texture2D<float4> g_CloudsSeen : register(t3, space0);
-Texture2D<float2> g_CloudReaches : register(t4, space0);
+Texture2D<float4> g_CloudReaches : register(t4, space0);
 
 // How much of a pixel a line covers that lies at zero; both in the same unit.
 float LineOver(float distance, float pixel, float width)

@@ -87,7 +87,7 @@ void LightShafts::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const 
 		.addItem(BindingSetItem::Sampler(2, clouds.Wrap()))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Seen))
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
-	clouds.AddShadow(seeing, 2, 5);
+	clouds.AddShadow(seeing, 2, 5, 14);
 	air.AddForShafts(seeing, m_NoPicture);
 	const nvrhi::TextureDesc& half = pictures.Seen->getDesc();
 	const uint32_t groupsX = GroupsOf8(half.width), groupsY = GroupsOf8(half.height);

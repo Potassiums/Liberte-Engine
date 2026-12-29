@@ -285,7 +285,7 @@ void RayTracer::TraceMirrors(
 		.addItem(BindingSetItem::Sampler(18, m_Smooth))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Mirrors[0]));
 	around.Air->AddTables(tracing, m_NoShadow);
-	around.Clouds->AddShadow(tracing, 3, 25);
+	around.Clouds->AddShadow(tracing, 3, 25, 29);
 	around.Clouds->AddLayer(tracing);
 	m_TraceMirrors.UseTextures(seen.Assets->Textures());
 	m_TraceMirrors.Run(commands, rays.m_Trace.Get(m_TraceMirrors, tracing), push, groupsX, groupsY);

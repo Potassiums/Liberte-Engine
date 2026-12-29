@@ -15,9 +15,12 @@
 #include "Shaders/CloudMapsShapesMain.h"
 #include "Shaders/CloudMapsSumMain.h"
 #include "Shaders/CloudViewCubeMain.h"
+#include "Shaders/CloudViewLayAmongPixel.h"
 #include "Shaders/CloudViewLayPixel.h"
+#include "Shaders/CloudViewSeeAmongMain.h"
 #include "Shaders/CloudViewSeeApartMain.h"
 #include "Shaders/CloudViewSeeMain.h"
+#include "Shaders/CloudViewSeePlacedMain.h"
 #include "Shaders/FinishScreenMain.h"
 
 namespace Engine
@@ -52,7 +55,7 @@ bool CloudPainter::Pictures::Make(nvrhi::IDevice* device, uvec2 size, uint32_t p
 				.enableAutomaticStateTracking(ResourceStates::ShaderResource));
 	};
 	Seen = make("CloudsSeen", Format::RGBA16_FLOAT);
-	Reaches = make("CloudReaches", Format::RG32_FLOAT);
+	Reaches = make("CloudReaches", Format::RGBA32_FLOAT);
 	if (Seen && Reaches)
 		return true;
 	*this = {}; // One without the other would count as both the next time.
@@ -73,8 +76,13 @@ Result<void> CloudPainter::Create(nvrhi::IDevice* device)
 			 m_MakeCube.Create(device, {"CubeMain", s_CloudViewCubeMain}),
 			 m_See.Create(device, {"SeeMain", s_CloudViewSeeMain}),
 			 m_SeeApart.Create(device, {"SeeApartMain", s_CloudViewSeeApartMain}),
+			 m_SeeAmong.Create(device, {"SeeAmongMain", s_CloudViewSeeAmongMain}),
+			 m_SeePlaced.Create(device, {"SeePlacedMain", s_CloudViewSeePlacedMain}),
 			 m_Lay.Create(
 				 device, {"ScreenMain", s_FinishScreenMain}, {"LayPixel", s_CloudViewLayPixel}, ScreenMix::Layered),
+			 m_LayAmong.Create(device, {"ScreenMain", s_FinishScreenMain}, {"LayAmongPixel", s_CloudViewLayAmongPixel},
+				 ScreenMix::Layered),
+			 m_Placed.Create(device),
 		 })
 		if (!created)
 			return created;
@@ -92,6 +100,10 @@ Result<void> CloudPainter::Create(nvrhi::IDevice* device)
 	m_Sky = constants("CloudSky", sizeof(Shaders::CloudSky));
 	m_CalmSky = constants("CalmCloudSky", sizeof(Shaders::CloudSky));
 	m_ShadowBuffer = constants("CloudShadow", sizeof(Shaders::CloudShadow));
+	m_NoPicture = device->createTexture(nvrhi::TextureDesc()
+			.setDebugName("NoAir")
+			.setFormat(Format::RGBA8_UNORM)
+			.enableAutomaticStateTracking(ResourceStates::ShaderResource));
 	m_NoPictures = device->createTexture(nvrhi::TextureDesc()
 			.setDebugName("NoClouds")
 			.setDimension(nvrhi::TextureDimension::Texture2DArray)
@@ -103,7 +115,7 @@ Result<void> CloudPainter::Create(nvrhi::IDevice* device)
 			.setDimension(nvrhi::TextureDimension::Texture3D)
 			.setFormat(Format::RGBA8_UNORM)
 			.enableAutomaticStateTracking(ResourceStates::ShaderResource));
-	if (!m_Sky || !m_CalmSky || !m_ShadowBuffer || !m_NoPictures || !m_NoVolume)
+	if (!m_Sky || !m_CalmSky || !m_ShadowBuffer || !m_NoPicture || !m_NoPictures || !m_NoVolume)
 		return Error{"the graphics card has no memory for clouds"};
 	return {};
 }
@@ -115,49 +127,29 @@ static uvec3 TableSize()
 	return {one.x, one.y * Shaders::CloudLayers, one.z};
 }
 
-bool CloudPainter::MakeMaps(nvrhi::ICommandList* commands)
+static nvrhi::TextureDesc OutputOf(const char* name, Format format)
 {
-	if (m_Light)
+	return nvrhi::TextureDesc().setDebugName(name).setFormat(format).setIsUAV(true).enableAutomaticStateTracking(
+		ResourceStates::ShaderResource);
+}
+
+static nvrhi::TextureDesc VolumeOf(const char* name, uvec3 size, Format format)
+{
+	return OutputOf(name, format)
+		.setDimension(nvrhi::TextureDimension::Texture3D)
+		.setWidth(size.x)
+		.setHeight(size.y)
+		.setDepth(size.z);
+}
+
+bool CloudPainter::MakeShapes(nvrhi::ICommandList* commands)
+{
+	if (m_Shapes)
 		return true;
-	const auto make = [&](const char* name, Format format)
-	{
-		return nvrhi::TextureDesc().setDebugName(name).setFormat(format).setIsUAV(true).enableAutomaticStateTracking(
-			ResourceStates::ShaderResource);
-	};
-	const auto pictures = [&](const char* name, uint32_t size, Format format)
-	{
-		return m_Device->createTexture(make(name, format)
-				.setDimension(nvrhi::TextureDimension::Texture2DArray)
-				.setArraySize(Shaders::CloudLayers)
-				.setWidth(size)
-				.setHeight(size));
-	};
-	const auto volume = [&](const char* name, uvec3 size, Format format, uint32_t mips = 1)
-	{
-		return m_Device->createTexture(make(name, format)
-				.setDimension(nvrhi::TextureDimension::Texture3D)
-				.setWidth(size.x)
-				.setHeight(size.y)
-				.setDepth(size.z)
-				.setMipLevels(mips));
-	};
-	const uvec3 light = TableSize();
-	m_Maps = pictures("CloudMaps", s_MapSize, Format::RGBA16_FLOAT);
-	m_Shapes = volume("CloudShapes", uvec3(s_ShapesSize), Format::RGBA8_UNORM, s_ShapesMips);
-	m_Coarse = volume("CloudsCoarse", light, Format::R8_UNORM);
-	m_Light = volume("CloudLight", light, Format::RGBA16_FLOAT);
-	m_Shadows = pictures("CloudShadows", s_ShadowSize, Format::R8_UNORM);
-	m_Bins = m_Device->createBuffer(nvrhi::BufferDesc()
-			.setDebugName("CloudBins")
-			.setByteSize(sizeof(uint32_t) * Shaders::CloudBins * 2)
-			.setStructStride(sizeof(uint32_t))
-			.setCanHaveUAVs(true)
-			.enableAutomaticStateTracking(ResourceStates::UnorderedAccess));
-	if (!m_Maps || !m_Shapes || !m_Coarse || !m_Light || !m_Shadows || !m_Bins)
-	{
-		m_Light = m_Shadows = nullptr;
+	m_Shapes = m_Device->createTexture(
+		VolumeOf("CloudShapes", uvec3(s_ShapesSize), Format::RGBA8_UNORM).setMipLevels(s_ShapesMips));
+	if (!m_Shapes)
 		return false;
-	}
 	for (uint32_t mip = 0; mip < s_ShapesMips; mip++)
 	{
 		const uint32_t groups = GroupsOf4(s_ShapesSize >> mip);
@@ -165,6 +157,39 @@ bool CloudPainter::MakeMaps(nvrhi::ICommandList* commands)
 			m_MakeShapes.Bind(nvrhi::BindingSetDesc().addItem(
 				BindingSetItem::Texture_UAV(1, m_Shapes, Format::UNKNOWN, nvrhi::TextureSubresourceSet(mip, 1, 0, 1)))),
 			groups, groups, groups);
+	}
+	return true;
+}
+
+bool CloudPainter::MakeMaps(nvrhi::ICommandList* commands)
+{
+	if (m_Light)
+		return true;
+	if (!MakeShapes(commands))
+		return false;
+	const auto pictures = [&](const char* name, uint32_t size, Format format)
+	{
+		return m_Device->createTexture(OutputOf(name, format)
+				.setDimension(nvrhi::TextureDimension::Texture2DArray)
+				.setArraySize(Shaders::CloudLayers)
+				.setWidth(size)
+				.setHeight(size));
+	};
+	const uvec3 light = TableSize();
+	m_Maps = pictures("CloudMaps", s_MapSize, Format::RGBA16_FLOAT);
+	m_Coarse = m_Device->createTexture(VolumeOf("CloudsCoarse", light, Format::R8_UNORM));
+	m_Light = m_Device->createTexture(VolumeOf("CloudLight", light, Format::RGBA16_FLOAT));
+	m_Shadows = pictures("CloudShadows", s_ShadowSize, Format::R8_UNORM);
+	m_Bins = m_Device->createBuffer(nvrhi::BufferDesc()
+			.setDebugName("CloudBins")
+			.setByteSize(sizeof(uint32_t) * Shaders::CloudBins * 2)
+			.setStructStride(sizeof(uint32_t))
+			.setCanHaveUAVs(true)
+			.enableAutomaticStateTracking(ResourceStates::UnorderedAccess));
+	if (!m_Maps || !m_Coarse || !m_Light || !m_Shadows || !m_Bins)
+	{
+		m_Light = m_Shadows = nullptr;
+		return false;
 	}
 	return true;
 }
@@ -216,18 +241,28 @@ static bool AreSame(const Shaders::CloudSky& a, const Shaders::CloudSky& b)
 	return std::memcmp(&a, &b, sizeof(a)) == 0;
 }
 
-void CloudPainter::Update(nvrhi::ICommandList* commands, const Shaders::CloudSky& clouds)
+void CloudPainter::Update(
+	nvrhi::ICommandList* commands, const Shaders::CloudSky& sky, const RenderScene& scene, vec3 eye)
 {
-	Shaders::CloudSky now = clouds;
+	Shaders::CloudSky now = sky;
 	m_HasAny = std::ranges::any_of(now.Layers, [](const Shaders::CloudLayer& layer) { return layer.Cover > 0; }) &&
 			   MakeMaps(commands);
 	if (!m_HasAny)
-		now = {};
+		std::ranges::fill(now.Layers, Shaders::CloudLayer{});
 	if (!m_IsWritten || !AreSame(now, m_Now))
 		Write(commands, m_Sky, now);
 	m_IsWritten = true;
 	m_Now = now;
-	const Shaders::CloudSky calm = m_HasAny ? Calm(now) : now;
+	UpdateSky(commands);
+	m_Placed.Gather(scene, eye);
+	if (m_Placed.HasAny())
+		m_Placed.Update(
+			commands, now, {MakeShapes(commands) ? m_Shapes : nullptr, m_Shadows ? m_Shadows : m_NoPictures, m_Wrap});
+}
+
+void CloudPainter::UpdateSky(nvrhi::ICommandList* commands)
+{
+	const Shaders::CloudSky calm = m_HasAny ? Calm(m_Now) : Shaders::CloudSky{};
 	if (AreSame(calm, m_Calm))
 		return;
 	// The wind only moves the whole, and how bright the light is does not matter for how far it gets.
@@ -287,11 +322,13 @@ uint64_t CloudPainter::Hash() const
 	return HashBytes(std::as_bytes(std::span(&far, 1)));
 }
 
-void CloudPainter::ShareShadow(nvrhi::ICommandList* commands, int sun)
+void CloudPainter::ShareShadow(nvrhi::ICommandList* commands, int sun, bool castsShadows)
 {
 	Shaders::CloudShadow shadow{};
-	shadow.Sun = m_HasAny ? sun : -1;
-	if (shadow.Sun >= 0)
+	shadow.Sun = m_HasAny || m_Placed.HasAny() ? sun : -1;
+	if (castsShadows)
+		m_Placed.AddToShadow(shadow);
+	if (m_HasAny && shadow.Sun >= 0)
 	{
 		shadow.Along = m_Now.Along;
 		for (uint32_t i = 0; i < Shaders::CloudLayers; i++)
@@ -304,29 +341,37 @@ void CloudPainter::ShareShadow(nvrhi::ICommandList* commands, int sun)
 	Write(commands, m_ShadowBuffer, shadow);
 }
 
-void CloudPainter::AddShadow(nvrhi::BindingSetDesc& desc, uint32_t constants, uint32_t picture) const
+void CloudPainter::AddShadow(nvrhi::BindingSetDesc& desc, uint32_t constants, uint32_t picture, uint32_t placed) const
 {
 	desc.addItem(BindingSetItem::ConstantBuffer(constants, m_ShadowBuffer))
 		.addItem(BindingSetItem::Texture_SRV(picture, m_Shadows ? m_Shadows : m_NoPictures));
+	m_Placed.AddShadow(desc, placed);
 }
 
 void CloudPainter::AddLayer(nvrhi::BindingSetDesc& desc) const
 {
 	desc.addItem(BindingSetItem::ConstantBuffer(4, m_Sky))
 		.addItem(BindingSetItem::Texture_SRV(26, m_Light ? m_Maps : m_NoPictures))
-		.addItem(BindingSetItem::Texture_SRV(27, m_Light ? m_Shapes : m_NoVolume))
+		.addItem(BindingSetItem::Texture_SRV(27, m_Shapes ? m_Shapes : m_NoVolume))
 		.addItem(BindingSetItem::Texture_SRV(28, m_Light ? m_Light : m_NoVolume))
 		.addItem(BindingSetItem::Sampler(22, m_WrapAcross));
+	m_Placed.AddShapes(desc, 32, 33);
+}
+
+void CloudPainter::AddSeen(nvrhi::BindingSetDesc& desc, const Pictures* pictures) const
+{
+	desc.addItem(BindingSetItem::Texture_SRV(46, pictures ? pictures->Seen : m_NoPicture))
+		.addItem(BindingSetItem::Texture_SRV(47, pictures ? pictures->Reaches : m_NoPicture));
 }
 
 nvrhi::BindingSetDesc CloudPainter::Look(nvrhi::IBuffer* sky) const
 {
 	return nvrhi::BindingSetDesc()
 		.addItem(BindingSetItem::ConstantBuffer(2, sky))
-		.addItem(BindingSetItem::Texture_SRV(0, m_Maps))
-		.addItem(BindingSetItem::Texture_SRV(1, m_Shapes))
-		.addItem(BindingSetItem::Texture_SRV(2, m_Light))
-		.addItem(BindingSetItem::Texture_SRV(9, m_Shadows))
+		.addItem(BindingSetItem::Texture_SRV(0, m_Light ? m_Maps : m_NoPictures))
+		.addItem(BindingSetItem::Texture_SRV(1, m_Shapes ? m_Shapes : m_NoVolume))
+		.addItem(BindingSetItem::Texture_SRV(2, m_Light ? m_Light : m_NoVolume))
+		.addItem(BindingSetItem::Texture_SRV(9, m_Shadows ? m_Shadows : m_NoPictures))
 		.addItem(BindingSetItem::Sampler(0, m_Wrap))
 		.addItem(BindingSetItem::Sampler(1, m_WrapAcross));
 }
@@ -338,7 +383,7 @@ void CloudPainter::LayOverCube(nvrhi::ICommandList* commands, const AtmosphereMa
 	nvrhi::BindingSetDesc seeing = Look(m_CalmSky);
 	seeing.addItem(BindingSetItem::Texture_UAV(
 		2, cube, Format::UNKNOWN, nvrhi::TextureSubresourceSet(0, 1, 0, 6), nvrhi::TextureDimension::Texture2DArray));
-	air.AddForClouds(seeing);
+	air.AddForClouds(seeing, m_NoPicture);
 	const uint32_t groups = GroupsOf8(cube->getDesc().width);
 	m_MakeCube.Run(commands, m_CubeSet.Get(m_MakeCube, seeing), groups, groups);
 }
@@ -356,33 +401,51 @@ std::optional<uint32_t> CloudPainter::NearestFrom(float height) const
 	return height < layers[upper].Bottom ? lower : upper;
 }
 
-void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const AtmosphereMaps& air, float eyeHeight,
-	nvrhi::IBuffer* frame, nvrhi::ITexture* distances, nvrhi::IBuffer* exposure, nvrhi::IFramebuffer* light)
+bool CloudPainter::LookForPlaced(const Shaders::FrameConstants& frame)
 {
-	if (!m_HasAny || !pictures.Seen || !pictures.Reaches)
+	m_Tiles = m_Placed.TilesOf(frame);
+	return !m_Tiles.empty();
+}
+
+void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const View& view, const AtmosphereMaps& air,
+	nvrhi::IFramebuffer* light)
+{
+	const bool hasPlaced = !m_Tiles.empty(), hasSky = m_HasAny && view.HasSky;
+	if ((!hasPlaced && !hasSky) || !pictures.Seen || !pictures.Reaches)
 		return;
-	const std::optional<uint32_t> nearest = NearestFrom(eyeHeight);
-	const Shaders::CloudViewPush push{pictures.PixelsWide, nearest.value_or(0)};
+	const std::optional<uint32_t> nearest = hasPlaced ? std::nullopt : NearestFrom(view.EyeHeight);
+	const Shaders::CloudViewPush push{pictures.PixelsWide, nearest.value_or(0), view.HasAir ? 1u : 0u, 0};
 	nvrhi::BindingSetDesc seeing = Look(m_Sky);
-	seeing.addItem(BindingSetItem::ConstantBuffer(0, frame))
+	seeing.addItem(BindingSetItem::ConstantBuffer(0, view.Frame))
 		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
-		.addItem(BindingSetItem::Texture_SRV(5, distances))
+		.addItem(BindingSetItem::Texture_SRV(5, view.Distances))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Seen))
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
-	air.AddForClouds(seeing);
+	air.AddForClouds(seeing, m_NoPicture);
+	ComputePass* see = nearest ? &m_SeeApart : &m_See;
+	CachedBindings* seeSet = nearest ? &pictures.SeeApartSet : &pictures.SeeSet;
+	if (hasPlaced)
+	{
+		see = hasSky ? &m_SeeAmong : &m_SeePlaced;
+		seeSet = hasSky ? &pictures.SeeAmongSet : &pictures.SeePlacedSet;
+		m_TileBuffer.Write(m_Device, commands, m_Tiles.data(), m_Tiles.size());
+		m_Placed.AddForView(seeing);
+		seeing.addItem(BindingSetItem::StructuredBuffer_SRV(14, m_TileBuffer.Get()))
+			.addItem(BindingSetItem::Texture_SRV(15, view.SkyDiffuse));
+	}
 	const nvrhi::TextureDesc& rays = pictures.Seen->getDesc();
-	ComputePass& see = nearest ? m_SeeApart : m_See;
-	CachedBindings& seeSet = nearest ? pictures.SeeApartSet : pictures.SeeSet;
-	see.Run(commands, seeSet.Get(see, seeing), push, GroupsOf8(rays.width), GroupsOf8(rays.height));
-	m_Lay.Run(commands,
-		pictures.LaySet.Get(m_Lay, nvrhi::BindingSetDesc()
-									   .addItem(BindingSetItem::ConstantBuffer(0, frame))
-									   .addItem(BindingSetItem::ConstantBuffer(2, m_Sky))
-									   .addItem(BindingSetItem::PushConstants(3, sizeof(push)))
-									   .addItem(BindingSetItem::Texture_SRV(5, distances))
-									   .addItem(BindingSetItem::StructuredBuffer_SRV(6, exposure))
-									   .addItem(BindingSetItem::Texture_SRV(7, pictures.Seen))
-									   .addItem(BindingSetItem::Texture_SRV(8, pictures.Reaches))),
+	see->Run(commands, seeSet->Get(*see, seeing), push, GroupsOf8(rays.width), GroupsOf8(rays.height));
+	ScreenPass& lay = hasPlaced ? m_LayAmong : m_Lay;
+	CachedBindings& laySet = hasPlaced ? pictures.LayAmongSet : pictures.LaySet;
+	lay.Run(commands,
+		laySet.Get(lay, nvrhi::BindingSetDesc()
+							.addItem(BindingSetItem::ConstantBuffer(0, view.Frame))
+							.addItem(BindingSetItem::ConstantBuffer(2, m_Sky))
+							.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
+							.addItem(BindingSetItem::Texture_SRV(5, view.Distances))
+							.addItem(BindingSetItem::StructuredBuffer_SRV(6, view.Exposure))
+							.addItem(BindingSetItem::Texture_SRV(7, pictures.Seen))
+							.addItem(BindingSetItem::Texture_SRV(8, pictures.Reaches))),
 		light, push);
 }
 

@@ -748,6 +748,19 @@ While the game is running:
 | `character.GroundVelocity: Vec3` | The velocity of the surface it stands on, in m/s. |
 | `character.Ground: Entity?` | The entity it stands on, or nil. |
 
+### Cloud
+
+A single cloud, placed, rotated and scaled like any other entity. It casts a shadow, and a camera can fly through it. The clouds of the whole sky are in Atmosphere.
+
+| Field | Type | |
+|---|---|---|
+| `Type` | "Cumulus", "Round", "Flat", "Storm" or "Lens" | Cumulus: a heap with a flat bottom; Round: round on all sides; Flat: a wide, low bank; Storm: a tower with a flat sheet on top, for a Size at least as high as wide; Lens: a smooth stack of plates |
+| `Size` | Vec3, 0.01 to 100000 m | The size of the box that the cloud fills. A larger cloud looks the same from farther away, and a longer one has more bumps |
+| `Density` | number, 0 to 10 | How much light the cloud blocks, whatever its Size. Less makes it thin and soft |
+| `Detail` | number, 0 to 2 | How far the bumps of the cloud stand out. 0: it is smooth |
+| `Color` | Vec3, 0 to 1 | Linear. Darker colors look like smoke |
+| `Seed` | integer | Another number makes another cloud of the same type |
+
 ### Collider
 
 Makes the entity solid. It belongs to the RigidBody on the same entity or on a parent; without one it is part of the static world. Collider.Fit fits it to the visible parts of the entity.

@@ -7,11 +7,14 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Audio/Sound.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Script/Script.h"
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
+#include <set>
 
 namespace Engine::Editor::Ui
 {
@@ -61,6 +64,72 @@ void MakeTerrain(Workspace& workspace, const ScenePlace& place)
 	workspace.Show(PanelId::Viewport);
 }
 
+void SelectMade(Workspace& workspace, const Json& answer)
+{
+	const Json* entity = answer.Find("Entity");
+	const std::optional<EntityId> id =
+		entity && entity->IsString() ? EntityId::Parse(entity->AsString()) : std::nullopt;
+	if (!id)
+		return;
+	workspace.Select({*id});
+	// What was in hand would do nothing with it.
+	if (workspace.Settings().Tool == GizmoTool::Select)
+		workspace.Settings().Tool = GizmoTool::Move;
+	workspace.Show(PanelId::Viewport);
+}
+
+void MakeEntity(Workspace& workspace, const std::string& name, Json components, const std::optional<Transform>& place)
+{
+	const Workspace::NewPlace at = workspace.PlaceOfNew(place.value_or(Transform()));
+	if (place)
+		components.Set("Transform", ToJson(at.At));
+	const std::optional<Json> made =
+		workspace.Run("Entity.Create", Json::MakeObject({{"Name", FreeName(workspace.Edited.Scene(), name)},
+										   {"Parent", ToJson(at.Parent)}, {"Components", std::move(components)}}));
+	if (made)
+		SelectMade(workspace, *made);
+}
+
+// One of the numbers that people would choose, which is hardly any larger or smaller.
+float RoundNumber(float number)
+{
+	const float power = std::pow(10.0f, std::floor(std::log10(number)));
+	float best = power;
+	for (const float digit : {1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f})
+		if (std::abs(digit * power - number) < std::abs(best - number))
+			best = digit * power;
+	return best;
+}
+
+// Of a size that can be seen as a whole from where the user stands: over the ground that they point at, or far away in
+// the sky.
+void MakeCloud(Workspace& workspace, const ScenePlace& place)
+{
+	vec3 position = place.Position;
+	float seen = place.Seen;
+	const bool isInSky = place.Normal == vec3(0);
+	if (const float distance = glm::distance(place.From.From, position);
+		isInSky && !workspace.Edited.View().IsOrthographic && distance > 0)
+	{
+		constexpr float Far = 150;
+		position = place.From.From + place.From.Direction * Far;
+		seen *= Far / distance;
+	}
+	const float wide = RoundNumber(std::clamp(0.55f * seen, 0.1f, 20000.0f)), high = 0.45f * wide;
+	if (!isInSky)
+		position.y += 0.75f * high;
+	// Each looks different from those that are there.
+	std::set<int> seeds;
+	workspace.Edited.Scene().Each<Cloud>([&](Entity, const Cloud& cloud) { seeds.insert(cloud.Seed); });
+	int seed = 0;
+	while (seeds.contains(seed))
+		seed++;
+	MakeEntity(workspace, "Cloud",
+		Json::MakeObject(
+			{{"Cloud", Json::MakeObject({{"Size", ToJson(vec3(wide, high, wide))}, {"Seed", ToJson(seed)}})}}),
+		Transform{.Position = position});
+}
+
 const Creation s_Creations[] = {
 	{"Directional Light", Icon::DirectionalLight, "Lights", "Light with the same direction everywhere, like the sun",
 		"sun parallel", 3, true, [] { return Only("DirectionalLight"); }, vec3(-50, 30, 0)},
@@ -68,8 +137,10 @@ const Creation s_Creations[] = {
 		[] { return Only("PointLight"); }},
 	{"Spot Light", Icon::SpotLight, "Lights", "Shines in a cone, like a flashlight", "flashlight torch lamp", 3, true,
 		[] { return Only("SpotLight"); }, vec3(-90, 0, 0)},
-	{"Atmosphere", Icon::Cloud, "Lights", "A sky with sun, moon and clouds that follow the time of day",
+	{"Atmosphere", Icon::Sun, "Lights", "A sky with sun, moon and clouds that follow the time of day",
 		"sky sun weather day night", 3, true, [] { return Only("Atmosphere"); }},
+	{"Cloud", Icon::Cloud, "Lights", "A single cloud, wherever it is needed", "sky weather smoke steam", 0, true,
+		nullptr, vec3(0), MakeCloud},
 	{"Plain Sky", Icon::Sky, "Lights", "One color or an image all around the scene", "background ambient hdri", 0,
 		false, [] { return Only("Sky"); }},
 	{s_BounceBox, Icon::Bounce, "Lights", "Light that bounces off walls and floors, in a box around the scene",
@@ -150,32 +221,6 @@ Menu s_Menu;
 ScenePlace PlaceFor(const std::optional<ImVec2>& pointer)
 {
 	return s_PlaceOf ? s_PlaceOf(pointer) : ScenePlace();
-}
-
-void SelectMade(Workspace& workspace, const Json& answer)
-{
-	const Json* entity = answer.Find("Entity");
-	const std::optional<EntityId> id =
-		entity && entity->IsString() ? EntityId::Parse(entity->AsString()) : std::nullopt;
-	if (!id)
-		return;
-	workspace.Select({*id});
-	// What was in hand would do nothing with it.
-	if (workspace.Settings().Tool == GizmoTool::Select)
-		workspace.Settings().Tool = GizmoTool::Move;
-	workspace.Show(PanelId::Viewport);
-}
-
-void MakeEntity(Workspace& workspace, const std::string& name, Json components, const std::optional<Transform>& place)
-{
-	const Workspace::NewPlace at = workspace.PlaceOfNew(place.value_or(Transform()));
-	if (place)
-		components.Set("Transform", ToJson(at.At));
-	const std::optional<Json> made =
-		workspace.Run("Entity.Create", Json::MakeObject({{"Name", FreeName(workspace.Edited.Scene(), name)},
-										   {"Parent", ToJson(at.Parent)}, {"Components", std::move(components)}}));
-	if (made)
-		SelectMade(workspace, *made);
 }
 
 // Into what is selected if that lies on a Canvas, and beside it if that is a text.

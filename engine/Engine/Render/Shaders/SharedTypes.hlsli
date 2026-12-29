@@ -14,6 +14,7 @@ using float4x4 = mat4;
 using uint = uint32_t;
 using uint2 = uvec2;
 using uint3 = uvec3;
+using uint4 = uvec4;
 #endif
 
 static const uint NoTexture = 0xffffffff;
@@ -106,13 +107,16 @@ struct FrameConstants
 	float FogFalloff;
 	float FogMost;
 	float FogOnSky;
-	uint3 Unused2;
+	uint CloudPixels; // As PixelsWide of a CloudViewPush. 0: no thick clouds are seen in this picture.
+	uint2 Unused2;
 };
 
 struct CloudViewPush
 {
 	uint PixelsWide; // How many of the picture one ray stands for, in both directions.
 	uint Nearest;	 // The layer that all rays meet first, when none reaches into the other one.
+	uint HasAir;	 // There is an atmosphere. Without one there are only clouds that somebody has put somewhere.
+	uint Unused0;
 };
 
 struct ShaftLight // That is seen in the air.
@@ -269,8 +273,52 @@ struct CloudShadow // Of thick clouds, on all that lies below them.
 {
 	float2 Along;
 	int Sun; // The one of all suns that shines on them. -1: there are none.
-	uint Unused0;
+	uint PlacedCount; // How many somebody has put somewhere. The rest is about those.
 	CloudLayerShadow Layers[CloudLayers];
+	float3 CellsX; // Squares on a plane that the light falls on straight: which ones a place lies in, along one side
+	float CellsFromX;
+	float3 CellsY; // and along the other.
+	float CellsFromY;
+	float PlacedTop; // Of the highest one, in the world.
+	float3 Unused0;
+};
+
+static const uint MostPlacedClouds = 128; // One bit in a uint4 for each.
+static const uint PlacedTilesAcross = 32; // Which ones are seen in a part of a picture,
+static const uint PlacedTilesDown = 18;
+static const uint PlacedCellsAcross = 64; // and which ones cast their shadow into a part of the plane of a CloudShadow.
+static const uint PlacedSlotsAcross = 4;  // Their tables lie in textures, 4 x 4 of them in each layer.
+static const uint PlacedShapeTexels = 64; // On each side of a table: of their shape,
+static const uint PlacedLightTexels = 32; // and of how much light gets into them.
+static const uint CloudIsCumulus = 0;
+static const uint CloudIsRound = 1;
+static const uint CloudIsFlat = 2;
+static const uint CloudIsStorm = 3;
+static const uint CloudIsLens = 4;
+
+struct PlacedCloud
+{
+	float4 BoxRow0; // Leads from the world into its box, which reaches from -1 to 1 on each axis.
+	float4 BoxRow1;
+	float4 BoxRow2;
+	float3 Half; // How large that is, from its middle, in units,
+	float Unit;	 // which are so many metres. Its bumps are measured in them.
+	float3 Color;
+	float Density; // How much light it takes away in a unit where it is densest.
+	float3 Noise;  // Where its bumps begin in the noise.
+	float Detail;  // How far they stand out.
+	float3 Slot;   // Where its tables begin in their textures, from 0 to 1,
+	float SlotDeep; // and how deep they are. Across they are 1 / PlacedSlotsAcross.
+	uint Type;
+	uint Seed;
+	uint2 Unused0;
+};
+
+struct PlacedCloudPush
+{
+	uint4 Others; // Those that can stand between this one and the light.
+	uint Cloud;
+	uint3 Unused0;
 };
 
 struct JointMatrix // Leads from a mesh as it was bound to its joints to where the joint takes it.

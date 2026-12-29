@@ -370,10 +370,11 @@ struct Telling
 constexpr Telling s_Tellings[] = {
 	{"Camera", Icon::Camera, "Camera"},
 	{"Volume", Icon::Region, "Volume"},
+	{"Cloud", Icon::Cloud, "Cloud"},
 	{"DirectionalLight", Icon::DirectionalLight, "Directional Light"},
 	{"PointLight", Icon::PointLight, "Point Light"},
 	{"SpotLight", Icon::SpotLight, "Spot Light"},
-	{"Atmosphere", Icon::Cloud, "Atmosphere"},
+	{"Atmosphere", Icon::Sun, "Atmosphere"},
 	{"Sky", Icon::Sky, "Sky"},
 	{"GlobalIllumination", Icon::Bounce, "Global Illumination"},
 	{"PostProcessing", Icon::Contrast, "Post Processing"},

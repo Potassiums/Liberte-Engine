@@ -181,6 +181,7 @@ void BetweenSteps::Remember(const RenderScene& scene, const RenderView& view, co
 	fill(m_Now.Flats, m_Before.Flats, scene.Flats, placed);
 	fill(m_Now.Terrains, m_Before.Terrains, scene.Terrains, placed);
 	fill(m_Now.Decals, m_Before.Decals, scene.Decals, placed);
+	fill(m_Now.Clouds, m_Before.Clouds, scene.Clouds, placed);
 	fill(m_Now.Bounces, m_Before.Bounces, scene.Bounces, placed);
 	fill(m_Now.Volumes, m_Before.Volumes, scene.Volumes, placed);
 	fill(m_Now.Particles, m_Before.Particles, scene.Particles, placed);
@@ -292,6 +293,8 @@ void BetweenSteps::Place(RenderScene& scene, RenderView& view, const Moment& mom
 		move(m_Before.Terrains, terrain.Source, terrain.WorldFromLocal);
 	for (RenderDecal& decal : scene.Decals)
 		move(m_Before.Decals, decal.Source, decal.WorldFromLocal);
+	for (RenderCloud& cloud : scene.Clouds)
+		move(m_Before.Clouds, cloud.Source, cloud.WorldFromLocal);
 	for (RenderBounces& box : scene.Bounces)
 		move(m_Before.Bounces, box.Source, box.WorldFromLocal);
 	const auto moveLight = [&](RenderLight& light)

@@ -2,6 +2,7 @@
 #include "Engine/Game/EngineTypes.h"
 #include "Engine/Game/Simulation.h"
 #include "Engine/Render/BetweenSteps.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SceneRenderer.h"
 #include "Engine/Terrain/Terrain.h"
@@ -159,6 +160,19 @@ TEST_CASE("A decal goes along with what it is hung on, on its way too")
 	CHECK_EQ(scene.Decals[0].WorldFromLocal, stage.PlaceOf(cart));
 	CHECK_EQ(scene.Decals[0].WorldFromLocal[3].x, doctest::Approx(0.1f));
 	CHECK_EQ(scene.Decals[0].Component->SortOrder, 3);
+}
+
+TEST_CASE("A cloud is on its way between two steps as everything else is")
+{
+	Stage stage;
+	const Entity cloud = stage.Add("Cloud", Stage::At({0, 50, 0}));
+	stage.Content.Add<Cloud>(cloud, {.Seed = 3});
+	stage.See(1, 0.5);
+	stage.Put(cloud, Stage::At({0.4f, 50, 0}));
+	const RenderScene& scene = stage.See(2, 0.25);
+	REQUIRE_EQ(scene.Clouds.size(), 1);
+	CHECK_EQ(scene.Clouds[0].WorldFromLocal[3].x, doctest::Approx(0.1f));
+	CHECK_EQ(scene.Clouds[0].Component->Seed, 3);
 }
 
 TEST_CASE("What is turned between two steps does not get smaller, and what is made or destroyed confuses nothing")

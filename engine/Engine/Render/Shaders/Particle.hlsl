@@ -137,5 +137,5 @@ float4 ParticlePixel(ParticleDrawn input) : SV_Target
 	if (addsLight) // The haze before it is there already.
 		light -= SeeThroughAir(0, input.World, input.Position.xy, exposure);
 	light = clamp(light, 0, 60000);
-	return float4(light * opacity, addsLight ? 0 : opacity);
+	return BehindClouds(float4(light * opacity, addsLight ? 0 : opacity), input.World, input.Position.xy);
 }

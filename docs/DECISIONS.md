@@ -1581,8 +1581,8 @@ been teleported. A second memory in the renderer would have to find out both aga
 the same every time. If something else needs motion later (temporal anti-aliasing), it can use the same data.
 
 **346. Thick clouds are part of the `Atmosphere` and not a component of their own.** They need its sun, its air and its clock, and
-a sky without clouds is one setting away from one with them. Clouds that are placed by hand would be boxes with a component; nobody has
-asked for them yet, and the way they are drawn would allow it.
+a sky without clouds is one setting away from one with them. Clouds that are placed by hand are boxes with a component, which
+came later (385) and are drawn in the same way.
 
 **347. The old field `Clouds` is called `HighClouds` now.** With two kinds of clouds the old name would have been wrong for one of them. Scenes that
 have the old name are read as before.
@@ -1745,3 +1745,39 @@ a misspelled one can be found before the game is running.
 one press, and what is being edited stays as it is. The file is new or the command fails, so there is nothing to undo.
 If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
 asked. It only asks about what would be lost: the project's settings stay as they are, saved or not, while another scene of it opens.
+
+## Clouds placed by hand
+
+Asked for on 29 December 2026: "you put a cloud exactly where you want it in a scene". `ATMOSPHERE.md` says how they work.
+
+**385. A cloud that is placed is an entity with one component and six settings.** It is made, moved, turned and scaled like everything else, so
+there is nothing to learn. What it looks like follows from a type and a number, the seed. Rejected: heaps that one
+puts together ball by ball, as some tools for films do. Few scenes need that, it is work before there is a cloud, and several clouds
+that reach into each other do the same.
+
+**386. The same rays follow the clouds of the sky and those that are placed.** Only so are they in the right order wherever they stand, also inside
+each other (337). Drawing each placed cloud as a box of its own and sorting the boxes would be the usual way, and clouds would jump
+in front of each other while somebody flies past them. Each ray only looks at the clouds in its part of the picture.
+
+**387. The shape of a cloud is computed once into a small table, its bumps while it is drawn.** All of it in a table would be blurred from close by,
+and people fly into these. All of it while drawing would take many times as long. A cloud that only moves keeps its tables.
+
+**388. `Density` counts for the cloud as a whole, not for each meter.** Otherwise a cloud that is scaled up turns into a white rock and one that is
+scaled down disappears. So scaling a cloud looks like coming closer to it, and the numbers of one cloud suit all others.
+
+**389. A new cloud is as large as fits into the view.** What is a good size depends on whether somebody builds a room or a range of mountains, and
+the picture tells which. Over the ground it floats a little above where one points, in the sky it is 150 m away. Its width is
+a round number, and its seed one that no other cloud in the scene has, so two new clouds never look alike.
+
+**390. A ray says between which distances it is right.** Rays are fewer than pixels, so each pixel takes the result of the rays beside it. Comparing
+how far both go left ragged edges at the horizon, where the ground is twice as far away one row higher, although the clouds before it are the
+same. Now a ray also says where its last cloud ends and where the next one would begin, and is used for everything between them.
+
+**391. Glass, sprites and particles are hidden by clouds before them.** For clouds high in the sky it did not matter that they were always in
+front. A cloud in a street would have shown the smoke behind it. They take the average distance of the clouds on a ray, which is
+wrong between two clouds in a row, and costs a lookup instead of a ray for each of them.
+
+**392. Clouds that are placed do not count for the light of the sky.** That light is one for the whole scene, so a small cloud above one house would
+make it darker everywhere. They do cast shadows, also for light that bounces, and those are where the cloud is.
+
+**393. The icon of the Atmosphere is a sun.** It had the cloud, which now belongs to what is called Cloud.

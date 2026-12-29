@@ -4,6 +4,7 @@
 #include "Engine/Animation/AnimationPlayer.h"
 #include "Engine/Math/Bounds.h"
 #include "Engine/Particles/ParticleSource.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Components.h"
 #include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
@@ -62,6 +63,13 @@ struct RenderDecal
 	Entity Source = Entity::None;
 	mat4 WorldFromLocal{1.0f};
 	const Decal* Component = nullptr; // In the world, as above.
+};
+
+struct RenderCloud
+{
+	Entity Source = Entity::None;
+	mat4 WorldFromLocal{1.0f};
+	const Cloud* Component = nullptr; // In the world, as above.
 };
 
 struct RenderParticles
@@ -159,6 +167,7 @@ struct RenderScene
 	std::vector<RenderParticles> Particles; // The same.
 	std::vector<RenderTerrain> Terrains;
 	std::vector<RenderDecal> Decals; // In their order in the outliner.
+	std::vector<RenderCloud> Clouds;
 	std::vector<RenderCharacter> Characters;
 	std::vector<RenderLight> Lights;
 	std::vector<RenderBounces> Bounces;

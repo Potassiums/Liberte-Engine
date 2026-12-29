@@ -284,6 +284,18 @@ TEST_CASE_FIXTURE(ViewFixture, "Lines show how much a camera sees and how far a 
 	CheckNear(box.Max, {2, 4, 4.5f});
 	CHECK(std::ranges::any_of(decal, [](const RenderLine& line)
 		{ return glm::distance(line.From, vec3(1, 4, 3)) < 1e-4f && glm::distance(line.To, vec3(1, 0, 3)) < 1e-4f; }));
+
+	const std::vector<RenderLine> cloud =
+		linesOf(R"({"Transform": {"Position": [1, 20, 3], "Scale": [2, 1, 1]}, "Cloud": {"Size": [10, 6, 8]}})");
+	CHECK_EQ(cloud.size(), 12);
+	Bounds around;
+	for (const RenderLine& line : cloud)
+	{
+		around.Add(line.From);
+		around.Add(line.To);
+	}
+	CheckNear(around.Min, {-9, 17, -1});
+	CheckNear(around.Max, {11, 23, 7});
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "The view is set, read and brought before entities")
@@ -441,6 +453,37 @@ TEST_CASE_FIXTURE(ViewFixture, "A decal is framed by its box, picked through, an
 	Run("View.Hide", With(R"({"Entities": [$1]})", {decal}));
 	Editor->GatherShown(scene);
 	CHECK(scene.Decals.empty());
+}
+
+TEST_CASE_FIXTURE(ViewFixture, "A cloud is picked and framed like a thing, and can be hidden")
+{
+	const std::string cube = Place("Cube", R"({"Position": [0, 0, 0]})");
+	const std::string cloud = Run("Entity.Create",
+		R"({"Name": "Cloud", "Components": {"Transform": {"Position": [0, 0, 30]}, "Cloud": {"Size": [20, 10, 20]}}})")
+								  .Find("Entity")
+								  ->AsString();
+	const auto pick = [&] { return Run("View.Pick", R"({"At": [640, 360]})"); };
+	Run("View.Set", R"({"From": [0, 0, 70], "At": [0, 0, 0]})");
+	const Json hit = pick();
+	CHECK_EQ(hit.Find("Entity")->AsString(), cloud);
+	const float at = FromJson<vec3>(*hit.Find("Position"), "Position")->z;
+	CHECK_GT(at, 36);
+	CHECK_LT(at, 40);
+	Run("View.Set", R"({"From": [0, 0, -40], "At": [0, 0, 0]})"); // The cube is before it now.
+	CHECK_EQ(pick().Find("Entity")->AsString(), cube);
+	Run("View.Set", R"({"From": [0, 0, 30], "At": [0, 0, 0]})"); // Out of it one takes hold of what is behind it.
+	CHECK_EQ(pick().Find("Entity")->AsString(), cube);
+
+	CheckNear(*FromJson<vec3>(*Run("View.Frame", With(R"({"Entities": [$1]})", {cloud})).Find("At"), "At"), {0, 0, 30});
+	CHECK_GT(Editor->View().Distance, 20);
+	Run("View.Set", R"({"From": [0, 0, 70], "At": [0, 0, 0]})");
+	RenderScene scene;
+	Editor->GatherShown(scene);
+	CHECK_EQ(scene.Clouds.size(), 1);
+	Run("View.Hide", With(R"({"Entities": [$1]})", {cloud}));
+	Editor->GatherShown(scene);
+	CHECK(scene.Clouds.empty());
+	CHECK_EQ(pick().Find("Entity")->AsString(), cube);
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "Ground is hit from its upper side however it is turned, stretched and mirrored")

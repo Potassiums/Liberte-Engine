@@ -1,9 +1,10 @@
 #pragma once
 // Suns and lamps that shine on a place that a ray has hit. Whoever includes this has declared before where g_Lights is
-// bound, in which FirstShadow is 0 if a light throws shadows, g_CloudShadow, g_CloudShadows and g_CloudWrap, and
-// SentOn(found, toward): how much of light that comes from there such a place sends on to whoever asks. ExactLamps says for
-// how many lamps a ray each looks what is in their way.
+// bound, in which FirstShadow is 0 if a light throws shadows, g_CloudShadow, g_CloudShadows, g_CloudWrap and g_Smooth, what
+// PlacedShadow.hlsli asks for, and SentOn(found, toward): how much of light that comes from there such a place sends on to
+// whoever asks. ExactLamps says for how many lamps a ray each looks what is in their way.
 #include "CloudShadow.hlsli"
+#include "PlacedShadow.hlsli"
 #include "Rays.hlsli"
 
 // What a place that a ray has hit sends on of the light of all suns and lamps. `from`: the same place, lifted off its
@@ -18,7 +19,8 @@ float3 LightOfLamps(RayPoint found, float3 from, float chance, uint sunCount, ui
 			(g_Lights[sun].FirstShadow < 0 || DoesLightArrive(from, toward, Farthest)))
 		{
 			const float left = int(sun) == g_CloudShadow.Sun
-								   ? LeftByClouds(g_CloudShadow, g_CloudShadows, g_CloudWrap, found.Position, toward)
+								   ? LeftByClouds(g_CloudShadow, g_CloudShadows, g_CloudWrap, found.Position, toward) *
+										 LeftByPlaced(g_Smooth, found.Position, toward)
 								   : 1;
 			light += g_Lights[sun].Color * SentOn(found, toward) * left;
 		}

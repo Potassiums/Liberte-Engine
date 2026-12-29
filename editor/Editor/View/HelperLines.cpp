@@ -2,6 +2,7 @@
 
 #include "Editor/View/SunHandle.h"
 #include "Engine/Audio/AudioComponents.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/ProbeGrid.h"
 #include "Engine/Render/Volume.h"
@@ -116,9 +117,10 @@ void AddDecalBox(const Decal& decal, const mat4& place, std::vector<RenderLine>&
 		lines.push_back({tip, tip + z * 0.12f + side * 0.06f, DecalColor});
 }
 
-void AddVolumeBox(const Volume& volume, const mat4& place, std::vector<RenderLine>& lines)
+// Of a cloud, or in which a Volume counts.
+void AddBoxOfSize(vec3 size, const mat4& place, std::vector<RenderLine>& lines)
 {
-	const mat4 box = place * glm::scale(mat4(1.0f), volume.Size);
+	const mat4 box = place * glm::scale(mat4(1.0f), size);
 	const vec3 x(box[0]), y(box[1]), z(box[2]);
 	AddBox(vec3(box[3]) - (x + y + z) * 0.5f, {x, y, z}, LampColor, lines);
 }
@@ -159,7 +161,9 @@ void AppendHelperLines(
 	if (const Decal* decal = world.TryGet<Decal>(entity))
 		AddDecalBox(*decal, WorldMatrix(world, entity, animations), lines);
 	if (const Volume* volume = world.TryGet<Volume>(entity))
-		AddVolumeBox(*volume, WorldMatrix(world, entity), lines);
+		AddBoxOfSize(volume->Size, WorldMatrix(world, entity), lines);
+	if (const Cloud* cloud = world.TryGet<Cloud>(entity))
+		AddBoxOfSize(cloud->Size, WorldMatrix(world, entity, animations), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;
 	const bool isSun = sun || world.Has<Atmosphere>(entity);

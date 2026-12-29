@@ -73,7 +73,7 @@ using Parts = std::tuple<World::Lookup<Animator>, World::Lookup<JointAttachment>
 	World::Lookup<EditableMesh>, World::Lookup<DirectionalLight>, World::Lookup<PointLight>, World::Lookup<SpotLight>,
 	World::Lookup<TileMap>, World::Lookup<ParticleSource>, World::Lookup<Terrain>, World::Lookup<Decal>,
 	World::Lookup<GlobalIllumination>, World::Lookup<Sky>, World::Lookup<Atmosphere>, World::Lookup<PostProcessing>,
-	World::Lookup<Fog>, World::Lookup<Volume>>;
+	World::Lookup<Fog>, World::Lookup<Volume>, World::Lookup<Cloud>>;
 
 template <class... Lookups>
 std::tuple<Lookups...> LookInto(const World& world, const std::tuple<Lookups...>*)
@@ -150,6 +150,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	scene.Terrains.clear();
 	scene.Motion.reset();
 	scene.Decals.clear();
+	scene.Clouds.clear();
 	scene.Characters.clear();
 	scene.Lights.clear();
 	scene.Bounces.clear();
@@ -164,7 +165,7 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 	const World::Lookup<SpriteRenderer> sprites(world);
 	const Parts parts = LookInto(world, static_cast<const Parts*>(nullptr));
 	const auto& [animators, attachments, renderers, editedMeshes, suns, points, spots, maps, particles, terrains,
-		decals, bounces, skies, atmospheres, allEffects, fogs, volumes] = parts;
+		decals, bounces, skies, atmospheres, allEffects, fogs, volumes, clouds] = parts;
 	const std::vector<World::OutlineEntry>& outline = world.Outline();
 	scene.Stretches.Follow(world, [&](uint32_t entry) { return !HasAny(parts, outline[entry].At); });
 	auto stretch = scene.Stretches.All().begin();
@@ -304,6 +305,8 @@ void GatherScene(const World& world, AnimationPlayer& player, RenderScene& scene
 				{.Source = entity, .World = world.Number(), .WorldFromLocal = here.Place, .Component = terrain});
 		if (const auto* decal = decals.TryGet(entity))
 			scene.Decals.push_back({entity, here.Place, decal});
+		if (const auto* cloud = clouds.TryGet(entity))
+			scene.Clouds.push_back({entity, here.Place, cloud});
 		if (const auto* bounce = bounces.TryGet(entity))
 			scene.Bounces.push_back({entity, world.IdOf(entity), here.Place, bounce});
 		if (const auto* sky = skies.TryGet(entity); sky && !hasSky)

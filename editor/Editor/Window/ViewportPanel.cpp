@@ -12,6 +12,7 @@
 #include "Engine/Math/Color.h"
 #include "Engine/Modelling/ModellingComponents.h"
 #include "Engine/Particles/ParticleProgram.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/Volume.h"
 #include "Engine/World/Transform.h"
@@ -243,6 +244,9 @@ Bounds ViewportPanel::BoundsOfAll(Workspace& workspace, std::span<const Entity> 
 	for (const RenderDecal& decal : scene.Decals)
 		if (wanted.contains(decal.Source))
 			bounds.Add(SceneShapes::BoundsOf(decal));
+	for (const RenderCloud& cloud : scene.Clouds)
+		if (wanted.contains(cloud.Source))
+			bounds.Add(SceneShapes::BoundsOf(cloud));
 	return bounds;
 }
 
@@ -266,7 +270,7 @@ void ViewportPanel::FindMarkers(Workspace& workspace)
 				   isCamera = world.Has<Camera>(entity);
 		const bool isSound = world.Has<SoundSource>(entity) || world.Has<SoundListener>(entity);
 		const bool isEffect = world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity) ||
-							  world.Has<Decal>(entity) || world.Has<Volume>(entity);
+							  world.Has<Decal>(entity) || world.Has<Volume>(entity) || world.Has<Cloud>(entity);
 		// Also what is nothing but a place: there is no other way to see it.
 		const bool isPlace = !isLamp && !isCamera && !isSound && !isEffect && world.ComponentsOf(entity).size() == 1 &&
 							 world.ChildrenOf(entity).empty();
@@ -340,17 +344,19 @@ ScenePlace ViewportPanel::PlaceAt(Workspace& workspace, std::optional<ImVec2> po
 		at = {pointer->x - m_Low.x, pointer->y - m_Low.y};
 	const Ray ray = m_Seen.RayAt(at);
 	const vec3 ahead = m_Seen.Eye.Rotation * vec3(0, 0, -1);
+	const auto placeOf = [&](vec3 position, vec3 normal) -> ScenePlace
+	{ return {position, normal, ray, m_Seen.MetresPerPoint(position) * m_Seen.Size.y}; };
 	if (std::abs(ahead.z) > 0.999f && m_Seen.Eye.Lens.Kind == Projection::Orthographic) // A flat scene, from its front.
-		return {vec3(ray.From.x, ray.From.y, 0), vec3(0)};
+		return placeOf(vec3(ray.From.x, ray.From.y, 0), vec3(0));
 	if (const std::optional<SurfaceHit> hit = HitAt(workspace, at);
 		hit && (hit->Distance < 200 || workspace.Edited.Shown().Has<Terrain>(hit->Thing))) // Land goes on for further.
-		return {hit->Position, hit->Normal};
+		return placeOf(hit->Position, hit->Normal);
 	// On the ground, if that is not too far off.
 	const float down = -ray.From.y / ray.Direction.y;
 	if (std::isfinite(down) && down > 0 && down < 100)
-		return {ray.From + ray.Direction * down, vec3(0, 1, 0)};
+		return placeOf(ray.From + ray.Direction * down, vec3(0, 1, 0));
 	const float distance = std::clamp(workspace.Edited.View().Distance, 2.0f, 20.0f);
-	return {ray.From + ray.Direction * distance, vec3(0)};
+	return placeOf(ray.From + ray.Direction * distance, vec3(0));
 }
 
 void ViewportPanel::MoveView(Workspace& workspace, bool isHovered)
@@ -744,7 +750,11 @@ void ViewportPanel::Click(Workspace& workspace, bool isHovered, bool isFree)
 		return;
 	if (!hit)
 	{
-		const std::optional<SurfaceHit> surface = HitAt(workspace, {at.x, at.y});
+		std::optional<SurfaceHit> surface = HitAt(workspace, {at.x, at.y});
+		if (const std::optional<SurfaceHit> cloud =
+				SceneShapes::HitClouds(SceneNow(workspace), m_Seen.RayAt({at.x, at.y}));
+			cloud && (!surface || cloud->Distance < surface->Distance))
+			surface = cloud;
 		if (surface)
 			hit = world.IdOf(surface->Thing);
 		// A line is thin, so it is enough to be near it. It often lies in a surface.

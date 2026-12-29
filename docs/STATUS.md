@@ -131,6 +131,11 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   them, and the layers can reach into each other. They take 1.3 to 3.3 ms on the RTX 5070 at 1920 x 1080, and 0.4 to 1.3 ms with the
   project's setting `CloudQuality` at `Low`. The processor's own graphics take 47 to 124 ms and 13 to 35 ms. Eleven reference pictures were
   looked at. **Nobody has seen them in a real game yet.**
+- Clouds placed by hand: Create puts one where one points, as large as fits into the view, and it is moved, rotated and scaled like
+  everything else. Five types and a seed give any number of different ones. One can fly through and between them; they stand in front of,
+  behind and inside each other and the clouds of the sky, cast shadows, and hide glass, sprites and particles that are behind them.
+  They take 0.4 ms (one) to 1.3 ms (a hundred) on the RTX 5070 at 1920 x 1080, and up to 2.7 ms together with those of the sky.
+  Tests fly through one in steps of 5 cm. Four new reference pictures were looked at. **Nobody has used them with a real mouse yet.**
 
 **Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
 - Light bounces off walls and floors in a box that one click puts around the scene. It follows a moving lamp, an opening door

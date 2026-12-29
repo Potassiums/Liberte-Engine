@@ -30,6 +30,11 @@ Texture2D<float4> g_MoreRayShadows : register(t36, space2); // and of four more.
 ConstantBuffer<CloudShadow> g_CloudShadow : register(b3, space2);
 Texture2DArray<float> g_CloudShadows : register(t42, space2);
 SamplerState g_CloudWrap : register(s20, space2);
+StructuredBuffer<PlacedCloud> g_PlacedClouds : register(t43, space2); // Clouds that somebody has put somewhere.
+StructuredBuffer<uint4> g_PlacedCells : register(t44, space2);
+Texture3D<float4> g_PlacedLight : register(t45, space2);
+Texture2D<float4> g_CloudsSeen : register(t46, space2); // In this picture, once what is solid in it has been drawn.
+Texture2D<float4> g_CloudReaches : register(t47, space2);
 // What a smooth surface mirrors is found by rays afterwards. For that it says how much it mirrors and how rough it is,
 // which way it looks, and how far that turns from one pixel to the next.
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_MirroredOut : register(u0, space2);
@@ -37,7 +42,9 @@ SamplerState g_CloudWrap : register(s20, space2);
 #include "CloudShadow.hlsli"
 #include "Clusters.hlsli"
 #include "Fog.hlsli"
+#include "PlacedShadow.hlsli"
 #include "Reflect.hlsli"
+#include "SeenClouds.hlsli"
 
 // 32 points spread evenly over a disk.
 static const float2 DiskPoints[32] = {
@@ -185,6 +192,17 @@ float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure
 	return SeeThroughAir(light, position, pixel, exposure, left);
 }
 
+// The pixel of something that one sees through, `position` in the world: thick clouds hide it, though they are in the picture
+// before it is.
+float4 BehindClouds(float4 shown, float3 position, float2 pixel)
+{
+	if (g_Frame.CloudPixels == 0)
+		return shown;
+	const float3 way = position - g_Frame.CameraPosition;
+	const float distance = g_Frame.IsOrthographic ? dot(way, g_Frame.CameraForward) : length(way);
+	return shown * LeftByCloudsBefore(g_CloudsSeen, g_CloudReaches, g_Frame.CloudPixels, pixel, distance);
+}
+
 // Everything that comes from the surface to the eye. `isSolid`: it is what the pixel shows, and nothing is seen through it:
 // then its shadows may have been traced. `mirrored`: how much of the light that rays find where it looks belongs to that,
 // and is not in it yet.
@@ -209,7 +227,8 @@ float3 Shade(Surface surface, float3 position, float2 pixel, float screenOcclusi
 		else if (int(i) == g_Frame.ShadowedSun)
 			strength *= SunShadow(sun, position, surface.FlatNormal, depth);
 		if (int(i) == g_CloudShadow.Sun)
-			strength *= LeftByClouds(g_CloudShadow, g_CloudShadows, g_CloudWrap, position, -sun.Direction);
+			strength *= LeftByClouds(g_CloudShadow, g_CloudShadows, g_CloudWrap, position, -sun.Direction) *
+						LeftByPlaced(g_Smooth, position, -sun.Direction);
 		light += strength * Reflect(surface, reflection, -sun.Direction);
 	}
 
