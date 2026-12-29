@@ -259,16 +259,26 @@ void InterfacePainter::AddPicture(const BoxPlace& box, const FlatPlace& place, R
 void InterfacePainter::FillArea(
 	Shaders::InterfaceItem& item, const BoxPlace& box, const Picture& picture, RenderAssets& assets)
 {
-	const SheetOnCard& sheet = assets.GetSheet(picture.Texture);
-	const RenderAssets::FrameOnCard frame = assets.GetFrame(picture.Texture, sheet, box.Frame);
-	item.Frame = frame.Index;
-	if (frame.Index != 0)
+	std::optional<uint32_t> moving;
+	if (!picture.Pixels.Pixels.empty())
+		moving = assets.GetMovingFrame(static_cast<uint64_t>(box.Source), picture.Pixels, picture.PixelsNumber);
+	if (moving)
 	{
+		item.Frame = *moving;
 		item.Flags |= Shaders::ItemHasPicture;
-		if (picture.Fill != SpriteFill::Stretched && !sheet.IsPlain)
+	}
+	else
+	{
+		const SheetOnCard& sheet = assets.GetSheet(picture.Texture);
+		item.Frame = assets.GetFrame(picture.Texture, sheet, box.Frame).Index;
+		if (item.Frame != 0)
 		{
-			item.Flags |= picture.Fill == SpriteFill::Tiled ? Shaders::ItemIsTiled : Shaders::ItemIsSliced;
-			item.Extent = box.Size / std::max(picture.PixelSize, 0.01f);
+			item.Flags |= Shaders::ItemHasPicture;
+			if (picture.Fill != SpriteFill::Stretched && !sheet.IsPlain)
+			{
+				item.Flags |= picture.Fill == SpriteFill::Tiled ? Shaders::ItemIsTiled : Shaders::ItemIsSliced;
+				item.Extent = box.Size / std::max(picture.PixelSize, 0.01f);
+			}
 		}
 	}
 	item.Flags |= static_cast<uint32_t>(picture.Gradient) << Shaders::ItemGradientShift;

@@ -94,6 +94,8 @@ bool RenderAssets::Begin(nvrhi::ICommandList* commands)
 {
 	m_Commands = commands;
 	std::erase_if(m_EditedMeshes, [](const auto& mesh) { return mesh.second.Source.expired(); });
+	m_Uses++;
+	DropMoving();
 	const bool haveShadersChanged = m_Shaders.HasNews();
 	if (m_Revision == m_Source->Revision() && !haveShadersChanged)
 		return false;
@@ -153,6 +155,23 @@ void RenderAssets::DropWhatChanged()
 	m_FrameData.push_back(m_FrameData[0]);
 	m_FrameData[s_MissingFrame].Flags |= Shaders::FrameIsMissing;
 	m_FramesChanged = true;
+}
+
+void RenderAssets::DropMoving()
+{
+	constexpr uint64_t KeptFor = 60; // Several views take turns here, and not all of them show it.
+	const auto isOld = [&](const auto& moving) { return moving.second.LastUse + KeptFor < m_Uses; };
+	if (std::ranges::none_of(m_Moving, isOld))
+		return;
+	m_Device->waitForIdle(); // For the same reason as below.
+	std::erase_if(m_Moving,
+		[&](const auto& moving)
+		{
+			if (!isOld(moving))
+				return false;
+			FreePlace(moving.second.Place);
+			return true;
+		});
 }
 
 void RenderAssets::End()
@@ -536,6 +555,58 @@ RenderAssets::FrameOnCard RenderAssets::GetFrame(AssetId id, const SheetOnCard& 
 	if (!good)
 		Complain(id, good.GetError());
 	return {good ? sheet.FirstFrame + static_cast<uint32_t>(number) : s_MissingFrame, ShownShape(sheet.Frames, number)};
+}
+
+std::optional<uint32_t> RenderAssets::GetMovingFrame(uint64_t who, const Image& pixels, uint64_t number)
+{
+	const uvec2 size(pixels.Width, pixels.Height);
+	if (size.x == 0 || size.y == 0 || std::max(size.x, size.y) > 16384 ||
+		pixels.Pixels.size() != size_t(size.x) * size.y * 4)
+		return {};
+	MovingOnCard& moving = m_Moving[who];
+	moving.LastUse = m_Uses;
+	const bool isNew = moving.Size != size;
+	if (isNew)
+	{
+		if (moving.Texture)
+		{
+			m_Device->waitForIdle();
+			FreePlace(moving.Place);
+		}
+		nvrhi::TextureDesc desc;
+		desc.setDebugName("Moving picture").enableAutomaticStateTracking(nvrhi::ResourceStates::ShaderResource);
+		desc.setWidth(size.x).setHeight(size.y).setFormat(nvrhi::Format::SRGBA8_UNORM);
+		moving.Texture = m_Device->createTexture(desc);
+		const std::optional<uint32_t> place = TakePlace(moving.Texture);
+		if (!place)
+		{
+			m_Moving.erase(who);
+			return {};
+		}
+		moving.Place = *place;
+		moving.Size = size;
+	}
+	if (isNew || moving.Number != number)
+	{
+		bool isOpaque = true;
+		for (size_t i = 3; i < pixels.Pixels.size() && isOpaque; i += 4)
+			isOpaque = pixels.Pixels[i] == 255;
+		Image multiplied;
+		if (!isOpaque)
+			MultiplyOpacity(multiplied = pixels);
+		m_Commands->writeTexture(
+			moving.Texture, 0, 0, (isOpaque ? pixels : multiplied).Pixels.data(), size_t(size.x) * 4);
+		moving.Number = number;
+	}
+	if (isNew || moving.Generation != m_Generation)
+	{
+		moving.Frame = static_cast<uint32_t>(m_FrameData.size());
+		moving.Generation = m_Generation;
+		m_FrameData.push_back(
+			{0, PackPixels(vec2(size)), uvec2(0), moving.Place, PackPixels(vec2(size)), 0, 0}); // It has no mips.
+		m_FramesChanged = true;
+	}
+	return moving.Frame;
 }
 
 SkyPicture RenderAssets::GetSkyPicture(AssetId id)

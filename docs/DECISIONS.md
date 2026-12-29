@@ -1751,3 +1751,8 @@ asked. It only asks about what would be lost: the project's settings stay as the
 both are one recording. A provider or an importer says where the second begins; what comes after the loop would never be heard, so
 the end of the recording is the end of the loop. Rejected: two sounds one after the other, because a game decides at the start of a step
 and not at a sample, and one hears that.
+
+**386. A picture that changes while the game is running is on the `Image` that shows it, with a number that says when it is another
+one.** A film is decoded by whoever knows its format; the engine only has to show it. A number is compared for each frame, where
+comparing the pixels would cost as much as sending them. Rejected: a texture asset that can be written to, because assets are shared, are kept
+by caches and thumbnails, and would remain in the editor when the game has stopped.

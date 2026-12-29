@@ -104,6 +104,9 @@ public:
 		FrameShape Shape;
 	};
 	FrameOnCard GetFrame(AssetId id, const SheetOnCard& sheet, int number);
+	// Pixels that are others all the time, for which `who` keeps a texture and a frame in the buffer. They go to the
+	// card when their number is another one. Nothing: they are not as many as they should be, or the table is full.
+	std::optional<uint32_t> GetMovingFrame(uint64_t who, const Image& pixels, uint64_t number);
 
 	// Room in the table for a texture that somebody else keeps, and which nothing may drop while it is looked at there.
 	// Nothing: the table is full.
@@ -139,7 +142,19 @@ private:
 		uint32_t Version = 0;
 	};
 
+	struct MovingOnCard
+	{
+		nvrhi::TextureHandle Texture;
+		uvec2 Size{0};
+		uint32_t Place = 0;
+		uint32_t Frame = 0;
+		uint64_t Generation = 0; // In which it got that frame.
+		uint64_t Number = 0;     // Of the pixels that are there.
+		uint64_t LastUse = 0;
+	};
+
 	void Complain(AssetId id, const Error& error);
+	void DropMoving(); // Those that nobody has asked for lately.
 	void DropWhatChanged();
 	MeshOnCard Upload(const Mesh& mesh);
 	nvrhi::TextureHandle Upload(const Texture& texture, TextureUse use, const std::string& name);
@@ -172,6 +187,8 @@ private:
 	bool m_MaterialsChanged = false;
 	GraphShaders m_Shaders;
 	std::unordered_map<AssetId, SheetOnCard> m_Sheets;
+	std::unordered_map<uint64_t, MovingOnCard> m_Moving;
+	uint64_t m_Uses = 0; // How often it was begun.
 	std::unordered_map<AssetId, std::pair<std::shared_ptr<const BakedLight>, uint32_t>> m_BakedLights;
 	std::vector<Shaders::FrameData> m_FrameData;
 	GrowingBuffer m_Frames{"Frames", sizeof(Shaders::FrameData)};

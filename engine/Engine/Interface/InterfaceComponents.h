@@ -6,6 +6,7 @@
 // ones in the outliner over earlier ones. Everything is measured in the units of the Canvas, from the upper left corner
 // to the right and down.
 #include "Engine/Core/Id.h"
+#include "Engine/Core/Image.h"
 #include "Engine/Math/Math.h"
 #include "Engine/Reflect/Type.h"
 #include "Engine/Render/SpriteComponents.h"
@@ -234,6 +235,12 @@ struct Picture
 	vec4 InnerShadowColor{0.0f, 0.0f, 0.0f, 0.5f};
 	float FillAmount = 1;
 	PicturePart FillOrigin = PicturePart::FromLeft;
+
+	// --- while a game is played; not saved ---
+	// Drawn in place of the Texture, stretched, until there are others or none: a film, or whatever else is made anew
+	// all the time. Whoever changes them gives them another number: only then they are brought to the card.
+	Image Pixels = {};
+	uint64_t PixelsNumber = 0;
 };
 void Describe(StructBuilder<Picture>& type);
 

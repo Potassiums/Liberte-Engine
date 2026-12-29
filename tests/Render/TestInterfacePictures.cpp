@@ -300,6 +300,66 @@ TEST_CASE("Pixels of a texture arrive as they are, stretched, tiled and with the
 	CHECK_EQ(row(30, 9, 35), ".rrrrggggggggggggggggrrrr.");
 }
 
+TEST_CASE("Pixels that somebody sets are drawn in place of the texture, and others once their number is another one")
+{
+	Sheet sheet;
+	const AssetId blue = sheet.AddPicture("Blue.png", {2, 2}, [](uint32_t, uint32_t) { return Color{0, 0, 255, 255}; });
+	const auto grey = [](uvec2 size, uint8_t left, uint8_t right, uint8_t opacity = 255)
+	{
+		Image image(size.x, size.y);
+		for (uint32_t y = 0; y < size.y; y++)
+			for (uint32_t x = 0; x < size.x; x++)
+				std::ranges::copy(Color{x * 2 < size.x ? left : right, 0, 0, opacity}, image.At(x, y));
+		return image;
+	};
+	const Entity one = sheet.Draw({.Position = {0, 0}, .Size = {16, 16}}, sheet.Top, Picture{.Texture = blue});
+	const Entity two = sheet.Draw({.Position = {32, 0}, .Size = {16, 16}}, sheet.Top, Picture{.Texture = blue});
+	const auto set = [&](Entity entity, Image pixels, uint64_t number)
+	{
+		auto& picture = *sheet.Scene->TryGet<Picture>(entity);
+		picture.Pixels = std::move(pixels);
+		picture.PixelsNumber = number;
+	};
+	const auto check = [&](const std::array<int, 4>& reds)
+	{
+		const Image seen = sheet.Seen({64, 48});
+		for (size_t i = 0; i < 4; i++)
+		{
+			CAPTURE(i);
+			CHECK(std::abs(Red(seen, static_cast<uint32_t>(i / 2 * 32 + i % 2 * 12 + 2), 8) - reds[i]) <= 1);
+		}
+	};
+	check({0, 0, 0, 0});
+	set(one, grey({16, 16}, 100, 200), 1);
+	check({100, 200, 0, 0});
+	set(two, grey({16, 16}, 30, 60), 1);
+	check({100, 200, 30, 60});
+	set(one, grey({16, 16}, 10, 20), 1); // Nobody has said that they are others.
+	check({100, 200, 30, 60});
+	set(one, grey({16, 16}, 10, 20), 2);
+	check({10, 20, 30, 60});
+	set(one, grey({8, 4}, 50, 70), 2); // Of another size they cannot be the same.
+	check({50, 70, 30, 60});
+	set(one, grey({8, 4}, 200, 200, 128), 3); // Half of it, over black.
+	check({100, 100, 30, 60});
+	// The assets have changed, and all frames are made anew.
+	sheet.AddPicture("Other.png", {2, 2}, [](uint32_t, uint32_t) { return Color{9, 9, 9, 255}; });
+	check({100, 100, 30, 60});
+	set(one, {}, 4);
+	CHECK_EQ(sheet.Seen({64, 48}).At(2, 8)[2], 255);
+	// It is forgotten on the card meanwhile, and comes back.
+	auto& hidden = *sheet.Scene->TryGet<Box>(two);
+	hidden.IsShown = false;
+	for (int i = 0; i < 70; i++)
+		sheet.Seen({8, 8});
+	hidden.IsShown = true;
+	check({0, 0, 30, 60});
+	Image broken = grey({16, 16}, 100, 200); // It says that there are more than there are.
+	broken.Height = 17;
+	set(two, std::move(broken), 5);
+	check({0, 0, 0, 0});
+}
+
 TEST_CASE("What is outside of a box that clips is not drawn, also when it is turned or round")
 {
 	Sheet sheet({100, 100});

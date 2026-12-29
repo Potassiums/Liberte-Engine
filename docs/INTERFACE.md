@@ -145,6 +145,12 @@ where, for a slider or something that is dragged, and `FromWorld` for a name ove
   game. Until then the game is paused, and of all scripts only those on the menu that is shown keep running (`LUA.md`, "A step").
   Sounds that are already playing continue. It is the same if a script shows it, or if it is shown when the game starts.
 
+## Pictures that move
+
+**Pictures that are made while the game is running**, such as a film, are put into `Picture::Pixels` with another `PixelsNumber` each
+time: they are drawn in place of the `Texture`. They are not saved, and gone when the game stops. Only what has a new number is sent to
+the graphics card. One with 1280 x 720 pixels is 3.5 MB each time.
+
 ## Input fields
 
 An entity with a `Text` and an `InputField`; the tool makes both, with an `Image` behind them. What the player types is the `Text`
