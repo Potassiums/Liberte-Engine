@@ -36,6 +36,13 @@ static float CleanPitch(float pitch)
 	return Clean(pitch, 0.05f, 16, 1);
 }
 
+// Where in a sound that repeats it is, once this many of its frames have been played.
+static double Repeated(double frame, const Sound& sound)
+{
+	const double length = static_cast<double>(sound.Frames), start = static_cast<double>(sound.LoopStart);
+	return frame < length ? frame : start + std::fmod(frame - length, length - start);
+}
+
 void AudioWorld::Ramp::Go(float to, float seconds)
 {
 	To = to;
@@ -338,7 +345,7 @@ void AudioWorld::MoveOn(uint32_t frames)
 		if (voice.Frame >= length - 0.001) // It is a sum of many numbers that are nearly right.
 		{
 			if (voice.How.Loops)
-				voice.Frame = std::max(std::fmod(voice.Frame + 0.001, length) - 0.001, 0.0);
+				voice.Frame = std::max(Repeated(voice.Frame + 0.001, *voice.What) - 0.001, 0.0);
 			else
 				voice.IsOver = true;
 		}
@@ -389,7 +396,7 @@ AudioWorld::Voice* AudioWorld::Begin(const SoundPlay& how, Entity owner)
 	voice.What = std::move(sound);
 	voice.Frame = std::round(static_cast<double>(Clean(how.Start, 0, 1e9f, 0)) * voice.What->Rate);
 	if (how.Loops)
-		voice.Frame = std::fmod(voice.Frame, static_cast<double>(voice.What->Frames));
+		voice.Frame = Repeated(voice.Frame, *voice.What);
 	else // Behind its end it is over with this step.
 		voice.Frame = std::min(voice.Frame, static_cast<double>(voice.What->Frames - 1));
 	if (how.FadeSeconds >= s_ShortestFade)

@@ -4,6 +4,7 @@
 #include "Engine/Core/File.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Engine
 {
@@ -20,7 +21,7 @@ public:
 	SoundFile(const AssetSource& source, FilePart place)
 		: m_Name(PathToUtf8(source.Path)),
 		  m_Place(std::move(place)),
-		  m_Reading(static_cast<const SoundSettings*>(source.Settings)->LoadType)
+		  m_Settings(*static_cast<const SoundSettings*>(source.Settings))
 	{
 	}
 
@@ -36,15 +37,15 @@ public:
 		sound->Place = m_Place;
 
 		const double seconds = static_cast<double>(decoder.Frames()) / sound->Rate; // 0: it does not say.
-		if (m_Reading == SoundReading::Streamed ||
-			(m_Reading == SoundReading::Automatic && seconds > Sound::LongestHeld))
+		if (m_Settings.LoadType == SoundReading::Streamed ||
+			(m_Settings.LoadType == SoundReading::Automatic && seconds > Sound::LongestHeld))
 		{
 			sound->Frames = seconds > 0 ? decoder.Frames() : Count(decoder);
 			// What a damaged file says can be anything, and nobody waits for centuries.
 			if (static_cast<double>(sound->Frames) / sound->Rate > s_LongestStreamed)
 				return Failure(
 					std::format("claims to be longer than {} hours, so it is damaged", s_LongestStreamed / 3600));
-			return sound->Frames > 0 ? Result<std::shared_ptr<const void>>(std::move(sound)) : Empty();
+			return Finish(std::move(sound));
 		}
 
 		// It says how long it is, but what counts is what comes out of it.
@@ -60,7 +61,7 @@ public:
 			isMore = read == PartFrames;
 			if (sound->Samples.size() / channels > most)
 			{
-				if (m_Reading == SoundReading::InMemory)
+				if (m_Settings.LoadType == SoundReading::InMemory)
 					return Failure(std::format(
 						"is longer than {} s, which is too long to be loaded into memory: set LoadType to Streamed",
 						LongestToHold));
@@ -70,14 +71,24 @@ public:
 		}
 		sound->Samples.shrink_to_fit();
 		sound->Frames = sound->Samples.size() / channels;
-		return sound->Frames > 0 ? Result<std::shared_ptr<const void>>(std::move(sound)) : Empty();
+		return Finish(std::move(sound));
 	}
 
 private:
 	static constexpr double s_LongestStreamed = 24 * 3600;
 
 	Error Failure(std::string message) const { return {std::move(message), m_Name}; }
-	Result<std::shared_ptr<const void>> Empty() const { return Failure("contains no sound"); }
+	Result<std::shared_ptr<const void>> Finish(std::shared_ptr<Sound> sound) const
+	{
+		if (sound->Frames == 0)
+			return Failure("contains no sound");
+		const double start = std::round(static_cast<double>(m_Settings.LoopStart) * sound->Rate);
+		if (start >= static_cast<double>(sound->Frames))
+			return Failure(std::format(
+				"is {:.2f} s long, so it cannot repeat from {:.2f} s on", sound->Seconds(), m_Settings.LoopStart));
+		sound->LoopStart = static_cast<uint64_t>(std::max(start, 0.0));
+		return std::shared_ptr<const void>(std::move(sound));
+	}
 
 	static uint64_t Count(SoundDecoder& decoder)
 	{
@@ -90,7 +101,7 @@ private:
 
 	std::string m_Name;
 	FilePart m_Place;
-	SoundReading m_Reading;
+	SoundSettings m_Settings;
 };
 
 } // namespace
@@ -110,6 +121,8 @@ void Describe(StructBuilder<SoundSettings>& type)
 	type.Name("SoundSettings");
 	type.Field(
 		"LoadType", &SoundSettings::LoadType, {.Note = "Whether it is loaded into memory", .FormerName = "Reading"});
+	type.Field("LoopStart", &SoundSettings::LoopStart,
+		{.Note = "Where it continues when it loops. What comes before is played once", .Unit = "s", .Min = 0});
 }
 
 AssetImporter MakeSoundImporter()

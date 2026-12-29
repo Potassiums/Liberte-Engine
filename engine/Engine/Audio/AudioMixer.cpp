@@ -330,10 +330,10 @@ void AudioMixer::Apply(ChangeToMake& made)
 {
 	MixerChange& change = made.Change;
 	const uint32_t blocks = BlocksOf(change.Frames, s_Block);
-	const auto endOf = [&change](int64_t frame, uint64_t frames)
+	const auto endOf = [&change](int64_t frame, const Sound& sound)
 	{
-		const int64_t length = static_cast<int64_t>(frames);
-		return change.Loops ? std::numeric_limits<int64_t>::max() : (frame / length + 1) * length;
+		return change.Loops ? std::numeric_limits<int64_t>::max()
+							: static_cast<int64_t>(sound.EndAfter(static_cast<uint64_t>(frame)));
 	};
 	if (change.Act == MixerAct::Start)
 	{
@@ -343,7 +343,7 @@ void AudioMixer::Apply(ChangeToMake& made)
 		voice.Fraction =
 			static_cast<uint64_t>((change.From - static_cast<double>(voice.Frame)) * static_cast<double>(s_One));
 		voice.Step = ToFixed(change.Step);
-		voice.End = endOf(voice.Frame, change.What->Frames);
+		voice.End = endOf(voice.Frame, *change.What);
 		voice.Group = change.Group;
 		voice.GainTo = change.Gain;
 		voice.GainBlocks = change.ComesOutOfSilence ? std::max(blocks, 1u) : 0;
@@ -367,7 +367,7 @@ void AudioMixer::Apply(ChangeToMake& made)
 	if (blocks == 0)
 		found->Gain = change.Gain;
 	found->Step = ToFixed(change.Step);
-	found->End = endOf(found->Frame, found->What->Frames);
+	found->End = endOf(found->Frame, *found->What);
 	if (found->Stream)
 		found->Stream->SetLoops(change.Loops);
 }
@@ -500,7 +500,7 @@ void AudioMixer::MixVoice(Voice& voice, bool mayRead)
 bool AudioMixer::Fetch(Voice& voice, int64_t from, size_t count, bool mayRead, const float*& samples)
 {
 	const size_t channels = static_cast<size_t>(voice.What->Channels);
-	const int64_t length = static_cast<int64_t>(voice.What->Frames), last = from + static_cast<int64_t>(count);
+	const int64_t last = from + static_cast<int64_t>(count);
 	assert(count * channels <= m_Scratch.size());
 	if (voice.Stream)
 	{
@@ -515,16 +515,20 @@ bool AudioMixer::Fetch(Voice& voice, int64_t from, size_t count, bool mayRead, c
 		samples = m_Scratch.data();
 		return true;
 	}
-	const std::vector<float>& all = voice.What->Samples;
-	if (from >= 0 && last <= voice.End && from % length + static_cast<int64_t>(count) <= length)
+	const Sound& sound = *voice.What;
+	const std::vector<float>& all = sound.Samples;
+	const uint64_t first = from >= 0 ? sound.FrameIn(static_cast<uint64_t>(from)) : 0;
+	if (from >= 0 && last <= voice.End && first + count <= sound.Frames)
 	{
-		samples = all.data() + static_cast<size_t>(from % length) * channels;
+		samples = all.data() + static_cast<size_t>(first) * channels;
 		return true;
 	}
 	for (int64_t at = from; at < last; ++at)
 		for (size_t channel = 0; channel < channels; ++channel)
 			m_Scratch[static_cast<size_t>(at - from) * channels + channel] =
-				at < 0 || at >= voice.End ? 0 : all[static_cast<size_t>(at % length) * channels + channel];
+				at < 0 || at >= voice.End
+					? 0
+					: all[static_cast<size_t>(sound.FrameIn(static_cast<uint64_t>(at))) * channels + channel];
 	samples = m_Scratch.data();
 	return true;
 }

@@ -45,7 +45,7 @@ void SoundStream::Read(int64_t from, size_t count, float* samples) const
 bool SoundStream::WantsMore() const
 {
 	const uint64_t end = End();
-	if (end > 0 && end % m_Sound->Frames == 0 && end != m_From && !m_Loops.load(std::memory_order_relaxed))
+	if (m_Sound->IsAnEnd(end) && end != m_From && !m_Loops.load(std::memory_order_relaxed))
 		return false; // It is all there.
 	const uint64_t released = m_Released.load(std::memory_order_acquire);
 	return released >= end || end - released <= RingFrames * 3 / 4;
@@ -58,16 +58,17 @@ void SoundStream::Fill(uint64_t ahead)
 	const uint64_t until = m_Released.load(std::memory_order_acquire) + std::min(ahead, RingFrames);
 	for (uint64_t end = m_End.load(std::memory_order_relaxed); end < until;)
 	{
-		const uint64_t inSound = end % m_Sound->Frames;
-		if (inSound == 0 && end != m_From)
+		const uint64_t inSound = m_Sound->FrameIn(end);
+		if (m_Sound->IsAnEnd(end) && end != m_From)
 		{
 			if (!m_Loops.load(std::memory_order_relaxed))
 				return;
-			m_IsBroken = !m_Decoder || !m_Decoder->Seek(0);
+			m_IsBroken = !m_Decoder || !m_Decoder->Seek(inSound);
 		}
 		if (!m_Decoder && end == m_From)
 		{
-			Result<std::unique_ptr<SoundDecoder>> opened = SoundDecoder::Open(m_Sound->Place, inSound > 0);
+			Result<std::unique_ptr<SoundDecoder>> opened =
+				SoundDecoder::Open(m_Sound->Place, inSound > 0 || m_Sound->LoopStart > 0);
 			if (opened)
 			{
 				m_Decoder = opened.Take();

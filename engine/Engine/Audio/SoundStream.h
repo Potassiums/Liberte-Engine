@@ -2,7 +2,8 @@
 // The next second or so of a long sound, decoded ahead of what plays it. One thread reads what is there, which never
 // waits; another one, or the same one in between, sees to it that there is always enough.
 //
-// Frames are counted on through every repetition: of a sound with 100 frames, frame 230 is its frame 30 the third time.
+// Frames are counted on through every repetition (Sound::FrameIn): of a sound with 100 frames, frame 230 is its frame
+// 30 the third time.
 #include "Engine/Audio/Sound.h"
 
 #include <atomic>

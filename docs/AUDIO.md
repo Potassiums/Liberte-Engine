@@ -22,7 +22,8 @@ own code.
 
 - **Files** in the project's folder are assets of the kind Sound, whatever their sample rate. More than two channels become two. A
   sound is read whole and held in memory if it is short, and streamed if it is longer than 10 s; its `LoadType` can say which. A
-  streamed one costs next to no memory, a held one 192 KB for each second and channel.
+  streamed one costs next to no memory, a held one 192 KB for each second and channel. With a `LoopStart`, a sound that loops
+  continues from there: music has an opening that is heard only once.
 - **`Sound.Create`** makes such a file out of tones, for an agent that has none: each has a frequency it may glide away from, a shape
   (sine, triangle, square, saw, noise), a loudness, an attack and a release. That is enough for beeps, jumps, crashes and small
   tunes; the games in `tests/Proof` have no others.

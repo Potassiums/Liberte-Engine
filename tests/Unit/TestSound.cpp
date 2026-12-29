@@ -29,10 +29,9 @@ struct Files
 	}
 	// Imports it as the assets do.
 	Result<std::shared_ptr<const Sound>> Read(
-		const char* name, const std::vector<std::byte>& bytes, SoundReading reading = SoundReading::Automatic)
+		const char* name, const std::vector<std::byte>& bytes, SoundSettings settings = {})
 	{
 		const FilePart place = Write(name, bytes);
-		const SoundSettings settings{reading};
 		Result<std::unique_ptr<AssetFile>> file = MakeSoundImporter().Open({place.Path, {}, &settings});
 		if (!file)
 			return file.GetError();
@@ -41,17 +40,15 @@ struct Files
 			return sound.GetError();
 		return std::static_pointer_cast<const Sound>(sound.Take());
 	}
-	std::shared_ptr<const Sound> Get(
-		const char* name, const std::vector<std::byte>& bytes, SoundReading reading = SoundReading::Automatic)
+	std::shared_ptr<const Sound> Get(const char* name, const std::vector<std::byte>& bytes, SoundSettings settings = {})
 	{
-		const auto sound = Read(name, bytes, reading);
+		const auto sound = Read(name, bytes, settings);
 		REQUIRE_MESSAGE(sound.IsOk(), sound.GetError().Describe());
 		return *sound;
 	}
-	std::string Failure(
-		const char* name, const std::vector<std::byte>& bytes, SoundReading reading = SoundReading::Automatic)
+	std::string Failure(const char* name, const std::vector<std::byte>& bytes, SoundSettings settings = {})
 	{
-		const auto sound = Read(name, bytes, reading);
+		const auto sound = Read(name, bytes, settings);
 		return sound ? "none" : sound.GetError().Message;
 	}
 };
@@ -133,10 +130,51 @@ TEST_CASE("A long sound is streamed and a short one held, unless its settings sa
 	CHECK(streamed->IsStreamed());
 	CHECK_EQ(streamed->Frames, 80001);
 	CHECK_EQ(streamed->Seconds(), doctest::Approx(10.000125));
-	CHECK(files.Get("Brief.wav", brief, SoundReading::Streamed)->IsStreamed());
-	CHECK_FALSE(files.Get("Long.wav", lengthy, SoundReading::InMemory)->IsStreamed());
-	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), SoundReading::InMemory),
+	CHECK(files.Get("Brief.wav", brief, {SoundReading::Streamed})->IsStreamed());
+	CHECK_FALSE(files.Get("Long.wav", lengthy, {SoundReading::InMemory})->IsStreamed());
+	CHECK_EQ(files.Failure("Endless.wav", Tests::MakeWav(Tests::Steady(301000), 1, 1000), {SoundReading::InMemory}),
 		"is longer than 300 s, which is too long to be loaded into memory: set LoadType to Streamed");
+}
+
+TEST_CASE("A sound can repeat from a place behind its beginning")
+{
+	Files files;
+	// 0.5 s that are heard once, and 0.25 s that repeat.
+	std::vector<float> samples = Tests::Tone(300, 36000);
+	for (size_t at = 24000; at < samples.size(); ++at)
+		samples[at] *= 0.5f;
+	const std::vector<std::byte> bytes = Tests::MakeWav(samples);
+	const auto play = [&](const char* name, SoundReading reading, uint32_t piece)
+	{
+		const auto sound = files.Get(name, bytes, {.LoadType = reading, .LoopStart = 0.5f});
+		CHECK_EQ(sound->LoopStart, 24000);
+		CHECK_EQ(sound->IsStreamed(), reading == SoundReading::Streamed);
+		Bench bench;
+		bench.Start(1, sound, {.Gain = BothSides, .Loops = true});
+		std::vector<float> heard;
+		while (heard.size() < 80000)
+		{
+			const std::vector<float> more = Tests::Side(bench.Hear(piece), 0);
+			heard.insert(heard.end(), more.begin(), more.end());
+		}
+		// Not to repeat any more, it ends with this round and not after a whole one.
+		heard.resize(80000);
+		if (piece == 800)
+		{
+			bench.Do({.Act = MixerAct::Set, .Number = 1, .Gain = BothSides, .Loops = false});
+			const std::vector<float> rest = Tests::Side(bench.Hear(6000), 0);
+			CHECK_GT(Tests::Peak(std::span(rest).first(3900)), 0.2f);
+			CHECK_EQ(Tests::Peak(std::span(rest).last(1900)), 0);
+		}
+		return heard;
+	};
+	const std::vector<float> held = play("Held.wav", SoundReading::InMemory, 800);
+	for (size_t at = 0; at < held.size(); ++at)
+		REQUIRE_EQ(held[at], samples[at < 36000 ? at : 24000 + (at - 36000) % 12000]);
+	CHECK(play("Streamed.wav", SoundReading::Streamed, 800) == held);
+	CHECK(play("Cut.wav", SoundReading::Streamed, 333) == held);
+	CHECK_EQ(
+		files.Failure("Late.wav", bytes, {.LoopStart = 0.75f}), "is 0.75 s long, so it cannot repeat from 0.75 s on");
 }
 
 TEST_CASE("Files that are no sounds, or not whole, are told apart")
@@ -185,7 +223,7 @@ TEST_CASE("Damaged files do no harm")
 			bytes[pick(random() % 2 ? 64 : bytes.size())] = std::byte(random());
 		if (round % 3 == 0)
 			bytes.resize(pick(bytes.size()));
-		const auto sound = files.Read(name, bytes, round % 2 ? SoundReading::InMemory : SoundReading::Streamed);
+		const auto sound = files.Read(name, bytes, {round % 2 ? SoundReading::InMemory : SoundReading::Streamed});
 		if (!sound)
 			continue;
 		++read;
@@ -202,7 +240,7 @@ TEST_CASE("Of music that ends too early it is said which it is")
 {
 	Files files;
 	std::vector<std::byte> bytes = Tests::MakeWav(std::vector<float>(20000, 0.5f));
-	const auto sound = files.Get("Cut.wav", bytes, SoundReading::Streamed);
+	const auto sound = files.Get("Cut.wav", bytes, {SoundReading::Streamed});
 	bytes.resize(bytes.size() / 2);
 	REQUIRE(WriteFile(sound->Place.Path, bytes));
 	const uint64_t before = Log::LastNumber();
@@ -219,7 +257,7 @@ TEST_CASE("A stream says the same as the held sound, through all repetitions and
 	Files files;
 	std::vector<float> samples = Tests::Tone(300, 30000);
 	const std::vector<std::byte> bytes = Tests::MakeWav(samples, 2);
-	const auto sound = files.Get("Loop.wav", bytes, SoundReading::Streamed);
+	const auto sound = files.Get("Loop.wav", bytes, {SoundReading::Streamed});
 	REQUIRE_EQ(sound->Frames, 15000);
 	for (const uint64_t from : {0, 14000})
 	{
@@ -276,8 +314,8 @@ TEST_CASE("How it is cut into pieces makes no difference, and neither does wheth
 {
 	Files files;
 	std::vector<float> samples = Tests::Tone(200, 24000);
-	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::InMemory);
-	const auto streamed = files.Get("B.wav", Tests::MakeWav(samples, 2, 44100), SoundReading::Streamed);
+	const auto held = files.Get("A.wav", Tests::MakeWav(samples, 2, 44100), {SoundReading::InMemory});
+	const auto streamed = files.Get("B.wav", Tests::MakeWav(samples, 2, 44100), {SoundReading::Streamed});
 	const auto play = [&](const std::shared_ptr<const Sound>& sound, uint32_t piece)
 	{
 		Bench bench;

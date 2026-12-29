@@ -1746,3 +1746,8 @@ a misspelled one can be found before the game is running.
 one press, and what is being edited stays as it is. The file is new or the command fails, so there is nothing to undo.
 If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
 asked. It only asks about what would be lost: the project's settings stay as they are, saved or not, while another scene of it opens.
+
+**385. A sound that loops has a place where it continues, and no place where it ends.** Music is an opening and a part that repeats, and
+both are one recording. A provider or an importer says where the second begins; what comes after the loop would never be heard, so
+the end of the recording is the end of the loop. Rejected: two sounds one after the other, because a game decides at the start of a step
+and not at a sample, and one hears that.
