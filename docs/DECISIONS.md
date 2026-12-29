@@ -1618,4 +1618,4 @@ a misspelled one can be found before the game is running.
 **384. A scene file can be made of prefabs without opening it.** A plugin that knows a whole game's levels can lay them all out with
 one press, and what is being edited stays as it is. The file is new or the command fails, so there is nothing to undo.
 If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
-asked.
+asked. It only asks about what would be lost: the project's settings stay as they are, saved or not, while another scene of it opens.

@@ -289,6 +289,15 @@ TEST_CASE_FIXTURE(PanelWindow, "A panel that opens a scene does not lose what ha
 			if (view.Button("Open", "Open"))
 				view.Run("Scene.Open", Json::MakeObject({{"Path", "Scenes/Hall.scene"}}));
 		});
+	Run("Project.Set", R"({"Values": {"StartScene": "Scenes/Hall.scene"}})");
+	// The settings of the project stay, also those that are not saved: there is nothing to ask.
+	CHECK(Editor->IsProjectModified());
+	ClickOn("test/Scenes", "Open");
+	CHECK_FALSE(Has("unsaved/Don't Save"));
+	CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+	CHECK(Editor->IsProjectModified());
+	Run("Scene.New");
+
 	Run("Entity.Create", R"({"Name": "a"})");
 	ClickOn("test/Scenes", "Open");
 	REQUIRE(Has("unsaved/Don't Save"));

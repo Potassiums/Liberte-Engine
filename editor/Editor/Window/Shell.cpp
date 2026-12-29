@@ -225,7 +225,12 @@ void Shell::AddActions()
 		.Look = Icon::World,
 		.Keys = ImGuiMod_Ctrl | ImGuiKey_N,
 		.Note = "Creates an empty scene",
-		.Run = [&] { WhenSaved([&] { shared.Run("Scene.New", Json::MakeObject({{"DiscardChanges", true}})); }); },
+		.Run =
+			[&]
+		{
+			WhenSaved(
+				[&] { shared.Run("Scene.New", Json::MakeObject({{"DiscardChanges", true}})); }, Leaves::Scene);
+		},
 		.Can = isEditing};
 	all[ActionId::NewFlatScene] = {.Name = "New 2D Scene",
 		.Look = Icon::Picture,
@@ -234,7 +239,8 @@ void Shell::AddActions()
 			[&]
 		{
 			WhenSaved(
-				[&] { shared.Run("Scene.New", Json::MakeObject({{"Start", "Flat"}, {"DiscardChanges", true}})); });
+				[&] { shared.Run("Scene.New", Json::MakeObject({{"Start", "Flat"}, {"DiscardChanges", true}})); },
+				Leaves::Scene);
 		},
 		.Can = isEditing};
 	all[ActionId::NewProject] = {

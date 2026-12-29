@@ -18,12 +18,12 @@ namespace Engine::Editor::Ui
 
 // --- saving ---
 
-void Shell::WhenSaved(std::function<void()> run)
+void Shell::WhenSaved(std::function<void()> run, Leaves leaves)
 {
 	const Result<void> hasGrounds = m_Workspace.Edited.SaveGrounds();
 	m_Problem = hasGrounds ? "" : hasGrounds.GetError().Describe();
-	if (hasGrounds && !m_Workspace.Edited.IsModified() && !m_Workspace.Edited.IsProjectModified() &&
-		!m_Workspace.ModelTools().IsReady())
+	const bool isProjectLost = leaves == Leaves::Project && m_Workspace.Edited.IsProjectModified();
+	if (hasGrounds && !m_Workspace.Edited.IsModified() && !isProjectLost && !m_Workspace.ModelTools().IsReady())
 	{
 		run();
 		return;
@@ -174,7 +174,8 @@ void Shell::OpenScene(const std::string& path)
 				session.View() = m_SceneSeen.From;
 			else
 				m_WantsToFrame = true;
-		});
+		},
+		Leaves::Scene);
 }
 
 void Shell::BeginWith(size_t problems)

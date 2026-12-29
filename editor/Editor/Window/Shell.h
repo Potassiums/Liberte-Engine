@@ -71,8 +71,14 @@ private:
 	bool IsSettling() const { return m_Settling > 0 || !m_ToFrontLater.empty(); }
 	void FollowUse();
 
-	// Runs it at once, or after the question whether what is not saved may be lost.
-	void WhenSaved(std::function<void()> run);
+	// Runs it at once, or after the question whether what is not saved may be lost. With another scene of the same
+	// project its settings stay as they are, saved or not.
+	enum class Leaves
+	{
+		Scene,
+		Project,
+	};
+	void WhenSaved(std::function<void()> run, Leaves leaves = Leaves::Project);
 	void DrawUnsavedQuestion();
 	void Save(std::function<void()> then = {});
 	void AskForSceneName();
