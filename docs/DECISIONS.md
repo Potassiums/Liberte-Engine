@@ -1614,3 +1614,8 @@ something happens (an area, a quest, a cutscene) is often a plugin, and what hap
 queue that every script has to ask in its `Update`, which is the same lines in every script, and callbacks that are given
 to a plugin as Lua functions, which would have to be kept alive across reloads. A name survives a reload, can be saved in a scene, and
 a misspelled one can be found before the game is running.
+
+**384. A scene file can be made of prefabs without opening it.** A plugin that knows a whole game's levels can lay them all out with
+one press, and what is being edited stays as it is. The file is new or the command fails, so there is nothing to undo.
+If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
+asked.

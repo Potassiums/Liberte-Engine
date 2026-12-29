@@ -109,6 +109,13 @@ void PluginPanels::RunAsked()
 {
 	for (const Workspace::AskedCommand& asked : std::exchange(m_Workspace.Asked, {}))
 	{
+		// The window asks first what to do with unsaved changes, as it does wherever somebody opens a scene in it.
+		if (const Json* path = asked.Arguments.Find("Path");
+			asked.Command == "Scene.Open" && path && path->IsString() && !asked.Arguments.Find("DiscardChanges"))
+		{
+			m_Workspace.SceneToOpen = path->AsString();
+			continue;
+		}
 		m_Workspace.Run(asked.Command, asked.Arguments, {.MergeKey = asked.Part + " " + m_Workspace.DragKey()});
 		m_IsRunning = true;
 	}

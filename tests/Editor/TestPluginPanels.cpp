@@ -280,6 +280,25 @@ TEST_CASE_FIXTURE(PanelWindow, "What a panel runs waits until all panels are dra
 	CHECK(Has("test/Thrown/Try Again"));
 }
 
+TEST_CASE_FIXTURE(PanelWindow, "A panel that opens a scene does not lose what has not been saved")
+{
+	Run("Scene.Create", R"({"Path": "Scenes/Hall.scene"})");
+	Add("Scenes",
+		[](PanelView& view)
+		{
+			if (view.Button("Open", "Open"))
+				view.Run("Scene.Open", Json::MakeObject({{"Path", "Scenes/Hall.scene"}}));
+		});
+	Run("Entity.Create", R"({"Name": "a"})");
+	ClickOn("test/Scenes", "Open");
+	REQUIRE(Has("unsaved/Don't Save"));
+	CHECK_EQ(Tree(), "a");
+	Click("unsaved/Don't Save");
+	Rest();
+	CHECK_EQ(Tree(), "");
+	CHECK_EQ(Editor->NameFile(Editor->ScenePath()), "Scenes/Hall.scene");
+}
+
 TEST_CASE_FIXTURE(PanelWindow, "A value that is typed and finished by the press on a button is a step of its own")
 {
 	int number = 1;

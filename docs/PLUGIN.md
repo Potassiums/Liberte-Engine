@@ -203,6 +203,7 @@ registrar.AddPanel({"Rocks", "Rocks", "The rocks of the scene", ViewIcon::Layers
 - **A panel only makes changes through commands**, like everything else. `PanelView::Run` runs a command as soon as all panels are
   drawn, because it may change what is being drawn, or even unload the plugin itself. Everything that is run while the mouse
   button is down is one undo step, and so is everything that one press leads to. Errors are shown to the user.
+  If a panel opens a scene with `Scene.Open`, the window first asks what to do with unsaved changes.
 - `PanelView::Host` is the plugin's `EditorHost`, for reading. Its `Run` runs a command at once and returns the
   result; anything that was taken from `Scene()` before that is out of date then. No plugin is loaded or unloaded before `Draw`
   has returned.

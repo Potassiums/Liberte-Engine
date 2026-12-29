@@ -122,6 +122,25 @@ struct PrefabFixture : SessionFixture
 
 TEST_SUITE_BEGIN("PrefabCommands");
 
+TEST_CASE_FIXTURE(PrefabFixture, "A scene file is made of prefabs while another scene stays open")
+{
+	const std::string lamp = MakePrefab(MakeLamp(), "Lamp");
+	const std::string before = Text();
+	const Json made = Run("Scene.Create", With(R"({"Path": "Scenes/Hall.scene", "Prefabs": [$1, $1]})", {lamp}));
+	CHECK_EQ(made.Find("Path")->AsString(), "Scenes/Hall.scene");
+	CHECK(made.Find("Problems")->AsArray().empty());
+	CHECK_EQ(Text(), before);
+	CHECK(Editor->IsModified());
+	CHECK_EQ(WriteJson(*Run("Scene.List").Find("Scenes"), JsonStyle::Compact), R"(["Scenes/Hall.scene"])");
+
+	CHECK_EQ(FailureOf("Scene.Create", R"({"Path": "Scenes/Hall.scene"})"), "Scenes/Hall.scene: already exists");
+	CHECK_EQ(FailureOf("Scene.Create", R"({"Path": "Hall.prefab"})"),
+		"Hall.prefab: the name of a scene file has to end in .scene");
+	Run("Scene.Open", R"({"Path": "Scenes/Hall.scene", "DiscardChanges": true})");
+	CHECK_EQ(Tree(), "Lamp(Bulb Shade(Screw)) Lamp(Bulb Shade(Screw))");
+	CHECK(Editor->Scene().LinkOf(Editor->Scene().ChildrenOf(Entity::None)[1]));
+}
+
 TEST_CASE_FIXTURE(PrefabFixture, "An entity becomes a prefab, and the first copy of it")
 {
 	const std::string lamp = MakeLamp(), table = Create("Table");
