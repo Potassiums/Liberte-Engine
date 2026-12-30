@@ -660,12 +660,19 @@ void ScriptState::Require(const std::string& name)
 	const AssetEntry* entry = m_Assets.FindFile(path);
 	if (!entry || entry->Kind != Script::s_AssetKind)
 	{
+		// What a plugin provides is no file, and the names of such assets have no extension.
+		entry = nullptr;
 		std::vector<std::string> scripts;
 		for (const AssetEntry* each : m_Assets.All())
 			if (each->Kind == Script::s_AssetKind)
-				scripts.push_back(each->Path);
-		FailScript(std::format("there is no script {} in the project.{} Paths are relative to the project's folder",
-			path, Suggest(path, scripts)));
+			{
+				scripts.push_back(PathOfModule(each->Path));
+				if (!each->Provider.empty() && scripts.back() == path)
+					entry = each;
+			}
+		if (!entry)
+			FailScript(std::format("there is no script {} in the project.{} Paths are relative to the project's folder",
+				path, Suggest(path, scripts)));
 	}
 	if (!PushModule(*entry))
 	{

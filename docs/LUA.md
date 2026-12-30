@@ -77,7 +77,8 @@ of its description, also when it comes from a plugin.
 
   They end with their entity, so nothing has to be stopped by hand.
 - **Other scripts**: `World.Find("Door"):Script("Door"):Open()` is the other one's `self`. What all scripts share goes into
-  `Shared`, which is also kept when another scene starts. `require "Scripts/Tools"` gives what another file returns.
+  `Shared`, which is also kept when another scene starts. `require "Scripts/Tools"` gives what another file returns, or a
+  script that a plugin provides.
 - A misspelled name is an error and not `nil`: globals, fields of components and functions are all checked, and most messages
   say what was probably meant. Only `self`, `Shared` and tables of your own take any name.
 

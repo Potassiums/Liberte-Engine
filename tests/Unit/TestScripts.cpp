@@ -681,6 +681,52 @@ TEST_CASE("The game can end itself")
 	CHECK_EQ(stage.Game->StepCount(), 3);
 }
 
+namespace
+{
+
+class ProvidedScripts final : public AssetProvider
+{
+public:
+	std::string Name() const override { return "Scripts"; }
+	Result<std::vector<ProvidedAsset>> List() override
+	{
+		return std::vector<ProvidedAsset>{
+			{"Tools", Script::s_AssetKind, "Menus/Tools"}, {"Page", Script::s_AssetKind, "Menus/Page"}};
+	}
+	Result<std::shared_ptr<const void>> Read(const ProvidedAsset& asset) override
+	{
+		return std::shared_ptr<const void>(std::make_shared<const Script>(Script{
+			.Text = asset.Key == "Tools" ? "return { Four = 4 }"
+										 : "local Tools = require 'Menus/Tools'\nreturn { Eight = Tools.Four * 2 }"}));
+	}
+};
+
+} // namespace
+
+TEST_CASE("Scripts use those that a plugin provides")
+{
+	Scripted stage;
+	stage.Assets.AddProvider(std::make_shared<ProvidedScripts>(), "Tests");
+	REQUIRE(stage.Assets.RenewProviders("Tests").IsOk());
+	const Entity thing = stage.PutText(R"(
+local Page = require "Menus/Page"
+local Same = require "Menus.Page"
+local Thing = {}
+function Thing:Create() self.Eight = Page.Eight; self.Same = Page == Same end
+return Thing
+)");
+	stage.Play();
+	stage.Step();
+	stage.ExpectNoProblems();
+	CHECK_EQ(stage.Run("self.Eight", thing), Json(8));
+	CHECK_EQ(stage.Run("self.Same", thing), Json(true));
+	CHECK_CONTAINS(stage.Refuse("require 'Menus/Pge'"), "Did you mean 'Menus/Page.lua'?");
+	// A file of the project comes first.
+	REQUIRE(WriteTextFile(stage.Folder / "Menus/Page.lua", "return { Eight = 80 }"));
+	stage.Assets.Refresh();
+	CHECK_EQ(stage.Run("require('Menus/Page').Eight", thing), Json(80));
+}
+
 TEST_CASE("Scripts use each other's files")
 {
 	Scripted stage;
