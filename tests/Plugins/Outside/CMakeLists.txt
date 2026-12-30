@@ -5,3 +5,4 @@ include(${ENGINE_FOLDER}/cmake/EnginePlugin.cmake)
 set(example ${CMAKE_CURRENT_SOURCE_DIR}/../Example)
 AddEnginePlugin(Example FOLDER ${CMAKE_BINARY_DIR}/Example MANIFEST ${example}/Plugin.json RUNTIME ${example}/Runtime.cpp
 	EDITOR ${example}/Editor.cpp ${example}/Window.cpp)
+target_compile_definitions(ExampleRuntime PRIVATE EXAMPLE_FONT="${ENGINE_FOLDER}/engine/Fonts/Inter-Regular.ttf")
