@@ -11,7 +11,7 @@
 namespace Engine::Editor
 {
 
-// Only requests from the renderer or an export start work. Looking at a report never starts it.
+// The renderer, Details and export request copies. Looking at a report never starts work.
 class TextureMaker final : public CompressedTextures
 {
 public:
@@ -46,6 +46,7 @@ private:
 		TextureCopy Copy;
 		uint32_t Version = 0;
 		std::filesystem::path Path, Temporary;
+		std::shared_ptr<const Texture> Source;
 		std::unique_ptr<AssetFile> File;
 		std::optional<AssetPart> Part;
 		Report Status;

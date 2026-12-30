@@ -33,8 +33,8 @@ void Describe(StructBuilder<TextureSettings>& type)
 	type.Field("WrapV", &TextureSettings::WrapV, {.Note = "How it continues above and below the image"});
 	type.Field("Sheet", &TextureSettings::Sheet, {.Note = "How it is sliced into frames, for sprites and tiles"});
 	type.Field("MaxSize", &TextureSettings::MaxSize,
-		{.Note = "Longest side of the cached copy on Windows. 0 keeps the original resolution. The source file is "
-				 "unchanged. Does not apply to HDR",
+		{.Note = "Longest side of the cached copy on Windows. Defaults to 2K (2048 pixels). Original (0) keeps the "
+				 "source resolution. Smaller pictures and HDR are never resized",
 			.Unit = "pixels",
 			.Min = 0});
 	type.Field("Compression", &TextureSettings::Compression,

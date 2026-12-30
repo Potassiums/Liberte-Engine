@@ -37,7 +37,7 @@ struct TextureSettings
 	TextureWrap WrapU = TextureWrap::Repeat;
 	TextureWrap WrapV = TextureWrap::Repeat;
 	TextureCompression Compression = TextureCompression::Automatic;
-	int MaxSize = 0;
+	int MaxSize = 2048;
 	SpriteSheet Sheet;
 };
 void Describe(StructBuilder<TextureSettings>& type);

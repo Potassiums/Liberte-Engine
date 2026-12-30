@@ -54,6 +54,80 @@ struct DetailsFixture : WindowFixture
 
 TEST_SUITE_BEGIN("Details");
 
+TEST_CASE_FIXTURE(DetailsFixture, "Details keeps a model texture between frames and previews its read-only material")
+{
+	auto& assets = Editor->Assets();
+	REQUIRE(SavePng(assets.Folder() / "Map.png", Image(64, 32)).IsOk());
+	REQUIRE(WriteTextFile(assets.Folder() / "Model.gltf", R"({"asset":{"version":"2.0"},
+		"images":[{"uri":"Map.png"}],"textures":[{"name":"Map","source":0}],
+		"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}]})")
+			.IsOk());
+	Run("Asset.Refresh");
+	const AssetId model = assets.FindFile("Model.gltf")->Id;
+	const AssetId map = PartId(model, "Texture", "Map");
+	Shared().SelectedAssets = {map};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const std::weak_ptr<const void> first = assets.Held(map);
+	Rest();
+	CHECK_FALSE(first.expired());
+	CHECK(Has("Details/sheet"));
+	CHECK_FALSE(Has("Details/Grid"));
+	CHECK(Has("Details/Make Editable"));
+	REQUIRE(SavePng(assets.Folder() / "Map.png", Image(128, 64)).IsOk());
+	Run("Asset.Refresh");
+	Rest();
+	const auto changed = std::static_pointer_cast<const Texture>(assets.Held(map));
+	REQUIRE(changed);
+	CHECK(changed->Size() == uvec2(128, 64));
+	CHECK(first.lock() != changed);
+
+	Shared().SelectedAssets = {PartId(model, "Material", "Paint")};
+	Rest();
+	CHECK(Has("Details/material preview"));
+	CHECK_FALSE(Has("Details/Roughness"));
+	CHECK(Has("Details/Make Editable"));
+}
+
+TEST_CASE_FIXTURE(DetailsFixture, "Max Size offers powers of two and Original and can be undone")
+{
+	const AssetId id = Editor->Assets().Create("Map.png", EncodePng(Image(64, 32))).Take();
+	Shared().SelectedAssets = {id};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const auto limit = [&] { return Editor->Assets().Load<Texture>(id).Take()->Settings.MaxSize; };
+	CHECK_EQ(limit(), 2048);
+	const size_t before = Steps();
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	for (const char* size : {"Original", "4 px", "8 px", "16 px", "32 px", "64 px", "128 px", "256 px", "512 px", "1K",
+			 "2K", "4K", "8K", "16K"})
+		CHECK_MESSAGE(Has(size), "Missing size: ", std::string(size), " in ", Book.ListOf());
+	Click("4 px");
+	Rest();
+	CHECK_EQ(limit(), 4);
+	CHECK_EQ(Steps(), before + 1);
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	Click("Original");
+	Rest();
+	CHECK_EQ(limit(), 0);
+	Undo();
+	CHECK_EQ(limit(), 4);
+	Undo();
+	CHECK_EQ(limit(), 2048);
+	Run("Asset.Set", With(R"({"Asset":$1,"Values":{"MaxSize":750}})", {id.ToText()}));
+	Rest();
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	CHECK(Has("750 px"));
+	Click("16K");
+	Rest();
+	CHECK_EQ(limit(), 16384);
+	Undo();
+	CHECK_EQ(limit(), 750);
+}
+
 TEST_CASE_FIXTURE(DetailsFixture, "A material's colour that Esc leaves in the middle of a drag is a step of its own")
 {
 	const AssetId paint =

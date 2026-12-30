@@ -11,8 +11,16 @@
 namespace Engine::Editor::Ui
 {
 
+// How to show a prepared texture in the interface's straight, screen-space colors.
+enum class PictureMode : uint32_t
+{
+	Plain,
+	Premultiplied,
+	NormalXY
+};
+
 // How a texture is called in ImGui::Image. It has to live until the picture was drawn.
-ImTextureID IdOf(nvrhi::ITexture* texture, bool isSmooth = true);
+ImTextureID IdOf(nvrhi::ITexture* texture, bool isSmooth = true, PictureMode mode = PictureMode::Plain);
 
 class InterfaceRenderer
 {

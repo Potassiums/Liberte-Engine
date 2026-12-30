@@ -2,7 +2,9 @@
 
 #include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/CreateMenu.h"
+#include "Editor/Window/ItemBook.h"
 #include "Editor/Window/Widgets.h"
+#include "Engine/Assets/Material.h"
 #include "Engine/Audio/Sound.h"
 #include "Engine/Particles/ParticleProgram.h"
 #include "Engine/Script/Script.h"
@@ -33,8 +35,9 @@ void DetailsPanel::Draw(Workspace& workspace)
 	const AssetEntry* asset = workspace.IsAssetInDetails && !workspace.SelectedAssets.empty()
 								  ? workspace.Edited.Assets().Find(workspace.SelectedAssets.back())
 								  : nullptr;
+	const Texture* picture = m_Preview.Select(workspace.Edited, asset);
 	if (asset)
-		DrawAsset(workspace, *asset);
+		DrawAsset(workspace, *asset, picture);
 	else if (workspace.Selected().empty() && workspace.InUse != PanelId::Viewport && IsSeen(PanelId::GameInterface))
 	{
 		const float edge = Pixels(10);
@@ -225,7 +228,7 @@ void DetailsPanel::AcceptScripts(Workspace& workspace, const std::vector<EntityI
 	ImGui::EndDragDropTarget();
 }
 
-void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
+void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, const Texture* picture)
 {
 	AssetDatabase& assets = workspace.Edited.Assets();
 	const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -233,17 +236,16 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	const float left = window->InnerRect.Min.x + Pixels(8), right = window->InnerRect.Max.x - Pixels(8),
 				glyph = Pixels(18);
 	ImVec2 at(left, ImGui::GetCursorScreenPos().y + Pixels(7));
-	DrawAssetSign(list, workspace.Pictures().Find(entry.Id), IconOfAsset(entry.Kind),
-		{at.x, at.y + std::floor((FieldHeight() - glyph) / 2)}, glyph, s_Colors.Bright);
+	const bool materialPreview = entry.Kind == Material::s_AssetKind && !assets.CanChange(entry.Id);
+	const AssetPicture thumbnail = workspace.Pictures().Find(entry.Id, materialPreview);
+	DrawAssetSign(list, thumbnail, IconOfAsset(entry.Kind), {at.x, at.y + std::floor((FieldHeight() - glyph) / 2)},
+		glyph, s_Colors.Bright);
 	std::string kind = WordsOf(entry.Kind);
-	std::shared_ptr<const Texture> picture;
-	if (entry.Kind == Texture::s_AssetKind && entry.Problem.empty())
-		if (const auto loaded = assets.Load<Texture>(entry.Id))
-		{
-			picture = *loaded; // The sheet cutter asks for the same picture below.
-			const uvec2 size = picture->Size();
-			kind = std::format("{} · Original {} × {}{}", kind, size.x, size.y, picture->IsHdr() ? " HDR" : "");
-		}
+	if (picture)
+	{
+		const uvec2 size = picture->Size();
+		kind = std::format("{} · Original {} × {}{}", kind, size.x, size.y, picture->IsHdr() ? " HDR" : "");
+	}
 	const float beside = TextWidth(kind) + Pixels(10);
 	PushFace(Face::Strong);
 	TextIn(list, {at.x + glyph + Pixels(8), at.y}, {right - beside, at.y + FieldHeight()}, entry.Name, s_Colors.Bright);
@@ -256,27 +258,6 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 								 : std::format("{} ({})", entry.Path, entry.Provider),
 		s_Colors.Dim);
 	at.y += FieldHeight() + Pixels(4);
-	if (picture)
-	{
-		const auto line = [&](const std::string& text)
-		{
-			TextIn(list, at, {right, at.y + FieldHeight()}, text, s_Colors.Dim);
-			at.y += FieldHeight();
-		};
-		for (TextureUse use : {TextureUse::Color, TextureUse::Data, TextureUse::Normal, TextureUse::Sprite})
-		{
-			const auto report = workspace.Edited.Textures().Of({entry.ReplacedBy ? entry.ReplacedBy : entry.Id, use});
-			const auto& desc = report.Description;
-			if (report.Is == CompressedTextures::State::Making)
-				line(std::format("{}: preparing…", UseName(use)));
-			else if (report.Is == CompressedTextures::State::Ready ||
-					 (report.Is == CompressedTextures::State::None && desc.Size.x))
-				line(std::format("{}: {} × {} · {} · {} bytes", UseName(use), desc.Size.x, desc.Size.y,
-					desc.FormatName(), desc.Bytes()));
-			if (!report.Note.empty())
-				line(report.Note);
-		}
-	}
 	if (entry.Kind == Sound::s_AssetKind && entry.Problem.empty())
 	{
 		ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y - Pixels(4)});
@@ -333,24 +314,40 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 		ImGui::PopStyleColor();
 		ImGui::PopTextWrapPos();
 	}
-	if (!type || !m_AssetValues || &m_AssetValues->GetType() != type)
+	const bool canSet = type && m_AssetValues && &m_AssetValues->GetType() == type;
+	const float available = window->InnerRect.Max.y - at.y;
+	const float height = std::floor(std::clamp(
+		canSet ? available * 0.45f - FieldHeight() - Pixels(4) : available * 0.85f, Pixels(110), Pixels(300)));
+	if (picture && !picture->IsHdr() && problem.empty())
+	{
+		const auto preview = m_Preview.DrawChoice(workspace, right - left);
+		at.y += FieldHeight() + Pixels(4);
+		ImGui::SetCursorScreenPos(at);
+		at.y += m_Cutter.Draw(workspace, entry.Id, height, canSet, preview) + Pixels(6);
+		ImGui::SetCursorScreenPos(at);
+	}
+	else if (problem.empty() && (materialPreview || (picture && picture->IsHdr())))
+	{
+		const ImVec2 high(right, at.y + height);
+		DrawAssetPicture(list, thumbnail, at, high, Pixels(4));
+		NamePlace({(left + right) / 2, at.y + height / 2}, picture ? "texture preview" : "material preview");
+		at.y = high.y + Pixels(6);
+		ImGui::SetCursorScreenPos(at);
+	}
+	if (!canSet)
 	{
 		if (problem.empty() && PluginDetails::HasAnyFor(workspace, entry))
 			DrawPluginRows(workspace, entry);
-		else if (problem.empty() && !canReplace)
+		else if (problem.empty() && !canReplace && !picture && !materialPreview)
 			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here");
+		else
+			ImGui::Dummy({0, 0});
 		return;
 	}
 	if (ModelMaterials::Fits(workspace, entry))
 	{
 		DrawModel(workspace, entry);
 		return;
-	}
-	if (entry.Kind == Texture::s_AssetKind && SheetCutter::Fits(workspace, entry.Id))
-	{
-		const float height = std::floor(std::clamp((window->InnerRect.Max.y - at.y) * 0.45f, Pixels(110), Pixels(300)));
-		at.y += m_Cutter.Draw(workspace, entry.Id, height) + Pixels(6);
-		ImGui::SetCursorScreenPos(at);
 	}
 	DrawFilter(0);
 	ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y + FieldHeight() + Pixels(6)});

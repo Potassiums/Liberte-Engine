@@ -29,12 +29,6 @@ vec2 GuessCell(uvec2 picture)
 
 } // namespace
 
-bool SheetCutter::Fits(Workspace& workspace, AssetId texture)
-{
-	const Result<std::shared_ptr<const Texture>> loaded = workspace.Edited.Assets().Load<Texture>(texture);
-	return loaded && !(*loaded)->IsHdr();
-}
-
 SheetCutter::Way SheetCutter::WayOf(const SpriteSheet& sheet)
 {
 	return !sheet.Frames.empty() ? Way::Free : sheet.CellSize.x > 0 && sheet.CellSize.y > 0 ? Way::Even : Way::Whole;
@@ -258,9 +252,10 @@ void SheetCutter::DrawFrames() const
 	TextIn(list, {low.x + Pixels(6), low.y}, high, text, s_Colors.Bright);
 }
 
-float SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
+float SheetCutter::Draw(
+	Workspace& workspace, AssetId texture, float height, bool canSet, std::optional<ImTextureID> preview)
 {
-	if (std::exchange(m_Texture, texture) != texture)
+	if (std::exchange(m_Texture, texture) != texture || !canSet)
 	{
 		m_Chosen.reset();
 		m_Tried.reset();
@@ -268,6 +263,12 @@ float SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	}
 	const ImVec2 at = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x - Pixels(8), gap = Pixels(4);
+	if (!canSet)
+	{
+		m_View.Begin(workspace, texture, {width, height}, nullptr, preview);
+		m_View.End();
+		return height;
+	}
 	const SpriteSheet now = workspace.Edited.Shapes().SheetOf(texture).Sheet; // The buttons change it.
 	Way way = WayOf(now);
 	ImGui::BeginDisabled(!workspace.IsEditing());
@@ -307,7 +308,7 @@ float SheetCutter::Draw(Workspace& workspace, AssetId texture, float height)
 	}
 	ImGui::EndDisabled();
 	ImGui::SetCursorScreenPos({at.x, at.y + FieldHeight() + gap});
-	m_View.Begin(workspace, texture, {width, height - FieldHeight() - gap}, m_Tried ? &*m_Tried : nullptr);
+	m_View.Begin(workspace, texture, {width, height - FieldHeight() - gap}, m_Tried ? &*m_Tried : nullptr, preview);
 	way = WayOf(m_View.Shape().Sheet);
 	if (showsClips)
 		m_Chosen.reset(); // Del is about the clip's frames then.

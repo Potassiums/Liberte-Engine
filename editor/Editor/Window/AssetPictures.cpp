@@ -203,7 +203,7 @@ void AssetPictures::WatchGrounds(Entry& entry)
 		entry.IsDone = false;
 }
 
-AssetPicture AssetPictures::Find(AssetId id)
+AssetPicture AssetPictures::Find(AssetId id, bool forPreview)
 {
 	const AssetEntry* asset = m_Workspace.Edited.Assets().Find(id);
 	if (!m_Workspace.Frame.HasCard || !asset || !asset->Problem.empty())
@@ -213,6 +213,12 @@ AssetPicture AssetPictures::Find(AssetId id)
 		return {};
 	Entry& entry = m_Entries[id];
 	entry.LastSeen = m_Now;
+	if (forPreview)
+	{
+		entry.LastPreview = m_Now;
+		if (!entry.TooLarge.empty())
+			entry.IsDone = false;
+	}
 	entry.IsDone &= entry.Painter == (painter ? painter->Number : 0);
 	WatchGrounds(entry);
 	const double wait = std::chrono::duration<double>(entry.NotBefore - std::chrono::steady_clock::now()).count();
@@ -310,7 +316,7 @@ bool AssetPictures::HasAll(Entry& entry, std::vector<AssetId> assets)
 			continue;
 		const AssetEntry* asset = session.Assets().Find(id);
 		entry.Uses.push_back({id, asset ? asset->Version : 0});
-		if (!m_Shelf.Has(id))
+		if (!m_Shelf.Has(id, entry.LastPreview == entry.LastWish))
 			hasAll = false;
 		else if (m_Shelf.IsTooLarge(id))
 			entry.TooLarge.push_back(id);

@@ -21,7 +21,8 @@ public:
 	explicit AssetPictures(Workspace& workspace);
 
 	// While the interface is made, for one that can be seen. Good for this picture of the window.
-	AssetPicture Find(AssetId asset);
+	// Details can explicitly request a material preview, including dependencies too large for browsing.
+	AssetPicture Find(AssetId asset, bool forPreview = false);
 	// Between two pictures of it: makes one or two of those that are not there yet or have changed.
 	void Draw(nvrhi::ICommandList* commands);
 	bool IsBusy() const { return m_HasMore || !m_Wishes.empty(); } // Something that is seen is not as it should be yet.
@@ -49,6 +50,7 @@ private:
 		uint64_t SeenAssets = 0;       // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
+		uint64_t LastPreview = 0;
 		// When it may be tried again. Not by ImGui's time, which almost stands still while the window rests.
 		std::chrono::steady_clock::time_point NotBefore;
 	};

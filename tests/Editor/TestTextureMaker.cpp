@@ -39,6 +39,23 @@ struct TextureFixture : SessionFixture
 
 TEST_SUITE_BEGIN("TextureMaker");
 
+TEST_CASE_FIXTURE(TextureFixture, "The default caps the long side at 2K and an explicit Original survives reopening")
+{
+	auto& assets = Editor->Assets();
+	Id = assets.Create("Wide.png", EncodePng(Image(4096, 8))).Take();
+	const auto limited = Make();
+	REQUIRE(limited.Is == State::Ready);
+	CHECK(limited.Description.Size == uvec2(2048, 4));
+	CHECK(limited.Description.Original == uvec2(4096, 8));
+	Set(R"({"MaxSize":0})");
+	AssetDatabase reopened;
+	REQUIRE(reopened.Open(assets.Folder()).empty());
+	TextureMaker other(reopened);
+	other.Find({Id, TextureUse::Color});
+	other.Finish();
+	CHECK(other.Of({Id, TextureUse::Color}).Description.Size == uvec2(4096, 8));
+}
+
 TEST_CASE_FIXTURE(TextureFixture, "A model part uses its parent's content and an external image's pixels")
 {
 	auto& assets = Editor->Assets();

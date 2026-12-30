@@ -56,7 +56,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 
 **Renderer** (`RENDERER.md` says how it works, what its limits are and how fast it is)
 - On Windows the editor prepares textures for the card in the background and exports the copies with the sources.
-  **Max Size** and **Compression** in Details leave the original files alone (`RENDERER.md`, `EXPORT.md`).
+  **Max Size** (2K by default) and **Compression** in Details leave the original files alone. **Preview** switches
+  between the result for each use and the original (`RENDERER.md`, `EXPORT.md`).
   Tested in Windows Release on a GeForce RTX 2080 SUPER. At original resolution BC7 saved 65.6% of the allocation
   for the splash picture and 75.0% for the logo.
 - Any asset can be replaced by another one everywhere, and what comes from outside the project can be copied into it as a file to edit:

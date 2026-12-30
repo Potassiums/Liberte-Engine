@@ -218,8 +218,9 @@ counts for a camera, for each view of its own.
 Select a picture in **Details**, or use `Asset.Set` with `Values` such as `{"MaxSize": 2048, "Compression": "Automatic"}`.
 Both settings are saved in the `.asset` label. The original file is always the starting point, including after undo.
 
-- **Max Size** limits the longer side in pixels. Zero keeps the original dimensions. A limit of 2048 makes a 6000 × 4000
-  picture 2048 × 1365, and leaves a 1024 × 512 picture alone. The shorter side is rounded to the nearest pixel, at least one.
+- **Max Size** limits the longer side in pixels. The default **2K** (2048) makes a 6000 × 4000 picture 2048 × 1365 and leaves
+  a 1024 × 512 picture alone. The shorter side is rounded to the nearest pixel, at least one. The menu offers powers of two
+  from 4 pixels to 16K and **Original** (zero). `Asset.Set` also accepts exact limits between those sizes.
 - **Compression** at `Automatic` skips pixelated pictures, those whose longer side is now below 128 and sprites with several
   frames. `Always` includes them; a block of 4 × 4 pixels may then mix colors from neighboring frames. `Never` keeps RGBA8,
   even when the picture is made smaller. `Never` and a size of zero together restore the original rendering.
@@ -236,12 +237,15 @@ Frames, pivots, borders, pixels per meter, sheet editing and collisions all use 
 to the uploaded size for sampling and choosing mips. A sprite stays at full resolution if any frame would lose its last
 whole pixel. This can give a picture different resolutions when used as a sprite and on a material.
 
-The editor's `TextureMaker` prepares only pictures requested by the scene renderer. The small previews use the sources.
+The editor's `TextureMaker` prepares pictures requested by the scene renderer and the selected texture in Details.
+**Preview** shows the prepared copy for the chosen use, even if the texture is absent from the scene. Choose **Original**
+to compare it at the same zoom. The Content Browser's thumbnails still use the sources.
 It runs one job per picture on up to half the processor's threads. `Finish` allows all threads to work. A job writes
 a temporary file; only the editor can put it in place, after checking that the request still matches the asset.
 Until a copy is ready the original can still take its full space on the card. The renderer swaps finished copies between
 pictures, in batches at most once a second and when the queue empties. `Render.Screenshot` waits for the work it requests.
-Details and `Asset.Read` give sizes, formats and the bytes of the pixels including mips, before device-specific alignment.
+Details and `Asset.Read` give sizes and formats. Hover over the size in the preview for bytes including mips, before
+device-specific alignment, and any reason a sheet had to keep its original size.
 
 `.Textures/<id>.<use>.texture` in the project holds those levels, dimensions, sampler settings and checksums. Keep this
 folder out of version control. It can be deleted with the editor closed. The key includes the file and companion contents,

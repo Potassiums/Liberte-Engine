@@ -19,16 +19,19 @@ struct Push
 {
 	vec2 Scale;
 	vec2 Move;
+	PictureMode Mode;
 };
 
-// The lowest bit of a texture's address is never used, so it can say how it is to be looked at.
+// The low bits of a texture's address are free for how it is to be looked at.
 constexpr ImTextureID s_SharpBit = 1;
+constexpr ImTextureID s_ModeBits = 6;
+static_assert(alignof(nvrhi::ITexture) >= 8);
 
 } // namespace
 
-ImTextureID IdOf(nvrhi::ITexture* texture, bool isSmooth)
+ImTextureID IdOf(nvrhi::ITexture* texture, bool isSmooth, PictureMode mode)
 {
-	return reinterpret_cast<uintptr_t>(texture) | (isSmooth ? 0 : s_SharpBit);
+	return reinterpret_cast<uintptr_t>(texture) | (isSmooth ? 0 : s_SharpBit) | (static_cast<ImTextureID>(mode) << 1);
 }
 
 Result<std::unique_ptr<InterfaceRenderer>> InterfaceRenderer::Create(nvrhi::IDevice* device)
@@ -140,7 +143,8 @@ nvrhi::IBindingSet* InterfaceRenderer::BindingOf(ImTextureID id)
 	Binding& binding = m_Bindings[id];
 	if (!binding.Set)
 	{
-		nvrhi::ITexture* texture = reinterpret_cast<nvrhi::ITexture*>(static_cast<uintptr_t>(id & ~s_SharpBit));
+		nvrhi::ITexture* texture =
+			reinterpret_cast<nvrhi::ITexture*>(static_cast<uintptr_t>(id & ~(s_SharpBit | s_ModeBits)));
 		binding.Set = m_Device->createBindingSet(
 			nvrhi::BindingSetDesc()
 				.addItem(nvrhi::BindingSetItem::PushConstants(0, sizeof(Push)))
@@ -181,7 +185,7 @@ void InterfaceRenderer::Draw(nvrhi::ICommandList* commands, nvrhi::IFramebuffer*
 
 	// Vulkan's -1, -1 is the upper left corner; NVRHI turns the picture so that it is the lower left one.
 	const vec2 size{data.DisplaySize.x, data.DisplaySize.y}, at{data.DisplayPos.x, data.DisplayPos.y};
-	const Push push{.Scale = vec2(2, -2) / size, .Move = vec2(-1, 1) - at * vec2(2, -2) / size};
+	Push push{.Scale = vec2(2, -2) / size, .Move = vec2(-1, 1) - at * vec2(2, -2) / size};
 	nvrhi::GraphicsState state;
 	state.setPipeline(m_Pipeline).setFramebuffer(target);
 	state.addVertexBuffer(nvrhi::VertexBufferBinding().setBuffer(m_Corners));
@@ -208,6 +212,7 @@ void InterfaceRenderer::Draw(nvrhi::ICommandList* commands, nvrhi::IFramebuffer*
 			if (high.x <= low.x || high.y <= low.y || command.ElemCount == 0)
 				continue;
 			state.bindings[0] = BindingOf(command.GetTexID());
+			push.Mode = static_cast<PictureMode>((command.GetTexID() & s_ModeBits) >> 1);
 			state.viewport.scissorRects[0] = nvrhi::Rect(
 				int(std::floor(low.x)), int(std::ceil(high.x)), int(std::floor(low.y)), int(std::ceil(high.y)));
 			commands->setGraphicsState(state);

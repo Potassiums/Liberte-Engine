@@ -202,6 +202,117 @@ int Differences(const Image& one, const Image& other)
 
 TEST_SUITE_BEGIN("AssetPictures");
 
+TEST_CASE("Details shows a read-only material on its preview sphere and the texture on its own")
+{
+	PictureStage stage;
+	stage.Paint("Map.png", {64, 32}, {220, 24, 18});
+	stage.Enlarge("Map.png", 130 << 20); // The browser alone would leave the model's parts as icons.
+	REQUIRE(WriteTextFile(stage.At("Model.gltf"), R"({"asset":{"version":"2.0"},
+		"images":[{"uri":"Map.png"}],"textures":[{"name":"Map","source":0}],
+		"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0}}]})")
+			.IsOk());
+	stage.Run("Asset.Refresh");
+	const AssetId paint = PartId(stage.IdOf("Model.gltf"), "Material", "Paint");
+	CHECK(stage.PictureOf(paint).Pixels.empty());
+	stage.Shared().SelectedAssets = {paint};
+	stage.Shared().IsAssetInDetails = true;
+	const Image seen = stage.Picture();
+	const auto at = stage.PlaceOf("Details/material preview");
+	const auto* center = seen.At(uint32_t(at.x), uint32_t(at.y));
+	CHECK(center[0] > center[1] + 40);
+	CHECK(center[0] > center[2] + 40);
+	const AssetId map = PartId(stage.IdOf("Model.gltf"), "Texture", "Map");
+	stage.Shared().SelectedAssets = {map};
+	stage.Step();
+	stage.Editor->Textures().Finish();
+	const Image texture = stage.Picture();
+	const auto sheet = stage.Item("Details/sheet").Place;
+	const auto* pixel = texture.At(uint32_t(sheet.GetCenter().x), uint32_t(sheet.Min.y + 12));
+	CHECK_EQ(int(pixel[0]), 220);
+	CHECK_EQ(int(pixel[1]), 24);
+	CHECK_EQ(int(pixel[2]), 18);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+#ifdef _WIN32
+TEST_CASE("Details draws the prepared pixels of a texture outside the scene, with Original for comparison")
+{
+	PictureStage stage;
+	Image image(64, 64);
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+		{
+			auto* pixel = image.At(x, y);
+			pixel[0] = x % 2 ? 255 : 0;
+			pixel[1] = y % 2 ? 255 : 0;
+			pixel[2] = (x + y) % 2 ? 255 : 0;
+			pixel[3] = 255;
+		}
+	const AssetId map = stage.Editor->Assets().Create("Map.png", EncodePng(image)).Take();
+	stage.Shared().SelectedAssets = {map};
+	stage.Shared().IsAssetInDetails = true;
+	const auto change = [&](const std::string& fields)
+	{ stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":)" + fields + "}", {map.ToText()})); };
+	const auto choose = [&](const char* use)
+	{
+		stage.Click("Details/##preview");
+		stage.Rest();
+		stage.Click(use);
+		stage.MoveTo({0, 0});
+	};
+	const auto sample = [&]
+	{
+		stage.Step();
+		stage.Editor->Textures().Finish();
+		const Image seen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/sheet");
+		const auto* pixel = seen.At(uint32_t(at.x), uint32_t(at.y - 24));
+		return glm::ivec3(pixel[0], pixel[1], pixel[2]);
+	};
+	const auto color = [&] { return stage.Editor->Textures().Of({map, TextureUse::Color}); };
+	change(R"({"MaxSize":4,"Compression":"Never"})");
+	const auto small = sample();
+	REQUIRE(color().Is == CompressedTextures::State::Ready);
+	CHECK(color().Description.Size == uvec2(4, 4));
+	CHECK(color().Description.Format == TextureFormat::Rgba8);
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(small - 188), glm::ivec3(1))));
+	choose("Data");
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(sample() - 128), glm::ivec3(1)))); // Numbers average without sRGB.
+	choose("Original");
+	const auto original = sample();
+	CHECK((original.x == 0 || original.x == 255));
+	choose("Color");
+	CHECK(sample() == small);
+	change(R"({"Compression":"Always","MaxSize":0})");
+	const auto compressed = sample();
+	CHECK(color().Description.Format == TextureFormat::Bc7);
+	CHECK(color().Description.Size == uvec2(64, 64));
+	CHECK(compressed != original); // The four colors in a block cannot all be represented exactly.
+	change(R"({"Compression":"Never"})");
+	CHECK(sample() == original);
+	stage.Paint("Map.png", {64, 64}, {128, 128, 0});
+	change(R"({"Compression":"Always"})");
+	choose("Normal");
+	CHECK(sample().z >= 250); // Reconstructed from the two channels of BC5.
+	CHECK(stage.Editor->Textures().Of({map, TextureUse::Normal}).Description.Format == TextureFormat::Bc5);
+	for (size_t i = 0; i < image.Pixels.size(); i += 4)
+	{
+		image.Pixels[i] = 240;
+		image.Pixels[i + 1] = 80;
+		image.Pixels[i + 2] = 32;
+		image.Pixels[i + 3] = 128;
+	}
+	REQUIRE(SavePng(stage.At("Map.png"), image).IsOk());
+	stage.Run("Asset.Refresh");
+	choose("Sprite");
+	const auto sprite = sample();
+	REQUIRE(stage.Editor->Textures().Of({map, TextureUse::Sprite}).Description.Format == TextureFormat::Bc7);
+	choose("Original");
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(sprite - sample()), glm::ivec3(3))));
+	CHECK_EQ(stage.Complaints(), "");
+}
+#endif
+
 TEST_CASE("Every asset that can be seen has a picture of its own")
 {
 	PictureStage stage;

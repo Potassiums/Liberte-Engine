@@ -39,7 +39,9 @@ uint64_t KeyOf(const AssetDatabase& assets, TextureCopy copy)
 {
 	const uint64_t parts[] = {
 		assets.StampOf(copy.Id), copy.Id.Value, static_cast<uint64_t>(copy.Use), s_TextureVersion};
-	return HashBytes(std::as_bytes(std::span(parts)));
+	// A model's stamp includes the model settings, but its embedded textures inherit the import defaults.
+	const uint64_t inherited = assets.Find(copy.Id)->Whole ? static_cast<uint64_t>(TextureSettings().MaxSize) : 0;
+	return HashBytes(std::as_bytes(std::span(parts)), inherited);
 }
 
 bool Fits(const SpriteSheet& sheet, uvec2 original, uvec2 size)
@@ -96,7 +98,9 @@ TextureMaker::Answer TextureMaker::Find(TextureCopy copy)
 	Job& job = m_Jobs.emplace_back();
 	job.Copy = copy;
 	job.Version = asset->Version;
-	job.File = std::move(file);
+	job.Source = std::static_pointer_cast<const Texture>(m_Assets.Held(copy.Id));
+	if (!job.Source)
+		job.File = std::move(file);
 	job.Path = path;
 	if (asset->Whole)
 		job.Part = AssetPart{asset->Kind, asset->Name};
@@ -107,10 +111,16 @@ TextureMaker::Answer TextureMaker::Find(TextureCopy copy)
 
 Result<void> TextureMaker::Prepare(Job& job)
 {
-	const auto read = job.File->Read(job.Part ? &*job.Part : nullptr);
-	if (!read)
-		return read.GetError();
-	const Texture& source = *static_cast<const Texture*>(read->get());
+	// Details already holds the decoded source. The job can share its immutable pixels until the upload is ready.
+	auto held = std::move(job.Source);
+	if (!held)
+	{
+		const auto read = job.File->Read(job.Part ? &*job.Part : nullptr);
+		if (!read)
+			return read.GetError();
+		held = std::static_pointer_cast<const Texture>(*read);
+	}
+	const Texture& source = *held;
 	if (source.IsHdr())
 		return {};
 	const TextureSettings& settings = source.Settings;

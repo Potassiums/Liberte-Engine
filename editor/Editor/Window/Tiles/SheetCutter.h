@@ -10,9 +10,8 @@ namespace Engine::Editor::Ui
 class SheetCutter
 {
 public:
-	static bool Fits(Workspace& workspace, AssetId texture); // It has a picture that can be shown.
 	// `height`: of the picture with what is above it. Returns how high all of it is.
-	float Draw(Workspace& workspace, AssetId texture, float height);
+	float Draw(Workspace& workspace, AssetId texture, float height, bool canSet, std::optional<ImTextureID> preview);
 
 private:
 	enum class Way // In the order in which they are to choose from.
