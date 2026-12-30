@@ -108,9 +108,9 @@ void StepAmongPlaced(inout PlacedWalk walk, inout float left, CloudRay ray, Plac
 	float length =
 		min(fine * (walk.IsClose ? 2 - saturate(2 * left) : clamp(walk.Clear / fine, 2, LongStep)), walk.End - walk.Way);
 	// The step of a large cloud can be longer than a small one is. So none goes past where another box begins, as long as there
-	// are many left.
-	if (!isThere && 4 * still > ray.Steps)
-		length = min(length, toNext);
+	// are many left. Where one begins, only a tiny step finds out whether another begins right behind.
+	if (4 * still > ray.Steps)
+		length = min(length, isThere ? 1e-4 * walk.Way : toNext);
 	const float way = walk.Way + (walk.IsClose ? 0.5 : ray.Chance) * length;
 	const float3 place = ray.From + ray.Direction * way;
 

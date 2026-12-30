@@ -141,37 +141,53 @@ TEST_CASE("A small cloud is whole in the box of a large one and behind it")
 		CloudType Type;
 		vec3 Large, Eye;
 		float Small, Away;
+		float Behind = 0; // How far behind the front of another large one it begins. 0: there is none.
 	};
 	// In a corner that is empty, looking out of the box. Then the large one is seen nowhere.
 	for (const Pair& pair : {Pair{CloudType::Storm, vec3(3000), vec3(1400, -1400, 1400), 20, 60},
 			 Pair{CloudType::Storm, vec3(3000), vec3(1400, -1400, 1400), 20, 170},
 			 Pair{CloudType::Storm, vec3(1000), vec3(460, -460, 460), 4, 12},
 			 Pair{CloudType::Cumulus, vec3(200, 90, 200), vec3(92, 41, 92), 1, 3},
-			 Pair{CloudType::Cumulus, vec3(200, 90, 200), vec3(92, 41, 92), 1, 9}})
+			 Pair{CloudType::Cumulus, vec3(200, 90, 200), vec3(92, 41, 92), 1, 9},
+			 Pair{CloudType::Storm, vec3(3000), vec3(1400, -1400, 1400), 4, 52, 2},
+			 Pair{CloudType::Storm, vec3(3000), vec3(1400, -1400, 1400), 10, 300, 5}})
 	{
 		PutCloud(stage, "Large", {.Type = pair.Type, .Size = pair.Large}, vec3(0));
 		PutCloud(stage, "Small", {.Size = vec3(1, 0.45f, 1) * pair.Small}, pair.Eye + vec3(pair.Away, 0, 0));
+		if (pair.Behind > 0)
+		{
+			const float begin = pair.Eye.x + pair.Away - pair.Small / 2 - pair.Behind;
+			PutCloud(stage, "Other", {.Type = pair.Type, .Size = pair.Large}, vec3(begin + pair.Large.x / 2, 0, 0));
+		}
+		const auto setLarge = [&](float density)
+		{
+			CloudOf(stage, "Large").Density = density;
+			if (pair.Behind > 0)
+				CloudOf(stage, "Other").Density = density;
+		};
 		stage.Look(pair.Eye, pair.Eye + vec3(1, 0, 0), 38 * pair.Small / pair.Away);
 		for (const CloudQuality quality : Qualities)
 		{
 			stage.Graphics.CloudQuality = quality;
 			const std::vector<float> both = stage.Through(Size);
-			CloudOf(stage, "Large").Density = 0;
+			setLarge(0);
 			const std::vector<float> alone = stage.Through(Size);
-			CloudOf(stage, "Large").Density = 1;
+			setLarge(1);
 			int hidden = 0, differ = 0;
 			for (size_t i = 0; i < both.size(); i++)
 			{
 				hidden += alone[i] < 0.5f;
 				differ += std::abs(both[i] - alone[i]) > 0.15f;
 			}
-			INFO(std::format(
-				"{} m in {} m, {} m away: {} of {} differ", pair.Small, pair.Large.x, pair.Away, differ, hidden));
+			INFO(std::format("{} m in {} m, {} m away, {} m behind another: {} of {} differ", pair.Small, pair.Large.x,
+				pair.Away, pair.Behind, differ, hidden));
 			CHECK_GT(hidden, 2000);
 			CHECK_LT(differ, 0.02 * hidden);
 		}
 		stage.Scene->Destroy(stage.Find("Large"));
 		stage.Scene->Destroy(stage.Find("Small"));
+		if (pair.Behind > 0)
+			stage.Scene->Destroy(stage.Find("Other"));
 	}
 	CHECK_EQ(stage.Errors(), 0);
 }
