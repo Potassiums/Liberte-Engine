@@ -83,6 +83,12 @@ bool ScriptGame::Try(const std::function<void()>& work)
 	return !m_IsBroken;
 }
 
+void ScriptGame::BeginStep()
+{
+	if (m_Next.Content)
+		(void)Try([this] { ChangeScene(); });
+}
+
 void ScriptGame::StepBefore(uint64_t step)
 {
 	m_Step = step;
@@ -145,8 +151,6 @@ void ScriptGame::RunAfter()
 				});
 	DestroyGoing();
 	Sync();
-	if (m_Next.Content)
-		ChangeScene();
 	Tidy();
 }
 

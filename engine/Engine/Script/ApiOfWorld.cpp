@@ -323,7 +323,7 @@ void AddWorldApi(ApiBuilder& api)
 	api.Function("Roots", {}, "Returns all entities without a parent.",
 		[](ScriptCall& call) { return call.Game().Content().ChildrenOf(Entity::None); });
 	api.Function("Load", {"path"},
-		"Loads another scene after all scripts have been updated: World.Load(\"Scenes/Level2.scene\"). Use the table "
+		"Loads another scene, which begins with the next step: World.Load(\"Scenes/Level2.scene\"). Use the table "
 		"Shared for data that has to be kept.",
 		[](ScriptCall& call, const std::string& path)
 		{

@@ -73,6 +73,7 @@ void Simulation::Push(const InputEvent& input)
 
 void Simulation::Step()
 {
+	m_Scripts.BeginStep();
 	const bool wasPaused = m_Interface.IsPaused();
 	m_Interface.Step();
 	const bool isPaused = m_Interface.IsPaused();

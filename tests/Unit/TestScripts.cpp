@@ -590,9 +590,24 @@ return Level
 		REQUIRE(SaveSceneFile(stage.Folder / "Scenes/Next.scene", next));
 	}
 	stage.Play({.Scene = "Scenes/First.scene"});
+	const ScriptAccess& scripts = stage.Game->Scripts(); // As a plugin asks.
+	CHECK_EQ(scripts.Scene(), "Scenes/First.scene");
+	CHECK_EQ(scripts.ScenesBegun(), 0);
 	stage.Step(1);
-	CHECK_EQ(stage.Game->Scripts().Scene(), "Scenes/Next.scene");
-	stage.Step(7);
+	CHECK_EQ(scripts.ScenesBegun(), 0);
+	const auto isThere = [&](std::string_view name)
+	{
+		return std::ranges::any_of(
+			stage.Game->Content().InOrder(), [&](Entity each) { return stage.Game->Content().NameOf(each) == name; });
+	};
+	CHECK_FALSE(isThere("Only here"));
+	stage.Step(1); // Nobody sees it before everything in it was created.
+	CHECK_EQ(scripts.Scene(), "Scenes/Next.scene");
+	CHECK_EQ(scripts.ScenesBegun(), 1);
+	CHECK(isThere("Level 2"));
+	stage.Step(6);
+	CHECK_EQ(scripts.Scene(), "Scenes/Next.scene");
+	CHECK_EQ(scripts.ScenesBegun(), 2);
 	stage.ExpectNoProblems();
 	CHECK_EQ(stage.Run("Shared.Visits"), Json(3));
 	CHECK_EQ(stage.Run("Shared.Ended"), Json(2));

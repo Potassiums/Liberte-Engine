@@ -31,6 +31,7 @@ public:
 	ScriptGame(const ScriptGame&) = delete;
 	ScriptGame& operator=(const ScriptGame&) = delete;
 
+	void BeginStep();
 	void StepBefore(uint64_t step);
 	void StepAfter(uint64_t step);
 	ScriptWorld::Answer Evaluate(const std::string& text, EntityId entity);

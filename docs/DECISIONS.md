@@ -1764,3 +1764,8 @@ if a plugin does.
 **388. A plugin is told that there is another scene by a number, not by a call.** `ScriptAccess::ScenesBegun` goes up when a script
 has loaded a scene. The systems of a plugin live as long as the game, and a reloaded scene has the same ids as before, so without it
 a system cannot tell that its entities are new ones. A number is seen by every system in its own next step, in the usual order.
+
+**389. A scene that a script loads takes its place when the next step begins, not at the end of the one that asked for it.** So
+nothing is drawn of it before its scripts have been created and its first step has run: with the old order one picture came without
+the camera and the menus that scripts and plugins make, and stayed for as long as they took. A loading screen now stays until the
+scene can be seen.

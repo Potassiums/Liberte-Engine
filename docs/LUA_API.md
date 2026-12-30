@@ -87,7 +87,7 @@ The scene that is being played.
 | `World.FindAll(name: string): list of Entity` | Returns all entities with this name, in which * stands for any text: World.FindAll("Coin*"). |
 | `World.With(component: string): list of Entity` | Returns all entities that have this component, in the order of the Outliner. |
 | `World.Roots(): list of Entity` | Returns all entities without a parent. |
-| `World.Load(path: string)` | Loads another scene after all scripts have been updated: World.Load("Scenes/Level2.scene"). Use the table Shared for data that has to be kept. |
+| `World.Load(path: string)` | Loads another scene, which begins with the next step: World.Load("Scenes/Level2.scene"). Use the table Shared for data that has to be kept. |
 | `World.Reload()` | Restarts this scene. |
 | `World.Scene(): string` | The path of this scene. |
 

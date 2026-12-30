@@ -22,6 +22,12 @@ ScriptGame& ScriptWorld::Wake()
 	return *m_Game;
 }
 
+void ScriptWorld::BeginStep()
+{
+	if (m_Game)
+		m_Game->BeginStep();
+}
+
 void ScriptWorld::StepBefore(uint64_t step)
 {
 	m_Step = step;

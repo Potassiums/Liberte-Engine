@@ -63,6 +63,9 @@ public:
 	ScriptWorld(const ScriptWorld&) = delete;
 	ScriptWorld& operator=(const ScriptWorld&) = delete;
 
+	// Before everything else in a step: the scene that a script has asked for takes the place of this one. What it
+	// needs is made in the same step, so that nobody sees it without.
+	void BeginStep();
 	// The two halves of a step: before characters and bodies are moved, and after. While the game is paused `step` is
 	// that of the last one before it again and again.
 	void StepBefore(uint64_t step);
