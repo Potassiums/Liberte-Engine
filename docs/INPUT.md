@@ -77,7 +77,8 @@ end
 
 There is one prompt per game. It waits indefinitely unless `Timeout` is positive (in simulation seconds,
 including steps while a pause menu is open). Escape or `Input.CancelRebind()` cancels. Bindings keep their
-device class; optionally specify `Device` to require one assigned pad. Held controls must return to rest.
+device class; `KeyboardAndMouse = true` lets a key take the place of a mouse button and the reverse. Optionally
+specify `Device` to require one assigned pad. Held controls must return to rest.
 The default axis thresholds are 0.65 to capture and 0.25 to release. Pointer motion is ignored during capture.
 For a button driven by a stick, `Direction` can select its `Positive` or `Negative` side.
 

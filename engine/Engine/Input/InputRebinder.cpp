@@ -19,6 +19,8 @@ void Describe(StructBuilder<RebindOptions>& type)
 	type.Field("Timeout", &RebindOptions::Timeout, {.Note = "In seconds; 0 waits indefinitely", .Min = 0});
 	type.Field("AxisThreshold", &RebindOptions::AxisThreshold, {.Min = 0, .Max = 1});
 	type.Field("ReleaseThreshold", &RebindOptions::ReleaseThreshold, {.Min = 0, .Max = 1});
+	type.Field("KeyboardAndMouse", &RebindOptions::KeyboardAndMouse,
+		{.Note = "A key can take the place of a mouse button, and the reverse"});
 }
 
 void Describe(StructBuilder<RebindResult>& type)
@@ -95,6 +97,13 @@ void RestoreConflicts(InputMap& map, const InputMap& defaults)
 			}
 		}
 	} while (restored);
+}
+
+// Whether a slot that has the one control can have the other. `isEither`: keyboard and mouse count as one device.
+bool AreAlike(InputControl a, InputControl b, bool isEither)
+{
+	const int one = DefaultDevice(a), other = DefaultDevice(b);
+	return one == other || (isEither && one != FirstGamepadId && other != FirstGamepadId);
 }
 
 InputBinding* Slot(InputMap& map, std::string_view action, std::string_view id)
@@ -213,8 +222,8 @@ bool PlayerInput::Capture(InputEvent& event)
 			m_Suppressed[key] = 0;
 			return true;
 		}
-		if (DefaultDevice(m_Candidate.Control) == kind && Owns(m_Request.Player, event.Device) &&
-			(!m_Request.Device || event.Device == m_Request.Device))
+		if (AreAlike(m_Candidate.Control, control, m_Request.KeyboardAndMouse) &&
+			Owns(m_Request.Player, event.Device) && (!m_Request.Device || event.Device == m_Request.Device))
 		{
 			if (!IsMotion(control) && magnitude == 0)
 				return false;
@@ -287,7 +296,7 @@ Result<void> PlayerInput::Apply(BindingConflict policy)
 		Invalid(std::move(error), std::move(message));
 		return Error{m_State.Message};
 	};
-	if (control >= InputControl::Count || DefaultDevice(control) != DefaultDevice(old.Control))
+	if (control >= InputControl::Count || !AreAlike(control, old.Control, m_Request.KeyboardAndMouse))
 		return reject("WrongDeviceType", "Choose a control of the binding's device type.");
 	m_State.Control = ToJson(control).AsString();
 	m_State.Category = ToJson(CategoryOf(control)).AsString();
@@ -539,7 +548,7 @@ void PlayerInput::Load()
 		for (const auto& change : profile.Changes)
 		{
 			auto* slot = Slot(map, change.Action, change.Id);
-			if (!slot || DefaultDevice(slot->Control) != DefaultDevice(change.Control))
+			if (!slot || !AreAlike(slot->Control, change.Control, true))
 				continue;
 			const auto& rules = std::ranges::find(map.Actions, change.Action, &InputAction::Name)->Rules;
 			if (!Refusal(rules, change.Control).empty() || (change.Disabled && !rules.CanClear) ||

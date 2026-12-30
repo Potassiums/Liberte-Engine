@@ -20,6 +20,7 @@ struct RebindOptions
 	std::string Action, Binding;
 	int Player = 1, Device = 0; // Zero listens to any assigned device of the slot's kind.
 	float Timeout = 0, AxisThreshold = 0.65f, ReleaseThreshold = 0.25f;
+	bool KeyboardAndMouse = false; // A slot of the one takes controls of the other as well.
 };
 void Describe(StructBuilder<RebindOptions>& type);
 

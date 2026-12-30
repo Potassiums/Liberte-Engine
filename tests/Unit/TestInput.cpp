@@ -411,6 +411,46 @@ TEST_CASE_FIXTURE(Players, "A swap validates both sides and replacement respects
 	CHECK_FALSE(input.Clear({.Action = "Jump", .Binding = "Pad"}));
 }
 
+TEST_CASE_FIXTURE(Players, "A game can let keys and mouse buttons take each other's places")
+{
+	using enum InputControl;
+	Tests::TemporaryFolder folder;
+	const auto path = folder / "Keys.json";
+	const InputMap map = ReadMap(R"({"Actions":[{"Name":"Fire","Bindings":[{"Id":"Main","Control":"MouseLeft"}]},
+		{"Name":"Use","Bindings":[{"Id":"Main","Control":"E"}]}]})");
+	PlayerInput input(map, path);
+	const auto send = [&](InputControl control, float value)
+	{
+		InputEvent event{control, value};
+		return input.Capture(event);
+	};
+	RebindOptions fire{.Action = "Fire", .Binding = "Main"};
+	REQUIRE(input.Begin(fire));
+	send(F, 1);
+	CHECK(input.State().Status == "Listening"); // Unless it is asked for, a slot keeps its device.
+	send(F, 0);
+	input.Cancel();
+	fire.KeyboardAndMouse = true;
+	REQUIRE(input.Begin(fire));
+	CHECK_FALSE(send(GamepadSouth, 1)); // A gamepad has slots of its own.
+	CHECK(input.State().Status == "Listening");
+	CHECK(send(F, 1));
+	CHECK(input.State().Status == "Completed");
+	CHECK(input.Bindings(1, "Fire")[0].Control == F);
+	CHECK(send(F, 0));
+	// And in a swap.
+	REQUIRE(input.Reset(1));
+	REQUIRE(input.Bind(fire, E));
+	REQUIRE(input.Resolve(BindingConflict::Swap));
+	CHECK(input.Bindings(1, "Fire")[0].Control == E);
+	CHECK(input.Bindings(1, "Use")[0].Control == MouseLeft);
+	REQUIRE(input.Save());
+	PlayerInput next(map, path);
+	CHECK(next.Bindings(1, "Fire")[0].Control == E);
+	CHECK(next.Bindings(1, "Use")[0].Control == MouseLeft);
+	CHECK_FALSE(next.Bind(fire, GamepadSouth));
+}
+
 TEST_CASE_FIXTURE(Players, "A tap following a successful capture in the same step is still a tap")
 {
 	REQUIRE(Inputs.Begin(Hit));

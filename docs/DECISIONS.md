@@ -1769,3 +1769,7 @@ a system cannot tell that its entities are new ones. A number is seen by every s
 nothing is drawn of it before its scripts have been created and its first step has run: with the old order one picture came without
 the camera and the menus that scripts and plugins make, and stayed for as long as they took. A loading screen now stays until the
 scene can be seen.
+
+**390. Whether keyboard and mouse are one device is up to the menu that asks for a new binding.** `KeyboardAndMouse` in the options of
+`Input.BeginRebind` lets a key take the place of a mouse button. Rejected: allowing it always, because a menu with a column for each
+of the two would be filled in the wrong one.

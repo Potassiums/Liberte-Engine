@@ -447,6 +447,7 @@ A session that was found. All of this was written by other players.
 | `Timeout` | number, at least 0 | In seconds; 0 waits indefinitely |
 | `AxisThreshold` | number, 0 to 1 |  |
 | `ReleaseThreshold` | number, 0 to 1 |  |
+| `KeyboardAndMouse` | boolean | A key can take the place of a mouse button, and the reverse |
 
 ### RebindResult
 
