@@ -101,23 +101,34 @@ float RoundNumber(float number)
 	return best;
 }
 
-// Of a size that can be seen as a whole from where the user stands: over the ground that they point at, or far away in
-// the sky.
+// Of a size that can be seen as a whole from where the user stands: before the surface that they point at, or far away
+// in the sky.
 void MakeCloud(Workspace& workspace, const ScenePlace& place)
 {
 	vec3 position = place.Position;
 	float seen = place.Seen;
-	const bool isInSky = place.Normal == vec3(0);
-	if (const float distance = glm::distance(place.From.From, position);
-		isInSky && !workspace.Edited.View().IsOrthographic && distance > 0)
+	const float distance = glm::distance(place.From.From, position);
+	const bool isFarAway = place.Normal == vec3(0) && !workspace.Edited.View().IsOrthographic && distance > 0;
+	if (isFarAway)
 	{
-		constexpr float Far = 150;
-		position = place.From.From + place.From.Direction * Far;
-		seen *= Far / distance;
+		// The ground may still come before that: a place only counts as one on the ground if it is near.
+		const float down = -place.From.From.y / place.From.Direction.y;
+		const float far = down > 0 ? std::min(down, 150.0f) : 150.0f;
+		position = place.From.From + place.From.Direction * far;
+		seen *= far / distance;
 	}
 	const float wide = RoundNumber(std::clamp(0.55f * seen, 0.1f, 20000.0f)), high = 0.45f * wide;
-	if (!isInSky)
-		position.y += 0.75f * high;
+	const vec3 size(wide, high, wide);
+	position += place.Normal * 0.75f * glm::dot(glm::abs(place.Normal), size); // Clear of the surface.
+	if (isFarAway && place.From.From.y > 0)
+		position.y = std::max(position.y, 0.75f * high);
+	// In a prefab it lies below the root, whose scale would make it another size.
+	vec3 scale(1);
+	if (const Entity parent = workspace.Edited.Scene().Find(workspace.PlaceOfNew({}).Parent); parent != Entity::None)
+		for (int i = 0; i < 3; i++)
+			if (const float ofParent = FromMatrix(WorldMatrix(workspace.Edited.Scene(), parent)).Scale[i];
+				ofParent != 0)
+				scale[i] = 1 / ofParent;
 	// Each looks different from those that are there.
 	std::set<int> seeds;
 	workspace.Edited.Scene().Each<Cloud>([&](Entity, const Cloud& cloud) { seeds.insert(cloud.Seed); });
@@ -125,9 +136,8 @@ void MakeCloud(Workspace& workspace, const ScenePlace& place)
 	while (seeds.contains(seed))
 		seed++;
 	MakeEntity(workspace, "Cloud",
-		Json::MakeObject(
-			{{"Cloud", Json::MakeObject({{"Size", ToJson(vec3(wide, high, wide))}, {"Seed", ToJson(seed)}})}}),
-		Transform{.Position = position});
+		Json::MakeObject({{"Cloud", Json::MakeObject({{"Size", ToJson(size)}, {"Seed", ToJson(seed)}})}}),
+		Transform{.Position = position, .Scale = scale});
 }
 
 const Creation s_Creations[] = {

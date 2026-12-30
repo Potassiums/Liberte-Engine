@@ -17,7 +17,7 @@ foreach(name World/Entity World/PrefabAsset World/Transform Assets/Asset Assets/
 	Particles/ParticleEffect Particles/ParticleSource Terrain/Ground Terrain/Terrain Terrain/Brush
 	Network/Packet Network/SessionTypes Network/Transport Network/MemoryTransport
 	Network/LobbyTypes Network/LobbyService Network/OnlyThisComputer
-	Render/BakedLight Render/Fog Render/Volume ShaderGraph/ShaderGraph ShaderGraph/ShaderNodes Script/Script)
+	Render/BakedLight Render/Cloud Render/Fog Render/Volume ShaderGraph/ShaderGraph ShaderGraph/ShaderNodes Script/Script)
 	list(APPEND pluginHeaders ${engineRoot}/engine/Engine/${name}.h)
 endforeach()
 # BakedLight.h needs them.

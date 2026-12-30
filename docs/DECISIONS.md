@@ -1767,8 +1767,9 @@ and people fly into these. All of it while drawing would take many times as long
 scaled down disappears. So scaling a cloud looks like coming closer to it, and the numbers of one cloud suit all others.
 
 **389. A new cloud is as large as fits into the view.** What is a good size depends on whether somebody builds a room or a range of mountains, and
-the picture tells which. Over the ground it floats a little above where one points, in the sky it is 150 m away. Its width is
-a round number, and its seed one that no other cloud in the scene has, so two new clouds never look alike.
+the picture tells which. Over the ground it floats a little above where one points, before a wall or below a ceiling it is on the
+side that one sees, and in the sky it is 150 m away, but never below the ground. Its width is a round number, and its seed one that
+no other cloud in the scene has, so two new clouds never look alike.
 
 **390. A ray says between which distances it is right.** Rays are fewer than pixels, so each pixel takes the result of the rays beside it. Comparing
 how far both go left ragged edges at the horizon, where the ground is twice as far away one row higher, although the clouds before it are the
