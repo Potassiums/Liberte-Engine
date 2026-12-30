@@ -207,7 +207,7 @@ struct Preferences
 	GraphSettings Graph;
 	WindowPlace Window;
 	std::string Layout;                    // Where the panels are, as Dear ImGui writes it. Empty: as they come.
-	std::vector<std::string> ClosedPanels; // Of those that plugins have: "<plugin>/<Panel>". All others are open.
+	std::vector<std::string> ClosedPanels; // Panel names, or "<plugin>/<Panel>" for plugins. All others are open.
 	std::vector<KnownProject> Projects;    // The one that was open last first.
 	std::vector<LockedClip> LockedClips;
 

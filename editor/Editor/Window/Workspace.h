@@ -150,7 +150,7 @@ public:
 	};
 	Remark LastRemark;
 
-	std::array<bool, s_PanelCount> IsOpen{true, true, true, true, true, true, true, true, true, true};
+	std::array<bool, s_PanelCount> IsOpen{};
 	std::optional<PanelId> ToFront;
 	std::string PluginToFront; // Likewise, the id of a plugin's panel.
 	struct Opening

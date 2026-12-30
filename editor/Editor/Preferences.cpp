@@ -254,7 +254,7 @@ void Describe(StructBuilder<Preferences>& type)
 	type.Field("Window", &Preferences::Window);
 	type.Field("Layout", &Preferences::Layout, {.Note = "Where the panels are. Empty: the default layout"});
 	type.Field("ClosedPanels", &Preferences::ClosedPanels,
-		{.Note = "Closed plugin panels, each as <plugin>/<Panel>. All others are open"});
+		{.Note = "Closed panels by name, such as Lighting, or <plugin>/<Panel> for plugins. All others are open"});
 	type.Field("Projects", &Preferences::Projects, {.Note = "The most recent one first", .KeyedBy = "Folder"});
 	type.Field(
 		"LockedClips", &Preferences::LockedClips, {.Note = "Clips in model files that the Timeline leaves unchanged"});
