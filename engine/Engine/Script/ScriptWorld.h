@@ -75,9 +75,9 @@ public:
 
 	const std::vector<ScriptProblem>& Problems() const;
 	ScriptCounts Counts() const;
-	const std::string& Scene() const; // The path of the one that is played now.
-	uint64_t ScenesBegun() const;     // By scripts: another number when there is another one now.
-	bool WantsToQuit() const;         // A script said that the game is over.
+	const std::string& Scene() const override;
+	uint64_t ScenesBegun() const override;
+	bool WantsToQuit() const; // A script said that the game is over.
 	// Runs a line of Lua between two steps, and gives back what it returns. `self` is the first script of the entity
 	// and `entity` the entity, if one is named.
 	struct Answer

@@ -1760,3 +1760,7 @@ by caches and thumbnails, and would remain in the editor when the game has stopp
 **387. Scripts and plugins ask the same code where things are on the screen.** `GameInterface` has what `Interface` did for scripts, and
 `InterfaceAccess` gives it to plugins. Otherwise a name over a head would be in one place if a script puts it there and in another
 if a plugin does.
+
+**388. A plugin is told that there is another scene by a number, not by a call.** `ScriptAccess::ScenesBegun` goes up when a script
+has loaded a scene. The systems of a plugin live as long as the game, and a reloaded scene has the same ids as before, so without it
+a system cannot tell that its entities are new ones. A number is seen by every system in its own next step, in the usual order.
