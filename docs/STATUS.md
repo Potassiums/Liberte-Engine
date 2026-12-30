@@ -12,7 +12,7 @@ with lobbies, friends and invitations, which has not been tried with Steam itsel
 
 ## What works
 
-All of this was run on the development machine (Windows 11, Ryzen 7 7800X3D, GeForce RTX 5070 and the processor's Radeon).
+The milestones were run on the development machine (Windows 11, Ryzen 7 7800X3D, GeForce RTX 5070 and the processor's Radeon).
 The library, the two programs and the tests build without warnings in debug, in release and with
 AddressSanitizer, and all tests pass in all three. A fresh clone builds and
 passes with the README's commands, and so it does on GitHub's Windows machine once a week, where the suites that draw are left
@@ -55,6 +55,10 @@ out because it has no graphics card.
 Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one edit costs 3 microseconds.
 
 **Renderer** (`RENDERER.md` says how it works, what its limits are and how fast it is)
+- On Windows the editor prepares textures for the card in the background and exports the copies with the sources.
+  **Max Size** and **Compression** in Details leave the original files alone (`RENDERER.md`, `EXPORT.md`).
+  Tested in Windows Release on a GeForce RTX 2080 SUPER. At original resolution BC7 saved 65.6% of the allocation
+  for the splash picture and 75.0% for the logo.
 - Any asset can be replaced by another one everywhere, and what comes from outside the project can be copied into it as a file to edit:
   materials, clips, graphs, shaders, scripts and effects as the editor's own files, textures as `.png` or `.hdr`, models and meshes
   as `.glb`. What is written as `.glb` comes back the same, with its skeleton, skin and materials. Each material of a model file
@@ -499,8 +503,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   there: rays only have one image of each, so a grid on all sides of an object is only its average color in a mirror (`RAYTRACING.md`, "Limits").
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
-- **Of exported games**: textures in a compressed format for graphics cards, which would take less memory and load faster; an
-  installer. The brief asks for neither. Exporting for Linux and macOS waits for the engine there.
+- **Of exported games**: an installer and omitting source pictures where safe. Exporting for Linux and macOS waits for
+  the engine there.
 - UndefinedBehaviorSanitizer: MSVC has none. It waits for Linux.
 - **A real gamepad** has not been tried. The conversion of what GLFW reports is tested; reading it from GLFW is only
   compiled.
