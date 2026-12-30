@@ -53,6 +53,8 @@ All of it is in `editor/Editor/Window`, namespace `Engine::Editor::Ui`.
 
 The user's own settings, including where the panels and the window are, are in `Preferences`, in the file `Editor.json` in
 the user's folder (`README.md`). It belongs to no project. An agent reads and changes it with `Preferences.Read` and `.Set`.
+`ClosedPanels` remembers panels by name, such as `Lighting`, and plugin panels by `<plugin>/<Panel>`. Switching pages or modes
+can hide an open panel without closing it. **Window > Reset Layout** opens the panels again in their default places.
 Several editors may be open: each writes only what was changed in it, so none undoes what another one has set. What an editor cannot
 read stays in the file. If it can read nothing of it, the file is kept as `Editor.json.broken`, and a new one is begun.
 

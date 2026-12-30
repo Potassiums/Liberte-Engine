@@ -776,6 +776,7 @@ void Shell::Draw()
 
 void Shell::DefaultLayout(ImGuiID space, ImVec2 size)
 {
+	m_Workspace.Settings().ClosedPanels.clear();
 	ImGui::DockBuilderRemoveNode(space);
 	ImGui::DockBuilderAddNode(space, ImGuiDockNodeFlags_DockSpace);
 	ImGui::DockBuilderSetNodeSize(space, size);
@@ -862,6 +863,16 @@ void Shell::KeepLayout()
 	size_t size = 0;
 	const char* text = ImGui::SaveIniSettingsToMemory(&size);
 	m_Workspace.Settings().Layout.assign(text, size);
+	// ImGui remembers where a panel was docked even after it was closed.
+	auto& closed = m_Workspace.Settings().ClosedPanels;
+	for (size_t i = 0; i < s_PanelCount; i++)
+	{
+		const char* name = s_PanelTexts[i].Name;
+		if (m_Workspace.IsOpen[i])
+			std::erase(closed, name);
+		else if (std::ranges::find(closed, name) == closed.end())
+			closed.emplace_back(name);
+	}
 	ImGui::GetIO().WantSaveIniSettings = false;
 }
 
