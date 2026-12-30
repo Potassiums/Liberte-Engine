@@ -1,6 +1,7 @@
 // Exported games as their players see them.
 #include "Editor/Agent.h"
 #include "Editor/ProjectFixture.h"
+#include "Engine/Assets/BuiltIn.h"
 #include "Engine/Core/Base64.h"
 #include "Engine/Core/Image.h"
 #include "Engine/Core/Log.h"
@@ -47,6 +48,56 @@ std::string ProblemsOf(const Json& answer)
 }
 
 } // namespace
+
+#ifdef _WIN32
+TEST_CASE_FIXTURE(
+	SessionFixture, "A packed material draws the editor's resized BC7 image without reading source pixels")
+{
+	Tests::TemporaryFolder folder;
+	Run("Project.Create", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Project")}})));
+	Image grid(311, 153);
+	for (uint32_t y = 0; y < grid.Height; y++)
+		for (uint32_t x = 0; x < grid.Width; x++)
+		{
+			uint8_t* pixel = grid.At(x, y);
+			pixel[(x / 7 + y / 9) % 3] = 255;
+			pixel[3] = 255;
+		}
+	const auto id = Editor->Assets().Create("Grid.png", EncodePng(grid)).Take();
+	Run("Asset.Set", With(R"({"Asset":$1,"Values":{"MaxSize":144}})", {id.ToText()}));
+	const auto material = Run(
+		"Asset.Create", With(R"({"Path":"Grid.material","Values":{"ColorTexture":$1,"IsUnlit":true}})", {id.ToText()}))
+							  .Find("Asset")
+							  ->AsString();
+	Run("Entity.Create",
+		With(R"({"Name":"Box","Components":{"Transform":{},"MeshRenderer":{"Mesh":$1,"Materials":[$2]}}})",
+			{BuiltInMesh("Cube").ToText(), material}));
+	Run("Scene.Save", R"({"Path":"Scenes/Main.scene"})");
+	Run("Project.Set", R"({"Values":{"StartScene":"Scenes/Main.scene"}})");
+	Run("Project.Save");
+	Run("Project.Export", WriteJson(Json::MakeObject({{"Folder", PathToUtf8(folder / "Export")}})));
+	const auto packed = PackedGame::Open(folder / "Export", folder / "User");
+	REQUIRE(packed.IsOk());
+	auto& assets = (*packed)->Assets();
+	const auto here = Editor->Renderer();
+	REQUIRE(here.IsOk());
+	const auto there = SceneRenderer::Create(**Editor->Card(), assets);
+	REQUIRE(there.IsOk());
+	const auto scene = GatherScene(Editor->Scene(), (*here)->Animations());
+	RenderView view;
+	view.Eye.Position = {0, 0, 2};
+	view.Dither = false;
+	const auto first = (*here)->Picture(scene, view, {256, 256});
+	const auto second = (*there)->Picture(scene, view, {256, 256});
+	REQUIRE(first.IsOk());
+	REQUIRE(second.IsOk());
+	CHECK(Compare(*first, *second, 0).Share == 0);
+	CHECK((*there)->TextureBytes() > 0);
+	CHECK((*here)->TextureBytes() == (*there)->TextureBytes());
+	CHECK_FALSE(assets.WasRead(id));
+	CHECK((*Editor->Card())->ErrorCount() == 0);
+}
+#endif
 
 TEST_CASE("An exported game looks as in the editor")
 {
