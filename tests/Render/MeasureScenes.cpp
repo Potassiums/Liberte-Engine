@@ -172,6 +172,55 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	std::cout << std::format("    {:<18}{:.3f} ms on the card", "together", sum) << '\n';
 }
 
+#ifdef _WIN32
+TEST_CASE("Texture resolution and block compression on the card" * doctest::skip())
+{
+	using Clock = std::chrono::steady_clock;
+	const auto elapsed = [](Clock::time_point start)
+	{ return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
+	const auto folder = PathFromUtf8(TESTS_FOLDER).parent_path() / "editor/Resources/Start";
+	for (const char* name : {"Splash.jpg", "Logo.png"})
+		for (int limit : {0, std::string_view(name) == "Splash.jpg" ? 1000 : 512})
+			for (TextureCompression compression : {TextureCompression::Never, TextureCompression::Always})
+			{
+				Stage stage({}, false);
+				std::filesystem::copy_file(folder / name, stage.Folder / name);
+				REQUIRE(stage.Assets.Refresh().empty());
+				const AssetId id = stage.Id(name);
+				TextureSettings settings;
+				settings.MaxSize = limit;
+				settings.Compression = compression;
+				REQUIRE(stage.Assets.WriteValues(id, AnyValue(TypeOf<TextureSettings>(), &settings)).IsOk());
+				stage.Put("Box", "Cube", {.IsUnlit = true, .ColorTexture = id}, {0, 0, 0});
+				stage.Look({0, 0, 2}, {0, 0, 0});
+				Editor::TextureMaker maker(stage.Assets);
+				stage.Renderer->TakeTexturesFrom(maker);
+				constexpr uvec2 size{1280, 720};
+				stage.Picture(size);
+				maker.Finish();
+				const auto start = Clock::now();
+				stage.Picture(size);
+				const double swap = elapsed(start);
+				const auto desc = maker.Of({id, TextureUse::Color}).Description;
+				const auto bytes = stage.Renderer->TextureBytes();
+				stage.Renderer.reset();
+				stage.Renderer = SceneRenderer::Create(*stage.Card, stage.Assets).Take();
+				Editor::TextureMaker again(stage.Assets);
+				stage.Renderer->TakeTexturesFrom(again);
+				const auto opening = Clock::now();
+				stage.Picture(size);
+				const double first = elapsed(opening);
+				again.Finish();
+				REQUIRE(stage.Renderer->TextureBytes() == bytes);
+				std::cout << std::format(
+					"{}: {} x {} {}, {} bytes in mips, {} bytes on card, swap frame {:.2f} ms, first frame {:.2f} ms\n",
+					stage.Card->Adapter().Name, desc.Size.x, desc.Size.y, desc.FormatName(), desc.Bytes(), bytes, swap,
+					first);
+				Measure(stage, desc.FormatName(), size);
+			}
+}
+#endif
+
 TEST_CASE("How long light that bounces takes at 1920 x 1080" * doctest::skip())
 {
 	Stage stage({"Showcase", "Skies"}, false);

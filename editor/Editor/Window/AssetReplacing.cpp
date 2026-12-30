@@ -1,7 +1,6 @@
 #include "Editor/Window/AssetReplacing.h"
 
 #include "Editor/Commands/AssetCommands.h"
-#include "Engine/Assets/Gltf.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Assets/Model.h"
@@ -132,28 +131,29 @@ bool ReplacingRows::Draw(Workspace& workspace, const AssetEntry& entry)
 	return true;
 }
 
-bool ModelMaterials::Fits(const Workspace& workspace, const AssetEntry& entry)
+void ModelMaterials::ReadParts(const AssetDatabase& assets, AssetId model)
 {
-	return entry.Kind == Model::s_AssetKind &&
-		   workspace.Edited.Assets().EditableTypeOf(entry.Id) == &TypeOf<ModelSettings>();
+	m_Names.clear();
+	m_HasMesh = false;
+	for (const AssetEntry* const entry : assets.All())
+	{
+		if (entry->Whole != model)
+			continue;
+		if (entry->Kind == Material::s_AssetKind)
+			m_Names.push_back(entry->Name);
+		else if (entry->Kind == Mesh::s_AssetKind)
+			m_HasMesh = true;
+	}
 }
 
-void ModelMaterials::Draw(Workspace& workspace, const AssetEntry& model)
+void ModelMaterials::Draw(Workspace& workspace, AssetId model, ModelSettings settings)
 {
-	AssetDatabase& assets = workspace.Edited.Assets();
-	std::vector<std::string> names;
-	for (const AssetEntry* const entry : assets.All())
-		if (entry->Whole == model.Id && entry->Kind == Material::s_AssetKind)
-			names.push_back(entry->Name);
-	const Result<AnyValue> values = assets.ReadValues(model.Id);
-	if (names.empty() || !values)
+	if (m_Names.empty())
 		return;
-	ModelSettings settings = *static_cast<const ModelSettings*>(values->Data());
-	const AssetId id = model.Id;
 	bool isChanged = false;
 	m_Rows.Begin(workspace);
 	if (m_Rows.Section("Materials"))
-		for (const std::string& name : names)
+		for (const std::string& name : m_Names)
 		{
 			const auto slot = std::ranges::find(settings.Materials, name, &MaterialSlot::Name);
 			AssetId material = slot == settings.Materials.end() ? AssetId() : slot->Material;
@@ -171,7 +171,7 @@ void ModelMaterials::Draw(Workspace& workspace, const AssetEntry& model)
 		}
 	m_Rows.End();
 	if (isChanged)
-		workspace.Run("Asset.Set", Json::MakeObject({{"Asset", id.ToText()}, {"Values", ToJson(settings)}}));
+		workspace.Run("Asset.Set", Json::MakeObject({{"Asset", model.ToText()}, {"Values", ToJson(settings)}}));
 }
 
 } // namespace Engine::Editor::Ui

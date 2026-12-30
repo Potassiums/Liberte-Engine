@@ -54,6 +54,110 @@ struct DetailsFixture : WindowFixture
 
 TEST_SUITE_BEGIN("Details");
 
+TEST_CASE_FIXTURE(DetailsFixture, "An editable material has a folding preview independent of its fields and history")
+{
+	const AssetId paint =
+		*AssetId::Parse(Run("Asset.Create", R"({"Path":"Paint.material"})").Find("Asset")->AsString());
+	Shared().SelectedAssets = {paint};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const size_t before = Steps();
+	const auto version = Editor->Assets().Find(paint)->Version;
+	const ImVec2 center = PlaceOf("Details/material preview");
+	const float open = PlaceOf("Details/Mode").y;
+	Drag(center, {center.x + 90, center.y - 20});
+	Click("Details/Preview");
+	Rest();
+	CHECK_FALSE(Has("Details/material preview"));
+	CHECK(PlaceOf("Details/Mode").y < open - 60);
+	CHECK(Has("Details/Roughness"));
+	Click("Details/Preview");
+	Rest();
+	CHECK(Has("Details/material preview"));
+	CHECK_EQ(PlaceOf("Details/Mode").y, open);
+	CHECK_EQ(Steps(), before);
+	CHECK_EQ(Editor->Assets().Find(paint)->Version, version);
+}
+
+TEST_CASE_FIXTURE(DetailsFixture, "Details keeps a model texture between frames and previews its read-only material")
+{
+	auto& assets = Editor->Assets();
+	REQUIRE(SavePng(assets.Folder() / "Map.png", Image(64, 32)).IsOk());
+	REQUIRE(WriteTextFile(assets.Folder() / "Model.gltf", R"({"asset":{"version":"2.0"},
+		"images":[{"uri":"Map.png"}],"textures":[{"name":"Map","source":0}],
+		"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}]})")
+			.IsOk());
+	Run("Asset.Refresh");
+	const AssetId model = assets.FindFile("Model.gltf")->Id;
+	const AssetId map = PartId(model, "Texture", "Map");
+	Shared().SelectedAssets = {map};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const std::weak_ptr<const void> first = assets.Held(map);
+	Rest();
+	CHECK_FALSE(first.expired());
+	CHECK(Has("Details/sheet"));
+	CHECK_FALSE(Has("Details/Grid"));
+	CHECK(Has("Details/Make Editable"));
+	REQUIRE(SavePng(assets.Folder() / "Map.png", Image(128, 64)).IsOk());
+	Run("Asset.Refresh");
+	Rest();
+	const auto changed = std::static_pointer_cast<const Texture>(assets.Held(map));
+	REQUIRE(changed);
+	CHECK(changed->Size() == uvec2(128, 64));
+	CHECK(first.lock() != changed);
+
+	Shared().SelectedAssets = {PartId(model, "Material", "Paint")};
+	Rest();
+	CHECK(Has("Details/material preview"));
+	CHECK_FALSE(Has("Details/Roughness"));
+	CHECK(Has("Details/Make Editable"));
+
+	Shared().SelectedAssets = {model}; // Just a material and a texture, no mesh to show.
+	Rest();
+	CHECK_FALSE(Has("Details/Preview"));
+	CHECK(Has("Details/From File###asset"));
+}
+
+TEST_CASE_FIXTURE(DetailsFixture, "Max Size offers powers of two and Original and can be undone")
+{
+	const AssetId id = Editor->Assets().Create("Map.png", EncodePng(Image(64, 32))).Take();
+	Shared().SelectedAssets = {id};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const auto limit = [&] { return Editor->Assets().Load<Texture>(id).Take()->Settings.MaxSize; };
+	CHECK_EQ(limit(), 2048);
+	const size_t before = Steps();
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	for (const char* size : {"Original", "4 px", "8 px", "16 px", "32 px", "64 px", "128 px", "256 px", "512 px", "1K",
+			 "2K", "4K", "8K", "16K"})
+		CHECK_MESSAGE(Has(size), "Missing size: ", std::string(size), " in ", Book.ListOf());
+	Click("4 px");
+	Rest();
+	CHECK_EQ(limit(), 4);
+	CHECK_EQ(Steps(), before + 1);
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	Click("Original");
+	Rest();
+	CHECK_EQ(limit(), 0);
+	Undo();
+	CHECK_EQ(limit(), 4);
+	Undo();
+	CHECK_EQ(limit(), 2048);
+	Run("Asset.Set", With(R"({"Asset":$1,"Values":{"MaxSize":750}})", {id.ToText()}));
+	Rest();
+	ClickAt(ValueOf("MaxSize"));
+	Rest();
+	CHECK(Has("750 px"));
+	Click("16K");
+	Rest();
+	CHECK_EQ(limit(), 16384);
+	Undo();
+	CHECK_EQ(limit(), 750);
+}
+
 TEST_CASE_FIXTURE(DetailsFixture, "A material's colour that Esc leaves in the middle of a drag is a step of its own")
 {
 	const AssetId paint =
@@ -138,10 +242,26 @@ TEST_CASE_FIXTURE(DetailsFixture, "What comes from outside is copied, replaced a
 	CHECK_EQ(replacing(paint), copy);
 
 	show(cube);
+	CHECK(Has("Details/mesh preview"));
+	const auto before = Steps();
+	Click("Details/Preview");
+	Rest();
+	CHECK_FALSE(Has("Details/mesh preview"));
+	CHECK(Has("Details/Make Editable"));
+	show(paint);
+	CHECK(Has("Details/material preview"));
+	show(cube);
+	CHECK_FALSE(Has("Details/mesh preview"));
+	Click("Details/Preview");
+	Rest();
+	const ImVec2 center = PlaceOf("Details/mesh preview");
+	Drag(center, {center.x + 60, center.y + 45});
+	CHECK_EQ(Steps(), before);
 	Click("Details/Make Editable");
 	Rest();
 	const AssetId model = replacing(cube);
 	CHECK_EQ(Editor->Assets().Find(model)->Kind, "Model");
+	CHECK(Has("Details/mesh preview"));
 	CHECK(Has("Details/Paint")); // The material of the file.
 	Click("Details/##reset");
 	Rest();

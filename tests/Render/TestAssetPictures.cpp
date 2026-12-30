@@ -1,4 +1,5 @@
 // Small pictures of assets, and where the editor's window shows them.
+#include "Editor/CountedAssets.h"
 #include "Engine/Animation/Animation.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
@@ -201,6 +202,280 @@ int Differences(const Image& one, const Image& other)
 } // namespace
 
 TEST_SUITE_BEGIN("AssetPictures");
+
+TEST_CASE("Turning a mesh in Details reuses its geometry and paint")
+{
+	PictureStage stage;
+	const auto counted = Tests::CountedAssets::AddTo(stage.Editor->Assets());
+	stage.Shared().IsAssetInDetails = true;
+	stage.Shared().SelectedAssets = {Tests::CountedAssets::Mesh()};
+	const Image first = stage.Picture();
+	const int reads = counted->Reads;
+	REQUIRE(reads >= 2);
+	const auto at = stage.PlaceOf("Details/mesh preview");
+	CHECK(first.At(uint32_t(at.x), uint32_t(at.y))[0] > 150);
+	stage.Drag(at, {at.x + 50, at.y - 35});
+	stage.MoveTo({0, 0});
+	const Image turned = stage.Picture();
+	CHECK(Differences(first, turned) > 2000);
+	CHECK_EQ(counted->Reads, reads);
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "ReadOnlyMesh.png", first).IsOk());
+	stage.Click("Details/Make Editable");
+	stage.MoveTo({0, 0});
+	const Image copy = stage.Picture();
+	const auto center = stage.PlaceOf("Details/mesh preview");
+	CHECK(copy.At(uint32_t(center.x), uint32_t(center.y))[0] > 150);
+	CHECK(stage.Has("Details/Paint"));
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "EditableMesh.png", copy).IsOk());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The mesh preview turns under front lighting and follows each material of a model and its mesh")
+{
+	PictureStage stage;
+	Tests::GltfMaker maker;
+	for (float x : {4.0f, 5.0f})
+		maker.Add(std::vector<vec3>{{x, 0, 0}, {x + 1, 0, 0}, {x + 1, 1, 0}, {x, 0, 0}, {x + 1, 1, 0}, {x, 1, 0}},
+			"VEC3", 5126);
+	maker.Set("materials", R"([
+		{"name":"Left","doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],"metallicFactor":0}},
+		{"name":"Right","doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":[0,1,0,1],"metallicFactor":0}}])");
+	maker.Set("meshes", R"([{"name":"Board","primitives":[{"attributes":{"POSITION":0},"material":0},
+		{"attributes":{"POSITION":1},"material":1}]}])");
+	maker.Set("nodes", R"([{"mesh":0,"translation":[0,20,0]}])");
+	maker.Set("scenes", R"([{"nodes":[0]}])");
+	REQUIRE(WriteFile(stage.At("Board.glb"), maker.AsBinary()).IsOk());
+	stage.Run("Asset.Refresh");
+	const AssetId model = stage.IdOf("Board.glb"), mesh = PartId(model, "Mesh", "Board");
+	const AssetId blue =
+		stage.Make("Asset.Create", R"({"Path":"Blue.material","Values":{"Color":[0,0,1,1],"IsTwoSided":true}})");
+	stage.Shared().IsAssetInDetails = true;
+	stage.Shared().SelectedAssets = {model};
+	const auto colors = [&]
+	{
+		stage.MoveTo({0, 0});
+		const Image screen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/mesh preview");
+		const auto sample = [&](int offset)
+		{
+			const auto* pixel = screen.At(uint32_t(int(at.x) + offset), uint32_t(at.y));
+			return vec3(pixel[0], pixel[1], pixel[2]);
+		};
+		return std::pair{sample(-20), sample(20)};
+	};
+	const auto red = [](vec3 c) { return c.r > 120 && c.r > c.g + 70 && c.r > c.b + 70; };
+	const auto green = [](vec3 c) { return c.g > 120 && c.g > c.r + 70 && c.g > c.b + 70; };
+	const auto blueSeen = [](vec3 c) { return c.b > 120 && c.b > c.r + 70 && c.b > c.g + 70; };
+	const auto front = colors();
+	CHECK(red(front.first));
+	CHECK(green(front.second));
+	const auto thumbnail = stage.PictureOf(model);
+	REQUIRE_FALSE(thumbnail.Pixels.empty());
+	const auto center = stage.PlaceOf("Details/mesh preview");
+	stage.Drag(center, {center.x - 286, center.y}); // Half a turn. The other side is lit too.
+	const auto back = colors();
+	CHECK(green(back.first));
+	CHECK(red(back.second));
+	CHECK_EQ(Differences(thumbnail, stage.PictureOf(model)), 0);
+	stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":{"Materials":[{"Name":"Left","Material":$2}]}})",
+							   {model.ToText(), blue.ToText()}));
+	const auto replaced = colors();
+	CHECK(green(replaced.first));
+	CHECK(blueSeen(replaced.second));
+	stage.Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK(red(colors().second));
+	stage.Press(ImGuiMod_Ctrl | ImGuiKey_Y);
+	stage.Shared().SelectedAssets = {mesh};
+	const auto part = colors();
+	CHECK(blueSeen(part.first));
+	CHECK(green(part.second));
+	const auto at = stage.PlaceOf("Details/mesh preview");
+	stage.Drag(at, {at.x - 286, at.y});
+	CHECK(blueSeen(colors().second));
+	stage.DoubleClick("Details/mesh preview");
+	CHECK(blueSeen(colors().first));
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Turning a material in Details changes its view alone and a double-click restores it")
+{
+	PictureStage stage;
+	Image pattern(128, 64);
+	for (uint32_t y = 0; y < pattern.Height; y++)
+		for (uint32_t x = 0; x < pattern.Width; x++)
+		{
+			auto* pixel = pattern.At(x, y);
+			pixel[0] = x % 32 < 16 ? 230 : 20;
+			pixel[1] = y % 16 < 8 ? 230 : 20;
+			pixel[2] = 60;
+			pixel[3] = 255;
+		}
+	const AssetId map = stage.Editor->Assets().Create("Map.png", EncodePng(pattern)).Take();
+	AssetId paint;
+	SUBCASE("Editable")
+	{
+		paint = stage.Make("Asset.Create",
+			stage.With(R"({"Path":"Paint.material","Values":{"ColorTexture":$1,"IsUnlit":true}})", {map.ToText()}));
+	}
+	SUBCASE("Read-only")
+	{
+		REQUIRE(WriteTextFile(stage.At("Model.gltf"), R"({"asset":{"version":"2.0"},
+			"images":[{"uri":"Map.png"}],"textures":[{"source":0}],
+			"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0}}]})")
+				.IsOk());
+		stage.Run("Asset.Refresh");
+		paint = PartId(stage.IdOf("Model.gltf"), "Material", "Paint");
+	}
+	stage.Shared().SelectedAssets = {paint};
+	stage.Shared().IsAssetInDetails = true;
+	const auto view = [&]
+	{
+		stage.MoveTo({0, 0});
+		const Image screen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/material preview");
+		Image middle(60, 60);
+		for (uint32_t y = 0; y < middle.Height; y++)
+			std::copy_n(screen.At(uint32_t(at.x) - 30, uint32_t(at.y) - 30 + y), middle.Width * 4, middle.At(0, y));
+		return middle;
+	};
+	const Image first = view(), thumbnail = stage.PictureOf(paint);
+	REQUIRE_FALSE(thumbnail.Pixels.empty());
+	const auto at = stage.PlaceOf("Details/material preview");
+	stage.Drag(at, {at.x + 80, at.y});
+	const Image turned = view();
+	CHECK(Differences(first, turned) > 500);
+	stage.Drag(at, {at.x, at.y + 45});
+	const Image tilted = view();
+	CHECK(Differences(turned, tilted) > 500);
+	const char* output = stage.Editor->Assets().CanChange(paint) ? "EditableMaterial.png" : "ReadOnlyMaterial.png";
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / output, stage.Picture()).IsOk());
+	CHECK_EQ(Differences(thumbnail, stage.PictureOf(paint)), 0);
+	stage.Click("Details/Preview");
+	stage.Rest();
+	stage.Click("Details/Preview");
+	CHECK_EQ(Differences(tilted, view()), 0);
+	if (stage.Editor->Assets().CanChange(paint))
+	{
+		stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":{"Color":[0,0,0,1]}})", {paint.ToText()}));
+		CHECK(Differences(tilted, view()) > 500);
+		stage.Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+		CHECK_EQ(Differences(tilted, view()), 0);
+	}
+	stage.DoubleClick("Details/material preview");
+	CHECK_EQ(Differences(first, view()), 0);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("Details shows a read-only material on its preview sphere and the texture on its own")
+{
+	PictureStage stage;
+	stage.Paint("Map.png", {64, 32}, {220, 24, 18});
+	stage.Enlarge("Map.png", 130 << 20); // The browser alone would leave the model's parts as icons.
+	REQUIRE(WriteTextFile(stage.At("Model.gltf"), R"({"asset":{"version":"2.0"},
+		"images":[{"uri":"Map.png"}],"textures":[{"name":"Map","source":0}],
+		"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0}}]})")
+			.IsOk());
+	stage.Run("Asset.Refresh");
+	const AssetId paint = PartId(stage.IdOf("Model.gltf"), "Material", "Paint");
+	CHECK(stage.PictureOf(paint).Pixels.empty());
+	stage.Shared().SelectedAssets = {paint};
+	stage.Shared().IsAssetInDetails = true;
+	const Image seen = stage.Picture();
+	const auto at = stage.PlaceOf("Details/material preview");
+	const auto* center = seen.At(uint32_t(at.x), uint32_t(at.y));
+	CHECK(center[0] > center[1] + 40);
+	CHECK(center[0] > center[2] + 40);
+	const AssetId map = PartId(stage.IdOf("Model.gltf"), "Texture", "Map");
+	stage.Shared().SelectedAssets = {map};
+	stage.Step();
+	stage.Editor->Textures().Finish();
+	const Image texture = stage.Picture();
+	const auto sheet = stage.Item("Details/sheet").Place;
+	const auto* pixel = texture.At(uint32_t(sheet.GetCenter().x), uint32_t(sheet.Min.y + 12));
+	CHECK_EQ(int(pixel[0]), 220);
+	CHECK_EQ(int(pixel[1]), 24);
+	CHECK_EQ(int(pixel[2]), 18);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+#ifdef _WIN32
+TEST_CASE("Details draws the prepared pixels of a texture outside the scene, with Original for comparison")
+{
+	PictureStage stage;
+	Image image(64, 64);
+	for (uint32_t y = 0; y < image.Height; y++)
+		for (uint32_t x = 0; x < image.Width; x++)
+		{
+			auto* pixel = image.At(x, y);
+			pixel[0] = x % 2 ? 255 : 0;
+			pixel[1] = y % 2 ? 255 : 0;
+			pixel[2] = (x + y) % 2 ? 255 : 0;
+			pixel[3] = 255;
+		}
+	const AssetId map = stage.Editor->Assets().Create("Map.png", EncodePng(image)).Take();
+	stage.Shared().SelectedAssets = {map};
+	stage.Shared().IsAssetInDetails = true;
+	const auto change = [&](const std::string& fields)
+	{ stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":)" + fields + "}", {map.ToText()})); };
+	const auto choose = [&](const char* use)
+	{
+		stage.Click("Details/##preview");
+		stage.Rest();
+		stage.Click(use);
+		stage.MoveTo({0, 0});
+	};
+	const auto sample = [&]
+	{
+		stage.Step();
+		stage.Editor->Textures().Finish();
+		const Image seen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/sheet");
+		const auto* pixel = seen.At(uint32_t(at.x), uint32_t(at.y - 24));
+		return glm::ivec3(pixel[0], pixel[1], pixel[2]);
+	};
+	const auto color = [&] { return stage.Editor->Textures().Of({map, TextureUse::Color}); };
+	change(R"({"MaxSize":4,"Compression":"Never"})");
+	const auto small = sample();
+	REQUIRE(color().Is == CompressedTextures::State::Ready);
+	CHECK(color().Description.Size == uvec2(4, 4));
+	CHECK(color().Description.Format == TextureFormat::Rgba8);
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(small - 188), glm::ivec3(1))));
+	choose("Data");
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(sample() - 128), glm::ivec3(1)))); // Numbers average without sRGB.
+	choose("Original");
+	const auto original = sample();
+	CHECK((original.x == 0 || original.x == 255));
+	choose("Color");
+	CHECK(sample() == small);
+	change(R"({"Compression":"Always","MaxSize":0})");
+	const auto compressed = sample();
+	CHECK(color().Description.Format == TextureFormat::Bc7);
+	CHECK(color().Description.Size == uvec2(64, 64));
+	CHECK(compressed != original); // The four colors in a block cannot all be represented exactly.
+	change(R"({"Compression":"Never"})");
+	CHECK(sample() == original);
+	stage.Paint("Map.png", {64, 64}, {128, 128, 0});
+	change(R"({"Compression":"Always"})");
+	choose("Normal");
+	CHECK(sample().z >= 250); // Reconstructed from the two channels of BC5.
+	CHECK(stage.Editor->Textures().Of({map, TextureUse::Normal}).Description.Format == TextureFormat::Bc5);
+	for (size_t i = 0; i < image.Pixels.size(); i += 4)
+	{
+		image.Pixels[i] = 240;
+		image.Pixels[i + 1] = 80;
+		image.Pixels[i + 2] = 32;
+		image.Pixels[i + 3] = 128;
+	}
+	REQUIRE(SavePng(stage.At("Map.png"), image).IsOk());
+	stage.Run("Asset.Refresh");
+	choose("Sprite");
+	const auto sprite = sample();
+	REQUIRE(stage.Editor->Textures().Of({map, TextureUse::Sprite}).Description.Format == TextureFormat::Bc7);
+	choose("Original");
+	CHECK(glm::all(glm::lessThanEqual(glm::abs(sprite - sample()), glm::ivec3(3))));
+	CHECK_EQ(stage.Complaints(), "");
+}
+#endif
 
 TEST_CASE("Every asset that can be seen has a picture of its own")
 {

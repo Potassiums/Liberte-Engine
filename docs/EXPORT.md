@@ -56,7 +56,12 @@ nothing has to be opened or searched to know which assets there are.
   only when somebody plays can still be found. Lua trusts what is in such a file, so bytecode is only ever loaded from a pack.
 - **Shaders** made of nodes are there as the editor compiled them.
 - **Sounds** are never compressed again, so that music can be streamed. The same goes for the files of plugins.
-- Everything else is as it is in the project. Pictures are neither made smaller nor converted into a format for graphics cards.
+- **Textures on Windows** include the copies described in `RENDERER.md`. Export prepares them even for assets the editor
+  never drew. It checks materials (also those in models), shader graphs, scenes, prefabs and particles. A picture with no
+  known use is prepared as a sprite for scripts. A picture can have several copies for different uses.
+- The original files stay in the pack. This keeps pixels available to plugins, sheet readers and uses chosen by scripts
+  that could not be predicted. `KeptTextures` looks up the exact use and falls back to the source if needed. The game
+  needs no encoder. A smaller footprint on the card can therefore mean a larger pack.
 
 Whatever reads files of a project takes a `FileSource`: null is the disk, and a pack is one too. **A plugin that reads its own
 kinds of files has to do that through `AssetSource::Files`**, or it finds nothing in an exported game (`PLUGIN.md`).

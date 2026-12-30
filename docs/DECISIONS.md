@@ -225,9 +225,9 @@ deleted file is passed over.
 **35. A reference to something missing is refused when it is made, and kept when it was there already.** So a typing error is found at
 once, and a scene whose texture was lost can still be edited and saved without losing the reference.
 
-**36. Nothing is prepared on the disk yet.** Pictures are read, and their smaller versions made, whenever a project is opened
-and something first needs them; textures are not compressed on the card. That is simple, and fast enough for scenes of
-today's size. Compressed textures and packed assets come with export, milestone 6, which needs them anyway.
+**36. Texture copies belong to the project.** On Windows the editor prepares them in `.Textures` and exports them with the
+original files. Resolution and block compression can be chosen independently, without losing any of the user's pixels.
+`bc7enc_rdo` is in the editor only. See `RENDERER.md` and `EXPORT.md`.
 
 ## The renderer
 
@@ -1082,7 +1082,7 @@ names those that the game uses.
 
 **212. The pack is our own small format** instead of a ZIP: a list and the files, compressed with what `Core/Deflate` has already.
 A ZIP could be opened by every tool, which nobody needs, and its reader has cases that the engine would never write. Textures
-compressed for graphics cards (decision 36) can be added to it later without a change of the format.
+compressed for graphics cards (decision 36) fit in it without a change of the format.
 
 **213. A recording is part of the runtime**, not a tool of the tests. `--replay` feeds a game what was pressed at which step and says
 how it ended, so that an agent can prove that what it has exported can be won, on any computer, without a window. The

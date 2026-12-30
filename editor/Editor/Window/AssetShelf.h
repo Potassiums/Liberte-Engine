@@ -33,7 +33,7 @@ public:
 	// --- for each picture of the window, in this order ---
 	void Take(); // What the other threads have read since.
 	// Whether all is known of it that will be: what it is, or that it cannot be read. If not it is asked for.
-	bool Has(AssetId id);
+	bool Has(AssetId id, bool forPreview = false);
 	void Read(); // Has the other threads go on with what was asked for since Take.
 	// Lets go of what was not used for the longest time, if it has become too much. What was asked for since Take
 	// stays.
@@ -72,7 +72,8 @@ private:
 	{
 		AssetId Id;
 		AssetPart Part;
-		bool IsWhole = false; // Not a part of the file, but the file itself.
+		bool IsWhole = false;    // Not a part of the file, but the file itself.
+		bool ForPreview = false; // The user asked to see it even if its file is large.
 		uint32_t Version = 0;
 		std::shared_ptr<const void> Data = nullptr; // If somebody holds it already.
 	};

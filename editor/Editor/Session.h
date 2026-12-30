@@ -12,6 +12,7 @@
 #include "Editor/ProjectStart.h"
 #include "Editor/SceneStart.h"
 #include "Editor/ShaderGraph/ShaderMaker.h"
+#include "Editor/Textures/TextureMaker.h"
 #include "Editor/View/SceneShapes.h"
 #include "Editor/View/ViewCamera.h"
 #include "Engine/Game/Simulation.h"
@@ -134,6 +135,7 @@ public:
 	const std::vector<TransportKind>& Transports() const { return m_Transports; }
 	const std::vector<LobbyKind>& Lobbies() const { return m_Lobbies; }
 	ShaderMaker& Shaders() { return m_Shaders; }
+	TextureMaker& Textures() { return m_Textures; }
 	// For looking at how characters stand. The renderer and the game have others.
 	AnimationPlayer& Animations() { return m_Animations; }
 
@@ -282,6 +284,7 @@ private:
 	SceneShapes m_Shapes{m_Assets};
 	ScriptBook m_Scripts{m_Assets, &m_ScriptFunctions};
 	ShaderMaker m_Shaders{m_Assets}; // Before the renderer, which asks it.
+	TextureMaker m_Textures{m_Assets};
 	AnimationPlayer m_Animations{m_Assets};
 
 	SoundDesk m_Sounds{m_Assets};

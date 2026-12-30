@@ -13,6 +13,7 @@
 #include "Engine/Player/Recording.h"
 #include "Engine/Plugin/PluginModule.h"
 #include "Engine/PluginApi/PluginStamp.h"
+#include "Engine/Render/KeptTextures.h"
 #include "Engine/Terrain/GroundFile.h"
 #include "Engine/Terrain/Terrain.h"
 
@@ -381,6 +382,45 @@ TEST_CASE("Everything there is works in an exported game")
 	CHECK_EQ(LinesOf(*played.Find("Problems")), stage.Warnings()); // Some scripts write a warning on purpose.
 	CHECK_EQ(SaidByScripts(played), stage.Said());
 }
+
+#ifdef _WIN32
+TEST_CASE("A pack carries each texture use alongside the unmodified pictures")
+{
+	ExportFixture stage("Features");
+	AssetDatabase& assets = stage.Editor->Assets();
+	const auto bytes = EncodePng(Image(260, 130));
+	const AssetId id = assets.Create("Shared.png", bytes).Take();
+	const AssetId sprite = assets.Create("ForScripts.png", bytes).Take();
+	TextureSettings settings;
+	settings.Compression = TextureCompression::Never;
+	settings.MaxSize = 64;
+	REQUIRE(assets.WriteValues(sprite, AnyValue(TypeOf<TextureSettings>(), &settings)).IsOk());
+	Material material;
+	material.Detail = MaterialDetail::Mix;
+	material.NormalTexture = material.DetailTexture = material.DetailMask = id;
+	REQUIRE(SaveMaterialFile(stage.Folder() / "Uses.material", material).IsOk());
+	stage.Export();
+	const auto pack = Pack::Open(stage.Target() / s_GamePackName);
+	REQUIRE(pack.IsOk());
+	CHECK((*pack)->Read("Shared.png").Take() == bytes);
+	for (const TextureUse use : {TextureUse::Color, TextureUse::Normal, TextureUse::Data})
+	{
+		const auto path = TexturePath({}, {id, use});
+		REQUIRE((*pack)->Has(path));
+		CHECK((*pack)->Read(path).Take() == ReadFile(stage.Folder() / path).Take());
+	}
+	const auto game = PackedGame::Open(stage.Target(), stage.Temporary / "User");
+	REQUIRE(game.IsOk());
+	KeptTextures kept((*game)->Assets());
+	const auto resized = kept.Find({sprite, TextureUse::Sprite});
+	REQUIRE(resized.Picture);
+	CHECK(resized.Picture->Description.Size == uvec2(64, 32));
+	CHECK(resized.Picture->Description.Format == TextureFormat::Rgba8);
+	CHECK(kept.Find({id, TextureUse::Normal}).Is == CompressedTextures::State::Ready);
+	CHECK(kept.Find({id, TextureUse::Sprite}).Is == CompressedTextures::State::None);
+	CHECK_FALSE((*game)->Assets().WasRead(id));
+}
+#endif
 
 TEST_CASE("What a pack has is what the project had")
 {

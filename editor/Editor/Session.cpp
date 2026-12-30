@@ -344,6 +344,7 @@ void Session::Poll()
 {
 	m_Plugins->Poll();
 	m_Shaders.Poll();
+	m_Textures.Poll();
 	m_Baking.Poll();
 	FollowSounds();
 	// Scripts are written in other programs, and a game that runs shall take them over by itself.
@@ -1115,6 +1116,7 @@ Result<SceneRenderer*> Session::Renderer()
 		return renderer.GetError();
 	m_Renderer = renderer.Take();
 	m_Renderer->TakeShadersFrom(m_Shaders);
+	m_Renderer->TakeTexturesFrom(m_Textures);
 	return m_Renderer.get();
 }
 

@@ -88,6 +88,9 @@ struct FeatureChain
 	{
 		return {
 			{"samplerAnisotropy", &Core.features.samplerAnisotropy},
+#ifdef _WIN32
+			{"textureCompressionBC", &Core.features.textureCompressionBC},
+#endif
 			{"independentBlend", &Core.features.independentBlend},
 			{"depthClamp", &Core.features.depthClamp},
 			{"depthBiasClamp", &Core.features.depthBiasClamp},

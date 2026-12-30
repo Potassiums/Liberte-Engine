@@ -11,6 +11,7 @@
 #include "Engine/Render/DepthOfField.h"
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
+#include "Engine/Render/KeptTextures.h"
 #include "Engine/Render/LightGrid.h"
 #include "Engine/Render/LightShafts.h"
 #include "Engine/Render/MotionBlur.h"
@@ -467,6 +468,7 @@ BindingSetItem Mip(BindingSetItem item, uint32_t mip)
 struct SceneRenderer::Parts
 {
 	nvrhi::IDevice* Device = nullptr;
+	KeptTextures Copies;
 	RenderAssets Assets;
 	SkyMaps Sky;
 	AtmosphereMaps Air;
@@ -521,11 +523,14 @@ struct SceneRenderer::Parts
 
 	Parts(nvrhi::IDevice* device, AssetDatabase& assets)
 		: Device(device),
+		  Copies(assets),
 		  Assets(device, assets),
 		  Particles(assets),
 		  Shapes(std::make_shared<RayShapes>(device)),
 		  Bounces(Shapes, Pictures)
 	{
+		if (assets.Files())
+			Assets.TakeTexturesFrom(Copies);
 	}
 
 	Result<void> Create();
@@ -1205,6 +1210,16 @@ Result<std::unique_ptr<SceneRenderer>> SceneRenderer::Create(GraphicsDevice& dev
 void SceneRenderer::TakeShadersFrom(CompiledShaders& compiled)
 {
 	m_Parts->Assets.Shaders().TakeFrom(compiled);
+}
+
+void SceneRenderer::TakeTexturesFrom(CompressedTextures& copies)
+{
+	m_Parts->Assets.TakeTexturesFrom(copies);
+}
+
+uint64_t SceneRenderer::TextureBytes() const
+{
+	return m_Parts->Assets.TextureBytes();
 }
 
 void SceneRenderer::TakeAssetsFrom(AssetView& source)

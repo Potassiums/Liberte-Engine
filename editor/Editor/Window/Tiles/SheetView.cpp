@@ -14,8 +14,8 @@ namespace
 {
 
 // Whole multiples, so that all pixels of a small picture are equally large.
-constexpr float s_Zooms[] = {
-	1.0f / 16, 1.0f / 8, 1.0f / 6, 0.25f, 1.0f / 3, 0.5f, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64};
+constexpr float s_Zooms[] = {1.0f / 256, 1.0f / 128, 1.0f / 64, 1.0f / 32, 1.0f / 16, 1.0f / 8, 1.0f / 6, 0.25f,
+	1.0f / 3, 0.5f, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64};
 constexpr float SmallestTile = 28; // Points that a cell takes at least, when a sheet is shown for the first time.
 
 } // namespace
@@ -43,7 +43,8 @@ void SheetView::KeepInside(vec2 room)
 	m_Paper.Corner.y = seen.y >= picture.y ? 0 : keep(m_Paper.Corner.y, picture.y, seen.y);
 }
 
-void SheetView::Begin(Workspace& workspace, AssetId texture, ImVec2 size, const SpriteSheet* cuts)
+void SheetView::Begin(
+	Workspace& workspace, AssetId texture, ImVec2 size, const SpriteSheet* cuts, std::optional<ImTextureID> preview)
 {
 	const uint64_t revision = workspace.Edited.Assets().Revision();
 	if (texture != m_Texture || revision != m_Revision || (m_IsTried && !cuts))
@@ -99,7 +100,7 @@ void SheetView::Begin(Workspace& workspace, AssetId texture, ImVec2 size, const 
 		m_Paper.Corner.y -= io.MouseDelta.y / m_Paper.Unit;
 	}
 	KeepInside(room);
-	DrawPicture(workspace, texture);
+	DrawPicture(workspace, texture, preview);
 	DrawCuts(ImGui::GetWindowDrawList());
 }
 
@@ -108,7 +109,7 @@ void SheetView::End()
 	ImGui::EndChild();
 }
 
-void SheetView::DrawPicture(Workspace& workspace, AssetId texture)
+void SheetView::DrawPicture(Workspace& workspace, AssetId texture, std::optional<ImTextureID> preview)
 {
 	ImDrawList* list = ImGui::GetWindowDrawList();
 	const ImVec2 low = ToScreen({0, 0}), high = ToScreen(vec2(m_Shape.Picture)),
@@ -118,7 +119,8 @@ void SheetView::DrawPicture(Workspace& workspace, AssetId texture)
 	ImGui::RenderColorRectWithAlphaCheckerboard(list, from, to, IM_COL32(58, 60, 64, 128), 1.0f, square,
 		{std::fmod(low.x - from.x, 2 * square), std::fmod(low.y - from.y, 2 * square)});
 	SheetPictures& pictures = workspace.Sheets();
-	if (const ImTextureID picture = pictures.Find(texture, m_Paper.Unit < 1); picture != ImTextureID_Invalid)
+	const ImTextureID picture = preview ? *preview : pictures.Find(texture, m_Paper.Unit < 1);
+	if (picture != ImTextureID_Invalid)
 		list->AddImage(ImTextureRef(picture), low, high);
 	if (workspace.Frame.HasCard && pictures.IsWaiting())
 		workspace.StayAwake();

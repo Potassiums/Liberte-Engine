@@ -2,6 +2,7 @@
 
 #include "Editor/Export/ProgramResources.h"
 #include "Editor/Session.h"
+#include "Editor/Textures/TextureUses.h"
 #include "Engine/Assets/Pack.h"
 #include "Engine/Assets/Texture.h"
 #include "Engine/Audio/Sound.h"
@@ -236,6 +237,21 @@ private:
 						},
 						entry->Path));
 		}
+#ifdef _WIN32
+		const auto uses = TextureUses(assets, m_Sprites);
+		TextureMaker& textures = m_Session.Textures();
+		for (TextureCopy copy : uses)
+			textures.Find(copy);
+		textures.Finish();
+		for (TextureCopy copy : uses)
+		{
+			const auto report = textures.Of(copy);
+			if (report.Is == CompressedTextures::State::Ready)
+				m_Contents.emplace(PathToUtf8(TexturePath({}, copy)), PackHow::Smallest);
+			else if (report.Is == CompressedTextures::State::Failed)
+				m_Game.Problems.push_back({report.Note, assets.Find(copy.Id)->Path});
+		}
+#endif
 		assets.CloseFiles();
 	}
 
@@ -266,7 +282,13 @@ private:
 
 	void NoteUses(const World& world)
 	{
-		EachAssetIn(world, [&](AssetId id, const std::string&, Entity, const ComponentType&) { NoteUse(id); });
+		EachAssetIn(world,
+			[&](AssetId id, const std::string& kind, Entity, const ComponentType&)
+			{
+				NoteUse(id);
+				if (kind == Texture::s_AssetKind)
+					m_Sprites.insert(id);
+			});
 	}
 	void NoteUse(AssetId id)
 	{
@@ -575,6 +597,7 @@ private:
 	ProjectSettings m_Settings;                    // Without the plugins that are only for the editor.
 	std::map<std::string, PackHow> m_Contents;     // Files of the project by their paths,
 	std::map<std::string, std::string> m_Compiled; // and scripts with what goes in place of them.
+	std::set<AssetId> m_Sprites;
 	Json m_Assets = Json::MakeArray();
 	std::map<std::filesystem::path, std::filesystem::path> m_PluginFiles; // Where they go, and where they lie.
 	std::map<std::string, std::set<AssetId>> m_Borrowed;                  // By provider: what may not be given away.

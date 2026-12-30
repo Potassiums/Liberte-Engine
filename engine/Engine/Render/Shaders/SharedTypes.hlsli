@@ -410,7 +410,7 @@ struct FrameData // A part of a picture. In pixels, two numbers of 16 bits in ea
 	uint Texture;
 	uint PictureSize;
 	uint Flags;
-	uint Unused;
+	uint UploadedSize;
 };
 
 struct SpriteData // A sprite, or a square of the tiles of a map.
