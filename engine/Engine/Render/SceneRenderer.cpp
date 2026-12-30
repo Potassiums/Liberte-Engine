@@ -1338,6 +1338,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		parts.Clouds.Update(commands, clouds, scene, eye.Position);
 		parts.Sky.Update(commands, sky, scene.Background.Color);
 	}
+	m_Statistics.CloudTables = parts.Clouds.Placed().TablesMade();
 	buffers.Timer.End(commands);
 
 	// --- the camera ---
@@ -2209,9 +2210,11 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			.LampShadows = parts.LampShadows,
 			.Distances = buffers.Distances,
 			.Compare = parts.Compare};
-		if (day && hasClouds && haveCloudsShadow)
-		{
+		if (hasClouds)
 			seenSoFar.Clouds = &buffers.Clouds;
+		// Whether or not any of them is in the picture.
+		if (day && haveCloudsShadow && (hasSkyClouds || (parts.Clouds.Placed().HasAny() && (*onClouds)->CastsShadows)))
+		{
 			seenSoFar.ShadowsInHaze = scene.Air->LightShafts;
 			seenSoFar.IsMoon = !day->IsSunOnClouds;
 		}

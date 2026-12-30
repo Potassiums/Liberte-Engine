@@ -27,7 +27,7 @@ StructuredBuffer<uint4> g_PlacedTiles : register(t14, space0); // Which of them 
 TextureCube<float4> g_SkyDiffuse : register(t15, space0); // Only counts without an atmosphere.
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> g_Out : register(u0, space0);
 // For each ray, from where to where along the view something solid could stand, and it would see as much of the clouds, as X and
-// Z. Between them how far away on the ray the clouds are.
+// Z. Between them how far away on the ray the clouds are, and as W where along the view they begin: 0 if there are none.
 [[vk::image_format("rgba32f")]] RWTexture2D<float4> g_ReachOut : register(u1, space0);
 [[vk::image_format("rgba16f")]] RWTexture2DArray<float4> g_Sides : register(u2, space0); // Of a cube.
 [[vk::push_constant]] ConstantBuffer<CloudViewPush> g_Push;
@@ -60,6 +60,12 @@ float FarthestAt(uint2 at)
 	return farthest;
 }
 
+// With the exposure: in a sun of real strength what a cloud sends is more than the numbers of the picture can hold.
+float4 Exposed(float3 light, float left)
+{
+	return float4(min(light * g_Exposure[0].Used, 60000), left);
+}
+
 void See(uint2 at, bool areApart)
 {
 	uint2 size;
@@ -69,10 +75,10 @@ void See(uint2 at, bool areApart)
 	const uint wide = g_Push.PixelsWide;
 	const float3 direction = DirectionThrough(g_Frame, (at + 0.5) * wide * g_Frame.PixelSize);
 	const float farthest = FarthestAt(at), along = max(dot(direction, g_Frame.CameraForward), 1e-3);
-	float distance, end;
+	float distance, first, end;
 	const float4 seen = AllCloudsAlong(g_Frame.CameraPosition, direction, farthest / along, Chance(at),
-		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 512, areApart, g_Push.Nearest, distance, end);
-	g_ReachOut[at] = seen.a > 0 ? float4(farthest, distance, farthest, 0) : float4(end * along, distance, 1e30, 0);
+		2 * wide * g_Frame.ViewScale.y * g_Frame.PixelSize.y, 512, areApart, g_Push.Nearest, distance, first, end);
+	g_ReachOut[at] = float4(seen.a > 0 ? farthest : end * along, distance, seen.a > 0 ? farthest : 1e30, first * along);
 	float3 light = 0;
 	if (seen.a < 1)
 	{
@@ -81,7 +87,7 @@ void See(uint2 at, bool areApart)
 		const float hidden = FogBefore(g_Frame.CameraPosition, direction, distance, g_Frame.FogStart) * g_Frame.FogOnSky;
 		light = lerp(light, g_Frame.FogLight, hidden) * (1 - seen.a);
 	}
-	g_Out[at] = float4(light, seen.a);
+	g_Out[at] = Exposed(light, seen.a);
 }
 
 [numthreads(8, 8, 1)] void SeeMain(uint3 at : SV_DispatchThreadID)
@@ -122,7 +128,7 @@ void SeeAmong(uint2 at, bool hasSky)
 	const SeenOfClouds seen = CloudsAlong(PlacedAt(uv), hasSky, g_Clamp, from, direction, farthest / along, Chance(at), finest,
 		hasSky ? 512 : 384, g_Push.HasAir);
 	const float distance = lerp(min(seen.PlacedWay, 1e9), min(seen.SkyWay, 1e9), seen.SkyShare);
-	g_ReachOut[at] = float4(seen.Open.x * along, distance, seen.Open.y * along, 0);
+	g_ReachOut[at] = float4(seen.Open.x * along, distance, seen.Open.y * along, seen.First * along);
 	float3 light = 0;
 	if (seen.Left < 1)
 	{
@@ -133,7 +139,7 @@ void SeeAmong(uint2 at, bool hasSky)
 					beforeSky = FogBefore(from, direction, seen.SkyWay, g_Frame.FogStart) * g_Frame.FogOnSky;
 		light = lerp(light, g_Frame.FogLight, lerp(beforePlaced, beforeSky, seen.SkyShare)) * (1 - seen.Left);
 	}
-	g_Out[at] = float4(light, seen.Left);
+	g_Out[at] = Exposed(light, seen.Left);
 }
 
 [numthreads(8, 8, 1)] void SeeAmongMain(uint3 at : SV_DispatchThreadID)
@@ -150,8 +156,7 @@ void SeeAmong(uint2 at, bool hasSky)
 float4 LayAmongPixel(ScreenVertex input) : SV_Target
 {
 	const float distance = g_Distances.Load(int3(input.Position.xy, 0));
-	const float4 seen = CloudsSeenAt(g_Seen, g_Reaches, g_Push.PixelsWide, input.Position.xy, distance, 1e30);
-	return float4(seen.rgb * g_Exposure[0].Used, seen.a);
+	return CloudsSeenAt(g_Seen, g_Reaches, g_Push.PixelsWide, input.Position.xy, distance, 1e30);
 }
 
 float4 LayPixel(ScreenVertex input) : SV_Target
@@ -167,8 +172,7 @@ float4 LayPixel(ScreenVertex input) : SV_Target
 	}
 	if (isBehind)
 		return float4(0, 0, 0, 1);
-	const float4 seen = CloudsSeenAt(g_Seen, g_Reaches, g_Push.PixelsWide, input.Position.xy, distance, 1e30);
-	return float4(seen.rgb * g_Exposure[0].Used, seen.a);
+	return CloudsSeenAt(g_Seen, g_Reaches, g_Push.PixelsWide, input.Position.xy, distance, 1e30);
 }
 
 // Over the sky as light on things.

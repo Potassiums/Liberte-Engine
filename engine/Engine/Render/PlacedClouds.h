@@ -28,7 +28,8 @@ public:
 	size_t Count() const { return m_Clouds.size(); }
 	// `sky`: what shines on them, and the layers of the sky, whose shadows fall on them.
 	void Update(nvrhi::ICommandList* commands, const Shaders::CloudSky& sky, const Sources& sources);
-	uint64_t Hash(uint64_t seed) const; // Another number whenever they cast other shadows.
+	uint64_t Hash(uint64_t seed) const;                  // Another number whenever they cast other shadows.
+	uint32_t TablesMade() const { return m_TablesMade; } // For the last picture.
 
 	// Which of them are seen where in a picture. Empty: none is.
 	std::vector<uvec4> TilesOf(const Shaders::FrameConstants& frame) const;
@@ -44,7 +45,8 @@ private:
 		Shaders::PlacedCloud Data;
 		mat4 WorldFromBox{1.0f};
 		vec3 Middle{0.0f};
-		float Reach = 0; // From there to its farthest corner.
+		float Reach = 0;   // From there to its farthest corner.
+		size_t Number = 0; // Among all of the scene.
 	};
 	struct Slot // What its tables were made for.
 	{
@@ -68,6 +70,7 @@ private:
 	std::vector<uint32_t> m_SlotOf; // For each of them.
 	std::vector<Slot> m_Slots;
 	std::vector<uvec4> m_Cells;
+	uint32_t m_TablesMade = 0;
 	Shaders::CloudShadow m_Shadow{}; // Only what is about them.
 };
 

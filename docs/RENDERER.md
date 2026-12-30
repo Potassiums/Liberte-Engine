@@ -70,7 +70,8 @@ it takes 5 to 10 to see it well. The air scatters more light forward than to the
 3. **Lay.** Added to the picture between the four nearest rays, again of those that go about as far.
 
 With thick clouds an atmosphere's shafts do one thing more: the haze loses the light that the clouds hold back, so beams stand between
-them (`ATMOSPHERE.md`).
+them (`ATMOSPHERE.md`). Shafts behind a cloud are hidden by it. Whether a cloud that was placed by hand takes the sun away is asked at each
+step, for the clouds of the sky once for the whole ray.
 
 Limits:
 
@@ -83,8 +84,8 @@ Limits:
 | Transparent things and particles | are drawn afterward, without the shafts in front of them. Reflections and light that bounces have none |
 | Orthographic cameras | have none |
 
-At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.28 ms for the sun, 0.25 ms for eight lamps with
-shadows, 0.26 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 18, 24 and 32 ms.
+At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.26 ms for the sun, 0.22 ms for eight lamps with
+shadows, 0.32 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 15 to 32 ms each.
 
 ## Terrain
 

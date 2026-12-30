@@ -419,6 +419,7 @@ void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const
 	seeing.addItem(BindingSetItem::ConstantBuffer(0, view.Frame))
 		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
 		.addItem(BindingSetItem::Texture_SRV(5, view.Distances))
+		.addItem(BindingSetItem::StructuredBuffer_SRV(6, view.Exposure))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Seen))
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
 	air.AddForClouds(seeing, m_NoPicture);
@@ -443,7 +444,6 @@ void CloudPainter::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const
 							.addItem(BindingSetItem::ConstantBuffer(2, m_Sky))
 							.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
 							.addItem(BindingSetItem::Texture_SRV(5, view.Distances))
-							.addItem(BindingSetItem::StructuredBuffer_SRV(6, view.Exposure))
 							.addItem(BindingSetItem::Texture_SRV(7, pictures.Seen))
 							.addItem(BindingSetItem::Texture_SRV(8, pictures.Reaches))),
 		light, push);

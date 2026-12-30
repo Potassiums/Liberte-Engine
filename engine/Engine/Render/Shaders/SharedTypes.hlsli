@@ -132,7 +132,7 @@ struct ShaftPush
 	uint LightCount;
 	float CloudShare; // How clearly the shadows of thick clouds are seen in the haze. 0: there are none.
 	uint IsMoon;	  // It is the moon that shines through them.
-	uint CloudPixels; // CloudViewPush::PixelsWide.
+	uint CloudPixels; // CloudViewPush::PixelsWide. 0: no cloud is in the picture.
 };
 
 struct FocusPush

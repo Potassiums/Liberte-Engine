@@ -36,6 +36,8 @@ struct PlacedWalk // As CloudWalk, but of all of these clouds at once.
 	float Way, End;
 	float Beyond; // Where the next one begins that something solid stands before.
 	float Unit; // Of the smallest cloud where it has got to.
+	float Next; // Where the box of another one begins, and the unit of that.
+	float NextUnit;
 	float Clear, Outside, By, Found;
 	uint Taken, Inside;
 	bool IsClose;
@@ -43,7 +45,7 @@ struct PlacedWalk // As CloudWalk, but of all of these clouds at once.
 	float2 Around;
 	float3 Sun;
 	float3 Light;
-	float Ways, Weights;
+	float Ways, Weights, First; // Where the first cloud begins.
 };
 
 // How long a short step is, in units: from so close by that one sees through its edge, a cloud needs shorter ones.
@@ -56,7 +58,7 @@ float PlacedStep(float way, float unit)
 PlacedWalk BeginAmongPlaced(uint4 clouds, CloudRay ray)
 {
 	PlacedWalk walk = (PlacedWalk)0;
-	walk.Way = 1e9;
+	walk.Way = walk.Next = 1e9;
 	walk.Beyond = 1e30;
 	while (any(clouds != 0))
 	{
@@ -71,8 +73,17 @@ PlacedWalk BeginAmongPlaced(uint4 clouds, CloudRay ray)
 		walk.Met[number / 32] |= 1u << (number % 32);
 		if (first < walk.Way)
 		{
+			walk.Next = walk.Way;
+			walk.NextUnit = walk.Unit;
 			walk.Way = first;
 			walk.Unit = cloud.Unit;
+		}
+		else if (first == walk.Way)
+			walk.Unit = min(walk.Unit, cloud.Unit);
+		else if (first < walk.Next)
+		{
+			walk.Next = first;
+			walk.NextUnit = cloud.Unit;
 		}
 		walk.End = max(walk.End, last);
 	}
@@ -86,17 +97,26 @@ PlacedWalk BeginAmongPlaced(uint4 clouds, CloudRay ray)
 void StepAmongPlaced(inout PlacedWalk walk, inout float left, CloudRay ray, PlacedLit lit)
 {
 	const float still = max(int(ray.Steps - walk.Taken), 1);
+	const float toNext = walk.Next - walk.Way;
+	const bool isThere = toNext <= 1e-5 * walk.Way;
+	if (isThere)
+		walk.Unit = min(walk.Unit, walk.NextUnit);
 	float fine = max(walk.Unit * PlacedStep(walk.Way, walk.Unit), walk.Way * ray.Widening);
 	if (2 * still < ray.Steps) // Or what is behind the last cloud that it gets to would be lost.
 		fine = max(fine, (walk.End - walk.Way) / (2 * still));
 	walk.Taken++;
-	const float length =
+	float length =
 		min(fine * (walk.IsClose ? 2 - saturate(2 * left) : clamp(walk.Clear / fine, 2, LongStep)), walk.End - walk.Way);
+	// The step of a large cloud can be longer than a small one is. So none goes past where another box begins, as long as there
+	// are many left.
+	if (!isThere && 4 * still > ray.Steps)
+		length = min(length, toNext);
 	const float way = walk.Way + (walk.IsClose ? 0.5 : ray.Chance) * length;
 	const float3 place = ray.From + ray.Direction * way;
 
 	// What there is of each cloud. Where two reach into each other both count, and the light is that of the denser one.
 	float clear = 1e9, edge = -1e9, smallest = 1e9, extinction = 0, most = 0, open = 1, softest = 0, mipThere = 0;
+	walk.Next = 1e9;
 	float3 color = 0, there = 0;
 	uint densest = 0;
 	uint4 clouds = walk.Met;
@@ -115,6 +135,11 @@ void StepAmongPlaced(inout PlacedWalk walk, inout float left, CloudRay ray, Plac
 		{
 			clear = min(clear, ways.x);
 			edge = max(edge, -ways.x);
+			if (way + ways.x < walk.Next)
+			{
+				walk.Next = way + ways.x;
+				walk.NextUnit = cloud.Unit;
+			}
 			continue;
 		}
 		const float unit = cloud.Unit, bump = MostBump * cloud.Detail, outline = InsideOutline(cloud, inBox);
@@ -196,6 +221,8 @@ void StepAmongPlaced(inout PlacedWalk walk, inout float left, CloudRay ray, Plac
 			walk.Sun *= LightThrough(g_Through, g_Clamp, max(place.y, 0) * 0.001, lit.ToLight.y);
 	}
 	walk.Inside++;
+	if (walk.Weights <= 0)
+		walk.First = walk.Way;
 	const float kept = exp(-extinction * length), here = left * (1 - kept);
 	walk.Light += here * (color / extinction) * LightInCloud(walk.Sun, walk.Depth, walk.Around, lit.FromSky, lit.FromGround, open, ray);
 	walk.Ways += here * way;
@@ -212,6 +239,7 @@ struct SeenOfClouds
 	float SkyWay;	 // How far away those are, and those that somebody has put somewhere.
 	float PlacedWay;
 	float2 Open; // From where to where on the ray anything solid could stand, and as much would be seen of them.
+	float First; // Where on the ray the first one begins. 0: there is none.
 };
 
 // What is seen of `placed` clouds from there, and of those of the sky if `hasSky`.
@@ -262,6 +290,15 @@ SeenOfClouds CloudsAlong(uint4 placed, bool hasSky, SamplerState smooth, float3 
 	seen.PlacedWay = among.Weights > 0 ? among.Ways / among.Weights : 1e9;
 	seen.Left = left <= 0.01 ? 0 : left;
 	seen.Light = 0;
+	seen.First = 1e30;
+	if (among.Weights > 0)
+		seen.First = among.First;
+	if (next.Weights > 0)
+		seen.First = min(seen.First, next.First);
+	if (later.Weights > 0)
+		seen.First = min(seen.First, later.First);
+	if (left >= 1)
+		seen.First = 0;
 	if (left <= 0.01)
 	{
 		const float ways = max(next.Weights > 0 ? next.Way : 0, later.Weights > 0 ? later.Way : 0);
@@ -291,8 +328,10 @@ SeenOfClouds CloudsAlong(uint4 placed, bool hasSky, SamplerState smooth, float3 
 	if (hasSky)
 		seen.Light = SeenThroughAir(from, direction, next, next.Weights * taken) +
 					 SeenThroughAir(from, direction, later, later.Weights * taken);
+	// They stand among all else, so the air is as thick before them as Atmosphere.Distance makes it. The sky does not ask for that.
 	if (hasAir)
-		seen.Light += SeenThroughAir(from, direction, among.Light, among.Ways, among.Weights, among.Weights * taken);
+		seen.Light += SeenThroughAir(from, direction, among.Light, among.Ways * (g_Frame.AirPerMetre * AirVolumeReach * 1000),
+			among.Weights, among.Weights * taken);
 	else
 		seen.Light += among.Light;
 	return seen;

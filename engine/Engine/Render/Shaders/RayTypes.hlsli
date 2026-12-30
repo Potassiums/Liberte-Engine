@@ -43,9 +43,9 @@ struct RayMirrorPush
 	uint LightCount; // With the suns.
 	uint HasAtmosphere;
 	uint Round; // As above.
+	uint PlacedCount; // How many clouds somebody has put somewhere.
 	uint Unused0;
 	uint Unused1;
-	uint Unused2;
 };
 
 struct RayBodyPush // Of particles that are bodies: instances for the card out of those that are drawn.
