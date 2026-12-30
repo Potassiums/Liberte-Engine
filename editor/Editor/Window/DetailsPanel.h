@@ -24,7 +24,7 @@ public:
 	void Draw(Workspace& workspace) override;
 	void DrawPictures(nvrhi::ICommandList* commands)
 	{
-		m_Preview.Upload(commands);
+		m_TexturePreview.Upload(commands);
 		m_OfPlugins.DrawPictures(commands);
 	}
 	void ForgetAsset(); // What it keeps of one, which may be of a type that a plugin brought. It is read again.
@@ -34,7 +34,7 @@ private:
 	void DrawComponents(
 		Workspace& workspace, const std::vector<Entity>& entities, const PrefabPart* part, bool isDesigned);
 	void DrawAsset(Workspace& workspace, const AssetEntry& entry, const Texture* picture);
-	void DrawMaterialPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail);
+	void DrawPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail, bool isMesh);
 	void DrawModel(Workspace& workspace, const AssetEntry& entry);
 	void DrawPluginRows(Workspace& workspace, const AssetEntry& entry); // For one of which nothing else can be set.
 	void DrawEffect(Workspace& workspace, const AssetEntry& entry);     // In short: it is made on a page of its own.
@@ -47,10 +47,10 @@ private:
 	ComponentMenu m_Adding;
 	PrefabRow m_Prefab;
 	SoundPlayer m_SoundPlayer;
-	TexturePreview m_Preview;
-	bool m_ShowsMaterial = true;
-	AssetId m_ShownMaterial;
-	MaterialView m_MaterialView;
+	TexturePreview m_TexturePreview;
+	bool m_ShowsMaterial = true, m_ShowsMesh = true;
+	AssetId m_SelectedAsset;
+	PreviewAngles m_Angles;
 	SheetCutter m_Cutter;
 	ReplacingRows m_Replacing;
 	ModelMaterials m_Materials;

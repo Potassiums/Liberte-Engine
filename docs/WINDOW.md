@@ -113,13 +113,21 @@ a second, and only while the window is the one in use (`Frame.IsWatched`). In te
 
 A panel that shows an asset in every frame has to hold it (`std::shared_ptr`). The database forgets what nobody holds and
 reads the file again for whoever asks next. `CountedAssets` in the tests counts that.
-Details holds even a texture inside a model until the selection or its version changes. Read-only textures and materials
+Details holds even a texture inside a model until the selection or its version changes. Read-only textures, materials and meshes
 keep their **Make Editable** and replacement controls.
 
-Editable and read-only materials have a **Preview** section in Details. Click its heading to fold it. Drag the sphere with
-the left mouse button to look around it under fixed lights, and double-click to reset the view. The angle stays while the
-material is edited or the section is folded. Selecting another asset resets it. `AssetPictures` uses the browser thumbnail
-at the starting angle and keeps one separate picture for the rotated view. Only a change of angle or content needs a redraw.
+Editable and read-only materials, meshes and models have a **Preview** section in Details. Click its heading to fold it.
+Drag with the left mouse button to look around the asset, and double-click to reset the view. The angle stays through edits,
+undo and folding the section. Selecting another asset resets it.
+
+- A material is shown on a sphere under fixed lights, so its reflections change as the view turns.
+- A mesh is lit from just above and to the left of the camera. The light follows the view. Each part uses its own material,
+  including any replacement chosen under **Materials** on the model. Select the whole model to see the meshes together.
+  A glTF file with no meshes has no preview.
+
+`AssetPictures` uses the browser thumbnail for a material at its starting angle. It keeps one separate picture for the
+rotated sphere or for a mesh or model, so turning the view leaves the browser thumbnails alone. Only a change of angle or
+content needs a redraw.
 
 While the user moves or resizes the window, the system blocks the program. `TitleRow` and the refresh callback then call
 `EditorWindow::GoOn`, so the game and the automation interface keep working. The window of a game is not opened or
@@ -161,8 +169,8 @@ that shelf, and a thumbnail is drawn when all that it shows is there. In each fr
 that has to be rendered, and none while a game runs. Until then the icon is shown, or the asset's previous thumbnail.
 
 - A file of more than 128 MB, including those that it needs, is not read just for a thumbnail. What needs such a file keeps its
-  icon too, until something uses the file, in a scene for instance (`AssetDatabase::WasRead`). Opening a material preview
-  in Details requests it even when the model or one of its textures exceeds this limit.
+  icon too, until something uses the file, in a scene for instance (`AssetDatabase::WasRead`). Opening a material, mesh
+  or model preview in Details requests it even when the model or one of its textures exceeds this limit.
 - What is sent to the graphics card is first made smaller by the thread that read it, because sending it blocks the
   window: a texture to 256 pixels, a mesh to 60,000 vertices unless that would show, as with foliage. A sheet is halved as
   long as its frames keep 256 whole pixels, so a large one with small frames is sent as it is. The first prefab with a sprite

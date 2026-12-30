@@ -8,10 +8,10 @@
 namespace Engine::Editor::Ui
 {
 
-struct MaterialView
+struct PreviewAngles
 {
 	float Yaw = 35, Pitch = -22; // Degrees, starting at the same angle as the thumbnail.
-	bool operator==(const MaterialView&) const = default;
+	bool operator==(const PreviewAngles&) const = default;
 };
 
 struct AssetPicture

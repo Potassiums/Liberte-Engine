@@ -1,4 +1,5 @@
 // Small pictures of assets, and where the editor's window shows them.
+#include "Editor/CountedAssets.h"
 #include "Engine/Animation/Animation.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Assets/Texture.h"
@@ -201,6 +202,100 @@ int Differences(const Image& one, const Image& other)
 } // namespace
 
 TEST_SUITE_BEGIN("AssetPictures");
+
+TEST_CASE("Turning a mesh in Details reuses its geometry and paint")
+{
+	PictureStage stage;
+	const auto counted = Tests::CountedAssets::AddTo(stage.Editor->Assets());
+	stage.Shared().IsAssetInDetails = true;
+	stage.Shared().SelectedAssets = {Tests::CountedAssets::Mesh()};
+	const Image first = stage.Picture();
+	const int reads = counted->Reads;
+	REQUIRE(reads >= 2);
+	const auto at = stage.PlaceOf("Details/mesh preview");
+	CHECK(first.At(uint32_t(at.x), uint32_t(at.y))[0] > 150);
+	stage.Drag(at, {at.x + 50, at.y - 35});
+	stage.MoveTo({0, 0});
+	const Image turned = stage.Picture();
+	CHECK(Differences(first, turned) > 2000);
+	CHECK_EQ(counted->Reads, reads);
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "ReadOnlyMesh.png", first).IsOk());
+	stage.Click("Details/Make Editable");
+	stage.MoveTo({0, 0});
+	const Image copy = stage.Picture();
+	const auto center = stage.PlaceOf("Details/mesh preview");
+	CHECK(copy.At(uint32_t(center.x), uint32_t(center.y))[0] > 150);
+	CHECK(stage.Has("Details/Paint"));
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / "EditableMesh.png", copy).IsOk());
+	CHECK_EQ(stage.Complaints(), "");
+}
+
+TEST_CASE("The mesh preview turns under front lighting and follows each material of a model and its mesh")
+{
+	PictureStage stage;
+	Tests::GltfMaker maker;
+	for (float x : {4.0f, 5.0f})
+		maker.Add(std::vector<vec3>{{x, 0, 0}, {x + 1, 0, 0}, {x + 1, 1, 0}, {x, 0, 0}, {x + 1, 1, 0}, {x, 1, 0}},
+			"VEC3", 5126);
+	maker.Set("materials", R"([
+		{"name":"Left","doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],"metallicFactor":0}},
+		{"name":"Right","doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":[0,1,0,1],"metallicFactor":0}}])");
+	maker.Set("meshes", R"([{"name":"Board","primitives":[{"attributes":{"POSITION":0},"material":0},
+		{"attributes":{"POSITION":1},"material":1}]}])");
+	maker.Set("nodes", R"([{"mesh":0,"translation":[0,20,0]}])");
+	maker.Set("scenes", R"([{"nodes":[0]}])");
+	REQUIRE(WriteFile(stage.At("Board.glb"), maker.AsBinary()).IsOk());
+	stage.Run("Asset.Refresh");
+	const AssetId model = stage.IdOf("Board.glb"), mesh = PartId(model, "Mesh", "Board");
+	const AssetId blue =
+		stage.Make("Asset.Create", R"({"Path":"Blue.material","Values":{"Color":[0,0,1,1],"IsTwoSided":true}})");
+	stage.Shared().IsAssetInDetails = true;
+	stage.Shared().SelectedAssets = {model};
+	const auto colors = [&]
+	{
+		stage.MoveTo({0, 0});
+		const Image screen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/mesh preview");
+		const auto sample = [&](int offset)
+		{
+			const auto* pixel = screen.At(uint32_t(int(at.x) + offset), uint32_t(at.y));
+			return vec3(pixel[0], pixel[1], pixel[2]);
+		};
+		return std::pair{sample(-20), sample(20)};
+	};
+	const auto red = [](vec3 c) { return c.r > 120 && c.r > c.g + 70 && c.r > c.b + 70; };
+	const auto green = [](vec3 c) { return c.g > 120 && c.g > c.r + 70 && c.g > c.b + 70; };
+	const auto blueSeen = [](vec3 c) { return c.b > 120 && c.b > c.r + 70 && c.b > c.g + 70; };
+	const auto front = colors();
+	CHECK(red(front.first));
+	CHECK(green(front.second));
+	const auto thumbnail = stage.PictureOf(model);
+	REQUIRE_FALSE(thumbnail.Pixels.empty());
+	const auto center = stage.PlaceOf("Details/mesh preview");
+	stage.Drag(center, {center.x - 286, center.y}); // Half a turn. The other side is lit too.
+	const auto back = colors();
+	CHECK(green(back.first));
+	CHECK(red(back.second));
+	CHECK_EQ(Differences(thumbnail, stage.PictureOf(model)), 0);
+	stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":{"Materials":[{"Name":"Left","Material":$2}]}})",
+							   {model.ToText(), blue.ToText()}));
+	const auto replaced = colors();
+	CHECK(green(replaced.first));
+	CHECK(blueSeen(replaced.second));
+	stage.Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	CHECK(red(colors().second));
+	stage.Press(ImGuiMod_Ctrl | ImGuiKey_Y);
+	stage.Shared().SelectedAssets = {mesh};
+	const auto part = colors();
+	CHECK(blueSeen(part.first));
+	CHECK(green(part.second));
+	const auto at = stage.PlaceOf("Details/mesh preview");
+	stage.Drag(at, {at.x - 286, at.y});
+	CHECK(blueSeen(colors().second));
+	stage.DoubleClick("Details/mesh preview");
+	CHECK(blueSeen(colors().first));
+	CHECK_EQ(stage.Complaints(), "");
+}
 
 TEST_CASE("Turning a material in Details changes its view alone and a double-click restores it")
 {

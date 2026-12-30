@@ -5,6 +5,8 @@
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/Widgets.h"
 #include "Engine/Assets/Material.h"
+#include "Engine/Assets/Mesh.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Audio/Sound.h"
 #include "Engine/Particles/ParticleProgram.h"
 #include "Engine/Script/Script.h"
@@ -35,10 +37,10 @@ void DetailsPanel::Draw(Workspace& workspace)
 	const AssetEntry* asset = workspace.IsAssetInDetails && !workspace.SelectedAssets.empty()
 								  ? workspace.Edited.Assets().Find(workspace.SelectedAssets.back())
 								  : nullptr;
-	const Texture* picture = m_Preview.Select(workspace.Edited, asset);
-	const AssetId material = asset && asset->Kind == Material::s_AssetKind ? asset->Id : AssetId{};
-	if (std::exchange(m_ShownMaterial, material) != material)
-		m_MaterialView = {};
+	const Texture* picture = m_TexturePreview.Select(workspace.Edited, asset);
+	const AssetId selected = asset ? asset->Id : AssetId{};
+	if (std::exchange(m_SelectedAsset, selected) != selected)
+		m_Angles = {};
 	if (asset)
 		DrawAsset(workspace, *asset, picture);
 	else if (workspace.Selected().empty() && workspace.InUse != PanelId::Viewport && IsSeen(PanelId::GameInterface))
@@ -289,6 +291,7 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 	}
 
 	const Type* type = assets.CanChange(entry.Id) ? assets.EditableTypeOf(entry.Id) : nullptr;
+	const bool hasModelSettings = entry.Kind == Model::s_AssetKind && type == &TypeOf<ModelSettings>();
 	if (!type && m_AssetValues) // It was replaced, maybe in the middle of a drag, whose end nobody would tell.
 	{
 		if (!m_AssetChanges.AsObject().empty())
@@ -302,6 +305,8 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 		m_AssetProblem.clear();
 		m_AssetValues.reset();
 		m_AssetChanges = Json::MakeObject();
+		if (hasModelSettings)
+			m_Materials.ReadParts(assets, entry.Id);
 		if (Result<AnyValue> values = assets.ReadValues(entry.Id))
 			m_AssetValues.emplace(values.Take());
 		else
@@ -317,22 +322,29 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 		ImGui::PopTextWrapPos();
 	}
 	const bool canSet = type && m_AssetValues && &m_AssetValues->GetType() == type;
+	// A glTF file can have just materials or animations.
+	const bool isMesh = entry.Kind == Mesh::s_AssetKind ||
+						(entry.Kind == Model::s_AssetKind && (!hasModelSettings || m_Materials.HasMesh()));
+	const bool hasPreview = isMesh || entry.Kind == Material::s_AssetKind;
 	const float available = window->InnerRect.Max.y - at.y;
 	const float height = std::floor(std::clamp(
 		canSet ? available * 0.45f - FieldHeight() - Pixels(4) : available * 0.85f, Pixels(110), Pixels(300)));
 	if (picture && !picture->IsHdr() && problem.empty())
 	{
-		const auto preview = m_Preview.DrawChoice(workspace, right - left);
+		const auto preview = m_TexturePreview.DrawChoice(workspace, right - left);
 		at.y += FieldHeight() + Pixels(4);
 		ImGui::SetCursorScreenPos(at);
 		at.y += m_Cutter.Draw(workspace, entry.Id, height, canSet, preview) + Pixels(6);
 		ImGui::SetCursorScreenPos(at);
 	}
-	else if (problem.empty() && m_ShownMaterial)
+	else if (problem.empty() && hasPreview)
 	{
-		// Keep the first nine fields, through Roughness, in reach at the usual window size.
-		const float room = canSet ? std::clamp(available - Pixels(344), Pixels(96), height) : height;
-		DrawMaterialPreview(workspace, {right - left, std::min(room, right - left)}, thumbnail);
+		// Leave room for the model's material slots, or for the material's fields through Roughness.
+		float room = height;
+		if (canSet)
+			room = isMesh ? std::clamp(std::floor(available * 0.55f), Pixels(110), Pixels(300))
+						  : std::clamp(available - Pixels(344), Pixels(96), height);
+		DrawPreview(workspace, {right - left, std::min(room, right - left)}, thumbnail, isMesh);
 		at.y = ImGui::GetCursorScreenPos().y;
 	}
 	else if (problem.empty() && picture && picture->IsHdr())
@@ -347,13 +359,13 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 	{
 		if (problem.empty() && PluginDetails::HasAnyFor(workspace, entry))
 			DrawPluginRows(workspace, entry);
-		else if (problem.empty() && !canReplace && !picture && !m_ShownMaterial)
+		else if (problem.empty() && !canReplace && !picture && !hasPreview)
 			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here");
 		else
 			ImGui::Dummy({0, 0});
 		return;
 	}
-	if (ModelMaterials::Fits(workspace, entry))
+	if (hasModelSettings)
 	{
 		DrawModel(workspace, entry);
 		return;
@@ -412,31 +424,33 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 	ImGui::PopStyleVar();
 }
 
-void DetailsPanel::DrawMaterialPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail)
+void DetailsPanel::DrawPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail, bool isMesh)
 {
 	const float left = ImGui::GetCursorScreenPos().x;
-	if (!Section("Preview", m_ShowsMaterial, Icon::Sphere, m_ShowsMaterial ? "Drag to rotate" : "") || size.x < 1)
+	bool& open = isMesh ? m_ShowsMesh : m_ShowsMaterial;
+	if (!Section("Preview", open, isMesh ? Icon::Mesh : Icon::Sphere, open ? "Drag to rotate" : "") || size.x < 1)
 	{
 		ImGui::SetCursorScreenPos({left, ImGui::GetCursorScreenPos().y});
 		return;
 	}
 	const ImVec2 low(left, ImGui::GetCursorScreenPos().y), high(left + size.x, low.y + size.y);
 	ImGui::SetCursorScreenPos(low);
-	ImGui::InvisibleButton("material preview", size);
-	NameItem(ImGui::GetItemID(), "material preview");
+	const char* name = isMesh ? "mesh preview" : "material preview";
+	ImGui::InvisibleButton(name, size);
+	NameItem(ImGui::GetItemID(), name);
 	if (ImGui::IsItemHovered() || ImGui::IsItemActive())
 		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 	if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-		m_MaterialView = {};
+		m_Angles = {};
 	else if (ImGui::IsItemActive() && !ImGui::IsItemActivated())
 	{
 		const ImVec2 delta = ImGui::GetIO().MouseDelta;
 		const float degrees = glm::degrees(0.011f) / ThemeScale();
-		m_MaterialView.Yaw = std::remainder(m_MaterialView.Yaw - delta.x * degrees, 360.0f);
-		m_MaterialView.Pitch = std::clamp(m_MaterialView.Pitch - delta.y * degrees, -89.0f, 89.0f);
+		m_Angles.Yaw = std::remainder(m_Angles.Yaw - delta.x * degrees, 360.0f);
+		m_Angles.Pitch = std::clamp(m_Angles.Pitch - delta.y * degrees, -89.0f, 89.0f);
 	}
 	Hint("Drag to rotate. Double-click to reset the view.");
-	const AssetPicture preview = workspace.Pictures().Find(m_ShownMaterial, m_MaterialView);
+	const AssetPicture preview = workspace.Pictures().Find(m_SelectedAsset, m_Angles);
 	DrawAssetPicture(ImGui::GetWindowDrawList(), preview ? preview : thumbnail, low, high, Pixels(4));
 	ImGui::SetCursorScreenPos({left, high.y + Pixels(6)});
 }
@@ -448,7 +462,7 @@ void DetailsPanel::DrawModel(Workspace& workspace, const AssetEntry& entry)
 	ImGui::BeginChild("rows", {0, 0}, 0, ImGuiWindowFlags_NoNavInputs);
 	ImGui::BeginDisabled(!workspace.IsEditing());
 	const AssetId id = entry.Id;
-	m_Materials.Draw(workspace, entry);
+	m_Materials.Draw(workspace, id, *static_cast<const ModelSettings*>(m_AssetValues->Data()));
 	if (workspace.Edited.Assets().Find(id) == &entry)
 		m_OfPlugins.DrawBelow(workspace, entry);
 	ImGui::EndDisabled();

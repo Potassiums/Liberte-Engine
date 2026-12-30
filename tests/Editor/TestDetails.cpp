@@ -112,6 +112,11 @@ TEST_CASE_FIXTURE(DetailsFixture, "Details keeps a model texture between frames 
 	CHECK(Has("Details/material preview"));
 	CHECK_FALSE(Has("Details/Roughness"));
 	CHECK(Has("Details/Make Editable"));
+
+	Shared().SelectedAssets = {model}; // Just a material and a texture, no mesh to show.
+	Rest();
+	CHECK_FALSE(Has("Details/Preview"));
+	CHECK(Has("Details/From File###asset"));
 }
 
 TEST_CASE_FIXTURE(DetailsFixture, "Max Size offers powers of two and Original and can be undone")
@@ -237,10 +242,26 @@ TEST_CASE_FIXTURE(DetailsFixture, "What comes from outside is copied, replaced a
 	CHECK_EQ(replacing(paint), copy);
 
 	show(cube);
+	CHECK(Has("Details/mesh preview"));
+	const auto before = Steps();
+	Click("Details/Preview");
+	Rest();
+	CHECK_FALSE(Has("Details/mesh preview"));
+	CHECK(Has("Details/Make Editable"));
+	show(paint);
+	CHECK(Has("Details/material preview"));
+	show(cube);
+	CHECK_FALSE(Has("Details/mesh preview"));
+	Click("Details/Preview");
+	Rest();
+	const ImVec2 center = PlaceOf("Details/mesh preview");
+	Drag(center, {center.x + 60, center.y + 45});
+	CHECK_EQ(Steps(), before);
 	Click("Details/Make Editable");
 	Rest();
 	const AssetId model = replacing(cube);
 	CHECK_EQ(Editor->Assets().Find(model)->Kind, "Model");
+	CHECK(Has("Details/mesh preview"));
 	CHECK(Has("Details/Paint")); // The material of the file.
 	Click("Details/##reset");
 	Rest();

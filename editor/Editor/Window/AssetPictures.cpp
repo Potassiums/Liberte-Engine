@@ -95,7 +95,7 @@ std::vector<AssetId> NamedIn(const World& world) // By what can be seen of it.
 	return named;
 }
 
-RenderCamera EyeAt(vec2 offset, float distance, MaterialView view = {}) // From slightly above at three quarters.
+RenderCamera EyeAt(vec2 offset, float distance, PreviewAngles view = {}) // From slightly above at three quarters.
 {
 	RenderCamera eye;
 	eye.Rotation = FromEulerDegrees({view.Pitch, view.Yaw, 0});
@@ -105,7 +105,7 @@ RenderCamera EyeAt(vec2 offset, float distance, MaterialView view = {}) // From 
 	return eye;
 }
 
-RenderCamera EyeOnBall(float radius, MaterialView view)
+RenderCamera EyeOnBall(float radius, PreviewAngles view)
 {
 	return EyeAt(vec2(0), s_RoomAround * radius / std::sin(glm::radians(s_FieldOfView) / 2), view);
 }
@@ -203,7 +203,7 @@ void AssetPictures::WatchGrounds(Entry& entry)
 		entry.IsDone = false;
 }
 
-AssetPicture AssetPictures::Find(AssetId id, std::optional<MaterialView> preview)
+AssetPicture AssetPictures::Find(AssetId id, std::optional<PreviewAngles> preview)
 {
 	const AssetEntry* asset = m_Workspace.Edited.Assets().Find(id);
 	if (!m_Workspace.Frame.HasCard || !asset || !asset->Problem.empty())
@@ -211,15 +211,21 @@ AssetPicture AssetPictures::Find(AssetId id, std::optional<MaterialView> preview
 	const PluginThumbnail* painter = m_Workspace.Edited.ForWindow().ThumbnailFor(asset->Kind);
 	if (!painter && !WindowRegistry::HasOwnThumbnail(asset->Kind))
 		return {};
-	const bool turned = preview && *preview != MaterialView{};
-	if (turned && std::exchange(m_TurnedId, id) != id)
-		m_Turned = {};
-	Entry& entry = turned ? m_Turned : m_Entries[id];
+	// The sphere starts at its thumbnail. Meshes have their own lighting and framing even at the starting angle.
+	const bool separate = preview && (!IsSurface(asset->Kind) || *preview != PreviewAngles{});
+	if (separate && std::exchange(m_PreviewId, id) != id)
+		m_Preview = {};
+	Entry& entry = separate ? m_Preview : m_Entries[id];
 	entry.LastSeen = m_Now;
 	if (preview)
 	{
 		entry.LastPreview = m_Now;
-		if (std::exchange(entry.View, *preview) != *preview || !entry.TooLarge.empty())
+		if (separate && entry.View != preview)
+		{
+			entry.View = preview;
+			entry.IsDone = false;
+		}
+		if (!entry.TooLarge.empty())
 			entry.IsDone = false;
 	}
 	entry.IsDone &= entry.Painter == (painter ? painter->Number : 0);
@@ -229,7 +235,7 @@ AssetPicture AssetPictures::Find(AssetId id, std::optional<MaterialView> preview
 		m_Workspace.DrawAgainIn(wait);
 	else if (!entry.IsDone && std::exchange(entry.LastWish, m_Now) != m_Now)
 	{
-		if (turned) // Keep up with the mouse even when many thumbnails are waiting.
+		if (separate) // Keep up with the mouse even when many thumbnails are waiting.
 			m_Wishes.insert(m_Wishes.begin(), Wish{id, true});
 		else
 			m_Wishes.push_back({id});
@@ -256,7 +262,7 @@ void AssetPictures::Draw(nvrhi::ICommandList* commands)
 			m_HasMore |= room <= 0;
 			if (room <= 0 || waiting == s_MostWaiting)
 				break;
-			const Outcome outcome = Make(wish.Id, wish.IsTurned ? m_Turned : m_Entries[wish.Id], commands);
+			const Outcome outcome = Make(wish.Id, wish.IsPreview ? m_Preview : m_Entries[wish.Id], commands);
 			waiting += outcome == Outcome::Waits ? 1 : 0;
 			m_HasMore |= outcome == Outcome::Waits || outcome == Outcome::Read;
 			hasFinished |= outcome != Outcome::Waits && outcome != Outcome::Read;
@@ -441,7 +447,7 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	if (shown != Outcome::Drawn)
 		return shown;
 	// While dragging, draw straight into the texture that the interface is about to show.
-	entry.Texture = Shrink(commands, entry.View == MaterialView{} ? nullptr : before);
+	entry.Texture = Shrink(commands, entry.View ? before : nullptr);
 	entry.HasGround = true;
 	return Outcome::Drawn;
 }
@@ -540,7 +546,7 @@ bool AssetPictures::Prepare()
 
 // Into m_Large. Nothing: there is nothing to be seen.
 AssetPictures::Outcome AssetPictures::Show(
-	const World& world, bool isBall, MaterialView view, nvrhi::ICommandList* commands)
+	const World& world, bool isBall, std::optional<PreviewAngles> view, nvrhi::ICommandList* commands)
 {
 	AnimationPlayer player(m_Shelf);
 	RenderScene scene;
@@ -576,25 +582,29 @@ AssetPictures::Outcome AssetPictures::Show(
 		character.WorldFromModel = toBall * character.WorldFromModel;
 
 	const vec3 half = box.HalfSize() * size;
+	// Stay at a fixed distance from the center as the mesh turns. Its bounding sphere fits at every angle.
+	const bool meshPreview = view && !isBall;
 	const RenderCamera eye = scene.Things.empty() && scene.Terrains.empty() ? CameraBefore({-half, half}, 1)
-							 : isBall                                       ? EyeOnBall(half.x, view)
-																			: EyeOn(half);
+							 : isBall      ? EyeOnBall(half.x, view.value_or(PreviewAngles{}))
+							 : meshPreview ? EyeOnBall(1, *view)
+										   : EyeOn(half);
 	const float farAway = glm::length(eye.Position) + 4;
 	scene.Flats.insert(scene.Flats.begin(), // Their Order counts up.
 		{.WorldFromLocal = glm::translate(mat4(1.0f), eye.Position) * glm::mat4_cast(eye.Rotation) *
 						   glm::translate(mat4(1.0f), vec3(0, 0, -farAway)) * glm::scale(mat4(1.0f), vec3(farAway * 3)),
 			.Sprite = &m_Wall});
 
-	// Orbit under fixed studio lights so even a plain surface shows the changing reflections.
-	const float yaw = isBall ? glm::radians(MaterialView{}.Yaw) : std::atan2(eye.Position.x, eye.Position.z);
-	const quat around = glm::angleAxis(yaw, vec3(0, 1, 0)); // The light comes from behind the eye's left shoulder.
+	// Materials turn under fixed lights. On a mesh the light follows the eye so the visible faces stay lit.
+	const float yaw = isBall ? glm::radians(PreviewAngles{}.Yaw) : std::atan2(eye.Position.x, eye.Position.z);
+	const quat around = meshPreview ? eye.Rotation : glm::angleAxis(yaw, vec3(0, 1, 0));
+	const vec3 key = meshPreview ? vec3(-0.32f, 0.46f, 1) : vec3(-0.55f, 0.95f, 0.62f);
 	scene.Surroundings = m_Room;
 	scene.Background = {.Rotation = glm::degrees(yaw), .IsVisible = false};
 	scene.Effects = {.Occlusion = 0.7f};
 	scene.Lights = {{.Kind = RenderLight::LightKind::Sun,
-						.Direction = around * -glm::normalize(vec3(-0.55f, 0.95f, 0.62f)),
+						.Direction = around * -glm::normalize(key),
 						.Color = vec3(2.4f, 2.35f, 2.25f),
-						.CastsShadows = true,
+						.CastsShadows = !meshPreview,
 						.ShadowSoftness = 1,
 						.ShadowDistance = 12},
 		{.Kind = RenderLight::LightKind::Point,
