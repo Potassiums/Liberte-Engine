@@ -235,7 +235,15 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 	ImVec2 at(left, ImGui::GetCursorScreenPos().y + Pixels(7));
 	DrawAssetSign(list, workspace.Pictures().Find(entry.Id), IconOfAsset(entry.Kind),
 		{at.x, at.y + std::floor((FieldHeight() - glyph) / 2)}, glyph, s_Colors.Bright);
-	const std::string kind = WordsOf(entry.Kind);
+	std::string kind = WordsOf(entry.Kind);
+	std::shared_ptr<const Texture> picture;
+	if (entry.Kind == Texture::s_AssetKind && entry.Problem.empty())
+		if (const auto loaded = assets.Load<Texture>(entry.Id))
+		{
+			picture = *loaded; // The sheet cutter asks for the same picture below.
+			const uvec2 size = picture->Size();
+			kind = std::format("{} · Original {} × {}{}", kind, size.x, size.y, picture->IsHdr() ? " HDR" : "");
+		}
 	const float beside = TextWidth(kind) + Pixels(10);
 	PushFace(Face::Strong);
 	TextIn(list, {at.x + glyph + Pixels(8), at.y}, {right - beside, at.y + FieldHeight()}, entry.Name, s_Colors.Bright);
@@ -248,6 +256,27 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry)
 								 : std::format("{} ({})", entry.Path, entry.Provider),
 		s_Colors.Dim);
 	at.y += FieldHeight() + Pixels(4);
+	if (picture)
+	{
+		const auto line = [&](const std::string& text)
+		{
+			TextIn(list, at, {right, at.y + FieldHeight()}, text, s_Colors.Dim);
+			at.y += FieldHeight();
+		};
+		for (TextureUse use : {TextureUse::Color, TextureUse::Data, TextureUse::Normal, TextureUse::Sprite})
+		{
+			const auto report = workspace.Edited.Textures().Of({entry.ReplacedBy ? entry.ReplacedBy : entry.Id, use});
+			const auto& desc = report.Description;
+			if (report.Is == CompressedTextures::State::Making)
+				line(std::format("{}: preparing…", UseName(use)));
+			else if (report.Is == CompressedTextures::State::Ready ||
+					 (report.Is == CompressedTextures::State::None && desc.Size.x))
+				line(std::format("{}: {} × {} · {} · {} bytes", UseName(use), desc.Size.x, desc.Size.y,
+					desc.FormatName(), desc.Bytes()));
+			if (!report.Note.empty())
+				line(report.Note);
+		}
+	}
 	if (entry.Kind == Sound::s_AssetKind && entry.Problem.empty())
 	{
 		ImGui::SetCursorScreenPos({window->InnerRect.Min.x, at.y - Pixels(4)});

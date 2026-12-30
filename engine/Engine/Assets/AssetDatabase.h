@@ -128,6 +128,8 @@ public:
 	bool WasRead(AssetId id) const;
 	// A whole file and all that it does not work without, in bytes. Of what a provider has: what that says.
 	uintmax_t SizeOf(AssetId file) const;
+	// The source, its companions and import settings. A part gets the stamp of its whole file.
+	uint64_t StampOf(AssetId asset) const;
 	// A whole file for one other thread, which opens it when it first asks it for something and needs nothing of this
 	// any more, whatever becomes of the asset meanwhile. Null: only this can read it, as all that a plugin reads.
 	std::unique_ptr<AssetFile> FileForThread(AssetId file) const;

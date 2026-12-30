@@ -255,10 +255,10 @@ uint64_t AssetDatabase::StampCompanions(const File& file)
 	for (const std::string& companion : file.Companions)
 	{
 		const std::filesystem::path path = file.Path.parent_path() / PathFromUtf8(companion);
-		std::error_code code;
-		const uintmax_t size = std::filesystem::file_size(path, code);
-		const auto changed = std::filesystem::last_write_time(path, code).time_since_epoch().count();
-		stamp = HashText(code ? companion : std::format("{} {} {}", companion, size, changed), stamp);
+		stamp = HashText(companion, stamp);
+		const auto bytes = ReadFile(path);
+		if (bytes)
+			stamp = HashBytes(*bytes, stamp);
 	}
 	return stamp;
 }
@@ -267,6 +267,18 @@ static uint64_t HashFile(const std::filesystem::path& path)
 {
 	const Result<std::vector<std::byte>> bytes = ReadFile(path);
 	return bytes ? HashBytes(*bytes) : 0;
+}
+
+uint64_t AssetDatabase::StampOf(AssetId id) const
+{
+	const AssetEntry* entry = Find(id);
+	const File* file = FindWhole(entry && entry->Whole ? entry->Whole : id);
+	if (!file)
+		return 0;
+	const uint64_t hashes[] = {file->Hash, file->CompanionStamp};
+	const uint64_t content = HashBytes(std::as_bytes(std::span(hashes)));
+	return file->Settings ? HashText(WriteJson(ToJson(file->Settings->GetType(), file->Settings->Data())), content)
+						  : content;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -396,7 +408,10 @@ std::vector<Error> AssetDatabase::Refresh(const Moved& moved)
 		const bool isTouched =
 			before != m_Files.end() &&
 			(before->second.Changed != file.Changed || before->second.Size != file.Size || before->second.IsYoung);
-		if (isTouched || read->Size != file.Size)
+		// A same-size edit while the project was closed must not resurrect a cached texture.
+		const bool mayHavePictures = file.Importer->Settings == &TypeOf<TextureSettings>() ||
+									 file.Importer->Settings == &TypeOf<ModelSettings>();
+		if (isTouched || read->Size != file.Size || (before == m_Files.end() && mayHavePictures))
 		{
 			const uint64_t hash = HashFile(file.Path);
 			if (hash != file.Hash || read->Size != file.Size)

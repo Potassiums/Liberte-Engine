@@ -16,6 +16,14 @@ void Describe(EnumBuilder<TextureWrap>& type)
 	type.Value("Repeat", TextureWrap::Repeat).Value("Mirror", TextureWrap::Mirror).Value("Clamp", TextureWrap::Clamp);
 }
 
+void Describe(EnumBuilder<TextureCompression>& type)
+{
+	type.Name("TextureCompression");
+	type.Value("Automatic", TextureCompression::Automatic)
+		.Value("Always", TextureCompression::Always)
+		.Value("Never", TextureCompression::Never);
+}
+
 void Describe(StructBuilder<TextureSettings>& type)
 {
 	type.Name("TextureSettings");
@@ -24,6 +32,16 @@ void Describe(StructBuilder<TextureSettings>& type)
 	type.Field("WrapU", &TextureSettings::WrapU, {.Note = "How it continues to the left and right of the image"});
 	type.Field("WrapV", &TextureSettings::WrapV, {.Note = "How it continues above and below the image"});
 	type.Field("Sheet", &TextureSettings::Sheet, {.Note = "How it is sliced into frames, for sprites and tiles"});
+	type.Field("MaxSize", &TextureSettings::MaxSize,
+		{.Note = "Longest side of the cached copy on Windows. 0 keeps the original resolution. The source file is "
+				 "unchanged. Does not apply to HDR",
+			.Unit = "pixels",
+			.Min = 0});
+	type.Field("Compression", &TextureSettings::Compression,
+		{.Note =
+				"On Windows, Automatic skips HDR, pixelated images, pictures below 128 pixels and multi-frame sprites. "
+				"Always can mix neighboring frames. Choose Never for RGBA pixels at the chosen size. HDR stays "
+				"unchanged"});
 }
 
 namespace

@@ -23,11 +23,21 @@ enum class TextureWrap : uint8_t
 };
 void Describe(EnumBuilder<TextureWrap>& type);
 
+enum class TextureCompression : uint8_t
+{
+	Automatic,
+	Always,
+	Never
+};
+void Describe(EnumBuilder<TextureCompression>& type);
+
 struct TextureSettings
 {
 	TextureFilter Filter = TextureFilter::Smooth;
 	TextureWrap WrapU = TextureWrap::Repeat;
 	TextureWrap WrapV = TextureWrap::Repeat;
+	TextureCompression Compression = TextureCompression::Automatic;
+	int MaxSize = 0;
 	SpriteSheet Sheet;
 };
 void Describe(StructBuilder<TextureSettings>& type);
