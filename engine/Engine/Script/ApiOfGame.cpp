@@ -139,7 +139,8 @@ void AddGameApi(ApiBuilder& api)
 					known.push_back(value.Name);
 				FailScript(std::format("there is no control \"{}\".{}", control, Suggest(control, known)));
 			}
-			return Reader(call, player).ValueOf(static_cast<InputControl>(found->Value));
+			Reader(call, player); // Refuses a player that there is not.
+			return call.Game().Input().HeldNow(static_cast<InputControl>(found->Value), player.value_or(1));
 		});
 	api.Function("Pointer", {}, "The position of the mouse pointer, in pixels from the top left corner of the screen.",
 		[](ScriptCall& call) { return call.Game().Input().Pointer(); });

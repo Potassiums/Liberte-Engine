@@ -51,6 +51,8 @@ public:
 	void Deliver(const InputEvent& event);
 	void Step(double seconds, bool paused);
 	void Pause();
+	// As ValueOf, but also right in a pause for what was held when it began: the actions hear of that afterwards.
+	float HeldNow(InputControl control, int player) const;
 	void ReleaseAll();
 
 	Result<void> Begin(const RebindOptions& options);

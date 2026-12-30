@@ -603,6 +603,26 @@ TEST_CASE_FIXTURE(Pausing, "Esc and a gamepad open the Pause Menu and close it, 
 	}
 }
 
+TEST_CASE_FIXTURE(Pausing, "Input.Control tells the scripts of a Pause Menu what is held, also what was held before it")
+{
+	Begin();
+	Send(InputControl::E, 1);
+	Step();
+	Press(InputControl::Escape);
+	REQUIRE(IsPaused());
+	const auto held = [&] { return Run("Input.Control('E') > 0.5", Pause).AsBool(); };
+	CHECK(held());
+	Send(InputControl::E, 0);
+	Step();
+	CHECK_FALSE(held());
+	Send(InputControl::E, 1);
+	Step();
+	CHECK(held());
+	Press(InputControl::Escape);
+	REQUIRE_FALSE(IsPaused());
+	CHECK(held());
+}
+
 TEST_CASE_FIXTURE(Pausing, "Esc is the game's without a Pause Menu, and while another menu is open")
 {
 	Scene.TryGet<Canvas>(Main)->IsShown = true;

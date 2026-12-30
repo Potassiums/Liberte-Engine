@@ -236,4 +236,13 @@ void PlayerInput::Pause()
 			m_Paused[key] = value;
 }
 
+float PlayerInput::HeldNow(InputControl control, int player) const
+{
+	for (const auto& [key, value] : m_Paused)
+		if (key.second == control && Owns(player, key.first))
+			return value;
+	const InputReader* reader = ForPlayer(player);
+	return reader ? reader->ValueOf(control) : 0;
+}
+
 } // namespace Engine
