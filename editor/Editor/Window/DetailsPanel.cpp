@@ -36,6 +36,9 @@ void DetailsPanel::Draw(Workspace& workspace)
 								  ? workspace.Edited.Assets().Find(workspace.SelectedAssets.back())
 								  : nullptr;
 	const Texture* picture = m_Preview.Select(workspace.Edited, asset);
+	const AssetId material = asset && asset->Kind == Material::s_AssetKind ? asset->Id : AssetId{};
+	if (std::exchange(m_ShownMaterial, material) != material)
+		m_MaterialView = {};
 	if (asset)
 		DrawAsset(workspace, *asset, picture);
 	else if (workspace.Selected().empty() && workspace.InUse != PanelId::Viewport && IsSeen(PanelId::GameInterface))
@@ -236,8 +239,7 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 	const float left = window->InnerRect.Min.x + Pixels(8), right = window->InnerRect.Max.x - Pixels(8),
 				glyph = Pixels(18);
 	ImVec2 at(left, ImGui::GetCursorScreenPos().y + Pixels(7));
-	const bool materialPreview = entry.Kind == Material::s_AssetKind && !assets.CanChange(entry.Id);
-	const AssetPicture thumbnail = workspace.Pictures().Find(entry.Id, materialPreview);
+	const AssetPicture thumbnail = workspace.Pictures().Find(entry.Id);
 	DrawAssetSign(list, thumbnail, IconOfAsset(entry.Kind), {at.x, at.y + std::floor((FieldHeight() - glyph) / 2)},
 		glyph, s_Colors.Bright);
 	std::string kind = WordsOf(entry.Kind);
@@ -326,11 +328,18 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 		at.y += m_Cutter.Draw(workspace, entry.Id, height, canSet, preview) + Pixels(6);
 		ImGui::SetCursorScreenPos(at);
 	}
-	else if (problem.empty() && (materialPreview || (picture && picture->IsHdr())))
+	else if (problem.empty() && m_ShownMaterial)
+	{
+		// Keep the first nine fields, through Roughness, in reach at the usual window size.
+		const float room = canSet ? std::clamp(available - Pixels(344), Pixels(96), height) : height;
+		DrawMaterialPreview(workspace, {right - left, std::min(room, right - left)}, thumbnail);
+		at.y = ImGui::GetCursorScreenPos().y;
+	}
+	else if (problem.empty() && picture && picture->IsHdr())
 	{
 		const ImVec2 high(right, at.y + height);
 		DrawAssetPicture(list, thumbnail, at, high, Pixels(4));
-		NamePlace({(left + right) / 2, at.y + height / 2}, picture ? "texture preview" : "material preview");
+		NamePlace({(left + right) / 2, at.y + height / 2}, "texture preview");
 		at.y = high.y + Pixels(6);
 		ImGui::SetCursorScreenPos(at);
 	}
@@ -338,7 +347,7 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 	{
 		if (problem.empty() && PluginDetails::HasAnyFor(workspace, entry))
 			DrawPluginRows(workspace, entry);
-		else if (problem.empty() && !canReplace && !picture && !materialPreview)
+		else if (problem.empty() && !canReplace && !picture && !m_ShownMaterial)
 			EmptyNote(IconOfAsset(entry.Kind), "Nothing to set here");
 		else
 			ImGui::Dummy({0, 0});
@@ -401,6 +410,35 @@ void DetailsPanel::DrawAsset(Workspace& workspace, const AssetEntry& entry, cons
 		DragNamesWidth(workspace.Settings().NamesWidth);
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
+}
+
+void DetailsPanel::DrawMaterialPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail)
+{
+	const float left = ImGui::GetCursorScreenPos().x;
+	if (!Section("Preview", m_ShowsMaterial, Icon::Sphere, m_ShowsMaterial ? "Drag to rotate" : "") || size.x < 1)
+	{
+		ImGui::SetCursorScreenPos({left, ImGui::GetCursorScreenPos().y});
+		return;
+	}
+	const ImVec2 low(left, ImGui::GetCursorScreenPos().y), high(left + size.x, low.y + size.y);
+	ImGui::SetCursorScreenPos(low);
+	ImGui::InvisibleButton("material preview", size);
+	NameItem(ImGui::GetItemID(), "material preview");
+	if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+	if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+		m_MaterialView = {};
+	else if (ImGui::IsItemActive() && !ImGui::IsItemActivated())
+	{
+		const ImVec2 delta = ImGui::GetIO().MouseDelta;
+		const float degrees = glm::degrees(0.011f) / ThemeScale();
+		m_MaterialView.Yaw = std::remainder(m_MaterialView.Yaw - delta.x * degrees, 360.0f);
+		m_MaterialView.Pitch = std::clamp(m_MaterialView.Pitch - delta.y * degrees, -89.0f, 89.0f);
+	}
+	Hint("Drag to rotate. Double-click to reset the view.");
+	const AssetPicture preview = workspace.Pictures().Find(m_ShownMaterial, m_MaterialView);
+	DrawAssetPicture(ImGui::GetWindowDrawList(), preview ? preview : thumbnail, low, high, Pixels(4));
+	ImGui::SetCursorScreenPos({left, high.y + Pixels(6)});
 }
 
 void DetailsPanel::DrawModel(Workspace& workspace, const AssetEntry& entry)

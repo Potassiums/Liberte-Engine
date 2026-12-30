@@ -1,5 +1,6 @@
 #pragma once
 // Everything about what is selected: the components of entities, or what can be set of an asset.
+#include "Editor/Window/AssetPicture.h"
 #include "Editor/Window/AssetReplacing.h"
 #include "Editor/Window/ComponentSections.h"
 #include "Editor/Window/GameInterface/InterfaceDetails.h"
@@ -33,6 +34,7 @@ private:
 	void DrawComponents(
 		Workspace& workspace, const std::vector<Entity>& entities, const PrefabPart* part, bool isDesigned);
 	void DrawAsset(Workspace& workspace, const AssetEntry& entry, const Texture* picture);
+	void DrawMaterialPreview(Workspace& workspace, ImVec2 size, const AssetPicture& thumbnail);
 	void DrawModel(Workspace& workspace, const AssetEntry& entry);
 	void DrawPluginRows(Workspace& workspace, const AssetEntry& entry); // For one of which nothing else can be set.
 	void DrawEffect(Workspace& workspace, const AssetEntry& entry);     // In short: it is made on a page of its own.
@@ -46,6 +48,9 @@ private:
 	PrefabRow m_Prefab;
 	SoundPlayer m_SoundPlayer;
 	TexturePreview m_Preview;
+	bool m_ShowsMaterial = true;
+	AssetId m_ShownMaterial;
+	MaterialView m_MaterialView;
 	SheetCutter m_Cutter;
 	ReplacingRows m_Replacing;
 	ModelMaterials m_Materials;

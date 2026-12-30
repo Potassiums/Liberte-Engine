@@ -54,6 +54,31 @@ struct DetailsFixture : WindowFixture
 
 TEST_SUITE_BEGIN("Details");
 
+TEST_CASE_FIXTURE(DetailsFixture, "An editable material has a folding preview independent of its fields and history")
+{
+	const AssetId paint =
+		*AssetId::Parse(Run("Asset.Create", R"({"Path":"Paint.material"})").Find("Asset")->AsString());
+	Shared().SelectedAssets = {paint};
+	Shared().IsAssetInDetails = true;
+	Rest();
+	const size_t before = Steps();
+	const auto version = Editor->Assets().Find(paint)->Version;
+	const ImVec2 center = PlaceOf("Details/material preview");
+	const float open = PlaceOf("Details/Mode").y;
+	Drag(center, {center.x + 90, center.y - 20});
+	Click("Details/Preview");
+	Rest();
+	CHECK_FALSE(Has("Details/material preview"));
+	CHECK(PlaceOf("Details/Mode").y < open - 60);
+	CHECK(Has("Details/Roughness"));
+	Click("Details/Preview");
+	Rest();
+	CHECK(Has("Details/material preview"));
+	CHECK_EQ(PlaceOf("Details/Mode").y, open);
+	CHECK_EQ(Steps(), before);
+	CHECK_EQ(Editor->Assets().Find(paint)->Version, version);
+}
+
 TEST_CASE_FIXTURE(DetailsFixture, "Details keeps a model texture between frames and previews its read-only material")
 {
 	auto& assets = Editor->Assets();

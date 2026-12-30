@@ -202,6 +202,75 @@ int Differences(const Image& one, const Image& other)
 
 TEST_SUITE_BEGIN("AssetPictures");
 
+TEST_CASE("Turning a material in Details changes its view alone and a double-click restores it")
+{
+	PictureStage stage;
+	Image pattern(128, 64);
+	for (uint32_t y = 0; y < pattern.Height; y++)
+		for (uint32_t x = 0; x < pattern.Width; x++)
+		{
+			auto* pixel = pattern.At(x, y);
+			pixel[0] = x % 32 < 16 ? 230 : 20;
+			pixel[1] = y % 16 < 8 ? 230 : 20;
+			pixel[2] = 60;
+			pixel[3] = 255;
+		}
+	const AssetId map = stage.Editor->Assets().Create("Map.png", EncodePng(pattern)).Take();
+	AssetId paint;
+	SUBCASE("Editable")
+	{
+		paint = stage.Make("Asset.Create",
+			stage.With(R"({"Path":"Paint.material","Values":{"ColorTexture":$1,"IsUnlit":true}})", {map.ToText()}));
+	}
+	SUBCASE("Read-only")
+	{
+		REQUIRE(WriteTextFile(stage.At("Model.gltf"), R"({"asset":{"version":"2.0"},
+			"images":[{"uri":"Map.png"}],"textures":[{"source":0}],
+			"materials":[{"name":"Paint","pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0}}]})")
+				.IsOk());
+		stage.Run("Asset.Refresh");
+		paint = PartId(stage.IdOf("Model.gltf"), "Material", "Paint");
+	}
+	stage.Shared().SelectedAssets = {paint};
+	stage.Shared().IsAssetInDetails = true;
+	const auto view = [&]
+	{
+		stage.MoveTo({0, 0});
+		const Image screen = stage.Picture();
+		const auto at = stage.PlaceOf("Details/material preview");
+		Image middle(60, 60);
+		for (uint32_t y = 0; y < middle.Height; y++)
+			std::copy_n(screen.At(uint32_t(at.x) - 30, uint32_t(at.y) - 30 + y), middle.Width * 4, middle.At(0, y));
+		return middle;
+	};
+	const Image first = view(), thumbnail = stage.PictureOf(paint);
+	REQUIRE_FALSE(thumbnail.Pixels.empty());
+	const auto at = stage.PlaceOf("Details/material preview");
+	stage.Drag(at, {at.x + 80, at.y});
+	const Image turned = view();
+	CHECK(Differences(first, turned) > 500);
+	stage.Drag(at, {at.x, at.y + 45});
+	const Image tilted = view();
+	CHECK(Differences(turned, tilted) > 500);
+	const char* output = stage.Editor->Assets().CanChange(paint) ? "EditableMaterial.png" : "ReadOnlyMaterial.png";
+	REQUIRE(SavePng(PathFromUtf8(OUTPUT_FOLDER) / output, stage.Picture()).IsOk());
+	CHECK_EQ(Differences(thumbnail, stage.PictureOf(paint)), 0);
+	stage.Click("Details/Preview");
+	stage.Rest();
+	stage.Click("Details/Preview");
+	CHECK_EQ(Differences(tilted, view()), 0);
+	if (stage.Editor->Assets().CanChange(paint))
+	{
+		stage.Run("Asset.Set", stage.With(R"({"Asset":$1,"Values":{"Color":[0,0,0,1]}})", {paint.ToText()}));
+		CHECK(Differences(tilted, view()) > 500);
+		stage.Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+		CHECK_EQ(Differences(tilted, view()), 0);
+	}
+	stage.DoubleClick("Details/material preview");
+	CHECK_EQ(Differences(first, view()), 0);
+	CHECK_EQ(stage.Complaints(), "");
+}
+
 TEST_CASE("Details shows a read-only material on its preview sphere and the texture on its own")
 {
 	PictureStage stage;

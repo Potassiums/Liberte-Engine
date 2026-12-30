@@ -8,6 +8,12 @@
 namespace Engine::Editor::Ui
 {
 
+struct MaterialView
+{
+	float Yaw = 35, Pitch = -22; // Degrees, starting at the same angle as the thumbnail.
+	bool operator==(const MaterialView&) const = default;
+};
+
 struct AssetPicture
 {
 	ImTextureID Texture = ImTextureID_Invalid; // None: there is only its icon.
