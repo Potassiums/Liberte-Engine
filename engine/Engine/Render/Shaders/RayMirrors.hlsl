@@ -219,7 +219,7 @@ float3 BehindPlaced(float3 light, float3 from, float3 direction, float distance,
 	uint4 all = 0;
 	for (uint i = 0; i < 4; i++)
 	{
-		const uint count = clamp(int(g_CloudShadow.PlacedCount) - int(i * 32), 0, 32);
+		const uint count = clamp(int(g_Push.PlacedCount) - int(i * 32), 0, 32);
 		all[i] = count == 32 ? 0xffffffff : (1u << count) - 1;
 	}
 	const SeenOfClouds seen =
@@ -263,7 +263,7 @@ float3 BehindPlaced(float3 light, float3 from, float3 direction, float distance,
 	}
 	else
 		light = SkyThroughFog(LightOfSky(from, direction, mirrored.a, spread, 1), from, direction, clear) * exposure;
-	if (g_CloudShadow.PlacedCount > 0)
+	if (g_Push.PlacedCount > 0)
 		light = BehindPlaced(light, from, direction, hit.IsHit ? hit.Distance : 1e9, spread, clear, exposure);
 	g_Out[at.xy] = float4(clamp(light, 0, Brightest), distance);
 }

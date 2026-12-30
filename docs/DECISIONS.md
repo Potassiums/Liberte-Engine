@@ -1773,11 +1773,15 @@ no other cloud in the scene has, so two new clouds never look alike.
 
 **390. A ray says between which distances it is right.** Rays are fewer than pixels, so each pixel takes the result of the rays beside it. Comparing
 how far both go left ragged edges at the horizon, where the ground is twice as far away one row higher, although the clouds before it are the
-same. Now a ray also says where its last cloud ends and where the next one would begin, and is used for everything between them.
+same. Now a ray also says where its last cloud ends and where the next one would begin, and is used for everything between them. And it
+says where its first cloud begins: what stands before that has no cloud before it. Without this a wire one pixel wide would
+vanish before a cloud, as all rays around it go past it.
 
 **391. Glass, sprites and particles are hidden by clouds before them.** For clouds high in the sky it did not matter that they were always in
 front. A cloud in a street would have shown the smoke behind it. They take the average distance of the clouds on a ray, which is
-wrong between two clouds in a row, and costs a lookup instead of a ray for each of them.
+wrong between two clouds in a row, and costs a lookup instead of a ray for each of them. The clouds are in the picture before them, so
+what covers the picture there covers the cloud as well, and brings the light of the cloud back with it. Light shafts do the same
+at each of their steps.
 
 **392. Clouds that are placed do not count for the light of the sky.** That light is one for the whole scene, so a small cloud above one house would
 make it darker everywhere. They do cast shadows, also for light that bounces, and those are where the cloud is.

@@ -1,5 +1,4 @@
 // Clouds that somebody puts somewhere. Those of the whole sky are in TestClouds.cpp.
-#include "Engine/Assets/BuiltIn.h"
 #include "Engine/Particles/ParticleModules.h"
 #include "Engine/Particles/ParticleSource.h"
 #include "Engine/Render/Cloud.h"
@@ -7,6 +6,7 @@
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Sky/Daylight.h"
+#include "Render/CloudStage.h"
 #include "Render/Outside.h"
 #include "Render/ReferenceImage.h"
 
@@ -27,68 +27,6 @@ namespace
 {
 
 constexpr std::array Types{CloudType::Cumulus, CloudType::Round, CloudType::Flat, CloudType::Storm, CloudType::Lens};
-
-Entity PutCloud(
-	Stage& stage, const char* name, const Cloud& cloud, vec3 at, vec3 degrees = vec3(0), vec3 scale = vec3(1))
-{
-	const Entity entity = stage.Put(name, at, degrees, scale);
-	stage.Scene->Add<Cloud>(entity, cloud);
-	return entity;
-}
-
-// Clouds in the light of a sun, and nothing else. They can stand before a wall all around, which shows how much of it
-// comes through them.
-struct CloudStage : Stage
-{
-	CloudStage()
-	{
-		Scene->Add<PostProcessing>(
-			Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
-		SetSky({.Color = vec3(0.1f, 0.13f, 0.2f)});
-		Sun = Put("Sun", vec3(0), vec3(-50, 30, 0));
-		Scene->Add<DirectionalLight>(Sun, {.Intensity = 1.5f});
-		Scene->Add<MeshRenderer>(Put("Wall", vec3(0), vec3(0), vec3(20000)),
-			{.Mesh = BuiltInMesh("Sphere"), .Materials = {m_Black}, .CastsShadows = false});
-	}
-
-	// For each pixel. 0: a cloud hides the wall completely.
-	std::vector<float> Through(uvec2 size)
-	{
-		auto& materials = Scene->TryGet<MeshRenderer>(Find("Wall"))->Materials;
-		materials = {m_Gray};
-		const Image bright = Picture(size);
-		materials = {m_Black};
-		const Image dark = Picture(size);
-		std::vector<float> through;
-		for (uint32_t y = 0; y < size.y; y++)
-			for (uint32_t x = 0; x < size.x; x++)
-				through.push_back((LightAt(bright, x, y) - LightAt(dark, x, y)) / Gray);
-		return through;
-	}
-
-	Entity Sun;
-
-private:
-	static constexpr float Gray = 0.5f;
-	static float LightAt(const Image& image, uint32_t x, uint32_t y)
-	{
-		const float value = static_cast<float>(image.At(x, y)[1]) / 255;
-		return value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
-	}
-
-	AssetId m_Gray = Add("Gray", {.IsTwoSided = true, .IsUnlit = true, .Color = vec4(vec3(Gray), 1)}),
-			m_Black = Add("Black", {.IsTwoSided = true, .IsUnlit = true, .Color = vec4(0, 0, 0, 1)});
-};
-
-// Asked for anew each time: they move when others are added.
-Cloud& CloudOf(Stage& stage, const char* name)
-{
-	return *stage.Scene->TryGet<Cloud>(stage.Find(name));
-}
-Transform& PlaceOf(Stage& stage, const char* name)
-{
-	return *stage.Scene->TryGet<Transform>(stage.Find(name));
-}
 
 float Middle(const std::vector<float>& numbers, uvec2 size)
 {

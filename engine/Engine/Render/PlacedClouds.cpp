@@ -76,8 +76,12 @@ Result<void> PlacedClouds::Create(nvrhi::IDevice* device)
 void PlacedClouds::Gather(const RenderScene& scene, vec3 eye)
 {
 	m_Clouds.clear();
+	m_Shadow = {};
+	m_TablesMade = 0;
+	size_t number = 0;
 	for (const RenderCloud& one : scene.Clouds)
 	{
+		number++;
 		const Cloud& cloud = *one.Component;
 		const mat4 worldFromBox = WorldFromCloudBox(cloud, one.WorldFromLocal);
 		const float space = std::abs(glm::determinant(mat3(worldFromBox)));
@@ -90,6 +94,7 @@ void PlacedClouds::Gather(const RenderScene& scene, vec3 eye)
 		const float unit = std::min({half.x, half.y, half.z, 0.55f * std::cbrt(half.x * half.y * half.z)}) *
 						   (cloud.Type == CloudType::Storm ? 0.6f : 1.0f);
 		Placed& placed = m_Clouds.emplace_back();
+		placed.Number = number;
 		placed.WorldFromBox = worldFromBox;
 		placed.Middle = vec3(worldFromBox[3]);
 		for (uint32_t corner = 0; corner < 4; corner++) // Those across from them are as far away.
@@ -98,7 +103,9 @@ void PlacedClouds::Gather(const RenderScene& scene, vec3 eye)
 		placed.Data = {.BoxRow0 = rows[0],
 			.BoxRow1 = rows[1],
 			.BoxRow2 = rows[2],
-			.Half = glm::min(half / unit, vec3(s_MostUnits)),
+			// On its way between two steps of a game it changes in its last digits, and must not count as another
+			// cloud.
+			.Half = glm::round(glm::min(half / unit, vec3(s_MostUnits)) * 1024.0f) / 1024.0f,
 			.Unit = unit,
 			.Color = cloud.Color,
 			.Density = s_Extinction * cloud.Density,
@@ -113,6 +120,8 @@ void PlacedClouds::Gather(const RenderScene& scene, vec3 eye)
 	std::ranges::stable_sort(m_Clouds, std::ranges::greater(),
 		[&](const Placed& placed) { return placed.Reach / std::max(glm::distance(placed.Middle, eye), placed.Reach); });
 	m_Clouds.resize(Shaders::MostPlacedClouds);
+	// Which of them looks larger changes with every step of the eye, and none of them is another cloud for that.
+	std::ranges::sort(m_Clouds, {}, &Placed::Number);
 }
 
 bool PlacedClouds::MakeTables(uint32_t slots)
@@ -195,7 +204,6 @@ static vec3 FromWind(const Shaders::CloudSky& sky, vec3 way)
 
 void PlacedClouds::Update(nvrhi::ICommandList* commands, const Shaders::CloudSky& sky, const Sources& sources)
 {
-	m_Shadow = {};
 	if (m_Clouds.empty())
 		return;
 	if (!sources.Noise || !MakeTables(static_cast<uint32_t>(m_Clouds.size())))
@@ -267,6 +275,7 @@ void PlacedClouds::Update(nvrhi::ICommandList* commands, const Shaders::CloudSky
 	{
 		const Shaders::PlacedCloudPush push{shading[cloud], static_cast<uint32_t>(cloud), {}};
 		pass.Run(commands, set, push, groups, groups, groups);
+		m_TablesMade++;
 	};
 	const auto constants = BindingSetItem::ConstantBuffer(0, m_CalmSky);
 	const auto noise = BindingSetItem::Texture_SRV(1, sources.Noise), shape = BindingSetItem::Texture_SRV(2, m_Shapes);

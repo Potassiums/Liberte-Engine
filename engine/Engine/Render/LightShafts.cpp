@@ -70,7 +70,7 @@ void LightShafts::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const 
 {
 	m_LightBuffer.Write(m_Device, commands, m_Lights.data(), m_Lights.size());
 	const Shaders::ShaftPush push{static_cast<uint32_t>(m_Lights.size()), view.ShadowsInHaze, view.IsMoon ? 1u : 0u,
-		view.Clouds ? view.Clouds->PixelsWide : 2};
+		view.Clouds ? view.Clouds->PixelsWide : 0};
 	nvrhi::BindingSetDesc seeing;
 	seeing.addItem(BindingSetItem::ConstantBuffer(0, view.Frame))
 		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))

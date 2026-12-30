@@ -193,14 +193,16 @@ float3 SeeThroughAir(float3 light, float3 position, float2 pixel, float exposure
 }
 
 // The pixel of something that one sees through, `position` in the world: thick clouds hide it, though they are in the picture
-// before it is.
+// before it is. As much as it covers of them there comes back with it.
 float4 BehindClouds(float4 shown, float3 position, float2 pixel)
 {
 	if (g_Frame.CloudPixels == 0)
 		return shown;
 	const float3 way = position - g_Frame.CameraPosition;
-	const float distance = g_Frame.IsOrthographic ? dot(way, g_Frame.CameraForward) : length(way);
-	return shown * LeftByCloudsBefore(g_CloudsSeen, g_CloudReaches, g_Frame.CloudPixels, pixel, distance);
+	const float distance = dot(way, g_Frame.CameraForward);
+	const float4 clouds = CloudsBefore(
+		g_CloudsSeen, g_CloudReaches, g_Frame.CloudPixels, pixel, g_Frame.IsOrthographic ? distance : length(way), distance);
+	return float4(shown.rgb * clouds.a + clouds.rgb * shown.a, shown.a);
 }
 
 // Everything that comes from the surface to the eye. `isSolid`: it is what the pixel shows, and nothing is seen through it:

@@ -264,6 +264,7 @@ void RayTracer::TraceMirrors(
 	push.SunCount = static_cast<uint32_t>(around.Suns.size());
 	push.LightCount = static_cast<uint32_t>(rays.m_LightData.size());
 	push.HasAtmosphere = around.HasAtmosphere ? 1 : 0;
+	push.PlacedCount = static_cast<uint32_t>(around.Clouds->Placed().Count());
 	const uint32_t groupsX = GroupsOf8(seen.Size.x), groupsY = GroupsOf8(seen.Size.y);
 	const auto mirrored = [&](nvrhi::BindingSetDesc desc)
 	{
