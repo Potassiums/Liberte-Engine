@@ -12,6 +12,7 @@ repository.
 | [EnTT](https://github.com/skypjack/entt) | 4.0.0 | `85c6bba01404` | MIT | yes (headers) | Storage of entities and components |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | 5.7.0 | `cf16769bb0ed` | MIT | yes | What is solid, falls and collides |
 | [stb_image](https://github.com/nothings/stb) | 2.34 | `21866938dc82` | public domain or MIT | yes | Reading JPEG |
+| [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) | main | `b9438627eef7` | MIT or public domain | no | Encoding BC7 and BC5 in the Windows editor |
 | [Lua](https://www.lua.org) | 5.4.9 | `312b9efaa106` | MIT | yes | Scripts; built as C++ |
 | [sol2](https://github.com/ThePhD/sol2) | 3.5.0 | `c1f95a773c6f` | MIT | yes (headers) | Reading what a script wants to be given |
 | [miniaudio](https://github.com/mackron/miniaudio) | 0.11.26 | `877ea4a7c260` | public domain or MIT-0 | yes | Reading WAV, FLAC and MP3, and the way to the speakers |

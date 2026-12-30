@@ -109,6 +109,62 @@ void MultiplyOpacity(Image& image)
 	}
 }
 
+Image ShrinkTexture(const Image& image, TextureUse use, uint32_t width, uint32_t height)
+{
+	Image out(width, height);
+	// Measure overlap in units of 1/width and 1/height of a source pixel. Even the last row adds up exactly.
+	const double area = double(image.Width) * image.Height;
+	for (uint32_t y = 0; y < height; y++)
+		for (uint32_t x = 0; x < width; x++)
+		{
+			const uint32_t left = x * image.Width, right = left + image.Width;
+			const uint32_t top = y * image.Height, bottom = top + image.Height;
+			double sum[4]{}, plain[3]{};
+			for (uint32_t j = top / height; j * height < bottom; j++)
+			{
+				const uint32_t rows = std::min(bottom, (j + 1) * height) - std::max(top, j * height);
+				for (uint32_t i = left / width; i * width < right; i++)
+				{
+					const double weight = rows * (std::min(right, (i + 1) * width) - std::max(left, i * width));
+					const uint8_t* pixel = image.At(i, j);
+					sum[3] += weight * pixel[3];
+					for (int c = 0; c < 3; c++)
+					{
+						if (use == TextureUse::Color || use == TextureUse::Sprite)
+						{
+							const double light = weight * Tables().ToLight[pixel[c]];
+							plain[c] += light;
+							sum[c] += light * pixel[3];
+						}
+						else
+							sum[c] += weight * pixel[c];
+					}
+				}
+			}
+			uint8_t* pixel = out.At(x, y);
+			pixel[3] = static_cast<uint8_t>(std::lround(sum[3] / area));
+			if (use == TextureUse::Normal)
+			{
+				const vec3 direction = vec3(static_cast<float>(sum[0] / area), static_cast<float>(sum[1] / area),
+										   static_cast<float>(sum[2] / area)) /
+										   127.5f -
+									   1.0f;
+				const vec3 normal = glm::length(direction) > 1e-4f ? glm::normalize(direction) : vec3(0, 0, 1);
+				for (int c = 0; c < 3; c++)
+					pixel[c] = static_cast<uint8_t>(std::lround((normal[c] + 1) * 127.5f));
+				pixel[3] = 255;
+			}
+			else
+				for (int c = 0; c < 3; c++)
+					if (use == TextureUse::Data)
+						pixel[c] = static_cast<uint8_t>(std::lround(sum[c] / area));
+					else
+						pixel[c] = FromLight(static_cast<float>(
+							use == TextureUse::Color && sum[3] > 0 ? sum[c] / sum[3] : plain[c] / area));
+		}
+	return out;
+}
+
 std::vector<Image> MakeMips(const Image& image, TextureUse use)
 {
 	const auto average = use == TextureUse::Color    ? AverageColor
