@@ -1205,6 +1205,16 @@ void SceneRenderer::TakeShadersFrom(CompiledShaders& compiled)
 	m_Parts->Assets.Shaders().TakeFrom(compiled);
 }
 
+void SceneRenderer::TakeTexturesFrom(CompressedTextures& copies)
+{
+	m_Parts->Assets.TakeTexturesFrom(copies);
+}
+
+uint64_t SceneRenderer::TextureBytes() const
+{
+	return m_Parts->Assets.TextureBytes();
+}
+
 void SceneRenderer::TakeAssetsFrom(AssetView& source)
 {
 	m_Parts->Assets.TakeFrom(source);

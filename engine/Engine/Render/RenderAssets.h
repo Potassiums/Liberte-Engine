@@ -9,6 +9,7 @@
 #include "Engine/Core/Shared.h"
 #include "Engine/Modelling/EditMesh.h"
 #include "Engine/Render/BakedLight.h"
+#include "Engine/Render/CompressedTexture.h"
 #include "Engine/Render/GraphShaders.h"
 #include "Engine/Render/Mips.h"
 #include "Engine/Render/Passes.h"
@@ -68,6 +69,8 @@ public:
 	// Meshes, materials and textures are asked for there from now on.
 	void TakeFrom(AssetView& source) { m_Source = &source; }
 	AssetView& Source() { return *m_Source; }
+	void TakeTexturesFrom(CompressedTextures& copies) { m_Copies = &copies; }
+	uint64_t TextureBytes() const;
 
 	// Between these two anything may be asked for; `commands` takes it to the card. Returns whether assets have changed
 	// since the last time: what was remembered of a mesh may be of one that is gone.
@@ -121,15 +124,9 @@ public:
 	const std::vector<nvrhi::SamplerHandle>& Samplers() const { return m_Samplers; }
 
 private:
-	struct TextureKey
-	{
-		AssetId Id;
-		TextureUse Use;
-		bool operator==(const TextureKey&) const = default;
-	};
 	struct HashKey
 	{
-		size_t operator()(const TextureKey& key) const { return key.Id.Value * 4 + static_cast<size_t>(key.Use); }
+		size_t operator()(const TextureCopy& key) const { return key.Id.Value * 4 + static_cast<size_t>(key.Use); }
 	};
 	struct TextureOnCard
 	{
@@ -137,10 +134,13 @@ private:
 		uint32_t Place = 0; // In the table.
 		uint32_t Sampler = 0;
 		uint32_t Version = 0;
+		bool IsTemporary = false;
 	};
 
 	void Complain(AssetId id, const Error& error);
 	void DropWhatChanged();
+	void SwapTextures();
+	nvrhi::TextureHandle Upload(const CompressedTexture& texture, const std::string& name);
 	MeshOnCard Upload(const Mesh& mesh);
 	nvrhi::TextureHandle Upload(const Texture& texture, TextureUse use, const std::string& name);
 	uint32_t AddMaterial(const Material& material);
@@ -162,7 +162,9 @@ private:
 	};
 	std::unordered_map<const EditMesh*, EditedOnCard> m_EditedMeshes;
 	uint32_t m_MeshCount = 0;
-	std::unordered_map<TextureKey, TextureOnCard, HashKey> m_TexturesOnCard;
+	CompressedTextures* m_Copies = nullptr;
+	uint64_t m_CopyRevision = 0;
+	std::unordered_map<TextureCopy, TextureOnCard, HashKey> m_TexturesOnCard;
 	std::unordered_map<AssetId, MaterialOnCard> m_MaterialsOnCard;
 	std::unordered_map<AssetId, uint32_t> m_PlainMaterials;                     // As they are without a shader.
 	std::unordered_map<AssetId, std::pair<SkyPicture, uint32_t>> m_SkyPictures; // With their versions.

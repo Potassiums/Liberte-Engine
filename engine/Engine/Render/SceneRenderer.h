@@ -120,6 +120,7 @@ struct RenderStatistics
 // What has to be kept from one picture of a view to the next. One for each viewport.
 class ViewBuffers;
 class CompiledShaders;
+class CompressedTextures;
 struct NodePicture;
 
 class SceneRenderer
@@ -138,6 +139,8 @@ public:
 		const RenderView& view, ViewBuffers& buffers);
 	// Shaders made of nodes are taken from there, and not only from what was compiled before.
 	void TakeShadersFrom(CompiledShaders& compiled);
+	void TakeTexturesFrom(CompressedTextures& copies);
+	uint64_t TextureBytes() const; // Device memory requirements of the uploaded asset textures, including alignment.
 	// Meshes, materials and textures are asked for there: by one that must not wait until a file is read, say.
 	void TakeAssetsFrom(AssetView& source);
 	AssetView& AssetSource(); // Where they are asked for.

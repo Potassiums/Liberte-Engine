@@ -266,7 +266,7 @@ Result<Json> ListAssets(const AssetDatabase& assets, const ListArguments& argume
 }
 
 // What somebody wants to know who cannot look at it.
-Result<Json> ReadFacts(AssetDatabase& assets, const AssetEntry& entry)
+Result<Json> ReadFacts(AssetDatabase& assets, const TextureMaker& textures, const AssetEntry& entry)
 {
 	Json facts = Json::MakeObject();
 	if (entry.Kind == Texture::s_AssetKind)
@@ -278,6 +278,30 @@ Result<Json> ReadFacts(AssetDatabase& assets, const AssetEntry& entry)
 		facts.Set("Width", isHdr ? (*texture)->Light.Width : (*texture)->Picture.Width);
 		facts.Set("Height", isHdr ? (*texture)->Light.Height : (*texture)->Picture.Height);
 		facts.Set("IsHdr", isHdr);
+		Json copies = Json::MakeObject();
+		for (TextureUse use : {TextureUse::Color, TextureUse::Data, TextureUse::Normal, TextureUse::Sprite})
+		{
+			const auto report = textures.Of({entry.ReplacedBy ? entry.ReplacedBy : entry.Id, use});
+			const auto& desc = report.Description;
+			using State = CompressedTextures::State;
+			if (report.Is == State::None && !desc.Size.x)
+				continue;
+			Json copy = Json::MakeObject({{"State", report.Is == State::Ready    ? "Ready"
+													: report.Is == State::Making ? "Making"
+													: report.Is == State::Failed ? "Failed"
+																				 : "Source"}});
+			if (report.Is == State::Ready || report.Is == State::None)
+			{
+				copy.Set("Width", desc.Size.x);
+				copy.Set("Height", desc.Size.y);
+				copy.Set("Format", desc.FormatName());
+				copy.Set("Bytes", static_cast<int64_t>(desc.Bytes()));
+			}
+			if (!report.Note.empty())
+				copy.Set("Note", report.Note);
+			copies.Set(UseName(use), std::move(copy));
+		}
+		facts.Set("Copies", std::move(copies));
 	}
 	else if (entry.Kind == Mesh::s_AssetKind)
 	{
@@ -350,7 +374,7 @@ Result<Json> ReadFacts(AssetDatabase& assets, const AssetEntry& entry)
 	return facts;
 }
 
-Result<Json> ReadAssets(AssetDatabase& assets, const ReadArguments& arguments)
+Result<Json> ReadAssets(AssetDatabase& assets, const TextureMaker& textures, const ReadArguments& arguments)
 {
 	Json list = Json::MakeArray();
 	for (const AssetId id : arguments.Assets)
@@ -381,7 +405,7 @@ Result<Json> ReadAssets(AssetDatabase& assets, const ReadArguments& arguments)
 			else
 				problem = material.GetError().Describe();
 		}
-		if (const Result<Json> facts = ReadFacts(assets, **entry); !facts)
+		if (const Result<Json> facts = ReadFacts(assets, textures, **entry); !facts)
 			problem = facts.GetError().Describe();
 		else if (!facts->AsObject().empty())
 			out.Set("Facts", *facts);
@@ -952,8 +976,10 @@ void AddAssetCommands(CommandRegistry& commands, Session& session)
 		{"Asset.Read", "Read assets",
 			"Returns everything about assets: Values, which Asset.Set changes; the parts of a file; and Facts, such as "
 			"the size of an image in pixels, the bounding box of a model in meters or the joints of a skeleton. "
+			"Texture Width and Height are original pixels. Copies lists requested uses with their state, size, format "
+			"and bytes including mips. Set MaxSize to 0 and Compression to Never to restore the original. "
 			"Problem is the reason why an asset cannot be read. Animation.Read returns the keys of an animation."},
-		[&](const ReadArguments& arguments) { return ReadAssets(session.Assets(), arguments); });
+		[&](const ReadArguments& arguments) { return ReadAssets(session.Assets(), session.Textures(), arguments); });
 	commands.AddQuery<NoArguments>({"Asset.Kinds", "Asset types",
 									   "Returns the file types that can be assets, which of them Asset.Create makes, "
 									   "and the settings of each as a JSON Schema."},

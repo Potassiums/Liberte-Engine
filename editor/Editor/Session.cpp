@@ -1115,6 +1115,7 @@ Result<SceneRenderer*> Session::Renderer()
 		return renderer.GetError();
 	m_Renderer = renderer.Take();
 	m_Renderer->TakeShadersFrom(m_Shaders);
+	m_Renderer->TakeTexturesFrom(m_Textures);
 	return m_Renderer.get();
 }
 

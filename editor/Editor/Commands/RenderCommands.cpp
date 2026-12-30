@@ -173,7 +173,12 @@ Result<Json> TakeScreenshot(Session& session, const ScreenshotArguments& argumen
 		over = session.InterfaceFor(vec2(size));
 		view.Interface = &over;
 	}
-	const Result<Image> image = (*renderer)->Picture(scene, view, size);
+	Result<Image> image = (*renderer)->Picture(scene, view, size);
+	if (image && session.Textures().IsBusy())
+	{
+		session.Textures().Finish();
+		image = (*renderer)->Picture(scene, view, size);
+	}
 	if (!image)
 		return image.GetError();
 
