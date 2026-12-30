@@ -90,6 +90,8 @@ plugin that brings levels with light of their own can put it into probes (`MakeR
 type `BakedLight`, for the `Baked` of a `GlobalIllumination`. With `Engine/Particles/ParticleModules.h` and
 `EmitterStarters.h` it can provide particle effects (`MakeEmitter`, `MakeParticleModule`), with `Engine/Script/Script.h` scripts,
 which people make editable to change them, and with `Engine/Interface/Font.h` the fonts of its interface (`Font::Parse`).
+`Engine/Animation/Animation.h` tells where a clip has a joint at a time (`BindTracks`, `Sample`), for a plugin that puts the
+joints of an `Animator` somewhere itself (`Held`).
 
 Rejected: the engine as a shared library, which contradicts the brief; plugins compiled into the editor, which makes users of a
 plugin build the engine; Lua plugins, which cannot read binary formats fast enough. Lua plugins may still be added later for editor

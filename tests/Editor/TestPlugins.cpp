@@ -2,6 +2,7 @@
 #include "Editor/PluginFault.h"
 #include "Editor/SessionFixture.h"
 
+#include "Engine/Animation/Animator.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Core/File.h"
@@ -246,6 +247,7 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Text"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "ParticleSource"})", {first}));
 	Run("Component.Add", With(R"({"Entities": [$1], "Component": "GlobalIllumination"})", {first}));
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Animator"})", {first}));
 	Run("Play.Start", R"({"Paused": true})");
 	Run("Play.Step", R"({"Frames": 60})");
 	const auto heightOf = [&](const std::string& id)
@@ -263,6 +265,10 @@ TEST_CASE_FIXTURE(PluginFixture, "A plugin adds one of everything")
 	REQUIRE_EQ(spray.Parameters.size(), 1);
 	CHECK_EQ(spray.Parameters[0].X, doctest::Approx(std::sqrt(0.5)));
 	CHECK_EQ(Editor->Shown().TryGet<GlobalIllumination>(flat)->Intensity, doctest::Approx(std::sqrt(0.5)));
+	// It has sampled a clip.
+	const std::vector<mat4>& joints = Editor->Shown().TryGet<Animator>(flat)->Held;
+	REQUIRE_EQ(joints.size(), 1);
+	CHECK_EQ(joints[0][3].x, doctest::Approx(std::sqrt(0.5)));
 	// Its mesh is lower and wider for the moment, in the game only.
 	const MeshRenderer& squeezedCone = *Editor->Shown().TryGet<MeshRenderer>(flat);
 	const std::shared_ptr<const Mesh> plain = *Editor->Assets().Load<Mesh>(squeezedCone.Mesh);

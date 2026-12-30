@@ -8,7 +8,8 @@ file(GLOB sources CONFIGURE_DEPENDS ${engineSources}/Engine/Core/*.cpp ${engineS
 	${engineSources}/Engine/Reflect/*.cpp)
 list(REMOVE_ITEM sources ${engineSources}/Engine/Core/Failures.cpp ${engineSources}/Engine/Core/Log.cpp
 	${engineSources}/Engine/Core/Parallel.cpp)
-list(APPEND sources ${engineSources}/Engine/Assets/Mesh.cpp ${engineSources}/Engine/Assets/SpriteSheet.cpp
+list(APPEND sources ${engineSources}/Engine/Animation/Animation.cpp ${engineSources}/Engine/Animation/Skeleton.cpp
+	${engineSources}/Engine/Assets/Mesh.cpp ${engineSources}/Engine/Assets/SpriteSheet.cpp
 	${engineSources}/Engine/Assets/ContentFile.cpp ${engineSources}/Engine/Assets/Material.cpp
 	${engineSources}/Engine/ShaderGraph/ShaderGraph.cpp ${engineSources}/Engine/ShaderGraph/ShaderNodes.cpp
 	${engineSources}/Engine/Render/BakedLight.cpp ${engineSources}/Engine/Particles/EmitterStarters.cpp

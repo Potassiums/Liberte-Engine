@@ -1,4 +1,6 @@
 #include "Buoys.h"
+#include "Engine/Animation/Animation.h"
+#include "Engine/Animation/Animator.h"
 #include "Engine/Assets/Material.h"
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Assets/Model.h"
@@ -429,6 +431,16 @@ private:
 					buoy->Height = 0; // A ring lies still.
 	}
 
+	// How a mast leans in the waves: a clip that the plugin samples itself. `share`: 0 to one side, 1 to the other.
+	static mat4 Lean(float share)
+	{
+		const Skeleton skeleton{.Joints = {{.Name = "Mast"}}};
+		Animation clip{.Seconds = 1};
+		AnimationTrack& track = clip.Tracks.emplace_back();
+		track.Joint = "Mast";
+		track.Position = {.Times = {0, 1}, .Values = {vec3(-1, 0, 0), vec3(1, 0, 0)}};
+		return ToMatrix(Sample(clip, skeleton.Joints.front(), BindTracks(clip, skeleton).front(), share));
+	}
 	// By setting where all of its vertices are, as cloth, hair or whatever else a plugin works out itself does.
 	static void Squeeze(MeshRenderer& renderer, float much, AssetView& assets)
 	{
@@ -499,6 +511,9 @@ private:
 		// One with a mesh is squeezed by the waves, whatever that mesh is, and gets the wider for it.
 		step.World.Each<Buoy, MeshRenderer>([&](Entity, const Buoy&, MeshRenderer& renderer)
 			{ Squeeze(renderer, 0.3f * std::sin(s_Circle * time / usual), step.Assets); });
+		// One with an animation leans to where the waves have it, whatever is played.
+		step.World.Each<Buoy, Animator>([&](Entity, const Buoy&, Animator& mast)
+			{ mast.Held = {Lean(0.5f + 0.5f * std::sin(s_Circle * time / usual))}; });
 		// One with a box in which light bounces throws back as much of it as the waves let it.
 		step.World.Each<Buoy, GlobalIllumination>([&](Entity, const Buoy&, GlobalIllumination& light)
 			{ light.Intensity = std::abs(std::cos(s_Circle * time / usual)); });
