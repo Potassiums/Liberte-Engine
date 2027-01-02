@@ -111,6 +111,32 @@ TEST_CASE("What is on a volume or below it counts only there")
 	CHECK(stage.From(vec3(104, 0, 0)).Mist->Density == 3);
 }
 
+TEST_CASE("A volume that is everywhere counts wherever the camera is, and also where there is none")
+{
+	Stage stage;
+	stage.Content.Add<PostProcessing>(stage.Add("Effects", vec3(0)), {.Exposure = 1});
+	const Entity all = stage.Add("All", vec3(1000, 0, 0));
+	stage.Content.Add<Volume>(all, {.IsEverywhere = true, .Size = vec3(0), .BlendDistance = 0});
+	stage.Content.Add<PostProcessing>(all, {.Exposure = 2, .Saturation = 0});
+	for (const std::optional<vec3> eye : {std::optional<vec3>(), std::optional(vec3(0)), std::optional(vec3(-5000))})
+	{
+		CHECK(stage.From(eye).Effects.Exposure == 2);
+		CHECK(stage.From(eye).Effects.Saturation == 0);
+	}
+	// One of a higher priority still comes over it.
+	const Entity room = stage.Add("Room", vec3(0));
+	stage.Content.Add<Volume>(room, {.Size = vec3(2), .BlendDistance = 2, .Priority = 1});
+	stage.Content.Add<PostProcessing>(
+		room, {.Exposure = 4, .Contrast = 2, .Shadows = 1, .Highlights = -1, .Saturation = 1});
+	CHECK(stage.From(vec3(0)).Effects.Exposure == 4);
+	const PostProcessing between = stage.From(vec3(2, 0, 0)).Effects;
+	CHECK(between.Exposure == 3);
+	CHECK(between.Contrast == 1.5f);
+	CHECK(between.Shadows == 0.5f);
+	CHECK(between.Highlights == -0.5f);
+	CHECK(between.Saturation == 0.5f);
+}
+
 TEST_CASE("Volumes blend into what is around them and into each other by their priority")
 {
 	Stage stage;

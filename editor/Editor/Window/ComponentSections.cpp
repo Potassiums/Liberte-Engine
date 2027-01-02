@@ -1,5 +1,6 @@
 #include "Editor/Window/ComponentSections.h"
 
+#include "Editor/View/SceneLook.h"
 #include "Editor/Window/BounceButtons.h"
 #include "Editor/Window/CreateMenu.h"
 #include "Editor/Window/Widgets.h"
@@ -10,6 +11,8 @@
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/Script/Script.h"
+
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <format>
@@ -27,6 +30,20 @@ bool ComponentSections::BeginSection(
 	else
 		m_Folded.insert(name);
 	return isOpen;
+}
+
+// Over the rows of a section, if there is something to say.
+static void DrawRemark(const std::string& text)
+{
+	if (text.empty())
+		return;
+	const ImGuiWindow* window = ImGui::GetCurrentWindow();
+	const float left = window->InnerRect.Min.x + Pixels(10), width = window->InnerRect.Max.x - Pixels(10) - left;
+	const ImVec2 at = ImGui::GetCursorScreenPos();
+	ImGui::SetCursorScreenPos({left, at.y + Pixels(6)});
+	DrawWords(text, s_Colors.Warning, width);
+	ImGui::SetCursorScreenPos({at.x, ImGui::GetItemRectMax().y});
+	ImGui::Dummy({1, Pixels(6)});
 }
 
 // The joints that all of these entities could hang on.
@@ -168,6 +185,8 @@ size_t ComponentSections::Draw(Workspace& workspace, const std::vector<Entity>& 
 	DrawMenu(workspace, ids, type, source, isAnyChanged || changed > 0, isNew);
 	ImGui::SetCursorScreenPos(below);
 	ImGui::PopID();
+	if (isOpen && !isFiltered && entities.size() == 1 && workspace.IsEditing())
+		DrawRemark(WhyUnseen(world, entities.front(), type, workspace.Edited.View().Position));
 	if (isOpen && !isFiltered && type.Name == TypeOf<SoundSource>().Name)
 		if (const AssetId sound = static_cast<const SoundSource*>(source.Values.back())->Sound)
 			m_SoundPlayer.Draw(workspace, sound);

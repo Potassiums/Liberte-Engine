@@ -158,7 +158,7 @@ void AppendHelperLines(
 		AddProbes(*light, WorldMatrix(world, entity), lines);
 	if (const Decal* decal = world.TryGet<Decal>(entity))
 		AddDecalBox(*decal, WorldMatrix(world, entity, animations), lines);
-	if (const Volume* volume = world.TryGet<Volume>(entity))
+	if (const Volume* volume = world.TryGet<Volume>(entity); volume && !volume->IsEverywhere)
 		AddVolumeBox(*volume, WorldMatrix(world, entity), lines);
 	if (sound && !sound->IsInSpace)
 		sound = nullptr;

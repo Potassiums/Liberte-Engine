@@ -1,5 +1,6 @@
 #include "Editor/Window/SimpleLighting.h"
 
+#include "Editor/View/SceneLook.h"
 #include "Editor/Window/BounceButtons.h"
 #include "Editor/Window/ItemBook.h"
 #include "Engine/Render/Components.h"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <numbers>
 
 namespace Engine::Editor::Ui
@@ -91,14 +93,16 @@ template <class T>
 const T* SimpleLighting::Find(const char* component)
 {
 	const World& world = m_Workspace->Edited.Shown();
-	for (const World::OutlineEntry& entry : world.Outline())
-		if (const T* found = world.TryGet<T>(entry.At))
-		{
-			m_Of = world.IdOf(entry.At);
-			m_Component = component;
-			return found;
-		}
-	return nullptr;
+	const ComponentType* type = world.Registry().Find(component);
+	// What is held stays what it was, whatever the camera does meanwhile.
+	Entity entity = m_Before && m_BeforeOf == component ? world.Find(m_BeforeAt) : Entity::None;
+	if (type && (entity == Entity::None || !world.TryGet<T>(entity)))
+		entity = SeenFrom(world, *type, m_Workspace->Edited.View().Position);
+	if (entity == Entity::None)
+		return nullptr;
+	m_Of = world.IdOf(entity);
+	m_Component = component;
+	return world.TryGet<T>(entity);
 }
 
 void SimpleLighting::Draw(Workspace& workspace)
@@ -413,6 +417,7 @@ void SimpleLighting::DrawFog()
 	ImGui::PushID("Fog");
 	if (m_Rows.Section("Fog"))
 	{
+		NameVolume();
 		Color("Color", "Color", fog->Color);
 		Number("Brightness", "Intensity", fog->Intensity, {.Low = 0, .High = 5, .Standard = 1.0});
 		Number("Density", "Density", fog->Density, {.Low = 0, .High = 0.1, .Step = 0.0005, .Standard = 0.02});
@@ -420,6 +425,14 @@ void SimpleLighting::DrawFog()
 			{.Low = 0, .High = 200, .Step = 0.5, .Unit = "m", .Standard = 0.0});
 	}
 	ImGui::PopID();
+}
+
+void SimpleLighting::NameVolume()
+{
+	const World& world = m_Workspace->Edited.Shown();
+	const Entity volume = VolumeAround(world, world.Find(m_Of));
+	if (volume != Entity::None)
+		m_Rows.Note(std::format("Of the volume \"{}\", which applies where the view is", world.NameOf(volume)));
 }
 
 void SimpleLighting::DrawPicture()
@@ -430,7 +443,24 @@ void SimpleLighting::DrawPicture()
 	ImGui::PushID("Image");
 	if (m_Rows.Section("Image"))
 	{
+		NameVolume();
+		bool isAutomatic = effects->AutoExposure;
+		if (m_Rows.Switch("Auto Exposure", isAutomatic,
+				{.Note = "Adjusts to the brightness of the scene, as an eye does", .Standard = 0.0}))
+			Change({.IsChanged = true, .IsDone = true}, Json::MakeObject({{"AutoExposure", isAutomatic}}));
 		Number("Exposure", "Exposure", effects->Exposure, {.Low = -5, .High = 5, .Standard = 0.0});
+		constexpr RowChoice curves[] = {{"Filmic", "Soft highlights and more contrast"},
+			{"Neutral", "Colors stay as they are"}, {"None", "Everything too bright is cut off"}};
+		Tonemapper curve = effects->Tone;
+		if (m_Rows.Choice("Tone Mapping", curve, curves, {.Standard = 0.0}))
+			Change({.IsChanged = true, .IsDone = true},
+				Json::MakeObject({{"Tonemapper", curves[static_cast<size_t>(curve)].Name}}));
+		Number("Contrast", "Contrast", effects->Contrast, {.Low = 0.5, .High = 2, .Step = 0.005, .Standard = 1.0});
+		Number("Shadows", "Shadows", effects->Shadows,
+			{.Low = -1, .High = 1, .Step = 0.01, .Note = "The brightness of dark areas", .Standard = 0.0});
+		Number("Highlights", "Highlights", effects->Highlights,
+			{.Low = -1, .High = 1, .Step = 0.01, .Note = "The brightness of bright areas", .Standard = 0.0});
+		Number("Saturation", "Saturation", effects->Saturation, {.Low = 0, .High = 2, .Step = 0.01, .Standard = 1.0});
 		Number("Bloom", "Bloom", effects->Bloom, {.Low = 0, .High = 0.5, .Step = 0.005, .Standard = 0.04});
 	}
 	ImGui::PopID();
@@ -477,6 +507,7 @@ void SimpleLighting::CarryOut()
 		{
 			m_Before = world.Read(entity, wish.Component);
 			m_BeforeOf = wish.Component;
+			m_BeforeAt = wish.Of;
 		}
 		if (wish.How.IsTakenBack && m_Before)
 			wish.Values = m_Before->Fields;

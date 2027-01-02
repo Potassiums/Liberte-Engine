@@ -1,9 +1,13 @@
 // The panel Lighting, and the sun that is grabbed in the viewport.
+#include "Editor/View/SceneLook.h"
 #include "Editor/View/SunHandle.h"
+#include "Editor/Window/CreateMenu.h"
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Render/Fog.h"
 #include "Engine/Render/GlobalIllumination.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/Sky/Heavens.h"
 
 TEST_SUITE_BEGIN("Lighting");
@@ -304,6 +308,109 @@ TEST_CASE_FIXTURE(LightFixture, "A bar goes as far as is usual, and a typed numb
 	Drag(glow, {glow.x + 20, glow.y});
 	Rest();
 	CHECK(The<PostProcessing>().Bloom == doctest::Approx(0.065).epsilon(0.002));
+}
+
+TEST_CASE_FIXTURE(LightFixture, "The curve of bright light is set in the lighting")
+{
+	Put(R"({"PostProcessing": {}})");
+	ShowPanel();
+	const size_t before = Steps();
+	Click("Lighting/###Auto Exposure");
+	Rest();
+	CHECK(The<PostProcessing>().AutoExposure);
+	TypeInto("Lighting/###Contrast", "1.2");
+	TypeInto("Lighting/###Shadows", "0.3");
+	TypeInto("Lighting/###Highlights", "-0.4");
+	TypeInto("Lighting/###Saturation", "3"); // More than the bar reaches.
+	CHECK(Steps() == before + 5);
+	const PostProcessing& now = The<PostProcessing>();
+	CHECK(now.Contrast == 1.2f);
+	CHECK(now.Shadows == 0.3f);
+	CHECK(now.Highlights == -0.4f);
+	CHECK(now.Saturation == 3);
+	CHECK(now.Exposure == 0);
+	CHECK(now.Tone == Tonemapper::Filmic);
+	Click("Lighting/Neutral");
+	Rest();
+	CHECK(The<PostProcessing>().Tone == Tonemapper::Neutral);
+	CHECK(Steps() == before + 6);
+}
+
+TEST_CASE_FIXTURE(LightFixture, "A new volume for effects begins as what is seen, and its settings are in the lighting")
+{
+	Put(R"({"PostProcessing": {"Exposure": 1, "Bloom": 0.2}})", "Effects");
+	Put(R"({"Volume": {"Priority": 4}, "PostProcessing": {"Exposure": 7}, "Transform": {"Position": [500, 0, 0]}})",
+		"Far Room");
+	const ComponentType& type = *Scene().Registry().Find("PostProcessing");
+	const auto named = [&](std::string_view name)
+	{
+		for (const World::OutlineEntry& entry : Scene().Outline())
+			if (Scene().NameOf(entry.At) == name)
+				return entry.At;
+		return Entity::None;
+	};
+	const vec3 eye = Editor->View().Position;
+	CHECK(SeenFrom(Scene(), type, eye) == named("Effects"));
+	CHECK(SeenFrom(Scene(), type, vec3(500, 0, 0)) == named("Far Room"));
+
+	const size_t before = Steps();
+	Shared().Actions.Run(Ui::ActionId::Create);
+	Rest();
+	Type("post process vol");
+	Press(ImGuiKey_Enter);
+	Rest();
+	CHECK(Steps() == before + 1);
+	const Entity made = named("Post Process Volume");
+	REQUIRE(made != Entity::None);
+	CHECK(Shared().Selected() == std::vector{Scene().IdOf(made)});
+	CHECK(Scene().TryGet<Volume>(made)->IsEverywhere);
+	CHECK(Scene().TryGet<Volume>(made)->Priority == 5);
+	CHECK(*Scene().Read(made, "PostProcessing") == *Scene().Read(named("Effects"), "PostProcessing"));
+	for (const vec3 place : {eye, vec3(500, 0, 0), vec3(-3000)})
+		CHECK(SeenFrom(Scene(), type, place) == made);
+
+	// What is set in the few settings is what one sees.
+	ShowPanel();
+	TypeInto("Lighting/###Exposure", "-2");
+	CHECK(Scene().TryGet<PostProcessing>(made)->Exposure == -2);
+	CHECK(Scene().TryGet<PostProcessing>(named("Effects"))->Exposure == 1);
+}
+
+TEST_CASE_FIXTURE(LightFixture, "What has no effect where the view is says why")
+{
+	const vec3 eye = Editor->View().Position;
+	const auto why = [&](const std::string& id, const char* component)
+	{ return WhyUnseen(Scene(), Scene().Find(*EntityId::Parse(id)), *Scene().Registry().Find(component), eye); };
+	const std::string first = Put(R"({"PostProcessing": {}, "Fog": {}})", "First"),
+					  second = Put(R"({"PostProcessing": {}, "PointLight": {}})", "Second");
+	CHECK_EQ(why(first, "PostProcessing"), "");
+	CHECK_EQ(why(second, "PointLight"), "");
+	CHECK_EQ(why(second, "PostProcessing"),
+		"Not used: \"First\" already has one, and only the first one in the Outliner applies. To use both, put this "
+		"one in a Volume");
+
+	const std::string volume = Put(R"({"Volume": {}, "Transform": {"Position": [500, 0, 0]}})", "Room");
+	CHECK(why(volume, "Volume").starts_with("This volume changes nothing yet"));
+	Run("Component.Add", R"({"Entities": [")" + volume + R"("], "Component": "Fog"})");
+	CHECK(why(volume, "Volume").starts_with("The view is outside this volume"));
+	CHECK_EQ(why(volume, "Fog"), "Only applies inside the volume \"Room\", and the view is outside it");
+	CHECK_EQ(why(first, "Fog"), "");
+	Run("Component.Set",
+		R"({"Entities": [")" + volume + R"("], "Component": "Volume", "Values": {"IsEverywhere": true}})");
+	CHECK_EQ(why(volume, "Volume"), "");
+	CHECK_EQ(why(volume, "Fog"), "");
+	CHECK_EQ(why(first, "Fog"), "The volume \"Room\" replaces this where the view is now");
+	Put(R"({"Volume": {"IsEverywhere": true, "Priority": 1}, "Fog": {}})", "Hall");
+	CHECK_EQ(why(volume, "Volume"),
+		"The volume \"Hall\" replaces this where the view is now. Give this volume a higher Priority to see it");
+
+	const std::string sun = Put(R"({"DirectionalLight": {}})", "Sun");
+	CHECK_EQ(why(sun, "DirectionalLight"), "");
+	const std::string air = Put(R"({"Atmosphere": {}})", "Air");
+	CHECK_EQ(why(air, "Atmosphere"), "");
+	CHECK_EQ(why(Put(R"({"Atmosphere": {}})", "More Air"), "Atmosphere"),
+		"Not used: \"Air\" already has one, and only the first one in the Outliner applies");
+	CHECK_EQ(why(sun, "DirectionalLight"), "Not visible: \"Air\" has an Atmosphere, which has its own sun");
 }
 
 TEST_CASE_FIXTURE(LightFixture, "Esc brings back what was dragged, and not the colour before it")

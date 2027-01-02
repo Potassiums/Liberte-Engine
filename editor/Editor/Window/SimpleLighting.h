@@ -34,13 +34,14 @@ private:
 	void DrawBounces();
 	void DrawFog();
 	void DrawPicture();
+	void NameVolume(); // That whose settings come next, if they are not those of the whole scene.
 	Edit Moons(double& phase);
 
 	void Number(const char* name, const char* field, double value, RowLook look);
 	void Color(const char* name, const char* field, vec3 value);
 	void Change(const Edit& edit, Json values, const char* component = nullptr);
 	template <class T>
-	const T* Find(const char* component); // The first in the scene, whose rows come next.
+	const T* Find(const char* component); // The one that is seen in the viewport, whose rows come next.
 
 	struct Wish
 	{
@@ -57,7 +58,8 @@ private:
 	std::vector<Wish> m_Wishes;
 	std::vector<std::function<void()>> m_Later;
 	std::optional<ComponentData> m_Before; // Of what is being dragged,
-	std::string m_BeforeOf;                // which is a value of this component.
+	std::string m_BeforeOf;                // which is a value of this component
+	EntityId m_BeforeAt;                   // of this one.
 };
 
 } // namespace Engine::Editor::Ui

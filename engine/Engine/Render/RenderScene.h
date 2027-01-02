@@ -187,7 +187,7 @@ struct RenderLook // What a scene is seen with from one place.
 	PostProcessing Effects;
 	std::vector<RenderLight> Suns; // The brightest first.
 };
-// With the volumes that are around `eye`. Without one, that of the scene outside of all of them.
+// With the volumes that are around `eye`. Without one only those that are everywhere count.
 RenderLook LookFrom(const RenderScene& scene, std::optional<vec3> eye);
 
 RenderCamera CameraOf(const World& world, Entity entity, AnimationPlayer& player); // It has to have a Camera.

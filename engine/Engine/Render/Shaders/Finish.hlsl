@@ -42,12 +42,29 @@ float3 Neutral(float3 color)
 	return lerp(color, pressed, mix);
 }
 
+// What the scene's settings make of the light before one of the curves. All of it goes by how many times brighter or
+// darker than middle grey something is, and leaves that grey as it is.
+float3 Adjust(float3 color)
+{
+	if (g_Push.Saturation != 1)
+		color = max(lerp(Luminance(color), color, g_Push.Saturation), 0);
+	if (g_Push.Contrast == 1 && g_Push.Shadows == 0 && g_Push.Highlights == 0)
+		return color;
+	const float grey = 0.18;
+	float3 steps = log2(max(color, 1e-9) / grey) * g_Push.Contrast;
+	// Hardly anything close to the grey and more and more away from it, but never so much that something darker would
+	// become brighter than something else.
+	const float3 size = abs(steps), bend = 0.6 * size * size / (size + 2);
+	steps += bend * select(steps < 0, g_Push.Shadows, g_Push.Highlights);
+	return grey * exp2(steps);
+}
+
 float4 TonePixel(ScreenVertex input) : SV_Target
 {
 	float3 color = g_Light.Load(int3(input.Position.xy, 0)).rgb;
 	if (g_Push.Bloom > 0)
 		color = lerp(color, g_Glow.SampleLevel(g_Smooth, input.Uv, 0).rgb, g_Push.Bloom);
-	color *= g_Exposure[0].Current / g_Exposure[0].Used;
+	color = Adjust(color * (g_Exposure[0].Current / g_Exposure[0].Used));
 	if (g_Push.Tone == 0)
 		color = Filmic(color);
 	else if (g_Push.Tone == 1)

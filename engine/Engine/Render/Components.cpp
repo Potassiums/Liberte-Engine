@@ -220,6 +220,23 @@ void Describe(StructBuilder<PostProcessing>& type)
 	type.Field("Tonemapper", &PostProcessing::Tone,
 		{.Note = "How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; "
 				 "Neutral: colors stay as they are; None: everything too bright is cut off"});
+	type.Field("Contrast", &PostProcessing::Contrast,
+		{.Note = "The difference between dark and bright. Above 1 it is larger, below 1 smaller. Medium brightness "
+				 "stays as it is",
+			.Min = 0.1,
+			.Max = 4});
+	type.Field("Shadows", &PostProcessing::Shadows,
+		{.Note = "The dark end of the curve, its toe. Above 0 dark areas get brighter, below 0 darker",
+			.Min = -1,
+			.Max = 1});
+	type.Field("Highlights", &PostProcessing::Highlights,
+		{.Note =
+				"The bright end of the curve, its shoulder. Above 0 bright areas get brighter; below 0 they get darker "
+				"and show more detail",
+			.Min = -1,
+			.Max = 1});
+	type.Field("Saturation", &PostProcessing::Saturation,
+		{.Note = "How strong colors are. 0: black and white; 1: as they are", .Min = 0, .Max = 4});
 	type.Field("Bloom", &PostProcessing::Bloom, {.Note = "A glow around bright areas", .Min = 0, .Max = 1});
 	type.Field("Occlusion", &PostProcessing::Occlusion,
 		{.Note = "The strength of shading in corners and where objects touch. 0: none", .Min = 0, .Max = 1});

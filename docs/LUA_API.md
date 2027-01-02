@@ -1001,6 +1001,10 @@ How light is turned into the final image. A scene only needs one.
 | `BrightestExposure` | number, -30 to 30 EV | The maximum for AutoExposure |
 | `AdaptationSpeed` | number, 0.01 to 100 per second | How fast AutoExposure adjusts |
 | `Tonemapper` | "Filmic", "Neutral" or "None" | How bright light is mapped to the range of a screen. Filmic: soft highlights and more contrast; Neutral: colors stay as they are; None: everything too bright is cut off |
+| `Contrast` | number, 0.1 to 4 | The difference between dark and bright. Above 1 it is larger, below 1 smaller. Medium brightness stays as it is |
+| `Shadows` | number, -1 to 1 | The dark end of the curve, its toe. Above 0 dark areas get brighter, below 0 darker |
+| `Highlights` | number, -1 to 1 | The bright end of the curve, its shoulder. Above 0 bright areas get brighter; below 0 they get darker and show more detail |
+| `Saturation` | number, 0 to 4 | How strong colors are. 0: black and white; 1: as they are |
 | `Bloom` | number, 0 to 1 | A glow around bright areas |
 | `Occlusion` | number, 0 to 1 | The strength of shading in corners and where objects touch. 0: none |
 | `OcclusionRadius` | number, 0.01 to 20 m | The maximum distance between surfaces for this shading |
@@ -1255,6 +1259,7 @@ A box in which the scene looks different. The Fog, PostProcessing and Directiona
 
 | Field | Type | |
 |---|---|---|
+| `IsEverywhere` | boolean | Applies wherever the camera is. Size and BlendDistance do not matter then |
 | `Size` | Vec3, 0 to 100000 m | The size of the box |
 | `BlendDistance` | number, 0 to 100000 m | The distance from the box at which its effect begins. Inside it is complete |
 | `Priority` | integer | Where volumes overlap, the one with the highest priority applies |

@@ -522,8 +522,11 @@ struct FinishPush
 	uint Tone;
 	uint IsTargetSrgb;
 	uint Dither;
-	uint Unused0;
-	uint Unused1;
+	float Contrast; // These four as in PostProcessing.
+	float Shadows;
+	float Highlights;
+	float Saturation;
+	uint2 Unused;
 };
 
 struct OverlayPush // Colours in the screen's numbers.

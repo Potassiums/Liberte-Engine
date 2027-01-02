@@ -30,7 +30,7 @@ one for each viewport.
 | 8e | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
 | 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts. The light of `Fog` is taken out first, so that brighter fog does not make the scene darker. Only where there is hardly anything but fog does it count itself |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
-| 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
+| 11 | Finish | `Finish.hlsl` | `Saturation`, `Contrast`, `Shadows` and `Highlights`, which all leave middle grey as it is, then the tone curve, then FXAA, then noise of half a step against banding |
 | 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colors (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's canvas |
 | 13 | Overlay | `Overlay.hlsl` | Only for an editor (`RenderView::Overlay`): draws what is outlined into a mask, then the ground's grid, the line around it with a second color that runs around it (`OutlineClock`) and a glow (`GlowWidth`), faces (`RenderOverlay::Faces`) and any other lines (`Lines`: colliders, what a modeling tool shows) over the finished picture. Each has its own width and says how much of it is seen where something hides it (`Behind`). Thick clouds hide the grid, and everything else is seen through them |
 
@@ -208,6 +208,9 @@ counts for a camera, for each view of its own.
 
 - Around the box the values pass into those outside over `BlendDistance`. Fog without any other around it gets thinner; a sun turns
   into the other one, because only one of them can have shadows.
+- With `IsEverywhere` the box does not matter: it applies to every camera, and to a bake. *Create > Cameras > Post Process Volume*
+  makes such a one with the settings that are seen already, over all others. Details says of a component that is not seen from
+  where the view is why that is (`SceneLook`).
 - Where boxes overlap they are applied one after the other by `Priority`, the highest last. Of the same priority the later one in
   the outliner wins.
 - It is about the camera, not about what it looks at: a room that is seen through a door from outside has the light of outside.

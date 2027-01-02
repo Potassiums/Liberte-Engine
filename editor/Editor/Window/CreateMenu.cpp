@@ -1,5 +1,6 @@
 #include "Editor/Window/CreateMenu.h"
 
+#include "Editor/View/SceneLook.h"
 #include "Editor/Window/Modelling/Modeller.h"
 #include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Widgets.h"
@@ -7,11 +8,13 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Audio/Sound.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Render/Volume.h"
 #include "Engine/Script/Script.h"
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
 #include <format>
+#include <limits>
 
 namespace Engine::Editor::Ui
 {
@@ -61,6 +64,8 @@ void MakeTerrain(Workspace& workspace, const ScenePlace& place)
 	workspace.Show(PanelId::Viewport);
 }
 
+void MakeEffectsVolume(Workspace& workspace, const ScenePlace& place);
+
 const Creation s_Creations[] = {
 	{"Directional Light", Icon::DirectionalLight, "Lights", "Light with the same direction everywhere, like the sun",
 		"sun parallel", 3, true, [] { return Only("DirectionalLight"); }, vec3(-50, 30, 0)},
@@ -82,6 +87,9 @@ const Creation s_Creations[] = {
 		[] { return Only("Camera"); }},
 	{"Post Processing", Icon::Contrast, "Cameras", "Exposure, bloom, ambient occlusion and tone mapping",
 		"bloom exposure tone", 0, false, [] { return Only("PostProcessing"); }},
+	{"Post Process Volume", Icon::Region, "Cameras",
+		"Other exposure, bloom and tone mapping, everywhere or only inside a box",
+		"post processing bloom exposure tone area zone room", 2, true, nullptr, vec3(0), MakeEffectsVolume},
 	{"Cube", Icon::Cube, "Shapes", "A cube with sides of one meter", "box block primitive", 0.5f, true,
 		[] { return MeshOf("Cube"); }},
 	{"Sphere", Icon::SolidSphere, "Shapes", "A ball one meter across", "ball primitive", 0.5f, true,
@@ -176,6 +184,27 @@ void MakeEntity(Workspace& workspace, const std::string& name, Json components, 
 										   {"Parent", ToJson(at.Parent)}, {"Components", std::move(components)}}));
 	if (made)
 		SelectMade(workspace, *made);
+}
+
+// It begins as what is seen already and applies everywhere, over all others: so nothing jumps, and whatever is changed
+// in it is seen at once. Where it applies can be narrowed down after that.
+void MakeEffectsVolume(Workspace& workspace, const ScenePlace& place)
+{
+	const World& world = workspace.Edited.Scene();
+	constexpr const char* effects = "PostProcessing";
+	const Entity now = SeenFrom(world, *world.Registry().Find(effects), workspace.Edited.View().Position);
+	const std::optional<ComponentData> like =
+		now != Entity::None ? world.Read(now, effects) : std::optional<ComponentData>();
+	Json volume = Json::MakeObject({{"IsEverywhere", true}});
+	std::optional<int> highest;
+	for (const World::OutlineEntry& entry : world.Outline())
+		if (const Volume* other = world.TryGet<Volume>(entry.At))
+			highest = std::max(highest.value_or(other->Priority), other->Priority);
+	if (highest)
+		volume.Set("Priority", *highest == std::numeric_limits<int>::max() ? *highest : *highest + 1);
+	MakeEntity(workspace, "Post Process Volume",
+		Json::MakeObject({{"Volume", std::move(volume)}, {effects, like ? like->Fields : Json::MakeObject()}}),
+		Transform{.Position = place.Position + place.Normal * 2.0f});
 }
 
 // Into what is selected if that lies on a Canvas, and beside it if that is a text.

@@ -19,6 +19,10 @@ PostProcessing Blend(const PostProcessing& from, const PostProcessing& to, float
 	out.DarkestExposure = glm::mix(from.DarkestExposure, to.DarkestExposure, share);
 	out.BrightestExposure = glm::mix(from.BrightestExposure, to.BrightestExposure, share);
 	out.AdaptationSpeed = glm::mix(from.AdaptationSpeed, to.AdaptationSpeed, share);
+	out.Contrast = glm::mix(from.Contrast, to.Contrast, share);
+	out.Shadows = glm::mix(from.Shadows, to.Shadows, share);
+	out.Highlights = glm::mix(from.Highlights, to.Highlights, share);
+	out.Saturation = glm::mix(from.Saturation, to.Saturation, share);
 	out.Bloom = glm::mix(from.Bloom, to.Bloom, share);
 	out.Occlusion = glm::mix(from.Occlusion, to.Occlusion, share);
 	out.OcclusionRadius = glm::mix(from.OcclusionRadius, to.OcclusionRadius, share);
@@ -58,6 +62,8 @@ void Describe(StructBuilder<Volume>& type)
 	type.Name("Volume").Note(
 		"A box in which the scene looks different. The Fog, PostProcessing and DirectionalLight on the entity and on "
 		"those below it only apply while the camera is inside, and there they replace those of the scene");
+	type.Field("IsEverywhere", &Volume::IsEverywhere,
+		{.Note = "Applies wherever the camera is. Size and BlendDistance do not matter then"});
 	type.Field("Size", &Volume::Size, {.Note = "The size of the box", .Unit = "m", .Min = 0, .Max = 100000});
 	type.Field("BlendDistance", &Volume::BlendDistance,
 		{.Note = "The distance from the box at which its effect begins. Inside it is complete",
@@ -70,6 +76,8 @@ void Describe(StructBuilder<Volume>& type)
 
 float ShareAt(const Volume& volume, const mat4& worldFromLocal, vec3 place)
 {
+	if (volume.IsEverywhere)
+		return 1;
 	const Placement box = FromMatrix(worldFromLocal);
 	const vec3 half = glm::abs(volume.Size * box.Scale) * 0.5f;
 	const vec3 at = glm::inverse(box.Rotation) * (place - box.Position);
@@ -86,7 +94,7 @@ RenderLook LookFrom(const RenderScene& scene, std::optional<vec3> eye)
 		if (light.Kind == RenderLight::LightKind::Sun)
 			look.Suns.push_back(light);
 	std::ranges::stable_sort(look.Suns, std::greater(), BrightnessOf);
-	if (!eye || scene.Volumes.empty())
+	if (scene.Volumes.empty())
 		return look;
 
 	std::vector<const RenderVolume*> volumes;
@@ -95,7 +103,9 @@ RenderLook LookFrom(const RenderScene& scene, std::optional<vec3> eye)
 	std::ranges::stable_sort(volumes, {}, [](const RenderVolume* volume) { return volume->Box.Priority; });
 	for (const RenderVolume* volume : volumes)
 	{
-		const float share = ShareAt(volume->Box, volume->WorldFromLocal, *eye);
+		const float share = eye                        ? ShareAt(volume->Box, volume->WorldFromLocal, *eye)
+							: volume->Box.IsEverywhere ? 1.0f
+													   : 0.0f;
 		if (share <= 0)
 			continue;
 		if (volume->Mist)

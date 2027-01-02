@@ -67,7 +67,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   the sky.
 - A material can have a second layer of texture over its color, mixed as image editors do it. The strength of a normal texture can
   be above 1.
-- Ambient occlusion, bloom, manual or automatic exposure, two tone curves, anti-aliasing.
+- Ambient occlusion, bloom, manual or automatic exposure, two tone curves, contrast, shadows, highlights and saturation,
+  anti-aliasing. Volumes with other effects, fog or sun, for a box or everywhere.
 - Decals: dirt, blood, posters and road markings of any material on walls, ground and moving objects, lit like the surface they are on. They
   are made with Create, framed and hidden like everything else, and can be turned off for a character.
 - Depth of field: a camera is sharp at a distance, over a depth, and blurs the rest as strongly as its maker likes. Near objects blur

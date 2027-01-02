@@ -249,6 +249,74 @@ TEST_CASE("Exposure makes a bright scene and a dark one look alike")
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("The settings of the tone curve go by middle grey and leave it as it is")
+{
+	Stage stage;
+	stage.SetSky(Night());
+	PostProcessing& effects = stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"), Plain());
+	stage.Look(vec3(0, 0, 3), vec3(0));
+	// What is seen of a colour, for each channel.
+	const auto seen = [&](vec3 color)
+	{
+		const Entity wall =
+			stage.Put("Wall", "Plane", {.IsUnlit = true, .Color = vec4(color, 1)}, vec3(0), vec3(90, 0, 0), vec3(10));
+		const Image image = stage.Picture({32, 32});
+		stage.Scene->Destroy(wall);
+		vec3 light;
+		for (int i = 0; i < 3; i++)
+		{
+			const float value = static_cast<float>(image.At(16, 16)[i]) / 255;
+			light[i] = value <= 0.04045f ? value / 12.92f : std::pow((value + 0.055f) / 1.055f, 2.4f);
+		}
+		return light;
+	};
+	const auto greyOf = [&](float grey) { return seen(vec3(grey)).y; };
+	const PostProcessing standard = effects;
+	const auto set = [&](float contrast, float shadows, float highlights)
+	{
+		effects = standard;
+		effects.Contrast = contrast;
+		effects.Shadows = shadows;
+		effects.Highlights = highlights;
+		CHECK(greyOf(0.18f) == doctest::Approx(0.18).epsilon(0.03));
+	};
+	set(2, 0, 0); // Twice as many doublings from the grey.
+	CHECK(greyOf(0.36f) == doctest::Approx(0.72).epsilon(0.03));
+	CHECK(greyOf(0.09f) == doctest::Approx(0.045).epsilon(0.05));
+	set(0.5f, 0, 0);
+	CHECK(greyOf(0.72f) == doctest::Approx(0.36).epsilon(0.03));
+	set(1, 1, 0); // Two doublings away it is 0.6 of one.
+	CHECK(greyOf(0.045f) == doctest::Approx(0.18 * std::exp2(-1.4)).epsilon(0.05));
+	CHECK(greyOf(0.72f) == doctest::Approx(0.72).epsilon(0.03));
+	set(1, 0, -1);
+	CHECK(greyOf(0.72f) == doctest::Approx(0.18 * std::exp2(1.4)).epsilon(0.03));
+	CHECK(greyOf(0.045f) == doctest::Approx(0.045).epsilon(0.05));
+	// Black stays black, and nothing overtakes anything else.
+	for (const auto& [shadows, highlights] : {std::pair(1.0f, 1.0f), std::pair(-1.0f, -1.0f)})
+	{
+		set(1, shadows, highlights);
+		CHECK(greyOf(0) < 0.001f);
+		float last = -1;
+		for (const float grey : {0.01f, 0.03f, 0.08f, 0.15f, 0.2f, 0.3f, 0.45f, 0.6f})
+		{
+			const float now = greyOf(grey);
+			CHECK(now > last);
+			last = now;
+		}
+	}
+	effects = standard;
+	const vec3 color(0.6f, 0.2f, 0.1f);
+	const float bright = glm::dot(color, vec3(0.2126f, 0.7152f, 0.0722f));
+	for (const float saturation : {0.0f, 0.5f, 1.0f, 1.2f})
+	{
+		effects.Saturation = saturation;
+		const vec3 now = seen(color), wanted = glm::mix(vec3(bright), color, saturation);
+		for (int i = 0; i < 3; i++)
+			CHECK(now[i] == doctest::Approx(wanted[i]).epsilon(0.04));
+	}
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_CASE("What is transparent is mixed from the back to the front")
 {
 	Stage stage;

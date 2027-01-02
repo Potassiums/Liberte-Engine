@@ -2343,6 +2343,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	finish.Tone = static_cast<uint32_t>(isPicture ? effects.Tone : Tonemapper::None);
 	finish.IsTargetSrgb = nvrhi::getFormatInfo(info.colorFormats[0]).isSRGB ? 1 : 0;
 	finish.Dither = view.Dither ? 1 : 0;
+	finish.Contrast = isPicture ? effects.Contrast : 1;
+	finish.Shadows = isPicture ? effects.Shadows : 0;
+	finish.Highlights = isPicture ? effects.Highlights : 0;
+	finish.Saturation = isPicture ? effects.Saturation : 1;
 	const auto finishPushed = BindingSetItem::PushConstants(0, sizeof(finish));
 	if (!isWireframe)
 		parts.Tone.Run(commands,

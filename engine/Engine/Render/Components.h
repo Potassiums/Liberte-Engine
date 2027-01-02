@@ -134,6 +134,10 @@ struct PostProcessing
 	float BrightestExposure = 4;
 	float AdaptationSpeed = 2;
 	Tonemapper Tone = Tonemapper::Filmic;
+	float Contrast = 1;
+	float Shadows = 0;
+	float Highlights = 0;
+	float Saturation = 1;
 	float Bloom = 0.04f;
 	float Occlusion = 1;
 	float OcclusionRadius = 0.6f;
