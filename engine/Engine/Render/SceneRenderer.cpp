@@ -1669,6 +1669,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	const bool hasOcclusion =
 		effects.Occlusion > 0 && (isPicture || view.Show == RenderShow::Occlusion) && buffers.HasOcclusion();
+	const bool isAutomatic = effects.AutoExposure && isPicture;
 	Shaders::FrameConstants frame{};
 	frame.ClipFromWorld = clipFromWorld;
 	frame.WorldFromClip = glm::inverse(clipFromWorld);
@@ -2012,7 +2013,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			groupsX, groupsY);
 		buffers.Timer.End(commands);
 	}
-	else if (parts.Particles.IsSoft() || rays || hasClouds || hasShafts || hasDecals || hasFocus || hasMotionBlur)
+	else if (parts.Particles.IsSoft() || rays || hasClouds || hasShafts || hasDecals || hasFocus || hasMotionBlur ||
+			 (isAutomatic && frame.FogDensity > 0))
 		makeDistances();
 
 	// --- rays ---
@@ -2061,7 +2063,6 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 
 	// --- light ---
 
-	const bool isAutomatic = effects.AutoExposure && isPicture;
 	Shaders::ExposurePush exposure{};
 	exposure.Compensation = isPicture ? std::exp2(effects.Exposure) : 1;
 	exposure.Darkest = std::exp2(effects.DarkestExposure);
@@ -2069,7 +2070,7 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	exposure.Adaptation = buffers.IsNew ? 1 : 1 - std::exp(-view.Seconds * effects.AdaptationSpeed);
 	exposure.IsAutomatic = isAutomatic ? 1 : 0;
 	exposure.Size = size;
-	const auto exposurePushed = BindingSetItem::PushConstants(0, sizeof(exposure));
+	const auto exposurePushed = BindingSetItem::PushConstants(1, sizeof(exposure));
 	const auto exposureOut = BindingSetItem::StructuredBuffer_UAV(0, buffers.Exposure);
 	const auto countsOut = BindingSetItem::StructuredBuffer_UAV(1, buffers.Counts);
 	if (buffers.IsNew)
@@ -2256,7 +2257,9 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		parts.CountLight.Run(commands,
 			buffers.CountLight.Get(parts.CountLight, nvrhi::BindingSetDesc()
 														 .addItem(exposurePushed)
+														 .addItem(constants)
 														 .addItem(BindingSetItem::Texture_SRV(0, light))
+														 .addItem(BindingSetItem::Texture_SRV(1, buffers.Distances))
 														 .addItem(exposureOut)
 														 .addItem(countsOut)),
 			exposure, groupsX, groupsY);

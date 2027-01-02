@@ -169,6 +169,46 @@ TEST_CASE("Fog is before thick clouds as it is before the sky, and before the sh
 	CHECK_EQ(stage.Errors(), 0);
 }
 
+TEST_CASE("How bright fog is changes nothing else in a scene whose exposure is automatic")
+{
+	Stage stage;
+	stage.SetSky({.Color = vec3(0)});
+	PostProcessing& effects = stage.Scene->Add<PostProcessing>(stage.Scene->Create("Effects"));
+	effects = {.AutoExposure = true, .DarkestExposure = -20, .BrightestExposure = 20, .Tone = Tonemapper::None};
+	effects.Bloom = effects.Occlusion = 0;
+	effects.AntiAliasing = false;
+	// Two walls that shine equally: one close by before the left half, and one behind much fog.
+	const Material wall{.IsUnlit = true, .Color = vec4(vec3(0.5f), 1)};
+	stage.Put("Near", "Cube", wall, vec3(-50, 0, -5.5f), vec3(0), vec3(100, 100, 1));
+	stage.Put("Far", "Cube", wall, vec3(0, 0, -100.5f), vec3(0), vec3(1000, 1000, 1));
+	Fog& fog = stage.Scene->Add<Fog>(stage.Scene->Create("Fog"),
+		{.Color = vec3(1), .Intensity = 0, .Density = 0.01f, .StartDistance = 20, .Height = 1000});
+	const auto check = [&]
+	{
+		for (const float intensity : {0.0f, 1.0f, 50.0f})
+		{
+			fog.Intensity = intensity;
+			const Image image = stage.Picture({128, 128});
+			INFO("intensity ", intensity);
+			CHECK(LightAt(image, 20, 64) == doctest::Approx(0.18).epsilon(0.06)); // A step is an eighth of a doubling.
+			if (intensity > 1)
+				CHECK(LightAt(image, 100, 64) > 0.9f);
+		}
+	};
+	check();
+	stage.Eye.Lens.Kind = Projection::Orthographic;
+	stage.Eye.Lens.Height = 10;
+	check();
+	stage.Eye.Lens.Kind = Projection::Perspective;
+
+	// Where there is nothing but fog, it is what an eye gets used to.
+	fog.Density = 1;
+	fog.StartDistance = 0;
+	fog.Intensity = 50;
+	CHECK(LightInMiddle(stage.Picture({64, 64})) == doctest::Approx(0.18).epsilon(0.06));
+	CHECK_EQ(stage.Errors(), 0);
+}
+
 TEST_CASE("In a volume the scene has other fog, another exposure and another sun")
 {
 	DarkStage stage;

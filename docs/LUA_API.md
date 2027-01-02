@@ -996,7 +996,7 @@ How light is turned into the final image. A scene only needs one.
 | Field | Type | |
 |---|---|---|
 | `Exposure` | number, -30 to 30 EV | Each step up is twice as bright. With AutoExposure: an offset to its result |
-| `AutoExposure` | boolean | Adjusts to the brightness of the scene, as an eye does |
+| `AutoExposure` | boolean | Adjusts to the brightness of the scene, as an eye does. The light of Fog does not count |
 | `DarkestExposure` | number, -30 to 30 EV | The minimum for AutoExposure |
 | `BrightestExposure` | number, -30 to 30 EV | The maximum for AutoExposure |
 | `AdaptationSpeed` | number, 0.01 to 100 per second | How fast AutoExposure adjusts |

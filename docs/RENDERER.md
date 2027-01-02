@@ -28,7 +28,7 @@ one for each viewport.
 | 8c | Light shafts | `LightShafts` | Only with a light or an `Atmosphere` whose `LightShafts` is above 0 and a camera with perspective: follows a ray through the air for each group of 2 x 2 pixels and adds what the light does there (see below) |
 | 8d | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
 | 8e | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
-| 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts |
+| 9 | Exposure | `Exposure.hlsl` | Only with `AutoExposure`: counts how many pixels are how bright, and adapts. The light of `Fog` is taken out first, so that brighter fog does not make the scene darker. Only where there is hardly anything but fog does it count itself |
 | 10 | Bloom | `Bloom.hlsl` | Smaller and smaller pictures, put together again from the smallest up |
 | 11 | Finish | `Finish.hlsl` | Tone curve, then FXAA, then noise of half a step against banding |
 | 12 | Interface | `InterfacePainter`, `InterfaceDrawing.hlsl` | What the game shows on the screen (`RenderView::Interface`), in one draw call over the finished picture and in the display's own colors (`INTERFACE.md`). `DrawInterfaces` draws several by themselves, for the editor's canvas |

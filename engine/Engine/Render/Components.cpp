@@ -210,7 +210,7 @@ void Describe(StructBuilder<PostProcessing>& type)
 			.Min = -30,
 			.Max = 30});
 	type.Field("AutoExposure", &PostProcessing::AutoExposure,
-		{.Note = "Adjusts to the brightness of the scene, as an eye does"});
+		{.Note = "Adjusts to the brightness of the scene, as an eye does. The light of Fog does not count"});
 	type.Field("DarkestExposure", &PostProcessing::DarkestExposure,
 		{.Note = "The minimum for AutoExposure", .Unit = "EV", .Min = -30, .Max = 30});
 	type.Field("BrightestExposure", &PostProcessing::BrightestExposure,
