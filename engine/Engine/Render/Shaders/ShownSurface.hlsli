@@ -43,5 +43,6 @@ float4 ShowSurface(Surface surface, MaterialData material, float3 position, floa
 	// Whatever a scene may contain, one pixel must not spread through the whole picture as "not a number".
 	light = clamp(light, 0, 60000);
 	const float opacity = isTransparent ? saturate(surface.Opacity) : 1.0;
-	return float4(light * opacity, opacity);
+	const float4 shown = float4(light * opacity, opacity);
+	return isTransparent ? BehindClouds(shown, position, pixel) : shown;
 }

@@ -48,11 +48,14 @@ public:
 	Bounds BoundsOf(const RenderFlat& flat);
 	Bounds BoundsOf(const RenderTerrain& terrain, const mat4& toSpace = mat4(1.0f));
 	static Bounds BoundsOf(const RenderDecal& decal);
+	static Bounds BoundsOf(const RenderCloud& cloud);
 	Bounds BoundsOf(const RenderScene& scene); // Around everything but decals, which lie on that.
 	// What of the scene the renderer would show there to an eye with this rotation. `isIn` leaves things out: what is
 	// dragged is not in its own way.
 	std::optional<SurfaceHit> Hit(const RenderScene& scene, const Ray& ray, const quat& eye = quat(1, 0, 0, 0),
 		const std::function<bool(Entity)>& isIn = {});
+	// The first cloud that a ray meets from outside. Apart from Hit, because nothing can stand or lie on one.
+	static std::optional<SurfaceHit> HitClouds(const RenderScene& scene, const Ray& ray);
 	const SheetShape& SheetOf(AssetId texture); // Until the next call of anything here.
 	// Points in the world that enclose what is not empty in its picture: of each row of pixels the ends. Of what is
 	// larger than its picture, because it is Sliced or Tiled, the corners.

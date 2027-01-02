@@ -1,6 +1,7 @@
 // Prefabs as somebody uses them in the window: made, put into the scene, opened, and what is different about a copy.
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Components.h"
 #include "Engine/Script/Script.h"
 #include "Engine/World/Prefab.h"
@@ -165,6 +166,32 @@ TEST_CASE_FIXTURE(PrefabWindowFixture, "Copies come from the Content Browser int
 	Click("Details/copies");
 	Rest();
 	CHECK(Editor->Selected().size() == 3);
+}
+
+TEST_CASE_FIXTURE(PrefabWindowFixture, "A new cloud fits the view in a prefab whose root is scaled as well")
+{
+	const std::string mast = Create("Mast");
+	Run("Component.Set",
+		With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Scale": [20, 10, 20]}})", {mast}));
+	Run("Prefab.Create", With(R"({"Entity": $1, "Path": "Prefabs/Mast.prefab"})", {mast}));
+	Run("Scene.Save");
+	Run("Scene.Open", R"({"Path": "Prefabs/Mast.prefab"})");
+	Run("View.Set", R"({"From": [0, 10, 20], "At": [0, 0, 0]})");
+	Rest();
+	MoveTo(PlaceOf("Viewport/picture"));
+	Press(ImGuiMod_Shift | ImGuiKey_A);
+	Rest();
+	Type("cloud");
+	Press(ImGuiKey_Enter);
+	Rest();
+	const World& world = Editor->Scene();
+	const Entity made = world.Find(Editor->Selected().at(0));
+	REQUIRE(world.TryGet<Cloud>(made));
+	REQUIRE(world.NameOf(world.ParentOf(made)) == "Mast");
+	const vec3 size = world.TryGet<Cloud>(made)->Size, scale = FromMatrix(WorldMatrix(world, made)).Scale;
+	CHECK_LT(size.x, 20);
+	CHECK_LT(glm::length(scale - vec3(1)), 1e-4f);
+	CHECK_GT(WorldMatrix(world, made)[3].y, size.y / 2); // Over the ground.
 }
 
 TEST_CASE_FIXTURE(PrefabWindowFixture, "A prefab is opened in place of the scene, and one comes back to where one was")

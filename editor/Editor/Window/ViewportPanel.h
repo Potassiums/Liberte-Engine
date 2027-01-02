@@ -75,6 +75,7 @@ private:
 	bool ClickPart(Workspace& workspace, vec2 pointer);
 	void AcceptAsset(Workspace& workspace);
 	std::optional<SurfaceHit> HitAt(Workspace& workspace, vec2 pointer);
+	std::optional<SurfaceHit> HitOrCloudAt(Workspace& workspace, vec2 pointer); // Nothing can be put onto a cloud.
 	ScenePlace PlaceAt(Workspace& workspace, std::optional<ImVec2> pointer);
 	const RenderScene& SceneNow(Workspace& workspace);
 	Bounds BoundsOfAll(Workspace& workspace, std::span<const Entity> entities); // Of what can be seen of them.

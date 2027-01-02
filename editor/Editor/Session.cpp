@@ -344,6 +344,7 @@ void Session::Poll()
 {
 	m_Plugins->Poll();
 	m_Shaders.Poll();
+	m_Textures.Poll();
 	m_Baking.Poll();
 	FollowSounds();
 	// Scripts are written in other programs, and a game that runs shall take them over by itself.
@@ -841,6 +842,7 @@ void Session::GatherShown(RenderScene& scene)
 	std::erase_if(scene.Flats, [&](const RenderFlat& flat) { return IsHidden(flat.Source); });
 	std::erase_if(scene.Terrains, [&](const RenderTerrain& terrain) { return IsHidden(terrain.Source); });
 	std::erase_if(scene.Decals, [&](const RenderDecal& decal) { return IsHidden(decal.Source); });
+	std::erase_if(scene.Clouds, [&](const RenderCloud& cloud) { return IsHidden(cloud.Source); });
 	std::erase_if(scene.Bounces, [&](const RenderBounces& box) { return IsHidden(box.Source); });
 	std::erase_if(scene.Volumes, [&](const RenderVolume& volume) { return IsHidden(volume.Source); });
 	std::erase_if(scene.Particles, [&](const RenderParticles& source) { return IsHidden(source.Source); });
@@ -1114,6 +1116,7 @@ Result<SceneRenderer*> Session::Renderer()
 		return renderer.GetError();
 	m_Renderer = renderer.Take();
 	m_Renderer->TakeShadersFrom(m_Shaders);
+	m_Renderer->TakeTexturesFrom(m_Textures);
 	return m_Renderer.get();
 }
 

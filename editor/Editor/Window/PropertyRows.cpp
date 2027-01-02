@@ -2,6 +2,7 @@
 
 #include "Editor/Window/ItemBook.h"
 #include "Editor/Window/Widgets.h"
+#include "Engine/Assets/Texture.h"
 #include "Engine/Core/Text.h"
 #include "Engine/Particles/ParticleEffect.h"
 #include "Engine/World/Prefab.h"
@@ -566,6 +567,33 @@ void PropertyRows::DrawValue(const Row& row, float width)
 	case TypeKind::Integer:
 	case TypeKind::Real:
 	{
+		if (m_Source->What == &TypeOf<TextureSettings>() && row.Path == "MaxSize")
+		{
+			static constexpr int s_Sizes[] = {0, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
+			static const auto s_Names = []
+			{
+				std::vector<std::string> names;
+				for (int size : s_Sizes)
+					names.push_back(!size         ? "Original"
+									: size < 1024 ? std::format("{} px", size)
+												  : std::format("{}K", size / 1024));
+				return names;
+			}();
+			const int limit = *static_cast<const int*>(value);
+			int index = static_cast<int>(std::ranges::find(s_Sizes, limit) - std::begin(s_Sizes));
+			// Asset.Set and existing projects can have an exact limit between presets.
+			std::vector<std::string> custom;
+			if (index == std::ssize(s_Sizes))
+			{
+				custom = s_Names;
+				custom.push_back(std::format("{} px", limit));
+			}
+			ImGui::SetNextWindowSizeConstraints({field, 0}, {FLT_MAX, Pixels(410)});
+			if (ChoiceField("##value", index, custom.empty() ? s_Names : custom, field, isMixed) &&
+				index < std::ssize(s_Sizes))
+				Replace(row, s_Sizes[index]);
+			break;
+		}
 		std::string unit;
 		NumberLook look = LookFor(type, row.About, unit);
 		look.IsMixed = isMixed;

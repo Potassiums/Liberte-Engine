@@ -97,6 +97,11 @@ bool RenderAssets::Begin(nvrhi::ICommandList* commands)
 	m_Uses++;
 	DropMoving();
 	const bool haveShadersChanged = m_Shaders.HasNews();
+	if (m_Copies && m_CopyRevision != m_Copies->Revision())
+	{
+		m_CopyRevision = m_Copies->Revision();
+		SwapTextures();
+	}
 	if (m_Revision == m_Source->Revision() && !haveShadersChanged)
 		return false;
 	uint64_t look = 0;
@@ -289,6 +294,74 @@ const MeshOnCard& RenderAssets::GetMesh(const Shared<EditMesh>& mesh)
 
 // ---------------------------------------------------------------------------------------------------------------------
 
+uint64_t RenderAssets::TextureBytes() const
+{
+	uint64_t bytes = 0;
+	for (const auto& [key, onCard] : m_TexturesOnCard)
+		if (onCard.Texture)
+			bytes += m_Device->getTextureMemoryRequirements(onCard.Texture).size;
+	return bytes;
+}
+
+// An unchanged slot and sampler keep all materials, including those of shaders, valid across a swap.
+void RenderAssets::SwapTextures()
+{
+	bool waited = false;
+	for (auto& [key, onCard] : m_TexturesOnCard)
+	{
+		if (!onCard.IsTemporary || !onCard.Texture)
+			continue;
+		const AssetEntry* entry = m_Source->Find(key.Id);
+		if (!entry || entry->Version != onCard.Version)
+			continue;
+		const auto answer = m_Copies->Find({entry->ReplacedBy ? entry->ReplacedBy : key.Id, key.Use});
+		onCard.IsTemporary = answer.Is == CompressedTextures::State::Making;
+		if (!answer.Picture)
+			continue;
+		if (!waited)
+		{
+			m_Device->waitForIdle();
+			waited = true;
+		}
+		onCard.Texture = Upload(*answer.Picture, entry->Name);
+		m_Device->writeDescriptorTable(m_Table, nvrhi::BindingSetItem::Texture_SRV(onCard.Place, onCard.Texture));
+		if (key.Use == TextureUse::Sprite)
+		{
+			const auto& desc = answer.Picture->Description;
+			for (Shaders::FrameData& frame : m_FrameData)
+				if (!(frame.Flags & Shaders::FrameIsPlain) && frame.Texture == onCard.Place)
+				{
+					frame.UploadedSize = PackPixels(vec2(desc.Size));
+					frame.Flags = (frame.Flags & ~Shaders::FrameLastMip) | (desc.Levels() - 1);
+				}
+			m_FramesChanged = true;
+		}
+	}
+}
+
+nvrhi::TextureHandle RenderAssets::Upload(const CompressedTexture& texture, const std::string& name)
+{
+	const TextureDescription& info = texture.Description;
+	const auto format = info.Format == TextureFormat::Bc5 ? nvrhi::Format::BC5_UNORM
+						: info.Format == TextureFormat::Bc7
+							? (info.IsSrgb() ? nvrhi::Format::BC7_UNORM_SRGB : nvrhi::Format::BC7_UNORM)
+							: (info.IsSrgb() ? nvrhi::Format::SRGBA8_UNORM : nvrhi::Format::RGBA8_UNORM);
+	const auto out = m_Device->createTexture(nvrhi::TextureDesc()
+			.setDebugName(name)
+			.setWidth(info.Size.x)
+			.setHeight(info.Size.y)
+			.setMipLevels(info.Levels())
+			.setFormat(format)
+			.enableAutomaticStateTracking(nvrhi::ResourceStates::ShaderResource));
+	const std::byte* data = texture.Data.data();
+	for (uint32_t mip = 0; mip < info.Levels(); mip++)
+	{
+		m_Commands->writeTexture(out, 0, mip, data, info.RowBytes(mip));
+		data += info.MipBytes(mip);
+	}
+	return out;
+}
+
 nvrhi::TextureHandle RenderAssets::Upload(const Texture& texture, TextureUse use, const std::string& name)
 {
 	nvrhi::TextureDesc desc;
@@ -327,25 +400,39 @@ uint32_t RenderAssets::GetTexture(AssetId id, TextureUse use, bool& hasFailed)
 {
 	if (!id)
 		return Shaders::NoTexture;
-	const TextureKey key{id, use};
+	const TextureCopy key{id, use};
 	auto found = m_TexturesOnCard.find(key);
 	if (found == m_TexturesOnCard.end())
 	{
 		TextureOnCard out;
-		const Result<std::shared_ptr<const Texture>> texture = m_Source->Load<Texture>(id);
 		const AssetEntry* entry = m_Source->Find(id);
 		out.Version = entry ? entry->Version : 0;
-		if (!texture)
-			Complain(id, texture.GetError());
-		else if (m_FreePlaces.empty() && m_NextPlace >= Shaders::MostTextures)
+		if (m_FreePlaces.empty() && m_NextPlace >= Shaders::MostTextures)
 			Complain(id, {std::format("there are more than {} textures at once", Shaders::MostTextures)});
 		else
 		{
-			const TextureSettings& settings = (*texture)->Settings;
-			out.Texture = Upload(**texture, use, entry->Name);
-			out.Sampler = static_cast<uint32_t>(settings.Filter) * 9 + static_cast<uint32_t>(settings.WrapU) * 3 +
-						  static_cast<uint32_t>(settings.WrapV);
-			out.Place = *TakePlace(out.Texture);
+			const auto sampler = [](const auto& settings)
+			{
+				return static_cast<uint32_t>(settings.Filter) * 9 + static_cast<uint32_t>(settings.WrapU) * 3 +
+					   static_cast<uint32_t>(settings.WrapV);
+			};
+			const auto copy = entry && m_Copies ? m_Copies->Find({entry->ReplacedBy ? entry->ReplacedBy : id, use})
+												: CompressedTextures::Answer{};
+			if (copy.Picture)
+			{
+				out.Texture = Upload(*copy.Picture, entry->Name);
+				out.Sampler = sampler(copy.Picture->Description);
+			}
+			else if (const auto texture = m_Source->Load<Texture>(id))
+			{
+				out.Texture = Upload(**texture, use, entry->Name);
+				out.Sampler = sampler((*texture)->Settings);
+				out.IsTemporary = copy.Is == CompressedTextures::State::Making;
+			}
+			else
+				Complain(id, texture.GetError());
+			if (out.Texture)
+				out.Place = *TakePlace(out.Texture);
 		}
 		found = m_TexturesOnCard.emplace(key, std::move(out)).first;
 	}
@@ -527,9 +614,9 @@ const SheetOnCard& RenderAssets::GetSheet(AssetId id)
 	out.Frames = ShapesOf(texture);
 	out.PixelsPerMeter = sheet.PixelsPerMeter;
 	std::ranges::copy_if(sheet.Clips, std::back_inserter(out.MovingTiles), &SpriteClip::MovesTiles);
-	const uint32_t flags =
-		(texture.IsHdr() ? 0u : static_cast<uint32_t>(std::bit_width(std::max(size.x, size.y))) - 1) |
-		(texture.Settings.Filter == TextureFilter::Pixelated ? Shaders::FrameIsPixelated : 0u);
+	const auto& uploaded = m_TexturesOnCard.at({id, TextureUse::Sprite}).Texture->getDesc();
+	const uint32_t flags = (uploaded.mipLevels - 1) |
+						   (texture.Settings.Filter == TextureFilter::Pixelated ? Shaders::FrameIsPixelated : 0u);
 	for (size_t i = 0; i < out.Frames.size(); i++)
 	{
 		const std::optional<SpriteFrame> frame = sheet.FrameAt(static_cast<int>(i), size);
@@ -541,7 +628,7 @@ const SheetOnCard& RenderAssets::GetSheet(AssetId id)
 		m_FrameData.push_back({PackPixels(frame->At), PackPixels(frame->Size),
 			uvec2(
 				PackPixels(vec2(frame->Border.x, frame->Border.y)), PackPixels(vec2(frame->Border.z, frame->Border.w))),
-			place & 0xffffff, PackPixels(vec2(size)), flags, 0});
+			place & 0xffffff, PackPixels(vec2(size)), flags, PackPixels(vec2(uploaded.width, uploaded.height))});
 	}
 	m_FramesChanged = true;
 	return out;
@@ -602,8 +689,8 @@ std::optional<uint32_t> RenderAssets::GetMovingFrame(uint64_t who, const Image& 
 	{
 		moving.Frame = static_cast<uint32_t>(m_FrameData.size());
 		moving.Generation = m_Generation;
-		m_FrameData.push_back(
-			{0, PackPixels(vec2(size)), uvec2(0), moving.Place, PackPixels(vec2(size)), 0, 0}); // It has no mips.
+		m_FrameData.push_back({0, PackPixels(vec2(size)), uvec2(0), moving.Place, PackPixels(vec2(size)), 0,
+			PackPixels(vec2(size))}); // It has no mips.
 		m_FramesChanged = true;
 	}
 	return moving.Frame;

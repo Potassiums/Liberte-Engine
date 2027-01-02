@@ -12,6 +12,17 @@ DeclareDependency(nvrhi # main, 12 November 2026
 set(NVRHI_WITH_DX12 OFF CACHE BOOL "" FORCE)
 set(NVRHI_INSTALL OFF CACHE BOOL "" FORCE)
 
+if(WIN32)
+	DeclareDependency(bc7enc_rdo
+		https://github.com/richgel999/bc7enc_rdo/archive/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0.tar.gz
+		bbb33d1dbb6178a3a2c044956c3cc0b8ea9fc2f2903824379dd86f87d53b64c6 NO_BUILD_SCRIPT)
+	FetchContent_MakeAvailable(bc7enc_rdo)
+	add_library(bc7enc STATIC EXCLUDE_FROM_ALL ${bc7enc_rdo_SOURCE_DIR}/bc7enc.cpp ${bc7enc_rdo_SOURCE_DIR}/rgbcx.cpp)
+	target_include_directories(bc7enc SYSTEM PUBLIC ${bc7enc_rdo_SOURCE_DIR})
+	target_compile_definitions(bc7enc PUBLIC RGBCX_USE_SMALLER_TABLES=1)
+	set_target_properties(bc7enc PROPERTIES FOLDER Dependencies)
+endif()
+
 # --- window and input ---
 DeclareDependency(glfw # 3.5.1
 	https://github.com/glfw/glfw/archive/d9d6f0f1f967807ffade6598ea9a631ebaf37a56.tar.gz

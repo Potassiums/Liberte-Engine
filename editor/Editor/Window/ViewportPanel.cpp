@@ -12,8 +12,10 @@
 #include "Engine/Math/Color.h"
 #include "Engine/Modelling/ModellingComponents.h"
 #include "Engine/Particles/ParticleProgram.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/Volume.h"
+#include "Engine/Script/Script.h"
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
@@ -243,6 +245,9 @@ Bounds ViewportPanel::BoundsOfAll(Workspace& workspace, std::span<const Entity> 
 	for (const RenderDecal& decal : scene.Decals)
 		if (wanted.contains(decal.Source))
 			bounds.Add(SceneShapes::BoundsOf(decal));
+	for (const RenderCloud& cloud : scene.Clouds)
+		if (wanted.contains(cloud.Source))
+			bounds.Add(SceneShapes::BoundsOf(cloud));
 	return bounds;
 }
 
@@ -266,7 +271,7 @@ void ViewportPanel::FindMarkers(Workspace& workspace)
 				   isCamera = world.Has<Camera>(entity);
 		const bool isSound = world.Has<SoundSource>(entity) || world.Has<SoundListener>(entity);
 		const bool isEffect = world.Has<ParticleSource>(entity) || world.Has<GlobalIllumination>(entity) ||
-							  world.Has<Decal>(entity) || world.Has<Volume>(entity);
+							  world.Has<Decal>(entity) || world.Has<Volume>(entity) || world.Has<Cloud>(entity);
 		// Also what is nothing but a place: there is no other way to see it.
 		const bool isPlace = !isLamp && !isCamera && !isSound && !isEffect && world.ComponentsOf(entity).size() == 1 &&
 							 world.ChildrenOf(entity).empty();
@@ -333,6 +338,15 @@ std::optional<SurfaceHit> ViewportPanel::HitAt(Workspace& workspace, vec2 pointe
 	return workspace.Edited.Shapes().Hit(SceneNow(workspace), m_Seen.RayAt(pointer), m_Seen.Eye.Rotation);
 }
 
+std::optional<SurfaceHit> ViewportPanel::HitOrCloudAt(Workspace& workspace, vec2 pointer)
+{
+	const std::optional<SurfaceHit> surface = HitAt(workspace, pointer);
+	if (m_Show != RenderShow::Picture) // The others show no clouds.
+		return surface;
+	const std::optional<SurfaceHit> cloud = SceneShapes::HitClouds(SceneNow(workspace), m_Seen.RayAt(pointer));
+	return cloud && (!surface || cloud->Distance < surface->Distance) ? cloud : surface;
+}
+
 ScenePlace ViewportPanel::PlaceAt(Workspace& workspace, std::optional<ImVec2> pointer)
 {
 	vec2 at = m_Seen.Size * 0.5f;
@@ -340,17 +354,19 @@ ScenePlace ViewportPanel::PlaceAt(Workspace& workspace, std::optional<ImVec2> po
 		at = {pointer->x - m_Low.x, pointer->y - m_Low.y};
 	const Ray ray = m_Seen.RayAt(at);
 	const vec3 ahead = m_Seen.Eye.Rotation * vec3(0, 0, -1);
+	const auto placeOf = [&](vec3 position, vec3 normal) -> ScenePlace
+	{ return {position, normal, ray, m_Seen.MetresPerPoint(position) * m_Seen.Size.y}; };
 	if (std::abs(ahead.z) > 0.999f && m_Seen.Eye.Lens.Kind == Projection::Orthographic) // A flat scene, from its front.
-		return {vec3(ray.From.x, ray.From.y, 0), vec3(0)};
+		return placeOf(vec3(ray.From.x, ray.From.y, 0), vec3(0));
 	if (const std::optional<SurfaceHit> hit = HitAt(workspace, at);
 		hit && (hit->Distance < 200 || workspace.Edited.Shown().Has<Terrain>(hit->Thing))) // Land goes on for further.
-		return {hit->Position, hit->Normal};
+		return placeOf(hit->Position, hit->Normal);
 	// On the ground, if that is not too far off.
 	const float down = -ray.From.y / ray.Direction.y;
 	if (std::isfinite(down) && down > 0 && down < 100)
-		return {ray.From + ray.Direction * down, vec3(0, 1, 0)};
+		return placeOf(ray.From + ray.Direction * down, vec3(0, 1, 0));
 	const float distance = std::clamp(workspace.Edited.View().Distance, 2.0f, 20.0f);
-	return {ray.From + ray.Direction * distance, vec3(0)};
+	return placeOf(ray.From + ray.Direction * distance, vec3(0));
 }
 
 void ViewportPanel::MoveView(Workspace& workspace, bool isHovered)
@@ -744,7 +760,7 @@ void ViewportPanel::Click(Workspace& workspace, bool isHovered, bool isFree)
 		return;
 	if (!hit)
 	{
-		const std::optional<SurfaceHit> surface = HitAt(workspace, {at.x, at.y});
+		const std::optional<SurfaceHit> surface = HitOrCloudAt(workspace, {at.x, at.y});
 		if (surface)
 			hit = world.IdOf(surface->Thing);
 		// A line is thin, so it is enough to be near it. It often lies in a surface.
@@ -798,7 +814,10 @@ void ViewportPanel::AcceptAsset(Workspace& workspace)
 		{
 			ImGui::SetWindowFocus(); // The next keys are for the scene.
 			const ImVec2 mouse = ImGui::GetIO().MousePos;
-			const std::optional<SurfaceHit> hit = HitAt(workspace, {mouse.x - m_Low.x, mouse.y - m_Low.y});
+			const vec2 at(mouse.x - m_Low.x, mouse.y - m_Low.y);
+			const AssetEntry* entry = workspace.Edited.Assets().Find(asset);
+			const bool isScript = entry && entry->Kind == Script::s_AssetKind; // The only kind that clouds can have.
+			const std::optional<SurfaceHit> hit = isScript ? HitOrCloudAt(workspace, at) : HitAt(workspace, at);
 			if (fits)
 				PlaceAsset(workspace, asset, PlaceAt(workspace, mouse), hit ? hit->Thing : Entity::None);
 			else

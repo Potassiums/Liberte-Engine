@@ -113,6 +113,39 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
   clouds do not jump when a script lets the wind rise. The cube of the sky is made again after every 16 m of wind, and the tables
   after every 160 m, when the shapes have risen by 16 m, or when the light has moved, not for every picture.
 
+## Clouds placed by hand
+
+A `Cloud` is a single thick cloud on an entity: Create, Cloud puts one over the ground that one points at, or far away in the sky, as large
+as fits into the view. It is moved, rotated, scaled, picked, framed and hidden like everything else, and works with an `Atmosphere`,
+beside the clouds of its sky, or with a `DirectionalLight` alone. A script or a parent can move it.
+
+| | |
+|---|---|
+| `Type` | `Cumulus`, a heap on a flat bottom; `Round`; `Flat`, a low bank; `Storm`, a tower with a sheet on top; `Lens`, a smooth stack of plates |
+| `Size` | The box that it fills, in meters, before the scale of its entity. From steam over a cup to a storm of 10 km |
+| `Density` | Below 1 it gets thin and soft. A large cloud is not denser than a small one: both look the same from as many times farther away |
+| `Detail` | How far its bumps stand out |
+| `Color` | Dark for smoke |
+| `Seed` | Another number, another cloud |
+
+- **Its shape** is a few heaps with balls on them, always the same for one `Seed`. The card computes them once into a table of 64 x 64 x 64
+  (`PlacedCloudMaps.hlsl`), and the bumps come from the same texture as those of the sky, while drawing. A longer box gets more
+  bumps, not longer ones, up to seven times its height. Only beyond that is everything stretched.
+- **Its light** is computed as in the clouds of the sky, with a table of 32 x 32 x 32 for the way to the light, the sky and the ground. Another
+  small table says how much of the light other clouds take away, placed ones and those of the sky. Tables are made again
+  when a cloud is turned, stretched or changed, or when the light turns, and not when it is moved.
+- **Drawing.** The rays of the thick clouds follow all placed clouds at once, and those of the sky with them, always where they have got
+  less far. So clouds stand in front of, behind and inside each other, whatever the order in the Outliner. The processor sorts
+  them into 32 x 18 parts of the picture, and a ray only looks at those in its part. A ray also stops where the box of a cloud begins, as
+  a step in a storm of 3 km can be longer than the whole of a small cloud.
+- **Edges.** Each ray also says where its first cloud begins, and between which two distances something solid could stand and would see
+  just as much of the clouds (`Reaches`, `CloudPainter.h`). A pixel takes the rays that fit its own distance, so the edge of a cloud is as
+  smooth before ground that runs to the horizon as before a wall, and a wire one pixel wide is seen before a cloud.
+- **What they do to everything else.** They cast shadows on the scene, on each other and into light shafts, unless `CastsShadows` of the sun is
+  off, and dim light that bounces. They are visible in ray-traced reflections. Glass, sprites, particles and light shafts behind one are
+  hidden by it. The haze before them is as thick as before a house at the same place, so `Distance` counts for them.
+- They stay where they are: the wind of the atmosphere does not move them.
+
 ## The light
 
 - One light with shadows: the sun's or the moon's, whichever is stronger, reduced by the strength of the other. When
@@ -132,7 +165,10 @@ follow the [cloud atlas of the World Meteorological Organization](https://clouda
 | Height | Everything is seen from the ground. A camera may go up 20 km: its haze gets thinner, its sky stays the same |
 | Shadows | Mountains and towers beyond `ShadowDistance` cast none through the haze. Thick clouds only do so with `LightShafts` |
 | High clouds | One thin layer. They cast no shadows and do not dim the sun |
-| Thick clouds | Two layers for the whole sky, so none can be placed by hand. Both have the same wind, and another `WindDirection` turns all of them around the middle of the world at once. An orthographic camera does not see them. Transparent things are always drawn in front of them |
+| Thick clouds | Two layers for the whole sky. Both have the same wind, and another `WindDirection` turns all of them around the middle of the world at once. An orthographic camera does not see them |
+| Clouds placed by hand | 128 at once; of more, those that look largest are drawn. The light of the sky and the reflections without rays do not know them. Only one light shines on them: the sun or moon of the atmosphere, or else the brightest `DirectionalLight`; lamps do not |
+| Transparent things among clouds | are dimmed by all clouds on a ray or by none, by the average distance of those. A pane between two clouds can look a little too bright or too dark |
+| Thin things among clouds | A wire between two clouds, or inside one, is hidden by what is behind it when it is thinner than the 2 or 4 pixels of a ray |
 | Baked light | sees them where they are when the game begins |
 
 Not there: rain, lightning, eclipses, planets, the real constellations.
@@ -151,21 +187,38 @@ With a clock that runs, so that the whole sky is recomputed for each picture, in
 It adds about 0.1 ms to the processor's work. When the clock stands, only the last two are left. A change of the air itself
 costs four milliseconds of processor time, once.
 
-Thick clouds over an empty plain at 1920 x 1080, on 28 December 2026 (`--test-case="How long thick clouds*"`; other programs were at
+Thick clouds over an empty plain at 1920 x 1080, on 29 December 2026 (`--test-case="How long thick clouds*"`; other programs were at
 work too):
 
 | | GeForce RTX 5070, High | Low | The processor's Radeon, High | Low |
 |---|---|---|---|---|
-| Fair | 1.3 ms | 0.5 ms | 47 ms | 13 ms |
-| Broken | 1.6 ms | 0.5 ms | 66 ms | 16 ms |
-| Storm, and from inside it | 1.6 ms, 1.8 ms | 0.5 ms, 0.6 ms | 63 ms, 68 ms | 15 ms, 19 ms |
-| Storm with Cells in it | 2.3 ms | 0.7 ms | 98 ms | 26 ms |
-| Between towers close by, and with Cells among them | 2.5 ms, 3.3 ms | 1.2 ms, 1.3 ms | 77 ms, 124 ms | 22 ms, 35 ms |
-| Seen from above | 1.3 ms | 0.4 ms | 49 ms | 13 ms |
-| Middle clouds alone, Cells | 1.3 ms | 0.5 ms | 52 ms | 16 ms |
-| Fair and Cells at once | 1.8 ms | 0.6 ms | 71 ms | 19 ms |
+| Fair | 1.3 ms | 0.4 ms | 48 ms | 14 ms |
+| Broken | 1.6 ms | 0.4 ms | 69 ms | 16 ms |
+| Storm, and from inside it | 1.5 ms, 1.8 ms | 0.4 ms, 0.5 ms | 65 ms, 70 ms | 16 ms, 19 ms |
+| Storm with Cells in it | 2.4 ms | 0.7 ms | 103 ms | 27 ms |
+| Between towers close by, and with Cells among them | 2.3 ms, 3.4 ms | 1.1 ms, 1.3 ms | 78 ms, 129 ms | 23 ms, 36 ms |
+| Seen from above | 1.3 ms | 0.4 ms | 51 ms | 13 ms |
+| Middle clouds alone, Cells | 1.3 ms | 0.5 ms | 55 ms | 16 ms |
+| Fair and Cells at once | 1.8 ms | 0.6 ms | 72 ms | 20 ms |
 | Not in view | 0.05 ms | 0.04 ms | 1.9 ms | 1.5 ms |
 | Making the tables again, for one picture | up to 1.0 ms, with both layers 2.0 ms | the same | up to 27 ms | the same |
+
+Clouds placed by hand over an empty plain at 1920 x 1080, on 29 December 2026 (`--test-case="How long clouds put by hand*"`; other
+programs were at work too):
+
+| | GeForce RTX 5070, High | Low | The processor's Radeon, High | Low |
+|---|---|---|---|---|
+| One, as high as a third of the picture | 0.4 ms | 0.3 ms | 10 ms | 5 ms |
+| One that fills the picture | 1.6 ms | 0.5 ms | 61 ms | 18 ms |
+| Ten | 0.9 ms | 0.6 ms | 23 ms | 8 ms |
+| A hundred | 1.3 ms | 0.7 ms | 44 ms | 13 ms |
+| Only clouds of the sky, Fair | 1.2 ms | 0.3 ms | 50 ms | 11 ms |
+| One below those | 1.8 ms | 0.5 ms | 73 ms | 18 ms |
+| A hundred below those | 2.7 ms | 0.9 ms | 101 ms | 25 ms |
+| Tables for one that changes in every picture | 0.3 ms | the same | 9 ms | the same |
+| Tables for a hundred while the sun moves fast | 1.2 ms | the same | 25 to 29 ms | the same |
+
+Their shadows on what stands below them take 0.01 to 0.03 ms more on the GeForce.
 
 On a graphics card like that Radeon, High is far too slow for a game, and Low is only for one that draws little else.
 
@@ -181,4 +234,14 @@ On a graphics card like that Radeon, High is far too slow for a game, and Low is
   them and behind; layers that reach into each other; clouds behind the edge of a near one; stripes and holes in smooth ones; the
   editor's grid behind them; mirrors with rays and without; every setting at its limits; the low quality against the high one; and eleven
   references.
+- `RenderTests.PlacedClouds`: that every type fills its box and hides what is behind it from all sides; a flight through one in steps of
+  5 cm; the same cloud elsewhere, larger, turned or as a child; the order of clouds, solid things and those of the sky; edges at the
+  horizon; shadows on the ground and each other, on light that bounces and in light shafts; glass, sprites, particles and the editor's grid
+  behind them; fog, mirrors and cameras without perspective; stripes and holes; 200 of them and every setting at its limits; and four references.
+- `RenderTests.CloudsAmongThings`: wires before clouds; a small cloud in and behind the box of a large one; that nothing is left of the last
+  cloud, also in mirrors, and that those need no sun; haze before a cloud and a house; light shafts behind and before a cloud, in its
+  shadow and beside it; its shadow in the haze while it is out of the picture; a sun of 100,000 lux; a cloud before a sprite and
+  before a wall of the same color; the edges of what stands before a cloud; that no table is made again for a cloud that only drifts, or
+  because the camera moves.
+- `UnitTests.Render`: where a ray meets a cloud, for picking; a cloud that moves between two steps of the game.
 - `UnitTests.AtmosphereCommands`: the commands, saving, and the clock in a game.

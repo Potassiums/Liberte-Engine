@@ -3,6 +3,7 @@ struct InterfacePush
 {
 	float2 Scale; // From points to the picture's -1 to 1.
 	float2 Move;
+	uint Mode; // PictureMode
 };
 [[vk::push_constant]] ConstantBuffer<InterfacePush> g_Push;
 Texture2D g_Picture : register(t0);
@@ -26,5 +27,17 @@ Corner VertexMain(float2 position : POSITION, float2 uv : TEXCOORD, float4 color
 
 float4 PixelMain(Corner corner) : SV_Target
 {
-	return corner.Color * g_Picture.Sample(g_Filter, corner.Uv);
+	float4 pixel = g_Picture.Sample(g_Filter, corner.Uv);
+	if (g_Push.Mode == 1)
+	{
+		// Sprite copies are premultiplied in linear light. The interface blends straight colors in sRGB.
+		float3 light = saturate(pixel.rgb / max(pixel.a, 1e-5));
+		pixel.rgb = select(light <= 0.0031308, 12.92 * light, 1.055 * pow(light, 1 / 2.4) - 0.055);
+	}
+	else if (g_Push.Mode == 2)
+	{
+		float2 xy = pixel.rg * 2 - 1;
+		pixel.b = 0.5 + 0.5 * sqrt(saturate(1 - dot(xy, xy)));
+	}
+	return corner.Color * pixel;
 }

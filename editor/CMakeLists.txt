@@ -5,6 +5,9 @@ list(REMOVE_ITEM sources ${CMAKE_CURRENT_SOURCE_DIR}/Editor/Main.cpp)
 add_library(editor_core STATIC ${sources})
 ApplyProjectOptions(editor_core)
 target_include_directories(editor_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(WIN32)
+	target_link_libraries(editor_core PRIVATE bc7enc)
+endif()
 target_link_libraries(editor_core PUBLIC engine editor_plugin_api PRIVATE imgui $<$<BOOL:${WIN32}>:ws2_32> $<$<BOOL:${WIN32}>:dwmapi> $<$<BOOL:${WIN32}>:shlwapi>)
 AddShader(editor_core Editor/Window/Shaders/Interface.hlsl vs VertexMain)
 AddShader(editor_core Editor/Window/Shaders/Interface.hlsl ps PixelMain)
@@ -16,7 +19,7 @@ EmbedFile(editor_core ${PROJECT_SOURCE_DIR}/engine/Fonts/Inter-SemiBold.ttf Inte
 # Shaders that are made in the editor are compiled there, with the sources, the options and the compiler of the engine's.
 set(shaders ${PROJECT_SOURCE_DIR}/engine/Engine/Render/Shaders)
 foreach(name Common SharedTypes Scene Surface Lighting ProbeTypes Probes Reflect Clusters Fog ShownSurface Decals DecalBox
-		SeenPlace UvTurn CloudShadow)
+		SeenPlace UvTurn CloudShadow PlacedShadow PlacedBox SeenClouds)
 	EmbedFile(editor_core ${shaders}/${name}.hlsli ${name})
 endforeach()
 EmbedFile(editor_core ${shaders}/Graph.hlsli GraphParts)

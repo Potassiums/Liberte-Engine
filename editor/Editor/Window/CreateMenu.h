@@ -10,7 +10,9 @@ namespace Engine::Editor::Ui
 struct ScenePlace
 {
 	vec3 Position{0.0f};
-	vec3 Normal{0.0f, 1.0f, 0.0f}; // Of the surface.
+	vec3 Normal{0.0f, 1.0f, 0.0f};            // Of the surface. 0: there is none.
+	Ray From{vec3(0, 0, 10), vec3(0, 0, -1)}; // Along which the user points at it.
+	float Seen = 10;                          // How many metres high the picture is there.
 };
 
 // Opens at the end of the picture; `at`: where. Without that at the pointer.

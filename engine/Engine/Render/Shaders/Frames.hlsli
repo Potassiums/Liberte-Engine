@@ -10,12 +10,11 @@ uint2 Unpack(uint two)
 
 // One of the smaller and smaller pictures. `at` and the frame's corners are in pixels of the largest. What is asked for
 // stays inside the frame: only those pixels count that lie in it as a whole, so that nothing of its neighbours is seen.
-float4 SampleMip(FrameData frame, float2 at, uint mip)
+float4 SampleMip(FrameData frame, float2 at, uint2 first, uint2 end, uint mip)
 {
 	const float scale = 1u << mip;
-	const float2 first = Unpack(frame.At), end = first + Unpack(frame.Size);
 	const float2 inside = clamp(at / scale, ceil(first / scale) + 0.5, floor(end / scale) - 0.5);
-	const float2 size = max(Unpack(frame.PictureSize) >> mip, 1);
+	const float2 size = max(Unpack(frame.UploadedSize) >> mip, 1);
 	const uint place = NonUniformResourceIndex(frame.Texture);
 	return g_Textures[place].SampleLevel(g_Samplers[SmoothClampedSampler], inside / size, mip);
 }
@@ -26,10 +25,18 @@ float4 SampleFrame(FrameData frame, float2 at, float2 acrossX, float2 acrossY)
 {
 	if (frame.Flags & FrameIsPlain)
 		return 1;
-	const float2 size = Unpack(frame.Size);
+	// Frame layout stays in source pixels. Only whole uploaded texels belong to this frame.
+	const uint2 original = Unpack(frame.PictureSize), uploaded = Unpack(frame.UploadedSize);
+	const uint2 corner = Unpack(frame.At);
+	const uint2 first = (corner * uploaded + original - 1) / original;
+	const uint2 end = (corner + Unpack(frame.Size)) * uploaded / original;
+	const float2 size = end - first;
+	const float2 ratio = float2(uploaded) / original;
+	at = (at + corner) * ratio;
+	acrossX *= ratio;
+	acrossY *= ratio;
 	const float most = min(frame.Flags & FrameLastMip, floor(log2(min(size.x, size.y) + 1)) - 1);
 	const float level = clamp(0.5 * log2(max(dot(acrossX, acrossX), dot(acrossY, acrossY))), 0, max(most, 0));
-	at += Unpack(frame.At);
 	if (level == 0 && (frame.Flags & FrameIsPixelated))
 	{
 		// Squares whose edges are as soft as a pixel of the screen is wide. If they lie exactly on its pixels, they are as
@@ -39,8 +46,8 @@ float4 SampleFrame(FrameData frame, float2 at, float2 acrossX, float2 acrossY)
 		at = edge + clamp((at - edge) / wide, -0.5, 0.5);
 	}
 	const uint mip = (uint)level;
-	const float4 color = SampleMip(frame, at, mip);
-	return level > mip ? lerp(color, SampleMip(frame, at, mip + 1), level - mip) : color;
+	const float4 color = SampleMip(frame, at, first, end, mip);
+	return level > mip ? lerp(color, SampleMip(frame, at, first, end, mip + 1), level - mip) : color;
 }
 
 // Along one side of a window that is `extent` pixels long, for a frame of `size`: the borders keep their size, or get

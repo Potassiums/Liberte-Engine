@@ -225,9 +225,9 @@ deleted file is passed over.
 **35. A reference to something missing is refused when it is made, and kept when it was there already.** So a typing error is found at
 once, and a scene whose texture was lost can still be edited and saved without losing the reference.
 
-**36. Nothing is prepared on the disk yet.** Pictures are read, and their smaller versions made, whenever a project is opened
-and something first needs them; textures are not compressed on the card. That is simple, and fast enough for scenes of
-today's size. Compressed textures and packed assets come with export, milestone 6, which needs them anyway.
+**36. Texture copies belong to the project.** On Windows the editor prepares them in `.Textures` and exports them with the
+original files. Resolution and block compression can be chosen independently, without losing any of the user's pixels.
+`bc7enc_rdo` is in the editor only. See `RENDERER.md` and `EXPORT.md`.
 
 ## The renderer
 
@@ -1082,7 +1082,7 @@ names those that the game uses.
 
 **212. The pack is our own small format** instead of a ZIP: a list and the files, compressed with what `Core/Deflate` has already.
 A ZIP could be opened by every tool, which nobody needs, and its reader has cases that the engine would never write. Textures
-compressed for graphics cards (decision 36) can be added to it later without a change of the format.
+compressed for graphics cards (decision 36) fit in it without a change of the format.
 
 **213. A recording is part of the runtime**, not a tool of the tests. `--replay` feeds a game what was pressed at which step and says
 how it ended, so that an agent can prove that what it has exported can be won, on any computer, without a window. The
@@ -1582,8 +1582,8 @@ been teleported. A second memory in the renderer would have to find out both aga
 the same every time. If something else needs motion later (temporal anti-aliasing), it can use the same data.
 
 **346. Thick clouds are part of the `Atmosphere` and not a component of their own.** They need its sun, its air and its clock, and
-a sky without clouds is one setting away from one with them. Clouds that are placed by hand would be boxes with a component; nobody has
-asked for them yet, and the way they are drawn would allow it.
+a sky without clouds is one setting away from one with them. Clouds that are placed by hand are boxes with a component, which
+came later (385) and are drawn in the same way.
 
 **347. The old field `Clouds` is called `HighClouds` now.** With two kinds of clouds the old name would have been wrong for one of them. Scenes that
 have the old name are read as before.
@@ -1747,29 +1747,72 @@ one press, and what is being edited stays as it is. The file is new or the comma
 If a panel of a plugin opens a scene, the window asks about unsaved changes as it does everywhere else: commands refuse, people are
 asked. It only asks about what would be lost: the project's settings stay as they are, saved or not, while another scene of it opens.
 
-**385. A sound that loops has a place where it continues, and no place where it ends.** Music is an opening and a part that repeats, and
+## Clouds placed by hand
+
+Asked for on 29 December 2026: "you put a cloud exactly where you want it in a scene". `ATMOSPHERE.md` says how they work.
+
+**385. A cloud that is placed is an entity with one component and six settings.** It is made, moved, turned and scaled like everything else, so
+there is nothing to learn. What it looks like follows from a type and a number, the seed. Rejected: heaps that one
+puts together ball by ball, as some tools for films do. Few scenes need that, it is work before there is a cloud, and several clouds
+that reach into each other do the same.
+
+**386. The same rays follow the clouds of the sky and those that are placed.** Only so are they in the right order wherever they stand, also inside
+each other (337). Drawing each placed cloud as a box of its own and sorting the boxes would be the usual way, and clouds would jump
+in front of each other while somebody flies past them. Each ray only looks at the clouds in its part of the picture.
+
+**387. The shape of a cloud is computed once into a small table, its bumps while it is drawn.** All of it in a table would be blurred from close by,
+and people fly into these. All of it while drawing would take many times as long. A cloud that only moves keeps its tables.
+
+**388. `Density` counts for the cloud as a whole, not for each meter.** Otherwise a cloud that is scaled up turns into a white rock and one that is
+scaled down disappears. So scaling a cloud looks like coming closer to it, and the numbers of one cloud suit all others.
+
+**389. A new cloud is as large as fits into the view.** What is a good size depends on whether somebody builds a room or a range of mountains, and
+the picture tells which. Over the ground it floats a little above where one points, before a wall or below a ceiling it is on the
+side that one sees, and in the sky it is 150 m away, but never below the ground. Its width is a round number, and its seed one that
+no other cloud in the scene has, so two new clouds never look alike.
+
+**390. A ray says between which distances it is right.** Rays are fewer than pixels, so each pixel takes the result of the rays beside it. Comparing
+how far both go left ragged edges at the horizon, where the ground is twice as far away one row higher, although the clouds before it are the
+same. Now a ray also says where its last cloud ends and where the next one would begin, and is used for everything between them. And it
+says where its first cloud begins: what stands before that has no cloud before it. Without this a wire one pixel wide would
+vanish before a cloud, as all rays around it go past it.
+
+**391. Glass, sprites and particles are hidden by clouds before them.** For clouds high in the sky it did not matter that they were always in
+front. A cloud in a street would have shown the smoke behind it. They take the average distance of the clouds on a ray, which is
+wrong between two clouds in a row, and costs a lookup instead of a ray for each of them. The clouds are in the picture before them, so
+what covers the picture there covers the cloud as well, and brings the light of the cloud back with it. Light shafts do the same
+at each of their steps.
+
+**392. Clouds that are placed do not count for the light of the sky.** That light is one for the whole scene, so a small cloud above one house would
+make it darker everywhere. They do cast shadows, also for light that bounces, and those are where the cloud is.
+
+**393. The icon of the Atmosphere is a sun.** It had the cloud, which now belongs to what is called Cloud.
+
+## Plugins that bring a whole game
+
+**394. A sound that loops has a place where it continues, and no place where it ends.** Music is an opening and a part that repeats, and
 both are one recording. A provider or an importer says where the second begins; what comes after the loop would never be heard, so
 the end of the recording is the end of the loop. Rejected: two sounds one after the other, because a game decides at the start of a step
 and not at a sample, and one hears that.
 
-**386. A picture that changes while the game is running is on the `Image` that shows it, with a number that says when it is another
+**395. A picture that changes while the game is running is on the `Image` that shows it, with a number that says when it is another
 one.** A film is decoded by whoever knows its format; the engine only has to show it. A number is compared for each frame, where
 comparing the pixels would cost as much as sending them. Rejected: a texture asset that can be written to, because assets are shared, are kept
 by caches and thumbnails, and would remain in the editor when the game has stopped.
 
-**387. Scripts and plugins ask the same code where things are on the screen.** `GameInterface` has what `Interface` did for scripts, and
+**396. Scripts and plugins ask the same code where things are on the screen.** `GameInterface` has what `Interface` did for scripts, and
 `InterfaceAccess` gives it to plugins. Otherwise a name over a head would be in one place if a script puts it there and in another
 if a plugin does.
 
-**388. A plugin is told that there is another scene by a number, not by a call.** `ScriptAccess::ScenesBegun` goes up when a script
+**397. A plugin is told that there is another scene by a number, not by a call.** `ScriptAccess::ScenesBegun` goes up when a script
 has loaded a scene. The systems of a plugin live as long as the game, and a reloaded scene has the same ids as before, so without it
 a system cannot tell that its entities are new ones. A number is seen by every system in its own next step, in the usual order.
 
-**389. A scene that a script loads takes its place when the next step begins, not at the end of the one that asked for it.** So
+**398. A scene that a script loads takes its place when the next step begins, not at the end of the one that asked for it.** So
 nothing is drawn of it before its scripts have been created and its first step has run: with the old order one picture came without
 the camera and the menus that scripts and plugins make, and stayed for as long as they took. A loading screen now stays until the
 scene can be seen.
 
-**390. Whether keyboard and mouse are one device is up to the menu that asks for a new binding.** `KeyboardAndMouse` in the options of
+**399. Whether keyboard and mouse are one device is up to the menu that asks for a new binding.** `KeyboardAndMouse` in the options of
 `Input.BeginRebind` lets a key take the place of a mouse button. Rejected: allowing it always, because a menu with a column for each
 of the two would be filled in the wrong one.

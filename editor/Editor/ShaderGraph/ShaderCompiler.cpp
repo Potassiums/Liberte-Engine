@@ -29,10 +29,13 @@
 #include <Embedded/GraphParts.h>
 #include <Embedded/Lighting.h>
 #include <Embedded/NodePicture.h>
+#include <Embedded/PlacedBox.h>
+#include <Embedded/PlacedShadow.h>
 #include <Embedded/ProbeTypes.h>
 #include <Embedded/Probes.h>
 #include <Embedded/Reflect.h>
 #include <Embedded/Scene.h>
+#include <Embedded/SeenClouds.h>
 #include <Embedded/SeenPlace.h>
 #include <Embedded/SharedTypes.h>
 #include <Embedded/ShownSurface.h>
@@ -128,6 +131,9 @@ std::optional<std::string_view> SourceOf(std::string_view name)
 		{"SeenPlace.hlsli", Embedded::s_SeenPlace},
 		{"UvTurn.hlsli", Embedded::s_UvTurn},
 		{"CloudShadow.hlsli", Embedded::s_CloudShadow},
+		{"PlacedShadow.hlsli", Embedded::s_PlacedShadow},
+		{"PlacedBox.hlsli", Embedded::s_PlacedBox},
+		{"SeenClouds.hlsli", Embedded::s_SeenClouds},
 		{"GraphDecal.hlsl", Embedded::s_GraphDecal},
 		{"NodePicture.hlsl", Embedded::s_NodePicture},
 	};

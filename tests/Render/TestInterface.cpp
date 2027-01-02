@@ -1612,6 +1612,7 @@ TEST_CASE("The Tile Mode with a bit of a level, and a picture that is cut by han
 	const ImRect sheet = stage.Item("Details/sheet").Place;
 	stage.ClickAt({sheet.GetCenter().x, sheet.Min.y + 25});
 	stage.MoveTo({sheet.GetCenter().x, sheet.Max.y - 40});
+	stage.Editor->Textures().Finish();
 	CHECK(Tests::CheckAgainstReference("WindowSheet", stage.Picture()) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }
@@ -1715,6 +1716,7 @@ TEST_CASE("Two clips of a figure, chosen over its sheet in Details")
 	stage.Click("Details/preview"); // It stands still.
 	stage.MoveTo(over(2));
 	stage.Rest();
+	stage.Editor->Textures().Finish();
 	CHECK(Tests::CheckAgainstReference("WindowClips", stage.Picture()) == "");
 	CHECK_EQ(stage.Complaints(), "");
 }

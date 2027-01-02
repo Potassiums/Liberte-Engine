@@ -172,6 +172,55 @@ static void Measure(Stage& stage, const char* name, uvec2 size, const std::funct
 	std::cout << std::format("    {:<18}{:.3f} ms on the card", "together", sum) << '\n';
 }
 
+#ifdef _WIN32
+TEST_CASE("Texture resolution and block compression on the card" * doctest::skip())
+{
+	using Clock = std::chrono::steady_clock;
+	const auto elapsed = [](Clock::time_point start)
+	{ return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); };
+	const auto folder = PathFromUtf8(TESTS_FOLDER).parent_path() / "editor/Resources/Start";
+	for (const char* name : {"Splash.jpg", "Logo.png"})
+		for (int limit : {0, std::string_view(name) == "Splash.jpg" ? 1000 : 512})
+			for (TextureCompression compression : {TextureCompression::Never, TextureCompression::Always})
+			{
+				Stage stage({}, false);
+				std::filesystem::copy_file(folder / name, stage.Folder / name);
+				REQUIRE(stage.Assets.Refresh().empty());
+				const AssetId id = stage.Id(name);
+				TextureSettings settings;
+				settings.MaxSize = limit;
+				settings.Compression = compression;
+				REQUIRE(stage.Assets.WriteValues(id, AnyValue(TypeOf<TextureSettings>(), &settings)).IsOk());
+				stage.Put("Box", "Cube", {.IsUnlit = true, .ColorTexture = id}, {0, 0, 0});
+				stage.Look({0, 0, 2}, {0, 0, 0});
+				Editor::TextureMaker maker(stage.Assets);
+				stage.Renderer->TakeTexturesFrom(maker);
+				constexpr uvec2 size{1280, 720};
+				stage.Picture(size);
+				maker.Finish();
+				const auto start = Clock::now();
+				stage.Picture(size);
+				const double swap = elapsed(start);
+				const auto desc = maker.Of({id, TextureUse::Color}).Description;
+				const auto bytes = stage.Renderer->TextureBytes();
+				stage.Renderer.reset();
+				stage.Renderer = SceneRenderer::Create(*stage.Card, stage.Assets).Take();
+				Editor::TextureMaker again(stage.Assets);
+				stage.Renderer->TakeTexturesFrom(again);
+				const auto opening = Clock::now();
+				stage.Picture(size);
+				const double first = elapsed(opening);
+				again.Finish();
+				REQUIRE(stage.Renderer->TextureBytes() == bytes);
+				std::cout << std::format(
+					"{}: {} x {} {}, {} bytes in mips, {} bytes on card, swap frame {:.2f} ms, first frame {:.2f} ms\n",
+					stage.Card->Adapter().Name, desc.Size.x, desc.Size.y, desc.FormatName(), desc.Bytes(), bytes, swap,
+					first);
+				Measure(stage, desc.FormatName(), size);
+			}
+}
+#endif
+
 TEST_CASE("How long light that bounces takes at 1920 x 1080" * doctest::skip())
 {
 	Stage stage({"Showcase", "Skies"}, false);
@@ -506,6 +555,63 @@ TEST_CASE("How long thick clouds take at 1920 x 1080" * doctest::skip())
 TEST_CASE("How long thick clouds of low quality take at 1920 x 1080" * doctest::skip())
 {
 	MeasureClouds(CloudQuality::Low);
+}
+
+// Clouds that somebody has put somewhere, as one flies towards them and into them.
+static void MeasurePlacedClouds(CloudQuality quality)
+{
+	Stage stage({}, false);
+	MESSAGE(stage.Card->Adapter().Name);
+	stage.Graphics.CloudQuality = quality;
+	stage.Put(
+		"Ground", "Plane", {.Color = vec4(0.2f, 0.2f, 0.15f, 1), .Roughness = 0.9f}, vec3(0), vec3(0), vec3(20000));
+	const Entity sky = stage.Scene->Create("Atmosphere");
+	stage.Scene->Add<Atmosphere>(sky, {.Time = 15});
+	const uvec2 size(1920, 1080);
+	std::vector<Entity> clouds;
+	const auto put = [&](vec3 at, vec3 cloud)
+	{
+		clouds.push_back(stage.Put("Cloud", at));
+		stage.Scene->Add<Cloud>(clouds.back(), {.Size = cloud, .Seed = static_cast<int>(clouds.size())});
+	};
+	stage.Look(vec3(0, 20, 60), vec3(0, 24, 0), 60);
+	Measure(stage, "No cloud", size);
+	put(vec3(0, 25, 0), vec3(40, 18, 40));
+	Measure(stage, "One cloud", size);
+	Measure(stage, "One that changes all the time", size, [&](int i)
+		{ stage.Scene->TryGet<Cloud>(clouds[0])->Detail = 1 + 0.2f * std::sin(static_cast<float>(i) * 0.1f); });
+	stage.Look(vec3(0, 24, 19), vec3(0, 24, 0), 60);
+	Measure(stage, "One that fills the picture", size);
+	stage.Look(vec3(0, 20, 60), vec3(0, 24, 0), 60);
+	for (int i = 0; i < 9; i++)
+		put(vec3(35 * (i % 3) - 35, 22 + 3 * (i % 4), -40 * (i / 3) - 20), vec3(40, 18 + 2 * (i % 3), 40));
+	Measure(stage, "Ten", size);
+	for (int i = 0; i < 90; i++)
+		put(vec3(50 * (i % 10) - 225, 30 + 5 * (i % 7), -60 * (i / 10) - 120), vec3(60, 27, 60));
+	Measure(stage, "A hundred", size);
+	stage.Scene->TryGet<Atmosphere>(sky)->Speed = 60;
+	Measure(stage, "A hundred while the sun moves", size);
+	stage.Scene->TryGet<Atmosphere>(sky)->Speed = 0;
+	stage.Scene->TryGet<Atmosphere>(sky)->CloudCover = 0.45f;
+	Measure(stage, "A hundred below those of the sky", size);
+	while (clouds.size() > 1)
+	{
+		stage.Scene->Destroy(clouds.back());
+		clouds.pop_back();
+	}
+	Measure(stage, "One below those of the sky", size);
+	stage.Scene->Destroy(clouds.back());
+	Measure(stage, "Only those of the sky", size);
+}
+
+TEST_CASE("How long clouds put by hand take at 1920 x 1080" * doctest::skip())
+{
+	MeasurePlacedClouds(CloudQuality::High);
+}
+
+TEST_CASE("How long clouds put by hand of low quality take at 1920 x 1080" * doctest::skip())
+{
+	MeasurePlacedClouds(CloudQuality::Low);
 }
 
 TEST_CASE("How long nodes take" * doctest::skip())

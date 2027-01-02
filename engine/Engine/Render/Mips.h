@@ -18,6 +18,9 @@ enum class TextureUse : uint8_t
 // Makes a picture into one for sprites. MakeMips takes it like that.
 void MultiplyOpacity(Image& image);
 
+// Area average, including partial pixels along the edges. Sprites must already have their opacity multiplied in.
+Image ShrinkTexture(const Image& image, TextureUse use, uint32_t width, uint32_t height);
+
 // Each half the size of the one before, down to a single pixel; without the picture itself.
 std::vector<Image> MakeMips(const Image& image, TextureUse use);
 

@@ -3,6 +3,7 @@
 #include "Editor/Commands/Names.h"
 #include "Editor/Window/AssetPictures.h"
 #include "Editor/Window/Modelling/Modeller.h"
+#include "Editor/Window/Panel.h"
 #include "Editor/Window/PanelParts.h"
 #include "Editor/Window/Terrain/TerrainTools.h"
 #include "Editor/Window/Tiles/SheetPictures.h"
@@ -26,6 +27,9 @@ Workspace::Workspace(Session& session)
 	  m_Sheets(std::make_unique<SheetPictures>(session)),
 	  m_Pictures(std::make_unique<AssetPictures>(*this))
 {
+	const auto& closed = Settings().ClosedPanels;
+	for (size_t i = 0; i < s_PanelCount; i++)
+		IsOpen[i] = std::ranges::find(closed, TextOf(static_cast<PanelId>(i)).Name) == closed.end();
 }
 
 Workspace::~Workspace() = default;
@@ -401,10 +405,11 @@ struct Telling
 constexpr Telling s_Tellings[] = {
 	{"Camera", Icon::Camera, "Camera"},
 	{"Volume", Icon::Region, "Volume"},
+	{"Cloud", Icon::Cloud, "Cloud"},
 	{"DirectionalLight", Icon::DirectionalLight, "Directional Light"},
 	{"PointLight", Icon::PointLight, "Point Light"},
 	{"SpotLight", Icon::SpotLight, "Spot Light"},
-	{"Atmosphere", Icon::Cloud, "Atmosphere"},
+	{"Atmosphere", Icon::Sun, "Atmosphere"},
 	{"Sky", Icon::Sky, "Sky"},
 	{"GlobalIllumination", Icon::Bounce, "Global Illumination"},
 	{"PostProcessing", Icon::Contrast, "Post Processing"},

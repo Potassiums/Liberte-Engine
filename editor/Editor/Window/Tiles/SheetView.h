@@ -16,7 +16,8 @@ class SheetView
 public:
 	// All of it until End, whether it has a picture or not. In between more can be drawn over it. The wheel zooms, and
 	// the middle or the right button moves it. `cuts`: how it would be cut, instead of how it is.
-	void Begin(Workspace& workspace, AssetId texture, ImVec2 size, const SpriteSheet* cuts = nullptr);
+	void Begin(Workspace& workspace, AssetId texture, ImVec2 size, const SpriteSheet* cuts = nullptr,
+		std::optional<ImTextureID> preview = {});
 	void End();
 	void FrameAll() { m_IsFramed = false; }
 
@@ -35,7 +36,7 @@ public:
 private:
 	void Frame(vec2 room);
 	void KeepInside(vec2 room);
-	void DrawPicture(Workspace& workspace, AssetId texture);
+	void DrawPicture(Workspace& workspace, AssetId texture, std::optional<ImTextureID> preview);
 	void DrawCuts(ImDrawList* list) const;
 
 	Paper m_Paper;

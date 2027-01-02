@@ -11,6 +11,7 @@
 #include "Engine/Render/SceneRenderer.h"
 
 #include <chrono>
+#include <optional>
 
 namespace Engine::Editor::Ui
 {
@@ -21,7 +22,8 @@ public:
 	explicit AssetPictures(Workspace& workspace);
 
 	// While the interface is made, for one that can be seen. Good for this picture of the window.
-	AssetPicture Find(AssetId asset);
+	// Details can request a material, mesh or model at a particular angle, even if too large for browsing.
+	AssetPicture Find(AssetId asset, std::optional<PreviewAngles> preview = {});
 	// Between two pictures of it: makes one or two of those that are not there yet or have changed.
 	void Draw(nvrhi::ICommandList* commands);
 	bool IsBusy() const { return m_HasMore || !m_Wishes.empty(); } // Something that is seen is not as it should be yet.
@@ -34,7 +36,8 @@ private:
 	};
 	struct Entry
 	{
-		nvrhi::TextureHandle Texture; // Null: there is none, or not yet.
+		nvrhi::TextureHandle Texture;      // Null: there is none, or not yet.
+		std::optional<PreviewAngles> View; // Only for the separate preview in Details.
 		vec2 Shape{1.0f};
 		bool HasGround = false;
 		uint64_t Painter = 0; // Which plugin's painter made it. 0: none, the engine did.
@@ -49,8 +52,14 @@ private:
 		uint64_t SeenAssets = 0;       // Their revision when that was last known.
 		uint64_t LastSeen = 0;
 		uint64_t LastWish = 0;
+		uint64_t LastPreview = 0;
 		// When it may be tried again. Not by ImGui's time, which almost stands still while the window rests.
 		std::chrono::steady_clock::time_point NotBefore;
+	};
+	struct Wish
+	{
+		AssetId Id;
+		bool IsPreview = false;
 	};
 	enum class Outcome : uint8_t
 	{
@@ -73,14 +82,16 @@ private:
 	Outcome Paint(const AssetEntry& asset, const PluginThumbnail& painter, Entry& entry, nvrhi::ICommandList* commands);
 	std::unique_ptr<World> Arrange(const AssetEntry& asset, const PrefabContent* prefab);
 	bool Prepare();
-	Outcome Show(const World& world, bool isBall, nvrhi::ICommandList* commands);
-	nvrhi::TextureHandle Shrink(nvrhi::ICommandList* commands);
+	Outcome Show(const World& world, bool isBall, std::optional<PreviewAngles> view, nvrhi::ICommandList* commands);
+	nvrhi::TextureHandle Shrink(nvrhi::ICommandList* commands, nvrhi::TextureHandle texture);
 	void LetGo();
 
 	Workspace& m_Workspace;
 	AssetShelf m_Shelf;
 	std::unordered_map<AssetId, Entry> m_Entries;
-	std::vector<AssetId> m_Wishes; // Of this picture of the window, in the order in which they are seen.
+	AssetId m_PreviewId;
+	Entry m_Preview; // One separate view for Details. Turning it leaves all the browser thumbnails alone.
+	std::vector<Wish> m_Wishes;
 	bool m_HasMore = false;
 	std::vector<nvrhi::TextureHandle> m_Before; // What it may still show, although nothing else needs it any more.
 	uint64_t m_Now = 1;                         // Which picture of the window it is.

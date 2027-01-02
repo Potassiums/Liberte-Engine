@@ -2,6 +2,7 @@
 // What to do with an asset that cannot be changed itself: a copy in the project can, and that or another asset takes
 // its place everywhere.
 #include "Editor/Window/SettingRows.h"
+#include "Engine/Assets/Gltf.h"
 
 #include <span>
 
@@ -27,10 +28,13 @@ private:
 class ModelMaterials
 {
 public:
-	static bool Fits(const Workspace& workspace, const AssetEntry& entry);
-	void Draw(Workspace& workspace, const AssetEntry& model);
+	void ReadParts(const AssetDatabase& assets, AssetId model);
+	bool HasMesh() const { return m_HasMesh; }
+	void Draw(Workspace& workspace, AssetId model, ModelSettings settings);
 
 private:
+	std::vector<std::string> m_Names;
+	bool m_HasMesh = false;
 	SettingRows m_Rows;
 };
 

@@ -12,7 +12,7 @@ with lobbies, friends and invitations, which has not been tried with Steam itsel
 
 ## What works
 
-All of this was run on the development machine (Windows 11, Ryzen 7 7800X3D, GeForce RTX 5070 and the processor's Radeon).
+The milestones were run on the development machine (Windows 11, Ryzen 7 7800X3D, GeForce RTX 5070 and the processor's Radeon).
 The library, the two programs and the tests build without warnings in debug, in release and with
 AddressSanitizer, and all tests pass in all three. A fresh clone builds and
 passes with the README's commands, and so it does on GitHub's Windows machine once a week, where the suites that draw are left
@@ -55,6 +55,11 @@ out because it has no graphics card.
 Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one edit costs 3 microseconds.
 
 **Renderer** (`RENDERER.md` says how it works, what its limits are and how fast it is)
+- On Windows the editor prepares textures for the card in the background and exports the copies with the sources.
+  **Max Size** (2K by default) and **Compression** in Details leave the original files alone. **Preview** switches
+  between the result for each use and the original (`RENDERER.md`, `EXPORT.md`).
+  Tested in Windows Release on a GeForce RTX 2080 SUPER. At original resolution BC7 saved 65.6% of the allocation
+  for the splash picture and 75.0% for the logo.
 - Any asset can be replaced by another one everywhere, and what comes from outside the project can be copied into it as a file to edit:
   materials, clips, graphs, shaders, scripts and effects as the editor's own files, textures as `.png` or `.hdr`, models and meshes
   as `.glb`. What is written as `.glb` comes back the same, with its skeleton, skin and materials. Each material of a model file
@@ -129,9 +134,15 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
 - Seven new reference pictures, from noon to stars, were looked at before they were accepted.
 - Thick clouds in two layers, with eleven types after the cloud atlas of the WMO, one choice for each layer in the Lighting panel. The sun and
   the moon light them, they cast shadows, drift with the wind, and are visible in reflections; the camera can be below, inside or above
-  them, and the layers can reach into each other. They take 1.3 to 3.3 ms on the RTX 5070 at 1920 x 1080, and 0.4 to 1.3 ms with the
-  project's setting `CloudQuality` at `Low`. The processor's own graphics take 47 to 124 ms and 13 to 35 ms. Eleven reference pictures were
+  them, and the layers can reach into each other. They take 1.3 to 3.4 ms on the RTX 5070 at 1920 x 1080, and 0.4 to 1.3 ms with the
+  project's setting `CloudQuality` at `Low`. The processor's own graphics take 48 to 129 ms and 13 to 36 ms. Eleven reference pictures were
   looked at. **Nobody has seen them in a real game yet.**
+- Clouds placed by hand: Create puts one where one points, as large as fits into the view, and it is moved, rotated and scaled like
+  everything else. Five types and a seed give any number of different ones. One can fly through and between them; they stand in front of,
+  behind and inside each other and the clouds of the sky, cast shadows, and hide glass, sprites, particles and light shafts behind them.
+  They take 0.4 ms (one) to 1.3 ms (a hundred) on the RTX 5070 at 1920 x 1080, and up to 2.7 ms together with those of the sky.
+  Tests fly through one in steps of 5 cm, and look at wires, sprites, haze and mirrors around them. Four new reference pictures were
+  looked at. **Nobody has used them with a real mouse yet.**
 
 **Global illumination** (`GLOBAL_ILLUMINATION.md` says how it works, what its limits are and how fast it is; milestone 9)
 - Light bounces off walls and floors in a box that one click puts around the scene. It follows a moving lamp, an opening door
@@ -500,8 +511,8 @@ Measured in release: 50,000 entities are saved in 0.3 s and loaded in 0.6 s; one
   there: rays only have one image of each, so a grid on all sides of an object is only its average color in a mirror (`RAYTRACING.md`, "Limits").
 - **Of sound**: OGG files, for which the user would have to agree to one more library; echo, muffling, groups inside groups
   (`AUDIO.md`).
-- **Of exported games**: textures in a compressed format for graphics cards, which would take less memory and load faster; an
-  installer. The brief asks for neither. Exporting for Linux and macOS waits for the engine there.
+- **Of exported games**: an installer and omitting source pictures where safe. Exporting for Linux and macOS waits for
+  the engine there.
 - UndefinedBehaviorSanitizer: MSVC has none. It waits for Linux.
 - **A real gamepad** has not been tried. The conversion of what GLFW reports is tested; reading it from GLFW is only
   compiled.
@@ -540,6 +551,8 @@ their artwork and the logo may be in the public repository. On 29 December 2026:
 - On the processor's Radeon, light that bounces leaves dark halos around some things in the feature project, so `RenderTests.Projects` fails
   there with 3.4 % of the pixels. Without the `GlobalIllumination` both cards draw the same, and `RenderTests.GlobalIllumination` passes on
   both. The cause is not known.
+- A cloud of the type `Flat` that was placed by hand has other bumps and another outline on the processor's Radeon than on the GeForce; the
+  other types look alike (`PlacedCloudTypes`). The tests allow another card 5 % of the pixels, so they pass. The cause is not known.
 - With more than some 20,000 objects in view the processor takes longer than the graphics card (`RENDERER.md`).
 - macOS: DXC has no official build there and is not in Homebrew, so shaders need the one from the Vulkan SDK (`ENGINE_DXC`).
   Without it nothing can be configured, so CI leaves macOS out unless it is started by hand. Whether NVRHI runs on

@@ -14,6 +14,7 @@
 #include "Engine/PluginApi/PluginExport.h"
 #include "Engine/Reflect/Value.h"
 #include "Engine/Render/BakedLight.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Components.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
@@ -467,14 +468,17 @@ private:
 		ahead = FollowTide(step, ahead);
 		const float time = own + ahead;
 		step.World.Each<Buoy, Transform>(
-			[&](Entity, Buoy& buoy, Transform& transform)
+			[&](Entity entity, Buoy& buoy, Transform& transform)
 			{
 				float seconds = usual;
 				if (buoy.Wave)
 					if (const Result<std::shared_ptr<const Wave>> wave = step.Assets.Load<Wave>(buoy.Wave))
 						seconds = (*wave)->Seconds;
 				const float before = std::sin(s_Circle * last / seconds);
-				transform.Position.y += buoy.Height * (std::sin(s_Circle * time / seconds) - before);
+				const float now = std::sin(s_Circle * time / seconds);
+				transform.Position.y += buoy.Height * (now - before);
+				if (Cloud* spray = step.World.TryGet<Cloud>(entity)) // Thinner, the higher it is.
+					spray->Density = 1 - 0.5f * now;
 				if (buoy.Splash && !step.Audio.IsPlaying(buoy.Splashing))
 					buoy.Splashing = step.Audio.Play({.Sound = buoy.Splash, .At = transform.Position, .Volume = 0.5f});
 				step.Audio.Move(buoy.Splashing, transform.Position);

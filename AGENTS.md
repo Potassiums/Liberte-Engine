@@ -42,7 +42,8 @@ To use the editor yourself: `editor --mcp` (`README.md`). For a quick look, pipe
   without log, `Math` and `Reflect` are `engine_base`, a library that plugins link too, so it must keep no state
 - `editor/`: `editor_core`, a library with everything (`Editor/Session.h`, `Editor/Commands`, `Editor/View` (the camera,
   picking and the gizmo's logic), `Editor/Modelling` (the geometry behind modelling), `Editor/Animation` (what is done to
-  clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Light` (bakes light
+  clips and graphs while they are edited), `Editor/ShaderGraph` (compiles shaders and keeps them), `Editor/Textures`
+  (resizes and compresses pictures for the card on Windows: `docs/RENDERER.md`), `Editor/Light` (bakes light
   beside the work), `Editor/Audio` (what is
   heard of the editor, and what a scene would sound like), `Editor/GameInterface` (where things on a game's screen lie, and
   what a drag makes of that), `Editor/Tiles` (brushes and strokes on a map of tiles), `Editor/Terrain` (writes the ground's

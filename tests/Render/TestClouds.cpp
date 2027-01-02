@@ -1,7 +1,7 @@
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Sky/Daylight.h"
+#include "Render/Outside.h"
 #include "Render/ReferenceImage.h"
-#include "Render/Stage.h"
 
 #include <doctest/doctest.h>
 
@@ -10,82 +10,9 @@
 #include <string_view>
 
 using namespace Engine;
-using Tests::CheckAgainstReference;
-using Tests::Stage;
+using namespace Tests;
 
 TEST_SUITE_BEGIN("Clouds");
-
-namespace
-{
-
-class Outside
-{
-public:
-	Outside()
-	{
-		On.Put("Ground", "Plane", {.Color = vec4(0.20f, 0.19f, 0.15f, 1), .Roughness = 0.95f}, vec3(0), vec3(0),
-			vec3(60000));
-		On.Scene->Add<PostProcessing>(
-			On.Scene->Create("Effects"), {.Tone = Tonemapper::None, .Bloom = 0, .Occlusion = 0, .AntiAliasing = false});
-	}
-
-	Image Draw(const Atmosphere& atmosphere, uvec2 size = {320, 180})
-	{
-		Atmosphere* found = nullptr;
-		On.Scene->Each<Atmosphere>([&](Entity, Atmosphere& one) { found = &one; });
-		if (found)
-			*found = atmosphere;
-		else
-			On.Scene->Add<Atmosphere>(On.Scene->Create("Atmosphere"), atmosphere);
-		return On.Picture(size);
-	}
-
-	void Look(vec3 from, float up, float turn = 0, float fieldOfView = 65)
-	{
-		On.Eye.Position = from;
-		On.Eye.Rotation = FromEulerDegrees({up, turn, 0});
-		On.Eye.Lens.FieldOfView = fieldOfView;
-	}
-
-	Stage On;
-};
-
-double Bright(const Image& image, uint32_t x, uint32_t y)
-{
-	const auto pixel = image.At(x, y);
-	return (pixel[0] + pixel[1] + pixel[2]) / 765.0;
-}
-
-double Average(const Image& image)
-{
-	double sum = 0;
-	for (uint32_t y = 0; y < image.Height; y++)
-		for (uint32_t x = 0; x < image.Width; x++)
-			sum += Bright(image, x, y);
-	return sum / (image.Width * image.Height);
-}
-
-double Apart(const Image& a, const Image& b)
-{
-	double sum = 0;
-	for (uint32_t y = 0; y < a.Height; y++)
-		for (uint32_t x = 0; x < a.Width; x++)
-			for (size_t i = 0; i < 3; i++)
-				sum += std::abs(static_cast<int>(a.At(x, y)[i]) - static_cast<int>(b.At(x, y)[i]));
-	return sum / (3.0 * a.Width * a.Height);
-}
-
-// The share of pixels that are not as they are in the other one.
-double ShareThatDiffers(const Image& a, const Image& b, double by)
-{
-	uint32_t count = 0;
-	for (uint32_t y = 0; y < a.Height; y++)
-		for (uint32_t x = 0; x < a.Width; x++)
-			count += std::abs(Bright(a, x, y) - Bright(b, x, y)) > by;
-	return double(count) / (a.Width * a.Height);
-}
-
-} // namespace
 
 TEST_CASE("CloudCover is the share of the sky that is covered")
 {
@@ -701,8 +628,7 @@ TEST_CASE("The shading of clouds has neither stripes nor holes")
 	atmosphere.CloudHeight = 100;
 	atmosphere.CloudThickness = 6000;
 
-	// Close by their shading changes little by little, so a line across it that is only a few pixels wide is a fault,
-	// and a dot or a sudden step as well. Counts all calm places in these views, and the uneven ones among them.
+	// Counts all calm places in these views, and the uneven ones among them.
 	const auto checkViews = [&](vec3 from, float detail, std::initializer_list<float> sunHeights,
 								std::initializer_list<float> turns, double mostUneven)
 	{
@@ -714,30 +640,9 @@ TEST_CASE("The shading of clouds has neither stripes nor holes")
 				atmosphere.Time = TimeOfSun(atmosphere, sunHeight, true);
 				outside.Look(from, 28, turn, 35);
 				const Image image = outside.Draw(atmosphere, {384, 216});
-				// The mean of a pixel and its neighbors, as the brightness of one is rounded.
-				const auto bright = [&](uint32_t x, uint32_t y)
-				{
-					double sum = 0;
-					for (uint32_t i = 0; i < 9; i++)
-						sum += Bright(image, x + i % 3 - 1, y + i / 3 - 1);
-					return sum / 9;
-				};
-				for (uint32_t y = 9; y < image.Height - 9; y++)
-					for (uint32_t x = 9; x < image.Width - 9; x++)
-					{
-						double least = 1, most = 0;
-						for (uint32_t i = 0; i < 9; i++)
-						{
-							const double around = bright(x + 8 * (i % 3) - 8, y + 8 * (i / 3) - 8);
-							least = std::min(least, around);
-							most = std::max(most, around);
-						}
-						if (most - least > 0.06)
-							continue; // Here a cloud ends.
-						calm++;
-						const double beside = bright(x - 4, y) + bright(x + 4, y) + bright(x, y - 4) + bright(x, y + 4);
-						uneven += std::abs(bright(x, y) - beside / 4) > 0.006;
-					}
+				const CalmPlaces found = FindUneven(image);
+				calm += found.All;
+				uneven += found.Uneven;
 			}
 		INFO("detail " << detail << ": " << uneven << " of " << calm);
 		CHECK_GT(calm, 30000 * static_cast<int>(sunHeights.size() * turns.size()));
@@ -754,21 +659,7 @@ TEST_CASE("The shading of clouds has neither stripes nor holes")
 		{
 			outside.Look(vec3(0, 2, 0), 20, turn);
 			const Image image = outside.Draw(clouds, {320, 180});
-			int holes = 0; // Pixels unlike all that is around them, where that is everywhere the same.
-			for (uint32_t y = 3; y < image.Height - 3; y++)
-				for (uint32_t x = 3; x < image.Width - 3; x++)
-				{
-					double least = 1, most = 0;
-					for (uint32_t i = 0; i < 49; i++)
-						if (i % 7 == 0 || i % 7 == 6 || i / 7 == 0 || i / 7 == 6)
-						{
-							const double around = Bright(image, x + i % 7 - 3, y + i / 7 - 3);
-							least = std::min(least, around);
-							most = std::max(most, around);
-						}
-					const double bright = Bright(image, x, y);
-					holes += most - least < 0.04 && (bright > most + 0.03 || bright < least - 0.03);
-				}
+			const int holes = CountHoles(image);
 			INFO("turn " << turn << ": " << holes);
 			CHECK_LT(holes, 60);
 		}

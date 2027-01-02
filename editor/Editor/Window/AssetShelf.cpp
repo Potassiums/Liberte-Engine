@@ -178,7 +178,7 @@ void AssetShelf::Take()
 	Kept<GroundBook>().DropWhatIsGone();
 }
 
-bool AssetShelf::Has(AssetId id)
+bool AssetShelf::Has(AssetId id, bool forPreview)
 {
 	const AssetEntry* entry = m_Assets.Find(id);
 	if (!entry)
@@ -186,13 +186,17 @@ bool AssetShelf::Has(AssetId id)
 	const std::shared_ptr<const void> held =
 		entry->Kind == Ground::s_AssetKind ? m_Assets.Kept<GroundBook>().Held(id) : nullptr;
 	if (const auto found = m_Things.find(id); found != m_Things.end() && found->second.Version == entry->Version &&
-											  !(found->second.IsTooLarge && m_Assets.WasRead(id)) &&
+											  !(found->second.IsTooLarge && (forPreview || m_Assets.WasRead(id))) &&
 											  (!held || found->second.Ground.lock() == held))
 	{
 		found->second.LastUse = m_Round;
 		return true;
 	}
-	Wish wish{.Id = id, .Part = {entry->Kind, entry->Name}, .IsWhole = !entry->Whole, .Version = entry->Version};
+	Wish wish{.Id = id,
+		.Part = {entry->Kind, entry->Name},
+		.IsWhole = !entry->Whole,
+		.ForPreview = forPreview,
+		.Version = entry->Version};
 	if (IsQuick(*entry))
 	{
 		const Result<std::shared_ptr<const void>> data = m_Assets.Load(id, entry->Kind);
@@ -337,7 +341,7 @@ void AssetShelf::Open(Source& source)
 		std::erase_if(source.Wishes,
 			[this](const Wish& wish)
 			{
-				if (wish.Data || m_Assets.WasRead(wish.Id))
+				if (wish.Data || wish.ForPreview || m_Assets.WasRead(wish.Id))
 					return false;
 				Put({.Id = wish.Id,
 					.Version = wish.Version,

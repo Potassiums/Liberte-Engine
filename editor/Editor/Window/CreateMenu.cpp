@@ -8,13 +8,16 @@
 #include "Engine/Assets/Mesh.h"
 #include "Engine/Audio/Sound.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Volume.h"
 #include "Engine/Script/Script.h"
 #include "Engine/World/Transform.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <limits>
+#include <set>
 
 namespace Engine::Editor::Ui
 {
@@ -64,7 +67,102 @@ void MakeTerrain(Workspace& workspace, const ScenePlace& place)
 	workspace.Show(PanelId::Viewport);
 }
 
-void MakeEffectsVolume(Workspace& workspace, const ScenePlace& place);
+void SelectMade(Workspace& workspace, const Json& answer)
+{
+	const Json* entity = answer.Find("Entity");
+	const std::optional<EntityId> id =
+		entity && entity->IsString() ? EntityId::Parse(entity->AsString()) : std::nullopt;
+	if (!id)
+		return;
+	workspace.Select({*id});
+	// What was in hand would do nothing with it.
+	if (workspace.Settings().Tool == GizmoTool::Select)
+		workspace.Settings().Tool = GizmoTool::Move;
+	workspace.Show(PanelId::Viewport);
+}
+
+void MakeEntity(Workspace& workspace, const std::string& name, Json components, const std::optional<Transform>& place)
+{
+	const Workspace::NewPlace at = workspace.PlaceOfNew(place.value_or(Transform()));
+	if (place)
+		components.Set("Transform", ToJson(at.At));
+	const std::optional<Json> made =
+		workspace.Run("Entity.Create", Json::MakeObject({{"Name", FreeName(workspace.Edited.Scene(), name)},
+										   {"Parent", ToJson(at.Parent)}, {"Components", std::move(components)}}));
+	if (made)
+		SelectMade(workspace, *made);
+}
+
+// One of the numbers that people would choose, which is hardly any larger or smaller.
+float RoundNumber(float number)
+{
+	const float power = std::pow(10.0f, std::floor(std::log10(number)));
+	float best = power;
+	for (const float digit : {1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f})
+		if (std::abs(digit * power - number) < std::abs(best - number))
+			best = digit * power;
+	return best;
+}
+
+// Of a size that can be seen as a whole from where the user stands: before the surface that they point at, or far away
+// in the sky.
+void MakeCloud(Workspace& workspace, const ScenePlace& place)
+{
+	vec3 position = place.Position;
+	float seen = place.Seen;
+	const float distance = glm::distance(place.From.From, position);
+	const bool isFarAway = place.Normal == vec3(0) && !workspace.Edited.View().IsOrthographic && distance > 0;
+	if (isFarAway)
+	{
+		// The ground may still come before that: a place only counts as one on the ground if it is near.
+		const float down = -place.From.From.y / place.From.Direction.y;
+		const float far = down > 0 ? std::min(down, 150.0f) : 150.0f;
+		position = place.From.From + place.From.Direction * far;
+		seen *= far / distance;
+	}
+	const float wide = RoundNumber(std::clamp(0.55f * seen, 0.1f, 20000.0f)), high = 0.45f * wide;
+	const vec3 size(wide, high, wide);
+	position += place.Normal * 0.75f * glm::dot(glm::abs(place.Normal), size); // Clear of the surface.
+	if (isFarAway && place.From.From.y > 0)
+		position.y = std::max(position.y, 0.75f * high);
+	// In a prefab it lies below the root, whose scale would make it another size.
+	vec3 scale(1);
+	if (const Entity parent = workspace.Edited.Scene().Find(workspace.PlaceOfNew({}).Parent); parent != Entity::None)
+		for (int i = 0; i < 3; i++)
+			if (const float ofParent = FromMatrix(WorldMatrix(workspace.Edited.Scene(), parent)).Scale[i];
+				ofParent != 0)
+				scale[i] = 1 / ofParent;
+	// Each looks different from those that are there.
+	std::set<int> seeds;
+	workspace.Edited.Scene().Each<Cloud>([&](Entity, const Cloud& cloud) { seeds.insert(cloud.Seed); });
+	int seed = 0;
+	while (seeds.contains(seed))
+		seed++;
+	MakeEntity(workspace, "Cloud",
+		Json::MakeObject({{"Cloud", Json::MakeObject({{"Size", ToJson(size)}, {"Seed", ToJson(seed)}})}}),
+		Transform{.Position = position, .Scale = scale});
+}
+
+// It begins as what is seen already and applies everywhere, over all others: so nothing jumps, and whatever is changed
+// in it is seen at once. Where it applies can be narrowed down after that.
+void MakeEffectsVolume(Workspace& workspace, const ScenePlace& place)
+{
+	const World& world = workspace.Edited.Scene();
+	constexpr const char* effects = "PostProcessing";
+	const Entity now = SeenFrom(world, *world.Registry().Find(effects), workspace.Edited.View().Position);
+	const std::optional<ComponentData> like =
+		now != Entity::None ? world.Read(now, effects) : std::optional<ComponentData>();
+	Json volume = Json::MakeObject({{"IsEverywhere", true}});
+	std::optional<int> highest;
+	for (const World::OutlineEntry& entry : world.Outline())
+		if (const Volume* other = world.TryGet<Volume>(entry.At))
+			highest = std::max(highest.value_or(other->Priority), other->Priority);
+	if (highest)
+		volume.Set("Priority", *highest == std::numeric_limits<int>::max() ? *highest : *highest + 1);
+	MakeEntity(workspace, "Post Process Volume",
+		Json::MakeObject({{"Volume", std::move(volume)}, {effects, like ? like->Fields : Json::MakeObject()}}),
+		Transform{.Position = place.Position + place.Normal * 2.0f});
+}
 
 const Creation s_Creations[] = {
 	{"Directional Light", Icon::DirectionalLight, "Lights", "Light with the same direction everywhere, like the sun",
@@ -73,8 +171,10 @@ const Creation s_Creations[] = {
 		[] { return Only("PointLight"); }},
 	{"Spot Light", Icon::SpotLight, "Lights", "Shines in a cone, like a flashlight", "flashlight torch lamp", 3, true,
 		[] { return Only("SpotLight"); }, vec3(-90, 0, 0)},
-	{"Atmosphere", Icon::Cloud, "Lights", "A sky with sun, moon and clouds that follow the time of day",
+	{"Atmosphere", Icon::Sun, "Lights", "A sky with sun, moon and clouds that follow the time of day",
 		"sky sun weather day night", 3, true, [] { return Only("Atmosphere"); }},
+	{"Cloud", Icon::Cloud, "Lights", "A single cloud, wherever it is needed", "sky weather smoke steam", 0, true,
+		nullptr, vec3(0), MakeCloud},
 	{"Plain Sky", Icon::Sky, "Lights", "One color or an image all around the scene", "background ambient hdri", 0,
 		false, [] { return Only("Sky"); }},
 	{s_BounceBox, Icon::Bounce, "Lights", "Light that bounces off walls and floors, in a box around the scene",
@@ -158,53 +258,6 @@ Menu s_Menu;
 ScenePlace PlaceFor(const std::optional<ImVec2>& pointer)
 {
 	return s_PlaceOf ? s_PlaceOf(pointer) : ScenePlace();
-}
-
-void SelectMade(Workspace& workspace, const Json& answer)
-{
-	const Json* entity = answer.Find("Entity");
-	const std::optional<EntityId> id =
-		entity && entity->IsString() ? EntityId::Parse(entity->AsString()) : std::nullopt;
-	if (!id)
-		return;
-	workspace.Select({*id});
-	// What was in hand would do nothing with it.
-	if (workspace.Settings().Tool == GizmoTool::Select)
-		workspace.Settings().Tool = GizmoTool::Move;
-	workspace.Show(PanelId::Viewport);
-}
-
-void MakeEntity(Workspace& workspace, const std::string& name, Json components, const std::optional<Transform>& place)
-{
-	const Workspace::NewPlace at = workspace.PlaceOfNew(place.value_or(Transform()));
-	if (place)
-		components.Set("Transform", ToJson(at.At));
-	const std::optional<Json> made =
-		workspace.Run("Entity.Create", Json::MakeObject({{"Name", FreeName(workspace.Edited.Scene(), name)},
-										   {"Parent", ToJson(at.Parent)}, {"Components", std::move(components)}}));
-	if (made)
-		SelectMade(workspace, *made);
-}
-
-// It begins as what is seen already and applies everywhere, over all others: so nothing jumps, and whatever is changed
-// in it is seen at once. Where it applies can be narrowed down after that.
-void MakeEffectsVolume(Workspace& workspace, const ScenePlace& place)
-{
-	const World& world = workspace.Edited.Scene();
-	constexpr const char* effects = "PostProcessing";
-	const Entity now = SeenFrom(world, *world.Registry().Find(effects), workspace.Edited.View().Position);
-	const std::optional<ComponentData> like =
-		now != Entity::None ? world.Read(now, effects) : std::optional<ComponentData>();
-	Json volume = Json::MakeObject({{"IsEverywhere", true}});
-	std::optional<int> highest;
-	for (const World::OutlineEntry& entry : world.Outline())
-		if (const Volume* other = world.TryGet<Volume>(entry.At))
-			highest = std::max(highest.value_or(other->Priority), other->Priority);
-	if (highest)
-		volume.Set("Priority", *highest == std::numeric_limits<int>::max() ? *highest : *highest + 1);
-	MakeEntity(workspace, "Post Process Volume",
-		Json::MakeObject({{"Volume", std::move(volume)}, {effects, like ? like->Fields : Json::MakeObject()}}),
-		Transform{.Position = place.Position + place.Normal * 2.0f});
 }
 
 // Into what is selected if that lies on a Canvas, and beside it if that is a text.

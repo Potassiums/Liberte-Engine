@@ -264,6 +264,7 @@ void RayTracer::TraceMirrors(
 	push.SunCount = static_cast<uint32_t>(around.Suns.size());
 	push.LightCount = static_cast<uint32_t>(rays.m_LightData.size());
 	push.HasAtmosphere = around.HasAtmosphere ? 1 : 0;
+	push.PlacedCount = static_cast<uint32_t>(around.Clouds->Placed().Count());
 	const uint32_t groupsX = GroupsOf8(seen.Size.x), groupsY = GroupsOf8(seen.Size.y);
 	const auto mirrored = [&](nvrhi::BindingSetDesc desc)
 	{
@@ -285,7 +286,7 @@ void RayTracer::TraceMirrors(
 		.addItem(BindingSetItem::Sampler(18, m_Smooth))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Mirrors[0]));
 	around.Air->AddTables(tracing, m_NoShadow);
-	around.Clouds->AddShadow(tracing, 3, 25);
+	around.Clouds->AddShadow(tracing, 3, 25, 29);
 	around.Clouds->AddLayer(tracing);
 	m_TraceMirrors.UseTextures(seen.Assets->Textures());
 	m_TraceMirrors.Run(commands, rays.m_Trace.Get(m_TraceMirrors, tracing), push, groupsX, groupsY);

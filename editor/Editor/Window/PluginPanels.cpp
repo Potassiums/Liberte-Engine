@@ -175,7 +175,6 @@ void PluginPanels::DrawMenuItems()
 
 void PluginPanels::DockAll(ImGuiID beside, ImGuiID below)
 {
-	m_Workspace.Settings().ClosedPanels.clear();
 	std::map<std::string, ImGuiID> places;
 	for (const PluginPanel& panel : m_Workspace.Edited.ForWindow().Panels())
 		places[panel.Id] = panel.Page.empty() ? beside : below;

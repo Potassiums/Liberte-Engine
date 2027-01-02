@@ -159,6 +159,22 @@ Bounds SceneShapes::BoundsOf(const RenderDecal& decal)
 	return Transformed(Bounds{-half, half}, decal.WorldFromLocal);
 }
 
+Bounds SceneShapes::BoundsOf(const RenderCloud& cloud)
+{
+	return Transformed(Bounds{vec3(-1), vec3(1)}, WorldFromCloudBox(*cloud.Component, cloud.WorldFromLocal));
+}
+
+std::optional<SurfaceHit> SceneShapes::HitClouds(const RenderScene& scene, const Ray& ray)
+{
+	std::optional<SurfaceHit> best;
+	for (const RenderCloud& cloud : scene.Clouds)
+		if (const std::optional<CloudHit> hit =
+				HitCloud(*cloud.Component, cloud.WorldFromLocal, ray.From, ray.Direction);
+			hit && (!best || hit->Distance < best->Distance))
+			best = {cloud.Source, ray.From + ray.Direction * hit->Distance, hit->Normal, hit->Distance};
+	return best;
+}
+
 Bounds SceneShapes::BoundsOf(const RenderScene& scene)
 {
 	Bounds all;
@@ -171,6 +187,8 @@ Bounds SceneShapes::BoundsOf(const RenderScene& scene)
 	for (const RenderTerrain& terrain : scene.Terrains)
 		if (const Bounds box = BoundsOf(terrain); !box.IsEmpty())
 			all.Add(box);
+	for (const RenderCloud& cloud : scene.Clouds)
+		all.Add(BoundsOf(cloud));
 	return all;
 }
 

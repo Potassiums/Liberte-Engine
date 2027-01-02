@@ -2,11 +2,14 @@
 #include "Editor/WindowFixture.h"
 #include "Engine/Assets/BuiltIn.h"
 #include "Engine/Interface/InterfaceComponents.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/Components.h"
+#include "Engine/Script/Script.h"
 
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <format>
 
 using namespace Engine;
 using namespace Engine::Editor;
@@ -477,6 +480,129 @@ TEST_CASE_FIXTURE(UseFixture, "The viewport selects what is clicked and pulls it
 	Rest();
 	CHECK(PositionOf("Crate") == vec3(0));
 	CHECK(SelectedNames() == "Crate");
+}
+
+TEST_CASE_FIXTURE(UseFixture,
+	"A new cloud can be seen as a whole, over the ground or far away in the sky, and is clicked like a thing")
+{
+	MakeProject();
+	const auto make = [&]
+	{
+		MoveTo(PlaceOf("Viewport/picture"));
+		Press(ImGuiMod_Shift | ImGuiKey_A);
+		Rest();
+		Type("cloud");
+		Press(ImGuiKey_Enter);
+		Rest();
+		return Named("Cloud");
+	};
+	const auto sizeOf = [&](Entity cloud) { return Editor->Scene().TryGet<Cloud>(cloud)->Size; };
+	const auto shareSeen = [&](Entity cloud) // Of the height of the picture, by its width.
+	{
+		const float far = glm::distance(PositionOf("Cloud"), Editor->View().Eye(Bounds()).Position);
+		return sizeOf(cloud).x / (2 * far * std::tan(glm::radians(Editor->View().FieldOfView) / 2));
+	};
+
+	Run("View.Set", R"({"From": [0, 10, 20], "At": [0, 0, 0]})");
+	Rest();
+	const Entity low = make();
+	CHECK(SelectedNames() == "Cloud");
+	CHECK(Shared().Settings().Tool == GizmoTool::Move);
+	CHECK_GT(PositionOf("Cloud").y - sizeOf(low).y / 2, 0); // It lies on nothing.
+	CHECK_LT(std::abs(PositionOf("Cloud").z), 1);
+	CHECK_GT(shareSeen(low), 0.35);
+	CHECK_LT(shareSeen(low), 0.8);
+	Press(ImGuiMod_Ctrl | ImGuiKey_Z);
+	Rest();
+
+	Run("View.Set", R"({"From": [0, 2, 0], "At": [0, 6, -10]})");
+	Rest();
+	const Entity high = make();
+	CHECK_EQ(Editor->Scene().TryGet<Cloud>(high)->Seed, 0);
+	CHECK_GT(PositionOf("Cloud").y, 40);
+	CHECK_GT(sizeOf(high).x, 50);
+	CHECK_GT(shareSeen(high), 0.35);
+	CHECK_LT(shareSeen(high), 0.8);
+	Run("Selection.Set", R"({"Entities": []})");
+	Rest();
+	ClickAt(PlaceOf("Viewport/picture"));
+	CHECK(SelectedNames() == "Cloud");
+
+	make(); // It does not look like the first one.
+	CHECK(SelectedNames() == "Cloud 2");
+	CHECK_EQ(Editor->Scene().TryGet<Cloud>(Named("Cloud 2"))->Seed, 1);
+	Run("Edit.Undo");
+	Run("Edit.Undo");
+
+	// Never below the ground, however far off that is, and whether one looks down at it or along it.
+	for (const char* const view : {R"({"From": [0, 80, 67], "At": [0, 0, 0]})",
+			 R"({"From": [0, 1.6, 0], "At": [0, 1.6, -10]})", R"({"From": [0, 1.6, 0], "At": [0, 1.5, -10]})"})
+	{
+		CAPTURE(std::string(view));
+		Run("View.Set", view);
+		Rest();
+		const Entity cloud = make();
+		CHECK_GT(PositionOf("Cloud").y - sizeOf(cloud).y / 2, 0);
+		CHECK_GT(shareSeen(cloud), 0.35);
+		CHECK_LT(shareSeen(cloud), 0.8);
+		Run("Edit.Undo");
+	}
+
+	// Below a ceiling, and before a wall.
+	const std::string room = Create("Room");
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "MeshRenderer", "Fields": {"Mesh": $2}})",
+							 {room, BuiltInMesh("Cube").ToText()}));
+	const auto lookAt = [&](const char* place, const char* view)
+	{
+		Run("Component.Set",
+			With(std::format(R"({{"Entities": [$1], "Component": "Transform", "Values": {}}})", place), {room}));
+		Run("View.Set", view);
+		Rest();
+	};
+	lookAt(R"({"Position": [0, 3.5, 0], "Scale": [40, 1, 40]})", R"({"From": [0, 1.6, 0], "At": [0, 3, -1.4]})");
+	const Entity below = make();
+	CHECK_LT(PositionOf("Cloud").y + sizeOf(below).y / 2, 3);
+	Run("Edit.Undo");
+	lookAt(R"({"Position": [0, 0, -10], "Scale": [40, 40, 1]})", R"({"From": [0, 2, 0], "At": [0, 2, -9]})");
+	const Entity before = make();
+	CHECK_GT(PositionOf("Cloud").z - sizeOf(before).z / 2, -9.5);
+}
+
+TEST_CASE_FIXTURE(UseFixture, "A cloud takes clicks and scripts only where it is shown")
+{
+	MakeProject();
+	const std::string house = Create("House"), steam = Create("Steam");
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "MeshRenderer", "Fields": {"Mesh": $2}})",
+							 {house, BuiltInMesh("Cube").ToText()}));
+	Run("Component.Add",
+		With(R"({"Entities": [$1], "Component": "Cloud", "Fields": {"Size": [4, 4, 4], "Density": 10}})", {steam}));
+	Run("Component.Set", With(R"({"Entities": [$1], "Component": "Transform", "Values": {"Position": [1, 0, 5]}})",
+							 {steam})); // Its icon is beside.
+	Run("Script.Create", R"({"Path": "Drift.lua", "Text": "return {}"})");
+	Run("View.Set", R"({"From": [0, 0, 15], "At": [0, 0, 0]})");
+	Run("Selection.Set", R"({"Entities": []})");
+	Rest();
+	const ImVec2 middle = PlaceOf("Viewport/picture");
+	const auto scriptsOf = [&](std::string_view name)
+	{
+		const Scripts* const all = Editor->Scene().TryGet<Scripts>(Named(name));
+		return all ? all->List.size() : 0;
+	};
+
+	ClickAt(middle);
+	CHECK(SelectedNames() == "Steam");
+	Drag(PlaceOf("Content Browser/Drift"), middle);
+	Rest();
+	CHECK_EQ(scriptsOf("Steam"), 1);
+	CHECK_EQ(scriptsOf("House"), 0);
+
+	Press(ImGuiMod_Alt | ImGuiKey_4); // Wireframe, which shows no clouds.
+	Rest();
+	ClickAt(middle);
+	CHECK(SelectedNames() == "House");
+	Drag(PlaceOf("Content Browser/Drift"), middle);
+	Rest();
+	CHECK_EQ(scriptsOf("House"), 1);
 }
 
 TEST_CASE_FIXTURE(UseFixture, "What the selected camera sees is shown in a corner of the viewport")

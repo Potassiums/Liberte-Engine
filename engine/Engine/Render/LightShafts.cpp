@@ -70,7 +70,7 @@ void LightShafts::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const 
 {
 	m_LightBuffer.Write(m_Device, commands, m_Lights.data(), m_Lights.size());
 	const Shaders::ShaftPush push{static_cast<uint32_t>(m_Lights.size()), view.ShadowsInHaze, view.IsMoon ? 1u : 0u,
-		view.Clouds ? view.Clouds->PixelsWide : 2};
+		view.Clouds ? view.Clouds->PixelsWide : 0};
 	nvrhi::BindingSetDesc seeing;
 	seeing.addItem(BindingSetItem::ConstantBuffer(0, view.Frame))
 		.addItem(BindingSetItem::PushConstants(3, sizeof(push)))
@@ -87,7 +87,7 @@ void LightShafts::Draw(nvrhi::ICommandList* commands, Pictures& pictures, const 
 		.addItem(BindingSetItem::Sampler(2, clouds.Wrap()))
 		.addItem(BindingSetItem::Texture_UAV(0, pictures.Seen))
 		.addItem(BindingSetItem::Texture_UAV(1, pictures.Reaches));
-	clouds.AddShadow(seeing, 2, 5);
+	clouds.AddShadow(seeing, 2, 5, 14);
 	air.AddForShafts(seeing, m_NoPicture);
 	const nvrhi::TextureDesc& half = pictures.Seen->getDesc();
 	const uint32_t groupsX = GroupsOf8(half.width), groupsY = GroupsOf8(half.height);

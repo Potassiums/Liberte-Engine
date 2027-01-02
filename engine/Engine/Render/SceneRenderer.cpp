@@ -11,6 +11,7 @@
 #include "Engine/Render/DepthOfField.h"
 #include "Engine/Render/FlatPainter.h"
 #include "Engine/Render/InterfacePainter.h"
+#include "Engine/Render/KeptTextures.h"
 #include "Engine/Render/LightGrid.h"
 #include "Engine/Render/LightShafts.h"
 #include "Engine/Render/MotionBlur.h"
@@ -93,7 +94,7 @@ static_assert(Shaders::ClusterColumns == LightGrid::Columns && Shaders::ClusterR
 static_assert(
 	sizeof(Shaders::FrameConstants) == 400 && sizeof(Shaders::Instance) == 64 && sizeof(Shaders::MaterialData) == 128 &&
 	sizeof(Shaders::LightData) == 64 && sizeof(Shaders::ShadowView) == 80 && sizeof(Shaders::JointMatrix) == 48 &&
-	sizeof(Shaders::SkyMoment) == 272 && sizeof(Shaders::CloudSky) == 208 && sizeof(Shaders::CloudShadow) == 48);
+	sizeof(Shaders::SkyMoment) == 272 && sizeof(Shaders::CloudSky) == 208 && sizeof(Shaders::CloudShadow) == 96);
 
 static constexpr uint32_t s_SunShadowSize = 2048, s_LampShadowSize = 1024;
 static constexpr uint32_t s_MostLampShadows = 24; // Four megabytes each.
@@ -467,6 +468,7 @@ BindingSetItem Mip(BindingSetItem item, uint32_t mip)
 struct SceneRenderer::Parts
 {
 	nvrhi::IDevice* Device = nullptr;
+	KeptTextures Copies;
 	RenderAssets Assets;
 	SkyMaps Sky;
 	AtmosphereMaps Air;
@@ -521,11 +523,14 @@ struct SceneRenderer::Parts
 
 	Parts(nvrhi::IDevice* device, AssetDatabase& assets)
 		: Device(device),
+		  Copies(assets),
 		  Assets(device, assets),
 		  Particles(assets),
 		  Shapes(std::make_shared<RayShapes>(device)),
 		  Bounces(Shapes, Pictures)
 	{
+		if (assets.Files())
+			Assets.TakeTexturesFrom(Copies);
 	}
 
 	Result<void> Create();
@@ -688,14 +693,16 @@ Result<void> SceneRenderer::Parts::Create()
 	ShadowLayout = layout({Item::PushConstants(0, sizeof(Shaders::ShadowPush)), Item::StructuredBuffer_SRV(0),
 		Item::StructuredBuffer_SRV(1), Item::StructuredBuffer_SRV(2), Item::StructuredBuffer_SRV(24),
 		Item::Sampler(0).setSize(Shaders::SamplerCount)});
-	LightingLayout = layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4),
-		Item::StructuredBuffer_SRV(5), Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8),
-		Item::Texture_SRV(9), Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12),
-		Item::StructuredBuffer_SRV(13), Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16),
-		Item::StructuredBuffer_SRV(17), Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34),
-		Item::Texture_SRV(35), Item::Texture_SRV(36), Item::Texture_SRV(37), Item::Texture_SRV(38),
-		Item::Texture_SRV(39), Item::Texture_SRV(40), Item::ConstantBuffer(3), Item::Texture_SRV(42),
-		Item::Texture_UAV(0), Item::Texture_UAV(1), Item::Sampler(18), Item::Sampler(19), Item::Sampler(20)});
+	LightingLayout =
+		layout({Item::StructuredBuffer_SRV(3), Item::StructuredBuffer_SRV(4), Item::StructuredBuffer_SRV(5),
+			Item::StructuredBuffer_SRV(6), Item::Texture_SRV(7), Item::Texture_SRV(8), Item::Texture_SRV(9),
+			Item::Texture_SRV(10), Item::Texture_SRV(11), Item::Texture_SRV(12), Item::StructuredBuffer_SRV(13),
+			Item::Texture_SRV(14), Item::Texture_SRV(15), Item::Texture_SRV(16), Item::StructuredBuffer_SRV(17),
+			Item::StructuredBuffer_SRV(18), Item::Texture_SRV(19), Item::Texture_SRV(34), Item::Texture_SRV(35),
+			Item::Texture_SRV(36), Item::Texture_SRV(37), Item::Texture_SRV(38), Item::Texture_SRV(39),
+			Item::Texture_SRV(40), Item::ConstantBuffer(3), Item::Texture_SRV(42), Item::StructuredBuffer_SRV(43),
+			Item::StructuredBuffer_SRV(44), Item::Texture_SRV(45), Item::Texture_SRV(46), Item::Texture_SRV(47),
+			Item::Texture_UAV(0), Item::Texture_UAV(1), Item::Sampler(18), Item::Sampler(19), Item::Sampler(20)});
 	MaskLayout = layout({Item::Texture_SRV(20)});
 	if (!SceneLayout || !ShadowLayout || !LightingLayout || !MaskLayout)
 		return Error{"the renderer's resources could not be created"};
@@ -1205,6 +1212,16 @@ void SceneRenderer::TakeShadersFrom(CompiledShaders& compiled)
 	m_Parts->Assets.Shaders().TakeFrom(compiled);
 }
 
+void SceneRenderer::TakeTexturesFrom(CompressedTextures& copies)
+{
+	m_Parts->Assets.TakeTexturesFrom(copies);
+}
+
+uint64_t SceneRenderer::TextureBytes() const
+{
+	return m_Parts->Assets.TextureBytes();
+}
+
 void SceneRenderer::TakeAssetsFrom(AssetView& source)
 {
 	m_Parts->Assets.TakeFrom(source);
@@ -1324,14 +1341,19 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		parts.Air.Update(commands, day->Moment);
 		Shaders::CloudSky clouds = day->Clouds;
 		Blow(clouds, view.WindWay.value_or(static_cast<double>(scene.Air->WindSpeed) * view.Clock));
-		parts.Clouds.Update(commands, clouds);
+		parts.Clouds.Update(commands, clouds, scene, eye.Position);
 		parts.Sky.Update(commands, parts.Air, parts.Clouds);
 	}
 	else
 	{
-		parts.Clouds.Update(commands, {});
+		Shaders::CloudSky clouds{};
+		clouds.Along = vec2(1, 0);
+		clouds.ToLight = look.Suns.empty() ? vec3(0, 1, 0) : -look.Suns.front().Direction;
+		clouds.Light = look.Suns.empty() ? vec3(0) : look.Suns.front().Color;
+		parts.Clouds.Update(commands, clouds, scene, eye.Position);
 		parts.Sky.Update(commands, sky, scene.Background.Color);
 	}
+	m_Statistics.CloudTables = parts.Clouds.Placed().TablesMade();
 	buffers.Timer.End(commands);
 
 	// --- the camera ---
@@ -1377,9 +1399,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	suns.resize(std::min<size_t>(suns.size(), Shaders::MostSuns));
 	// Late in the evening the sun may still shine on the clouds, but the moon on the ground.
 	const bool isSameLight = day && day->ToLight == (day->IsSunOnClouds ? day->At.ToSun : day->At.ToMoon);
-	const auto fromAbove = std::ranges::find(suns, &fromSky);
-	const bool haveCloudsShadow = isSameLight && fromAbove != suns.end();
-	parts.Clouds.ShareShadow(commands, haveCloudsShadow ? static_cast<int>(fromAbove - suns.begin()) : -1);
+	const auto onClouds = day ? std::ranges::find(suns, &fromSky) : suns.begin(); // The brightest one is the first.
+	const bool haveCloudsShadow = (isSameLight || !day) && onClouds != suns.end();
+	parts.Clouds.ShareShadow(commands, haveCloudsShadow ? static_cast<int>(onClouds - suns.begin()) : -1,
+		haveCloudsShadow && (*onClouds)->CastsShadows);
 	// The nearest first: when there are too many shadows, these are missed most.
 	std::ranges::stable_sort(
 		lamps, {}, [&](const RenderLight& light) { return glm::distance(light.Position, eye.Position) - light.Range; });
@@ -1699,8 +1722,10 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	const bool hasMirrors = rays && view.Graphics.RayTracedReflections;
 	frame.TracesMirrors = hasMirrors ? 1 : 0;
 	frame.HasDecals = hasDecals ? 1 : 0;
-	const bool hasClouds = day && isPicture && !isOrthographic && parts.Clouds.HasAny() &&
+	const bool hasSkyClouds = day && !isOrthographic && parts.Clouds.HasAny();
+	const bool hasClouds = isPicture && (parts.Clouds.LookForPlaced(frame) || hasSkyClouds) &&
 						   buffers.Clouds.Make(device, size, view.Graphics.CloudQuality == CloudQuality::Low ? 4 : 2);
+	frame.CloudPixels = hasClouds ? buffers.Clouds.PixelsWide : 0;
 	const bool hasShafts = parts.Shafts.HasAny() && buffers.Shafts.Make(device, size);
 	frame.AirPerMetre = day && isPicture ? scene.Air->Distance * 0.001f / Shaders::AirVolumeReach : 0;
 	frame.Seconds = static_cast<float>(buffers.Seconds);
@@ -1712,6 +1737,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		BouncedLight::Sky around{&parts.Sky, 0, frame.SkyLight, frame.SkyTurnX, frame.SkyTurnZ};
 		around.Hash = day ? HashBytes(std::as_bytes(std::span(&day->Moment, 1)), parts.Clouds.Hash())
 						  : HashOfSky(sky, scene.Background.Color);
+		if (const PlacedClouds& placed = parts.Clouds.Placed(); placed.HasAny())
+			around.Hash = placed.Hash(around.Hash);
 		around.Clouds = &parts.Clouds;
 		parts.Bounces.Update(commands, scene, suns, around, parts.Assets, buffers.Timer);
 		frame.ProbeVolumes = parts.Bounces.Volumes();
@@ -2132,7 +2159,8 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 		.addItem(BindingSetItem::Sampler(18, parts.Compare))
 		.addItem(BindingSetItem::Sampler(19, parts.Smooth))
 		.addItem(BindingSetItem::Sampler(20, parts.Clouds.Wrap()));
-	parts.Clouds.AddShadow(lighting, 3, 42);
+	parts.Clouds.AddShadow(lighting, 3, 42, 43);
+	parts.Clouds.AddSeen(lighting, hasClouds ? &buffers.Clouds : nullptr);
 	parts.Bounces.AddResources(lighting);
 	parts.Rays.AddResources(commands, lighting, rays);
 	parts.Decals.AddResources(lighting, hasDecals ? &buffers.Decals : nullptr);
@@ -2176,8 +2204,15 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 	if (hasClouds)
 	{
 		buffers.Timer.Begin(commands, "Clouds");
-		parts.Clouds.Draw(commands, buffers.Clouds, parts.Air, eye.Position.y, parts.Frame, buffers.Distances,
-			buffers.Exposure, buffers.LightTarget);
+		parts.Clouds.Draw(commands, buffers.Clouds,
+			{.Frame = parts.Frame,
+				.Exposure = buffers.Exposure,
+				.Distances = buffers.Distances,
+				.SkyDiffuse = parts.Sky.Diffuse(),
+				.EyeHeight = eye.Position.y,
+				.HasSky = hasSkyClouds,
+				.HasAir = day != nullptr},
+			parts.Air, buffers.LightTarget);
 		buffers.Timer.End(commands);
 	}
 	if (hasShafts)
@@ -2191,9 +2226,11 @@ void SceneRenderer::Render(nvrhi::ICommandList* commands, nvrhi::IFramebuffer* t
 			.LampShadows = parts.LampShadows,
 			.Distances = buffers.Distances,
 			.Compare = parts.Compare};
-		if (hasClouds && haveCloudsShadow)
-		{
+		if (hasClouds)
 			seenSoFar.Clouds = &buffers.Clouds;
+		// Whether or not any of them is in the picture.
+		if (day && haveCloudsShadow && (hasSkyClouds || (parts.Clouds.Placed().HasAny() && (*onClouds)->CastsShadows)))
+		{
 			seenSoFar.ShadowsInHaze = scene.Air->LightShafts;
 			seenSoFar.IsMoon = !day->IsSunOnClouds;
 		}

@@ -95,19 +95,19 @@ std::vector<AssetId> NamedIn(const World& world) // By what can be seen of it.
 	return named;
 }
 
-RenderCamera EyeAt(vec2 offset, float distance) // From slightly above at three quarters.
+RenderCamera EyeAt(vec2 offset, float distance, PreviewAngles view = {}) // From slightly above at three quarters.
 {
 	RenderCamera eye;
-	eye.Rotation = FromEulerDegrees({-22, 35, 0});
+	eye.Rotation = FromEulerDegrees({view.Pitch, view.Yaw, 0});
 	eye.Lens.FieldOfView = s_FieldOfView;
 	eye.Position = eye.Rotation * vec3(offset, distance);
 	eye.Lens.Near = std::max(distance - 1.5f, 0.05f);
 	return eye;
 }
 
-RenderCamera EyeOnBall(float radius) // In the middle. The corners of its box would push it out of there.
+RenderCamera EyeOnBall(float radius, PreviewAngles view)
 {
-	return EyeAt(vec2(0), s_RoomAround * radius / std::sin(glm::radians(s_FieldOfView) / 2));
+	return EyeAt(vec2(0), s_RoomAround * radius / std::sin(glm::radians(s_FieldOfView) / 2), view);
 }
 
 // As close as all corners of a box around the origin allow.
@@ -203,7 +203,7 @@ void AssetPictures::WatchGrounds(Entry& entry)
 		entry.IsDone = false;
 }
 
-AssetPicture AssetPictures::Find(AssetId id)
+AssetPicture AssetPictures::Find(AssetId id, std::optional<PreviewAngles> preview)
 {
 	const AssetEntry* asset = m_Workspace.Edited.Assets().Find(id);
 	if (!m_Workspace.Frame.HasCard || !asset || !asset->Problem.empty())
@@ -211,8 +211,23 @@ AssetPicture AssetPictures::Find(AssetId id)
 	const PluginThumbnail* painter = m_Workspace.Edited.ForWindow().ThumbnailFor(asset->Kind);
 	if (!painter && !WindowRegistry::HasOwnThumbnail(asset->Kind))
 		return {};
-	Entry& entry = m_Entries[id];
+	// The sphere starts at its thumbnail. Meshes have their own lighting and framing even at the starting angle.
+	const bool separate = preview && (!IsSurface(asset->Kind) || *preview != PreviewAngles{});
+	if (separate && std::exchange(m_PreviewId, id) != id)
+		m_Preview = {};
+	Entry& entry = separate ? m_Preview : m_Entries[id];
 	entry.LastSeen = m_Now;
+	if (preview)
+	{
+		entry.LastPreview = m_Now;
+		if (separate && entry.View != preview)
+		{
+			entry.View = preview;
+			entry.IsDone = false;
+		}
+		if (!entry.TooLarge.empty())
+			entry.IsDone = false;
+	}
 	entry.IsDone &= entry.Painter == (painter ? painter->Number : 0);
 	WatchGrounds(entry);
 	const double wait = std::chrono::duration<double>(entry.NotBefore - std::chrono::steady_clock::now()).count();
@@ -220,7 +235,10 @@ AssetPicture AssetPictures::Find(AssetId id)
 		m_Workspace.DrawAgainIn(wait);
 	else if (!entry.IsDone && std::exchange(entry.LastWish, m_Now) != m_Now)
 	{
-		m_Wishes.push_back(id);
+		if (separate) // Keep up with the mouse even when many thumbnails are waiting.
+			m_Wishes.insert(m_Wishes.begin(), Wish{id, true});
+		else
+			m_Wishes.push_back({id});
 		if (!IsGameRunning())
 			m_Workspace.DrawAgainIn(s_Between);
 	}
@@ -235,16 +253,16 @@ void AssetPictures::Draw(nvrhi::ICommandList* commands)
 	m_Now++;
 	m_HasMore = false;
 	m_Shelf.Take();
-	const std::vector<AssetId> wishes = std::exchange(m_Wishes, {});
+	const std::vector<Wish> wishes = std::exchange(m_Wishes, {});
 	int room = s_MostAtOnce, waiting = 0;
 	bool hasFinished = false;
 	if (!IsGameRunning()) // Which has the card for itself.
-		for (const AssetId id : wishes)
+		for (const Wish& wish : wishes)
 		{
 			m_HasMore |= room <= 0;
 			if (room <= 0 || waiting == s_MostWaiting)
 				break;
-			const Outcome outcome = Make(id, m_Entries[id], commands);
+			const Outcome outcome = Make(wish.Id, wish.IsPreview ? m_Preview : m_Entries[wish.Id], commands);
 			waiting += outcome == Outcome::Waits ? 1 : 0;
 			m_HasMore |= outcome == Outcome::Waits || outcome == Outcome::Read;
 			hasFinished |= outcome != Outcome::Waits && outcome != Outcome::Read;
@@ -310,7 +328,7 @@ bool AssetPictures::HasAll(Entry& entry, std::vector<AssetId> assets)
 			continue;
 		const AssetEntry* asset = session.Assets().Find(id);
 		entry.Uses.push_back({id, asset ? asset->Version : 0});
-		if (!m_Shelf.Has(id))
+		if (!m_Shelf.Has(id, entry.LastPreview == entry.LastWish))
 			hasAll = false;
 		else if (m_Shelf.IsTooLarge(id))
 			entry.TooLarge.push_back(id);
@@ -419,7 +437,7 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 		return Outcome::Copied;
 	}
 	const std::unique_ptr<World> world = Prepare() ? Arrange(*asset, prefab.get()) : nullptr;
-	const Outcome shown = world ? Show(*world, IsSurface(asset->Kind), commands) : Outcome::Nothing;
+	const Outcome shown = world ? Show(*world, IsSurface(asset->Kind), entry.View, commands) : Outcome::Nothing;
 	if (shown == Outcome::NoRoom)
 	{
 		entry.IsDone = false;
@@ -428,7 +446,8 @@ AssetPictures::Outcome AssetPictures::Make(AssetId id, Entry& entry, nvrhi::ICom
 	}
 	if (shown != Outcome::Drawn)
 		return shown;
-	entry.Texture = Shrink(commands);
+	// While dragging, draw straight into the texture that the interface is about to show.
+	entry.Texture = Shrink(commands, entry.View ? before : nullptr);
 	entry.HasGround = true;
 	return Outcome::Drawn;
 }
@@ -526,7 +545,8 @@ bool AssetPictures::Prepare()
 }
 
 // Into m_Large. Nothing: there is nothing to be seen.
-AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrhi::ICommandList* commands)
+AssetPictures::Outcome AssetPictures::Show(
+	const World& world, bool isBall, std::optional<PreviewAngles> view, nvrhi::ICommandList* commands)
 {
 	AnimationPlayer player(m_Shelf);
 	RenderScene scene;
@@ -558,28 +578,35 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 		terrain.WorldFromLocal = toBall * terrain.WorldFromLocal;
 	for (RenderDecal& decal : scene.Decals)
 		decal.WorldFromLocal = toBall * decal.WorldFromLocal;
+	for (RenderCloud& cloud : scene.Clouds)
+		cloud.WorldFromLocal = toBall * cloud.WorldFromLocal;
 	for (RenderCharacter& character : scene.Characters)
 		character.WorldFromModel = toBall * character.WorldFromModel;
 
 	const vec3 half = box.HalfSize() * size;
+	// Stay at a fixed distance from the center as the mesh turns. Its bounding sphere fits at every angle.
+	const bool meshPreview = view && !isBall;
 	const RenderCamera eye = scene.Things.empty() && scene.Terrains.empty() ? CameraBefore({-half, half}, 1)
-							 : isBall                                       ? EyeOnBall(half.x)
-																			: EyeOn(half);
+							 : isBall      ? EyeOnBall(half.x, view.value_or(PreviewAngles{}))
+							 : meshPreview ? EyeOnBall(1, *view)
+										   : EyeOn(half);
 	const float farAway = glm::length(eye.Position) + 4;
 	scene.Flats.insert(scene.Flats.begin(), // Their Order counts up.
 		{.WorldFromLocal = glm::translate(mat4(1.0f), eye.Position) * glm::mat4_cast(eye.Rotation) *
 						   glm::translate(mat4(1.0f), vec3(0, 0, -farAway)) * glm::scale(mat4(1.0f), vec3(farAway * 3)),
 			.Sprite = &m_Wall});
 
-	const float yaw = std::atan2(eye.Position.x, eye.Position.z);
-	const quat around = glm::angleAxis(yaw, vec3(0, 1, 0)); // The light comes from behind the eye's left shoulder.
+	// Materials turn under fixed lights. On a mesh the light follows the eye so the visible faces stay lit.
+	const float yaw = isBall ? glm::radians(PreviewAngles{}.Yaw) : std::atan2(eye.Position.x, eye.Position.z);
+	const quat around = meshPreview ? eye.Rotation : glm::angleAxis(yaw, vec3(0, 1, 0));
+	const vec3 key = meshPreview ? vec3(-0.32f, 0.46f, 1) : vec3(-0.55f, 0.95f, 0.62f);
 	scene.Surroundings = m_Room;
 	scene.Background = {.Rotation = glm::degrees(yaw), .IsVisible = false};
 	scene.Effects = {.Occlusion = 0.7f};
 	scene.Lights = {{.Kind = RenderLight::LightKind::Sun,
-						.Direction = around * -glm::normalize(vec3(-0.55f, 0.95f, 0.62f)),
+						.Direction = around * -glm::normalize(key),
 						.Color = vec3(2.4f, 2.35f, 2.25f),
-						.CastsShadows = true,
+						.CastsShadows = !meshPreview,
 						.ShadowSoftness = 1,
 						.ShadowDistance = 12},
 		{.Kind = RenderLight::LightKind::Point,
@@ -592,12 +619,12 @@ AssetPictures::Outcome AssetPictures::Show(const World& world, bool isBall, nvrh
 }
 
 // What was drawn as a texture of its own with all its mips, each half as large as the one before.
-nvrhi::TextureHandle AssetPictures::Shrink(nvrhi::ICommandList* commands)
+nvrhi::TextureHandle AssetPictures::Shrink(nvrhi::ICommandList* commands, nvrhi::TextureHandle texture)
 {
 	using nvrhi::BindingSetItem, nvrhi::TextureSubresourceSet;
 	nvrhi::IDevice* device = commands->getDevice();
-	const nvrhi::TextureHandle texture =
-		device->createTexture(DescOf(uvec2(AssetShelf::PictureSide), s_Mips).setIsRenderTarget(true));
+	if (!texture)
+		texture = device->createTexture(DescOf(uvec2(AssetShelf::PictureSide), s_Mips).setIsRenderTarget(true));
 	for (uint32_t mip = 0; texture && mip < s_Mips; mip++)
 	{
 		const ShrinkPush push{vec2(1 / float(AssetShelf::PictureSide >> mip))};

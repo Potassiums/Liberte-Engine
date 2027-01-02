@@ -204,6 +204,9 @@ Result<Json> FrameEntities(Session& session, const FrameArguments& arguments)
 	for (const RenderDecal& decal : scene.Decals)
 		if (wanted.contains(decal.Source))
 			bounds.Add(SceneShapes::BoundsOf(decal));
+	for (const RenderCloud& cloud : scene.Clouds)
+		if (wanted.contains(cloud.Source))
+			bounds.Add(SceneShapes::BoundsOf(cloud));
 	for (const Entity entity : wanted)
 		if (const Bounds box = BoundsOfSplines(world, entity); !box.IsEmpty())
 			bounds.Add(box);
@@ -225,8 +228,11 @@ Json Pick(Session& session, const PickArguments& arguments)
 	session.GatherShown(scene);
 	const vec2 size(static_cast<float>(arguments.Width), static_cast<float>(arguments.Height));
 	const RenderCamera eye = session.View().Eye(session.Shapes().BoundsOf(scene));
-	const std::optional<SurfaceHit> hit =
-		session.Shapes().Hit(scene, RayThrough(eye, size.x / size.y, arguments.At / size), eye.Rotation);
+	const Ray ray = RayThrough(eye, size.x / size.y, arguments.At / size);
+	std::optional<SurfaceHit> hit = session.Shapes().Hit(scene, ray, eye.Rotation);
+	if (const std::optional<SurfaceHit> cloud = SceneShapes::HitClouds(scene, ray);
+		cloud && (!hit || cloud->Distance < hit->Distance))
+		hit = cloud;
 	session.Assets().CloseFiles();
 	if (!hit)
 		return Json::MakeObject({{"Entity", Json()}});

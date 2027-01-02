@@ -17,10 +17,13 @@ Texture2D<float> g_Distances : register(t6, space0);
 Texture2D<float4> g_Through : register(t7, space0);
 Texture2D<float4> g_Scattered : register(t8, space0);
 Texture2D<float4> g_Clouds : register(t9, space0);	 // What was drawn of them, and how much is seen through them.
-Texture2D<float2> g_CloudsAt : register(t10, space0); // How far away that is, as the second number.
+Texture2D<float4> g_CloudsAt : register(t10, space0); // How far away that is, as the second number.
 Texture2D<float4> g_Seen : register(t11, space0);
 Texture2D<float> g_Reaches : register(t12, space0);
 StructuredBuffer<ExposureState> g_Exposure : register(t13, space0);
+StructuredBuffer<PlacedCloud> g_PlacedClouds : register(t14, space0);
+StructuredBuffer<uint4> g_PlacedCells : register(t15, space0);
+Texture3D<float4> g_PlacedLight : register(t16, space0);
 SamplerComparisonState g_Compare : register(s0, space0);
 SamplerState g_Clamp : register(s1, space0);
 SamplerState g_Wrap : register(s2, space0);
@@ -29,6 +32,7 @@ SamplerState g_Wrap : register(s2, space0);
 #include "AirRay.hlsli"
 #include "CloudShadow.hlsli"
 #include "Fog.hlsli"
+#include "PlacedShadow.hlsli"
 
 static const float DustGlow = 0.3; // How far forward it scatters light. With more, beams would hardly be seen from the side.
 
@@ -73,11 +77,24 @@ float LeftByFog(float3 from, float3 direction, float way)
 	return 1 - FogBefore(from, direction, way, g_Frame.FogStart);
 }
 
+struct Hidden // What clouds hide of a ray.
+{
+	float From; // Where on it they are, on average.
+	float Left; // How much is seen past them.
+};
+
+// As in CloudsBefore of SeenClouds.hlsli: not all at once, as that would be seen as an edge.
+float LeftByHidden(Hidden clouds, float way)
+{
+	return lerp(1, clouds.Left, saturate((way - clouds.From) / (0.1 * way) + 0.5));
+}
+
 // Dust is only there as far as it is known what lies in shadow. `along`: metres along the view for each metre of the ray.
-float3 FromSun(LightData sun, ShaftLight shaft, float3 from, float3 direction, float end, float along, float chance)
+float3 FromSun(
+	LightData sun, ShaftLight shaft, float3 from, float3 direction, float end, float along, float chance, Hidden clouds)
 {
 	const float reach = shaft.Reach / along, dust = shaft.Dust;
-	const bool isShadowed = int(shaft.Light) == g_Frame.ShadowedSun;
+	const bool isShadowed = int(shaft.Light) == g_Frame.ShadowedSun, isClouded = int(shaft.Light) == g_CloudShadow.Sun;
 	end = min(end, reach);
 	// The maps begin at the near plane. What is before it counts as if it were there, or it would be lit in the dark.
 	const float nearest = max(g_Frame.Near, 0.05) / along;
@@ -86,8 +103,10 @@ float3 FromSun(LightData sun, ShaftLight shaft, float3 from, float3 direction, f
 	for (uint i = 0; i < steps; i++)
 	{
 		const float share = float(i + 1) / steps, next = end * share * sqrt(share), way = lerp(last, next, chance);
+		const float3 place = from + direction * max(way, nearest);
 		sum += (next - last) * exp(-dust * way) * LeftByFog(from, direction, way) * saturate((reach - way) / (0.4 * reach)) *
-			   (isShadowed ? LitBySun(from + direction * max(way, nearest)) : 1);
+			   LeftByHidden(clouds, way) * (isShadowed ? LitBySun(place) : 1) *
+			   (isClouded ? LeftByPlaced(g_Clamp, place, -sun.Direction) : 1);
 		last = next;
 	}
 	return sun.Color * (sum * dust * HazePhase(dot(sun.Direction, -direction), DustGlow));
@@ -124,7 +143,7 @@ bool ClipByCone(float3 from, float3 direction, float3 axis, float cosine, inout 
 
 // Steps are as close together as the light is strong: each spans the same angle, as seen from the lamp (Kulla and Fajardo
 // 2012). Then the fall-off with the distance needs not be computed, and it does not flicker close to the lamp.
-float3 FromLamp(LightData lamp, float dust, float3 from, float3 direction, float end, float chance)
+float3 FromLamp(LightData lamp, float dust, float3 from, float3 direction, float end, float chance, Hidden clouds)
 {
 	const float3 seen = from - lamp.Position;
 	const float middle = -dot(seen, direction), range = rsqrt(lamp.InverseRangeSquared);
@@ -152,7 +171,7 @@ float3 FromLamp(LightData lamp, float dust, float3 from, float3 direction, float
 			strength *= Square(saturate(dot(away, lamp.Direction) * lamp.ConeScale + lamp.ConeOffset));
 		if (strength > 0)
 			sum += strength * HazePhase(dot(away, -direction), DustGlow) * LitByLamp(lamp, place) *
-				   LeftByFog(from, direction, way);
+				   LeftByFog(from, direction, way) * LeftByHidden(clouds, way);
 	}
 	return lamp.Color * (dust * sum * all / (steps * nearest));
 }
@@ -173,11 +192,11 @@ float LeftByCloudsRoughly(float3 place, float3 toLight)
 }
 
 // What is missing from the haze that the picture has already, because clouds stand between it and the light.
-float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint2 at)
+float3 HazeInShadow(float3 from, float3 direction, float end, float chance, Hidden clouds)
 {
 	const float3 light = -g_Lights[g_CloudShadow.Sun].Direction, along = float3(g_CloudShadow.Along, 0);
 	const float3 toLight = float3(dot(light.xz, along.xy), light.y, along.x * light.z - along.y * light.x);
-	float top = 0;
+	float top = g_CloudShadow.PlacedCount > 0 ? g_CloudShadow.PlacedTop : 0;
 	for (uint layer = 0; layer < CloudLayers; layer++)
 		top = max(top, g_CloudShadow.Layers[layer].Top);
 	if (from.y > top && direction.y >= 0)
@@ -185,8 +204,6 @@ float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint
 	const float toTop = direction.y > 0.001 ? (top - from.y) / direction.y : 1e9;
 	const float airPerMetre = g_Frame.AirPerMetre * AirVolumeReach; // Kilometres of it.
 	end = min(min(end, toTop), 100000);
-	const int3 cloud = int3(at * 2 / g_Push.CloudPixels, 0);
-	const float cloudsAt = g_CloudsAt.Load(cloud).y, behindClouds = g_Clouds.Load(cloud).a;
 	AirRay ray = BeginRay(EyeHeight + clamp(from.y * 0.001, 0.0, 20.0), AsHazeIsSeen(direction));
 	const uint steps = 32;
 	float3 missing = 0, all = 0;
@@ -196,9 +213,11 @@ float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint
 		const float next = end * Square(float(i + 1) / steps), way = lerp(last, next, chance);
 		const float3 before = ray.Light;
 		GoOn(ray, next * airPerMetre);
-		const float share = way < cloudsAt ? 1 : behindClouds;
+		const float share = LeftByHidden(clouds, way);
 		all += (ray.Light - before) * share;
-		missing += (g_Push.IsMoon ? ray.FromMoon : ray.FromSun) * (share * (1 - LeftByCloudsRoughly(from + direction * way, toLight)));
+		const float3 place = from + direction * way;
+		const float lit = LeftByCloudsRoughly(place, toLight) * LeftByPlaced(g_Clamp, place, light);
+		missing += (g_Push.IsMoon ? ray.FromMoon : ray.FromSun) * (share * (1 - lit));
 		last = next;
 	}
 	// Never all of it, however much is asked for: the picture has a little less haze than this in some places.
@@ -219,26 +238,34 @@ float3 HazeInShadow(float3 from, float3 direction, float end, float chance, uint
 		farthest = max(farthest, g_Distances.Load(int3(first + uint2(i & 1, i >> 1), 0)));
 	g_ReachOut[at.xy] = farthest;
 	const float along = max(dot(direction, g_Frame.CameraForward), 1e-3), end = farthest / along, chance = Chance(at.xy);
+	Hidden clouds = {1e30, 1};
+	if (g_Push.CloudPixels > 0)
+	{
+		const int3 cloud = int3(at.xy * 2 / g_Push.CloudPixels, 0);
+		clouds.From = g_CloudsAt.Load(cloud).y;
+		clouds.Left = g_Clouds.Load(cloud).a;
+	}
 	float3 light = 0;
 	for (uint j = 0; j < g_Push.LightCount; j++)
 	{
 		const ShaftLight shaft = g_Shafts[j];
 		const LightData data = g_Lights[shaft.Light];
 		if (data.Kind != LightIsSun)
-			light += FromLamp(data, shaft.Dust, from, direction, end, chance);
+			light += FromLamp(data, shaft.Dust, from, direction, end, chance, clouds);
 		else
 		{
+			// Those of the sky are so large that one look has to do for all of the ray.
 			const float left = int(shaft.Light) == g_CloudShadow.Sun
 								   ? LeftByClouds(g_CloudShadow, g_CloudShadows, g_Wrap, from, -data.Direction)
 								   : 1;
-			light += left * FromSun(data, shaft, from, direction, end, along, chance);
+			light += left * FromSun(data, shaft, from, direction, end, along, chance, clouds);
 		}
 	}
 	if (g_Push.CloudShare > 0)
 	{
 		// Fog lies over all of the haze, and there may be less of it before the sky.
 		const float fog = FogBefore(from, direction, min(end, FogToSky), g_Frame.FogStart);
-		light -= HazeInShadow(from, direction, end, chance, at.xy) * g_Frame.SkyLight *
+		light -= HazeInShadow(from, direction, end, chance, clouds) * g_Frame.SkyLight *
 				 (1 - fog * (farthest < Nothing ? 1 : g_Frame.FogOnSky));
 	}
 	g_Out[at.xy] = float4(light, 1);

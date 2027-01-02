@@ -14,6 +14,7 @@
 #include "Engine/PluginApi/Key.h"
 #include "Engine/PluginApi/NetworkAccess.h"
 #include "Engine/Render/BakedLight.h"
+#include "Engine/Render/Cloud.h"
 #include "Engine/Render/GlobalIllumination.h"
 #include "Engine/Render/SpriteComponents.h"
 #include "Engine/ShaderGraph/ShaderGraph.h"
@@ -577,6 +578,21 @@ return Lifter)"));
 	Use(s_Buoys, false);
 	CHECK(Contains(WriteJson(Run("Script.Check", R"({"Script": "Lifter.lua"})")), "Plugins has no 'example.buoys'"));
 	CHECK_FALSE(Contains(WriteJson(Run("Script.Api")), "example.buoys"));
+}
+
+TEST_CASE_FIXTURE(PluginFixture, "A plugin changes a cloud, as any component of the engine")
+{
+	Use(s_Buoys);
+	const Json row = Run("example.buoys/PlaceRow", R"({"Count": 1})");
+	const std::string buoy = row.Find("Entities")->AsArray()[0].AsString();
+	Run("Component.Add", With(R"({"Entities": [$1], "Component": "Cloud"})", {buoy}));
+	Run("Play.Start", R"({"Paused": true})");
+	Run("Play.Step", R"({"Frames": 20})");
+	const float density = Editor->Shown().TryGet<Cloud>(Editor->Shown().Find(*EntityId::Parse(buoy)))->Density;
+	CHECK_NE(density, 1);
+	CHECK_GE(density, 0.5f);
+	CHECK_LE(density, 1.5f);
+	Run("Play.Stop");
 }
 
 TEST_CASE_FIXTURE(PluginFixture, "A plugin brings a script, and a copy of it takes its place")

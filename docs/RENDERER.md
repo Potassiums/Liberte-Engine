@@ -24,7 +24,7 @@ one for each viewport.
 | 7 | Surfaces | `Surface.hlsl`, `Lighting.hlsli` | All light at once. The view is cut into 16 x 9 x 24 cells (`LightGrid`), and a pixel evaluates only the lamps of its own cell. Then the haze of an atmosphere in front of it, which `AtmosphereMaps` has worked out for the camera just before, and `Fog` |
 | 8 | Sky, transparent things | `Surface.hlsl`, `AtmosphereSky.hlsl` | Transparent parts from far to near, and among them what is flat: `FlatPainter` sorts sprites, squares of tiles, emitters of particles and transparent parts together (`2D.md`) |
 | 8a | Ray-traced reflections | `RayTracer`, `RayMirrors.hlsl` | Only with them, after the sky and before anything transparent: the reflections of smooth surfaces that step 7 left out |
-| 8b | Thick clouds | `CloudPainter`, `CloudView.hlsl` | Only with an `Atmosphere` whose `CloudCover` or `MidCloudCover` is above 0 and a camera with perspective: follows a ray for each group of 2 x 2 pixels, or 4 x 4 with the low `CloudQuality`, and lays the result over the picture, before anything transparent (`ATMOSPHERE.md`) |
+| 8b | Thick clouds | `CloudPainter`, `CloudView.hlsl` | Only with a `Cloud` in view, or with an `Atmosphere` whose `CloudCover` or `MidCloudCover` is above 0 and a camera with perspective: follows a ray for each group of 2 x 2 pixels, or 4 x 4 with the low `CloudQuality`, and lays the result over the picture. What is transparent comes later and looks up how much the clouds before it leave of it (`BehindClouds` in `Lighting.hlsli`; `ATMOSPHERE.md`) |
 | 8c | Light shafts | `LightShafts` | Only with a light or an `Atmosphere` whose `LightShafts` is above 0 and a camera with perspective: follows a ray through the air for each group of 2 x 2 pixels and adds what the light does there (see below) |
 | 8d | Depth of field | `DepthOfField` | Only with a camera whose `DepthOfField` is above 0: blurs what is nearer or farther than its `FocusDistance` (see below) |
 | 8e | Motion blur | `MotionBlur`, `Motion.hlsl` | Only with a camera whose `MotionBlur` is above 0 and while the game is running: draws how far moving objects have moved, and blurs along their paths (see below) |
@@ -70,7 +70,8 @@ it takes 5 to 10 to see it well. The air scatters more light forward than to the
 3. **Lay.** Added to the picture between the four nearest rays, again of those that go about as far.
 
 With thick clouds an atmosphere's shafts do one thing more: the haze loses the light that the clouds hold back, so beams stand between
-them (`ATMOSPHERE.md`).
+them (`ATMOSPHERE.md`). Shafts behind a cloud are hidden by it. Whether a cloud that was placed by hand takes the sun away is asked at each
+step, for the clouds of the sky once for the whole ray.
 
 Limits:
 
@@ -83,8 +84,8 @@ Limits:
 | Transparent things and particles | are drawn afterward, without the shafts in front of them. Reflections and light that bounces have none |
 | Orthographic cameras | have none |
 
-At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.28 ms for the sun, 0.25 ms for eight lamps with
-shadows, 0.26 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 18, 24 and 32 ms.
+At 1920 x 1080 on a GeForce RTX 5070 (`--test-case="How long light shafts take*"`): 0.26 ms for the sun, 0.22 ms for eight lamps with
+shadows, 0.32 ms more for the shadows of thick clouds in the haze. On the graphics of a Ryzen processor 15 to 32 ms each.
 
 ## Terrain
 
@@ -215,6 +216,71 @@ counts for a camera, for each view of its own.
   the outliner wins.
 - It is about the camera, not about what it looks at: a room that is seen through a door from outside has the light of outside.
 - Light that bounces is worked out with the sun of the camera's place, a bake with that of the scene.
+
+## Texture copies on Windows
+
+Select a picture in **Details**, or use `Asset.Set` with `Values` such as `{"MaxSize": 2048, "Compression": "Automatic"}`.
+Both settings are saved in the `.asset` label. The original file is always the starting point, including after undo.
+
+- **Max Size** limits the longer side in pixels. The default **2K** (2048) makes a 6000 × 4000 picture 2048 × 1365 and leaves
+  a 1024 × 512 picture alone. The shorter side is rounded to the nearest pixel, at least one. The menu offers powers of two
+  from 4 pixels to 16K and **Original** (zero). `Asset.Set` also accepts exact limits between those sizes.
+- **Compression** at `Automatic` skips pixelated pictures, those whose longer side is now below 128 and sprites with several
+  frames. `Always` includes them; a block of 4 × 4 pixels may then mix colors from neighboring frames. `Never` keeps RGBA8,
+  even when the picture is made smaller. `Never` and a size of zero together restore the original rendering.
+- HDR stays as it is. Textures in models use the defaults until made editable. Assets that a worker cannot open, such as
+  those of a provider, keep their source format and size.
+
+`RenderAssets` asks for a copy for each use. Color and Sprite take BC7 sRGB, Data takes BC7 linear and Normal takes BC5
+with X and Y (the shader finds Z). A resized copy without block compression has the same color space as its source use.
+The area filter averages colors in linear light, weights them by opacity, averages data channels separately and normalizes
+directions. Sprites have opacity multiplied in once, before filtering. `MakeMips` then makes the smaller levels.
+The Windows renderer requires `textureCompressionBC`.
+
+Frames, pivots, borders, pixels per meter, sheet editing and collisions all use the original pixels. `Frames.hlsli` converts
+to the uploaded size for sampling and choosing mips. A sprite stays at full resolution if any frame would lose its last
+whole pixel. This can give a picture different resolutions when used as a sprite and on a material.
+
+The editor's `TextureMaker` prepares pictures requested by the scene renderer and the selected texture in Details.
+**Preview** shows the prepared copy for the chosen use, even if the texture is absent from the scene. Choose **Original**
+to compare it at the same zoom. The Content Browser's thumbnails still use the sources.
+It runs one job per picture on up to half the processor's threads. `Finish` allows all threads to work. A job writes
+a temporary file; only the editor can put it in place, after checking that the request still matches the asset.
+Until a copy is ready the original can still take its full space on the card. The renderer swaps finished copies between
+pictures, in batches at most once a second and when the queue empties. `Render.Screenshot` waits for the work it requests.
+Details and `Asset.Read` give sizes and formats. Hover over the size in the preview for bytes including mips, before
+device-specific alignment, and any reason a sheet had to keep its original size.
+
+`.Textures/<id>.<use>.texture` in the project holds those levels, dimensions, sampler settings and checksums. Keep this
+folder out of version control. It can be deleted with the editor closed. The key includes the file and companion contents,
+import settings, use and processing version. If the key changes but the original pixels, both sizes, use and format match,
+the encoder can reuse the old data. Raise `s_TextureVersion` for a change to the file format, filters or encoder settings.
+
+### What the card reserves
+
+One Windows Release run on 30 December 2026, GeForce RTX 2080 SUPER and i7-9700K. `Splash.jpg` and `Logo.png` on an
+unlit cube at 1280 × 720. **Pixels** includes all mip levels. **On card** is what NVRHI says the texture requires,
+including padding. It excludes the rest of the scene and any temporary upload buffers.
+
+| Picture | Uploaded size | Format | Pixels (MiB) | On card (MiB) | Swap frame (ms) | First frame (ms) | Median frame (ms) |
+|---|---|---|---:|---:|---:|---:|---:|
+| Splash | 2000 × 1125 | RGBA8 | 11.44 | 12.33 | — | 77.41 | 1.24 |
+| Splash | 2000 × 1125 | BC7 | 2.87 | 4.25 | 21.33 | 29.53 | 1.09 |
+| Splash | 1000 × 563 | RGBA8 | 2.86 | 3.54 | 13.57 | 25.49 | 1.24 |
+| Splash | 1000 × 563 | BC7 | 0.72 | 1.32 | 13.00 | 16.11 | 1.18 |
+| Logo | 1024 × 1024 | RGBA8 | 5.33 | 5.33 | — | 101.29 | 1.08 |
+| Logo | 1024 × 1024 | BC7 | 1.33 | 1.34 | 13.32 | 18.30 | 1.18 |
+| Logo | 512 × 512 | RGBA8 | 1.33 | 1.33 | 10.38 | 12.57 | 1.23 |
+| Logo | 512 × 512 | BC7 | 0.33 | 0.34 | 14.60 | 25.69 | 1.12 |
+
+BC7 at original size saved 65.6% on the card for Splash and 75.0% for Logo. The **swap frame** includes the wait for
+the card and the upload after encoding finishes. **First frame** uses a new renderer with any copies already on disk.
+Both timings include drawing and reading the frame back; each is a single observation. The median uses the moving
+camera test under Speed. To repeat in `build/windows/bin/Release`:
+
+```
+TestStarter RenderTests --test-case="Texture resolution and block compression on the card" --no-skip
+```
 
 ## A second layer
 
