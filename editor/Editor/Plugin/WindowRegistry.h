@@ -32,6 +32,7 @@ struct PluginPanel : PluginPart
 	std::string Page; // The id of the page it belongs to. Empty: it lies beside Details.
 	std::function<Result<void>(PanelView& view)> Draw;
 	std::function<Result<void>(AssetId asset)> Open;
+	std::function<Result<bool>(const AssetEntry& asset)> CanOpen; // Empty: nothing.
 };
 
 struct PluginViewportPart : PluginPart
@@ -66,7 +67,8 @@ public:
 	// The ids are those from the texts, without the plugin's.
 	Result<void> AddPage(std::string_view owner, const PageText& text);
 	Result<void> AddPanel(std::string_view owner, const PanelText& text, std::function<EditorHost&()> host,
-		std::function<Result<void>(PanelView& view)> draw, std::function<Result<void>(AssetId asset)> open = {});
+		std::function<Result<void>(PanelView& view)> draw, std::function<Result<void>(AssetId asset)> open = {},
+		std::function<Result<bool>(const AssetEntry& asset)> canOpen = {});
 	Result<void> AddViewportPart(std::string_view owner, const ViewportPartText& text,
 		std::function<EditorHost&()> host, std::function<Result<void>(ViewportView& view)> draw);
 	Result<void> AddDetailsPart(std::string_view owner, const DetailsPartText& text, std::function<EditorHost&()> host,

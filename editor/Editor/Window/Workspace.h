@@ -122,10 +122,11 @@ public:
 	void ShowPluginPanel(const std::string& id);
 	void OpenPluginPanel(const std::string& id, bool isOpen = true); // Or closes it, wherever it is.
 	bool IsPluginPanelOpen(const std::string& id) const;
-	// Shows where assets of its kind are worked on: the page of a plugin, or Details.
+	// Shows where assets of its kind are worked on: the page of a plugin, a panel that says it can open it, or Details.
 	void OpenOnPage(AssetId asset);
-	void ShowAsset(AssetId asset); // In the Content Browser.
-	void NoteUse(AssetId asset);   // Among those that were used last.
+	bool OpenInPluginPanel(const AssetEntry& asset); // False: no panel can.
+	void ShowAsset(AssetId asset);                   // In the Content Browser.
+	void NoteUse(AssetId asset);                     // Among those that were used last.
 	// Where something belongs that is made at this place in the world: while a prefab is open below its first entity,
 	// because there can be only one above all others.
 	struct NewPlace

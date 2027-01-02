@@ -99,7 +99,14 @@ public:
 		return m_Session.ForWindow().AddPanel(
 			m_Plugin.Id, text, Host(),
 			[held](PanelView& view) { return held.Call([&](EditorPanel& panel) { panel.Draw(view); }); },
-			[held](AssetId asset) { return held.Call([&](EditorPanel& panel) { panel.Open(asset); }); });
+			[held](AssetId asset) { return held.Call([&](EditorPanel& panel) { panel.Open(asset); }); },
+			[held](const AssetEntry& asset) -> Result<bool>
+			{
+				bool can = false;
+				if (const Result<void> good = held.Call([&](EditorPanel& panel) { can = panel.CanOpen(asset); }); !good)
+					return good.GetError();
+				return can;
+			});
 	}
 	Result<void> AddViewportPart(const ViewportPartText& text, std::unique_ptr<ViewportPart> part) override
 	{

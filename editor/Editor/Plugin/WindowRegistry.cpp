@@ -121,7 +121,8 @@ Result<void> WindowRegistry::AddPage(std::string_view owner, const PageText& tex
 }
 
 Result<void> WindowRegistry::AddPanel(std::string_view owner, const PanelText& text, std::function<EditorHost&()> host,
-	std::function<Result<void>(PanelView&)> draw, std::function<Result<void>(AssetId)> open)
+	std::function<Result<void>(PanelView&)> draw, std::function<Result<void>(AssetId)> open,
+	std::function<Result<bool>(const AssetEntry&)> canOpen)
 {
 	Result<PluginPanel> panel = Begin(m_Panels, "panel", owner, text.Id, text.Label, ++m_LastNumber);
 	if (!panel)
@@ -138,6 +139,7 @@ Result<void> WindowRegistry::AddPanel(std::string_view owner, const PanelText& t
 	panel->Host = std::move(host);
 	panel->Draw = std::move(draw);
 	panel->Open = std::move(open);
+	panel->CanOpen = std::move(canOpen);
 	m_Panels.push_back(panel.Take());
 	return {};
 }

@@ -2,6 +2,7 @@
 // What a plugin's panel in the editor's window is made of. The window draws all of it with its own parts, so that such
 // a panel looks and works like every other one. It is asked again in every picture what is there now, so a panel keeps
 // nothing but its own data, and each part tells at once what the user did to it in this picture.
+#include "Engine/Assets/Asset.h"
 #include "Engine/Core/Id.h"
 #include "Engine/Core/Image.h"
 #include "Engine/Core/Json.h"
@@ -239,8 +240,12 @@ public:
 	virtual ~EditorPanel() = default;
 	// In every picture in which it can be seen. What it throws ends it until somebody tries it again.
 	virtual void Draw(PanelView& view) = 0;
-	// Of a panel on a page that opens assets: somebody wants to work on this one.
+	// Somebody wants to work on this asset. Of a panel on a page that opens assets, and of one that says CanOpen.
 	virtual void Open(AssetId) {}
+	// Whether a double-click in the Content Browser opens this asset here: the panel comes to the front and Open is
+	// called. Only asked about assets that are no files of the project and that no page opens. It may not have been
+	// drawn before.
+	virtual bool CanOpen(const AssetEntry&) const { return false; }
 };
 
 } // namespace Engine::Editor

@@ -295,6 +295,37 @@ TEST_CASE_FIXTURE(SeaWindow, "A double click on an asset turns to the page that 
 	CHECK_FALSE(Has(s_Wave + "/Slow"));
 }
 
+TEST_CASE_FIXTURE(SeaWindow, "A double click on an asset of a plugin opens it in the panel that says it can")
+{
+	Use("example.buoys");
+	Rest();
+	REQUIRE_FALSE(IsSeen("example.buoys/Buoys"));
+	const auto search = [&](const char* name) // Below the folder of everything that the plugin provides.
+	{
+		Click("Content Browser/##search files");
+		Press(ImGuiMod_Ctrl | ImGuiKey_A);
+		Type(name);
+		Rest();
+	};
+	Click("Content Browser/Cones");
+	Rest();
+	search("Ring");
+	Click("Content Browser/Ring"); // That only selects it.
+	Rest();
+	CHECK_FALSE(IsSeen("example.buoys/Buoys"));
+	CHECK_EQ(Tree(), "");
+	DoubleClick("Content Browser/Ring");
+	Rest();
+	CHECK(IsSeen("example.buoys/Buoys"));
+	CHECK_EQ(Tree(), "Ring(Buoy Cone Cone Cone Cone)");
+	// Nobody opens this one, so Details shows it.
+	search("Shade");
+	DoubleClick("Content Browser/Shade");
+	Rest();
+	CHECK(IsSeen("Details"));
+	CHECK_EQ(Tree(), "Ring(Buoy Cone Cone Cone Cone)");
+}
+
 TEST_CASE_FIXTURE(SeaWindow, "Details lets go of an asset before the plugin goes that brought its kind")
 {
 	Use("example.buoys");

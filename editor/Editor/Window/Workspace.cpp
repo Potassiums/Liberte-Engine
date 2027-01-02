@@ -140,10 +140,41 @@ void Workspace::OpenOnPage(AssetId asset)
 {
 	const AssetEntry* entry = Edited.Assets().Find(asset);
 	const PluginPage* page = entry ? Edited.ForWindow().PageFor(entry->Kind) : nullptr;
-	if (!page)
-		return Show(PanelId::Details);
-	ToOpen = {.Page = page->Id, .Asset = asset};
-	StayAwake();
+	if (page)
+	{
+		ToOpen = {.Page = page->Id, .Asset = asset};
+		StayAwake();
+		return;
+	}
+	if (!entry || !OpenInPluginPanel(*entry))
+		Show(PanelId::Details);
+}
+
+bool Workspace::OpenInPluginPanel(const AssetEntry& asset)
+{
+	for (const PluginPanel& panel : Edited.ForWindow().Panels())
+	{
+		bool can = false;
+		const auto ask = [&]() -> Result<void>
+		{
+			const Result<bool> answer = panel.CanOpen ? panel.CanOpen(asset) : Result<bool>(false);
+			if (!answer)
+				return answer.GetError();
+			can = *answer;
+			return {};
+		};
+		Result<void> good = Edited.CallPlugin(ask);
+		if (good && !can)
+			continue;
+		if (good)
+			good = Edited.CallPlugin([&] { return panel.Open(asset.Id); });
+		if (good)
+			ShowPluginPanel(panel.Id);
+		else
+			Say(Sentence(good.GetError().Describe()), LogLevel::Error);
+		return static_cast<bool>(good);
+	}
+	return false;
 }
 
 void Workspace::ShowAsset(AssetId asset)

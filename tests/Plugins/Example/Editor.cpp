@@ -6,6 +6,7 @@
 #include "Window.h"
 
 #include <format>
+#include <utility>
 
 namespace Buoys
 {
@@ -30,8 +31,16 @@ void Describe(StructBuilder<RowArguments>& type)
 class BuoysPanel final : public EditorPanel
 {
 public:
+	// The ring of cones: a double-click on it places one.
+	bool CanOpen(const AssetEntry& asset) const override
+	{
+		return asset.Kind == "Prefab" && asset.Provider == "example.buoys/Cones";
+	}
+	void Open(AssetId ring) override { m_Ring = ring; }
 	void Draw(PanelView& view) override
 	{
+		if (const AssetId ring = std::exchange(m_Ring, {}))
+			view.Run("Prefab.Place", Json::MakeObject({{"Prefab", ring.ToText()}}));
 		const WorldView& scene = view.Host().Scene();
 		std::vector<Entity> buoys;
 		std::optional<size_t> chosen; // Which of them it is changes when others come and go.
@@ -73,6 +82,7 @@ public:
 
 private:
 	EntityId m_Chosen;
+	AssetId m_Ring; // That somebody wants to have placed.
 	float m_Lift = 1;
 };
 

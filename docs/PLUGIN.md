@@ -218,6 +218,9 @@ registrar.AddPanel({"Rocks", "Rocks", "The rocks of the scene", ViewIcon::Layers
   position is remembered as `<plugin>/<Panel>`, also while its plugin is not loaded. After a reload it is
   where it was, but it is a new object: data that has to be kept belongs in the settings.
 
+- A panel can open assets that plugins provide: if `EditorPanel::CanOpen` returns true for one, a double-click on it in the Content Browser
+  brings the panel to the front and calls `Open`. Files of the project and types with a page of their own open as always.
+
 Not available: menus, dialogs and windows of a panel's own, dragging something in or out, and free drawing; a `Picture` comes
 closest to it. Its pixels are passed in every frame of the window and only sent to the graphics card when they have changed.
 
