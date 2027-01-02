@@ -183,6 +183,61 @@ TEST_CASE_FIXTURE(SeaWindow, "The page of a plugin goes with it and comes back i
 	CHECK_FALSE(IsThere(s_Wave));
 }
 
+TEST_CASE_FIXTURE(SeaWindow, "Another page is there at once: its dock is never empty and never has a wrong panel")
+{
+	Use("example.buoys");
+	// What is seen below the viewport in this picture, and how many tabs there are.
+	const auto seen = [&]
+	{
+		std::string names;
+		size_t tabs = 0;
+		for (const std::string& panel : std::initializer_list<std::string>{"Content Browser", "Output Log", "History",
+				 "Shader Editor", "Timeline", "Animation Graph", "State Machine", "Interface", "VFX", s_Wave})
+			if (const ImGuiWindow* window = WindowOf(panel); window && window->Active)
+			{
+				tabs = window->DockNode ? static_cast<size_t>(window->DockNode->Windows.Size) : 0;
+				if (!window->Hidden)
+					names += panel + " ";
+			}
+		return std::format("{}of {}", names, tabs);
+	};
+	const float height = Item("Viewport/picture").Place.GetHeight();
+	const auto turn = [&](const std::string& button, const std::string& from, const std::string& to)
+	{
+		MoveTo(PlaceOf(button));
+		Button(true);
+		CHECK_EQ(seen(), from);
+		Button(false);
+		CHECK_EQ(seen().substr(0, from.rfind(' ')), from.substr(0, from.rfind(' '))); // The others come behind it.
+		for (int i = 0; i < 6; i++)
+		{
+			Step();
+			INFO(button, ", picture ", i);
+			CHECK_EQ(seen(), to);
+			CHECK_EQ(Item("Viewport/picture").Place.GetHeight(), height);
+		}
+	};
+	const std::string animation = "##shell/Animation###page Animation",
+					  shader = "##shell/Shader Editor###page Shader Editor";
+	const auto round = [&](const std::string& general, const std::string& ofAnimation)
+	{
+		turn(animation, general, ofAnimation);
+		turn(shader, ofAnimation, "Shader Editor of 1");
+		turn(s_SeaButton, "Shader Editor of 1", s_Wave + " of 1");
+		turn(s_GeneralButton, s_Wave + " of 1", general);
+	};
+	round("Content Browser of 3", "Timeline of 3");
+	round("Content Browser of 3", "Timeline of 3"); // Now none of them is made for the first time.
+	// The one that was in front there comes back, and not the first or the last.
+	Show("Output Log");
+	Click(animation);
+	Rest();
+	Show("Animation Graph");
+	Click(s_GeneralButton);
+	Rest();
+	round("Output Log of 3", "Animation Graph of 3");
+}
+
 TEST_CASE_FIXTURE(SeaWindow, "General takes the place of a plugin's page, wherever one was before")
 {
 	Use("example.buoys");

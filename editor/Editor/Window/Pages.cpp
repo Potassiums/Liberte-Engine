@@ -108,21 +108,25 @@ std::vector<Pages::Member> Pages::Members() const
 	return all;
 }
 
-bool Pages::IsAway(const Member& member) const
+bool Pages::IsElsewhere(const PageKey& page, const std::string& window) const
 {
-	return member.Page != Now() && IsBelowViewport(member.Window);
+	return page != Now() && IsBelowViewport(window);
+}
+
+bool Pages::IsAway(const PageKey& page, const std::string& window) const
+{
+	return page != m_Left && IsElsewhere(page, window);
 }
 
 bool Pages::IsAway(PanelId panel) const
 {
 	const std::optional<WindowPage> page = PageOf(panel);
-	return page && PageKey{*page} != Now() && IsBelowViewport(PanelName(TextOf(panel).Name));
+	return page && IsAway(PageKey{*page}, PanelName(TextOf(panel).Name));
 }
 
 bool Pages::IsAway(const PluginPanel& panel) const
 {
-	return !panel.Page.empty() && PageKey{.OfPlugin = panel.Page} != Now() &&
-		   IsBelowViewport(PanelName(panel.Label, panel.Id));
+	return !panel.Page.empty() && IsAway(PageKey{.OfPlugin = panel.Page}, PanelName(panel.Label, panel.Id));
 }
 
 void Pages::TurnTo(const PageKey& page)
@@ -138,13 +142,44 @@ void Pages::Reset()
 	m_Workspace.Settings().PluginPage.clear();
 	m_Shown = PageKey();
 	m_InFront.clear();
-	m_Returned.reset();
+	m_Returned.clear();
+	m_Left.reset();
+	m_IsReplaced = false;
+}
+
+void Pages::Leave()
+{
+	if (!std::exchange(m_IsReplaced, false))
+		return; // The button is pressed before the docks are laid out, and the new windows only come after that.
+	const std::optional<PageKey> left = std::exchange(m_Left, {});
+	m_Workspace.StayAwake();
+	for (const Member& member : Members())
+		if (member.Page == *left && IsElsewhere(member.Page, member.Window))
+			if (ImGuiWindow* window = ImGui::FindWindowByName(member.Window.c_str()))
+				window->DockTabWantClose = true; // It keeps its place for when it comes back.
+}
+
+bool Pages::Finish()
+{
+	m_IsReplaced = m_Left.has_value();
+	const std::string returned = std::exchange(m_Returned, {});
+	if (returned.empty())
+		return false;
+	// Each window that appears takes the front, and the tabs are made by who has it at the end of the picture.
+	if (ImGuiWindow* window = ImGui::FindWindowByName(returned.c_str()))
+		ImGui::FocusWindow(window);
+	return true;
 }
 
 void Pages::BringToFront(const PageKey& page)
 {
 	m_Workspace.StayAwake();
 	const PageKey before = std::exchange(m_Shown, page).value_or(page);
+	if (page != before)
+	{
+		m_Left = before;
+		m_IsReplaced = false;
+	}
 	const std::vector<Member> members = Members();
 	const Member* first = nullptr;
 	const Member* last = nullptr;
@@ -170,7 +205,7 @@ void Pages::BringToFront(const PageKey& page)
 			last = &member;
 	}
 	if (last || first)
-		m_Returned = (last ? last : first)->Panel;
+		m_Returned = (last ? last : first)->Window;
 }
 
 void Pages::Update()
@@ -202,12 +237,12 @@ void Pages::Update()
 		wanted = {.OfPlugin = m_Workspace.PluginToFront};
 	const auto member = std::ranges::find_if(members, [&](const Member& one) { return one.Panel == wanted; });
 	const PageKey now = Now();
-	if (member != members.end() && IsAway(*member))
+	if (member != members.end() && IsElsewhere(member->Page, member->Window))
 	{
 		TurnTo(member->Page);
 		m_Workspace.ToFront.reset();
 		m_Workspace.PluginToFront.clear();
-		m_Returned = member->Panel;
+		m_Returned = member->Window;
 	}
 	else if (now != PageKey() &&
 			 std::ranges::none_of(members, [&](const Member& one) { return one.Page == now && one.IsOpen; }))

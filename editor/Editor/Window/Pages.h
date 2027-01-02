@@ -41,8 +41,12 @@ public:
 	{
 	}
 
+	// Before the docks are laid out: the panels of the page that was left give up their tabs.
+	void Leave();
 	// Before the panels are drawn. Goes to where the panel that is wanted lies, and away from a page without any.
 	void Update();
+	// After all panels: gives the front of a page that was just turned to back to what was there. False: it was not.
+	bool Finish();
 	// It is open, but belongs to a page that is not shown.
 	bool IsAway(PanelId panel) const;
 	bool IsAway(const PluginPanel& panel) const;
@@ -51,8 +55,6 @@ public:
 	void DrawButtons(float& left, float right, float top, float height);
 	void TurnTo(const PageKey& page);
 	void Reset(); // The layout is made anew. What was in front before counts no longer.
-	// Once: which panel has to be brought to the front again, now that it is there.
-	std::optional<PanelKey> TakeReturned() { return std::exchange(m_Returned, {}); }
 
 private:
 	struct Member // A panel that lies on a page.
@@ -64,7 +66,10 @@ private:
 	};
 	void BringToFront(const PageKey& page); // What was in front there when it was left.
 	std::vector<Member> Members() const;
-	bool IsAway(const Member& member) const;
+	// It lies below the viewport and its page is not the one that was chosen.
+	bool IsElsewhere(const PageKey& page, const std::string& window) const;
+	// The same, but not yet in the picture in which its page is left.
+	bool IsAway(const PageKey& page, const std::string& window) const;
 	void ShareOneDock(const std::vector<Member>& members); // In a layout from when each page had one of its own.
 	// For panels that a layout does not know yet, because it is older than they are.
 	void MakePlaces(const std::vector<Member>& members);
@@ -72,7 +77,11 @@ private:
 	Workspace& m_Workspace;
 	std::optional<PageKey> m_Shown;        // In the last picture. At first as the settings have it from the last time.
 	std::map<PageKey, PanelKey> m_InFront; // Of each page, when it was left.
-	std::optional<PanelKey> m_Returned;
+	std::string m_Returned;                // The window that comes to the front with its page.
+	// Is drawn once more, behind it those of the new page for the first time: a window only has a tab in the picture
+	// after that. Without it the dock would be empty for a moment.
+	std::optional<PageKey> m_Left;
+	bool m_IsReplaced = false; // That picture is over, and it can go.
 	bool m_IsDockShared = false;
 	std::optional<PageKey> m_HeldOver; // Something that is dragged is held over its button,
 	float m_HeldFor = 0;               // for so many seconds.

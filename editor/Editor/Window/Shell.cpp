@@ -747,11 +747,14 @@ void Shell::Draw()
 	if (std::exchange(m_WantsDefaultLayout, false) || !ImGui::DockBuilderGetNode(space))
 		DefaultLayout(space, room);
 	PlaceModePanels();
+	m_Pages.Leave();
 	ImGui::DockSpace(space, room, ImGuiDockNodeFlags_NoCloseButton | ImGuiDockNodeFlags_NoWindowMenuButton);
 	ImGui::End();
 
 	DrawPanels();
 	m_PluginPanels.Draw();
+	if (m_Pages.Finish())
+		m_ToFrontLater.clear(); // Somebody was quicker than a new layout.
 	DrawCreateMenu(shared);
 	DrawKeysWindow();
 	m_ProjectSettings.Draw(shared);
@@ -869,11 +872,6 @@ void Shell::DrawPanels()
 {
 	Workspace& shared = m_Workspace;
 	m_Pages.Update();
-	if (std::optional<PanelKey> returned = m_Pages.TakeReturned())
-	{
-		m_ToFrontLater = {std::move(*returned)};
-		m_Settling = 2;
-	}
 	if (m_Settling > 0)
 		m_Settling--;
 	else if (!shared.ToFront && shared.PluginToFront.empty() && !m_ToFrontLater.empty())
